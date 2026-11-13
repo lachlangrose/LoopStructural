@@ -18,13 +18,12 @@ from .fields import (
     block_label,
     clip_order,
     fault_displacement_sides,
-    force_map,
-    forced_sides,
     own_displacement,
     raw_frame,
     sign_patterns,
+    tip_function,
 )
-from .spec import profile_tip_axes
+from .regions import region_list
 from .surfaces import (
     Constraint,
     boundary_edges,
@@ -51,6 +50,8 @@ class Options:
     method: str = "marching_cubes"
     formats: tuple[str, ...] = ("vtp", "obj", "stl")
     displacement_samples: int = 256
+    region_refine: int = 4
+    """The region list is also made on a grid this many times finer than the volume grid."""
 
 
 @dataclass
@@ -79,7 +80,7 @@ def _fault_side_constraints(built: BuiltCase, sides: SideFunctions, pattern: dic
         out.append(
             Constraint(
                 tag=f"fault:{n}",
-                fn=(lambda p, n=n, s=s: s * sides(n, p)),
+                fn=(lambda p, n=n, s=s, b=dict(pattern): s * sides(n, p, block=b)),
                 kind="fault",
                 meta={"fault": n, "block_side": int(s)},
             )
@@ -87,7 +88,7 @@ def _fault_side_constraints(built: BuiltCase, sides: SideFunctions, pattern: dic
     return out
 
 
-def _younger_unconformities(built: BuiltCase, series_name: str) -> list:
+def _younger_unconformities(built: BuiltCase, series_name: str, block=None) -> list:
     out = []
     for ss in built.spec.series:
         if ss.name == series_name:
@@ -98,8 +99,9 @@ def _younger_unconformities(built: BuiltCase, series_name: str) -> list:
                 Constraint(
                     tag=f"unconformity:{ss.name}",
                     fn=(
-                        lambda p, f=feat, v=ss.unconformity: v
-                        - np.asarray(f.evaluate_value(p, ignore_regions=True), dtype=float)
+                        lambda p, f=feat, v=ss.unconformity, b=block: v
+                        - np.asarray(f.evaluate_value(p, ignore_regions=True, block=b),
+                                     dtype=float)
                     ),
                     kind="unconformity",
                     meta={"series": ss.name, "value": ss.unconformity},
@@ -108,7 +110,7 @@ def _younger_unconformities(built: BuiltCase, series_name: str) -> list:
     return out
 
 
-def _fault_geometry_constraints(built: BuiltCase, name: str) -> list:
+def _fault_geometry_constraints(built: BuiltCase, name: str, block=None) -> list:
     fs = built.spec.fault(name)
     fault = built.faults[name]
     out = []
@@ -117,22 +119,25 @@ def _fault_geometry_constraints(built: BuiltCase, name: str) -> list:
         out.append(
             Constraint(
                 tag=f"fault:{other}",
-                fn=(lambda p, o=built.faults[other], s=side: s * raw_frame(o, p)),
+                fn=(lambda p, o=built.faults[other], s=side, b=block: s * raw_frame(o, p, block=b)),
                 kind="fault",
                 meta={"fault": other, "relation": "abutment", "side": int(side)},
             )
         )
-    tip_y, tip_z = profile_tip_axes(fs.profile)
-    for coord, has_tip, label in ((1, tip_y, "gy"), (2, tip_z, "gz")):
-        if has_tip:
-            out.append(
-                Constraint(
-                    tag=f"tip:{name}",
-                    fn=(lambda p, c=coord: 1.0 - np.abs(raw_frame(fault, p, c))),
-                    kind="tip",
-                    meta={"fault": name, "frame_coordinate": label},
-                )
+    # One tip constraint per frame coordinate that carries a tip (LoopStructural
+    # FaultDisplacement.tip_ends), each 1 - |g| (or 1 -+ g for a one-sided tip).
+    for coord, ends in sorted(fault.faultfunction.tip_ends.items()):
+        if not ends:
+            continue
+        label = {1: "gy", 2: "gz"}[coord]
+        out.append(
+            Constraint(
+                tag=f"tip:{name}",
+                fn=(lambda p, c=coord, e=tuple(ends), b=block: _tip_part(fault, p, c, e, b)),
+                kind="tip",
+                meta={"fault": name, "frame_coordinate": label},
             )
+        )
     if fs.truncated_by is not None:
         sname, value = fs.truncated_by
         feat = built.series[sname]
@@ -140,14 +145,21 @@ def _fault_geometry_constraints(built: BuiltCase, name: str) -> list:
             Constraint(
                 tag=f"unconformity:{sname}",
                 fn=(
-                    lambda p, f=feat, v=value: v
-                    - np.asarray(f.evaluate_value(p, ignore_regions=True), dtype=float)
+                    lambda p, f=feat, v=value, b=block: v
+                    - np.asarray(f.evaluate_value(p, ignore_regions=True, block=b), dtype=float)
                 ),
                 kind="unconformity",
                 meta={"series": sname, "value": value},
             )
         )
     return out
+
+
+def _tip_part(fault, p, coord, ends, block):
+    g = raw_frame(fault, p, coord, block=block)
+    if len(ends) == 2:
+        return 1.0 - np.abs(g)
+    return 1.0 - ends[0] * g
 
 
 # --------------------------------------------------------------------------
@@ -226,11 +238,10 @@ def extract_fault_patches(built: BuiltCase, sides: SideFunctions, opts: Options)
         fault = built.faults[fs.name]
         parts, cons_list = [], []
         for pattern in sign_patterns(built, list(fs.faulted_by)):
-            with forced_sides(force_map(built, pattern)):
-                gx = raw_frame(fault, pts)
-                cons = _fault_side_constraints(built, sides, pattern)
-                cons += _fault_geometry_constraints(built, fs.name)
-                surf = _extract(grid, gx, 0.0, cons, opts.method)
+            gx = raw_frame(fault, pts, block=pattern)
+            cons = _fault_side_constraints(built, sides, pattern)
+            cons += _fault_geometry_constraints(built, fs.name, block=pattern)
+            surf = _extract(grid, gx, 0.0, cons, opts.method)
             if surf.n_cells:
                 parts.append((pattern, surf))
                 cons_list.append(cons + domain_constraints())
@@ -250,15 +261,16 @@ def extract_horizon_patches(built: BuiltCase, sides: SideFunctions, opts: Option
         parts: dict[int, list] = {k: [] for k in range(len(ss.isovalues))}
         cons_by_k: dict[int, list] = {k: [] for k in range(len(ss.isovalues))}
         for pattern in sign_patterns(built, list(ss.faults)):
-            with forced_sides(force_map(built, pattern)):
-                v = np.asarray(feat.evaluate_value(pts, ignore_regions=True), dtype=float)
-                cons = _fault_side_constraints(built, sides, pattern)
-                cons += _younger_unconformities(built, ss.name)
-                for k, iso in enumerate(ss.isovalues):
-                    surf = _extract(grid, v, iso, cons, opts.method)
-                    if surf.n_cells:
-                        parts[k].append((pattern, surf))
-                        cons_by_k[k].append(cons + domain_constraints())
+            v = np.asarray(
+                feat.evaluate_value(pts, ignore_regions=True, block=pattern or None), dtype=float
+            )
+            cons = _fault_side_constraints(built, sides, pattern)
+            cons += _younger_unconformities(built, ss.name, block=pattern or None)
+            for k, iso in enumerate(ss.isovalues):
+                surf = _extract(grid, v, iso, cons, opts.method)
+                if surf.n_cells:
+                    parts[k].append((pattern, surf))
+                    cons_by_k[k].append(cons + domain_constraints())
         for k, iso in enumerate(ss.isovalues):
             patch = _make_patch(f"horizon_{ss.name}_{k}", "horizon", ss.name, float(iso),
                                 parts[k], cons_by_k[k], cell)
@@ -294,32 +306,31 @@ def classify_patch(built: BuiltCase, patch: Patch, tol: float) -> list[dict]:
         eb = edges[eblock == b]
         enorm_b = tn[owner[eblock == b]]
         mid = 0.5 * (pts[eb[:, 0]] + pts[eb[:, 1]])
-        with forced_sides(force_map(built, pattern)):
-            _, tags, dist, cnormal = tag_boundary(mesh, patch.constraints[b], tol, edges=eb)
-            tags = np.array(tags, dtype=object)
-            for tag in sorted(set(tags)):
-                sel = tags == tag
-                kind = tag.split(":")[0]
-                if kind == "fault" and patch.kind == "horizon":
-                    fname = tag.split(":", 1)[1]
-                    dh, dfw = fault_displacement_sides(built, fname, mid[sel])
-                    jump = np.linalg.norm(dh - dfw, axis=1)
-                    active = jump > 1e-3 * abs(built.spec.fault(fname).displacement)
-                    # Active cut-off, or a seam with no offset (beyond a tip line).
-                    for flag, sub in ((True, f"cutoff:{fname}"), (False, f"seam:{fname}")):
-                        m = np.zeros(len(eb), dtype=bool)
-                        m[np.where(sel)[0][active == flag]] = True
-                        if m.any():
-                            records.append(_record(patch, label, sub, eb[m], pts, enorm_b[m],
-                                                   cnormal[m], dist[m], jump[active == flag],
-                                                   sharp=flag))
-                    continue
-                sharp = kind in ("fault", "unconformity", "domain")
-                rec_tag = tag
-                if kind == "fault" and patch.kind == "fault":
-                    rec_tag = f"junction:{tag.split(':', 1)[1]}"
-                records.append(_record(patch, label, rec_tag, eb[sel], pts, enorm_b[sel],
-                                       cnormal[sel], dist[sel], None, sharp))
+        _, tags, dist, cnormal = tag_boundary(mesh, patch.constraints[b], tol, edges=eb)
+        tags = np.array(tags, dtype=object)
+        for tag in sorted(set(tags)):
+            sel = tags == tag
+            kind = tag.split(":")[0]
+            if kind == "fault" and patch.kind == "horizon":
+                fname = tag.split(":", 1)[1]
+                dh, dfw = fault_displacement_sides(built, fname, mid[sel], block=pattern)
+                jump = np.linalg.norm(dh - dfw, axis=1)
+                active = jump > 1e-3 * abs(built.spec.fault(fname).displacement)
+                # Active cut-off, or a seam with no offset (beyond a tip line).
+                for flag, sub in ((True, f"cutoff:{fname}"), (False, f"seam:{fname}")):
+                    m = np.zeros(len(eb), dtype=bool)
+                    m[np.where(sel)[0][active == flag]] = True
+                    if m.any():
+                        records.append(_record(patch, label, sub, eb[m], pts, enorm_b[m],
+                                               cnormal[m], dist[m], jump[active == flag],
+                                               sharp=flag))
+                continue
+            sharp = kind in ("fault", "unconformity", "domain")
+            rec_tag = tag
+            if kind == "fault" and patch.kind == "fault":
+                rec_tag = f"junction:{tag.split(':', 1)[1]}"
+            records.append(_record(patch, label, rec_tag, eb[sel], pts, enorm_b[sel],
+                                   cnormal[sel], dist[sel], None, sharp))
     return records
 
 
@@ -361,8 +372,7 @@ def fault_patch_displacements(built: BuiltCase, patch: Patch) -> dict:
         ids = np.unique(tris[block == b])
         if len(ids) == 0:
             continue
-        with forced_sides(force_map(built, pattern)):
-            h, f = fault_displacement_sides(built, patch.owner, pts[ids])
+        h, f = fault_displacement_sides(built, patch.owner, pts[ids], block=pattern)
         dh[ids], dfw[ids] = h, f
     patch.mesh.point_data["displacement_hanging_wall"] = dh
     patch.mesh.point_data["displacement_footwall"] = dfw
@@ -387,6 +397,15 @@ def volume_fields(built: BuiltCase, sides: SideFunctions, n: int) -> tuple[pv.Im
         arrays[f"gx:{fs.name}"] = raw_frame(f, pts, 0)
         arrays[f"gy:{fs.name}"] = raw_frame(f, pts, 1)
         arrays[f"gz:{fs.name}"] = raw_frame(f, pts, 2)
+        # One smooth frame per block of the faults that displace this fault
+        # (gx:<fault>:<block label>); the plain gx above jumps across them.
+        for pattern in sign_patterns(built, list(fs.faulted_by)) if fs.faulted_by else []:
+            arrays[f"gx:{fs.name}:{block_label(pattern)}"] = raw_frame(f, pts, 0, block=pattern)
+        # Tip function of a finite fault (tip:<fault>): > 0 where the fault
+        # displaces points, 0 on the tip line, < 0 beyond.
+        tip = tip_function(built, fs.name, pts)
+        if tip is not None:
+            arrays[f"tip:{fs.name}"] = tip
         arrays[f"side:{fs.name}"] = np.where(sides(fs.name, pts) >= 0, 1, -1).astype(np.int8)
         own = own_displacement(built, fs.name, pts)
         arrays[f"displacement:{fs.name}"] = own
@@ -420,8 +439,9 @@ def volume_fields(built: BuiltCase, sides: SideFunctions, n: int) -> tuple[pv.Im
         for b, pattern in enumerate(patterns):
             want = np.array([pattern[nm] for nm in names], dtype=int)
             inside = np.all(pat == want[None, :], axis=1) if names else np.ones(len(pts), bool)
-            with forced_sides(force_map(built, pattern)):
-                ext = np.asarray(feat.evaluate_value(pts, ignore_regions=True), dtype=float)
+            ext = np.asarray(
+                feat.evaluate_value(pts, ignore_regions=True, block=pattern or None), dtype=float
+            )
             g = np.gradient(ext.reshape(n, n, n), h)  # d/dz, d/dy, d/dx
             gvec = np.stack([g[2].ravel(), g[1].ravel(), g[0].ravel()], axis=1)
             label = block_label(pattern)
@@ -512,13 +532,14 @@ def _markers(built: BuiltCase, sides: SideFunctions) -> pd.DataFrame:
             if not sel.any():
                 continue
             h = 1e-4
-            with forced_sides(force_map(built, pattern)):
-                g = np.zeros((sel.sum(), 3))
-                for a in range(3):
-                    d = np.zeros(3)
-                    d[a] = h
-                    g[:, a] = (feat.evaluate_value(pts[sel] + d, ignore_regions=True)
-                               - feat.evaluate_value(pts[sel] - d, ignore_regions=True)) / (2 * h)
+            g = np.zeros((sel.sum(), 3))
+            for a in range(3):
+                d = np.zeros(3)
+                d[a] = h
+                g[:, a] = (
+                    feat.evaluate_value(pts[sel] + d, ignore_regions=True, block=pattern or None)
+                    - feat.evaluate_value(pts[sel] - d, ignore_regions=True, block=pattern or None)
+                ) / (2 * h)
             normals[sel] = g / np.linalg.norm(g, axis=1)[:, None]
             blocks[sel] = block_label(pattern)
         nz = np.clip(normals[:, 2], -1, 1)
@@ -615,6 +636,10 @@ def generate_case(built: BuiltCase, out_dir: Path, opts: Options) -> dict:
     )
     timings["volume_fields"] = time.perf_counter() - t
 
+    t = time.perf_counter()
+    regions = region_list(built, sides, opts.volume_resolution, refine=opts.region_refine)
+    timings["regions"] = time.perf_counter() - t
+
     markers = _markers(built, sides)
     markers.to_csv(case_dir / "data" / "contacts_and_orientations.csv", index=False)
     pd.concat(built.fault_data.values()).to_csv(case_dir / "data" / "fault_observations.csv",
@@ -639,6 +664,8 @@ def generate_case(built: BuiltCase, out_dir: Path, opts: Options) -> dict:
                    for fs in spec.faults],
         "series": [_series_meta(built, ss, vol_qa) for ss in spec.series],
         "units": vol_qa["units"],
+        "regions": regions,
+        "software": _software(),
         "surfaces": surfaces_meta,
         "constraints": curves,
         "files": {
@@ -658,6 +685,23 @@ def generate_case(built: BuiltCase, out_dir: Path, opts: Options) -> dict:
     with open(case_dir / "README.md", "w", encoding="utf-8") as fh:
         fh.write(case_readme(meta))
     return meta
+
+
+def _software() -> dict:
+    """Versions of the software that made the case (the study must be reproducible)."""
+    import platform
+
+    import LoopStructural
+    import scipy
+
+    return {
+        "LoopStructural": LoopStructural.__version__,
+        "LoopStructural_path": str(Path(LoopStructural.__file__).parent),
+        "numpy": np.__version__,
+        "scipy": scipy.__version__,
+        "pyvista": pv.__version__,
+        "python": platform.python_version(),
+    }
 
 
 def _triangle_areas(mesh: pv.PolyData) -> np.ndarray:

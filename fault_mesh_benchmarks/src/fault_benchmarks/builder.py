@@ -16,7 +16,6 @@ from __future__ import annotations
 
 import logging
 import time
-from contextlib import contextmanager
 from dataclasses import dataclass, field
 
 import numpy as np
@@ -56,50 +55,48 @@ def quiet_loopstructural(level=logging.WARNING) -> None:
         pass
 
 
-@contextmanager
-def _frame_faults_disabled(fault):
-    frame = [fault[i] for i in range(3)]
-    previous = [f.faults_enabled for f in frame]
-    try:
-        for f in frame:
-            f.faults_enabled = False
-        yield
-    finally:
-        for f, p in zip(frame, previous):
-            f.faults_enabled = p
+REQUIRED_API = (
+    ("GeologicalModel", "evaluate_feature_block_value"),
+    ("FaultSegment", "evaluate_frame_value"),
+    ("FaultSegment", "evaluate_tip_value"),
+)
 
 
-def restore(points: np.ndarray, faults_oldest_first: list) -> np.ndarray:
-    """Restore present-day points through faults, youngest fault first.
+def check_loopstructural() -> None:
+    """Fail early if LoopStructural lacks the block API or the single restoration.
 
-    This is the order LoopStructural uses: builders apply ``reversed(faults)``.
-    Displaced faults restore with :func:`restore_once` (set by the builder).
+    The benchmark needs a LoopStructural that evaluates a feature in one fault
+    block (keyword ``block``) and restores a displaced fault once (keyword
+    ``restored_through``); both are on the branch ``kiridashi/block-fields``.
     """
+    import inspect
+
+    import LoopStructural
+    from LoopStructural import GeologicalModel
+    from LoopStructural.modelling.features.fault import FaultSegment
+
+    classes = {"GeologicalModel": GeologicalModel, "FaultSegment": FaultSegment}
+    missing = [f"{c}.{m}" for c, m in REQUIRED_API if not hasattr(classes[c], m)]
+    if "restored_through" not in inspect.signature(FaultSegment.apply_to_points).parameters:
+        missing.append("FaultSegment.apply_to_points(restored_through=...)")
+    if missing:
+        raise RuntimeError(
+            f"LoopStructural {LoopStructural.__version__} lacks {missing}; "
+            "use the branch kiridashi/block-fields"
+        )
+
+
+def restore(points: np.ndarray, faults_oldest_first: list, block: dict | None = None) -> np.ndarray:
+    """Restore present-day points through faults, youngest fault first, each once.
+
+    This is the order LoopStructural uses: a feature keeps its faults youngest
+    first. A displaced fault evaluates its frame at the points already
+    restored through its parents (LoopStructural ``restore_through``).
+    """
+    from LoopStructural.utils._fault_block import restore_through
+
     pos = np.asarray(points, dtype=float)
-    for f in reversed(faults_oldest_first):
-        pos = f.apply_to_points(pos)
-    return pos
-
-
-def restore_once(fault) -> None:
-    """Apply a displaced fault to points already restored through its parents.
-
-    A fault that younger faults displace has a frame that itself restores
-    points through those younger faults. In a series, LoopStructural restores
-    a point through the younger faults first and then evaluates the older
-    frame, which restores the point through the younger faults a second time.
-    On crossing_faults this puts about 6 % of random points on the wrong side
-    of the older fault. The benchmark evaluates the older frame with its own
-    faults disabled when it restores series points, so every fault is applied
-    exactly once. ``fields.own_displacement`` gives the movement of such a fault.
-    """
-
-    def apply_to_points(points, reverse=False, precomputed_gx=None, _f=fault):
-        with _frame_faults_disabled(_f):
-            # A precomputed gx is a present-day value: do not reuse it here.
-            return type(_f).apply_to_points(_f, points, reverse=reverse)
-
-    fault.apply_to_points = apply_to_points
+    return restore_through(pos, list(reversed(faults_oldest_first)), block=block or None)
 
 
 def forward(points: np.ndarray, faults_oldest_first: list) -> np.ndarray:
@@ -108,29 +105,6 @@ def forward(points: np.ndarray, faults_oldest_first: list) -> np.ndarray:
     for f in faults_oldest_first:
         pos = f.apply_to_points(pos, reverse=True)
     return pos
-
-
-def use_restored_slip_direction(fault) -> None:
-    """Fast slip direction for a fault that other faults displace.
-
-    LoopStructural evaluates the gradient of a faulted frame coordinate with
-    small tetrahedra moved through the younger faults, refined while any
-    tetrahedron crosses a fault. ``apply_to_points`` calls it at every
-    integration step, which costs about 3 ms per point. Here the gradient is
-    the frame gradient at the restored point. This is exact where the younger
-    faults translate rigidly (``constant`` profile) and an approximation in
-    their decay zone otherwise. The override is set on the built model, so the
-    reference fields and the block fields use the same kinematics.
-    """
-    feat = fault[1]
-
-    def gradient(pos, ignore_regions=False, element_scale_parameter=None, _f=feat):
-        if _f.builder is not None:
-            _f.builder.up_to_date()
-        p = _f._apply_faults(np.asarray(pos, dtype=float))
-        return _f.interpolator.evaluate_gradient(p)
-
-    feat.evaluate_gradient = gradient
 
 
 def _fault_samples(fs: FaultSpec) -> tuple[np.ndarray, np.ndarray]:
@@ -202,9 +176,6 @@ def _build_fault(model, fs: FaultSpec, built: dict) -> tuple[object, pd.DataFram
         "abuts": list(fs.abuts) if fs.abuts else None,
     })
     fault.steps = fs.steps
-    if parents:
-        use_restored_slip_direction(fault)
-        restore_once(fault)
     if fs.abuts is not None:
         other, side = fs.abuts
         fault.add_abutting_fault(built[other], positive=side > 0)
@@ -266,6 +237,7 @@ def build_case(spec: CaseSpec) -> BuiltCase:
     from LoopStructural import GeologicalModel
 
     quiet_loopstructural()
+    check_loopstructural()
     t0 = time.perf_counter()
     rng = np.random.default_rng(spec.seed)
     model = GeologicalModel(np.zeros(3), np.ones(3))

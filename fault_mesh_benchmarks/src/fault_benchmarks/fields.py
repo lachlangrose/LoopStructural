@@ -8,10 +8,14 @@ block's field over the whole domain:
     v_sigma(p) = v(restore_sigma(p))
 
 where ``restore_sigma`` treats every point as if it were on side ``sigma_i``
-of each fault i. This is done by temporarily replacing the fault frame
-coordinate gx_i(p) by ``sigma_i * |gx_i(p)|`` (a mirror extension), so the
-displacement profile is continuous across the fault surface. Inside its own
-block, v_sigma equals the LoopStructural field exactly.
+of each fault i (the fault frame coordinate gx_i(p) is replaced by
+``sigma_i * |gx_i(p)|``, a mirror extension), so the displacement profile is
+continuous across the fault surface. Inside its own block, v_sigma equals the
+LoopStructural field exactly.
+
+LoopStructural evaluates a block with the keyword ``block`` (a dict of fault
+names to +1 / -1 / 0; ``GeologicalModel.evaluate_feature_block_value``). The
+block is an argument, not a patch, so nothing here changes the model.
 
 Each block is the set ``{p : sigma_i * s_i(p) >= 0 for all i}`` where s_i is
 the side function of fault i. For an abutting fault (it exists only where
@@ -23,71 +27,29 @@ interpolation without a jump.
 from __future__ import annotations
 
 import itertools
-from collections.abc import Iterator
-from contextlib import contextmanager
 
 import numpy as np
 
 from .builder import BuiltCase, restore
 
-EPS_GX = 1e-9
+
+def raw_frame(fault, pts: np.ndarray, coord: int = 0, block: dict | None = None) -> np.ndarray:
+    """Fault frame coordinate without the fault regions, in the block of its parents."""
+    return np.asarray(fault.evaluate_frame_value(pts, coord, block=block or None), dtype=float)
 
 
-def _orig_eval(feature, pts, **kw):
-    """Call the class implementation, bypassing any instance override."""
-    return type(feature).evaluate_value(feature, pts, **kw)
-
-
-@contextmanager
-def forced_sides(sides: dict) -> Iterator[None]:
-    """Force fault frame coordinate gx of each fault to one side.
-
-    ``sides`` maps FaultSegment -> +1 / -1. NaN values (outside an abutting
-    region) are kept, so a fault with no support still gives no movement.
-    """
-    patched = []
-    try:
-        for fault, s in sides.items():
-            feat = fault[0]
-            patched.append((feat, feat.__dict__.get("evaluate_value")))
-
-            def wrapped(pos, *args, _feat=feat, _s=float(s), **kwargs):
-                v = np.asarray(_orig_eval(_feat, pos, *args, **kwargs), dtype=float)
-                out = v.copy()
-                m = ~np.isnan(v)
-                out[m] = _s * np.maximum(np.abs(v[m]), EPS_GX)
-                return out
-
-            feat.evaluate_value = wrapped
-        yield
-    finally:
-        # Restore in reverse so nested contexts on the same fault unwind correctly.
-        for feat, previous in reversed(patched):
-            if previous is None:
-                feat.__dict__.pop("evaluate_value", None)
-            else:
-                feat.evaluate_value = previous
-
-
-def raw_frame(fault, pts: np.ndarray, coord: int = 0) -> np.ndarray:
-    """Fault frame coordinate without the side override and without regions."""
-    return np.asarray(_orig_eval(fault[coord], pts, ignore_regions=True), dtype=float)
-
-
-def tip_function(built: BuiltCase, name: str, pts: np.ndarray) -> np.ndarray | None:
+def tip_function(built: BuiltCase, name: str, pts: np.ndarray, block: dict | None = None):
     """t(p) = min(1 - |g|) over the frame coordinates that carry a tip, or None.
 
     t > 0 where the fault displaces points (inside the tip loop, projected
     along the fault normal); t <= 0 where its displacement is exactly zero.
+    LoopStructural gives it (``FaultSegment.evaluate_tip_value``); a fault
+    without a tip gives inf there and None here.
     """
-    from .spec import profile_tip_axes
-
-    fault = built.faults[name]
-    tip_y, tip_z = profile_tip_axes(built.spec.fault(name).profile)
-    parts = [1.0 - np.abs(raw_frame(fault, pts, c)) for c, on in ((1, tip_y), (2, tip_z)) if on]
-    if not parts:
+    t = np.asarray(built.faults[name].evaluate_tip_value(pts, block=block or None), dtype=float)
+    if np.all(np.isinf(t)):
         return None
-    return np.minimum.reduce(parts) if len(parts) > 1 else parts[0]
+    return t
 
 
 class SideFunctions:
@@ -101,6 +63,9 @@ class SideFunctions:
       footwall block stops at t = -margin, a little outside the tip, where both
       block fields are exactly equal; the two blocks of a horizon then share
       identical triangles there and are merged into one surface.
+
+    ``block`` gives the side of the faults that displace fault i (its frame is
+    evaluated in that block).
     """
 
     def __init__(self, built: BuiltCase, cell: float | None = None):
@@ -115,15 +80,15 @@ class SideFunctions:
         radius = min(fs.major_axis, fs.intermediate_axis)
         return 2.0 * np.sqrt(3.0) * self.cell / radius
 
-    def __call__(self, name: str, pts: np.ndarray) -> np.ndarray:
+    def __call__(self, name: str, pts: np.ndarray, block: dict | None = None) -> np.ndarray:
         fs = self.built.spec.fault(name)
         fault = self.built.faults[name]
-        out = raw_frame(fault, pts)
+        out = raw_frame(fault, pts, block=block)
         if fs.abuts is not None:
             other, side = fs.abuts
-            a = side * raw_frame(self.built.faults[other], pts)
+            a = side * raw_frame(self.built.faults[other], pts, block=block)
             out = np.maximum(-a, out)
-        t = tip_function(self.built, name, pts)
+        t = tip_function(self.built, name, pts, block=block)
         if t is not None:
             out = np.maximum(out, -(t + self.tip_margin(name)))
         return np.nan_to_num(out, nan=1.0)
@@ -168,14 +133,14 @@ def clip_order(built: BuiltCase, names: list[str]) -> list[str]:
     return [n for n in order if n in names]
 
 
-def force_map(built: BuiltCase, pattern: dict[str, int]) -> dict:
-    return {built.faults[n]: s for n, s in pattern.items()}
+def _parents(built: BuiltCase, name: str) -> list:
+    return [built.faults[n] for n in built.spec.fault(name).faulted_by]
 
 
-def _parent_frame(built: BuiltCase, name: str, pts: np.ndarray) -> np.ndarray:
+def _parent_frame(built: BuiltCase, name: str, pts: np.ndarray, block: dict | None = None):
     """Points restored through the faults that displace fault ``name``."""
-    parents = [built.faults[n] for n in built.spec.fault(name).faulted_by]
-    return restore(pts, parents) if parents else np.asarray(pts, dtype=float)
+    parents = _parents(built, name)
+    return restore(pts, parents, block=block) if parents else np.asarray(pts, dtype=float)
 
 
 def own_displacement(built: BuiltCase, name: str, pts: np.ndarray) -> np.ndarray:
@@ -186,20 +151,67 @@ def own_displacement(built: BuiltCase, name: str, pts: np.ndarray) -> np.ndarray
     (``constant`` profile) it equals the present-day displacement.
     """
     q = _parent_frame(built, name, pts)
-    return q - built.faults[name].apply_to_points(q)
+    kw = {"restored_through": tuple(_parents(built, name))} if _parents(built, name) else {}
+    return q - built.faults[name].apply_to_points(q, **kw)
 
 
-def fault_displacement_sides(built: BuiltCase, name: str, pts: np.ndarray):
+def fault_displacement_sides(built: BuiltCase, name: str, pts: np.ndarray, block=None):
     """Forward displacement of each wall of one fault, from that fault alone.
 
     Returns (d_hanging_wall, d_footwall), each as :func:`own_displacement`
-    with the point forced to one side.
+    with the point put on one side; ``block`` gives the sides of the parents.
     """
     fault = built.faults[name]
-    q = _parent_frame(built, name, pts)
+    block = dict(block or {})
+    q = _parent_frame(built, name, pts, block=block or None)
+    kw = {"restored_through": tuple(_parents(built, name))} if _parents(built, name) else {}
     out = []
     for s in (1, -1):
-        with forced_sides({fault: s}):
-            r = fault.apply_to_points(q)
+        r = fault.apply_to_points(q, block={**block, name: s}, **kw)
         out.append(q - r)
     return out[0], out[1]
+
+
+# ---------------------------------------------------------------------------
+# Legacy: the instance patch that the block API replaces. Kept only for the
+# MMG (mmg_volume.py) and conforming (conforming.py) experiments, which are
+# not converted yet; the generator does not use it. Not safe for threads.
+# ---------------------------------------------------------------------------
+
+EPS_GX = 1e-9
+
+
+def force_map(built: BuiltCase, pattern: dict) -> dict:
+    return {built.faults[n]: s for n, s in pattern.items()}
+
+
+def forced_sides(sides: dict):
+    """Deprecated: pass ``block=`` to LoopStructural instead (see the module doc)."""
+    from contextlib import contextmanager
+
+    @contextmanager
+    def _ctx():
+        patched = []
+        try:
+            for fault, s in sides.items():
+                feat = fault[0]
+                patched.append((feat, feat.__dict__.get("evaluate_value")))
+
+                def wrapped(pos, *args, _feat=feat, _s=float(s), **kwargs):
+                    v = np.asarray(type(_feat).evaluate_value(_feat, pos, *args, **kwargs),
+                                   dtype=float)
+                    out = v.copy()
+                    m = ~np.isnan(v)
+                    out[m] = _s * np.maximum(np.abs(v[m]), EPS_GX)
+                    return out
+
+                feat.evaluate_value = wrapped
+            yield
+        finally:
+            for feat, previous in reversed(patched):
+                if previous is None:
+                    feat.__dict__.pop("evaluate_value", None)
+                else:
+                    feat.evaluate_value = previous
+
+    return _ctx()
