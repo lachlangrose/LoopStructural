@@ -92,6 +92,13 @@ same-release removal. `.github/workflows/qgis-compat.yml` checks this out
 against the plugin's own test/import suite on every PR/push to `master`, not
 just at release time.
 
+**Amended 2026-12-02 (maintainer decision, spec 009 C-001):** the maintainer
+owns the plugin, and the plugin changes together with LoopStructural. Only
+the public `GeologicalModel` API stays a hard boundary. An internal module
+that the plugin imports can change without a deprecation shim, if
+`COMPAT.md` has an entry and the plugin is changed in the same release. The
+compat job runs against the plugin version for that release.
+
 ### Legacy interpolator payloads (spec 005, FR-019)
 Decision date: 2026-11-03 (spec 005, decision C-003, user decision). Amended on 2026-11-05 (C-018, user decision).
 
@@ -171,6 +178,22 @@ of the map view for some lines.
 One class now lives in `loop_common`. `LoopStructural.utils` re-exports
 it. This reverses item 2c-5 of the stage sequence, which was closed as
 deferred. The notice is in `COMPAT.md`.
+
+### Recipe version 2 (spec 012)
+Decision date: 2026-12-02 (spec 012, maintainer decision).
+
+The model recipe moves to version 2. It is YAML 1.2, read and written with
+`ruamel.yaml`. The schema is `LoopStructural/modelling/core/recipe_v2.schema.json`.
+Each kind has closed settings. Relations are explicit, and the build order
+comes from the relations. Version 1 JSON recipes still load.
+
+`save_recipe(filename, data_reference=None, *, solved_fields=False)` writes
+the recipe. With `solved_fields=True`, the solved fields go to
+`<stem>.fields.npz` next to the recipe. `load_recipe(filename, *, solved_fields=True)`
+reads it and loads those fields when the file exists.
+
+`to_recipe_json` and JSON output from `save_recipe` are deprecated. They are
+removed at 2.0.
 
 ## Stage sequence
 
@@ -607,6 +630,17 @@ deferred. The notice is in `COMPAT.md`.
 - [ ] **Stage 5 — Graph backend (outcome 4).** The `2.0` breaking change,
   using the Stage 3 YAML schema as the serialization contract and the
   `GeologicalModel` API as a compat facade.
+  - **Decisions 2026-12-02 (maintainer, specs 008 to 012):** the model
+    engine moves to a native (Rust) model core behind the Python
+    `GeologicalModel`, which stays the entry point. Order: spec 012
+    (complete the recipe: the Stage 3 recipe rebuilds only foliations),
+    spec 008 (golden build suite of recipes), then specs 009 (native
+    evaluation), 010 (native build of stratigraphy and faults) and 011
+    (folds and tetrahedral meshes). The native core ships in 1.x, on by
+    default when installed, because the public API does not change; API
+    breaks (for example read-only builders) wait for 2.0. The Python path
+    of each stage is removed in the next stage. Features defined by Python
+    functions stay in Python. PyPI only (no conda).
 - [ ] **Stage 6 — Intrusion workflow (outcome 8).** Dedicated design
   discussion once the graph backend lands. `INTRUSIONS.md` (added
   2026-08-05) is the input for that discussion: a full review of the

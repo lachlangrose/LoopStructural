@@ -150,6 +150,7 @@ class GeologicalModel:
         self.tol = 1e-10 * np.max(self.bounding_box.maximum - self.bounding_box.origin)
         self.position_tolerance = None
         self._dtm = None
+        self._explicit_relations = False
 
     @public_api(tier="stable")
     def to_dict(self):
@@ -165,36 +166,67 @@ class GeologicalModel:
 
     @public_api(tier="provisional")
     def to_recipe_dict(self, data_reference=None):
-        """Return a YAML/JSON-friendly recipe for rebuilding the model.
+        """Return a YAML/JSON-friendly recipe (version 2) of the model.
 
-        This captures the construction inputs needed for stage 3a: bounding
-        box, stratigraphic column, and either inline model data or a file
-        reference to it.
+        Parameters
+        ----------
+        data_reference : str or Path, optional
+            Path to an external CSV file to reference instead of embedding
+            the data inline. If None, the data is embedded.
+
+        Returns
+        -------
+        dict
+            The recipe, with the sections ``bounding_box``,
+            ``stratigraphic_column``, ``data_source`` and ``features``.
+
+        Raises
+        ------
+        RecipeError
+            If the model has a part that has no recipe form.
         """
         return ModelSerializer.to_recipe_dict(self, data_reference=data_reference)
 
     @classmethod
     @public_api(tier="provisional")
-    def from_recipe_dict(cls, recipe):
-        """Rebuild a geological model from a recipe dictionary."""
-        return ModelSerializer.from_recipe_dict(cls, recipe)
+    def from_recipe_dict(cls, recipe, *, base_path=None):
+        """Rebuild a geological model from a recipe dictionary.
+
+        Parameters
+        ----------
+        recipe : dict
+            The recipe, version 1 or 2.
+        base_path : str or Path, optional
+            Folder for relative data paths.
+
+        Returns
+        -------
+        GeologicalModel
+            The model. It is not built.
+        """
+        return ModelSerializer.from_recipe_dict(cls, recipe, base_path=base_path)
 
     @public_api(tier="provisional")
     def to_recipe_json(self, data_reference=None, indent=2):
-        """Return a JSON-formatted string of the recipe.
+        """Return a JSON string of the recipe (deprecated).
 
         Parameters
         ----------
         data_reference : str, optional
             Path to an external CSV file to reference instead of embedding
-            data inline in the JSON. If None, data is embedded.
+            data inline. If None, data is embedded.
         indent : int, optional
             JSON indentation level. Default is 2.
 
         Returns
         -------
         str
-            JSON-formatted recipe string.
+            JSON-formatted recipe string (version 2).
+
+        Warns
+        -----
+        DeprecationWarning
+            Always. Use ``save_recipe`` with a ``.yaml`` file.
         """
         return ModelSerializer.to_recipe_json(self, data_reference=data_reference, indent=indent)
 
@@ -221,35 +253,43 @@ class GeologicalModel:
         return ModelSerializer.from_recipe_json(cls, json_str)
 
     @public_api(tier="provisional")
-    def save_recipe(self, filename, data_reference=None):
-        """Save the recipe to a JSON file.
+    def save_recipe(self, filename, data_reference=None, *, solved_fields=False):
+        """Save the recipe (version 2) to a YAML file.
 
         Parameters
         ----------
         filename : str or Path
-            Path to the output JSON file.
+            Output file. A ``.json`` name writes JSON (deprecated).
         data_reference : str, optional
             Path to an external CSV file to reference instead of embedding
-            data inline in the JSON. If None, data is embedded.
+            data inline. If None, data is embedded.
+        solved_fields : bool, optional
+            If True, also write the solved fields next to the recipe.
+            Default is False.
         """
-        ModelSerializer.save_recipe(self, filename, data_reference=data_reference)
+        ModelSerializer.save_recipe(
+            self, filename, data_reference=data_reference, solved_fields=solved_fields
+        )
 
     @classmethod
     @public_api(tier="provisional")
-    def load_recipe(cls, filename):
-        """Load a geological model from a recipe JSON file.
+    def load_recipe(cls, filename, *, solved_fields=True):
+        """Load a geological model from a recipe file.
 
         Parameters
         ----------
         filename : str or Path
-            Path to the recipe JSON file.
+            Path to the recipe file (YAML or JSON).
+        solved_fields : bool, optional
+            If True and a solved-fields file exists next to the recipe,
+            load it so the model needs no new solve. Default is True.
 
         Returns
         -------
         GeologicalModel
             The reconstructed geological model.
         """
-        return ModelSerializer.load_recipe(cls, filename)
+        return ModelSerializer.load_recipe(cls, filename, solved_fields=solved_fields)
 
     def __str__(self):
         return f"GeologicalModel with {len(self.features)} features"
@@ -554,9 +594,10 @@ class GeologicalModel:
                 self.features.append(feature)
                 self.feature_name_index[feature.name] = len(self.features) - 1
                 logger.info(f"Adding {feature.name} to model at location {len(self.features)}")
-        FeatureRelationshipManager.add_domain_fault_above(self, feature)
-        if feature.type == FeatureType.INTERPOLATED:
-            FeatureRelationshipManager.add_unconformity_above(self, feature)
+        if not getattr(self, "_explicit_relations", False):
+            FeatureRelationshipManager.add_domain_fault_above(self, feature)
+            if feature.type == FeatureType.INTERPOLATED:
+                FeatureRelationshipManager.add_unconformity_above(self, feature)
         feature.model = self
 
     def data_for_feature(self, feature_name: str) -> pd.DataFrame:
@@ -733,7 +774,11 @@ class GeologicalModel:
         feature : BaseFeature
             the created geological feature, or None if it could not be built
         """
-        return FeatureBuilderRegistry.create(feature_type, self, name, **params)
+        feature = FeatureBuilderRegistry.create(feature_type, self, name, **params)
+        if name in self.feature_name_index:
+            target = self.features[self.feature_name_index[name]]
+            target._recipe_parameters = {"type": feature_type, "params": dict(params)}
+        return feature
 
     @public_api(tier="stable")
     def create_and_add_foliation(
@@ -1039,6 +1084,12 @@ class GeologicalModel:
         """
         feature = self.get_feature_by_name(feature_name)
         folded_feature = _add_fold_to_feature(feature, fold_frame, **kwargs)
+        folded_feature._recipe_source = {
+            "op": "fold",
+            "original": feature,
+            "fold_frame": fold_frame.name,
+            "settings": dict(kwargs),
+        }
         self._add_feature(folded_feature)
         return folded_feature
 
@@ -1063,6 +1114,7 @@ class GeologicalModel:
         """
         feature = self.get_feature_by_name(feature_name)
         frame = _convert_feature_to_structural_frame(feature, **kwargs)
+        frame._recipe_source = {"op": "frame", "original": feature, "settings": dict(kwargs)}
         self._add_feature(frame)
         return frame
 
