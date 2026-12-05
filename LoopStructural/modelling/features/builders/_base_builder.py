@@ -1,9 +1,34 @@
+from contextvars import ContextVar
+
+from loop_common._revision_counter import bump_owner
+
 from LoopStructural.utils import getLogger
 
 logger = getLogger(__name__)
 
+# The builders already checked by the outermost up_to_date call. A feature depends
+# on the builders of its faults, and a fault frame on the builders of the faults
+# that cut it; without this set every path through that graph was checked again,
+# so the check grew with the number of paths (millions in a network of cutting
+# faults) and ran on every evaluation.
+_CHECKED: ContextVar = ContextVar("loopstructural_builders_checked", default=None)
+
 
 class BaseBuilder:
+    _revision: int = 0
+    _up_to_date_flag: bool = False
+
+    @property
+    def _up_to_date(self) -> bool:
+        return self._up_to_date_flag
+
+    @_up_to_date.setter
+    def _up_to_date(self, value: bool) -> None:
+        # a new build result (False to True) and a stale mark both change the entry
+        if not value or not self._up_to_date_flag:
+            bump_owner(self)
+        self._up_to_date_flag = value
+
     def __init__(self, model, name: str = "Feature"):
         """Base builder that provides a template for
         implementing different builders.
@@ -89,6 +114,17 @@ class BaseBuilder:
             a function that is called when the feature is updated
 
         """
+        checked = _CHECKED.get()
+        if checked is None:
+            token = _CHECKED.set(set())
+            try:
+                return self.up_to_date(callback=callback)
+            finally:
+                _CHECKED.reset(token)
+        if id(self) in checked:
+            # this call already brought this builder up to date
+            return
+        checked.add(id(self))
         logger.info(f'Feature: {self.name} up to date: {self._up_to_date}')
         for f in self.faults:
             f.builder.up_to_date(callback=callback)

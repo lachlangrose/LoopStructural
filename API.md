@@ -153,20 +153,27 @@ exposed:
 - `GeologicalModel.add_fold_to_feature`,
   `GeologicalModel.convert_feature_to_structural_frame` — promoted from
   the internal `_feature_converters` module (logic unchanged).
-- Model recipe serialization (`ROADMAP.md` Stage 3a–3c), all in
+- Model recipe serialization (`ROADMAP.md` Stage 3a–3c and spec 012), all in
   `LoopStructural.modelling.core.geological_model`:
-  - `GeologicalModel.to_recipe_dict(data_reference=None)` / `GeologicalModel.from_recipe_dict(recipe)` —
-    serialize/deserialize the current model state to/from a dictionary
-    (bounding box, stratigraphic column, inline or file-referenced data,
-    feature and fault relationships). Dictionary shape is JSON-friendly
-    with a `"schema": "LoopStructural.GeologicalModelRecipe", "version": 1`
-    header for forward compatibility.
-  - `GeologicalModel.to_recipe_json(data_reference=None, indent=2)` / `GeologicalModel.from_recipe_json(json_str)` —
-    convenience wrappers for JSON string format (identical to
-    `json.dumps(to_recipe_dict(...))` and `from_recipe_dict(json.loads(...))`).
-  - `GeologicalModel.save_recipe(filename, data_reference=None)` / `GeologicalModel.load_recipe(filename)` —
-    file I/O helpers (JSON on disk). `data_reference` allows external CSV
-    file reference instead of embedding data inline.
+  - Recipe version 2 is the current format. It is YAML 1.2, read and written
+    with `ruamel.yaml`. The schema file is
+    `LoopStructural/modelling/core/recipe_v2.schema.json`.
+  - Each kind has closed settings. A setting that the schema does not name is
+    an error.
+  - Relations are explicit. The build order comes from the relations, not
+    from the order of the entries in the file.
+  - `GeologicalModel.save_recipe(filename, data_reference=None, *, solved_fields=False)` —
+    writes the recipe. `data_reference` names an external CSV file instead of
+    embedding the data. If `solved_fields=True`, the solved fields are written
+    to `<stem>.fields.npz` next to the recipe.
+  - `GeologicalModel.load_recipe(filename, *, solved_fields=True)` — reads the
+    recipe. If `solved_fields=True` and `<stem>.fields.npz` exists, the model
+    loads the solved fields and needs no new solve.
+  - Version 1 JSON recipes still load.
+  - `GeologicalModel.to_recipe_json` and JSON output from `save_recipe` (a
+    `.json` file name) are deprecated. They are removed at 2.0.
+  - `GeologicalModel.to_recipe_dict(data_reference=None)` /
+    `GeologicalModel.from_recipe_dict(recipe)` work on the version 2 dictionary.
   - See `tests/unit/modelling/test_geological_model.py` for roundtrip
     examples covering inline data, file references, and feature/fault
     relationships.
@@ -195,6 +202,48 @@ exposed:
   - `getLogger` itself is promoted to enforced-**stable** (see below) as
     part of this work — its signature/behavior are unchanged, only
     tracked by the registry now.
+- Fault blocks: evaluation of a feature as it is in one fault block. A block
+  maps fault names to `+1` (hanging wall), `-1` (footwall) or `0` (absent);
+  each fault it names restores every point as if the point were on that side,
+  so the result has no jump across those faults. The block is an argument
+  only: no state changes, so calls with different blocks can run in parallel.
+  On the other side of its fault a block takes the smooth continuation of the
+  displacement profile of its side (C2 at the fault; exact up to 0.25 in gx,
+  constant beyond 0.5), not the mirror image; the module setting
+  `LoopStructural.utils._fault_block.BLOCK_EXTENSION = "mirror"` gives the
+  mirror image for comparisons. See
+  `tests/unit/modelling/test_fault_block_extension.py`.
+  - `GeologicalModel.evaluate_feature_block_value(feature_name, xyz, block, *, ignore_regions=True)` /
+    `GeologicalModel.evaluate_feature_block_gradient(...)`.
+  - `FaultSegment.evaluate_frame_value(points, coordinate=0, *, block=None)` /
+    `FaultSegment.evaluate_frame_gradient(...)` — one fault frame coordinate
+    without the fault regions, optionally in a block of the younger faults.
+  - `FaultSegment.evaluate_tip_value(points, *, block=None)` /
+    `FaultSegment.evaluate_tip_gradient(...)` — `min(1 - |g|)` over the
+    frame coordinates whose displacement profile is zero at `|g| = 1`.
+  - The keyword `block` on `GeologicalFeature.evaluate_value` /
+    `evaluate_gradient` and on `FaultSegment.apply_to_points` /
+    `evaluate_value` / `evaluate_displacement` (both unregistered; the
+    keyword is new and optional, so existing calls are unchanged).
+  - See `tests/unit/modelling/test_fault_block_fields.py`.
+- `GeologicalModel.get_feature_relations()` — the relations of a model as a
+  plain dict (event order, displaced-by, abutment with side, truncation by
+  unconformities); reads the builders, same before and after `update()`.
+- `FaultDisplacement.tip_ends` (property) and the `tip_ends` attribute of
+  the profiles — which frame coordinates carry a tip (unregistered).
+- The keyword `restored_through` on `FaultSegment.apply_to_points` /
+  `apply_to_vectors` and `GeologicalFeature.evaluate_value` /
+  `evaluate_gradient` — faults the points have already been restored
+  through (a displaced fault is applied once; unregistered).
+- `GeologicalModel.add_unconformity` truncates the faults that are older
+  than the unconformity (signature unchanged; the rule for "older" is in its
+  doc string and the changed results are in `COMPAT.md`). The keyword
+  `restored_through` is also on `UnconformityFeature.evaluate` / `__call__`.
+- `GeologicalModel.position_tolerance` (attribute, default None), the keyword
+  `position_tolerance` of the `create_and_add_*` methods and of
+  `DiscreteInterpolator.solve_system` — a cg stop on an estimate of the
+  position error of the isosurfaces, in model length units (an estimate, not
+  a guarantee; unregistered).
 
 ## Known internal-path consumers
 

@@ -1,0 +1,199 @@
+{
+ "spec": "008-model-golden-suite",
+ "worktree": "/home/lgrose/dev/LoopStructural-008",
+ "branch": "feat/008-model-golden-suite",
+ "review_mode": "wave",
+ "start_commit": "7ccf53654c735092ea972774f1658a9df4f3e900",
+ "waves": [
+  {
+   "wave": 1,
+   "base": "7ccf53654c735092ea972774f1658a9df4f3e900",
+   "commit": "909153a1",
+   "review": "pass"
+  },
+  {
+   "wave": 2,
+   "base": "909153a1",
+   "commit": "e9dc8eb9",
+   "review": "pass"
+  },
+  {
+   "wave": 3,
+   "base": "e9dc8eb9",
+   "commit": "eca5da80",
+   "review": "pass"
+  },
+  {
+   "wave": 4,
+   "base": "eca5da80",
+   "commit": "5bb80dec",
+   "review": "pass"
+  },
+  {
+   "wave": 5,
+   "base": "5bb80dec",
+   "commit": "b6322c18",
+   "review": "changes needed (major: degenerate ex_basic_5; accepted, upstream example has no usable column)"
+  },
+  {
+   "wave": 6,
+   "base": "b6322c18",
+   "commit": "8cabf504",
+   "review": "pass"
+  },
+  {
+   "wave": 7,
+   "base": "8cabf504"
+  }
+ ],
+ "runs": {
+  "T001": [
+   {
+    "model": "sonnet",
+    "result": "pass"
+   }
+  ],
+  "T003": [
+   {
+    "model": "sonnet",
+    "result": "pass"
+   }
+  ],
+  "T002": [
+   {
+    "model": "haiku",
+    "result": "pass"
+   }
+  ],
+  "T004": [
+   {
+    "model": "sonnet",
+    "result": "pass"
+   }
+  ],
+  "T006": [
+   {
+    "model": "sonnet",
+    "result": "pass"
+   }
+  ],
+  "T008": [
+   {
+    "model": "sonnet",
+    "result": "pass"
+   }
+  ],
+  "T010": [
+   {
+    "model": "sonnet",
+    "result": "pass"
+   }
+  ],
+  "T012": [
+   {
+    "model": "sonnet",
+    "result": "pass"
+   }
+  ],
+  "T005": [
+   {
+    "model": "sonnet",
+    "result": "blocked (test T004 wrong; fixed)"
+   },
+   {
+    "model": "sonnet",
+    "result": "pass"
+   }
+  ],
+  "T007": [
+   {
+    "model": "sonnet",
+    "result": "pass"
+   }
+  ],
+  "T011": [
+   {
+    "model": "sonnet",
+    "result": "blocked (OP2 tolerance; user widened)"
+   },
+   {
+    "model": "sonnet",
+    "result": "pass"
+   }
+  ],
+  "T016": [
+   {
+    "model": "haiku",
+    "result": "pass"
+   }
+  ],
+  "T009": [
+   {
+    "model": "sonnet",
+    "result": "pass"
+   }
+  ],
+  "T013": [
+   {
+    "model": "sonnet",
+    "result": "pass"
+   }
+  ],
+  "T014": [
+   {
+    "model": "sonnet",
+    "result": "blocked (measures None data; fixed)"
+   },
+   {
+    "model": "sonnet",
+    "result": "partial"
+   },
+   {
+    "model": "orchestrator-run regenerate",
+    "result": "pass"
+   }
+  ],
+  "T017": [
+   {
+    "model": "sonnet",
+    "result": "pass"
+   }
+  ],
+  "T015": [
+   {
+    "model": "sonnet",
+    "result": "blocked OP10 (user: xfail)"
+   },
+   {
+    "model": "sonnet",
+    "result": "failed 2 NaN-gradient cases (user: xfail)"
+   },
+   {
+    "model": "sonnet",
+    "result": "pass"
+   }
+  ],
+  "T018": [
+   {
+    "model": "sonnet",
+    "result": "pass (8 fault cases fail SC-003, 5 not_supported)"
+   }
+  ],
+  "T019": [
+   {
+    "model": "sonnet",
+    "result": "pass"
+   }
+  ]
+ },
+ "findings": {
+  "found": 1,
+  "rejected": 0,
+  "dropped": 0,
+  "fixed": 0,
+  "open_minor": [
+   "dirty=true in reference.json",
+   "shard balance unproven"
+  ]
+ }
+}

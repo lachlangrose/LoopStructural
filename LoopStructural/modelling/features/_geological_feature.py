@@ -7,6 +7,7 @@ models such as foliations, fault planes, and fold rotation angles.
 from __future__ import annotations
 
 import dataclasses
+import functools
 import warnings
 
 import numpy as np
@@ -23,10 +24,24 @@ from LoopStructural.utils.maths import gradient_from_tetrahedron, regular_tetrah
 
 from ...geometry import ValuePoints, VectorPoints
 from ...utils import LoopValueError, getLogger
+from ...utils._fault_block import block_kwargs, check_block
 from . import FeatureType
 from ._base_geological_feature import BaseFeature
+from ._evaluation import evaluation_scope, probe_points, restore
 
 logger = getLogger(__name__)
+
+
+def _in_evaluation_scope(method):
+    """Run an evaluation inside an evaluation scope that shares fault restorations."""
+
+    @functools.wraps(method)
+    def wrapper(self, *args, **kwargs):
+        with evaluation_scope(self.model):
+            return method(self, *args, **kwargs)
+
+    return wrapper
+
 
 
 class GeologicalFeature(BaseFeature):
@@ -125,7 +140,21 @@ class GeologicalFeature(BaseFeature):
     def set_model(self, model):
         self.model = model
 
-    def evaluate_value(self, pos: np.ndarray, ignore_regions=False, fillnan=None) -> np.ndarray:
+    def _restore_points(self, points, *, block=None, restored_through=()):
+        """Restore points through the faults, sharing the result inside an evaluation scope.
+
+        Only a plain call (no block, no faults already restored) is shared; any other
+        call restores directly.
+        """
+        if block is None and not restored_through:
+            return restore(self, points)
+        return self._apply_faults(points, block=block, restored_through=restored_through)
+
+    @_in_evaluation_scope
+    def evaluate_value(
+        self, pos: np.ndarray, ignore_regions=False, fillnan=None, *, block=None,
+        restored_through=(),
+    ) -> np.ndarray:
         """
         Evaluate the scalar field value of the geological feature at the locations
         specified
@@ -134,6 +163,19 @@ class GeologicalFeature(BaseFeature):
         ----------
         pos : np.ndarray
             location to evaluate the scalar value
+        block : dict, optional
+            fault block: maps fault names to +1 (hanging wall), -1 (footwall) or
+            0 (absent). Each fault that the block names restores every point
+            as if the point were on that side, so the result is the smooth
+            extension of that fault block over the whole support, with no jump
+            across those faults. Faults that the block does not name keep the
+            side of each point. The call changes no state. See
+            :meth:`GeologicalModel.evaluate_feature_block_value`.
+        restored_through : sequence of FaultSegment, optional
+            faults whose restoration the points already have: they are not
+            applied again. A fault uses this to evaluate its frame at points
+            that a feature has already restored through the younger faults
+            that displace the fault.
 
         Returns
         -------
@@ -143,6 +185,19 @@ class GeologicalFeature(BaseFeature):
         """
         if pos.shape[1] != 3:
             raise LoopValueError("Need Nx3 array of xyz points to evaluate value")
+        block = check_block(block)
+        if fillnan is None:
+            from ..core import _native_model
+
+            native = _native_model.feature_value(
+                self,
+                pos,
+                block=block,
+                restored_through=restored_through,
+                ignore_regions=ignore_regions,
+            )
+            if native is not None:
+                return native
         # TODO need to add a generic type checker for all methods
         # if evaluation_points is not a numpy array try and convert
         # otherwise error
@@ -153,8 +208,12 @@ class GeologicalFeature(BaseFeature):
         # check if the points are within the display region
         v = np.zeros(evaluation_points.shape[0])
         v[:] = np.nan
-        mask = self._calculate_mask(pos, ignore_regions=ignore_regions)
-        evaluation_points = self._apply_faults(evaluation_points)
+        mask = self._calculate_mask(
+            pos, ignore_regions=ignore_regions, block=block, restored_through=restored_through
+        )
+        evaluation_points = self._restore_points(
+            evaluation_points, block=block, restored_through=restored_through
+        )
         if mask.dtype not in [int, bool]:
             logger.error(f"Unable to evaluate value for {self.name}")
         else:
@@ -162,14 +221,19 @@ class GeologicalFeature(BaseFeature):
         if fillnan == 'nearest':
             from scipy import spatial
 
-            nanmask = np.isnan(v)
-            tree = spatial.cKDTree(evaluation_points[~nanmask, :])
-            _d, i = tree.query(evaluation_points[nanmask, :])
-            v[nanmask] = v[~nanmask][i]
+            known = ~np.isnan(v)
+            # A point with a NaN coordinate has no nearest point, so its value stays NaN.
+            nanmask = ~known & np.all(np.isfinite(evaluation_points), axis=1)
+            if np.any(nanmask) and np.any(known):
+                tree = spatial.cKDTree(evaluation_points[known, :])
+                _d, i = tree.query(evaluation_points[nanmask, :])
+                v[nanmask] = v[known][i]
         return v
 
+    @_in_evaluation_scope
     def evaluate_gradient(
-        self, pos: np.ndarray, ignore_regions=False, element_scale_parameter=None
+        self, pos: np.ndarray, ignore_regions=False, element_scale_parameter=None, *, block=None,
+        restored_through=(),
     ) -> np.ndarray:
         """
 
@@ -177,6 +241,11 @@ class GeologicalFeature(BaseFeature):
         ----------
         locations : numpy array
             location where the gradient is being evaluated
+        block : dict, optional
+            fault block, see :meth:`evaluate_value`. The gradient is the
+            gradient of the block field.
+        restored_through : sequence of FaultSegment, optional
+            see :meth:`evaluate_value`
 
         Returns
         -------
@@ -185,6 +254,7 @@ class GeologicalFeature(BaseFeature):
         """
         if pos.shape[1] != 3:
             raise LoopValueError("Need Nx3 array of xyz points to evaluate gradient")
+        block = check_block(block)
         logger.info(f'Calculating gradient for {self.name}')
         if element_scale_parameter is None:
             if self.model is not None:
@@ -198,49 +268,80 @@ class GeologicalFeature(BaseFeature):
                 logger.error("element_scale_parameter must be a float")
                 element_scale_parameter = 1
 
+        from ..core import _native_model
+
+        native = _native_model.feature_gradient(
+            self,
+            pos,
+            element_scale_parameter,
+            block=block,
+            restored_through=restored_through,
+            ignore_regions=ignore_regions,
+        )
+        if native is not None:
+            return native
+
         if self.builder is not None:
             self.builder.up_to_date()
 
         v = np.zeros(pos.shape)
         v[:] = np.nan
-        mask = self._calculate_mask(pos, ignore_regions=ignore_regions)
+        mask = self._calculate_mask(
+            pos, ignore_regions=ignore_regions, block=block, restored_through=restored_through
+        )
         # evaluate the faults on the nodes of the faulted feature support
         # then evaluate the gradient at these points
-        if len(self.faults) > 0:
+        faults = self._unrestored_faults(restored_through)
+        if len(faults) > 0:
             # generate a regular tetrahedron for each point
             # we will then move these points by the fault and then recalculate the gradient.
             # this should work...
-            resolved = False
             tetrahedron = regular_tetraherdron_for_points(pos, element_scale_parameter)
+            # A fault that the block names has no jump, so a tetrahedron may cross it.
+            jumping = [f for f in faults if not block or f.name not in block]
 
-            while not resolved:
-                resolved = True
-                for f in self.faults:
-                    side = (
-                        f[0]
-                        .evaluate_value(tetrahedron.reshape(-1, 3), fillnan='nearest')
-                        .reshape(tetrahedron.shape[0], 4)
-                    )
-                    flag = np.logical_or(np.all(side > 0, axis=1), np.all(side < 0, axis=1))
-                    if np.any(~flag):
-                        logger.warning(
-                            f"Points are too close to fault {f[0].name}. Refining the tetrahedron"
+            def straddles(tet):
+                out = np.zeros(tet.shape[0], dtype=bool)
+                for f in jumping:
+                    # Each refinement makes a new corner batch: a probe, not a caller batch.
+                    with probe_points():
+                        side = (
+                            f[0]
+                            .evaluate_value(
+                                tet.reshape(-1, 3), fillnan='nearest', **block_kwargs(block)
+                            )
+                            .reshape(tet.shape[0], 4)
                         )
-                        element_scale_parameter *= 0.5
-                        tetrahedron = regular_tetraherdron_for_points(pos, element_scale_parameter)
-                        resolved = False
+                    out |= ~np.logical_or(np.all(side > 0, axis=1), np.all(side < 0, axis=1))
+                return out
 
-            tetrahedron_faulted = self._apply_faults(np.array(tetrahedron.reshape(-1, 3))).reshape(
-                tetrahedron.shape
-            )
+            # Make smaller only the tetrahedra that cross a fault, at most 10 times.
+            straddle = straddles(tetrahedron)
+            for _ in range(10):
+                if not np.any(straddle):
+                    break
+                logger.warning(
+                    f"{np.sum(straddle)} points are too close to a fault. Refining the tetrahedron"
+                )
+                element_scale_parameter *= 0.5
+                tetrahedron[straddle] = regular_tetraherdron_for_points(
+                    pos[straddle], element_scale_parameter
+                )
+                straddle[straddle] = straddles(tetrahedron[straddle])
+
+            tetrahedron_faulted = self._restore_points(
+                np.array(tetrahedron.reshape(-1, 3)), block=block, restored_through=restored_through
+            ).reshape(tetrahedron.shape)
 
             values = self.interpolator.evaluate_value(tetrahedron_faulted.reshape(-1, 3)).reshape(
                 (-1, 4)
             )
-            v[mask, :] = gradient_from_tetrahedron(tetrahedron[mask, :, :], values[mask])
+            # A point on a fault has no single gradient (the field jumps there), so it stays NaN.
+            ok = np.logical_and(mask, ~straddle)
+            v[ok, :] = gradient_from_tetrahedron(tetrahedron[ok, :, :], values[ok])
 
             return v
-        pos = self._apply_faults(pos)
+        pos = self._restore_points(pos, block=block, restored_through=restored_through)
         if mask.dtype not in [int, bool]:
             logger.error(f"Unable to evaluate gradient for {self.name}")
         else:

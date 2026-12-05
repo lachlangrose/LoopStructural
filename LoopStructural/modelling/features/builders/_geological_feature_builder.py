@@ -2,6 +2,8 @@
 Feature builder
 """
 
+from __future__ import annotations
+
 import numpy as np
 import pandas as pd
 
@@ -9,6 +11,7 @@ from ....interpolators import DiscreteInterpolator, GeologicalInterpolator, Inte
 from ....modelling.features import GeologicalFeature
 from ....utils import getLogger
 from ....utils._api_registry import public_api
+from ....utils._fault_block import cutters_first, restore_through, with_cutters
 from ....utils.helper import (
     get_data_bounding_box_map as get_data_bounding_box,
 )
@@ -23,9 +26,33 @@ from ....utils.helper import (
     weight_name,
     xyz_names,
 )
+from ....utils.maths import gradient_from_tetrahedron, regular_tetraherdron_for_points
 from ._base_builder import BaseBuilder
 
 logger = getLogger(__name__)
+
+
+def _native_step(model, fault, done):
+    """Return ``move(points)`` and ``rotate(vectors)`` of one fault, restored through ``done``.
+
+    They do what ``fault.apply_to_points`` and ``fault.apply_to_vectors`` do, with the
+    native snapshot of the model if it holds the fault and is up to date.
+    """
+    from ...core._native_model import restore_fault_step
+
+    kwargs = {"restored_through": done} if done else {}
+
+    def move(points):
+        native = restore_fault_step(model, fault, points, done)
+        return native if native is not None else fault.apply_to_points(points, **kwargs)
+
+    def rotate(vector):
+        # as FaultSegment.apply_to_vectors, with the nodes moved by move
+        tetra = regular_tetraherdron_for_points(vector[:, :3], 1.0)
+        corners = np.einsum('ikj,ij->ik', tetra - vector[:, None, :3], vector[:, 3:])
+        return gradient_from_tetrahedron(move(tetra.reshape(-1, 3)).reshape(-1, 4, 3), corners)
+
+    return move, rotate
 
 
 class GeologicalFeatureBuilder(BaseBuilder):
@@ -74,6 +101,7 @@ class GeologicalFeatureBuilder(BaseBuilder):
         )
         self.data = pd.DataFrame(columns=header)
         self.data_added = False
+        self._support_base = None
 
         self._feature = GeologicalFeature(
             self._name,
@@ -102,6 +130,7 @@ class GeologicalFeatureBuilder(BaseBuilder):
         )
         self._up_to_date = False
         self._interpolator.up_to_date = False
+        self.data_added = False
 
     @property
     def interpolator(self):
@@ -128,6 +157,8 @@ class GeologicalFeatureBuilder(BaseBuilder):
 
         """
         self.data = data_frame.copy()
+        self.data_added = False
+        self._up_to_date = False
 
     def add_orthogonal_feature(self, feature, w=1.0, region=None, step=1, B=0, sample_rule=None):
         """
@@ -168,7 +199,9 @@ class GeologicalFeatureBuilder(BaseBuilder):
         logger.info(f"Adding orthogonal constraint {feature.name} to {self.name}")
         self._up_to_date = False
 
-    def add_data_to_interpolator(self, constrained=False, force_constrained=False, **kwargs):
+    def add_data_to_interpolator(
+        self, constrained=False, force_constrained=False, restore=True, **kwargs
+    ):
         """
         Iterates through the list of data and applies any faults active on the
         data in the order they are added
@@ -177,6 +210,9 @@ class GeologicalFeatureBuilder(BaseBuilder):
         -----------
         constrained : boolean
         force_constrained : boolean
+        restore : boolean
+            If False, the vectors are not rotated and the points are not
+            restored through the faults.
 
         Returns
         -------
@@ -202,23 +238,39 @@ class GeologicalFeatureBuilder(BaseBuilder):
         mask_normal = np.all(~np.isnan(data.loc[:, normal_vec_names()].to_numpy(float)), axis=1)
         mask_tangent = np.all(~np.isnan(data.loc[:, tangent_vec_names()].to_numpy(float)), axis=1)
         mask_vector = mask_gradient | mask_normal | mask_tangent
-        if np.sum(mask_vector) > 0:
-            for f in self.faults:
-                if np.sum(mask_normal) > 0:
-                    data.loc[mask_normal, normal_vec_names()] = f.apply_to_vectors(
-                        data.loc[mask_normal, xyz_names() + normal_vec_names()].to_numpy(float)
-                    )
-                if np.sum(mask_gradient) > 0:
-                    data.loc[mask_gradient, gradient_vec_names()] = f.apply_to_vectors(
-                        data.loc[mask_gradient, xyz_names() + gradient_vec_names()].to_numpy(float)
-                    )
-                if np.sum(mask_tangent) > 0:
-                    data.loc[mask_tangent, tangent_vec_names()] = f.apply_to_vectors(
-                        data.loc[mask_tangent, xyz_names() + tangent_vec_names()].to_numpy(float)
-                    )
+        if restore and np.sum(mask_vector) > 0:
+            # Rotate each vector by each fault at its position restored so far, youngest
+            # fault first, as restore_through below moves the points. Each fault is told
+            # which faults are already restored, so a fault frame displaced by a younger
+            # fault is read at the restored position and does not restore it again
+            # (rotating at the present-day position made every fault restore through its
+            # whole chain of cutting faults at each step).
+            xyz = data.loc[:, xyz_names()].to_numpy(float)
+            done = ()
+            for f in cutters_first(with_cutters(self.faults)):
+                move, rotate = _native_step(self.model, f, done)
+                for mask, names in (
+                    (mask_normal, normal_vec_names()),
+                    (mask_gradient, gradient_vec_names()),
+                    (mask_tangent, tangent_vec_names()),
+                ):
+                    if np.sum(mask) > 0:
+                        data.loc[mask, names] = rotate(
+                            np.hstack((xyz[mask], data.loc[mask, names].to_numpy(float)))
+                        )
+                xyz = move(xyz)
+                done = done + (f,)
 
-        for f in self.faults:
-            data.loc[:, xyz_names()] = f.apply_to_points(data.loc[:, xyz_names()])
+        # Each fault once: a fault displaced by a younger fault of this list
+        # evaluates its frame at the points already restored by that fault.
+        if restore:
+            from ...core._native_model import restore_fault_list
+
+            xyz = data.loc[:, xyz_names()].to_numpy(float)
+            restored = restore_fault_list(self.model, self.faults, xyz)
+            data.loc[:, xyz_names()] = (
+                restored if restored is not None else restore_through(xyz, self.faults)
+            )
 
         # self.check_interpolation_geometry(data.loc[:,xyz_names()].to_numpy())
         # Now check whether there are enough constraints for the
@@ -519,52 +571,54 @@ class GeologicalFeatureBuilder(BaseBuilder):
         self.interpolator.support.origin = origin
         self.interpolator.support.maximum = maximum
         self.interpolator.support.rotation_xy = rotation
+        self._support_base = None
         self._up_to_date = False
 
         while self.interpolator.dof < 100:
             self.interpolator.support.step_vector = self.interpolator.support.step_vector * 0.9
 
-    def check_interpolation_geometry(self, data, buffer=0.3):
+    def check_interpolation_geometry(self, data, buffer=0.3, restore=True):
         """Check the interpolation support geometry
         to data to make sure everything fits
         Apply the fault to the model grid to ensure that the support
         is big enough to capture the faulted feature.
+        If restore is False, the grid is not restored through the faults.
         """
         if self.interpolator.support is not None:
             logger.info(f"Checking interpolation geometry for {self.name}")
             # The grid and the fault restoration are in world coordinates.
             pts = self.model.bounding_box.with_buffer(buffer).regular_grid(local=False)
-            for f in self.faults:
-                pts = f.apply_to_points(pts)
+            if restore:
+                pts = restore_through(pts, self.faults)
             pts = self.interpolator.world_to_local_points(pts)
             # Use copies. Do not change the support arrays in place.
-            origin = np.minimum(self.interpolator.support.origin.copy(), np.min(pts, axis=0))
-            maximum = np.maximum(self.interpolator.support.maximum.copy(), np.max(pts, axis=0))
+            # Grow from the first support, not from a grown one: a rebuild after
+            # a change must give the same support as a first build.
+            if getattr(self, "_support_base", None) is None:
+                self._support_base = (
+                    self.interpolator.support.origin.copy(),
+                    self.interpolator.support.maximum.copy(),
+                )
+            origin = np.minimum(self._support_base[0], np.min(pts, axis=0))
+            maximum = np.maximum(self._support_base[1], np.max(pts, axis=0))
             self.interpolator.support.origin = origin
             self.interpolator.support.maximum = maximum
             self.update_build_arguments({'nelements': self.interpolator.n_elements})
 
-    def build(self, data_region=None, **kwargs):
-        """
-        Runs the interpolation and builds the geological feature
+    def _prepare_interpolator(self, data_region, restore, native, **kwargs):
+        """Add the data and set up the interpolator, the steps before the constraints.
 
         Parameters
         ----------
-        fold : FoldEvent
-        fold_weights : dict
-        data_region : double <1
-            If not none adds a region around the data points to the interpolation
-            with data_region as a buffer
+        data_region : float or None
+            Buffer around the data points, as in `build`.
+        restore : bool
+            Passed to `add_data_to_interpolator`.
+        native : bool
+            If True, the interpolator solver is set to "native" before the setup.
         kwargs
-
-        Returns
-        -------
-
+            Keywords of `build`.
         """
-        logger.info(f'Building {self.name}')
-        # self.get_interpolator(**kwargs)
-        for f in self.faults:
-            f.builder.update()
         domain = kwargs.get("domain", None)
         if 'nelements' in kwargs:
             # if the number of elements has changed then update the interpolator
@@ -578,8 +632,9 @@ class GeologicalFeatureBuilder(BaseBuilder):
                 logger.info(f'Interpolator nelements {self.interpolator.n_elements}')
                 self._up_to_date = False
         if domain:
-            self.check_interpolation_geometry(None)
-        self.add_data_to_interpolator(**kwargs)
+            # The native job must not build or evaluate a fault: no restore.
+            self.check_interpolation_geometry(None, restore=not native)
+        self.add_data_to_interpolator(restore=restore, **kwargs)
         if data_region is not None:
             xyz = self.interpolator.get_data_locations()
             bb, region = get_data_bounding_box(xyz, data_region)
@@ -605,20 +660,81 @@ class GeologicalFeatureBuilder(BaseBuilder):
             self.interpolator.set_region(region=region)
         # The interpolator must know the solver before setup: with
         # solver="native" the setup builds no sparse rows in Python.
-        if kwargs.get('solver') is not None:
+        if native:
+            self.interpolator.solver = "native"
+        elif kwargs.get('solver') is not None:
             self.interpolator.solver = kwargs['solver']
         logger.info(f'Setting up interpolator for {self.name}')
         self.interpolator.setup_interpolator(**kwargs)
+
+    def prepare_native_job(self, **kwargs) -> tuple[dict, dict, float | None]:
+        """Prepare the interpolator for the native build, without constraints or solve.
+
+        Parameters
+        ----------
+        kwargs
+            Keywords of `build`.
+
+        Returns
+        -------
+        tuple
+            The setup keywords, the solver keywords and the tolerance.
+        """
+        logger.info(f'Preparing native job for {self.name}')
+        self._prepare_interpolator(kwargs.pop('data_region', None), False, True, **kwargs)
+        return kwargs, kwargs.get('solver_kwargs', {}), kwargs.get('tol', None)
+
+    def build(self, data_region=None, **kwargs):
+        """
+        Runs the interpolation and builds the geological feature
+
+        Parameters
+        ----------
+        fold : FoldEvent
+        fold_weights : dict
+        data_region : double <1
+            If not none adds a region around the data points to the interpolation
+            with data_region as a buffer
+        kwargs
+
+        Returns
+        -------
+
+        """
+        logger.info(f'Building {self.name}')
+        for f in self.faults:
+            f.builder.update()
+        self._prepare_interpolator(data_region, True, False, **kwargs)
         logger.info(f'installing gradient constraints {self.name}')
         self.install_gradient_constraint()
         logger.info(f'installing equality constraints {self.name}')
         self.install_equality_constraints()
         logger.info(f'running interpolation for {self.name}')
 
+        solve_kwargs = {}
+        # A position tolerance of the feature, else the one of the model.
+        # It is passed only when set: other interpolators do not take it.
+        position_tolerance = kwargs.get(
+            'position_tolerance', getattr(self.model, 'position_tolerance', None)
+        )
+        if position_tolerance is not None:
+            import inspect
+
+            if 'position_tolerance' in inspect.signature(self.interpolator.solve_system).parameters:
+                solve_kwargs['position_tolerance'] = position_tolerance
+            else:
+                logger.warning(
+                    f'{type(self.interpolator).__name__} has no position_tolerance; '
+                    f'{self.name} is solved with tol'
+                )
         self.interpolator.solve_system(
-            solver=kwargs.get('solver', 'cg'),
+            solver=kwargs.get(
+                'solver',
+                'native' if self.interpolator.solver == 'native' else 'cg',
+            ),
             tol=kwargs.get('tol', None),
             solver_kwargs=kwargs.get('solver_kwargs', {}),
+            **solve_kwargs,
         )
         logger.info(f'Finished building  {self.name}')
         self._up_to_date = True

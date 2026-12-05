@@ -1,8 +1,10 @@
 """
 Main entry point for creating a geological model
 """
+
 from __future__ import annotations
 
+import threading
 import warnings
 
 import numpy as np
@@ -21,16 +23,20 @@ from ...modelling.features import (
 from ...modelling.features.fault import FaultSegment
 from ...modelling.features.fold import FoldFrame
 from ...utils import LoopValueError, getLogger, public_api, strikedip2vector, timed_stage
+from ...utils._fault_block import check_block
 from ...utils.helper import (
     all_heading,
     gradient_vec_names,
 )
+from ..features._evaluation import evaluation_scope
 from ..features._feature_converters import (
     add_fold_to_feature as _add_fold_to_feature,
 )
 from ..features._feature_converters import (
     convert_feature_to_structural_frame as _convert_feature_to_structural_frame,
 )
+from . import _native_build, _native_model
+from ._change_tracking import mark_stale, record_sources
 from ._feature_registry import FeatureBuilderRegistry
 from ._model_exporter import ModelExporter
 from ._model_feature_factory import ModelFeatureFactory
@@ -60,6 +66,17 @@ class GeologicalModel:
         the origin of the model box
     parameters : dict
         a dictionary tracking the parameters used to build the model
+    tol : float
+        absolute tolerance of the residual of the solver, 1e-10 of the
+        longest side of the model. It has no length meaning.
+    position_tolerance : float or None
+        how far the isosurfaces of a cg-solved feature may be from the
+        isosurfaces of the fully converged field, as a length in the units
+        of the model (for example 1.0 for 1 m). It is an estimate, not a
+        bound: see ``DiscreteInterpolator.solve_system``. None (default)
+        keeps the stop on the solver residual. Set it before the features
+        are built; a feature can have its own value with the keyword
+        ``position_tolerance`` of the ``create_and_add_*`` methods.
 
 
     """
@@ -134,7 +151,31 @@ class GeologicalModel:
         self._stratigraphic_column = StratigraphicColumn()
 
         self.tol = 1e-10 * np.max(self.bounding_box.maximum - self.bounding_box.origin)
+        self.position_tolerance = None
         self._dtm = None
+        self._explicit_relations = False
+        self._init_native_state()
+
+    def _init_native_state(self) -> None:
+        """Set the private attributes of the native model."""
+        self._native = None
+        self._native_lock = threading.RLock()
+        self._source_revisions = {}
+        self._box_revision = None
+        if "_native_build_enabled" not in self.__dict__:
+            self._native_build_enabled = None
+        if "_native_model_enabled" not in self.__dict__:
+            self._native_model_enabled = None
+
+    def __getstate__(self) -> dict:
+        """Return the state to pickle, without the native model."""
+        skip = ("_native", "_native_lock", "_source_revisions", "_box_revision")
+        return {k: v for k, v in self.__dict__.items() if k not in skip}
+
+    def __setstate__(self, state: dict) -> None:
+        """Set the state and make the private attributes of the native model."""
+        self.__dict__.update(state)
+        self._init_native_state()
 
     @public_api(tier="stable")
     def to_dict(self):
@@ -150,36 +191,67 @@ class GeologicalModel:
 
     @public_api(tier="provisional")
     def to_recipe_dict(self, data_reference=None):
-        """Return a YAML/JSON-friendly recipe for rebuilding the model.
+        """Return a YAML/JSON-friendly recipe (version 2) of the model.
 
-        This captures the construction inputs needed for stage 3a: bounding
-        box, stratigraphic column, and either inline model data or a file
-        reference to it.
+        Parameters
+        ----------
+        data_reference : str or Path, optional
+            Path to an external CSV file to reference instead of embedding
+            the data inline. If None, the data is embedded.
+
+        Returns
+        -------
+        dict
+            The recipe, with the sections ``bounding_box``,
+            ``stratigraphic_column``, ``data_source`` and ``features``.
+
+        Raises
+        ------
+        RecipeError
+            If the model has a part that has no recipe form.
         """
         return ModelSerializer.to_recipe_dict(self, data_reference=data_reference)
 
     @classmethod
     @public_api(tier="provisional")
-    def from_recipe_dict(cls, recipe):
-        """Rebuild a geological model from a recipe dictionary."""
-        return ModelSerializer.from_recipe_dict(cls, recipe)
+    def from_recipe_dict(cls, recipe, *, base_path=None):
+        """Rebuild a geological model from a recipe dictionary.
+
+        Parameters
+        ----------
+        recipe : dict
+            The recipe, version 1 or 2.
+        base_path : str or Path, optional
+            Folder for relative data paths.
+
+        Returns
+        -------
+        GeologicalModel
+            The model. It is not built.
+        """
+        return ModelSerializer.from_recipe_dict(cls, recipe, base_path=base_path)
 
     @public_api(tier="provisional")
     def to_recipe_json(self, data_reference=None, indent=2):
-        """Return a JSON-formatted string of the recipe.
+        """Return a JSON string of the recipe (deprecated).
 
         Parameters
         ----------
         data_reference : str, optional
             Path to an external CSV file to reference instead of embedding
-            data inline in the JSON. If None, data is embedded.
+            data inline. If None, data is embedded.
         indent : int, optional
             JSON indentation level. Default is 2.
 
         Returns
         -------
         str
-            JSON-formatted recipe string.
+            JSON-formatted recipe string (version 2).
+
+        Warns
+        -----
+        DeprecationWarning
+            Always. Use ``save_recipe`` with a ``.yaml`` file.
         """
         return ModelSerializer.to_recipe_json(self, data_reference=data_reference, indent=indent)
 
@@ -206,35 +278,43 @@ class GeologicalModel:
         return ModelSerializer.from_recipe_json(cls, json_str)
 
     @public_api(tier="provisional")
-    def save_recipe(self, filename, data_reference=None):
-        """Save the recipe to a JSON file.
+    def save_recipe(self, filename, data_reference=None, *, solved_fields=False):
+        """Save the recipe (version 2) to a YAML file.
 
         Parameters
         ----------
         filename : str or Path
-            Path to the output JSON file.
+            Output file. A ``.json`` name writes JSON (deprecated).
         data_reference : str, optional
             Path to an external CSV file to reference instead of embedding
-            data inline in the JSON. If None, data is embedded.
+            data inline. If None, data is embedded.
+        solved_fields : bool, optional
+            If True, also write the solved fields next to the recipe.
+            Default is False.
         """
-        ModelSerializer.save_recipe(self, filename, data_reference=data_reference)
+        ModelSerializer.save_recipe(
+            self, filename, data_reference=data_reference, solved_fields=solved_fields
+        )
 
     @classmethod
     @public_api(tier="provisional")
-    def load_recipe(cls, filename):
-        """Load a geological model from a recipe JSON file.
+    def load_recipe(cls, filename, *, solved_fields=True):
+        """Load a geological model from a recipe file.
 
         Parameters
         ----------
         filename : str or Path
-            Path to the recipe JSON file.
+            Path to the recipe file (YAML or JSON).
+        solved_fields : bool, optional
+            If True and a solved-fields file exists next to the recipe,
+            load it so the model needs no new solve. Default is True.
 
         Returns
         -------
         GeologicalModel
             The reconstructed geological model.
         """
-        return ModelSerializer.load_recipe(cls, filename)
+        return ModelSerializer.load_recipe(cls, filename, solved_fields=solved_fields)
 
     def __str__(self):
         return f"GeologicalModel with {len(self.features)} features"
@@ -312,13 +392,17 @@ class GeologicalModel:
                     logger.warning(f"Cannot add splay {edge[1]} or {edge[0]} are not in the model")
                     continue
                 splay = False
-                if "angle" in properties and float(properties["angle"]) < 30 and (
-                    "dip_dir" not in processor.stratigraphic_column["faults"][edge[0]]
-                    or np.abs(
-                        processor.stratigraphic_column["faults"][edge[0]]["dip_dir"]
-                        - processor.stratigraphic_column["faults"][edge[1]]["dip_dir"]
+                if (
+                    "angle" in properties
+                    and float(properties["angle"]) < 30
+                    and (
+                        "dip_dir" not in processor.stratigraphic_column["faults"][edge[0]]
+                        or np.abs(
+                            processor.stratigraphic_column["faults"][edge[0]]["dip_dir"]
+                            - processor.stratigraphic_column["faults"][edge[1]]["dip_dir"]
+                        )
+                        < 90
                     )
-                    < 90
                 ):
                     # splay
                     region = model[edge[1]].builder.add_splay(model[edge[0]])
@@ -469,7 +553,7 @@ class GeologicalModel:
     def intrusions(self):
         intrusions = []
         for f in self.features:
-            if f.type == "intrusion":
+            if f.type == FeatureType.INTRUSION:
                 intrusions.append(f)
         return intrusions
 
@@ -535,9 +619,10 @@ class GeologicalModel:
                 self.features.append(feature)
                 self.feature_name_index[feature.name] = len(self.features) - 1
                 logger.info(f"Adding {feature.name} to model at location {len(self.features)}")
-        FeatureRelationshipManager.add_domain_fault_above(self, feature)
-        if feature.type == FeatureType.INTERPOLATED:
-            FeatureRelationshipManager.add_unconformity_above(self, feature)
+        if not getattr(self, "_explicit_relations", False):
+            FeatureRelationshipManager.add_domain_fault_above(self, feature)
+            if feature.type == FeatureType.INTERPOLATED:
+                FeatureRelationshipManager.add_unconformity_above(self, feature)
         feature.model = self
 
     def data_for_feature(self, feature_name: str) -> pd.DataFrame:
@@ -654,7 +739,8 @@ class GeologicalModel:
         # if the colour for a unit hasn't been specified we can just sample from
         # a colour map e.g. tab20
         logger.info("Adding stratigraphic column to model")
-        for i, g in enumerate(stratigraphic_column.keys()):
+        groups = []
+        for g in stratigraphic_column:
             if g == 'faults':
                 logger.info('Not adding faults to stratigraphic column')
                 continue
@@ -664,12 +750,10 @@ class GeologicalModel:
                     min_val = stratigraphic_column[g][u]["min"]
                     max_val = stratigraphic_column[g][u].get("max", None)
                     thickness = max_val - min_val if max_val is not None else None
-                logger.info(
-                    f"""
+                logger.info(f"""
                                model.stratigraphic_column.add_unit({u},
                                colour={stratigraphic_column[g][u].get("colour", None)},
-                                 thickness={thickness})"""
-                )
+                                 thickness={thickness})""")
                 self.stratigraphic_column.add_unit(
                     u,
                     colour=stratigraphic_column[g][u].get("colour", None),
@@ -679,6 +763,12 @@ class GeologicalModel:
             self.stratigraphic_column.add_unconformity(
                 name=f"{g}unconformity",
             )
+            if stratigraphic_column[g]:
+                groups.append(g)
+        # each dict group is added on top, so the first group ends at the bottom of the
+        # column; get_groups() and evaluate_model depend on this order
+        # get_groups() numbers groups from the top of the column, the last group added
+        for i, g in enumerate(reversed(groups)):
             self.stratigraphic_column.group_mapping[f'Group_{i}'] = g
 
     @public_api(tier="provisional")
@@ -709,7 +799,11 @@ class GeologicalModel:
         feature : BaseFeature
             the created geological feature, or None if it could not be built
         """
-        return FeatureBuilderRegistry.create(feature_type, self, name, **params)
+        feature = FeatureBuilderRegistry.create(feature_type, self, name, **params)
+        if name in self.feature_name_index:
+            target = self.features[self.feature_name_index[name]]
+            target._recipe_parameters = {"type": feature_type, "params": dict(params)}
+        return feature
 
     @public_api(tier="stable")
     def create_and_add_foliation(
@@ -920,6 +1014,32 @@ class GeologicalModel:
         """
         Use an existing feature to add an unconformity to the model.
 
+        The unconformity is erosional. ``feature`` exists only above it. The
+        other features of the model back to the last unconformity, and the
+        features that are added later, exist only below it.
+
+        The unconformity also truncates the faults that are older than it:
+        such a fault takes the region of the unconformity, so its frame and
+        its surface exist only below the unconformity and it moves no point
+        above it (it does not displace ``feature``).
+
+        **Which faults are older.** The features of a model are in the order
+        in which they were added, and a new feature is displaced by every
+        fault that the model has at that moment, unless its ``faults``
+        argument gives another list. A fault is *younger* than the
+        unconformity if it displaces ``feature``, or a feature that lies
+        above an earlier unconformity (a feature that this unconformity does
+        not truncate); it then cuts the unconformity and is not changed.
+        Every other fault is *older*:
+
+        * a fault that is added after ``feature`` (before or after this
+          call),
+        * a fault that was added before ``feature`` and that the ``faults``
+          argument of ``feature`` leaves out.
+
+        A fault that is added after several unconformities is truncated by
+        each of them.
+
         Parameters
         ----------
         feature : GeologicalFeature
@@ -941,6 +1061,10 @@ class GeologicalModel:
     ) -> GeologicalFeature:
         """
         Use an existing feature to add an unconformity to the model.
+
+        An onlap unconformity does not truncate faults: no fault takes its
+        region, whether the fault is added before or after this call. Only
+        :meth:`add_unconformity` (erosional) truncates the older faults.
 
         Parameters
         ----------
@@ -985,6 +1109,12 @@ class GeologicalModel:
         """
         feature = self.get_feature_by_name(feature_name)
         folded_feature = _add_fold_to_feature(feature, fold_frame, **kwargs)
+        folded_feature._recipe_source = {
+            "op": "fold",
+            "original": feature,
+            "fold_frame": fold_frame.name,
+            "settings": dict(kwargs),
+        }
         self._add_feature(folded_feature)
         return folded_feature
 
@@ -1009,6 +1139,7 @@ class GeologicalModel:
         """
         feature = self.get_feature_by_name(feature_name)
         frame = _convert_feature_to_structural_frame(feature, **kwargs)
+        frame._recipe_source = {"op": "frame", "original": feature, "settings": dict(kwargs)}
         self._add_feature(frame)
         return frame
 
@@ -1192,7 +1323,7 @@ class GeologicalModel:
         Returns
         -------
         stratigraphic_id : np.array(N,dtype=int)
-            the stratigraphic index for locations
+            unit id (StratigraphicUnit.id), -1 if unassigned
 
         Examples
         --------
@@ -1240,16 +1371,19 @@ class GeologicalModel:
             logger.warning("No stratigraphic column defined")
             return strat_id
 
-        s_id = 0
-        for g in reversed(self.stratigraphic_column.get_groups()):
-            feature_id = self.feature_name_index.get(g.name, -1)
-            if feature_id >= 0:
-                vals = self.features[feature_id].evaluate_value(xyz)
-                for u in g.units:
-                    strat_id[np.logical_and(vals < u.max(), vals > u.min())] = s_id
-                    s_id += 1
-            if feature_id == -1:
-                logger.error(f"Model does not contain {g.name}")
+        ids = _native_model.model_ids(self, xyz)
+        if ids is not None:
+            return ids.astype(int)
+        # one scope for all groups: they share the restorations of equal fault sets
+        with evaluation_scope(self):
+            for g in reversed(self.stratigraphic_column.get_groups()):
+                feature_id = self.feature_name_index.get(g.name, -1)
+                if feature_id >= 0:
+                    vals = self.features[feature_id].evaluate_value(xyz)
+                    for u in g.units:
+                        strat_id[np.logical_and(vals < u.max(), vals > u.min())] = u.id
+                if feature_id == -1:
+                    logger.error(f"Model does not contain {g.name}")
 
         return strat_id
 
@@ -1273,13 +1407,18 @@ class GeologicalModel:
         # evaluate_model.
         xyz = np.array(points)
         grad = np.zeros(xyz.shape)
-        for g in reversed(self.stratigraphic_column.get_groups()):
-            feature_id = self.feature_name_index.get(g.name, -1)
-            if feature_id >= 0:
-                gradt = self.features[feature_id].evaluate_gradient(xyz)
-                grad[~np.isnan(gradt).any(axis=1)] = gradt[~np.isnan(gradt).any(axis=1)]
-            if feature_id == -1:
-                logger.error(f"Model does not contain {g.name}")
+        native = _native_model.model_gradient(self, xyz)
+        if native is not None:
+            return native
+        # one scope for all groups: they share the restorations of equal fault sets
+        with evaluation_scope(self):
+            for g in reversed(self.stratigraphic_column.get_groups()):
+                feature_id = self.feature_name_index.get(g.name, -1)
+                if feature_id >= 0:
+                    gradt = self.features[feature_id].evaluate_gradient(xyz)
+                    grad[~np.isnan(gradt).any(axis=1)] = gradt[~np.isnan(gradt).any(axis=1)]
+                if feature_id == -1:
+                    logger.error(f"Model does not contain {g.name}")
 
         return grad
 
@@ -1303,10 +1442,11 @@ class GeologicalModel:
         # `scale` is retained for API-signature compatibility only -- see
         # evaluate_model.
         vals = np.zeros(points.shape[0])
-        for f in self.features:
-            if f.type == FeatureType.FAULT:
-                disp = f.displacementfeature.evaluate_value(points)
-                vals[~np.isnan(disp)] += disp[~np.isnan(disp)]
+        with evaluation_scope(self):
+            for f in self.features:
+                if f.type == FeatureType.FAULT:
+                    disp = f.displacementfeature.evaluate_value(points)
+                    vals[~np.isnan(disp)] += disp[~np.isnan(disp)]
         return vals  # convert from restoration magnutude to displacement
 
     @public_api(tier="stable")
@@ -1375,7 +1515,8 @@ class GeologicalModel:
         # evaluate_model.
         feature = self.get_feature_by_name(feature_name)
         if feature:
-            return feature.evaluate_value(xyz)
+            with evaluation_scope(self):
+                return feature.evaluate_value(xyz)
         else:
             return np.zeros(xyz.shape[0])
 
@@ -1399,14 +1540,126 @@ class GeologicalModel:
         """
         # `scale` is retained for API-signature compatibility only -- see
         # evaluate_model.
+        return self.get_feature_by_name(feature_name).evaluate_gradient(xyz)
+
+    @public_api(tier="provisional")
+    def evaluate_feature_block_value(
+        self, feature_name: str, xyz: np.ndarray, block: dict, *, ignore_regions: bool = True
+    ) -> np.ndarray:
+        """Evaluate a feature as it is in one fault block.
+
+        A fault block gives, for faults that displace the feature, the side of
+        the fault that every point is taken to be on: ``+1`` the hanging wall
+        (fault frame coordinate gx > 0), ``-1`` the footwall, ``0`` the fault
+        is absent (it moves no point). The result is the field of that block,
+        extended smoothly over the whole model: it has no jump across the
+        faults that the block names, and it equals
+        :meth:`evaluate_feature_value` wherever the points are in that block.
+        A fault that the block does not name keeps the side of each point.
+
+        The block is also used for the faults that displace the faults of the
+        feature, and for the regions of the faults (for example, a fault that
+        abuts on the hanging wall of another fault is absent in a block that
+        puts the points on the footwall of that fault).
+
+        The call changes no state, so calls with different blocks can run at
+        the same time.
+
+        Parameters
+        ----------
+        feature_name : str
+            name of the feature
+        xyz : np.ndarray
+            Nx3 locations, world coordinates
+        block : dict
+            maps fault names (or faults) to +1, -1 or 0
+        ignore_regions : bool, optional
+            do not apply the regions of the feature itself (for example a
+            younger unconformity), by default True: the block field covers the
+            whole support of the feature
+
+        Returns
+        -------
+        np.ndarray
+            N values, NaN where the feature has no support
+
+        Examples
+        --------
+        >>> hanging_wall = model.evaluate_feature_block_value("strat", xyz, {"fault": 1})
+        >>> footwall = model.evaluate_feature_block_value("strat", xyz, {"fault": -1})
+        """
         feature = self.get_feature_by_name(feature_name)
-        if feature:
-            return feature.evaluate_gradient(xyz)
-        else:
-            return np.zeros(xyz.shape[0])
+        return feature.evaluate_value(
+            np.asarray(xyz, dtype=float),
+            ignore_regions=ignore_regions,
+            block=self._check_fault_block(block),
+        )
+
+    @public_api(tier="provisional")
+    def evaluate_feature_block_gradient(
+        self, feature_name: str, xyz: np.ndarray, block: dict, *, ignore_regions: bool = True
+    ) -> np.ndarray:
+        """Evaluate the gradient of a feature as it is in one fault block.
+
+        See :meth:`evaluate_feature_block_value` for the block and the
+        parameters.
+
+        Returns
+        -------
+        np.ndarray
+            Nx3 gradients, NaN where the feature has no support
+        """
+        feature = self.get_feature_by_name(feature_name)
+        return feature.evaluate_gradient(
+            np.asarray(xyz, dtype=float),
+            ignore_regions=ignore_regions,
+            block=self._check_fault_block(block),
+        )
+
+    @public_api(tier="provisional")
+    def get_feature_relations(self) -> dict:
+        """Return the relations between the features of the model.
+
+        For each fault: the faults that displace it, the faults it abuts on
+        and on which side, the unconformities that truncate it. For each
+        other feature: the faults that displace it (restore order) and the
+        unconformities that truncate it. For each unconformity: its series,
+        value and what it truncates. And the order in which the features were
+        added (the event order). The result is a plain dictionary, valid
+        before and after :meth:`update`; nothing is changed. See
+        :meth:`FeatureRelationshipManager.relations` for the keys.
+
+        Returns
+        -------
+        dict
+            keys ``events``, ``faults``, ``features``, ``unconformities``
+
+        Examples
+        --------
+        >>> rel = model.get_feature_relations()
+        >>> rel["faults"]["f_pre"]["displaced_by"]
+        ['f_post']
+        """
+        return FeatureRelationshipManager.relations(self)
+
+    def _check_fault_block(self, block) -> dict:
+        """Check that a fault block names only faults of this model."""
+        block = check_block(block)
+        if block is None:
+            raise ValueError("block must map fault names to +1, -1 or 0")
+        unknown = sorted(set(block) - set(self.fault_names()))
+        if unknown:
+            raise ValueError(f"block names faults that are not in the model: {unknown}")
+        return block
 
     @public_api(tier="stable")
     def update(self, verbose=False, progressbar=True):
+        with self._native_lock:
+            mark_stale(self)
+            self._update(verbose, progressbar)
+            record_sources(self)
+
+    def _update(self, verbose, progressbar):
         total_dof = 0
         nfeatures = 0
         for f in self.features:
@@ -1423,10 +1676,8 @@ class GeologicalModel:
                 total_dof += f.interpolator.dof
                 continue
         if verbose:
-            logger.info(
-                f"Updating geological model. There are: \n {nfeatures} \
-                    geological features that need to be interpolated\n"
-            )
+            logger.info(f"Updating geological model. There are: \n {nfeatures} \
+                    geological features that need to be interpolated\n")
 
         with timed_stage(logger, "update", nfeatures=nfeatures, total_dof=total_dof):
             if progressbar:
@@ -1435,15 +1686,23 @@ class GeologicalModel:
 
                     # Load tqdm with size counter instead of file counter
                     with tqdm(total=nfeatures) as pbar:
-                        for f in self.features:
-                            pbar.set_description(f"Interpolating {f.name}")
-                            f.builder.up_to_date(callback=pbar.update)
+                        self._build_features(pbar)
                     return
                 except ImportError:
                     logger.warning("Failed to import tqdm, disabling progress bar")
 
-            for f in self.features:
-                f.builder.up_to_date()
+            self._build_features(None)
+
+    def _build_features(self, pbar):
+        """Build the features with the native build or the Python build."""
+        callback = pbar.update if pbar is not None else None
+        if _native_build.native_build_enabled(self):
+            _native_build.build(self, self.features, callback)
+            return
+        for f in self.features:
+            if pbar is not None:
+                pbar.set_description(f"Interpolating {f.name}")
+            f.builder.up_to_date(callback=callback)
 
     @public_api(tier="stable")
     def stratigraphic_ids(self):
@@ -1494,7 +1753,8 @@ class GeologicalModel:
 # ModelFeatureFactory.build_* staticmethod; new feature types register here
 # without modifying GeologicalModel's source.
 FeatureBuilderRegistry.register(
-    "foliation", lambda model, name, **params: ModelFeatureFactory.build_foliation(model, name, **params)
+    "foliation",
+    lambda model, name, **params: ModelFeatureFactory.build_foliation(model, name, **params),
 )
 FeatureBuilderRegistry.register(
     "fold_frame",
@@ -1506,7 +1766,9 @@ FeatureBuilderRegistry.register(
 )
 FeatureBuilderRegistry.register(
     "folded_fold_frame",
-    lambda model, name, **params: ModelFeatureFactory.build_folded_fold_frame(model, name, **params),
+    lambda model, name, **params: ModelFeatureFactory.build_folded_fold_frame(
+        model, name, **params
+    ),
 )
 FeatureBuilderRegistry.register(
     "intrusion",

@@ -1,0 +1,33 @@
+{
+  "box_size": 1000.0,
+  "case": "an_dipping_plane",
+  "data_sha256": "618d42e22dfccc0abf9706f9cef2aceaf9c00563db0f023a0fa6772cebcd35a1",
+  "engine": "python",
+  "provenance": {
+    "LoopStructural": "1.12.0",
+    "commit": "8209e4adca4dc9b9708a2103664185d46efbb365",
+    "computer": {
+      "cpu": "12th Gen Intel(R) Core(TM) i7-12700H",
+      "machine": "x86_64"
+    },
+    "dirty": true,
+    "numpy": "2.5.5",
+    "os": "Linux-7.0.0-44-generic-x86_64-with-glibc2.43",
+    "python": "3.13.13",
+    "scipy": "1.18.1",
+    "threads": {
+      "MKL_NUM_THREADS": null,
+      "OMP_NUM_THREADS": null,
+      "OPENBLAS_NUM_THREADS": null,
+      "RAYON_NUM_THREADS": null,
+      "cpu_count": 20
+    }
+  },
+  "reason": "regenerate: project vertices onto surface (spec 008 review)",
+  "recipe_sha256": "785439df0a54a609b4017030c985dd338fb7365ceaf95f8c606922484f883654",
+  "reference_sha256": "80cf21607cbdea2f576e39b44c5dddda36f83977e746367bb1e8b0427cde22df",
+  "schema": "LoopStructural.ModelGoldenReference",
+  "source": "analytic",
+  "tags": [],
+  "version": 1
+}
