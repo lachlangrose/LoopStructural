@@ -159,6 +159,14 @@ def source_objects(model: object) -> list:
         if frame is not None:
             members = tuple(o for m in frame.features[:3] for o in feature_objects(m))
             sources.append((frame, (frame, *members)))
+        if fold is not None:
+            profiles = (
+                getattr(fold, n, None) for n in ("fold_axis_rotation", "fold_limb_rotation")
+            )
+            parts = [fold, *(p for p in profiles if p is not None)]
+            if frame is not None:
+                parts.extend(o for m in frame.features[:3] for o in feature_objects(m))
+            sources.append((fold, tuple(parts)))
     return sources
 
 

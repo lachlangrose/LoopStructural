@@ -919,3 +919,8 @@ are removed by the next stage after its own comparison passes (009 C-003).
 - OP1 to OP12: defaults used, as the tasks say.
 - Environment: the 011 worktree has its own `.venv`. Run commands with
   `VIRTUAL_ENV=<worktree>/.venv PATH=<worktree>/.venv/bin:$PATH`.
+- T004 needed edits in `model/mod.rs`, `python.rs` and `tests/model_build.rs`
+  (module declarations, new `Job` fields). Accepted: the stubs cannot
+  compile without them. Also added: type alias `FoldDirections`, stubs
+  `barycentre` and `volume` in `tetra::` and `p2::`.
+- T001 baseline ran at load ~47. s2[2] and s1[2] baselines are 0.000 s (targets ~0). T026 re-measures both in one run and reports those two as not measurable if still ~0.

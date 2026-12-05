@@ -37,7 +37,7 @@
 
 ## Phase 1: Setup
 
-- [ ] T001 [P] [Setup] [M] Check the start condition and measure the FR-012 baselines (OP7, OP9).
+- [x] T001 [P] [Setup] [M] Check the start condition and measure the FR-012 baselines (OP7, OP9).
   - Files: `benchmarks/native_folds/__init__.py`, `benchmarks/native_folds/timing.py`, `specs/011-native-folds-and-meshes/measurements.md`
   - Needs: none
   - Wave: 1
@@ -60,7 +60,7 @@
     raises `SystemExit("T026")`. Record CPU, thread settings, commit.
     Targets (OP9): SC-002 = 0.25 x build; SC-003 = 0.15 x each feature.
 
-- [ ] T002 [P] [Setup] [S] Add the test package `tests/native_folds` with its fixtures.
+- [x] T002 [P] [Setup] [S] Add the test package `tests/native_folds` with its fixtures.
   - Files: `tests/native_folds/__init__.py`, `tests/native_folds/conftest.py`
   - Needs: none
   - Wave: 1
@@ -77,7 +77,7 @@
     `model._native_build_enabled = native`, and returns the model (not
     built).
 
-- [ ] T003 [P] [Found] [M] Solver crate: add the `SparseProblem` type with stub bodies (D1, OP1).
+- [x] T003 [P] [Found] [M] Solver crate: add the `SparseProblem` type with stub bodies (D1, OP1).
   - Files: `packages/loop_interpolation_core/src/sparse.rs`, `packages/loop_interpolation_core/src/lib.rs`
   - Needs: none
   - Wave: 1
@@ -97,8 +97,8 @@
     `Problem`); the other bodies return `Err(CoreError::Unsupported {
     setting: "not implemented".into() })` or `0`.
 
-- [ ] T004 [P] [Found] [M] Rust: add the mesh, fold and mesh-job types with stub functions (D2, D3, D4.1, D5).
-  - Files: `packages/loop_model_core/src/lib.rs`, `packages/loop_model_core/src/mesh/mod.rs`, `packages/loop_model_core/src/mesh/tetra.rs`, `packages/loop_model_core/src/mesh/p2.rs`, `packages/loop_model_core/src/mesh/field.rs`, `packages/loop_model_core/src/model/fold.rs`, `packages/loop_model_core/src/model/mesh_rows.rs`, `packages/loop_model_core/src/model/build.rs`
+- [x] T004 [P] [Found] [M] Rust: add the mesh, fold and mesh-job types with stub functions (D2, D3, D4.1, D5).
+  - Files: `packages/loop_model_core/src/lib.rs`, `packages/loop_model_core/src/mesh/mod.rs`, `packages/loop_model_core/src/mesh/tetra.rs`, `packages/loop_model_core/src/mesh/p2.rs`, `packages/loop_model_core/src/mesh/field.rs`, `packages/loop_model_core/src/model/fold.rs`, `packages/loop_model_core/src/model/mesh_rows.rs`, `packages/loop_model_core/src/model/build.rs`, `packages/loop_model_core/src/model/mod.rs`, `packages/loop_model_core/src/python.rs`, `packages/loop_model_core/tests/model_build.rs`
   - Needs: none
   - Wave: 1
   - Done when: `cargo test --manifest-path packages/loop_model_core/Cargo.toml --release --features parallel` passes (the 007 to 010 tests).
@@ -118,7 +118,7 @@
     `build_features` gives `NativeBuildError::Invalid` ("mesh jobs not
     implemented") for a job with `mesh: Some`.
 
-- [ ] T005 [P] [Found] [M] Python: revision bump points of folds and fold profiles (D9, FR-009).
+- [x] T005 [P] [Found] [M] Python: revision bump points of folds and fold profiles (D9, FR-009).
   - Files: `LoopStructural/modelling/features/fold/_fold.py`, `LoopStructural/modelling/features/fold/fold_function/_base_fold_rotation_angle.py`, `LoopStructural/modelling/core/_change_tracking.py`
   - Needs: none
   - Wave: 1
@@ -134,7 +134,7 @@
     builder has `fold`, add the fold, its two profiles (when not `None`)
     and `feature_objects()` of the members of `fold.foldframe`.
 
-- [ ] T006 [P] [US2] [S] Register the engines `python-fold-build` and `native-fold-build` and add the stage file `011.yaml` (D12, FR-010).
+- [x] T006 [P] [US2] [S] Register the engines `python-fold-build` and `native-fold-build` and add the stage file `011.yaml` (D12, FR-010).
   - Files: `tests/model_golden/engines.py`, `tests/model_golden/stages/011.yaml`
   - Needs: none
   - Wave: 1

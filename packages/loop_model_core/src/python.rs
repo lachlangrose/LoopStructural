@@ -1200,6 +1200,8 @@ fn parse_job(i: usize, v: &Bound<'_, PyAny>, nfaults: usize) -> PyResult<Job> {
             .extract()
             .map_err(|_| bad(&ctx, "'warm_start' must be a bool"))?,
         feature,
+        mesh: None,
+        data_restored: false,
     })
 }
 

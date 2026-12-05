@@ -1,7 +1,9 @@
 //! Native build of model features: the job types and the build entry point.
 
 use crate::fault::{Fault, GridField, Profile, Region};
+use crate::mesh::TetraSupport;
 use crate::model::constraints::{GradientCache, orthogonal_rows_cached, splay_rows};
+use crate::model::fold::FoldSpec;
 use crate::model::restore_data::restore_data;
 use crate::model::{Feature, Model};
 use loop_interpolation_core::{
@@ -138,6 +140,68 @@ pub struct Job {
     pub warm_start: bool,
     /// For `Target::Feature`: the feature without its field.
     pub feature: Option<FeatureShell>,
+    /// None: a structured-grid job. Some: a mesh job.
+    pub mesh: Option<MeshJob>,
+    /// True: `data` is already restored (fold jobs).
+    pub data_restored: bool,
+}
+
+/// A job on a tetrahedral mesh. `Job.grid` holds the local frame of the mesh.
+#[derive(Debug, Clone)]
+pub struct MeshJob {
+    pub support: Arc<TetraSupport>,
+    pub weights: MeshWeights,
+    pub fold: Option<FoldJob>,
+}
+
+/// Interpolation weights of a P1 or P2 interpolator.
+#[derive(Debug, Clone)]
+pub struct MeshWeights {
+    pub cgw: f64,
+    pub cpw: f64,
+    pub npw: f64,
+    pub gpw: f64,
+    pub tpw: f64,
+    /// P2 only: the steepness weight.
+    pub steepness: f64,
+    /// P2 only: quadrature points of the edge jumps (None: support default).
+    pub quadrature_points: Option<usize>,
+}
+
+/// How to treat a fold normalisation that disagrees with the data.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum Alignment {
+    None,
+    Warn,
+    Correct,
+}
+
+/// The sample points of the P2 fold rows.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum SampleRule {
+    Centroid,
+    Gauss4,
+}
+
+/// The fold weights. None: the family is not added.
+#[derive(Debug, Clone)]
+pub struct FoldWeights {
+    pub orientation: Option<f64>,
+    pub axis: Option<f64>,
+    pub normalisation: Option<f64>,
+    pub norm: f64,
+    /// P1 only (`fold_regularisation`).
+    pub regularisation: Option<[f64; 3]>,
+    pub alignment: Alignment,
+    /// P2 only.
+    pub sample_rule: SampleRule,
+}
+
+/// The fold of a mesh job and its weights.
+#[derive(Debug, Clone)]
+pub struct FoldJob {
+    pub geometry: FoldSpec,
+    pub weights: FoldWeights,
 }
 
 /// The parts of a `Feature` that are not the field.
@@ -400,6 +464,9 @@ impl Model {
                 job: job.name.clone(),
                 reason,
             };
+            if job.mesh.is_some() {
+                return Err(invalid("mesh jobs not implemented".into()));
+            }
             let start = Instant::now();
             let data = restore_data(
                 &work.chain,

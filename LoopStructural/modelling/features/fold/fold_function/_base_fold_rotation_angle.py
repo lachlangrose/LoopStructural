@@ -5,6 +5,7 @@ from ast import List
 
 import numpy as np
 import numpy.typing as npt
+from loop_common._revision_counter import bump_revision
 from scipy.optimize import curve_fit
 
 from .....utils import getLogger
@@ -55,6 +56,7 @@ class BaseFoldRotationAngleProfile(metaclass=ABCMeta):
         self._observers.append(watcher)
 
     def notify_observers(self):
+        self._revision = bump_revision()
         for observer in self._observers:
             observer.set_not_up_to_date(self)
 

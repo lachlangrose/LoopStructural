@@ -18,6 +18,7 @@ pub mod report;
 pub mod scalar;
 pub mod session;
 pub mod settings;
+pub mod sparse;
 pub mod stencil;
 
 #[cfg(feature = "python")]
@@ -64,3 +65,4 @@ pub use problem::Problem;
 pub use report::{MemoryEstimate, Progress, SolveReport, Stage, Step};
 pub use session::SolveSession;
 pub use settings::{Precision, Settings};
+pub use sparse::SparseProblem;

@@ -185,6 +185,8 @@ fn job(target: Target, name: &str, grid: Grid, n: usize) -> Job {
             order: vec![],
             regions: Vec::<Region>::new(),
         }),
+        mesh: None,
+        data_restored: false,
     }
 }
 
