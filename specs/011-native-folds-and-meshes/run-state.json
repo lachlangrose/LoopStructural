@@ -30,14 +30,19 @@
       "id": "D-T001-baseline",
       "decision": "Keep T001 baselines. Note: measured at machine load ~47 (010 session jobs), and s2[2], s1[2] times are 0.000 s so their SC-003 targets are about 0. T026 must re-run the baseline and the measure in the same load, and report those two features as not measurable if still ~0.",
       "reason": "Cannot control load; no tolerance is changed."
+    },
+    {
+      "id": "D-w1-f1",
+      "decision": "Wave 1 finding 1 (_depends_on does not match a changed fold): add _change_tracking.py to the Files of T022 and the fix to its Context.",
+      "reason": "Without it the T005 bump points have no effect; T020 test (1),(2) needs it."
     }
   ],
   "waves": [
     {
       "wave": 1,
       "base": "ed8ea141",
-      "commit": null,
-      "review": "pending",
+      "commit": "17cbd90e",
+      "review": "pass",
       "note": "T005 regression pytest (native_model, native_build) running; VERIFY pass after T004 Files updated"
     }
   ],
@@ -80,10 +85,12 @@
     ]
   },
   "findings": {
-    "found": 0,
+    "found": 2,
     "rejected": 0,
     "dropped": 0,
     "fixed": 0,
-    "open_minor": []
+    "open_minor": [
+      "w1: bump_owner vs bump_revision wording in T005 text (doc only)"
+    ]
   }
 }

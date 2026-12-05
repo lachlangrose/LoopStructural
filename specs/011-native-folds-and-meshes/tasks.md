@@ -436,7 +436,7 @@
     assert that no record has the text "uses the Python build".
 
 - [ ] T022 [US2] [M] Python: fold, mesh and frame jobs, and the flush before a fold (D7, OP2, OP3, OP4, OP5, FR-002 to FR-005, FR-008).
-  - Files: `LoopStructural/modelling/core/_native_build.py`, `LoopStructural/modelling/features/builders/_folded_feature_builder.py`
+  - Files: `LoopStructural/modelling/core/_native_build.py`, `LoopStructural/modelling/features/builders/_folded_feature_builder.py`, `LoopStructural/modelling/core/_change_tracking.py`
   - Needs: T005, T015, T018, T019, T020
   - Wave: 7
   - Done when: `pytest tests/native_folds -q` passes (not the `golden_slow` files) and `pytest tests/native_build -q` passes.
@@ -457,7 +457,7 @@
     `build` before `super().build` (`constrained` rule,
     `add_data_to_interpolator(constrained=..., restore=True)`, frame check,
     `set_fold_axis`, `set_fold_limb_rotation`, `cgw` default 0), then the
-    010 base steps without setup.
+    010 base steps without setup. Also `_change_tracking._depends_on`: match a builder whose `fold` is the changed source (wave 1 review, finding 1).
 
 ## Phase 5: Story 3, fitted fold profiles (priority: P2)
 
