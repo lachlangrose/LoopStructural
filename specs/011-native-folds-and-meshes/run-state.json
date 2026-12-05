@@ -75,8 +75,8 @@
     {
       "wave": 3,
       "base": "46084af7",
-      "commit": null,
-      "review": "pending"
+      "commit": "3ca3ce58",
+      "review": "pass"
     }
   ],
   "runs": {
@@ -196,7 +196,7 @@
     ]
   },
   "findings": {
-    "found": 8,
+    "found": 12,
     "rejected": 0,
     "dropped": 0,
     "fixed": 0,
@@ -205,7 +205,11 @@
       "w2 f2: fold_build.rs fold-after-frame test may not fail on wrong order",
       "w2 f3: test_mesh_inputs spy compares no defaults via inspect.signature",
       "w2 f4: _recipe_io.py reformat hunks and _structured_info type hint",
-      "w2 f6: test_update_folds failed-update test removes the spy"
+      "w2 f6: test_update_folds failed-update test removes the spy",
+      "w3 f1: SparseProblem::add_rows half-filled on column error",
+      "w3 f2: dof > u32::MAX not rejected in SparseProblem::new",
+      "w3 f3: non-finite rows dropped (Python drops NaN only): note in COMPAT at T027",
+      "w3 f4: fold.rs expect() on a missing frame feature: T014/T022 must validate the frame index before geometry"
     ]
   }
 }
