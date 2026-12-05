@@ -11,7 +11,11 @@ import warnings
 from typing import TYPE_CHECKING, Union
 
 if TYPE_CHECKING:
+    from loop_common.supports import P2UnstructuredTetMesh
+    from loop_common.supports._3d_base_structured import BaseStructuredSupport
+
     from LoopStructural.modelling.core.geological_model import GeologicalModel
+    from LoopStructural.modelling.features.fold._fold import FoldEvent
     from LoopStructural.modelling.features.fold.fold_function._base_fold_rotation_angle import (
         BaseFoldRotationAngleProfile,
     )
@@ -100,9 +104,7 @@ def read_recipe_file(path: PathLike) -> dict:
     path = pathlib.Path(path)
     if not path.exists():
         raise FileNotFoundError(f"Recipe file not found: {path}")
-    return parse_recipe_text(
-        path.read_text(encoding="utf-8"), json_format=path.suffix == ".json"
-    )
+    return parse_recipe_text(path.read_text(encoding="utf-8"), json_format=path.suffix == ".json")
 
 
 def write_recipe_file(recipe: dict, path: PathLike) -> None:
@@ -184,9 +186,7 @@ def _profile_state(profile: BaseFoldRotationAngleProfile | None) -> dict | None:
     return {
         "type": type(profile).__name__,
         "rotation_angle": np.asarray(profile.rotation_angle, dtype=float).tolist(),
-        "fold_frame_coordinate": np.asarray(
-            profile.fold_frame_coordinate, dtype=float
-        ).tolist(),
+        "fold_frame_coordinate": np.asarray(profile.fold_frame_coordinate, dtype=float).tolist(),
         "params": {k: float(v) for k, v in profile.params.items()},
         "evaluation_points": np.asarray(profile.evaluation_points, dtype=float).tolist(),
     }
@@ -209,6 +209,7 @@ def save_solved_fields(model: GeologicalModel, path: PathLike, recipe: dict) -> 
     RecipeError
         If a builder is not up to date or a support is not a structured support.
     """
+    from loop_common.supports import P2UnstructuredTetMesh
     from loop_common.supports._3d_base_structured import BaseStructuredSupport
 
     arrays: dict = {}
@@ -220,32 +221,23 @@ def save_solved_fields(model: GeologicalModel, path: PathLike, recipe: dict) -> 
         support = interpolator.support
         if not builder._up_to_date or not interpolator.up_to_date:
             raise RecipeError(f"feature {name} is not built; call model.update()")
-        if not isinstance(support, BaseStructuredSupport):
+        if not isinstance(support, (BaseStructuredSupport, P2UnstructuredTetMesh)):
             raise RecipeError(
                 f"The support of feature {name} is {type(support).__name__}, "
                 "which cannot be saved as a solved field."
             )
         arrays[name] = np.asarray(interpolator.c, dtype=np.float64)
-        fields[name] = {
-            "support_type": type(support).__name__,
-            "origin": np.asarray(support.origin, dtype=float).tolist(),
-            "step_vector": np.asarray(support.step_vector, dtype=float).tolist(),
-            "nsteps": [int(n) for n in support.nsteps],
-            "rotation_xy": np.asarray(
-                getattr(support, "rotation_xy", np.eye(3)), dtype=float
-            ).tolist(),
-            "dof": int(arrays[name].shape[0]),
-        }
+        if isinstance(support, P2UnstructuredTetMesh):
+            fields[name] = {
+                "support_type": type(support).__name__,
+                "support_json": json.dumps(support.to_dict(), default=np.ndarray.tolist),
+                "dof": int(arrays[name].shape[0]),
+            }
+        else:
+            fields[name] = _structured_info(support, arrays[name])
         fold = getattr(coordinate, "fold", None)
         if fold is not None:
-            folds[name] = {
-                "fold_axis": None
-                if fold.fold_axis is None
-                else np.asarray(fold.fold_axis, dtype=float).tolist(),
-                "invert_norm": bool(fold.invert_norm),
-                "fold_axis_rotation": _profile_state(fold.fold_axis_rotation),
-                "fold_limb_rotation": _profile_state(fold.fold_limb_rotation),
-            }
+            folds[name] = _fold_state(fold)
     metadata = {
         "schema": "LoopStructural.SolvedFields",
         "version": 1,
@@ -255,6 +247,28 @@ def save_solved_fields(model: GeologicalModel, path: PathLike, recipe: dict) -> 
     }
     arrays["__metadata__"] = np.asarray(json.dumps(metadata))
     np.savez_compressed(path, **arrays)
+
+
+def _structured_info(support: BaseStructuredSupport | P2UnstructuredTetMesh, c: np.ndarray) -> dict:
+    return {
+        "support_type": type(support).__name__,
+        "origin": np.asarray(support.origin, dtype=float).tolist(),
+        "step_vector": np.asarray(support.step_vector, dtype=float).tolist(),
+        "nsteps": [int(n) for n in support.nsteps],
+        "rotation_xy": np.asarray(getattr(support, "rotation_xy", np.eye(3)), dtype=float).tolist(),
+        "dof": int(c.shape[0]),
+    }
+
+
+def _fold_state(fold: FoldEvent) -> dict:
+    return {
+        "fold_axis": (
+            None if fold.fold_axis is None else np.asarray(fold.fold_axis, dtype=float).tolist()
+        ),
+        "invert_norm": bool(fold.invert_norm),
+        "fold_axis_rotation": _profile_state(fold.fold_axis_rotation),
+        "fold_limb_rotation": _profile_state(fold.fold_limb_rotation),
+    }
 
 
 def load_solved_fields(model: GeologicalModel, path: PathLike, recipe: dict) -> None:
@@ -300,14 +314,27 @@ def load_solved_fields(model: GeologicalModel, path: PathLike, recipe: dict) -> 
             if info["support_type"] != type(support).__name__:
                 raise RecipeError(f"The support type of feature {name} differs.")
             c = np.asarray(archive[name], dtype=np.float64)
-            support._origin = np.asarray(info["origin"], dtype=float)
-            support._step_vector = np.asarray(info["step_vector"], dtype=float)
-            support._nsteps = np.asarray(info["nsteps"], dtype=np.int64)
-            if hasattr(support, "rotation_xy"):
-                support.rotation_xy = np.asarray(info["rotation_xy"], dtype=float)
-            support.onGeometryChange()
-            if c.shape[0] != info["dof"] or c.shape[0] != interpolator.dof:
-                raise RecipeError(f"The number of coefficients of feature {name} differs.")
+            if "support_json" in info:
+                from loop_common.supports import SupportFactory
+
+                d = json.loads(info["support_json"])
+                support = SupportFactory.from_dict(
+                    {k: np.asarray(v) if isinstance(v, list) else v for k, v in d.items()}
+                )
+                if support.n_nodes != c.shape[0]:
+                    raise ValueError(
+                        f"The node count of feature {name} differs from the number of values."
+                    )
+                interpolator.support = support
+            else:
+                support._origin = np.asarray(info["origin"], dtype=float)
+                support._step_vector = np.asarray(info["step_vector"], dtype=float)
+                support._nsteps = np.asarray(info["nsteps"], dtype=np.int64)
+                if hasattr(support, "rotation_xy"):
+                    support.rotation_xy = np.asarray(info["rotation_xy"], dtype=float)
+                support.onGeometryChange()
+                if c.shape[0] != info["dof"] or c.shape[0] != interpolator.dof:
+                    raise RecipeError(f"The number of coefficients of feature {name} differs.")
             interpolator.c = c
             interpolator.up_to_date = True
             builder._up_to_date = True
@@ -317,9 +344,7 @@ def load_solved_fields(model: GeologicalModel, path: PathLike, recipe: dict) -> 
             fold = getattr(coordinate, "fold", None)
             if state is None or fold is None:
                 continue
-            fold.fold_axis = (
-                None if state["fold_axis"] is None else np.asarray(state["fold_axis"])
-            )
+            fold.fold_axis = None if state["fold_axis"] is None else np.asarray(state["fold_axis"])
             fold.invert_norm = bool(state["invert_norm"])
             for attribute in ("fold_axis_rotation", "fold_limb_rotation"):
                 p = state[attribute]

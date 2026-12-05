@@ -241,6 +241,104 @@ def _core_settings(tol, solver_kwargs, n_nodes=None) -> dict:
     return settings
 
 
+# Key of the fold weights of the native build -> keyword of add_fold_constraints
+_FOLD_WEIGHT_KEYS = {
+    "orientation": "fold_orientation",
+    "axis": "fold_axis_w",
+    "normalisation": "fold_normalisation",
+    "norm": "fold_norm",
+    "regularisation": "fold_regularisation",
+    "alignment": "dgz_alignment",
+    "sample_rule": "sample_rule",
+}
+
+
+def mesh_inputs(interpolator, setup_kwargs: dict, solver_kwargs: dict, tol: float | None) -> dict:
+    """Return the weights, fold weights, ridge factor and settings of a mesh interpolator.
+
+    The weight steps are the steps of ``setup_interpolator`` of the P1 and P2
+    classes, but no rows are made.
+
+    Parameters
+    ----------
+    interpolator : P1Interpolator or P2Interpolator
+        A mesh interpolator. A fold interpolator also gives fold weights.
+    setup_kwargs : dict
+        The keywords of ``setup_interpolator``.
+    solver_kwargs : dict
+        The keywords of the solver. The function does not change this dict.
+    tol : float or None
+        The tolerance of the solver.
+
+    Returns
+    -------
+    dict
+        The keys are ``weights``, ``fold_weights`` (``None`` without a fold),
+        ``ridge_factor`` and ``settings``.
+
+    Raises
+    ------
+    NotImplementedError
+        If a setting is not supported by the native build.
+    """
+    from . import _solver_pipeline
+
+    setup_kwargs = dict(setup_kwargs or {})
+    solver_kwargs = dict(solver_kwargs or {})
+    for name in ("operators", "region", "inequality", "interface", "steepness_wtfunc"):
+        if setup_kwargs.get(name) is not None:
+            raise _unsupported(name)
+    if setup_kwargs.get("use_regularisation_weight_scale", False):
+        raise _unsupported("use_regularisation_weight_scale")
+    config = interpolator.resolve_regularisation_config(
+        regularisation=setup_kwargs.get("regularisation", None),
+        directional_regularisation=setup_kwargs.get("directional_regularisation", None),
+    )
+    if config.directional:
+        raise _unsupported("directional_regularisation")
+
+    # The weight steps of setup_interpolator of the class, with no rows
+    interpolator._apply_isotropic_regularisation_weight(config.isotropic, ("cgw",))
+    interpolator._apply_interpolation_weight_kwargs(
+        setup_kwargs,
+        skip_keys=("regularisation", "directional_regularisation", "fold_weights"),
+    )
+    if interpolator.interpolation_weights.get("steepness_wtfunc") is not None:
+        raise _unsupported("steepness_wtfunc")
+    weights = {key: _weight(interpolator, key) for key in ("cgw", "cpw", "npw", "gpw", "tpw")}
+    weights["steepness"] = _weight(interpolator, "steepness_weight", 0.01)
+    weights["quadrature_points"] = _weight(interpolator, "quadrature_points", None)
+
+    fold_weights = None
+    if hasattr(interpolator, "add_fold_constraints"):
+        import inspect
+
+        given = dict(setup_kwargs.get("fold_weights", None) or {})
+        if given.get("mask_fn") is not None:
+            raise _unsupported("mask_fn")
+        given.pop("mask_fn", None)
+        parameters = inspect.signature(interpolator.add_fold_constraints).parameters
+        fold_weights = {}
+        for key, name in _FOLD_WEIGHT_KEYS.items():
+            if name in parameters:
+                fold_weights[key] = given.pop(name, parameters[name].default)
+        if given:
+            raise _unsupported("fold_weights", f"unknown key '{next(iter(given))}'")
+
+    add_ridge, ridge_factor = _solver_pipeline.extract_ridge_options(
+        solver_kwargs,
+        interpolator.add_ridge_regulatisation,
+        interpolator.ridge_factor,
+        logger,
+    )
+    return {
+        "weights": weights,
+        "fold_weights": fold_weights,
+        "ridge_factor": ridge_factor if add_ridge else 0.0,
+        "settings": _core_settings(tol, solver_kwargs),
+    }
+
+
 def _flat(a) -> np.ndarray:
     return np.ascontiguousarray(np.asarray(a, dtype=np.float64).ravel())
 

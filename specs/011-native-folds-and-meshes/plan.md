@@ -924,3 +924,7 @@ are removed by the next stage after its own comparison passes (009 C-003).
   compile without them. Also added: type alias `FoldDirections`, stubs
   `barycentre` and `volume` in `tetra::` and `p2::`.
 - T001 baseline ran at load ~47. s2[2] and s1[2] baselines are 0.000 s (targets ~0). T026 re-measures both in one run and reports those two as not measurable if still ~0.
+- T010 changes `Feature.field`. The Rust tests that build a `Feature`
+  (`fault_restore`, `model_eval`, `fault_grid_field`, `model_build`,
+  `fold_build`) are added to the Files of T010. Only the construction of the
+  field may change there.

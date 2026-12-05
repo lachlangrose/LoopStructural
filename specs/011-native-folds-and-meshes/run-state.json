@@ -35,6 +35,11 @@
       "id": "D-w1-f1",
       "decision": "Wave 1 finding 1 (_depends_on does not match a changed fold): add _change_tracking.py to the Files of T022 and the fix to its Context.",
       "reason": "Without it the T005 bump points have no effect; T020 test (1),(2) needs it."
+    },
+    {
+      "id": "D-T010-tests",
+      "decision": "Add the Rust test files that build a Feature (fault_restore, model_eval, fault_grid_field, model_build, fold_build) to the Files of T010. T010 may change only their Feature construction (field type), not asserts or tolerances.",
+      "reason": "Feature.field changes to SupportField; the tests do not compile without it. Plan gap from T008 report."
     }
   ],
   "waves": [
@@ -44,6 +49,13 @@
       "commit": "17cbd90e",
       "review": "pass",
       "note": "T005 regression pytest (native_model, native_build) running; VERIFY pass after T004 Files updated"
+    },
+    {
+      "wave": 2,
+      "base": "86def22b",
+      "commit": null,
+      "review": "pending",
+      "note": "lint fix by haiku after VERIFY; packages/loop_interpolation -k native partly run (41 pass, rest still running)"
     }
   ],
   "runs": {
@@ -80,6 +92,60 @@
     "T006": [
       {
         "model": "haiku",
+        "result": "pass"
+      }
+    ],
+    "T007": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T008": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T016": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T017": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T019": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T020": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T021": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T015": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T023": [
+      {
+        "model": "sonnet",
         "result": "pass"
       }
     ]

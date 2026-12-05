@@ -152,7 +152,7 @@
 
 ## Phase 2: Foundation (sparse solver, meshes, fold geometry, mesh build)
 
-- [ ] T007 [Found] [M] Rust test: `SparseProblem` (D1).
+- [x] T007 [Found] [M] Rust test: `SparseProblem` (D1).
   - Files: `packages/loop_interpolation_core/tests/sparse.rs`
   - Needs: T003
   - Wave: 2
@@ -169,7 +169,7 @@
     `CoreError::Unsupported`, no rows gives `NoConstraints`, a column
     `>= dof` gives `InvalidInput`.
 
-- [ ] T008 [Found] [M] Rust tests: meshes, fields and the fold build (D4, D3, D6).
+- [x] T008 [Found] [M] Rust tests: meshes, fields and the fold build (D4, D3, D6).
   - Files: `packages/loop_model_core/tests/mesh_eval.rs`, `packages/loop_model_core/tests/fold_build.rs`
   - Needs: T004
   - Wave: 2
@@ -207,7 +207,7 @@
     max_violation: 0.0, peak_bytes, warnings }`.
 
 - [ ] T010 [Found] [M] Rust: P1 search, tetrahedral fields and evaluation of any field (D4.2, D4.4, FR-001).
-  - Files: `packages/loop_model_core/src/mesh/tetra.rs`, `packages/loop_model_core/src/mesh/field.rs`, `packages/loop_model_core/src/fault/gradient.rs`, `packages/loop_model_core/src/model/mod.rs`, `packages/loop_model_core/src/model/eval.rs`, `packages/loop_model_core/src/model/constraints.rs`
+  - Files: `packages/loop_model_core/src/mesh/tetra.rs`, `packages/loop_model_core/src/mesh/field.rs`, `packages/loop_model_core/src/fault/gradient.rs`, `packages/loop_model_core/src/model/mod.rs`, `packages/loop_model_core/src/model/eval.rs`, `packages/loop_model_core/src/model/constraints.rs`, `packages/loop_model_core/tests/fault_restore.rs`, `packages/loop_model_core/tests/model_eval.rs`, `packages/loop_model_core/tests/fault_grid_field.rs`, `packages/loop_model_core/tests/model_build.rs`, `packages/loop_model_core/tests/fold_build.rs`
   - Needs: T008
   - Wave: 3
   - Done when: `cargo test --manifest-path packages/loop_model_core/Cargo.toml --release --features parallel` passes for the 007 to 010 tests and `--test mesh_eval p1` passes.
@@ -299,7 +299,7 @@
     threads: int) -> dict` (D10, rows after normalisation). Errors:
     `ValueError` with the key name.
 
-- [ ] T015 [P] [Found] [M] Python: `_native.mesh_inputs` with a test (D8, OP2, OP12).
+- [x] T015 [P] [Found] [M] Python: `_native.mesh_inputs` with a test (D8, OP2, OP12).
   - Files: `packages/loop_interpolation/src/loop_interpolation/_native.py`, `tests/native_folds/test_mesh_inputs.py`
   - Needs: T002
   - Wave: 2
@@ -322,7 +322,7 @@
     `operators`, `region`, `inequality`, `interface`, `steepness_wtfunc`,
     `mask_fn`. Test: a spy on `add_fold_constraints` proves the weights.
 
-- [ ] T016 [P] [Found] [M] Python: solved-field file for `P2UnstructuredTetMesh`, with a test (D9, OP10, FR-011).
+- [x] T016 [P] [Found] [M] Python: solved-field file for `P2UnstructuredTetMesh`, with a test (D9, OP10, FR-011).
   - Files: `LoopStructural/modelling/core/_recipe_io.py`, `tests/native_folds/test_solved_fields_p2.py`
   - Needs: T002
   - Wave: 2
@@ -341,7 +341,7 @@
 
 ## Phase 3: Story 1, evaluate fields on tetrahedral meshes natively (priority: P1)
 
-- [ ] T017 [P] [US1] [M] Test: native evaluation of P1 and P2 fields (D13, FR-001, FR-011, OP6).
+- [x] T017 [P] [US1] [M] Test: native evaluation of P1 and P2 fields (D13, FR-001, FR-011, OP6).
   - Files: `tests/native_folds/test_mesh_eval.py`
   - Needs: T002
   - Wave: 2
@@ -380,7 +380,7 @@
 
 ## Phase 4: Story 2, build folds natively (priority: P1)
 
-- [ ] T019 [P] [US2] [M] Tests: fold rows, fold build and `solver="lu"` (D13, FR-002, FR-003, FR-005, FR-008, OP2, OP11).
+- [x] T019 [P] [US2] [M] Tests: fold rows, fold build and `solver="lu"` (D13, FR-002, FR-003, FR-005, FR-008, OP2, OP11).
   - Files: `tests/native_folds/test_fold_rows.py`, `tests/native_folds/test_build_folds.py`, `tests/native_folds/test_lu_ridge.py`
   - Needs: T002
   - Wave: 2
@@ -402,7 +402,7 @@
     `1e-8` and passes the re-solve tier; `solver="lsmr"` logs "uses the
     Python build" with `solver`.
 
-- [ ] T020 [P] [US2] [M] Test: changes, warm start and failure of folded features (D13, FR-009).
+- [x] T020 [P] [US2] [M] Test: changes, warm start and failure of folded features (D13, FR-009).
   - Files: `tests/native_folds/test_update_folds.py`
   - Needs: T002
   - Wave: 2
@@ -419,7 +419,7 @@
     evaluates 10 000 points while another runs `update()`: no error and
     each result equals the old or the new state.
 
-- [ ] T021 [P] [US2] [M] Tests: the golden gate and the examples of stage 011 (D12, D13, SC-001, SC-004).
+- [x] T021 [P] [US2] [M] Tests: the golden gate and the examples of stage 011 (D12, D13, SC-001, SC-004).
   - Files: `tests/native_folds/test_golden_011.py`, `tests/native_folds/test_examples_011.py`
   - Needs: T002, T006
   - Wave: 2
@@ -461,7 +461,7 @@
 
 ## Phase 5: Story 3, fitted fold profiles (priority: P2)
 
-- [ ] T023 [P] [US3] [M] Test: built-in profiles and fitted parameters (D13, FR-006, FR-007, C-004).
+- [x] T023 [P] [US3] [M] Test: built-in profiles and fitted parameters (D13, FR-006, FR-007, C-004).
   - Files: `tests/native_folds/test_profiles.py`
   - Needs: T002
   - Wave: 2
