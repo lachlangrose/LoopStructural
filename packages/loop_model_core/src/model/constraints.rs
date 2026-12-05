@@ -1,7 +1,8 @@
 //! Rows that depend on other fields: orthogonal rows and splay rows.
 
+use crate::fault::Side;
 use crate::fault::gradient::{PreparedGradient, finish_gradient, prepare_gradient};
-use crate::fault::{GridField, Side};
+use crate::mesh::field::FieldEval;
 use crate::model::Model;
 use crate::model::build::{Equality, Grid, Orthogonal, Reference};
 use std::sync::Arc;
@@ -66,7 +67,7 @@ pub fn orthogonal_rows_with(
     model: &Model,
     grid: &Grid,
     spec: &Orthogonal,
-    own: Option<(&GridField, &[usize])>,
+    own: Option<(&(dyn FieldEval + Sync), &[usize])>,
 ) -> OrthogonalRows {
     orthogonal_rows_cached(model, grid, spec, own, &mut GradientCache::default())
 }
@@ -92,19 +93,21 @@ pub fn orthogonal_rows_cached(
     model: &Model,
     grid: &Grid,
     spec: &Orthogonal,
-    own: Option<(&GridField, &[usize])>,
+    own: Option<(&(dyn FieldEval + Sync), &[usize])>,
     cache: &mut GradientCache,
 ) -> OrthogonalRows {
     let chain = &model.chain;
-    let (field, order): (&GridField, &[usize]) = match (own, spec.reference) {
+    let (field, order): (&(dyn FieldEval + Sync), &[usize]) = match (own, spec.reference) {
         (Some(o), _) => o,
         (None, r) => match r {
             Reference::Feature(i) => match model.features.get(i) {
-                Some(Some(f)) => (&f.field, &f.order),
+                Some(Some(f)) => (&f.field as &(dyn FieldEval + Sync), &f.order),
                 _ => return OrthogonalRows::default(),
             },
             Reference::FaultMember { fault, coordinate } => match chain.faults.get(fault) {
-                Some(f) if coordinate < 3 => (&f.frame[coordinate], &f.cutters),
+                Some(f) if coordinate < 3 => {
+                    (&f.frame[coordinate] as &(dyn FieldEval + Sync), &f.cutters)
+                }
                 _ => return OrthogonalRows::default(),
             },
         },
@@ -118,7 +121,10 @@ pub fn orthogonal_rows_cached(
     // As Python `evaluate_gradient`: a field without faults has the gradient of its grid;
     // a faulted field has the gradient of a tetrahedron of the restored points.
     let grads: Vec<[f64; 3]> = if order.is_empty() {
-        world.iter().map(|&p| field.gradient(p)).collect()
+        world
+            .iter()
+            .map(|&p| FieldEval::gradient(field, p))
+            .collect()
     } else {
         let faults = chain.faults.clone();
         let hit = cache.entry.as_ref().is_some_and(|e| {

@@ -96,9 +96,11 @@ def _check(model: GeologicalModel, feature, name: str) -> None:
         np.testing.assert_allclose(on, off, rtol=0, atol=1e-8 * size, equal_nan=True)
         assert np.array_equal(np.isnan(on), np.isnan(off)), name
         on, off = _both(model, lambda points=points: feature.evaluate_gradient(points))
-        np.testing.assert_allclose(
-            on, off, rtol=0, atol=1e-6 * np.nanmax(np.abs(off)), equal_nan=True
-        )
+        # Per point: the norm of the difference is at most 1e-6 of the norm of the Python gradient.
+        # The floor of 1e-12 is for exact zero gradients.
+        difference = np.linalg.norm(on - off, axis=1)
+        bound = 1e-6 * np.linalg.norm(off, axis=1) + 1e-12
+        assert np.all((difference <= bound) | np.isnan(difference)), name
         assert np.array_equal(np.isnan(on), np.isnan(off)), name
     outside = np.asarray(model.bounding_box.maximum, float) + size
     assert np.isnan(feature.evaluate_value(outside[None, :])).all()

@@ -491,7 +491,7 @@ fn orthogonal_rows_carry_the_unit_reference_gradient() {
     let field = grid_field(|x, y, _| x + 2.0 * y);
     let f = Arc::new(Feature {
         name: "plane".into(),
-        field,
+        field: loop_model_core::mesh::field::SupportField::Grid(field),
         order: vec![],
         regions: vec![],
     });
@@ -532,7 +532,7 @@ fn orthogonal_rows_without_cutters_use_the_analytic_gradient() {
     let expect = field.gradient(p);
     let feat = Arc::new(Feature {
         name: "rough".into(),
-        field,
+        field: loop_model_core::mesh::field::SupportField::Grid(field),
         order: vec![],
         regions: vec![],
     });
@@ -593,7 +593,7 @@ fn splay_rows_select_the_nodes_on_the_low_side() {
 fn failed_solve_leaves_the_model_unchanged() {
     let f = Arc::new(Feature {
         name: "old".into(),
-        field: grid_field(|x, _, _| x),
+        field: loop_model_core::mesh::field::SupportField::Grid(grid_field(|x, _, _| x)),
         order: vec![],
         regions: vec![],
     });
@@ -655,8 +655,11 @@ fn own_unconformity_region_reads_the_new_field_and_others_stay() {
         _ => unreachable!(),
     };
     let (a, b) = (field(&f.regions[0]), field(&f.regions[1]));
-    assert_eq!(a.values, f.field.values);
-    assert_eq!(a.nsteps, f.field.nsteps);
+    let loop_model_core::mesh::field::SupportField::Grid(fg) = &f.field else {
+        unreachable!()
+    };
+    assert_eq!(a.values, fg.values);
+    assert_eq!(a.nsteps, fg.nsteps);
     assert_eq!(b.values, known.values);
 }
 
@@ -667,7 +670,7 @@ fn orthogonal_rows_cache_gives_the_rows_without_cache() {
     let feat = |f: fn(f64, f64, f64) -> f64| {
         Some(Arc::new(Feature {
             name: "f".into(),
-            field: grid_field(f),
+            field: loop_model_core::mesh::field::SupportField::Grid(grid_field(f)),
             order: vec![0],
             regions: vec![],
         }))

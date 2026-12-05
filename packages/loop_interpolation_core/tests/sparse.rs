@@ -115,8 +115,8 @@ fn nan_row_is_dropped_with_warning() {
     assert_eq!(kept, 2);
     assert_eq!(p.n_rows(), 2);
     assert_eq!(p.warnings().len(), 1);
-    assert!(p.warnings()[0].contains("blk"));
-    assert!(p.warnings()[0].contains('1'));
+    // Plan D1: "<name>: <k> rows with NaN were dropped".
+    assert!(p.warnings()[0].contains("blk: 1 rows with NaN"));
 }
 
 #[test]
@@ -130,7 +130,7 @@ fn row_is_normalised() {
     };
     let s = 0.5f64.sqrt();
     let a = solve(2.0, 4.0);
-    let b = solve(s, 4.0 * s);
+    let b = solve(s, 2.0 * s); // target 4 / norm 2.828 = 1.414 (Python parity)
     assert!(max_diff(&a, &b) < 1e-10);
 }
 

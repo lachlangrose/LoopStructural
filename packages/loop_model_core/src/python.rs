@@ -10,6 +10,7 @@ use pyo3::types::{PyDict, PyList};
 use crate::fault::{
     BlockSettings, Extension, Fault, FaultChain, GridField, Profile, Profile1, Region, Side,
 };
+use crate::mesh::field::{FieldEval, SupportField};
 use crate::model::build::{
     BuildReport, Data, Equality, FaultShell, FeatureShell, Grid, Inputs, Job, NativeBuildError,
     Orthogonal, Pairs, Reference, Rows, Table, Target,
@@ -667,7 +668,10 @@ fn parse_feature(i: usize, v: &Bound<'_, PyAny>, nfaults: usize) -> PyResult<Fea
         .map_err(|_| bad(&ctx, "'regions' must be a list"))?;
     Ok(Feature {
         name,
-        field: parse_grid(&format!("{ctx} key 'field'"), &need(&ctx, "field", &d[1])?)?,
+        field: SupportField::Grid(parse_grid(
+            &format!("{ctx} key 'field'"),
+            &need(&ctx, "field", &d[1])?,
+        )?),
         order: indices(&ctx, "faults", &need(&ctx, "faults", &d[2])?, nfaults)?,
         regions: regions
             .iter()

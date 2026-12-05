@@ -189,7 +189,7 @@
     points solves; a fold job comes after its frame job; warm start on an
     equal digest gives `warm_start: true`.
 
-- [ ] T009 [Found] [M] Rust: solve with `SparseProblem` (D1, OP1).
+- [x] T009 [Found] [M] Rust: solve with `SparseProblem` (D1, OP1).
   - Files: `packages/loop_interpolation_core/src/sparse.rs`
   - Needs: T007
   - Wave: 3
@@ -206,8 +206,8 @@
     `SolveReport { converged, iterations, residual: residual_norm,
     max_violation: 0.0, peak_bytes, warnings }`.
 
-- [ ] T010 [Found] [M] Rust: P1 search, tetrahedral fields and evaluation of any field (D4.2, D4.4, FR-001).
-  - Files: `packages/loop_model_core/src/mesh/tetra.rs`, `packages/loop_model_core/src/mesh/field.rs`, `packages/loop_model_core/src/fault/gradient.rs`, `packages/loop_model_core/src/model/mod.rs`, `packages/loop_model_core/src/model/eval.rs`, `packages/loop_model_core/src/model/constraints.rs`, `packages/loop_model_core/tests/fault_restore.rs`, `packages/loop_model_core/tests/model_eval.rs`, `packages/loop_model_core/tests/fault_grid_field.rs`, `packages/loop_model_core/tests/model_build.rs`, `packages/loop_model_core/tests/fold_build.rs`
+- [x] T010 [Found] [M] Rust: P1 search, tetrahedral fields and evaluation of any field (D4.2, D4.4, FR-001).
+  - Files: `packages/loop_model_core/src/mesh/tetra.rs`, `packages/loop_model_core/src/mesh/field.rs`, `packages/loop_model_core/src/fault/gradient.rs`, `packages/loop_model_core/src/model/mod.rs`, `packages/loop_model_core/src/model/eval.rs`, `packages/loop_model_core/src/model/constraints.rs`, `packages/loop_model_core/tests/fault_restore.rs`, `packages/loop_model_core/tests/model_eval.rs`, `packages/loop_model_core/tests/fault_grid_field.rs`, `packages/loop_model_core/tests/model_build.rs`, `packages/loop_model_core/tests/fold_build.rs`, `packages/loop_model_core/src/mesh/mod.rs`, `packages/loop_model_core/src/model/build.rs`, `packages/loop_model_core/src/python.rs`
   - Needs: T008
   - Wave: 3
   - Done when: `cargo test --manifest-path packages/loop_model_core/Cargo.toml --release --features parallel` passes for the 007 to 010 tests and `--test mesh_eval p1` passes.
@@ -225,7 +225,7 @@
     `&SupportField` or `F: FieldEval`. No rule changes. `Fault.frame`
     stays `[GridField; 3]`.
 
-- [ ] T011 [P] [Found] [M] Rust: P2 shape functions, bucket search and quadrature (D4.3, OP6).
+- [x] T011 [P] [Found] [M] Rust: P2 shape functions, bucket search and quadrature (D4.3, OP6).
   - Files: `packages/loop_model_core/src/mesh/p2.rs`
   - Needs: T008
   - Wave: 3
@@ -241,7 +241,7 @@
     (`packages/loop_interpolation/src/loop_interpolation/_quadrature.py`;
     `centroid` and `gauss4`, barycentric points, weights sum to 1).
 
-- [ ] T012 [P] [Found] [M] Rust: fold geometry and the fold-norm target (D3, FR-003, FR-004, FR-006, OP4, OP5).
+- [x] T012 [P] [Found] [M] Rust: fold geometry and the fold-norm target (D3, FR-003, FR-004, FR-006, OP4, OP5).
   - Files: `packages/loop_model_core/src/model/fold.rs`
   - Needs: T008
   - Wave: 3

@@ -2,6 +2,7 @@
 
 use super::{Feature, Model, PAR_MIN_POINTS};
 use crate::fault::Side;
+use crate::mesh::field::FieldEval;
 
 impl Model {
     /// Value of feature `f` at `p`: NaN outside its regions.

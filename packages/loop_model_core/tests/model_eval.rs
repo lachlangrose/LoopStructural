@@ -61,7 +61,7 @@ fn chain(faults: Vec<Fault>) -> FaultChain {
 fn feature(field: GridField, order: Vec<usize>, regions: Vec<Region>) -> Arc<Feature> {
     Arc::new(Feature {
         name: "f".into(),
-        field,
+        field: loop_model_core::mesh::field::SupportField::Grid(field),
         order,
         regions,
     })

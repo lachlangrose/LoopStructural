@@ -2,6 +2,7 @@
 
 use crate::fault::{Fault, GridField, Profile, Region};
 use crate::mesh::TetraSupport;
+use crate::mesh::field::{FieldEval, SupportField};
 use crate::model::constraints::{GradientCache, orthogonal_rows_cached, splay_rows};
 use crate::model::fold::FoldSpec;
 use crate::model::restore_data::restore_data;
@@ -569,6 +570,7 @@ impl Model {
                             .and_then(|m| m.get(c))
                             .and_then(|m| m.as_ref())
                             .zip(cutters)
+                            .map(|(f, c)| (f as &(dyn FieldEval + Sync), c))
                     }
                     _ => None,
                 };
@@ -615,11 +617,15 @@ impl Model {
             }
             // The previous field of the target, from the snapshot before this call.
             let previous: Option<&GridField> = match job.target {
-                Target::Feature(i) => self
-                    .features
-                    .get(i)
-                    .and_then(|f| f.as_ref())
-                    .map(|f| &f.field),
+                Target::Feature(i) => {
+                    self.features
+                        .get(i)
+                        .and_then(|f| f.as_ref())
+                        .and_then(|f| match &f.field {
+                            SupportField::Grid(g) => Some(g),
+                            SupportField::Tetra(_) => None,
+                        })
+                }
                 Target::FaultMember { fault, coordinate } => {
                     self.chain.faults.get(fault).map(|f| &f.frame[coordinate])
                 }
@@ -675,7 +681,7 @@ impl Model {
                         .collect();
                     work.features[i] = Some(Arc::new(Feature {
                         name: job.name.clone(),
-                        field: grid_field,
+                        field: SupportField::Grid(grid_field),
                         order: shell.order.clone(),
                         regions,
                     }));

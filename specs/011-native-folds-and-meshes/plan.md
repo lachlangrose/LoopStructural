@@ -928,3 +928,4 @@ are removed by the next stage after its own comparison passes (009 C-003).
   (`fault_restore`, `model_eval`, `fault_grid_field`, `model_build`,
   `fold_build`) are added to the Files of T010. Only the construction of the
   field may change there.
+- T007/T009 text: row [2,2] with target 4 acts as [0.707,0.707] with target 1.414 (the target is divided by the norm, as in Python). The text '2.828' was wrong.

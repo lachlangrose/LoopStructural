@@ -7,7 +7,8 @@ pub mod fold;
 pub mod mesh_rows;
 pub mod restore_data;
 
-use crate::fault::{FaultChain, GridField, Region};
+use crate::fault::{FaultChain, Region};
+use crate::mesh::field::SupportField;
 use std::sync::Arc;
 
 /// One snapshot of a model. It is read only after it is made.
@@ -23,13 +24,13 @@ pub struct Model {
     pub bounds: Bounds,
 }
 
-/// A feature with a field on a structured grid.
+/// A feature with a field on a structured grid or a tetrahedral mesh.
 #[derive(Debug, Clone)]
 pub struct Feature {
     /// The name, for error messages only.
     pub name: String,
     /// The solved field.
-    pub field: GridField,
+    pub field: SupportField,
     /// The faults that act on the feature, in restore order (youngest first).
     pub order: Vec<usize>,
     /// The feature has a value only where all regions contain the point.

@@ -40,6 +40,21 @@
       "id": "D-T010-tests",
       "decision": "Add the Rust test files that build a Feature (fault_restore, model_eval, fault_grid_field, model_build, fold_build) to the Files of T010. T010 may change only their Feature construction (field type), not asserts or tolerances.",
       "reason": "Feature.field changes to SupportField; the tests do not compile without it. Plan gap from T008 report."
+    },
+    {
+      "id": "D-w2-f1",
+      "decision": "Fix wave 2 finding 1 (T017 gradient tolerance global max instead of per point 1e-6|g|) and finding 5 (sparse NaN count assert) now; the rest are open_minor.",
+      "reason": "Rule: do not loosen a comparison tolerance."
+    },
+    {
+      "id": "D-T007-norm",
+      "decision": "Fix the T007 test row_is_normalised: row [2,2] target 4 equals row [s,s] target 2s (target divided by the row norm, as Python B /= length). The T007/T009 text '2.828' was wrong. Tolerance 1e-10 unchanged.",
+      "reason": "Python parity (add_constraints_to_least_squares line 420)."
+    },
+    {
+      "id": "D-T010-scope",
+      "decision": "Accept T010 edits to mesh/mod.rs, model/build.rs (Feature.field type) and python.rs (compile fix under --features python, done by a separate worker). Added to Files of T010.",
+      "reason": "Compile need after Feature.field change."
     }
   ],
   "waves": [
@@ -53,9 +68,15 @@
     {
       "wave": 2,
       "base": "86def22b",
-      "commit": null,
-      "review": "pending",
+      "commit": "46084af7",
+      "review": "pass",
       "note": "lint fix by haiku after VERIFY; packages/loop_interpolation -k native partly run (41 pass, rest still running)"
+    },
+    {
+      "wave": 3,
+      "base": "46084af7",
+      "commit": null,
+      "review": "pending"
     }
   ],
   "runs": {
@@ -148,15 +169,43 @@
         "model": "sonnet",
         "result": "pass"
       }
+    ],
+    "T009": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T010": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T011": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T012": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
     ]
   },
   "findings": {
-    "found": 2,
+    "found": 8,
     "rejected": 0,
     "dropped": 0,
     "fixed": 0,
     "open_minor": [
-      "w1: bump_owner vs bump_revision wording in T005 text (doc only)"
+      "w1: bump_owner vs bump_revision wording in T005 text (doc only)",
+      "w2 f2: fold_build.rs fold-after-frame test may not fail on wrong order",
+      "w2 f3: test_mesh_inputs spy compares no defaults via inspect.signature",
+      "w2 f4: _recipe_io.py reformat hunks and _structured_info type hint",
+      "w2 f6: test_update_folds failed-update test removes the spy"
     ]
   }
 }

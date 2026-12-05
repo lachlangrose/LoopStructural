@@ -76,17 +76,21 @@ pub struct Location {
 impl TetraSupport {
     /// Return the number of elements.
     pub fn n_elements(&self) -> usize {
-        unimplemented!()
+        self.elements.len() / self.width()
     }
 
     /// Return the number of nodes of an element: 4 or 10.
     pub fn width(&self) -> usize {
-        unimplemented!()
+        match self.order {
+            Order::P1 => 4,
+            Order::P2 => 10,
+        }
     }
 
     /// Return the node indices of element `e`.
-    pub fn element(&self, _e: usize) -> &[u32] {
-        unimplemented!()
+    pub fn element(&self, e: usize) -> &[u32] {
+        let w = self.width();
+        &self.elements[w * e..w * (e + 1)]
     }
 
     /// Find the element of a local point. None: the point is outside.

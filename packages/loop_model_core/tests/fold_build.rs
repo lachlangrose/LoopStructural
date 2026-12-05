@@ -180,7 +180,7 @@ fn grid_field(f: impl Fn(f64, f64, f64) -> f64) -> GridField {
 fn feature(name: &str, f: impl Fn(f64, f64, f64) -> f64) -> Option<Arc<Feature>> {
     Some(Arc::new(Feature {
         name: name.to_string(),
-        field: grid_field(f),
+        field: loop_model_core::mesh::field::SupportField::Grid(grid_field(f)),
         order: vec![],
         regions: vec![],
     }))
