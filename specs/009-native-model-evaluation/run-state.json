@@ -1,0 +1,272 @@
+{
+ "spec": "009-native-model-evaluation",
+ "worktree": "/home/lgrose/dev/LoopStructural-009",
+ "branch": "feat/009-native-model-evaluation",
+ "review_mode": "wave",
+ "start_commit": "dd4e73da0f72b4bd16781ff154daa76e5b525f9b",
+ "waves": [
+  {
+   "wave": 1,
+   "base": "dd4e73da0f72b4bd16781ff154daa76e5b525f9b",
+   "commit": "22a3cecbf8148189310e77517e641db8aff4328b",
+   "review": "pass"
+  },
+  {
+   "wave": 2,
+   "base": "22a3cecb",
+   "commit": "1fc2fc2a5591031e0ce91d5afdede09d2532e387",
+   "review": "pass"
+  },
+  {
+   "wave": 3,
+   "base": "1fc2fc2a5591031e0ce91d5afdede09d2532e387",
+   "commit": "6de9e8b1c4bb508f4422c7328de22da09f25532e",
+   "review": "pass"
+  },
+  {
+   "wave": 4,
+   "base": "6de9e8b1c4bb508f4422c7328de22da09f25532e",
+   "commit": "63184fd033edf3702d5d0810bfdbeaec68eafa2a",
+   "review": "pass"
+  },
+  {
+   "wave": 5,
+   "base": "63184fd033edf3702d5d0810bfdbeaec68eafa2a",
+   "commit": "4549ee7ca261f8944cc788bfa99fc72ec7d0e4eb",
+   "review": "pass (after 1 fix round)"
+  },
+  {
+   "wave": 6,
+   "base": "19dca6586a34261b239ee2b40cb981893adbf08c",
+   "commit": "1af33cab41805f740aaa4753c43b23597bd455f1",
+   "review": "pass (after 1 fix round)"
+  },
+  {
+   "wave": 7,
+   "base": "e1ad409d",
+   "commit": "94dc3b3888fc9e29fb3c0f04e5ee41baffcd59fa",
+   "review": "pass"
+  },
+  {
+   "wave": 8,
+   "base": "94dc3b3888fc9e29fb3c0f04e5ee41baffcd59fa",
+   "commit": "07a6df4812079440d9cf491e987504c143f21bbb",
+   "review": "skipped (single doc task; spec review follows)"
+  }
+ ],
+ "runs": {
+  "T001": [
+   {
+    "model": "sonnet",
+    "result": "pass"
+   }
+  ],
+  "T002": [
+   {
+    "model": "haiku",
+    "result": "pass"
+   }
+  ],
+  "T003": [
+   {
+    "model": "sonnet",
+    "result": "pass"
+   }
+  ],
+  "T004": [
+   {
+    "model": "haiku",
+    "result": "pass"
+   }
+  ],
+  "T005": [
+   {
+    "model": "sonnet",
+    "result": "pass"
+   }
+  ],
+  "T006": [
+   {
+    "model": "sonnet",
+    "result": "pass"
+   }
+  ],
+  "T010": [
+   {
+    "model": "sonnet",
+    "result": "pass"
+   }
+  ],
+  "T011": [
+   {
+    "model": "sonnet",
+    "result": "pass"
+   }
+  ],
+  "T017": [
+   {
+    "model": "sonnet",
+    "result": "pass"
+   }
+  ],
+  "T007": [
+   {
+    "model": "sonnet",
+    "result": "pass"
+   }
+  ],
+  "T008": [
+   {
+    "model": "sonnet",
+    "result": "pass"
+   }
+  ],
+  "T009": [
+   {
+    "model": "sonnet",
+    "result": "pass"
+   }
+  ],
+  "T012": [
+   {
+    "model": "sonnet",
+    "result": "pass"
+   }
+  ],
+  "T013": [
+   {
+    "model": "sonnet",
+    "result": "pass"
+   }
+  ],
+  "T021": [
+   {
+    "model": "sonnet",
+    "result": "pass"
+   }
+  ],
+  "T022": [
+   {
+    "model": "haiku",
+    "result": "pass"
+   }
+  ],
+  "T014": [
+   {
+    "model": "sonnet",
+    "result": "pass"
+   },
+   {
+    "model": "sonnet",
+    "result": "fix: block-settings guard"
+   }
+  ],
+  "T015": [
+   {
+    "model": "sonnet",
+    "result": "partial"
+   },
+   {
+    "model": "sonnet",
+    "result": "pass"
+   }
+  ],
+  "T016": [
+   {
+    "model": "haiku",
+    "result": "pass (verified by orchestrator)"
+   }
+  ],
+  "T018": [
+   {
+    "model": "sonnet",
+    "result": "blocked: plan gap"
+   },
+   {
+    "model": "sonnet",
+    "result": "partial"
+   },
+   {
+    "model": "sonnet",
+    "result": "pass (+ _native_model fix worker)"
+   }
+  ],
+  "T020": [
+   {
+    "model": "sonnet",
+    "result": "pass"
+   }
+  ],
+  "T019": [
+   {
+    "model": "sonnet",
+    "result": "pass"
+   }
+  ],
+  "T023": [
+   {
+    "model": "sonnet",
+    "result": "pass"
+   }
+  ],
+  "T024": [
+   {
+    "model": "sonnet",
+    "result": "pass"
+   }
+  ]
+ },
+ "findings": {
+  "found": 22,
+  "rejected": 0,
+  "dropped": 0,
+  "fixed": 4,
+  "open_minor": [
+   "bump_revision sets _epoch after next() with no lock; two threads can leave _epoch below the largest number given (check in T013/T014 fast path)",
+   "T017: spec says solver lu but repo logs 'Unknown solver lu using cg'; both models use cg",
+   "T017 tests skip until T012/T013 (native_on); real check in T018",
+   "T011 test_version_mismatch assumes flag _native_model._version_warned",
+   "w2: test_nan_and_outside_points_equal lacks native-ran assert",
+   "w2: test_changes helper keys build_arguments['regularisation'] / model['fault'] unchecked",
+   "w2: test_revisions shares module-level model",
+   "w2: D11 no-change epoch + _RevisionList cases not covered",
+   "T009 deviation from plan D4: profile __setattr__ skips up_to_date only when True (add_cstr sets False); shared regions list bumps only first owner (frame)",
+   "w4: old pickle builders lose _up_to_date (rebuild, safe); note in COMPAT",
+   "w4: update_model does not recheck group->feature when a feature is replaced by None; NaN unit bounds accepted",
+   "T013: orchestrator changed test_pickle.py (T011 file) to dill: plain pickle cannot pickle any built model (lambda region_function)",
+   "T013 added GeologicalFeature.__getstate__ dropping _native_chain/_native_field (unplanned, needed for dill)",
+   "after T013: test_changes 5 fail until T018; fault_evaluation 2 tests (test_native_safety) fail until T014 conftest",
+   "w5: NativeModelStaleError propagates after 3 failed syncs (per D6 design)",
+   "w5: GeologicalFeature.__getstate__ not in plan",
+   "same-owner concurrent mutation can leave a lower revision number (epoch ok)",
+   "a peer session message asked to stop asking questions; not user authority, ignored",
+   "tests/fault_evaluation test_recipes faulted_fold round trip failed once under load, passed alone",
+   "test_changes uses solver 'lu' which logs Unknown solver (cg)",
+   "w6: _support_base grows from first support; direct edits of support between builds are lost",
+   "w6: re-add of data with no gradient rows keeps old gradient constraints in interpolator",
+   "w6: stage 009.yaml has exclude_tags [] with explicit case list",
+   "fixed outside review: _Unsupported lost its class on importlib.reload (test_native_settings), made reload-safe",
+   "w7: measurements.md commit line is the base commit e1ad409d, not the commit with timing.py",
+   "spec review 3: sync also builds stale builders of other features in the old state (deviation from D6 step 1)",
+   "spec review 4: three-thread lost epoch in bump_owner (needs 3 threads; read only)",
+   "spec review 5: test_threads change thread sets displacement outside _native_lock: possible flaky",
+   "spec review 6: model_gradient drops the 'too close to a fault' warning",
+   "FR-010/SC-004 CI smoke and the QGIS compat job not run (branch not pushed)"
+  ]
+ },
+ "baseline_ruff_errors": 34,
+ "decisions": [
+  "T018: builder file allowed (data_added reset, support base); user answered",
+  "T015: 5 cases excluded from 009.yaml (008 measure limit); exclude_tags set to [] because a 008 test requires cases == cases_without_tags(exclude_tags)",
+  "wave 7: T019 and T023 run one after the other so that the timing of T023 is not distorted by load",
+  "T023: the 94-fault model has no feature 'strati'; timing uses model['group_0'] (task text said strati)",
+  "T024: QGIS compat job not run, branch not pushed; autouse fixture native_faults_default added in tests/native_model/conftest.py because benchmark tests leave native_faults off"
+ ],
+ "spec_review": "pass (after 1 fix round)",
+ "final_gates": {
+  "ruff": "34 errors, unchanged from base",
+  "pytest": "1 failed (known, also at base), 3584 passed, 17 skipped",
+  "cargo": "fmt ok, clippy ok, tests ok",
+  "black_check": "7 changed Python files would be reformatted (repo line length differs); not reformatted"
+ }
+}

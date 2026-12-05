@@ -1,0 +1,35 @@
+{
+  "box_size": 10000.0,
+  "case": "ex_fault_1_faulted_intrusion",
+  "data_sha256": "157d318671548dc9b16215bcfa6e068ed60be39c6cfd07b9caeef10d6d1e79d6",
+  "engine": "python",
+  "provenance": {
+    "LoopStructural": "1.12.0",
+    "commit": "8209e4adca4dc9b9708a2103664185d46efbb365",
+    "computer": {
+      "cpu": "12th Gen Intel(R) Core(TM) i7-12700H",
+      "machine": "x86_64"
+    },
+    "dirty": true,
+    "numpy": "2.5.5",
+    "os": "Linux-7.0.0-44-generic-x86_64-with-glibc2.43",
+    "python": "3.13.13",
+    "scipy": "1.18.1",
+    "threads": {
+      "MKL_NUM_THREADS": null,
+      "OMP_NUM_THREADS": null,
+      "OPENBLAS_NUM_THREADS": null,
+      "RAYON_NUM_THREADS": null,
+      "cpu_count": 20
+    }
+  },
+  "reason": "regenerate: project vertices onto surface (spec 008 review)",
+  "recipe_sha256": "943ec5c185d00611eed18b35d0cfe2eac4360ce179e2008cd4ed05fda1c55e75",
+  "reference_sha256": "d396c98366086e6a14424c54ce3ac0afe79e22549f1ce254209ac8c5f0b05283",
+  "schema": "LoopStructural.ModelGoldenReference",
+  "source": "examples/3_fault/plot_1_faulted_intrusion.py",
+  "tags": [
+    "fault"
+  ],
+  "version": 1
+}

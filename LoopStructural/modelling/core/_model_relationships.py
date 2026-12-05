@@ -12,6 +12,8 @@ feature-construction methods.
 
 from __future__ import annotations
 
+import contextlib
+from collections.abc import Iterator
 from typing import TYPE_CHECKING
 
 from ...modelling.features import FeatureType, GeologicalFeature, UnconformityFeature
@@ -25,6 +27,23 @@ logger = getLogger(__name__)
 
 
 class FeatureRelationshipManager:
+    @staticmethod
+    @contextlib.contextmanager
+    def explicit_relations(model: GeologicalModel) -> Iterator[None]:
+        """Switch off the relations that depend on the order of the features.
+
+        Parameters
+        ----------
+        model : GeologicalModel
+            the model that is built inside the block
+        """
+        old = getattr(model, "_explicit_relations", False)
+        model._explicit_relations = True
+        try:
+            yield
+        finally:
+            model._explicit_relations = old
+
     @staticmethod
     def add_faults(
         model: GeologicalModel,
@@ -302,6 +321,40 @@ class FeatureRelationshipManager:
         for f in reversed(features):
             if f.type == FeatureType.UNCONFORMITY:
                 FeatureRelationshipManager.truncate_fault(model, fault, f)
+
+    @staticmethod
+    def add_explicit_unconformity(
+        model: GeologicalModel, feature: GeologicalFeature, value: float, onlap: bool
+    ) -> UnconformityFeature:
+        """Add an unconformity to the model with no change to other features.
+
+        Parameters
+        ----------
+        model : GeologicalModel
+        feature : GeologicalFeature
+            the base feature of the unconformity
+        value : float
+            the isovalue of the unconformity
+        onlap : bool
+            True for an onlap unconformity, False for an erosional one
+
+        Returns
+        -------
+        UnconformityFeature
+            the unconformity that was added to the model
+        """
+        if onlap:
+            uc = UnconformityFeature(feature, value, False, onlap=True)
+            added = uc.inverse()
+        else:
+            uc = UnconformityFeature(feature, value)
+            added = uc
+        feature.add_region(uc.inverse())
+        # _add_feature does not do this in explicit mode, and the unconformity
+        # has no recipe entry that could hold the region of the domain fault
+        FeatureRelationshipManager.add_domain_fault_above(model, added)
+        model._add_feature(added)
+        return added
 
     @staticmethod
     def add_onlap_unconformity(

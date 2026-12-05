@@ -92,6 +92,13 @@ same-release removal. `.github/workflows/qgis-compat.yml` checks this out
 against the plugin's own test/import suite on every PR/push to `master`, not
 just at release time.
 
+**Amended 2026-12-02 (maintainer decision, spec 009 C-001):** the maintainer
+owns the plugin, and the plugin changes together with LoopStructural. Only
+the public `GeologicalModel` API stays a hard boundary. An internal module
+that the plugin imports can change without a deprecation shim, if
+`COMPAT.md` has an entry and the plugin is changed in the same release. The
+compat job runs against the plugin version for that release.
+
 ### Legacy interpolator payloads (spec 005, FR-019)
 Decision date: 2026-11-03 (spec 005, decision C-003, user decision). Amended on 2026-11-05 (C-018, user decision).
 
@@ -171,6 +178,22 @@ of the map view for some lines.
 One class now lives in `loop_common`. `LoopStructural.utils` re-exports
 it. This reverses item 2c-5 of the stage sequence, which was closed as
 deferred. The notice is in `COMPAT.md`.
+
+### Recipe version 2 (spec 012)
+Decision date: 2026-12-02 (spec 012, maintainer decision).
+
+The model recipe moves to version 2. It is YAML 1.2, read and written with
+`ruamel.yaml`. The schema is `LoopStructural/modelling/core/recipe_v2.schema.json`.
+Each kind has closed settings. Relations are explicit, and the build order
+comes from the relations. Version 1 JSON recipes still load.
+
+`save_recipe(filename, data_reference=None, *, solved_fields=False)` writes
+the recipe. With `solved_fields=True`, the solved fields go to
+`<stem>.fields.npz` next to the recipe. `load_recipe(filename, *, solved_fields=True)`
+reads it and loads those fields when the file exists.
+
+`to_recipe_json` and JSON output from `save_recipe` are deprecated. They are
+removed at 2.0.
 
 ### Native fault application (spec 007)
 Decision date: 2026-11-27 (spec 007, FR-015).
@@ -628,6 +651,17 @@ See `specs/007-native-fault-kernel/spec.md`.
 - [ ] **Stage 5 — Graph backend (outcome 4).** The `2.0` breaking change,
   using the Stage 3 YAML schema as the serialization contract and the
   `GeologicalModel` API as a compat facade.
+  - **Decisions 2026-12-02 (maintainer, specs 008 to 012):** the model
+    engine moves to a native (Rust) model core behind the Python
+    `GeologicalModel`, which stays the entry point. Order: spec 012
+    (complete the recipe: the Stage 3 recipe rebuilds only foliations),
+    spec 008 (golden build suite of recipes), then specs 009 (native
+    evaluation), 010 (native build of stratigraphy and faults) and 011
+    (folds and tetrahedral meshes). The native core ships in 1.x, on by
+    default when installed, because the public API does not change; API
+    breaks (for example read-only builders) wait for 2.0. The Python path
+    of each stage is removed in the next stage. Features defined by Python
+    functions stay in Python. PyPI only (no conda).
 - [ ] **Stage 6 — Intrusion workflow (outcome 8).** Dedicated design
   discussion once the graph backend lands. `INTRUSIONS.md` (added
   2026-08-05) is the input for that discussion: a full review of the
@@ -947,6 +981,20 @@ See `specs/007-native-fault-kernel/spec.md`.
   `packages/loop_link` exist (`specs/006-loop-link`). The package is new.
 - **2026-11-07:** Stage 7 stage S5 implemented: tool connection, select, read selection, fetch and round trip in `packages/loop_link`.
 - **2026-11-09:** Stage 7 stage S4 implemented: filter and colour calls, colour in `send` and the fake commands endpoint in `packages/loop_link`.
+- **2026-12-03:** Spec 008 (model golden suite) done. Decisions:
+  - Build cases are recipes of spec 012 in `tests/model_golden/cases/`.
+  - The report of `python -m tests.model_golden.compare` (same-field tier and re-solve tier) is the acceptance gate of stages 009 to 011.
+  - Each stage lists its required cases in `tests/model_golden/stages/<stage>.yaml`. For a listed case, "not supported" fails the comparison. The stage files are added by specs 009 to 011.
+  - The example gallery runs in CI on each pull request (`model-golden.yml`).
+  - References change only with `regenerate --write --reason` and a `Golden-reference-reason:` line in the pull request.
+  - CI split: the `golden-slow` job in `model-golden.yml` is a matrix of 4 shards: 3 for the spec 012 round trips (tests/integration) and 1 for tests/model_golden. The spec 012 round trips take about 9 min in 3 shards and about 33 min in one process. The default `pytest` run deselects `golden_slow` and `example_gallery`. The CI value of the default run is checked on the pull request.
+  - Known limits, recorded in `specs/008-model-golden-suite/measurements.md`: the analytic tolerances of `an_fault_throw` (2.5 m) and `an_fold` (25 m) are wider than first planned, because the model error is larger. 5 example cases are insensitive to the OP10 regularisation change (`xfail`, not strict). 2 cases (`ex_advanced_1_map_with_faults`, `ex_fault_1_faulted_intrusion`) are `xfail` because of a library defect: `evaluate_gradient` returns NaN for some points in faulted models, depending on batch size. 8 of the 25 `ex_*` cases have unit ids (`ex_advanced_1_map_processor`, `ex_advanced_1_map_with_faults`, `ex_basic_2_surface_modelling`, `ex_basic_6_unconformities_and_faults`, `ex_basic_7_fault_parameters_a` to `d`). The other 17 have ids all -1, because their upstream examples define no usable stratigraphic column: `ex_advanced_1_map_foliation`, `ex_advanced_3_local_weights_a` to `c`, `ex_basic_4_multiple_groups`, `ex_basic_5_using_stratigraphic_column`, `ex_fault_1_fault_only`, `ex_fault_1_faulted_intrusion`, `ex_fault_2_fault_network`, `ex_fault_3_*` (2), `ex_fault_4_*` (2), `ex_fold_*` (4). The surface filter keeps only vertices near the surface (`SURFACE_KEEP_CELL` = 0.01 of the step) because vertices across a fault jump are interpolated off the surface.
+  - SC-003 is not passed: 37 records of 8 supported cases fail the re-solve tier between the scipy `cg` build and the native solver. 7 of the 8 cases have faults. The 8th (`ex_advanced_3_local_weights_b`) has no fault and fails 1 record. No tolerance or code was changed.
+- **2026-12-03:** Stage 5 step 1 (spec 009, native model evaluation) done. Decisions:
+  - Specs 009 to 011 ship in 1.x, on by default when `loop-model-core` is installed (C-006). `LOOPSTRUCTURAL_NATIVE_MODEL=off` uses the Python path.
+  - The Python path of a stage is removed in the next stage (C-003).
+  - Known limit: 5 example cases (`ex_advanced_1_map_with_faults`, `ex_basic_7_fault_parameters_b`, `ex_basic_7_fault_parameters_d`, `ex_fault_1_faulted_intrusion`, `ex_fold_1_folded_foliation`) are not in `tests/model_golden/stages/009.yaml`. The `surface_distance` measure of spec 008 does not converge on faulted levels (python against python fails too; the native values are identical). A direct test is in `tests/native_model/test_golden_009.py`.
+  - SC-002 passes: 0.272 s for 10 000 `evaluate_value` calls (limit 1.0 s). SC-003 passes: 0.0151 s median for `evaluate_model` at 5000 points (limit 0.07 s). See `specs/009-native-model-evaluation/measurements.md`.
 - **2026-11-27:** spec 007 S1: restore order computed once for each state of the faults (`restore_order`). SC-001 (94 faults, 500 points, mean time of a cutting fault): 39.1 ms before S1; 13.6 ms after D1a (order cache); 10.7 ms after D1b (one shared restoration for the members of a cut frame). Target is 10 ms, so SC-001 fails by a small margin. D1b: used.
 - **2026-11-27:** spec 007 S2: native fault restoration in `loop_interpolation_core` (`FaultChain`, `FAULT_KERNEL_VERSION = 1`). SC-002 (1 thread, 10 000 points, native time / Python time, target 0.20 or less): fails. The 5 golden models give 0.23 to 0.30. The native restore is 3.3 to 4.3 times faster than Python on 1 thread. SC-003 (20 threads, target 0.03 or less): passes, 0.022 to 0.028 for all 5 models. SC-007 (10 million points, extra memory): passes, native 685 MB and Python 6430 MB. Largest native difference on the golden models: 9.3e-10 m (plugin, 3e-14 of the box); tolerance 1e-8 x box.
 - **2026-11-27:** spec 007 S3: native field values and gradients (`GridField`, `FaultChain.feature_gradient`). SC-004 (94 faults, `evaluate_model` at 5000 points, target 0.5 s or less): passes, 0.059 s with the native path (Python 0.971 s in the same run; 2.09 s on master before spec 007). SC-005 (golden tests with the native path on): passes, 23 of 23. Largest native difference of the field values and gradients: 1.16e-10. Supported features evaluate values, grid gradients and the gradient of a faulted feature (tetrahedron method) natively. A fold feature on a tetrahedral mesh keeps the Python path.
