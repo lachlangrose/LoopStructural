@@ -58,15 +58,18 @@ def test_one_fault_rotates_vectors_at_their_present_position(monkeypatch):
     strat = model.create_and_add_foliation("strat", data=data, nelements=2000, buffer=0.3,
                                            faults=[fault])
     seen = []
-    original = FaultSegment.apply_to_vectors
+    from LoopStructural.modelling.core import _native_model
 
-    def recorded(self, vector, *args, **kwargs):
-        seen.append((self.name, np.array(vector[:, :3]), kwargs.get("restored_through", ())))
-        return original(self, vector, *args, **kwargs)
+    original = _native_model.restore_fault_step
 
-    monkeypatch.setattr(FaultSegment, "apply_to_vectors", recorded)
+    def recorded(model, fault, points, done):
+        seen.append((fault.name, np.array(points), tuple(done)))
+        return original(model, fault, points, done)
+
+    monkeypatch.setattr(_native_model, "restore_fault_step", recorded)
     strat.builder.up_to_date()
-    assert [name for name, _, _ in seen] == ["young"]
-    _, positions, restored = seen[0]
-    np.testing.assert_array_equal(positions, xyz)
-    assert tuple(restored) == ()
+    # One call rotates the vectors (4 tetrahedron nodes each), one moves the data positions.
+    assert [name for name, _, _ in seen] == ["young", "young"]
+    assert seen[0][1].shape == (4 * len(xyz), 3)
+    np.testing.assert_array_equal(seen[1][1], xyz)
+    assert all(done == () for _, _, done in seen)
