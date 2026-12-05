@@ -1,0 +1,16 @@
+{
+  "spec": "011-native-folds-and-meshes",
+  "worktree": "/home/lgrose/dev/LoopStructural-011",
+  "branch": "feat/011-native-folds-and-meshes",
+  "review_mode": "wave",
+  "start_commit": "3c4825fe7768d62df33cb07e73a3e2578cce4ff1",
+  "base_branch": "feat/010-native-model-build",
+  "known_at_base": ["pytest: test_native_fault_frame fails", "ruff: 34 errors", "010 SC-002 speed target may not be met"],
+  "decisions": [
+    {"id": "D-env", "decision": "Own .venv in the 011 worktree (editable installs point at 011, maturin develop run here), so builds do not clash with the 010 session.", "reason": "Shared venv would mix native modules of two branches."},
+    {"id": "D-open-points", "decision": "Use the defaults of OP1 to OP12 of plan.md.", "reason": "tasks.md says no task is blocked."}
+  ],
+  "waves": [],
+  "runs": {},
+  "findings": { "found": 0, "rejected": 0, "dropped": 0, "fixed": 0, "open_minor": [] }
+}

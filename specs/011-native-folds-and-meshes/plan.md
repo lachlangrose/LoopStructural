@@ -913,3 +913,9 @@ inequality data, constant norm, plain P2, a fault frame on a mesh, an
 installation without `loop-model-core` and `LOOPSTRUCTURAL_NATIVE_MODEL=off`.
 The engines `python-fold-build` and `native-fold-build` and `stages/011.yaml`
 are removed by the next stage after its own comparison passes (009 C-003).
+
+### Run decisions (orchestrator, unattended run)
+
+- OP1 to OP12: defaults used, as the tasks say.
+- Environment: the 011 worktree has its own `.venv`. Run commands with
+  `VIRTUAL_ENV=<worktree>/.venv PATH=<worktree>/.venv/bin:$PATH`.
