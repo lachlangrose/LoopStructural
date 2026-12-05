@@ -10,6 +10,7 @@ from loop_common.supports import P2TetMesh, P2UnstructuredTetMesh, TetMesh
 
 from LoopStructural import GeologicalModel
 from LoopStructural.datasets import load_noddy_single_fold
+from LoopStructural.modelling.features import StructuralFrame
 
 _MESHES = (TetMesh, P2TetMesh, P2UnstructuredTetMesh)
 
@@ -45,7 +46,7 @@ def _mesh_features(model: GeologicalModel) -> list:
     found = []
     for feature in model.features:
         for member in (
-            [feature[i] for i in range(3)] if hasattr(feature, "__getitem__") else [feature]
+            [feature[i] for i in range(3)] if isinstance(feature, StructuralFrame) else [feature]
         ):
             support = getattr(
                 getattr(getattr(member, "builder", None), "interpolator", None), "support", None
@@ -117,12 +118,11 @@ def _tie_rule(model: GeologicalModel, feature) -> None:
     support = interpolator.support
     _verts, _c, elements, inside = support.get_element_for_location(special)
     elements, inside = np.asarray(elements), np.asarray(inside, bool)
-    gradients, _, _ = support.evaluate_shape_derivatives(special[inside], elements=elements[inside])
-    expected = np.einsum(
-        "ijk,ik->ij",
-        gradients,
-        np.asarray(interpolator.c)[np.asarray(support.elements)[elements[inside]]],
-    )
+    # The Python feature gives NaN outside the interpolator bounding box. The mesh can be larger.
+    box = interpolator.bounding_box
+    inside &= np.all((special >= box.origin) & (special <= box.maximum), axis=1)
+    # The interpolator picks the element in the same way as the Python feature.
+    expected = interpolator.evaluate_gradient(special[inside])
     model._native_model_enabled = True
     native = feature.evaluate_gradient(special)
     assert model._native is not None

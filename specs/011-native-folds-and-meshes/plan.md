@@ -929,3 +929,4 @@ are removed by the next stage after its own comparison passes (009 C-003).
   `fold_build`) are added to the Files of T010. Only the construction of the
   field may change there.
 - T007/T009 text: row [2,2] with target 4 acts as [0.707,0.707] with target 1.414 (the target is divided by the norm, as in Python). The text '2.828' was wrong.
+- T018 test fixes: T017 helper and tie-rule reference (points outside the interpolator bounding box give NaN in Python and native); 010 tests for version 2 and for a non-native fold updated.

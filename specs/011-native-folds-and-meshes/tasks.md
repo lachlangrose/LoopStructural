@@ -357,7 +357,7 @@
     `support.get_element_for_location` gives in Python (`1e-10`), so the
     tie rule is the same.
 
-- [ ] T018 [US1] [M] Python: send tetrahedral fields to the native model (D9, FR-001).
+- [x] T018 [US1] [M] Python: send tetrahedral fields to the native model (D9, FR-001).
   - Files: `LoopStructural/modelling/core/_native_model.py`
   - Needs: T014, T017
   - Wave: 6

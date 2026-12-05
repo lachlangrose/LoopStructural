@@ -55,6 +55,16 @@
       "id": "D-T010-scope",
       "decision": "Accept T010 edits to mesh/mod.rs, model/build.rs (Feature.field type) and python.rs (compile fix under --features python, done by a separate worker). Added to Files of T010.",
       "reason": "Compile need after Feature.field change."
+    },
+    {
+      "id": "D-T018-tests",
+      "decision": "Fix three tests outside T018 Files: T017 helper _mesh_features (frame check) and _tie_rule reference (mask also by interpolator bounding box: Python and native both give NaN there), and two 010 tests that assert the old state (NATIVE_MODEL_VERSION == 2, fold not native). No tolerance changed.",
+      "reason": "Native matches Python; tests had wrong references or described the pre-011 state."
+    },
+    {
+      "id": "D-T017-tie-ref",
+      "decision": "T017 tie-rule reference changed from support.get_element_for_location to interpolator.evaluate_gradient (what the Python feature uses). Tolerance 1e-10 unchanged. Reason: the support picks another element than the feature at some face/node ties; native equals the Python feature to 4e-16.",
+      "reason": "The goal is parity with the Python feature."
     }
   ],
   "waves": [
@@ -89,6 +99,12 @@
       "base": "dca71fe2",
       "commit": "172c3c16",
       "review": "pass"
+    },
+    {
+      "wave": 6,
+      "base": "507c50bf",
+      "commit": null,
+      "review": "pending"
     }
   ],
   "runs": {
@@ -213,6 +229,20 @@
       }
     ],
     "T014": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T018": [
+      {
+        "model": "sonnet",
+        "result": "fail"
+      },
+      {
+        "model": "sonnet",
+        "result": "blocked (test errors)"
+      },
       {
         "model": "sonnet",
         "result": "pass"

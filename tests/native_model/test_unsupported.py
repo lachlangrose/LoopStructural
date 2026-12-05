@@ -30,13 +30,15 @@ def _assert_on_off_equal(model) -> None:
         )
 
 
-def test_fold_is_not_native(native_on, analytic_model):
-    """A folded feature has no native index. All values equal on and off."""
+def test_fold_is_native(native_on, analytic_model):
+    """A folded feature is native (spec 011). All values equal on and off."""
     model = analytic_model("fold")
     _assert_on_off_equal(model)
     LoopStructuralConfig.native_model = True
     model.evaluate_feature_value("s0", _points(model))
-    assert model._native.features[id(model["s0"])].index is None
+    entry = model._native.features[id(model["s0"])]
+    assert entry.index is not None
+    assert entry.reason is None
     _assert_on_off_equal(model)
 
 
