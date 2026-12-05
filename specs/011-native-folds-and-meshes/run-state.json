@@ -77,6 +77,12 @@
       "base": "46084af7",
       "commit": "3ca3ce58",
       "review": "pass"
+    },
+    {
+      "wave": 4,
+      "base": "b24cf493",
+      "commit": null,
+      "review": "pending"
     }
   ],
   "runs": {
@@ -189,6 +195,12 @@
       }
     ],
     "T012": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T013": [
       {
         "model": "sonnet",
         "result": "pass"

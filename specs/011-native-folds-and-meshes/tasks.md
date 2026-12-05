@@ -259,7 +259,7 @@
     (`packages/loop_interpolation/src/loop_interpolation/_fold_norm_alignment.py`;
     valid rows, median of `dgz . n`, rule `< -0.2`, the two warning texts).
 
-- [ ] T013 [Found] [M] Rust: the rows of a mesh job (D5, FR-003, FR-005).
+- [x] T013 [Found] [M] Rust: the rows of a mesh job (D5, FR-003, FR-005).
   - Files: `packages/loop_model_core/src/model/mesh_rows.rs`
   - Needs: T010, T011, T012
   - Wave: 4
