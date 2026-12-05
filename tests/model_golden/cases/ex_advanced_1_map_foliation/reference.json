@@ -1,0 +1,33 @@
+{
+  "box_size": 32406.175999999978,
+  "case": "ex_advanced_1_map_foliation",
+  "data_sha256": "bb2b604f35dfc16a242dfe1e76a9d37e81674c0261fb49ad4374c667b33a7021",
+  "engine": "python",
+  "provenance": {
+    "LoopStructural": "1.12.0",
+    "commit": "8209e4adca4dc9b9708a2103664185d46efbb365",
+    "computer": {
+      "cpu": "12th Gen Intel(R) Core(TM) i7-12700H",
+      "machine": "x86_64"
+    },
+    "dirty": true,
+    "numpy": "2.5.5",
+    "os": "Linux-7.0.0-44-generic-x86_64-with-glibc2.43",
+    "python": "3.13.13",
+    "scipy": "1.18.1",
+    "threads": {
+      "MKL_NUM_THREADS": null,
+      "OMP_NUM_THREADS": null,
+      "OPENBLAS_NUM_THREADS": null,
+      "RAYON_NUM_THREADS": null,
+      "cpu_count": 20
+    }
+  },
+  "reason": "regenerate: project vertices onto surface (spec 008 review)",
+  "recipe_sha256": "253ca759f9b5448e76299595d7d40dc97236ac8c1aafa8a1279f9c1f433dcf28",
+  "reference_sha256": "e09c76aafbb459f4e40106cb8389ebcb64b83471c2d7d8e727f7888b265175ad",
+  "schema": "LoopStructural.ModelGoldenReference",
+  "source": "examples/4_advanced/plot_1_model_from_geological_map.py",
+  "tags": [],
+  "version": 1
+}

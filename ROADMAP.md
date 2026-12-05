@@ -92,6 +92,13 @@ same-release removal. `.github/workflows/qgis-compat.yml` checks this out
 against the plugin's own test/import suite on every PR/push to `master`, not
 just at release time.
 
+**Amended 2026-12-02 (maintainer decision, spec 009 C-001):** the maintainer
+owns the plugin, and the plugin changes together with LoopStructural. Only
+the public `GeologicalModel` API stays a hard boundary. An internal module
+that the plugin imports can change without a deprecation shim, if
+`COMPAT.md` has an entry and the plugin is changed in the same release. The
+compat job runs against the plugin version for that release.
+
 ### Legacy interpolator payloads (spec 005, FR-019)
 Decision date: 2026-11-03 (spec 005, decision C-003, user decision). Amended on 2026-11-05 (C-018, user decision).
 
@@ -171,6 +178,22 @@ of the map view for some lines.
 One class now lives in `loop_common`. `LoopStructural.utils` re-exports
 it. This reverses item 2c-5 of the stage sequence, which was closed as
 deferred. The notice is in `COMPAT.md`.
+
+### Recipe version 2 (spec 012)
+Decision date: 2026-12-02 (spec 012, maintainer decision).
+
+The model recipe moves to version 2. It is YAML 1.2, read and written with
+`ruamel.yaml`. The schema is `LoopStructural/modelling/core/recipe_v2.schema.json`.
+Each kind has closed settings. Relations are explicit, and the build order
+comes from the relations. Version 1 JSON recipes still load.
+
+`save_recipe(filename, data_reference=None, *, solved_fields=False)` writes
+the recipe. With `solved_fields=True`, the solved fields go to
+`<stem>.fields.npz` next to the recipe. `load_recipe(filename, *, solved_fields=True)`
+reads it and loads those fields when the file exists.
+
+`to_recipe_json` and JSON output from `save_recipe` are deprecated. They are
+removed at 2.0.
 
 ## Stage sequence
 
@@ -607,6 +630,17 @@ deferred. The notice is in `COMPAT.md`.
 - [ ] **Stage 5 — Graph backend (outcome 4).** The `2.0` breaking change,
   using the Stage 3 YAML schema as the serialization contract and the
   `GeologicalModel` API as a compat facade.
+  - **Decisions 2026-12-02 (maintainer, specs 008 to 012):** the model
+    engine moves to a native (Rust) model core behind the Python
+    `GeologicalModel`, which stays the entry point. Order: spec 012
+    (complete the recipe: the Stage 3 recipe rebuilds only foliations),
+    spec 008 (golden build suite of recipes), then specs 009 (native
+    evaluation), 010 (native build of stratigraphy and faults) and 011
+    (folds and tetrahedral meshes). The native core ships in 1.x, on by
+    default when installed, because the public API does not change; API
+    breaks (for example read-only builders) wait for 2.0. The Python path
+    of each stage is removed in the next stage. Features defined by Python
+    functions stay in Python. PyPI only (no conda).
 - [ ] **Stage 6 — Intrusion workflow (outcome 8).** Dedicated design
   discussion once the graph backend lands. `INTRUSIONS.md` (added
   2026-08-05) is the input for that discussion: a full review of the
@@ -926,3 +960,12 @@ deferred. The notice is in `COMPAT.md`.
   `packages/loop_link` exist (`specs/006-loop-link`). The package is new.
 - **2026-11-07:** Stage 7 stage S5 implemented: tool connection, select, read selection, fetch and round trip in `packages/loop_link`.
 - **2026-11-09:** Stage 7 stage S4 implemented: filter and colour calls, colour in `send` and the fake commands endpoint in `packages/loop_link`.
+- **2026-12-03:** Spec 008 (model golden suite) done. Decisions:
+  - Build cases are recipes of spec 012 in `tests/model_golden/cases/`.
+  - The report of `python -m tests.model_golden.compare` (same-field tier and re-solve tier) is the acceptance gate of stages 009 to 011.
+  - Each stage lists its required cases in `tests/model_golden/stages/<stage>.yaml`. For a listed case, "not supported" fails the comparison. The stage files are added by specs 009 to 011.
+  - The example gallery runs in CI on each pull request (`model-golden.yml`).
+  - References change only with `regenerate --write --reason` and a `Golden-reference-reason:` line in the pull request.
+  - CI split: the `golden-slow` job in `model-golden.yml` is a matrix of 4 shards: 3 for the spec 012 round trips (tests/integration) and 1 for tests/model_golden. The spec 012 round trips take about 9 min in 3 shards and about 33 min in one process. The default `pytest` run deselects `golden_slow` and `example_gallery`. The CI value of the default run is checked on the pull request.
+  - Known limits, recorded in `specs/008-model-golden-suite/measurements.md`: the analytic tolerances of `an_fault_throw` (2.5 m) and `an_fold` (25 m) are wider than first planned, because the model error is larger. 5 example cases are insensitive to the OP10 regularisation change (`xfail`, not strict). 2 cases (`ex_advanced_1_map_with_faults`, `ex_fault_1_faulted_intrusion`) are `xfail` because of a library defect: `evaluate_gradient` returns NaN for some points in faulted models, depending on batch size. 8 of the 25 `ex_*` cases have unit ids (`ex_advanced_1_map_processor`, `ex_advanced_1_map_with_faults`, `ex_basic_2_surface_modelling`, `ex_basic_6_unconformities_and_faults`, `ex_basic_7_fault_parameters_a` to `d`). The other 17 have ids all -1, because their upstream examples define no usable stratigraphic column: `ex_advanced_1_map_foliation`, `ex_advanced_3_local_weights_a` to `c`, `ex_basic_4_multiple_groups`, `ex_basic_5_using_stratigraphic_column`, `ex_fault_1_fault_only`, `ex_fault_1_faulted_intrusion`, `ex_fault_2_fault_network`, `ex_fault_3_*` (2), `ex_fault_4_*` (2), `ex_fold_*` (4). The surface filter keeps only vertices near the surface (`SURFACE_KEEP_CELL` = 0.01 of the step) because vertices across a fault jump are interpolated off the surface.
+  - SC-003 is not passed: 37 records of 8 supported cases fail the re-solve tier between the scipy `cg` build and the native solver. 7 of the 8 cases have faults. The 8th (`ex_advanced_3_local_weights_b`) has no fault and fails 1 record. No tolerance or code was changed.
