@@ -211,5 +211,12 @@
       "w3 f3: non-finite rows dropped (Python drops NaN only): note in COMPAT at T027",
       "w3 f4: fold.rs expect() on a missing frame feature: T014/T022 must validate the frame index before geometry"
     ]
-  }
+  },
+  "merges": [
+    {
+      "from": "feat/010-native-model-build",
+      "commit": "a935260e",
+      "note": "wave 12 of 010; one Feature.field construction in model_build.rs fixed after merge"
+    }
+  ]
 }

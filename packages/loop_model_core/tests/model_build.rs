@@ -708,7 +708,9 @@ fn orthogonal_rows_cache_misses_recompute() {
     let feat = |order: Vec<usize>| {
         Some(Arc::new(Feature {
             name: "f".into(),
-            field: grid_field(|x, y, z| x * y + z),
+            field: loop_model_core::mesh::field::SupportField::Grid(grid_field(|x, y, z| {
+                x * y + z
+            })),
             order,
             regions: vec![],
         }))
