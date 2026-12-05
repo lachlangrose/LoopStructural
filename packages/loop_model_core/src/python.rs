@@ -2,7 +2,10 @@
 //!
 //! The module `loop_model_core` has three classes: `FaultChain`, `GridField` and `NativeModel`.
 
-use numpy::{PyArray1, PyArrayMethods, PyReadonlyArray1, PyReadonlyArray2, PyUntypedArrayMethods};
+use numpy::{
+    PyArray1, PyArrayMethods, PyReadonlyArray1, PyReadonlyArray2, PyReadonlyArray3,
+    PyUntypedArrayMethods,
+};
 use pyo3::exceptions::{PyRuntimeError, PyValueError};
 use pyo3::prelude::*;
 use pyo3::types::{PyDict, PyList};
@@ -10,11 +13,16 @@ use pyo3::types::{PyDict, PyList};
 use crate::fault::{
     BlockSettings, Extension, Fault, FaultChain, GridField, Profile, Profile1, Region, Side,
 };
-use crate::mesh::field::{FieldEval, SupportField};
+use crate::mesh::field::{FieldEval, SupportField, TetraField};
+use crate::mesh::{Faces, Order, Search, TetraSupport};
 use crate::model::build::{
-    BuildReport, Data, Equality, FaultShell, FeatureShell, Grid, Inputs, Job, NativeBuildError,
-    Orthogonal, Pairs, Reference, Rows, Table, Target,
+    Alignment, BuildReport, Data, Equality, FaultShell, FeatureShell, FoldJob, FoldWeights, Grid,
+    Inputs, Job, MeshJob, MeshWeights, NativeBuildError, Orthogonal, Pairs, Reference, Rows,
+    SampleRule, Table, Target,
 };
+use crate::model::fold::{FoldAxis, FoldSpec, RotationProfile};
+use crate::model::mesh_rows::mesh_rows;
+use crate::model::restore_data::restore_data;
 use crate::model::{Bounds, Feature, Group, Model, Unit};
 use loop_interpolation_core::{
     BorderRegularisationWeights, Precision, RegularisationWeights, Settings,
@@ -92,6 +100,41 @@ fn indices(ctx: &str, key: &str, v: &Bound<'_, PyAny>, nfaults: usize) -> PyResu
     items.iter().map(|i| index(ctx, key, i, nfaults)).collect()
 }
 
+/// The optional origin and rotation of a local frame.
+type LocalFrame = (Option<[f64; 3]>, Option<[[f64; 3]; 3]>);
+
+/// Read the optional `local_origin` and `local_rotation` of a grid or a support.
+fn local_frame(
+    ctx: &str,
+    origin: &Option<Bound<'_, PyAny>>,
+    rotation: &Option<Bound<'_, PyAny>>,
+) -> PyResult<LocalFrame> {
+    let origin = match origin {
+        Some(v) if !v.is_none() => Some(fixed::<3>(ctx, "local_origin", v)?),
+        _ => None,
+    };
+    let rotation = match rotation {
+        Some(v) if !v.is_none() => {
+            let flat: Vec<f64> = if let Ok(a) = v.extract::<PyReadonlyArray2<'_, f64>>() {
+                a.as_array().iter().copied().collect()
+            } else {
+                let rows: Vec<Vec<f64>> = v
+                    .extract()
+                    .map_err(|_| bad(ctx, "'local_rotation' must be a 3x3 matrix"))?;
+                rows.concat()
+            };
+            if flat.len() != 9 {
+                return Err(bad(ctx, "'local_rotation' must be a 3x3 matrix"));
+            }
+            Some(std::array::from_fn(|i| {
+                std::array::from_fn(|j| flat[3 * i + j])
+            }))
+        }
+        _ => None,
+    };
+    Ok((origin, rotation))
+}
+
 /// Read a grid dict.
 fn parse_grid(ctx: &str, v: &Bound<'_, PyAny>) -> PyResult<GridField> {
     parse_grid_with(ctx, v, true)
@@ -122,29 +165,7 @@ fn parse_grid_with(ctx: &str, v: &Bound<'_, PyAny>, with_values: bool) -> PyResu
         .filter(|n| n.iter().all(|&c| c >= 2))
         .ok_or_else(|| bad(ctx, "'nsteps' must have 3 integers of 2 or more"))?;
     let step_vector = fixed::<3>(ctx, "step_vector", &k(2, "step_vector")?)?;
-    let local_origin = match &d[3] {
-        Some(v) if !v.is_none() => Some(fixed::<3>(ctx, "local_origin", v)?),
-        _ => None,
-    };
-    let local_rotation = match &d[4] {
-        Some(v) if !v.is_none() => {
-            let flat: Vec<f64> = if let Ok(a) = v.extract::<PyReadonlyArray2<'_, f64>>() {
-                a.as_array().iter().copied().collect()
-            } else {
-                let rows: Vec<Vec<f64>> = v
-                    .extract()
-                    .map_err(|_| bad(ctx, "'local_rotation' must be a 3x3 matrix"))?;
-                rows.concat()
-            };
-            if flat.len() != 9 {
-                return Err(bad(ctx, "'local_rotation' must be a 3x3 matrix"));
-            }
-            Some(std::array::from_fn(|i| {
-                std::array::from_fn(|j| flat[3 * i + j])
-            }))
-        }
-        _ => None,
-    };
+    let (local_origin, local_rotation) = local_frame(ctx, &d[3], &d[4])?;
     let values = if with_values {
         floats(ctx, "values", &k(5, "values")?)?
     } else {
@@ -648,6 +669,29 @@ impl PyGridField {
     }
 }
 
+/// Read a field dict: a 007 grid dict, or a support dict (key `order`) with `values`.
+fn parse_field(ctx: &str, v: &Bound<'_, PyAny>) -> PyResult<SupportField> {
+    if !as_dict(ctx, v)?.contains("order")? {
+        return Ok(SupportField::Grid(parse_grid(ctx, v)?));
+    }
+    let (support, values) = parse_support(ctx, v, true)?;
+    let values = floats(ctx, "values", &need(ctx, "values", &values)?)?;
+    if values.len() != support.nodes.len() {
+        return Err(bad(
+            ctx,
+            format!(
+                "'values' has {} numbers; 'nodes' has {}",
+                values.len(),
+                support.nodes.len()
+            ),
+        ));
+    }
+    Ok(SupportField::Tetra(TetraField {
+        support: Arc::new(support),
+        values,
+    }))
+}
+
 /// Read a feature dict.
 fn parse_feature(i: usize, v: &Bound<'_, PyAny>, nfaults: usize) -> PyResult<Feature> {
     let probe = format!("features[{i}]");
@@ -668,10 +712,7 @@ fn parse_feature(i: usize, v: &Bound<'_, PyAny>, nfaults: usize) -> PyResult<Fea
         .map_err(|_| bad(&ctx, "'regions' must be a list"))?;
     Ok(Feature {
         name,
-        field: SupportField::Grid(parse_grid(
-            &format!("{ctx} key 'field'"),
-            &need(&ctx, "field", &d[1])?,
-        )?),
+        field: parse_field(&format!("{ctx} key 'field'"), &need(&ctx, "field", &d[1])?)?,
         order: indices(&ctx, "faults", &need(&ctx, "faults", &d[2])?, nfaults)?,
         regions: regions
             .iter()
@@ -1096,6 +1137,476 @@ fn flat_points(ctx: &str, key: &str, v: &Bound<'_, PyAny>) -> PyResult<Vec<f64>>
     Ok(table(ctx, key, v, 3)?.values)
 }
 
+/// Read an int64 (n, cols) array of non-negative indices below `limit`. Return the flat values.
+fn index_table(
+    ctx: &str,
+    key: &str,
+    v: &Bound<'_, PyAny>,
+    cols: &[usize],
+    limit: usize,
+) -> PyResult<(Vec<u32>, usize)> {
+    let a = v.extract::<PyReadonlyArray2<'_, i64>>().map_err(|_| {
+        bad(
+            ctx,
+            format!("'{key}' must be an int64 array with 2 dimensions"),
+        )
+    })?;
+    let width = a.shape()[1];
+    if !cols.contains(&width) {
+        return Err(bad(
+            ctx,
+            format!("'{key}' has {width} columns; use {cols:?}"),
+        ));
+    }
+    let out = a
+        .as_array()
+        .iter()
+        .map(|&i| usize::try_from(i).ok().filter(|&i| i < limit))
+        .map(|i| i.map(|i| i as u32))
+        .collect::<Option<Vec<u32>>>()
+        .ok_or_else(|| bad(ctx, format!("'{key}' has an index outside 0..{limit}")))?;
+    Ok((out, width))
+}
+
+fn count3(ctx: &str, key: &str, v: &Bound<'_, PyAny>, min: usize) -> PyResult<[usize; 3]> {
+    v.extract::<Vec<usize>>()
+        .ok()
+        .and_then(|v| <[usize; 3]>::try_from(v).ok())
+        .filter(|n| n.iter().all(|&c| c >= min))
+        .ok_or_else(|| {
+            bad(
+                ctx,
+                format!("'{key}' must have 3 integers of {min} or more"),
+            )
+        })
+}
+
+/// Make the bucket lists of a P2 mesh: an element is in each bucket that its corner box touches.
+fn make_buckets(
+    s: &TetraSupport,
+    origin: [f64; 3],
+    nsteps: [usize; 3],
+    step: [f64; 3],
+) -> (Vec<u32>, Vec<u32>) {
+    let cells: [usize; 3] = std::array::from_fn(|k| nsteps[k] - 1);
+    let mut lists: Vec<Vec<u32>> = vec![Vec::new(); cells.iter().product()];
+    for e in 0..s.n_elements() {
+        let corners = &s.element(e)[..4];
+        let ranges: [Vec<usize>; 3] = std::array::from_fn(|k| {
+            let lo = corners
+                .iter()
+                .map(|&c| s.nodes[c as usize][k])
+                .fold(f64::MAX, f64::min);
+            let hi = corners
+                .iter()
+                .map(|&c| s.nodes[c as usize][k])
+                .fold(f64::MIN, f64::max);
+            (0..cells[k])
+                .filter(|&b| {
+                    hi >= origin[k] + step[k] * b as f64
+                        && lo <= origin[k] + step[k] * (b + 1) as f64
+                })
+                .collect()
+        });
+        for &bz in &ranges[2] {
+            for &by in &ranges[1] {
+                for &bx in &ranges[0] {
+                    lists[bx + cells[0] * (by + cells[1] * bz)].push(e as u32);
+                }
+            }
+        }
+    }
+    let mut starts = vec![0u32];
+    let mut items = Vec::new();
+    for l in lists {
+        items.extend(l);
+        starts.push(items.len() as u32);
+    }
+    (starts, items)
+}
+
+/// Read a support dict (D7). With `with_values`, the key `values` is allowed and returned.
+fn parse_support<'py>(
+    ctx: &str,
+    v: &Bound<'py, PyAny>,
+    with_values: bool,
+) -> PyResult<(TetraSupport, Option<Bound<'py, PyAny>>)> {
+    let keys = [
+        "order",
+        "nodes",
+        "elements",
+        "search",
+        "faces",
+        "local_origin",
+        "local_rotation",
+        "values",
+    ];
+    let d = fields(
+        ctx,
+        as_dict(ctx, v)?,
+        &keys[..if with_values { 8 } else { 7 }],
+    )?;
+    let k = |i: usize| need(ctx, keys[i], &d[i]);
+    let order = match k(0)?.extract::<i64>() {
+        Ok(1) => Order::P1,
+        Ok(2) => Order::P2,
+        _ => return Err(bad(ctx, "'order' must be 1 or 2")),
+    };
+    let nodes: Vec<[f64; 3]> = table(ctx, "nodes", &k(1)?, 3)?
+        .values
+        .as_chunks::<3>()
+        .0
+        .to_vec();
+    let want = if order == Order::P1 { 4 } else { 10 };
+    let (elements, _) = index_table(ctx, "elements", &k(2)?, &[want], nodes.len())?;
+    let sc = format!("{ctx} key 'search'");
+    let sd = as_dict(&sc, &k(3)?)?.clone();
+    let mut support = TetraSupport {
+        order,
+        nodes,
+        elements,
+        search: Search::Cells {
+            origin: [0.0; 3],
+            nsteps_cells: [1; 3],
+            step_vector: [1.0; 3],
+        },
+        faces: None,
+        local_origin: None,
+        local_rotation: None,
+        digest: 0,
+    };
+    let (lo, lr) = local_frame(ctx, &d[5], &d[6])?;
+    (support.local_origin, support.local_rotation) = (lo, lr);
+    let (kind, body) = match (sd.len(), sd.get_item("cells")?, sd.get_item("buckets")?) {
+        (1, Some(b), None) => ("cells", b),
+        (1, None, Some(b)) => ("buckets", b),
+        _ => return Err(bad(&sc, "use one key: 'cells' or 'buckets'")),
+    };
+    let bc = format!("{sc} key '{kind}'");
+    let count_key = if kind == "cells" {
+        "nsteps_cells"
+    } else {
+        "nsteps"
+    };
+    let b = fields(
+        &bc,
+        as_dict(&bc, &body)?,
+        &["origin", "step_vector", count_key],
+    )?;
+    let origin = fixed::<3>(&bc, "origin", &need(&bc, "origin", &b[0])?)?;
+    let step_vector = fixed::<3>(&bc, "step_vector", &need(&bc, "step_vector", &b[1])?)?;
+    if !step_vector.iter().all(|&s| s > 0.0) {
+        return Err(bad(&bc, "'step_vector' must be more than 0"));
+    }
+    let n = count3(
+        &bc,
+        count_key,
+        &need(&bc, count_key, &b[2])?,
+        if kind == "cells" { 1 } else { 2 },
+    )?;
+    support.search = match (order, kind) {
+        (Order::P1, "cells") => {
+            if support.n_elements() < 5 * n.iter().product::<usize>() {
+                return Err(bad(&bc, "'nsteps_cells' needs 5 elements for each cell"));
+            }
+            Search::Cells {
+                origin,
+                nsteps_cells: n,
+                step_vector,
+            }
+        }
+        (Order::P2, "buckets") => {
+            let (starts, items) = make_buckets(&support, origin, n, step_vector);
+            Search::Buckets {
+                origin,
+                nsteps: n,
+                step_vector,
+                starts,
+                items,
+            }
+        }
+        _ => return Err(bad(&sc, "order 1 uses 'cells'; order 2 uses 'buckets'")),
+    };
+    if let Some(f) = d[4].as_ref().filter(|f| !f.is_none()) {
+        support.faces = Some(parse_faces(
+            &format!("{ctx} key 'faces'"),
+            f,
+            support.nodes.len(),
+            support.n_elements(),
+        )?);
+    }
+    support.digest = digest(&support);
+    Ok((support, d.into_iter().nth(7).flatten()))
+}
+
+/// Hash the nodes, the elements and the search of a support (warm start check).
+fn digest(s: &TetraSupport) -> u64 {
+    use std::hash::{DefaultHasher, Hash, Hasher};
+    let mut h = DefaultHasher::new();
+    let bits = |h: &mut DefaultHasher, v: &[f64]| v.iter().for_each(|x| x.to_bits().hash(h));
+    (s.order == Order::P2).hash(&mut h);
+    s.nodes.iter().for_each(|n| bits(&mut h, n));
+    s.elements.hash(&mut h);
+    match &s.search {
+        Search::Cells {
+            origin,
+            nsteps_cells,
+            step_vector,
+        } => {
+            0u8.hash(&mut h);
+            bits(&mut h, origin);
+            nsteps_cells.hash(&mut h);
+            bits(&mut h, step_vector);
+        }
+        Search::Buckets {
+            origin,
+            nsteps,
+            step_vector,
+            ..
+        } => {
+            1u8.hash(&mut h);
+            bits(&mut h, origin);
+            nsteps.hash(&mut h);
+            bits(&mut h, step_vector);
+        }
+    }
+    h.finish()
+}
+
+/// Read the faces of a support.
+fn parse_faces(
+    ctx: &str,
+    v: &Bound<'_, PyAny>,
+    n_nodes: usize,
+    n_elements: usize,
+) -> PyResult<Faces> {
+    let d = fields(
+        ctx,
+        as_dict(ctx, v)?,
+        &["pairs", "nodes", "normals", "quadrature"],
+    )?;
+    let (pairs, _) = index_table(ctx, "pairs", &need(ctx, "pairs", &d[0])?, &[2], n_elements)?;
+    let (nodes, _) = index_table(ctx, "nodes", &need(ctx, "nodes", &d[1])?, &[3], n_nodes)?;
+    let normals = table(ctx, "normals", &need(ctx, "normals", &d[2])?, 3)?.values;
+    let k = pairs.len() / 2;
+    if nodes.len() != 3 * k || normals.len() != 3 * k {
+        return Err(bad(
+            ctx,
+            "'pairs', 'nodes' and 'normals' need the same rows",
+        ));
+    }
+    let quadrature = match &d[3] {
+        Some(q) if !q.is_none() => {
+            let qc = format!("{ctx} key 'quadrature'");
+            let f = fields(&qc, as_dict(&qc, q)?, &["points", "weights"])?;
+            let points = need(&qc, "points", &f[0])?
+                .extract::<PyReadonlyArray3<'_, f64>>()
+                .map_err(|_| bad(&qc, "'points' must be a float64 array (k, q, 3)"))?;
+            let weights = need(&qc, "weights", &f[1])?
+                .extract::<PyReadonlyArray2<'_, f64>>()
+                .map_err(|_| bad(&qc, "'weights' must be a float64 array (k, q)"))?;
+            let (ps, ws) = (points.shape().to_vec(), weights.shape().to_vec());
+            if ps[0] != k || ps[2] != 3 || ws != [k, ps[1]] {
+                return Err(bad(
+                    &qc,
+                    "'points' (k, q, 3) and 'weights' (k, q) must agree",
+                ));
+            }
+            Some((
+                ps[1],
+                points.as_array().iter().copied().collect(),
+                weights.as_array().iter().copied().collect(),
+            ))
+        }
+        _ => None,
+    };
+    Ok(Faces {
+        pairs: pairs.as_chunks::<2>().0.to_vec(),
+        nodes: nodes.as_chunks::<3>().0.to_vec(),
+        normals: normals.as_chunks::<3>().0.to_vec(),
+        quadrature,
+    })
+}
+
+/// Read a rotation profile dict.
+fn parse_profile(ctx: &str, v: &Bound<'_, PyAny>) -> PyResult<RotationProfile> {
+    let d = as_dict(ctx, v)?;
+    let kind: String = need(ctx, "type", &d.get_item("type")?)?
+        .extract()
+        .map_err(|_| bad(ctx, "'type' must be text"))?;
+    let (keys, fourier): (&[&str], bool) = match kind.as_str() {
+        "FOURIER_SERIES" => (&["type", "c0", "c1", "c2", "w"], true),
+        "TRIGONOMETRIC" => (
+            &[
+                "type",
+                "origin",
+                "wavelength",
+                "inflectionpointangle_min",
+                "inflectionpointangle_max",
+            ],
+            false,
+        ),
+        _ => return Err(bad(ctx, "'type' must be FOURIER_SERIES or TRIGONOMETRIC")),
+    };
+    let f = fields(ctx, d, keys)?;
+    let x = |i: usize| float(ctx, keys[i], &need(ctx, keys[i], &f[i])?);
+    Ok(if fourier {
+        RotationProfile::Fourier {
+            c0: x(1)?,
+            c1: x(2)?,
+            c2: x(3)?,
+            w: x(4)?,
+        }
+    } else {
+        RotationProfile::Trigonometric {
+            origin: x(1)?,
+            wavelength: x(2)?,
+            min: x(3)?,
+            max: x(4)?,
+        }
+    })
+}
+
+/// Read the weights of a mesh job.
+fn parse_mesh_weights(ctx: &str, v: &Bound<'_, PyAny>) -> PyResult<MeshWeights> {
+    let keys = [
+        "cgw",
+        "cpw",
+        "npw",
+        "gpw",
+        "tpw",
+        "steepness",
+        "quadrature_points",
+    ];
+    let d = fields(ctx, as_dict(ctx, v)?, &keys)?;
+    let x = |i: usize| float(ctx, keys[i], &need(ctx, keys[i], &d[i])?);
+    Ok(MeshWeights {
+        cgw: x(0)?,
+        cpw: x(1)?,
+        npw: x(2)?,
+        gpw: x(3)?,
+        tpw: x(4)?,
+        steepness: x(5)?,
+        quadrature_points: match &d[6] {
+            Some(q) if !q.is_none() => Some(plain_index(ctx, "quadrature_points", q)?),
+            Some(_) => None,
+            None => return Err(bad(ctx, "missing key 'quadrature_points'")),
+        },
+    })
+}
+
+/// Read the fold of a mesh job.
+fn parse_fold(ctx: &str, v: &Bound<'_, PyAny>) -> PyResult<FoldJob> {
+    let d = fields(
+        ctx,
+        as_dict(ctx, v)?,
+        &["frame", "scale", "axis", "limb", "invert_norm", "weights"],
+    )?;
+    let items: Vec<Bound<'_, PyAny>> = need(ctx, "frame", &d[0])?
+        .extract()
+        .map_err(|_| bad(ctx, "'frame' must be a list of 2 features"))?;
+    let fc = format!("{ctx} key 'frame'");
+    let frame = match items.as_slice() {
+        [a, b] => [a, b].map(|r| match parse_target(&fc, r)? {
+            r @ Reference::Feature(_) => Ok(r),
+            _ => Err(bad(&fc, "a fold frame member must be a feature")),
+        }),
+        _ => return Err(bad(&fc, "must have 2 members")),
+    };
+    let [frame0, frame1] = frame;
+    let ac = format!("{ctx} key 'axis'");
+    let a = fields(
+        &ac,
+        as_dict(&ac, &need(ctx, "axis", &d[2])?)?,
+        &["constant", "rotation"],
+    )?;
+    let axis = match (&a[0], &a[1]) {
+        (Some(c), None) => FoldAxis::Constant(fixed::<3>(&ac, "constant", c)?),
+        (None, Some(r)) => FoldAxis::Rotation(parse_profile(&ac, r)?),
+        _ => return Err(bad(&ac, "use one key: 'constant' or 'rotation'")),
+    };
+    let wc = format!("{ctx} key 'weights'");
+    let wk = [
+        "orientation",
+        "axis",
+        "normalisation",
+        "norm",
+        "regularisation",
+        "alignment",
+        "sample_rule",
+    ];
+    let w = fields(&wc, as_dict(&wc, &need(ctx, "weights", &d[5])?)?, &wk)?;
+    let opt = |i: usize| -> PyResult<Option<f64>> {
+        match &w[i] {
+            Some(x) if !x.is_none() => Ok(Some(float(&wc, wk[i], x)?)),
+            Some(_) => Ok(None),
+            None => Err(bad(&wc, format!("missing key '{}'", wk[i]))),
+        }
+    };
+    let text = |i: usize| -> PyResult<String> {
+        need(&wc, wk[i], &w[i])?
+            .extract()
+            .map_err(|_| bad(&wc, format!("'{}' must be text", wk[i])))
+    };
+    let regularisation = match &w[4] {
+        Some(x) if !x.is_none() => Some(fixed::<3>(&wc, "regularisation", x)?),
+        Some(_) => None,
+        None => return Err(bad(&wc, "missing key 'regularisation'")),
+    };
+    let alignment = match text(5)?.as_str() {
+        "none" => Alignment::None,
+        "warn" => Alignment::Warn,
+        "correct" => Alignment::Correct,
+        _ => return Err(bad(&wc, "'alignment' must be none, warn or correct")),
+    };
+    let sample_rule = match text(6)?.as_str() {
+        "centroid" => SampleRule::Centroid,
+        "gauss4" => SampleRule::Gauss4,
+        _ => return Err(bad(&wc, "'sample_rule' must be centroid or gauss4")),
+    };
+    Ok(FoldJob {
+        geometry: FoldSpec {
+            frame: [frame0?, frame1?],
+            scale: fixed::<2>(ctx, "scale", &need(ctx, "scale", &d[1])?)?,
+            axis,
+            limb: parse_profile(&format!("{ctx} key 'limb'"), &need(ctx, "limb", &d[3])?)?,
+            invert_norm: need(ctx, "invert_norm", &d[4])?
+                .extract()
+                .map_err(|_| bad(ctx, "'invert_norm' must be a bool"))?,
+        },
+        weights: FoldWeights {
+            orientation: opt(0)?,
+            axis: opt(1)?,
+            normalisation: opt(2)?,
+            norm: opt(3)?.ok_or_else(|| bad(&wc, "'norm' must be a number"))?,
+            regularisation,
+            alignment,
+            sample_rule,
+        },
+    })
+}
+
+/// Read the `mesh` key of a job.
+fn parse_mesh(ctx: &str, v: &Bound<'_, PyAny>) -> PyResult<MeshJob> {
+    let d = fields(ctx, as_dict(ctx, v)?, &["support", "weights", "fold"])?;
+    let (support, _) = parse_support(
+        &format!("{ctx} key 'support'"),
+        &need(ctx, "support", &d[0])?,
+        false,
+    )?;
+    Ok(MeshJob {
+        support: Arc::new(support),
+        weights: parse_mesh_weights(
+            &format!("{ctx} key 'weights'"),
+            &need(ctx, "weights", &d[1])?,
+        )?,
+        fold: match &d[2] {
+            Some(f) if !f.is_none() => Some(parse_fold(&format!("{ctx} key 'fold'"), f)?),
+            _ => None,
+        },
+    })
+}
+
 /// Read one job dict.
 fn parse_job(i: usize, v: &Bound<'_, PyAny>, nfaults: usize) -> PyResult<Job> {
     let probe = format!("jobs[{i}]");
@@ -1114,6 +1625,8 @@ fn parse_job(i: usize, v: &Bound<'_, PyAny>, nfaults: usize) -> PyResult<Job> {
             "equality",
             "warm_start",
             "feature",
+            "mesh",
+            "data_restored",
         ],
     )?;
     let name: String = need(&probe, "name", &d[1])?
@@ -1190,6 +1703,15 @@ fn parse_job(i: usize, v: &Bound<'_, PyAny>, nfaults: usize) -> PyResult<Job> {
         }
         _ => None,
     };
+    let mesh = match &d[11] {
+        Some(m) if !m.is_none() => {
+            let mc = format!("{ctx} key 'mesh'");
+            let m = parse_mesh(&mc, m)?;
+            m.check().map_err(|e| bad(&mc, e))?;
+            Some(m)
+        }
+        _ => None,
+    };
     Ok(Job {
         target,
         name,
@@ -1204,8 +1726,13 @@ fn parse_job(i: usize, v: &Bound<'_, PyAny>, nfaults: usize) -> PyResult<Job> {
             .extract()
             .map_err(|_| bad(&ctx, "'warm_start' must be a bool"))?,
         feature,
-        mesh: None,
-        data_restored: false,
+        mesh,
+        data_restored: match &d[12] {
+            Some(v) => v
+                .extract()
+                .map_err(|_| bad(&ctx, "'data_restored' must be a bool"))?,
+            None => false,
+        },
     })
 }
 
@@ -1559,6 +2086,70 @@ impl PyNativeModel {
         Ok((Self { inner: model }, list))
     }
 
+    /// Return the rows of a mesh job after the normalisation of `SparseProblem::add_rows`.
+    ///
+    /// The result maps each block name to `{"width", "cols", "coefs", "rhs", "weights"}`.
+    fn mesh_rows<'py>(
+        &self,
+        py: Python<'py>,
+        job: &Bound<'py, PyAny>,
+        threads: usize,
+    ) -> PyResult<Bound<'py, PyDict>> {
+        let job = parse_job(0, job, self.inner.chain.faults.len())?;
+        let mesh = job
+            .mesh
+            .as_ref()
+            .ok_or_else(|| bad("job", "missing key 'mesh'"))?;
+        self.inner
+            .check_fold_frame(mesh, |_| false)
+            .map_err(|e| bad("job", e))?;
+        let blocks = guarded(py, || {
+            let data = if job.data_restored {
+                job.data.clone()
+            } else {
+                restore_data(
+                    &self.inner.chain,
+                    &job.grid,
+                    &job.order,
+                    &job.vector_order,
+                    &job.data,
+                    threads,
+                )
+            };
+            mesh_rows(&self.inner, &job, mesh, &data, threads).0
+        })?;
+        let out = PyDict::new(py);
+        for b in blocks {
+            let w = b.width;
+            let keep: Vec<usize> = (0..b.rhs.len())
+                .filter(|&r| {
+                    b.rhs[r].is_finite()
+                        && b.weights[r].is_finite()
+                        && b.coefs[r * w..(r + 1) * w].iter().all(|c| c.is_finite())
+                })
+                .collect();
+            let (mut cols, mut coefs, mut rhs, mut weights) = (vec![], vec![], vec![], vec![]);
+            for r in keep {
+                let c = &b.coefs[r * w..(r + 1) * w];
+                let norm = c.iter().map(|v| v * v).sum::<f64>().sqrt();
+                let scale = if norm > 0.0 { 1.0 / norm } else { 1.0 };
+                cols.extend(b.cols[r * w..(r + 1) * w].iter().map(|&c| c as i64));
+                coefs.extend(c.iter().map(|v| v * scale));
+                rhs.push(b.rhs[r] * scale);
+                weights.push(b.weights[r]);
+            }
+            let n = rhs.len();
+            let d = PyDict::new(py);
+            d.set_item("width", w)?;
+            d.set_item("cols", PyArray1::from_vec(py, cols).reshape([n, w])?)?;
+            d.set_item("coefs", PyArray1::from_vec(py, coefs).reshape([n, w])?)?;
+            d.set_item("rhs", PyArray1::from_vec(py, rhs))?;
+            d.set_item("weights", PyArray1::from_vec(py, weights))?;
+            out.set_item(b.name, d)?;
+        }
+        Ok(out)
+    }
+
     /// Return the unit id at each point, -1 if none. Return an (N,) int64 array.
     fn model_ids<'py>(
         &self,
@@ -1595,7 +2186,7 @@ fn loop_model_core(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<PyFaultChain>()?;
     m.add_class::<PyGridField>()?;
     m.add_class::<PyNativeModel>()?;
-    m.add("NATIVE_MODEL_VERSION", 2)?;
+    m.add("NATIVE_MODEL_VERSION", 3)?;
     m.add("FAULT_KERNEL_VERSION", 1)?;
     Ok(())
 }

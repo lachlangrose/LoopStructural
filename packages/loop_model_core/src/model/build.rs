@@ -1,14 +1,16 @@
 //! Native build of model features: the job types and the build entry point.
 
 use crate::fault::{Fault, GridField, Profile, Region};
+use crate::mesh::Order;
 use crate::mesh::TetraSupport;
-use crate::mesh::field::{FieldEval, SupportField};
+use crate::mesh::field::{FieldEval, SupportField, TetraField};
 use crate::model::constraints::{GradientCache, orthogonal_rows_cached, splay_rows};
 use crate::model::fold::FoldSpec;
+use crate::model::mesh_rows::mesh_rows;
 use crate::model::restore_data::restore_data;
 use crate::model::{Feature, Model};
 use loop_interpolation_core::{
-    BorderRegularisationWeights, Problem, RegularisationWeights, Settings,
+    BorderRegularisationWeights, Problem, RegularisationWeights, Settings, SparseProblem,
 };
 use std::collections::{BTreeSet, HashMap};
 use std::sync::Arc;
@@ -205,6 +207,27 @@ pub struct FoldJob {
     pub weights: FoldWeights,
 }
 
+impl MeshJob {
+    /// Check that the job has what its rows need. Return the key name on error.
+    pub fn check(&self) -> Result<(), String> {
+        let faces = self.support.faces.as_ref();
+        if faces.is_none() && self.weights.cgw > 0.0 {
+            return Err("mesh.weights.cgw needs mesh.support.faces".into());
+        }
+        let reg = self.fold.as_ref().and_then(|f| f.weights.regularisation);
+        if faces.is_none() && reg.is_some_and(|r| r.iter().any(|&w| w > 0.0)) {
+            return Err("mesh.fold.weights.regularisation needs mesh.support.faces".into());
+        }
+        if self.support.order == Order::P2
+            && self.weights.cgw > 0.0
+            && faces.is_some_and(|f| f.quadrature.is_none())
+        {
+            return Err("mesh.weights.cgw needs mesh.support.faces.quadrature".into());
+        }
+        Ok(())
+    }
+}
+
 /// The parts of a `Feature` that are not the field.
 #[derive(Debug, Clone)]
 pub struct FeatureShell {
@@ -295,6 +318,14 @@ fn dependencies(jobs: &[Job], j: usize) -> BTreeSet<usize> {
         Target::FaultMember { fault, .. } => Some(fault),
         _ => None,
     };
+    // A fold job reads the fields of its frame.
+    if let Some(f) = job.mesh.as_ref().and_then(|m| m.fold.as_ref()) {
+        for r in &f.geometry.frame {
+            if let Reference::Feature(i) = r {
+                wanted.push(Target::Feature(*i));
+            }
+        }
+    }
     for o in &job.orthogonal {
         match o.reference {
             Reference::Feature(i) => wanted.push(Target::Feature(i)),
@@ -371,6 +402,14 @@ impl Model {
                 }
                 _ => {}
             }
+            if let Some(m) = &job.mesh {
+                if !matches!(job.target, Target::Feature(_)) {
+                    return Err(invalid(&job.name, "a mesh job builds a feature".into()));
+                }
+                m.check().map_err(|e| invalid(&job.name, e))?;
+                self.check_fold_frame(m, |i| jobs.iter().any(|o| o.target == Target::Feature(i)))
+                    .map_err(|e| invalid(&job.name, e))?;
+            }
             let bad_fault = job
                 .order
                 .iter()
@@ -407,6 +446,125 @@ impl Model {
             }
         }
         Ok(())
+    }
+
+    /// Check that each feature of the fold frame is in the model or built by `in_batch`.
+    pub fn check_fold_frame(
+        &self,
+        mesh: &MeshJob,
+        in_batch: impl Fn(usize) -> bool,
+    ) -> Result<(), String> {
+        let Some(f) = &mesh.fold else { return Ok(()) };
+        for r in &f.geometry.frame {
+            if let Reference::Feature(i) = *r
+                && !(matches!(self.features.get(i), Some(Some(_))) || in_batch(i))
+            {
+                return Err(format!("mesh.fold.frame: feature {i} does not exist"));
+            }
+        }
+        Ok(())
+    }
+
+    /// Build one mesh job on the work copy (D6 steps 1 to 7).
+    fn build_mesh_job(
+        &self,
+        work: &mut Model,
+        job: &Job,
+        mesh: &MeshJob,
+        threads: usize,
+    ) -> Result<BuildReport, NativeBuildError> {
+        let solve_err = |reason: String| NativeBuildError::Solve {
+            job: job.name.clone(),
+            reason,
+        };
+        let start = Instant::now();
+        let data = if job.data_restored {
+            job.data.clone()
+        } else {
+            restore_data(
+                &work.chain,
+                &job.grid,
+                &job.order,
+                &job.vector_order,
+                &job.data,
+                threads,
+            )
+        };
+        let (blocks, mut warnings) = mesh_rows(work, job, mesh, &data, threads);
+        let n = mesh.support.nodes.len();
+        let mut problem = SparseProblem::new(n).map_err(|e| solve_err(e.to_string()))?;
+        for b in &blocks {
+            problem
+                .add_rows(&b.name, b.width, &b.cols, &b.coefs, &b.rhs, &b.weights)
+                .map_err(|e| solve_err(e.to_string()))?;
+        }
+        problem
+            .set_ridge_factor(job.inputs.ridge_factor.unwrap_or(1e-8))
+            .map_err(|e| solve_err(e.to_string()))?;
+        warnings.extend(problem.warnings().iter().cloned());
+        let Target::Feature(i) = job.target else {
+            return Err(NativeBuildError::Invalid {
+                job: job.name.clone(),
+                reason: "a mesh job builds a feature".into(),
+            });
+        };
+        let previous: Option<&TetraField> = self
+            .features
+            .get(i)
+            .and_then(|f| f.as_ref())
+            .and_then(|f| match &f.field {
+                SupportField::Tetra(t) => Some(t),
+                SupportField::Grid(_) => None,
+            })
+            .filter(|t| t.support.digest == mesh.support.digest && t.values.len() == n);
+        let finite = previous.filter(|t| t.values.iter().all(|v| v.is_finite()));
+        let warm = job.warm_start && finite.is_some();
+        if let (true, Some(t)) = (warm, finite) {
+            problem
+                .set_start(&t.values)
+                .map_err(|e| solve_err(e.to_string()))?;
+        }
+        let (mut values, rep) = problem
+            .solve(&job.inputs.settings)
+            .map_err(|e| solve_err(e.to_string()))?;
+        if !rep.converged {
+            warnings.push(format!(
+                "The native solver did not converge: {} iterations, residual {}.",
+                rep.iterations, rep.residual
+            ));
+            if let Some(t) = previous.filter(|t| t.values.iter().any(|v| v.is_finite())) {
+                values = t.values.clone();
+            }
+        }
+        let shell = job
+            .feature
+            .as_ref()
+            .ok_or_else(|| NativeBuildError::Invalid {
+                job: job.name.clone(),
+                reason: "no feature".into(),
+            })?;
+        work.features[i] = Some(Arc::new(Feature {
+            name: job.name.clone(),
+            field: SupportField::Tetra(TetraField {
+                support: mesh.support.clone(),
+                values: values.clone(),
+            }),
+            order: shell.order.clone(),
+            regions: shell.regions.clone(),
+        }));
+        Ok(BuildReport {
+            target: job.target.clone(),
+            name: job.name.clone(),
+            converged: rep.converged,
+            iterations: rep.iterations,
+            residual: rep.residual,
+            warm_start: warm,
+            seconds: start.elapsed().as_secs_f64(),
+            warnings,
+            excluded: vec![],
+            data,
+            values,
+        })
     }
 
     /// The job indices in dependency order (D6 step 2).
@@ -465,8 +623,9 @@ impl Model {
                 job: job.name.clone(),
                 reason,
             };
-            if job.mesh.is_some() {
-                return Err(invalid("mesh jobs not implemented".into()));
+            if let Some(m) = &job.mesh {
+                reports.push(self.build_mesh_job(&mut work, job, m, threads)?);
+                continue;
             }
             let start = Instant::now();
             let data = restore_data(

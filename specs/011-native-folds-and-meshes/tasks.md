@@ -280,7 +280,7 @@
     (`add_fold_constraints`). Rows are before normalisation;
     `SparseProblem::add_rows` normalises. Points outside: dropped.
 
-- [ ] T014 [Found] [M] Rust: build mesh jobs and parse them from Python; version 3 (D6, D10, D11).
+- [x] T014 [Found] [M] Rust: build mesh jobs and parse them from Python; version 3 (D6, D10, D11).
   - Files: `packages/loop_model_core/src/model/build.rs`, `packages/loop_model_core/src/python.rs`
   - Needs: T009, T013
   - Wave: 5
