@@ -81,8 +81,8 @@
     {
       "wave": 4,
       "base": "b24cf493",
-      "commit": null,
-      "review": "pending"
+      "commit": "990a44d8",
+      "review": "pass"
     }
   ],
   "runs": {
@@ -208,7 +208,7 @@
     ]
   },
   "findings": {
-    "found": 12,
+    "found": 15,
     "rejected": 0,
     "dropped": 0,
     "fixed": 0,
@@ -221,7 +221,10 @@
       "w3 f1: SparseProblem::add_rows half-filled on column error",
       "w3 f2: dof > u32::MAX not rejected in SparseProblem::new",
       "w3 f3: non-finite rows dropped (Python drops NaN only): note in COMPAT at T027",
-      "w3 f4: fold.rs expect() on a missing frame feature: T014/T022 must validate the frame index before geometry"
+      "w3 f4: fold.rs expect() on a missing frame feature: T014/T022 must validate the frame index before geometry",
+      "w4 f1: mesh_rows skips regularisation silently when faces/quadrature is None: T014 validates a mesh job",
+      "w4 f2: steepness internal-element rule relies on unique pairs: T019 must compare row counts on a P2 mesh",
+      "w4 f3: P2/fold blocks have no Rust test: covered by T019/T023"
     ]
   },
   "merges": [
