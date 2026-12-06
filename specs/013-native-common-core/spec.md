@@ -187,13 +187,22 @@ spec 008 still passes.
     without the norm), normal, tangent, interface (pair), value inequality
     and pair inequality.
   - Support constraints, which act on the whole support and not on a data
-    point: (a) fixed values, where the field equals a reference field,
-    multiplied by a scale factor, inside a region (a fault splay); (b) a
-    direction constraint over the whole support, where the gradient is
-    orthogonal or parallel to a direction field, or has a given norm (a
-    fold). [NEEDS CLARIFICATION: check the exact forms of the fold
-    constraints in the fold interpolators against (b): orthogonal to the fold
-    axis, the fold-norm alignment, and the constant-norm iteration.]
+    point. Each uses evaluators (FR-018):
+    - (a) Fixed values: the field equals a reference field, multiplied by a
+      scale factor, inside a region (a fault splay).
+    - (b) Direction constraints over the whole support, from a vector
+      field: the gradient is orthogonal to the vector, or the gradient
+      has the direction and the norm that the vector gives. A fold gives
+      three vector fields (fold axis, fold direction, and the dip isogon
+      direction, the X direction of the finite strain). The constraints
+      are: gradient orthogonal to the fold axis, gradient orthogonal to
+      the fold direction, and a norm and direction constraint from the
+      dip isogon field.
+    - (c) Directional regularisation: the regulariser is projected onto
+      directions that a vector field gives, so that it does not smooth out
+      the fold. [NEEDS CLARIFICATION: is the constant-norm iteration (an
+      outer loop of solves that updates the norm) a setting of the method,
+      or a constraint kind? The recommendation is a setting of the method.]
 - **FR-014** (stories 1 and 2): All interpolation methods MUST implement one
   interpolator interface: add constraints of these kinds, set method
   settings, solve (with warm start and a report), and evaluate value and
@@ -215,7 +224,8 @@ spec 008 still passes.
 
 - **FR-018** (story 1): The common crate MUST define evaluator interfaces:
   a scalar field, a vector field and a region, each evaluated at a batch of
-  points in world coordinates. A support constraint uses them. The model
+  points in world coordinates. A method asks a vector field for its values
+  at the points of its own support (the nodes of a mesh, for example). A support constraint uses them. The model
   gives the evaluators (built features, fold frames, region rules). The
   method chooses where to evaluate them (its own nodes, elements or
   quadrature points), and converts coordinates with the common transform.
@@ -269,3 +279,12 @@ spec 008 still passes.
   solve is needed. The region is a function of the world coordinates of
   the nodes (spec 012 lists it as a Python function). The kinds (a) and
   (b) of FR-013 and the evaluators of FR-018 follow from this.
+- **C-005 Fold constraints.** **Answer** (maintainer, 2026-12-06): basic
+  fold interpolation applies a gradient-orthogonal constraint for the fold
+  axis and for the fold direction, and a norm and direction constraint for
+  the dip isogons (the X direction of the finite strain). The regulariser
+  is projected onto different directions so that it does not smooth out
+  the folds. A fold gives three vector fields in space, and these define
+  the constraints. The interpolator MUST be able to take a vector field and
+  query it at the points of the mesh. This gives the kinds (b) and (c) of
+  FR-013.
