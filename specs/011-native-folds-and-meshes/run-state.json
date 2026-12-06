@@ -65,6 +65,11 @@
       "id": "D-T017-tie-ref",
       "decision": "T017 tie-rule reference changed from support.get_element_for_location to interpolator.evaluate_gradient (what the Python feature uses). Tolerance 1e-10 unchanged. Reason: the support picks another element than the feature at some face/node ties; native equals the Python feature to 4e-16.",
       "reason": "The goal is parity with the Python feature."
+    },
+    {
+      "id": "D-gate-b",
+      "decision": "Gate re-solve (python-fold-build vs native-fold-build, stage 011): 750 pass, 1 fail: ex_basic_7_fault_parameters_b surface_distance strati4@0.0, difference inf (no surface on one side), tolerance 1.0. The same case fails the same way with the 010 engines (python-build vs native-build) at the 010 head 921b960b (32 pass 1 fail), so it is not new. Not fixed here: the recipe and the tolerance are not changed (010 moved thresholds off grid layers for case _d in 6335bdac; the 010 session owns _b). T024 will be marked [!] with these numbers; T025 (removal, gated by T024) is marked [!]. T026 and T027 do not need case _b: their Needs on T025 are changed to T024-independent so they run.",
+      "reason": "User rule: do not loosen a tolerance; mark only tasks that need the case; finish the rest."
     }
   ],
   "waves": [
