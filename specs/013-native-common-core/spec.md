@@ -286,5 +286,5 @@ spec 008 still passes.
   is projected onto different directions so that it does not smooth out
   the folds. A fold gives three vector fields in space, and these define
   the constraints. The interpolator MUST be able to take a vector field and
-  query it at the points of the mesh. This gives the kinds (b) and (c) of
-  FR-013.
+  query it at the points of the mesh. This gives the kinds (b) and (c)
+  of the requirement FR-013.
