@@ -68,7 +68,13 @@
     },
     {
       "wave": 11,
-      "base": "24c66b14affb9387b7090f26e8e5583f2d7e25d9"
+      "base": "24c66b14affb9387b7090f26e8e5583f2d7e25d9",
+      "commit": "4c6760c8df23839af72fe20de11d7e99ee4cfbe0",
+      "review": "pass (none)"
+    },
+    {
+      "wave": 12,
+      "base": "4c6760c8df23839af72fe20de11d7e99ee4cfbe0"
     }
   ],
   "runs": {
@@ -269,6 +275,12 @@
         "model": "sonnet",
         "result": "pass (tests/native_model 93 passed in a throw-away venv)"
       }
+    ],
+    "T024": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
     ]
   },
   "findings": {
@@ -291,7 +303,9 @@
       "T022: check_layers.py exits 1 on the real tree until T023 (TetraSupport, p2 statics, mesh job code in build.rs), T030 (static POOLS in fault/pool.rs, FR-020) and T034 (python.rs): ownership written into their tasks",
       "T021 compares with the ANALYTIC planes of an_flat_layers (z=100..400, loose tier 1.0), not the stored reference.npz (deflate, no Rust reader, no new dependency). TestFactory accepts the method name 'fdi' because build_features hard-codes GRID_METHOD='fdi'.",
       "T022/T021 minors: test_check_layers does not assert the rule number; _code() cuts '//' inside strings and ignores /* */; test_interpolator has no negative control for wrong normals",
-      "T023: tetra::locate_points moved unchanged in name but is now always sequential (no pool in the common crate); it had no caller before either. model mesh/mod.rs stays as a 3-line `pub mod field;` file. tests/fold_build.rs and mesh_eval.rs: use-path edits only."
+      "T023: tetra::locate_points moved unchanged in name but is now always sequential (no pool in the common crate); it had no caller before either. model mesh/mod.rs stays as a 3-line `pub mod field;` file. tests/fold_build.rs and mesh_eval.rs: use-path edits only.",
+      "T023: a mesh rotation passed to the model Python binding is now validated (orthonormal, det +1); the old code accepted any matrix (declared by the task).",
+      "T024: edge tolerance of GridField is now the common 1e-9 cells (old: 32*EPS*extent in length units); points just outside an edge may differ; not in the test. parse_bounds now rejects max<=origin and non-finite boxes via BoundingBox::new (old code accepted them)."
     ]
   }
 }

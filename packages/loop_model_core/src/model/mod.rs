@@ -9,6 +9,7 @@ pub mod restore_data;
 
 use crate::fault::{FaultChain, Region};
 use crate::mesh::field::SupportField;
+use loop_common_core::bbox::BoundingBox;
 use std::sync::Arc;
 
 /// One snapshot of a model. It is read only after it is made.
@@ -21,7 +22,7 @@ pub struct Model {
     /// Stratigraphic groups in the order of evaluation (`reversed(get_groups())`).
     pub groups: Arc<Vec<Group>>,
     /// The bounding box of the model, world coordinates.
-    pub bounds: Bounds,
+    pub bounds: BoundingBox,
 }
 
 /// A feature with a field on a structured grid or a tetrahedral mesh.
@@ -55,15 +56,6 @@ pub struct Unit {
     pub max: f64,
     /// The unit id.
     pub id: i64,
-}
-
-/// The bounding box of the model.
-#[derive(Debug, Clone, Copy)]
-pub struct Bounds {
-    /// The minimum corner, world coordinates.
-    pub origin: [f64; 3],
-    /// The maximum corner, world coordinates.
-    pub maximum: [f64; 3],
 }
 
 /// Below this count of points the batch functions do not use the thread pool.

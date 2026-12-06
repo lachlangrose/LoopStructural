@@ -118,6 +118,10 @@ Paths are under `packages/loop_model_core/`. Line numbers are of this commit.
 | `tests/model_build.rs` | 3 |
 | `tests/fold_build.rs` | 3 |
 
+## Differences
+
+- `GridField` (T024): the edge tolerance is now `1e-9` cells (`EPS` of `StructuredGrid3D::cell_and_local_coords`). Before, it was `32 * f64::EPSILON * max(extent, 1)` in length units.
+
 ## Questions
 
 None. Each function fits a target. The split rows (`build_features`,

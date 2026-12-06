@@ -294,9 +294,9 @@ fn gather(t: &Table, rows: &[usize], start: usize, n: usize) -> Result<Vec<f64>,
 
 /// Compare the grid and the local frame of a field with the grid and the frame of a job.
 fn same_grid(f: &GridField, g: &StructuredGrid3D, frame: &Option<RigidTransform>) -> bool {
-    f.origin == g.origin
-        && f.nsteps == g.nsteps
-        && f.step_vector == g.step_vector
+    f.grid.origin == g.origin
+        && f.grid.nsteps == g.nsteps
+        && f.grid.step_vector == g.step_vector
         && f.frame == *frame
 }
 
@@ -806,9 +806,7 @@ impl Model {
                 }
             }
             let grid_field = GridField {
-                origin: g.origin,
-                nsteps: g.nsteps,
-                step_vector: g.step_vector,
+                grid: *g,
                 frame: job.frame,
                 values: values.clone(),
             };

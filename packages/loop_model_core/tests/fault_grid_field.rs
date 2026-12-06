@@ -1,5 +1,6 @@
 //! Tests of the structured grid lookup of `GridField`.
 
+use loop_common_core::grid::StructuredGrid3D;
 use loop_model_core::fault::grid_field::GridField;
 
 fn close(a: f64, b: f64) -> bool {
@@ -25,9 +26,7 @@ fn grid(
         }
     }
     GridField {
-        origin,
-        nsteps,
-        step_vector: step,
+        grid: StructuredGrid3D::new(origin, nsteps, step),
         frame: None,
         values,
     }

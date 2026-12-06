@@ -22,7 +22,8 @@ use crate::model::build::{
 use crate::model::fold::{FoldAxis, FoldSpec, RotationProfile};
 use crate::model::mesh_rows::mesh_rows;
 use crate::model::restore_data::restore_data;
-use crate::model::{Bounds, Feature, Group, Model, Unit};
+use crate::model::{Feature, Group, Model, Unit};
+use loop_common_core::bbox::BoundingBox;
 use loop_common_core::grid::StructuredGrid3D;
 use loop_common_core::interpolator::SettingValue;
 use loop_common_core::mesh::{Faces, Order, Search, TetraSupport};
@@ -185,9 +186,7 @@ fn parse_grid_with(ctx: &str, v: &Bound<'_, PyAny>, with_values: bool) -> PyResu
         ));
     }
     Ok(GridField {
-        origin,
-        nsteps,
-        step_vector,
+        grid: StructuredGrid3D::new(origin, nsteps, step_vector),
         frame,
         values,
     })
@@ -759,13 +758,14 @@ fn parse_groups(v: &Bound<'_, PyAny>, nfeatures: usize) -> PyResult<Vec<Group>> 
 }
 
 /// Read a bounds dict.
-fn parse_bounds(v: &Bound<'_, PyAny>) -> PyResult<Bounds> {
+fn parse_bounds(v: &Bound<'_, PyAny>) -> PyResult<BoundingBox> {
     let ctx = "key 'bounds'";
     let d = fields(ctx, as_dict(ctx, v)?, &["origin", "maximum"])?;
-    Ok(Bounds {
-        origin: fixed::<3>(ctx, "origin", &need(ctx, "origin", &d[0])?)?,
-        maximum: fixed::<3>(ctx, "maximum", &need(ctx, "maximum", &d[1])?)?,
-    })
+    BoundingBox::new(
+        fixed::<3>(ctx, "origin", &need(ctx, "origin", &d[0])?)?,
+        fixed::<3>(ctx, "maximum", &need(ctx, "maximum", &d[1])?)?,
+    )
+    .map_err(|e| bad(ctx, e))
 }
 
 /// The entries of a changes dict by index, and the new count.
@@ -1636,7 +1636,7 @@ fn parse_job(i: usize, v: &Bound<'_, PyAny>, nfaults: usize) -> PyResult<Job> {
         Reference::FaultMember { fault, coordinate } => Target::FaultMember { fault, coordinate },
     };
     let gf = parse_grid_with(&format!("{ctx} key 'grid'"), &k(2, "grid")?, false)?;
-    let grid = StructuredGrid3D::new(gf.origin, gf.nsteps, gf.step_vector);
+    let grid = gf.grid;
     let frame = gf.frame;
     let list = |j: usize, key: &str| -> PyResult<Vec<Bound<'_, PyAny>>> {
         k(j, key)?

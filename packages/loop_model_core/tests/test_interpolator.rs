@@ -15,6 +15,7 @@
 //! the test cannot change `src/`. So `TestFactory` accepts "fdi" and "test" for a grid
 //! support without a frame. It gives an error for `SupportSpec::Tetra` and for a frame.
 
+use loop_common_core::bbox::BoundingBox;
 use loop_common_core::error::CoreError;
 use loop_common_core::factory::{MethodFactory, SupportSpec};
 use loop_common_core::grid::StructuredGrid3D;
@@ -24,8 +25,8 @@ use loop_common_core::report::SolveReport;
 use loop_common_core::support_constraint::SupportConstraint;
 use loop_model_core::fault::{BlockSettings, Extension, FaultChain};
 use loop_model_core::mesh::field::SupportField;
+use loop_model_core::model::Model;
 use loop_model_core::model::build::{Data, FeatureShell, Inputs, Job, Pairs, Rows, Table, Target};
-use loop_model_core::model::{Bounds, Model};
 use std::sync::Arc;
 use std::time::Instant;
 
@@ -397,7 +398,7 @@ fn test_method_builds_an_flat_layers_with_no_model_change() {
         },
         features: vec![None],
         groups: Arc::new(vec![]),
-        bounds: Bounds {
+        bounds: BoundingBox {
             origin: [0.0; 3],
             maximum: BOX_MAX,
         },

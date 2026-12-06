@@ -269,7 +269,7 @@
     In `factory.rs` replace `TetraSupportPlaceholder` (T005) by `loop_common_core::mesh::TetraSupport`. `digest` and every search rule stay as they are. Spec 014 rewrites the module later: do not improve it.
     Layer check (T022) additions: also MOVE the mesh job code that `build.rs` still holds (`mesh_settings`, `build_mesh_job` and every use of `SparseProblem`, `Problem::`, `add_rows(` or `loop_interpolation_core::` in `build.rs`) into `model/mesh_rows.rs` (a listed row exception, D6), so that `build.rs` names no solver item. After this task `check_layers.py` rule 1 (`TetraSupport`) and the `static` tables of `mesh/p2.rs` (rule 5) are clean.
 
-- [ ] T024 [US1] [M] Move the `GridField` geometry, `Grid` and `Bounds` to the common crate; test the frame rule (FR-003, D4).
+- [x] T024 [US1] [M] Move the `GridField` geometry, `Grid` and `Bounds` to the common crate; test the frame rule (FR-003, D4).
   - Files: `packages/loop_model_core/src/fault/grid_field.rs`, `packages/loop_model_core/src/fault/mod.rs`, `packages/loop_model_core/src/fault/region.rs`, `packages/loop_model_core/src/fault/restore.rs`, `packages/loop_model_core/src/model/mod.rs`, `packages/loop_model_core/src/model/build.rs`, `packages/loop_model_core/src/model/eval.rs`, `packages/loop_model_core/src/python.rs`, `packages/loop_model_core/tests/grid_field_frame.rs`
   - Needs: T023
   - Wave: 12

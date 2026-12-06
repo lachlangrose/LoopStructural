@@ -1,5 +1,6 @@
 //! Tests of the native model build on hand-built models and jobs.
 
+use loop_common_core::bbox::BoundingBox;
 use loop_common_core::factory::MethodFactory;
 use loop_common_core::grid::StructuredGrid3D;
 use loop_common_core::support_constraint::SupportConstraint;
@@ -19,7 +20,7 @@ use loop_model_core::model::constraints::{
 use loop_model_core::model::restore_data::{
     gradient_from_tetrahedron, regular_tetrahedron, restore_data,
 };
-use loop_model_core::model::{Bounds, Feature, Model};
+use loop_model_core::model::{Feature, Model};
 use std::sync::Arc;
 
 const N: usize = 11;
@@ -35,9 +36,7 @@ fn grid_field(f: impl Fn(f64, f64, f64) -> f64) -> GridField {
         }
     }
     GridField {
-        origin: [-5.0; 3],
-        nsteps: [N; 3],
-        step_vector: [1.0; 3],
+        grid: StructuredGrid3D::new([-5.0; 3], [N; 3], [1.0; 3]),
         frame: None,
         values,
     }
@@ -81,7 +80,7 @@ fn model(chain: FaultChain, features: Vec<Option<Arc<Feature>>>) -> Model {
         chain,
         features,
         groups: Arc::new(vec![]),
-        bounds: Bounds {
+        bounds: BoundingBox {
             origin: [-5.0; 3],
             maximum: [5.0; 3],
         },
@@ -674,7 +673,7 @@ fn own_unconformity_region_reads_the_new_field_and_others_stay() {
         unreachable!()
     };
     assert_eq!(a.values, fg.values);
-    assert_eq!(a.nsteps, fg.nsteps);
+    assert_eq!(a.grid.nsteps, fg.grid.nsteps);
     assert_eq!(b.values, known.values);
 }
 

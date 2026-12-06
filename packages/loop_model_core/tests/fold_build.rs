@@ -1,5 +1,6 @@
 //! Tests of fold geometry (`geometry_*`), mesh rows (`rows_*`) and the build of mesh jobs.
 
+use loop_common_core::bbox::BoundingBox;
 use loop_common_core::factory::MethodFactory;
 use loop_common_core::grid::StructuredGrid3D;
 use loop_common_core::mesh::{Order, Search, TetraSupport};
@@ -13,7 +14,7 @@ use loop_model_core::model::fold::{
     FoldAxis, FoldSpec, RotationProfile, deformed_orientation, fold_norm_target,
 };
 use loop_model_core::model::mesh_rows::mesh_rows;
-use loop_model_core::model::{Bounds, Feature, Model};
+use loop_model_core::model::{Feature, Model};
 use std::sync::Arc;
 
 const MASK_EVEN: [[usize; 4]; 5] = [
@@ -96,7 +97,7 @@ fn model(features: Vec<Option<Arc<Feature>>>) -> Model {
         chain: empty_chain(),
         features,
         groups: Arc::new(vec![]),
-        bounds: Bounds {
+        bounds: BoundingBox {
             origin: [-5.0; 3],
             maximum: [5.0; 3],
         },
@@ -169,9 +170,7 @@ fn grid_field(f: impl Fn(f64, f64, f64) -> f64) -> GridField {
         }
     }
     GridField {
-        origin: [-5.0; 3],
-        nsteps: [N; 3],
-        step_vector: [1.0; 3],
+        grid: StructuredGrid3D::new([-5.0; 3], [N; 3], [1.0; 3]),
         frame: None,
         values,
     }
