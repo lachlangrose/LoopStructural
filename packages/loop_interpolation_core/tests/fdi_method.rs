@@ -92,7 +92,13 @@ fn constant_norm_setting_is_unsupported() {
     let err = m
         .set_setting(setting::CONSTANT_NORM, SettingValue::Bool(true))
         .unwrap_err();
-    assert!(matches!(err, CoreError::UnsupportedSetting { .. }));
+    assert_eq!(
+        err,
+        CoreError::UnsupportedSetting {
+            setting: "constant_norm".to_string(),
+            method: "fdi".to_string(),
+        }
+    );
 }
 
 #[test]
@@ -112,6 +118,13 @@ fn plane_values_match_data_and_direct_problem() {
     let direct = field.evaluate(&pts).unwrap();
     for (g, d) in got.iter().zip(&direct) {
         assert!((g - d).abs() < 1e-12, "got {g}, direct {d}");
+    }
+
+    // The full node vector must match the direct solution too.
+    let direct_nodes = field.values_f64();
+    assert_eq!(m.values().len(), direct_nodes.len(), "node count");
+    for (i, (g, d)) in m.values().iter().zip(&direct_nodes).enumerate() {
+        assert!((g - d).abs() < 1e-12, "node {i}: got {g}, direct {d}");
     }
 }
 
