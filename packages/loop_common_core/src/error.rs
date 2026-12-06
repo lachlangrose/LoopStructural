@@ -102,8 +102,13 @@ impl fmt::Display for CoreError {
             }
             CoreError::Unsupported { setting } => write!(f, "unsupported setting: {setting}"),
             CoreError::SolveRunning => write!(f, "a solve is already running"),
-            CoreError::UnsupportedConstraint { .. } => write!(f, ""),
-            CoreError::UnsupportedSetting { .. } => write!(f, ""),
+            CoreError::UnsupportedConstraint { kind, method } => write!(
+                f,
+                "method {method} does not support the constraint kind {kind}"
+            ),
+            CoreError::UnsupportedSetting { setting, method } => {
+                write!(f, "method {method} does not support the setting {setting}")
+            }
         }
     }
 }

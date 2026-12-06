@@ -130,7 +130,7 @@
     `Interface{points,ids,weight:f64}`, `ValueBound{points,lower,upper,weights}`, `PairBound{points_a,points_b,lower,upper,weights}`. `ObservationKind` has the same 7 names.
     Test: one value of each variant with 2 points: `kind()` is the matching kind and `len() == 2`.
 
-- [ ] T010 [P] [US1] [S] Implement `RigidTransform` (FR-002).
+- [x] T010 [P] [US1] [S] Implement `RigidTransform` (FR-002).
   - Files: `packages/loop_common_core/src/transform.rs`
   - Needs: T006
   - Wave: 5
@@ -141,7 +141,7 @@
     Error: `CoreError::InvalidInput { constraint: "rotation".into(), reason }`. `from_optional`: missing origin is zero, missing rotation is the identity; both None gives `Ok(None)`.
     `///` doc comment on each public item.
 
-- [ ] T011 [P] [US1] [S] Implement `BoundingBox` (FR-002).
+- [x] T011 [P] [US1] [S] Implement `BoundingBox` (FR-002).
   - Files: `packages/loop_common_core/src/bbox.rs`
   - Needs: T007
   - Wave: 5
@@ -149,14 +149,14 @@
   - Context: `new`: all six numbers finite and `maximum[i] > origin[i]` on each axis, else `CoreError::InvalidInput { constraint: "bounding_box".into(), reason }`.
     `contains(p)`: `origin[i] <= p[i] <= maximum[i]` on each axis (false for NaN). `extent() = maximum - origin`.
 
-- [ ] T012 [P] [US1] [S] Implement `support_rules` (FR-023).
+- [x] T012 [P] [US1] [S] Implement `support_rules` (FR-023).
   - Files: `packages/loop_common_core/src/support_rules.rs`
   - Needs: T008
   - Wave: 5
   - Done when: `cargo test -p loop-common-core --release --test support_rules` passes.
   - Context: `finite_locations`: indices `i` with `values[i].is_finite()`, and the count of the others. `drop_report`: None when `dropped == 0`, else `Some(DroppedCount { constraint: name.to_string(), count: dropped })`.
 
-- [ ] T013 [P] [US1] [S] Implement `Observation::kind` and `Observation::len` (FR-013).
+- [x] T013 [P] [US1] [S] Implement `Observation::kind` and `Observation::len` (FR-013).
   - Files: `packages/loop_common_core/src/observation.rs`
   - Needs: T009
   - Wave: 5
@@ -171,7 +171,7 @@
   - Context: `CoreError::UnsupportedConstraint { kind: "gradient_norm".into(), method: "fdi".into() }.to_string() == "method fdi does not support the constraint kind gradient_norm"`.
     `CoreError::UnsupportedSetting { setting: "constant_norm".into(), method: "fdi".into() }.to_string() == "method fdi does not support the setting constant_norm"`.
 
-- [ ] T015 [P] [US1] [S] Write the `Display` text of the two new error variants (FR-015).
+- [x] T015 [P] [US1] [S] Write the `Display` text of the two new error variants (FR-015).
   - Files: `packages/loop_common_core/src/error.rs`
   - Needs: T014
   - Wave: 5

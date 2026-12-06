@@ -26,7 +26,13 @@
     },
     {
       "wave": 4,
-      "base": "b862e124dc2ceb9f0fa409292631c46e0bb845ad"
+      "base": "b862e124dc2ceb9f0fa409292631c46e0bb845ad",
+      "commit": "d0e8045da8fd6829e8d6302ff5b38d3a4ac7bde0",
+      "review": "pass (3 minor, all in tests/test_api_compat.py, to revisit at T045)"
+    },
+    {
+      "wave": 5,
+      "base": "d0e8045da8fd6829e8d6302ff5b38d3a4ac7bde0"
     }
   ],
   "runs": {
@@ -123,16 +129,47 @@
         "model": "sonnet",
         "result": "pass (passes before T045: no 1.x name removed yet)"
       }
+    ],
+    "T010": [
+      {
+        "model": "haiku",
+        "result": "pass"
+      }
+    ],
+    "T011": [
+      {
+        "model": "haiku",
+        "result": "pass"
+      }
+    ],
+    "T012": [
+      {
+        "model": "haiku",
+        "result": "pass"
+      }
+    ],
+    "T013": [
+      {
+        "model": "haiku",
+        "result": "pass"
+      }
+    ],
+    "T015": [
+      {
+        "model": "haiku",
+        "result": "pass"
+      }
     ]
   },
   "findings": {
-    "found": 2,
+    "found": 5,
     "rejected": 0,
     "dropped": 0,
     "fixed": 2,
     "open_minor": [
       "older: 21 ruff errors outside wave files; test_gradient_context tetra refinement and 9 recipe/pickle tests fail on base; native_model tests need maturin build",
-      "loop_link tests/test_import.py: 3 fail locally because python -I ignores PYTHONPATH; packages/loop_interpolation test_cg_position_tolerance: 2 fail on main too"
+      "loop_link tests/test_import.py: 3 fail locally because python -I ignores PYTHONPATH; packages/loop_interpolation test_cg_position_tolerance: 2 fail on main too",
+      "T044 test_api_compat: removed_in_2_0 accepts any word in the section; section ends at first heading of any level (### ends it); shim-call warning not tested. Revisit when T045 writes the ROADMAP section."
     ]
   }
 }

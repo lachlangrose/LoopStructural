@@ -96,12 +96,28 @@ pub enum ObservationKind {
 impl Observation {
     /// Return the kind of the observation.
     pub fn kind(&self) -> ObservationKind {
-        todo!()
+        match self {
+            Observation::Value { .. } => ObservationKind::Value,
+            Observation::Gradient { .. } => ObservationKind::Gradient,
+            Observation::Normal { .. } => ObservationKind::Normal,
+            Observation::Tangent { .. } => ObservationKind::Tangent,
+            Observation::Interface { .. } => ObservationKind::Interface,
+            Observation::ValueBound { .. } => ObservationKind::ValueBound,
+            Observation::PairBound { .. } => ObservationKind::PairBound,
+        }
     }
 
     /// Return the number of points (or pairs) in the observation.
     pub fn len(&self) -> usize {
-        todo!()
+        match self {
+            Observation::Value { points, .. }
+            | Observation::Gradient { points, .. }
+            | Observation::Normal { points, .. }
+            | Observation::Tangent { points, .. }
+            | Observation::Interface { points, .. }
+            | Observation::ValueBound { points, .. } => points.len() / 3,
+            Observation::PairBound { points_a, .. } => points_a.len() / 3,
+        }
     }
 
     /// Return true when the observation has no points.
