@@ -144,7 +144,8 @@ spec 008 still passes.
 - **FR-002** (story 1): The common crate MUST define each shared object
   once: bounding box, rigid transform, structured grid, tetrahedral mesh,
   observations (value, gradient, normal, tangent, interface, inequality),
-  the model recipe, and the error and report types. [NEEDS CLARIFICATION:
+  the model recipe, and the error and report types (spec 014 defines the
+  tetrahedral mesh). [NEEDS CLARIFICATION:
   is the model recipe a type of the common crate, or of the model core?
   Geoviewer needs to read it, so the recommendation is the common crate.]
 - **FR-003** (story 1): The solver crate and the model core MUST use the
