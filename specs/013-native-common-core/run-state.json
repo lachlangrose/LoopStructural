@@ -44,7 +44,13 @@
     },
     {
       "wave": 7,
-      "base": "d6e9ac7e757ee70db485219e314d0e2114825a7d"
+      "base": "d6e9ac7e757ee70db485219e314d0e2114825a7d",
+      "commit": "6f6c2154cf00f4a5989a87587c49b522dc0e65f3",
+      "review": "pass (3 minor)"
+    },
+    {
+      "wave": 8,
+      "base": "6f6c2154cf00f4a5989a87587c49b522dc0e65f3"
     }
   ],
   "runs": {
@@ -187,18 +193,24 @@
         "model": "sonnet",
         "result": "pass"
       }
+    ],
+    "T019": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
     ]
   },
   "findings": {
-    "found": 7,
+    "found": 10,
     "rejected": 0,
     "dropped": 0,
-    "fixed": 4,
+    "fixed": 6,
     "open_minor": [
       "older: 21 ruff errors outside wave files; test_gradient_context tetra refinement and 9 recipe/pickle tests fail on base; native_model tests need maturin build",
       "loop_link tests/test_import.py: 3 fail locally because python -I ignores PYTHONPATH; packages/loop_interpolation test_cg_position_tolerance: 2 fail on main too",
       "T044 test_api_compat: removed_in_2_0 accepts any word in the section; section ends at first heading of any level (### ends it); shim-call warning not tested. Revisit when T045 writes the ROADMAP section.",
-      "fdi_method.rs has #[allow(dead_code)] on `frame` until T019 reads it: T019 must remove it (build rule: no #[allow] to pass a check)"
+      "T019: wasm error JSON shapes for UnsupportedConstraint {kind,method} and UnsupportedSetting {setting,method} chosen by the worker: confirm at T033. No test compares the FDI support rows with the model-crate rows: the golden suite after T020 is the check."
     ]
   }
 }

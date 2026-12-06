@@ -172,6 +172,20 @@ fn error_json(e: &CoreError) -> String {
             json_key(&mut o, "setting");
             json_str(&mut o, setting);
         }
+        CoreError::UnsupportedConstraint { kind, method } => {
+            json_str(&mut o, "UnsupportedConstraint");
+            json_key(&mut o, "kind");
+            json_str(&mut o, kind);
+            json_key(&mut o, "method");
+            json_str(&mut o, method);
+        }
+        CoreError::UnsupportedSetting { setting, method } => {
+            json_str(&mut o, "UnsupportedSetting");
+            json_key(&mut o, "setting");
+            json_str(&mut o, setting);
+            json_key(&mut o, "method");
+            json_str(&mut o, method);
+        }
         CoreError::SolveRunning => json_str(&mut o, "SolveRunning"),
     }
     o.push('}');

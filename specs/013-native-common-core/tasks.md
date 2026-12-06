@@ -211,7 +211,7 @@
     `solve` returns the `SolveReport` of `Problem::solve`; keep the `Field`; `values()` is the field values as f64; `evaluate` and `evaluate_gradient` call `Field::evaluate` and `Field::evaluate_gradient`.
     The `Problem` uses the world frame of the grid. The `frame` is used only by the support constraints (T019). `Factory::create("fdi", SupportSpec::Grid{..})` returns `FdiMethod`; any other name or support gives `CoreError::UnsupportedSetting{setting:"method", method: name}`.
 
-- [ ] T019 [US1] [M] Move the row code of the splay, the orthogonal rows and the directional regularisation into `FdiMethod` (FR-016, FR-021, FR-023).
+- [x] T019 [US1] [M] Move the row code of the splay, the orthogonal rows and the directional regularisation into `FdiMethod` (FR-016, FR-021, FR-023).
   - Files: `packages/loop_interpolation_core/src/`
   - Needs: T002, T018
   - Wave: 8

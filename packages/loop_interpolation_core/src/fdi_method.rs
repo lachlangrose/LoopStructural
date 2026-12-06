@@ -5,8 +5,9 @@ use loop_common_core::factory::{MethodFactory, SupportSpec};
 use loop_common_core::grid::StructuredGrid3D;
 use loop_common_core::interpolator::{Capabilities, Interpolator, SettingValue, setting};
 use loop_common_core::observation::{Observation, ObservationKind};
-use loop_common_core::report::SolveReport;
+use loop_common_core::report::{DroppedCount, SolveReport};
 use loop_common_core::support_constraint::{SupportConstraint, SupportConstraintKind};
+use loop_common_core::support_rules::{drop_report, finite_locations};
 use loop_common_core::transform::RigidTransform;
 
 use crate::field::Field;
@@ -17,17 +18,41 @@ use crate::settings::{Precision, Settings};
 /// Name of the method.
 const METHOD: &str = "fdi";
 
+/// Return the snake case name of an observation kind.
+fn observation_kind_name(kind: ObservationKind) -> &'static str {
+    match kind {
+        ObservationKind::Value => "value",
+        ObservationKind::Gradient => "gradient",
+        ObservationKind::Normal => "normal",
+        ObservationKind::Tangent => "tangent",
+        ObservationKind::Interface => "interface",
+        ObservationKind::ValueBound => "value_bound",
+        ObservationKind::PairBound => "pair_bound",
+    }
+}
+
+/// Return the snake case name of a support constraint kind.
+fn support_kind_name(kind: SupportConstraintKind) -> &'static str {
+    match kind {
+        SupportConstraintKind::FixedValues => "fixed_values",
+        SupportConstraintKind::GradientOrthogonal => "gradient_orthogonal",
+        SupportConstraintKind::GradientNorm => "gradient_norm",
+        SupportConstraintKind::DirectionalRegularisation => "directional_regularisation",
+    }
+}
+
 /// Finite-difference interpolation method on a structured grid.
 pub struct FdiMethod {
     /// The structured grid of the support.
     grid: StructuredGrid3D,
     /// Transform between world and local coordinates. Only the support constraints use it.
-    #[allow(dead_code)]
     frame: Option<RigidTransform>,
     /// What the method can do.
     caps: Capabilities,
     /// The observations. A second solve builds the problem again from them.
     observations: Vec<Observation>,
+    /// The support constraints. A second solve builds the rows again from them.
+    support_constraints: Vec<SupportConstraint>,
     /// Settings of the solver.
     settings: Settings,
     /// Ridge factor. `None`: the default of the problem.
@@ -74,6 +99,7 @@ impl FdiMethod {
             frame,
             caps,
             observations: Vec::new(),
+            support_constraints: Vec::new(),
             settings: Settings::default(),
             ridge_factor: None,
             regularisation: None,
@@ -88,6 +114,117 @@ impl FdiMethod {
         CoreError::InvalidInput {
             constraint: name.to_string(),
             reason: reason.to_string(),
+        }
+    }
+
+    /// Return the local and the world coordinates of all nodes, x index fastest.
+    fn node_points(&self) -> (Vec<f64>, Vec<f64>) {
+        let g = &self.grid;
+        let n = g.n_nodes();
+        let mut local = Vec::with_capacity(3 * n);
+        let mut world = Vec::with_capacity(3 * n);
+        for flat in 0..n {
+            let (i, j, k) = g.node_ijk(flat);
+            let l: [f64; 3] =
+                std::array::from_fn(|a| g.origin[a] + [i, j, k][a] as f64 * g.step_vector[a]);
+            let w = self.frame.map_or(l, |f| f.to_world(l));
+            local.extend_from_slice(&l);
+            world.extend_from_slice(&w);
+        }
+        (local, world)
+    }
+
+    /// Add the rows of one support constraint at the nodes.
+    /// Return the name of the constraint kind and the count of dropped nodes.
+    fn add_support_rows(
+        &self,
+        p: &mut Problem,
+        c: &SupportConstraint,
+    ) -> Result<(&'static str, usize), CoreError> {
+        let (local, world) = self.node_points();
+        match c {
+            SupportConstraint::FixedValues {
+                reference,
+                scale,
+                region,
+                weight,
+            } => {
+                // A node outside the region has no row and is not counted.
+                let inside: Vec<usize> = region
+                    .contains(&world)
+                    .iter()
+                    .enumerate()
+                    .filter(|&(_, &b)| b)
+                    .map(|(i, _)| i)
+                    .collect();
+                let w: Vec<f64> = inside
+                    .iter()
+                    .flat_map(|&i| world[3 * i..3 * i + 3].to_vec())
+                    .collect();
+                let values = reference.values(&w);
+                let (kept, dropped) = finite_locations(&values);
+                let mut points = Vec::with_capacity(3 * kept.len());
+                let mut v = Vec::with_capacity(kept.len());
+                for &q in &kept {
+                    let i = inside[q];
+                    points.extend_from_slice(&local[3 * i..3 * i + 3]);
+                    v.push(values[q] * scale);
+                }
+                if !kept.is_empty() {
+                    p.add_value(&points, &v, &vec![*weight; kept.len()])?;
+                }
+                Ok(("fixed_values", dropped))
+            }
+            SupportConstraint::GradientOrthogonal { vectors, weight } => {
+                let grads = vectors.vectors(&world);
+                // A vector that is not finite or has no length gives NaN: it is dropped.
+                let norms: Vec<f64> = grads
+                    .chunks(3)
+                    .map(|g| {
+                        let n = g.iter().map(|x| x * x).sum::<f64>().sqrt();
+                        if n == 0.0 { f64::NAN } else { n }
+                    })
+                    .collect();
+                let (kept, dropped) = finite_locations(&norms);
+                let mut points = Vec::with_capacity(3 * kept.len());
+                let mut v = Vec::with_capacity(3 * kept.len());
+                for &i in &kept {
+                    points.extend_from_slice(&local[3 * i..3 * i + 3]);
+                    let u: [f64; 3] = std::array::from_fn(|a| grads[3 * i + a] / norms[i]);
+                    let u = self.frame.map_or(u, |f| f.vector_to_local(u));
+                    v.extend_from_slice(&u);
+                }
+                if !kept.is_empty() {
+                    p.add_tangent(&points, &v, &vec![*weight; kept.len()])?;
+                }
+                Ok(("gradient_orthogonal", dropped))
+            }
+            SupportConstraint::DirectionalRegularisation { directions, weight } => {
+                let mut d = directions.vectors(&world);
+                // A node without a finite direction gets a zero direction: no row there.
+                let finite: Vec<f64> = d
+                    .chunks(3)
+                    .map(|v| {
+                        if v.iter().all(|x| x.is_finite()) {
+                            0.0
+                        } else {
+                            f64::NAN
+                        }
+                    })
+                    .collect();
+                let (_, dropped) = finite_locations(&finite);
+                for (v, f) in d.chunks_mut(3).zip(&finite) {
+                    if f.is_nan() {
+                        v.fill(0.0);
+                    }
+                }
+                p.add_directional_regularisation(&d, *weight)?;
+                Ok(("directional_regularisation", dropped))
+            }
+            SupportConstraint::GradientNorm { .. } => Err(CoreError::UnsupportedConstraint {
+                kind: support_kind_name(SupportConstraintKind::GradientNorm).to_string(),
+                method: METHOD.to_string(),
+            }),
         }
     }
 
@@ -109,7 +246,7 @@ impl Interpolator for FdiMethod {
         let kind = o.kind();
         if !self.caps.observations.contains(&kind) {
             return Err(CoreError::UnsupportedConstraint {
-                kind: format!("{kind:?}"),
+                kind: observation_kind_name(kind).to_string(),
                 method: METHOD.to_string(),
             });
         }
@@ -118,14 +255,24 @@ impl Interpolator for FdiMethod {
     }
 
     fn add_support_constraint(&mut self, c: SupportConstraint) -> Result<(), CoreError> {
-        if let SupportConstraint::GradientNorm { .. } = c {
+        let kind = match c {
+            SupportConstraint::FixedValues { .. } => SupportConstraintKind::FixedValues,
+            SupportConstraint::GradientOrthogonal { .. } => {
+                SupportConstraintKind::GradientOrthogonal
+            }
+            SupportConstraint::GradientNorm { .. } => SupportConstraintKind::GradientNorm,
+            SupportConstraint::DirectionalRegularisation { .. } => {
+                SupportConstraintKind::DirectionalRegularisation
+            }
+        };
+        if !self.caps.support_constraints.contains(&kind) {
             return Err(CoreError::UnsupportedConstraint {
-                kind: "gradient_norm".to_string(),
+                kind: support_kind_name(kind).to_string(),
                 method: METHOD.to_string(),
             });
         }
-        // The support constraints that the method accepts are task T019.
-        todo!()
+        self.support_constraints.push(c);
+        Ok(())
     }
 
     fn set_setting(&mut self, name: &str, value: SettingValue) -> Result<(), CoreError> {
@@ -221,13 +368,24 @@ impl Interpolator for FdiMethod {
                 } => p.add_pair_bound(points_a, points_b, lower, upper, weights)?,
             }
         }
+        let mut dropped: Vec<DroppedCount> = Vec::new();
+        for c in &self.support_constraints {
+            let (name, count) = self.add_support_rows(&mut p, c)?;
+            if let Some(d) = drop_report(name, count) {
+                match dropped.iter_mut().find(|x| x.constraint == d.constraint) {
+                    Some(x) => x.count += d.count,
+                    None => dropped.push(d),
+                }
+            }
+        }
         // A second solve starts from the last solution unless the caller sets a start.
         match (&self.start, self.values.is_empty()) {
             (Some(x0), _) => p.set_start(x0)?,
             (None, false) => p.set_start(&self.values)?,
             (None, true) => {}
         }
-        let (field, report) = p.solve(self.settings.clone())?;
+        let (field, mut report) = p.solve(self.settings.clone())?;
+        report.dropped.extend(dropped);
         self.values = field.values_f64();
         self.field = Some(field);
         self.start = None;
