@@ -3231,7 +3231,7 @@ tests = [
 [package.metadata]
 requires-dist = [
     { name = "loop-common", editable = "packages/loop_common" },
-    { name = "loop-interpolation-core", marker = "extra == 'native'", directory = "packages/loop_interpolation_core" },
+    { name = "loop-interpolation-core", marker = "extra == 'native'", directory = "packages/loop_interpolation_core_py" },
     { name = "numpy" },
     { name = "pydantic" },
     { name = "pytest", marker = "extra == 'tests'" },
@@ -3242,7 +3242,7 @@ provides-extras = ["tests", "native"]
 [[package]]
 name = "loop-interpolation-core"
 version = "0.1.0"
-source = { directory = "packages/loop_interpolation_core" }
+source = { directory = "packages/loop_interpolation_core_py" }
 dependencies = [
     { name = "numpy", version = "2.0.2", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.10'" },
     { name = "numpy", version = "2.2.6", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version == '3.10.*'" },

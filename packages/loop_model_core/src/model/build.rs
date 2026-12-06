@@ -328,6 +328,7 @@ fn mesh_settings(
             ("budget_bytes", SettingValue::Int(v)) => {
                 s.budget_bytes = Some(u64::try_from(*v).map_err(|_| bad())?);
             }
+            ("budget_bytes", SettingValue::Bool(false)) => s.budget_bytes = None,
             ("rho", SettingValue::Float(v)) => s.rho = *v,
             ("inner_max_iter", SettingValue::Int(v)) => {
                 s.inner_max_iter = usize::try_from(*v).map_err(|_| bad())?;

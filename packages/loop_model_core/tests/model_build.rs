@@ -3,6 +3,7 @@
 use loop_common_core::factory::MethodFactory;
 use loop_common_core::grid::StructuredGrid3D;
 use loop_common_core::support_constraint::SupportConstraint;
+use loop_common_core::transform::RigidTransform;
 use loop_interpolation_core::fdi_method::Factory;
 use loop_model_core::fault::profile::{Profile, Profile1};
 use loop_model_core::fault::{
@@ -755,4 +756,91 @@ fn orthogonal_rows_cache_misses_recompute() {
         run(other, &mut cache); // a miss
         run(&first, &mut cache); // the entry was replaced: a miss again
     }
+}
+
+/// A rotation of 90 degrees about z.
+fn quarter_turn() -> RigidTransform {
+    RigidTransform::new(
+        [0.0; 3],
+        [[0.0, -1.0, 0.0], [1.0, 0.0, 0.0], [0.0, 0.0, 1.0]],
+    )
+    .unwrap()
+}
+
+/// A job on the grid of 9 nodes on each axis. `data` and the node directions are in the local frame.
+fn frame_job(frame: Option<RigidTransform>) -> Job {
+    let n = 20;
+    let mut j = job(
+        Target::Feature(0),
+        "f",
+        StructuredGrid3D::new([-4.0; 3], [9; 3], [1.0; 3]),
+        n,
+    );
+    j.frame = frame;
+    j.warm_start = false;
+    let nodes = 9 * 9 * 9;
+    let dirs: Vec<f64> = (0..nodes)
+        .flat_map(|i| {
+            let t = i as f64 * 0.01;
+            [t.cos(), t.sin(), 0.0]
+        })
+        .collect();
+    j.inputs.directional = vec![(dirs, 0.5)];
+    j
+}
+
+#[test]
+fn rotated_frame_job_equals_local_job_and_splay_counts_nan_nodes() {
+    let rot = quarter_turn();
+    let m0 = model(chain(vec![]), vec![None]);
+    let t = Target::Feature(0);
+
+    // The local job: data and directions in the local frame, no frame.
+    let local = frame_job(None);
+    // The framed job: `Job.data` is in the local frame, so the data is the same.
+    // The directions go to world vectors and back to the local frame in the method.
+    let framed = frame_job(Some(rot));
+    let (_, a) = m0
+        .build_features(vec![local], vec![], 1, factory())
+        .unwrap();
+    let (_, b) = m0
+        .build_features(vec![framed], vec![], 1, factory())
+        .unwrap();
+    let (a, b) = (report(&a, &t), report(&b, &t));
+    let worst = a
+        .values
+        .iter()
+        .zip(&b.values)
+        .map(|(x, y)| (x - y).abs())
+        .fold(0.0, f64::max);
+    assert!(worst <= 1e-9, "{worst} {} {}", a.iterations, b.iterations);
+
+    // A splay host with NaN at two nodes of the splay region.
+    let mut host = fault(0.0, Profile1::Ones, 0.5, 1);
+    let nan_nodes = [[1, 1, -3], [-2, 0, -2]];
+    let mut values = host.frame[0].values.clone();
+    for p in nan_nodes {
+        let [i, j, k] = p.map(|c: i32| (c + 5) as usize);
+        values[i + N * (j + N * k)] = f64::NAN;
+    }
+    host.frame[0].values = values;
+    let m1 = model(chain(vec![host]), vec![None]);
+    let mut splay = frame_job(Some(rot));
+    splay.equality = vec![Equality {
+        host: 0,
+        scale: 1.0,
+        weight: 0.5,
+        surface_points: vec![[0.0, 0.0, 1.0], [0.1, 0.0, 3.0], [0.2, 0.0, 5.0]],
+    }];
+    let (_, r) = m1
+        .build_features(vec![splay], vec![], 1, factory())
+        .unwrap();
+    let dropped = report(&r, &t)
+        .excluded
+        .iter()
+        .find(|(name, _)| name == "equality")
+        .map(|(_, c)| *c);
+    // The host field is NaN at 8 job nodes around each NaN host node (the interpolation reads
+    // the NaN node with weight 0 at the neighbours), so the count is 8 for each NaN node.
+    assert_eq!(dropped, Some(8 * nan_nodes.len()));
 }

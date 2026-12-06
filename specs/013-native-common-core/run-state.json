@@ -57,7 +57,11 @@
     {
       "wave": 9,
       "base": "1228a99f48e09d8a331dad6e78ead3826bc22ff9",
-      "commit": "pending"
+      "commit": "535a489cbf85b27c561bcc1cafd901a548c6665e",
+      "review": "changes needed: 2 major + 4 minor; fixed except CI (T035) and uv.lock re-lock"
+    },
+    {
+      "wave": 10
     }
   ],
   "runs": {
@@ -239,10 +243,10 @@
     ]
   },
   "findings": {
-    "found": 12,
+    "found": 18,
     "rejected": 0,
     "dropped": 0,
-    "fixed": 8,
+    "fixed": 12,
     "open_minor": [
       "older: 21 ruff errors outside wave files; test_gradient_context tetra refinement and 9 recipe/pickle tests fail on base; native_model tests need maturin build",
       "loop_link tests/test_import.py: 3 fail locally because python -I ignores PYTHONPATH; packages/loop_interpolation test_cg_position_tolerance: 2 fail on main too",
@@ -251,7 +255,10 @@
       "A12: orthogonal rows still use add_observation(Tangent) at cell barycentres, not SupportConstraint::GradientOrthogonal: spec decision needed to move them (changes results). T019 GradientOrthogonal is then unused by the model.",
       "REGRESSION since wave 3 (T038/T039): `import loop_interpolation` alone fails with a circular import (loop_interpolation -> LoopStructural.common -> LoopStructural/__init__ -> interpolators -> loop_interpolation). `import LoopStructural` first works. packages/loop_interpolation/tests/test_native_no_rows.py::test_import_does_not_import_core fails. Planned fix: T043 removes packages/loop_interpolation; re-check after T043.",
       "T032: pytest of `tests` and `packages/loop_interpolation` in ONE command collides on two conftest.py files (Plugin already registered): check at base",
-      "T033: build_wasm.sh and the Playwright suite not run locally: must pass in CI"
+      "T033: build_wasm.sh and the Playwright suite not run locally: must pass in CI",
+      "CI (native.yml, core-wheels.yml) fails on the removed python/wasm features and old paths until T035 (wave 20). Items added to T035 Context.",
+      "uv.lock is stale before this spec (loop-common, loop-interpolation, loopstructural versions; ruamel-yaml and loop-model-core missing): `uv lock --check` fails; a re-lock changes 1184 lines: not done here",
+      "Wave 9 review fixes touched files outside the task Files (root pyproject.toml, uv.lock, .gitignore, solver README, scripts/native_claudius.py): stale references from T032/T033, widened by the orchestrator"
     ]
   }
 }
