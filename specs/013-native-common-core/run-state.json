@@ -32,7 +32,13 @@
     },
     {
       "wave": 5,
-      "base": "d0e8045da8fd6829e8d6302ff5b38d3a4ac7bde0"
+      "base": "d0e8045da8fd6829e8d6302ff5b38d3a4ac7bde0",
+      "commit": "f1d25fbcd870a5b3431259e721274295c95aa744",
+      "review": "pass"
+    },
+    {
+      "wave": 6,
+      "base": "f1d25fbcd870a5b3431259e721274295c95aa744"
     }
   ],
   "runs": {
@@ -158,6 +164,12 @@
       {
         "model": "haiku",
         "result": "pass"
+      }
+    ],
+    "T017": [
+      {
+        "model": "sonnet",
+        "result": "pass (red tests)"
       }
     ]
   },

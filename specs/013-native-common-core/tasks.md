@@ -190,7 +190,7 @@
     `impl Interpolator for FdiMethod` (all methods `todo!()`); `pub struct Factory;` `impl MethodFactory for Factory { fn create(&self, method: &str, support: &SupportSpec) -> Result<Box<dyn Interpolator>, CoreError> }` with `todo!()`.
     `lib.rs`: `pub mod fdi_method;`. Imports from `loop_common_core::{interpolator::*, factory::*, transform::RigidTransform, grid::StructuredGrid3D, error::CoreError}`.
 
-- [ ] T017 [US1] [M] Test: `FdiMethod` capabilities, errors, observations, warm start and the dropped count (FR-014, FR-015, FR-023).
+- [x] T017 [US1] [M] Test: `FdiMethod` capabilities, errors, observations, warm start and the dropped count (FR-014, FR-015, FR-023).
   - Files: `packages/loop_interpolation_core/tests/fdi_method.rs`, `packages/loop_interpolation_core/tests/dropped_report.rs`
   - Needs: T010, T012, T016
   - Wave: 6
