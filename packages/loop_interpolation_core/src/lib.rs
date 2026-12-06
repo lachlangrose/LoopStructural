@@ -7,6 +7,7 @@
 pub mod admm;
 pub mod cg;
 pub(crate) mod class_stencil;
+pub mod fdi_method;
 pub mod field;
 pub mod interpolator;
 pub mod memory;

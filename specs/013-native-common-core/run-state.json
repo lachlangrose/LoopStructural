@@ -21,8 +21,12 @@
     {
       "wave": 3,
       "base": "001e0ec8bb2aa61918b42c22aa00b17807bd6cd5",
-      "commit": "31dd97a1743a8b6851fde5100d8000df52c08e7d",
+      "commit": "b862e124dc2ceb9f0fa409292631c46e0bb845ad",
       "review": "changes needed: 1 major, 1 minor, both fixed"
+    },
+    {
+      "wave": 4,
+      "base": "b862e124dc2ceb9f0fa409292631c46e0bb845ad"
     }
   ],
   "runs": {
@@ -76,6 +80,48 @@
       {
         "model": "haiku",
         "result": "review fix pass"
+      }
+    ],
+    "T006": [
+      {
+        "model": "haiku",
+        "result": "pass"
+      }
+    ],
+    "T007": [
+      {
+        "model": "haiku",
+        "result": "pass"
+      }
+    ],
+    "T008": [
+      {
+        "model": "haiku",
+        "result": "pass"
+      }
+    ],
+    "T009": [
+      {
+        "model": "haiku",
+        "result": "pass"
+      }
+    ],
+    "T014": [
+      {
+        "model": "haiku",
+        "result": "pass"
+      }
+    ],
+    "T016": [
+      {
+        "model": "haiku",
+        "result": "pass"
+      }
+    ],
+    "T044": [
+      {
+        "model": "sonnet",
+        "result": "pass (passes before T045: no 1.x name removed yet)"
       }
     ]
   },

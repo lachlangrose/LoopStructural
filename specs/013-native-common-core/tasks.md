@@ -91,7 +91,7 @@
     their `Display` arms write an empty string for now (T015 writes them). In `report.rs` add `DroppedCount { constraint: String, count: usize }` and the field `dropped: Vec<DroppedCount>` to `SolveReport`
     (fix each place in the solver crate that builds a `SolveReport` with `dropped: Vec::new()`). `lib.rs` declares all modules `pub`. `///` doc comment on each public item.
 
-- [ ] T006 [P] [US1] [S] Test: `RigidTransform` rules (FR-002, spec 005 contract).
+- [x] T006 [P] [US1] [S] Test: `RigidTransform` rules (FR-002, spec 005 contract).
   - Files: `packages/loop_common_core/tests/transform.rs`
   - Needs: T005
   - Wave: 4
@@ -102,7 +102,7 @@
     (2) `to_world(to_local(p)) == p` for 100 fixed points to 1e-12; (3) `vector_to_local` ignores the origin; (4) a matrix with determinant -1, and a matrix with a row of length 2, give `Err(CoreError::InvalidInput{..})`;
     (5) `IDENTITY.to_local(p) == p`; (6) `from_optional(Some(o), None)` and `(None, Some(r))` use zero origin and identity rotation for the missing value.
 
-- [ ] T007 [P] [US1] [S] Test: `BoundingBox` rules.
+- [x] T007 [P] [US1] [S] Test: `BoundingBox` rules.
   - Files: `packages/loop_common_core/tests/bbox.rs`
   - Needs: T005
   - Wave: 4
@@ -111,7 +111,7 @@
     Tests: `new([0,0,0],[1,2,3])` is Ok and `extent == [1,2,3]`; `maximum` equal to `origin` on one axis gives `Err(CoreError::InvalidInput{..})`;
     a NaN in `origin` gives Err; `contains` is true on the corners and false for `[1.0001, 0, 0]` and for a NaN point.
 
-- [ ] T008 [P] [US1] [S] Test: `support_rules` (FR-023).
+- [x] T008 [P] [US1] [S] Test: `support_rules` (FR-023).
   - Files: `packages/loop_common_core/tests/support_rules.rs`
   - Needs: T005
   - Wave: 4
@@ -120,7 +120,7 @@
     `drop_report(name: &str, dropped: usize) -> Option<DroppedCount>` returns None for 0, else `Some(DroppedCount{constraint: name.to_string(), count: dropped})`.
     Test: `[1.0, NaN, 2.0, f64::INFINITY, NaN]` gives `(vec![0,2], 3)`; `drop_report("fixed_values", 3)` has count 3; `drop_report("x", 0)` is None.
 
-- [ ] T009 [P] [US1] [S] Test: `Observation` kind and length.
+- [x] T009 [P] [US1] [S] Test: `Observation` kind and length.
   - Files: `packages/loop_common_core/tests/observation.rs`
   - Needs: T005
   - Wave: 4
@@ -163,7 +163,7 @@
   - Done when: `cargo test -p loop-common-core --release --test observation` passes.
   - Context: `kind`: match each variant to the `ObservationKind` of the same name. `len`: `points.len() / 3`; for `PairBound` use `points_a.len() / 3`.
 
-- [ ] T014 [P] [US1] [S] Test: error text of the unsupported kind and setting (FR-015).
+- [x] T014 [P] [US1] [S] Test: error text of the unsupported kind and setting (FR-015).
   - Files: `packages/loop_common_core/tests/error_text.rs`
   - Needs: T005
   - Wave: 4
@@ -181,7 +181,7 @@
 
 ## Phase 4: Stage S3, FDI method and the model without row code (story 1)
 
-- [ ] T016 [P] [US1] [S] Add the stub of `FdiMethod` and `Factory` (D7).
+- [x] T016 [P] [US1] [S] Add the stub of `FdiMethod` and `Factory` (D7).
   - Files: `packages/loop_interpolation_core/src/fdi_method.rs`, `packages/loop_interpolation_core/src/lib.rs`
   - Needs: T005
   - Wave: 4
@@ -464,7 +464,7 @@
     Python-defined features and the facade stay (the "Kept" table). Write `tests/test_retired_modules.py` first: it lists the removed paths and asserts `not Path(p).exists()` and that no `.py` file imports the module name.
     If a kept module imports a removed one, stop and report the pair.
 
-- [ ] T044 [P] [US3] [M] Test: the 1.x `GeologicalModel` API listing still works or is in the `ROADMAP.md` list (SC-007, FR-010).
+- [x] T044 [P] [US3] [M] Test: the 1.x `GeologicalModel` API listing still works or is in the `ROADMAP.md` list (SC-007, FR-010).
   - Files: `tests/test_api_compat.py`, `tests/data/geological_model_api_1x.json`, `scripts/list_model_api.py`
   - Needs: T039
   - Wave: 4
