@@ -82,7 +82,7 @@ with no Python and no PyO3 in the build.
 **Why this priority**: it is a stated goal, and it fixes the shape of the
 crates (no host code in the engine).
 
-**Independent test**: a small Rust program (an example in the workspace)
+**Independent test**: a Rust program of at most 100 lines (an example in the workspace)
 reads a recipe file, builds the model, evaluates a grid, and compares with
 the Python result of spec 008. The program has no dependency on `pyo3`.
 
