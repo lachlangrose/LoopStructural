@@ -44,7 +44,7 @@ def convert(obj: Any, **hints: Any) -> SceneObject:  # noqa: ANN401
         from loop_link.adapters.pyvista import from_pyvista
 
         return from_pyvista(obj, **hints)
-    if type(obj).__module__.startswith("LoopStructural.common"):
+    if type(obj).__module__.startswith("LoopStructural.common."):
         from loop_link.adapters.loopstructural import from_loopstructural
 
         return from_loopstructural(obj)

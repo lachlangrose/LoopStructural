@@ -26,9 +26,9 @@ dependencies = ["numpy"]
 
 [project.optional-dependencies]
 pyvista = ["pyvista"]
-loopstructural = ["loop-common"]
+loopstructural = ["LoopStructural"]
 pandas = ["pandas"]
-tests = ["pytest", "pyvista", "loop-common", "pandas"]
+tests = ["pytest", "pyvista", "LoopStructural", "pandas"]
 
 [tool.setuptools.packages.find]
 where = ["src"]
