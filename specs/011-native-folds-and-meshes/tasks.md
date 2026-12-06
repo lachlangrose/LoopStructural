@@ -478,7 +478,7 @@
 
 ## Phase 6: Gate
 
-- [ ] T024 [US2] [M] Run the golden gate and the example check of stage 011 (SC-001, SC-004).
+- [!] T024 [US2] [M] Run the golden gate and the example check of stage 011 (SC-001, SC-004). FAILED: re-solve 750 pass 1 fail (ex_basic_7_fault_parameters_b strati4@0.0, same failure at 010 head); same-field 1008 pass 19 fail (18 same as 010 head; new: ex_fold_1_folded_foliation gradient s1__2 1.2e-5 > 1e-6, rounding noise: |grad s1__2| 1.6e-78 to 3.9e-29, see measurements.md Gate).
   - Files: `specs/011-native-folds-and-meshes/measurements.md`
   - Needs: T001, T016, T021, T022, T023
   - Wave: 8
@@ -495,7 +495,7 @@
 
 ## Phase 7: Removal of the Python path of 010 (OP8)
 
-- [ ] T025 [Finish] [M] Remove the 010 engines, the 010 gate test, the 010 stage file and the replaced support checks (D14, OP8).
+- [!] T025 [Finish] [M] Remove the 010 engines, the 010 gate test, the 010 stage file and the replaced support checks (D14, OP8). BLOCKED by T024: removal is gated by a passing gate (009 C-003); the 010 Python path stays.
   - Files: `tests/model_golden/engines.py`, `tests/model_golden/stages/010.yaml`, `tests/native_build/test_golden_010.py`, `LoopStructural/modelling/core/_native_build.py`
   - Needs: T024
   - Wave: 9
@@ -515,8 +515,8 @@
 
 - [ ] T026 [Finish] [M] Measure SC-002 and SC-003 (D15, OP9).
   - Files: `benchmarks/native_folds/timing.py`, `specs/011-native-folds-and-meshes/measurements.md`
-  - Needs: T025
-  - Wave: 10
+  - Needs: T001, T022, T024
+  - Wave: 9
   - Done when: `python -m benchmarks.native_folds.timing --measure --write specs/011-native-folds-and-meshes/measurements.md` writes the section "Results" with each SC, its target from "Targets" and pass or fail.
   - Context: Replace the `--measure` stub of T001. Native fold build on.
     The refolded-fold build (SC-002: at most 0.25 x the build baseline);
@@ -530,7 +530,7 @@
 - [ ] T027 [Finish] [M] CI, docs, compatibility notes, and the gates with the native model on and off (D15).
   - Files: `.github/workflows/native.yml`, `packages/loop_model_core/README.md`, `packages/loop_interpolation_core/README.md`, `packages/loop_interpolation_core/CHANGELOG.md`, `COMPAT.md`, `ROADMAP.md`
   - Needs: T026
-  - Wave: 11
+  - Wave: 10
   - Done when: `ruff check LoopStructural packages && pytest` passes, `LOOPSTRUCTURAL_NATIVE_MODEL=off pytest -q` passes, `cargo test --manifest-path packages/loop_interpolation_core/Cargo.toml --release` passes, and the `qgis-compat.yml` job passes against the present plugin release.
   - Context: `native.yml`: add `python -m pytest tests/native_folds -q`
     and `cargo test --release` in `packages/loop_interpolation_core`.

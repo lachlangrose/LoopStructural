@@ -68,3 +68,32 @@ Evaluation: 500000 points in the box, `default_rng(0)`.
 - SC-003 s1[1]: 0.15 x 0.052 s = 0.008 s
 - SC-003 s1[2]: 0.15 x 0.000 s = 0.000 s
 - SC-003 s0: 0.15 x 1.725 s = 0.259 s
+
+## Gate (T024)
+
+Commit: `e12f773fb0251b9c164ac8ce7978f3eb3f8cef00` (worktree HEAD at the re-solve run; the same-field run printed `96bb8f77cfcf89a449d4d5b15c2d57d1459cb5ae`). NATIVE_MODEL_VERSION 3.
+Result: FAILED. No tolerance and no code was changed. The pytest `golden_slow` run was not started.
+
+### re-solve (`/tmp/report_011_resolve.json`)
+
+Counts: pass 750, fail 1, not_supported 0, error 0.
+
+- ex_basic_7_fault_parameters_b surface_distance strati4@0.0: inf > 1.0 (None). value_a, value_b, difference are null.
+
+### same-field (`/tmp/report_011_same.json`)
+
+Counts: pass 1008, fail 19, not_supported 0, error 0.
+
+- an_fault_splay surface_distance strati@250.0: 0.0203 > 1e-05; strati@350.0: 0.000188 > 1e-05; strati@450.0: 0.0766 > 1e-05
+- ex_advanced_1_map_with_faults surface_distance supergroup_0 (tolerance 3.24e-04): @236.0 0.000718; @472.0 0.000396; @1072.0 0.00227; @1224.0 0.00960; @1460.0 0.000492; @1684.5 0.00367; @2241.5 0.000785; @2483.0 0.000769; @2872.0 0.000581
+- ex_basic_7_fault_parameters_b surface_distance (tolerance 1e-05): strati3@-92.88 0.00328; strati4@0.0 0.0229
+- ex_basic_7_fault_parameters_d surface_distance strati3@-74.03: 0.0149 > 1e-05
+- ex_fault_1_faulted_intrusion surface_distance (tolerance 1e-04): strati@-2.777 0.000467; strati@-1.969 0.00171; strati@-1.060 0.467. This case is an intrusion (FR-010 stop).
+- ex_fold_1_folded_foliation gradient s1__2: 1.20e-05 > 1e-06
+
+### Gate analysis (orchestrator)
+
+- re-solve fail, `ex_basic_7_fault_parameters_b` `strati4@0.0` (no surface on one side): the same case fails with the 010 engines at the 010 head `921b960b` (32 pass, 1 fail). Not caused by spec 011.
+- same-field: 18 of 19 failures (`an_fault_splay` 3, `ex_advanced_1_map_with_faults` 9, `ex_basic_7_fault_parameters_b` 2, `_d` 1, `ex_fault_1_faulted_intrusion` 3) fail with the same counts with the 010 engines at the 010 head. They are fault cases, not folds.
+- same-field, new in 011: `ex_fold_1_folded_foliation` gradient `s1__2`: 1.2038856e-05 > 1e-06 at 92 points (x = 750, 1250, 1750, 2250, 3250, 3750). `s1__2` is the cross product of `s1__0` and `s1__1`. `s1__1` has a gradient of 1e-20 to 1e-52 on that grid (0 at 6562 points), so `|grad s1__2|` is 1.6e-78 to 3.9e-29. The P1 gradient of member 0 differs from Python by about 1e-15 (summation order), and the cross product turns it into 1.2e-5 relative. Values of `s1__2` agree (both 0). No tie, element or masking defect was found. No tolerance and no measure was changed.
+- `pytest -m golden_slow` was not run: it asserts the same reports and fails on the same records.
