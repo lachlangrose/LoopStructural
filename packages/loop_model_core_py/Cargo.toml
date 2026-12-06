@@ -1,0 +1,8 @@
+[package]
+name = "loop-model-core-py"
+version.workspace = true
+edition.workspace = true
+
+[lib]
+name = "loop_model_core_py"
+crate-type = ["cdylib"]

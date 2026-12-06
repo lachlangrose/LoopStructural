@@ -47,7 +47,7 @@
 
 ## Phase 2: Stage S1, workspace and common crate
 
-- [ ] T003 [P] [Found] [M] Make the root workspace and the common crate; move `CoreError`, `SolveReport` and `StructuredGrid3D` into it (FR-001, FR-003, FR-011).
+- [x] T003 [P] [Found] [M] Make the root workspace and the common crate; move `CoreError`, `SolveReport` and `StructuredGrid3D` into it (FR-001, FR-003, FR-011).
   - Files: `Cargo.toml`, `Cargo.lock`, `packages/loop_common_core/Cargo.toml`, `packages/loop_common_core/src/lib.rs`, `packages/loop_common_core/src/error.rs`, `packages/loop_common_core/src/report.rs`, `packages/loop_common_core/src/grid.rs`, `packages/loop_interpolation_core/Cargo.toml`, `packages/loop_interpolation_core/Cargo.lock`, `packages/loop_interpolation_core/src/lib.rs`, `packages/loop_interpolation_core/src/error.rs`, `packages/loop_interpolation_core/src/grid.rs`, `packages/loop_interpolation_core/src/report.rs`, `packages/loop_interpolation_core/src/field.rs`, `packages/loop_interpolation_core/src/problem.rs`, `packages/loop_interpolation_core/src/interpolator.rs`, `packages/loop_interpolation_core/src/session.rs`, `packages/loop_interpolation_core/src/memory.rs`, `packages/loop_model_core/Cargo.toml`, `packages/loop_model_core/Cargo.lock`, `.dev-tools/project.json`, `packages/loop_interpolation_core_py/Cargo.toml`, `packages/loop_interpolation_core_py/src/lib.rs`, `packages/loop_interpolation_core_wasm/Cargo.toml`, `packages/loop_interpolation_core_wasm/src/lib.rs`, `packages/loop_model_core_py/Cargo.toml`, `packages/loop_model_core_py/src/lib.rs`, `packages/loop_common_core_py/Cargo.toml`, `packages/loop_common_core_py/src/lib.rs`
   - Needs: T001
   - Wave: 2
@@ -411,14 +411,14 @@
     Check: a `DeprecationWarning` is raised whose text contains the new path `LoopStructural.common.<same sub-path>` (message `"{old} moved to {new}; the old path is removed in 3.0"`); the public names of the old module equal those of the new module; `loop_common.geometry.BoundingBox is LoopStructural.common.geometry.BoundingBox`.
     Skip a module that has no public name.
 
-- [ ] T038 [P] [US3] [M] Move `loop_common` into `LoopStructural.common` and make the shim (FR-009, OP8).
-  - Files: `LoopStructural/common/`, `packages/loop_common/src/loop_common/`, `packages/loop_common/pyproject.toml`, `pyproject.toml`
+- [x] T038 [P] [US3] [M] Move `loop_common` into `LoopStructural.common` and make the shim (FR-009, OP8).
+  - Files: `LoopStructural/common/`, `packages/loop_common/src/loop_common/`, `packages/loop_common/pyproject.toml`, `pyproject.toml`, `tests/test_loop_common_shim.py`, `tests/unit/utils/test_transformation.py`
   - Needs: T037
   - Wave: 2
   - Done when: `pytest tests/test_loop_common_shim.py` passes and `ruff check LoopStructural packages` passes.
   - Context: `git mv` each module of `packages/loop_common/src/loop_common/` (`geometry/`, `supports/`, `observations/`, `math/`, `logging/`, `io/`, `interfaces/`, `base.py`, `observer.py`, `utils.py`) to `LoopStructural/common/` (same sub-paths; fix relative imports).
     Write `packages/loop_common/src/loop_common/_shim.py`: `def deprecated_module(old: str, new: str) -> None` imports `new`, issues `warnings.warn(f"{old} moved to {new}; the old path is removed in 3.0", DeprecationWarning, stacklevel=3)`, and copies the public names (and `__all__`) of `new` into `sys.modules[old]`.
-    Each old module file becomes two lines: `from loop_common._shim import deprecated_module` and `deprecated_module(__name__, "LoopStructural.common.<same sub-path>")`. `loop_common` stays a package that depends on `LoopStructural`; the root `pyproject.toml` has the package list of `LoopStructural.common`.
+    Each old module file becomes two lines: `from loop_common._shim import deprecated_module` and `deprecated_module(__name__, "LoopStructural.common.<same sub-path>")`. `loop_common` does not get a dependency on `LoopStructural` (plan Answers A2); the test skips old modules with no new counterpart, for example `_shim` (A1); importers outside Files stay (A3); the root `pyproject.toml` has the package list of `LoopStructural.common`.
 
 - [ ] T039 [P] [US3] [M] Change the importers of `loop_common` to the new path.
   - Files: `LoopStructural/`, `packages/loop_interpolation/`, `packages/loop_link/`, `packages/map2loop/`, `packages/loopstructural_visualisation/`, `tests/`
@@ -445,7 +445,7 @@
     `validate_rigid_rotation(matrix, dimensions, atol)` calls `RigidTransform.new` for 3 dimensions and keeps the Python check for 2 dimensions. `loop_common_core` is a required dependency in the root `pyproject.toml` (2.0 branch only, OP9).
     Tetra supports and observations are NOT changed (plan D10).
 
-- [ ] T042 [P] [US3] [M] Write the retire list (FR-008, C-003).
+- [x] T042 [P] [US3] [M] Write the retire list (FR-008, C-003).
   - Files: `specs/013-native-common-core/retire.md`
   - Needs: T002
   - Wave: 2

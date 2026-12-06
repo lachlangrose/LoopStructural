@@ -1,11 +1,61 @@
 {
   "spec": "013-native-common-core",
-  "worktree": "/home/lgrose/dev/LoopStructural-013",
+  "worktree": "/Users/lgrose/dev/LoopStructural-rs-013",
   "branch": "feat/013-native-common-core",
   "base_branch": "feat/011-native-folds-and-meshes",
   "review_mode": "wave",
-  "start_commit": "ce827d3229b675bd054a638d93e9ad40938b5047",
-  "waves": [],
-  "runs": {},
-  "findings": { "found": 0, "rejected": 0, "dropped": 0, "fixed": 0, "open_minor": [] }
+  "start_commit": "f5dc82c74ebee24c2a91ae2b70233b3bd6c3aa49",
+  "waves": [
+    {
+      "wave": 1,
+      "base": "ce827d32",
+      "commit": "f5dc82c7",
+      "review": "unknown (done before this session)"
+    },
+    {
+      "wave": 2,
+      "base": "f5dc82c74ebee24c2a91ae2b70233b3bd6c3aa49"
+    }
+  ],
+  "runs": {
+    "T003": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      },
+      {
+        "model": "sonnet",
+        "result": "fix-lints pass"
+      }
+    ],
+    "T038": [
+      {
+        "model": "sonnet",
+        "result": "blocked"
+      },
+      {
+        "model": "sonnet",
+        "result": "fix"
+      },
+      {
+        "model": "haiku",
+        "result": "fix pass"
+      }
+    ],
+    "T042": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ]
+  },
+  "findings": {
+    "found": 0,
+    "rejected": 0,
+    "dropped": 0,
+    "fixed": 0,
+    "open_minor": [
+      "older: 21 ruff errors outside wave files; test_gradient_context tetra refinement and 9 recipe/pickle tests fail on base; native_model tests need maturin build"
+    ]
+  }
 }

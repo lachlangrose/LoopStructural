@@ -71,8 +71,9 @@ fn dense_chain(ridge: f64) -> Vec<f64> {
         m.swap(c, p);
         for r in c + 1..N {
             let f = m[r][c] / m[c][c];
-            for k in c..=N {
-                m[r][k] -= f * m[c][k];
+            let pivot_row = m[c].clone();
+            for (k, v) in pivot_row.iter().enumerate().skip(c) {
+                m[r][k] -= f * v;
             }
         }
     }

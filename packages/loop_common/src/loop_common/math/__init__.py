@@ -1,6 +1,3 @@
-import numpy as np
+from loop_common._shim import deprecated_module
 
-from ._maths import *
-from ._transformation import EuclideanTransformation
-
-rng = np.random.default_rng()
+deprecated_module(__name__, "LoopStructural.common.math")

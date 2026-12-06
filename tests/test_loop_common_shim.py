@@ -58,6 +58,8 @@ def _clean_modules() -> None:
 def test_old_path_warns_and_matches_new(old: str) -> None:
     """The old path warns, and has the same public names as the new path."""
     new = "LoopStructural.common" + old[len("loop_common") :]
+    if old == "loop_common._shim":
+        pytest.skip("helper module has no new counterpart")
     _clean_modules()
     with warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter("always")

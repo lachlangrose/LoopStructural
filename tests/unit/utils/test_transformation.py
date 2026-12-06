@@ -258,7 +258,7 @@ def test_pickle_with_the_old_module_path_loads(monkeypatch):
 
 def test_new_pickle_names_the_loop_common_path():
     data = pickle.dumps(_fitted_common_object())
-    assert b"loop_common.math._transformation" in data
+    assert b"LoopStructural.common.math._transformation" in data
 
 
 @pytest.mark.parametrize("slope_deg", [-30.0, -10.0])

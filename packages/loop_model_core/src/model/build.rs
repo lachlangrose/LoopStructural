@@ -655,7 +655,7 @@ impl Model {
             let mut warnings = Vec::new();
             let mut excluded = Vec::new();
             let rows =
-                |t: &Table, r: &[usize], s: usize, n: usize| gather(t, r, s, n).map_err(&invalid);
+                |t: &Table, r: &[usize], s: usize, n: usize| gather(t, r, s, n).map_err(invalid);
             let add = |r: Result<(), loop_interpolation_core::CoreError>| {
                 r.map_err(|e| solve_err(e.to_string()))
             };

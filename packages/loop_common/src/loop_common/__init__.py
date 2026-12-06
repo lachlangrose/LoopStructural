@@ -1,6 +1,3 @@
-# Make submodules available for import
+from loop_common._shim import deprecated_module
 
-from . import geometry, io, logging, math, supports
-
-# Expose get_logger at the package level
-from .logging.logger import get_logger
+deprecated_module(__name__, "LoopStructural.common")

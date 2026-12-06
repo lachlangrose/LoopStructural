@@ -1,0 +1,8 @@
+[package]
+name = "loop-interpolation-core-py"
+version.workspace = true
+edition.workspace = true
+
+[lib]
+name = "loop_interpolation_core_py"
+crate-type = ["cdylib"]

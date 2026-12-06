@@ -1,0 +1,8 @@
+[package]
+name = "loop-interpolation-core-wasm"
+version.workspace = true
+edition.workspace = true
+
+[lib]
+name = "loop_interpolation_core_wasm"
+crate-type = ["cdylib"]

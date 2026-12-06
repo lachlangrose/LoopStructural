@@ -225,6 +225,7 @@ allow-dict-calls-with-keyword-arguments = true
 # packages are currently grandfathered for D/ANN and will get dedicated lint
 # policy in a later stage.
 "packages/loop_common/src/**/*.py" = ["D", "ANN"]
+"LoopStructural/common/**/*.py" = ["D", "ANN"]
 "packages/loop_interpolation/src/**/*.py" = ["D", "ANN"]
 "packages/map2loop/src/**/*.py" = ["D", "ANN"]
 "packages/loopstructural_visualisation/src/**/*.py" = ["D", "ANN"]
