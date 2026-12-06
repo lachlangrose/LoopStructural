@@ -63,7 +63,7 @@
     Make `pub` the solver items that the model crate used through `pub(crate)` if the compiler asks. `.dev-tools/project.json`: add build packages `packages/loop_common_core`
     and `packages/loop_model_core` with the commands of `packages/loop_interpolation_core` (cargo check, cargo test --release, cargo fmt --check, cargo clippy --all-targets -- -D warnings).
 
-- [ ] T004 [P] [Found] [M] Update CI and the wasm script for the workspace (D9).
+- [x] T004 [P] [Found] [M] Update CI and the wasm script for the workspace (D9).
   - Files: `.github/workflows/native.yml`, `.github/workflows/core-wheels.yml`, `packages/loop_interpolation_core/scripts/build_wasm.sh`
   - Needs: T003
   - Wave: 3
@@ -76,7 +76,7 @@
 
 ## Phase 3: Stage S2, common types and rules (story 1)
 
-- [ ] T005 [P] [Found] [M] Add the stubs of the new common modules and the two error variants (D2).
+- [x] T005 [P] [Found] [M] Add the stubs of the new common modules and the two error variants (D2).
   - Files: `packages/loop_common_core/src/lib.rs`, `packages/loop_common_core/src/error.rs`, `packages/loop_common_core/src/report.rs`, `packages/loop_common_core/src/bbox.rs`, `packages/loop_common_core/src/transform.rs`, `packages/loop_common_core/src/observation.rs`, `packages/loop_common_core/src/evaluate.rs`, `packages/loop_common_core/src/support_constraint.rs`, `packages/loop_common_core/src/interpolator.rs`, `packages/loop_common_core/src/factory.rs`, `packages/loop_common_core/src/support_rules.rs`
   - Needs: T003
   - Wave: 3
@@ -420,7 +420,7 @@
     Write `packages/loop_common/src/loop_common/_shim.py`: `def deprecated_module(old: str, new: str) -> None` imports `new`, issues `warnings.warn(f"{old} moved to {new}; the old path is removed in 3.0", DeprecationWarning, stacklevel=3)`, and copies the public names (and `__all__`) of `new` into `sys.modules[old]`.
     Each old module file becomes two lines: `from loop_common._shim import deprecated_module` and `deprecated_module(__name__, "LoopStructural.common.<same sub-path>")`. `loop_common` does not get a dependency on `LoopStructural` (plan Answers A2); the test skips old modules with no new counterpart, for example `_shim` (A1); importers outside Files stay (A3); the root `pyproject.toml` has the package list of `LoopStructural.common`.
 
-- [ ] T039 [P] [US3] [M] Change the importers of `loop_common` to the new path.
+- [x] T039 [P] [US3] [M] Change the importers of `loop_common` to the new path.
   - Files: `LoopStructural/`, `packages/loop_interpolation/`, `packages/loop_link/`, `packages/map2loop/`, `packages/loopstructural_visualisation/`, `tests/`
   - Needs: T038
   - Wave: 3

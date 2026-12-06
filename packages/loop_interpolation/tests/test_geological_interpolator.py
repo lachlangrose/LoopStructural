@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import numpy as np
 import pytest
-from loop_common.interfaces.representation import BaseRepresentation
+from LoopStructural.common.interfaces.representation import BaseRepresentation
 from loop_interpolation import GeologicalInterpolator
 from loop_interpolation.constraints import GradientConstraint, ValueConstraint
 

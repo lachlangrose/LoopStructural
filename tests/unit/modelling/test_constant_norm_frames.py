@@ -4,7 +4,7 @@ import itertools
 
 import numpy as np
 import pytest
-from loop_common.supports import StructuredGrid, TetMesh
+from LoopStructural.common.supports import StructuredGrid, TetMesh
 from loop_interpolation import ConstantNormFDIInterpolator, ConstantNormP1Interpolator
 
 from tests.fixtures.coordinate_frames import (

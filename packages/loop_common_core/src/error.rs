@@ -44,6 +44,20 @@ pub enum CoreError {
     Unsupported { setting: String },
     /// A solve is already running (used by the wasm layer).
     SolveRunning,
+    /// The method does not support this kind of constraint.
+    UnsupportedConstraint {
+        /// Name of the constraint kind.
+        kind: String,
+        /// Name of the method.
+        method: String,
+    },
+    /// The method does not support this setting.
+    UnsupportedSetting {
+        /// Name of the setting.
+        setting: String,
+        /// Name of the method.
+        method: String,
+    },
 }
 
 impl fmt::Display for CoreError {
@@ -88,6 +102,8 @@ impl fmt::Display for CoreError {
             }
             CoreError::Unsupported { setting } => write!(f, "unsupported setting: {setting}"),
             CoreError::SolveRunning => write!(f, "a solve is already running"),
+            CoreError::UnsupportedConstraint { .. } => write!(f, ""),
+            CoreError::UnsupportedSetting { .. } => write!(f, ""),
         }
     }
 }

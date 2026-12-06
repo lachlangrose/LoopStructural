@@ -14,7 +14,13 @@
     },
     {
       "wave": 2,
-      "base": "f5dc82c74ebee24c2a91ae2b70233b3bd6c3aa49"
+      "base": "f5dc82c74ebee24c2a91ae2b70233b3bd6c3aa49",
+      "commit": "001e0ec8bb2aa61918b42c22aa00b17807bd6cd5",
+      "review": "pass (3 minor, no fix)"
+    },
+    {
+      "wave": 3,
+      "base": "001e0ec8bb2aa61918b42c22aa00b17807bd6cd5"
     }
   ],
   "runs": {
@@ -47,6 +53,24 @@
         "model": "sonnet",
         "result": "pass"
       }
+    ],
+    "T004": [
+      {
+        "model": "sonnet",
+        "result": "pass (wasm-bindgen CLI check not run locally: 0.2.129 vs 0.2.130)"
+      }
+    ],
+    "T005": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T039": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
     ]
   },
   "findings": {
@@ -55,7 +79,8 @@
     "dropped": 0,
     "fixed": 0,
     "open_minor": [
-      "older: 21 ruff errors outside wave files; test_gradient_context tetra refinement and 9 recipe/pickle tests fail on base; native_model tests need maturin build"
+      "older: 21 ruff errors outside wave files; test_gradient_context tetra refinement and 9 recipe/pickle tests fail on base; native_model tests need maturin build",
+      "loop_link tests/test_import.py: 3 fail locally because python -I ignores PYTHONPATH; packages/loop_interpolation test_cg_position_tolerance: 2 fail on main too"
     ]
   }
 }

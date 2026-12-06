@@ -11,8 +11,8 @@ import warnings
 from typing import TYPE_CHECKING, Union
 
 if TYPE_CHECKING:
-    from loop_common.supports import P2UnstructuredTetMesh
-    from loop_common.supports._3d_base_structured import BaseStructuredSupport
+    from LoopStructural.common.supports import P2UnstructuredTetMesh
+    from LoopStructural.common.supports._3d_base_structured import BaseStructuredSupport
 
     from LoopStructural.modelling.core.geological_model import GeologicalModel
     from LoopStructural.modelling.features.fold._fold import FoldEvent
@@ -209,8 +209,8 @@ def save_solved_fields(model: GeologicalModel, path: PathLike, recipe: dict) -> 
     RecipeError
         If a builder is not up to date or a support is not a structured support.
     """
-    from loop_common.supports import P2UnstructuredTetMesh
-    from loop_common.supports._3d_base_structured import BaseStructuredSupport
+    from LoopStructural.common.supports import P2UnstructuredTetMesh
+    from LoopStructural.common.supports._3d_base_structured import BaseStructuredSupport
 
     arrays: dict = {}
     fields: dict = {}
@@ -315,7 +315,7 @@ def load_solved_fields(model: GeologicalModel, path: PathLike, recipe: dict) -> 
                 raise RecipeError(f"The support type of feature {name} differs.")
             c = np.asarray(archive[name], dtype=np.float64)
             if "support_json" in info:
-                from loop_common.supports import SupportFactory
+                from LoopStructural.common.supports import SupportFactory
 
                 d = json.loads(info["support_json"])
                 support = SupportFactory.from_dict(

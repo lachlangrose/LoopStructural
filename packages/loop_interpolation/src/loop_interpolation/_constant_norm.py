@@ -3,7 +3,7 @@ from __future__ import annotations
 from typing import Callable
 
 import numpy as np
-from loop_common.math import rng
+from LoopStructural.common.math import rng
 from scipy import sparse
 
 from ._discrete_interpolator import DiscreteInterpolator

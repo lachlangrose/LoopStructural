@@ -13,8 +13,8 @@ from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass
 
 import numpy as np
-from loop_common._revision_counter import current_epoch
-from loop_common.utils import LoopException
+from LoopStructural.common._revision_counter import current_epoch
+from LoopStructural.common.utils import LoopException
 
 from ...utils import getLogger
 from ..features._native_faults import (
@@ -282,7 +282,7 @@ def _mesh_support(interpolator: object, faces: bool) -> dict:
 
 def _mesh_field(feature: object, build: _Build) -> dict | None:
     """Return the field dict of a feature on a tetrahedral mesh, or None for another support."""
-    from loop_common.supports import P2UnstructuredTetMesh, TetMesh
+    from LoopStructural.common.supports import P2UnstructuredTetMesh, TetMesh
     from loop_interpolation import DiscreteFoldInterpolator, P1Interpolator, P2FoldInterpolator
 
     interpolator = getattr(feature, "interpolator", None)

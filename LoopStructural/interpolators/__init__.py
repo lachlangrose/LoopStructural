@@ -28,7 +28,7 @@ __all__ = [
     "TetMesh",
     "UnStructuredTetMesh",
 ]
-from loop_common.supports import (
+from LoopStructural.common.supports import (
     P1Unstructured2d,
     P2Unstructured2d,
     P2UnstructuredTetMesh,

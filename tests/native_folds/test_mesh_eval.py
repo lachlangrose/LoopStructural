@@ -6,7 +6,7 @@ import itertools
 
 import numpy as np
 import pandas as pd
-from loop_common.supports import P2TetMesh, P2UnstructuredTetMesh, TetMesh
+from LoopStructural.common.supports import P2TetMesh, P2UnstructuredTetMesh, TetMesh
 
 from LoopStructural import GeologicalModel
 from LoopStructural.datasets import load_noddy_single_fold

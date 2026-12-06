@@ -297,7 +297,7 @@ def _region_dict(region: object, owner: object, build: object) -> dict:
 
 def _is_mesh(interpolator: object) -> bool:
     """Return True if the interpolator works on a tetrahedral mesh."""
-    from loop_common.supports import P2UnstructuredTetMesh, TetMesh
+    from LoopStructural.common.supports import P2UnstructuredTetMesh, TetMesh
 
     return isinstance(getattr(interpolator, "support", None), (TetMesh, P2UnstructuredTetMesh))
 

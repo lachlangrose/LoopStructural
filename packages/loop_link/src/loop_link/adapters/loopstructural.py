@@ -19,7 +19,7 @@ def from_loopstructural(obj: Any) -> SceneObject:  # noqa: ANN401
     Parameters
     ----------
     obj : Any
-        A ``loop_common.geometry.Surface`` or ``loop_common.geometry.StructuredGrid``.
+        A ``LoopStructural.common.geometry.Surface`` or ``LoopStructural.common.geometry.StructuredGrid``.
 
     Returns
     -------
@@ -31,14 +31,14 @@ def from_loopstructural(obj: Any) -> SceneObject:  # noqa: ANN401
     loop_link.errors.InvalidInputError
         The input is not a Surface or a StructuredGrid.
     loop_link.errors.MissingExtraError
-        The ``loop_common`` package is not installed.
+        The ``LoopStructural.common`` package is not installed.
     """
     from loop_link.adapters import _ACCEPTED_INPUTS
 
-    module = sys.modules.get("loop_common.geometry")
+    module = sys.modules.get("LoopStructural.common.geometry")
     if module is None:
         try:
-            import loop_common.geometry as module
+            import LoopStructural.common.geometry as module
         except ImportError as error:
             raise MissingExtraError("loopstructural") from error
     if isinstance(obj, module.Surface):

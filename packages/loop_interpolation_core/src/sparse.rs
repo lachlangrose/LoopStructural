@@ -253,6 +253,7 @@ impl SparseProblem {
             max_violation: 0.0,
             peak_bytes,
             warnings: self.warnings,
+            dropped: Vec::new(),
         };
         Ok((cg.x, report))
     }

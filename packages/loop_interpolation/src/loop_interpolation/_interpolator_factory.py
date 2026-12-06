@@ -10,8 +10,8 @@ Higher-level fluent APIs should delegate construction to this module.
 from __future__ import annotations
 
 import numpy as np
-from loop_common.geometry import BoundingBox
-from loop_common.supports import SupportFactory
+from LoopStructural.common.geometry import BoundingBox
+from LoopStructural.common.supports import SupportFactory
 
 from . import (
     InterpolatorType,

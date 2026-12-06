@@ -259,6 +259,7 @@ impl SolveSession {
             max_violation,
             peak_bytes: self.tracker.peak(),
             warnings,
+            dropped: Vec::new(),
         }
     }
 

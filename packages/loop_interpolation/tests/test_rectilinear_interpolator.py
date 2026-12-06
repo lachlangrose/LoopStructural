@@ -4,7 +4,7 @@ Integration tests for FiniteDifferenceInterpolator used with RectilinearGrid.
 
 import numpy as np
 import pytest
-from loop_common.supports import RectilinearGrid
+from LoopStructural.common.supports import RectilinearGrid
 from loop_interpolation import FiniteDifferenceInterpolator
 
 # ---------------------------------------------------------------------------

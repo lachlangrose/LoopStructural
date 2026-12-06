@@ -1,4 +1,4 @@
-from loop_common.geometry import (
+from LoopStructural.common.geometry import (
     BoundingBox,
     PropertyGrid,
     StructuredGrid,

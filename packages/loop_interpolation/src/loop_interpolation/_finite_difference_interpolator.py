@@ -4,8 +4,8 @@ FiniteDifference interpolator
 from __future__ import annotations
 
 import numpy as np
-from loop_common.logging import get_logger as getLogger
-from loop_common.math import get_vectors
+from LoopStructural.common.logging import get_logger as getLogger
+from LoopStructural.common.math import get_vectors
 from scipy import ndimage, signal
 from scipy.sparse.linalg import LinearOperator
 from scipy.spatial import KDTree

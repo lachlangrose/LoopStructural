@@ -220,8 +220,8 @@ def test_too_few_columns_raises_value_error(method):
 
 def test_entry_points_are_one_class():
     """All four import paths give the same class object."""
-    import loop_common.math as common_math
-    import loop_common.math._transformation as new_module
+    import LoopStructural.common.math as common_math
+    import LoopStructural.common.math._transformation as new_module
 
     import LoopStructural.utils as utils
     import LoopStructural.utils._transformation as old_module
@@ -233,7 +233,7 @@ def test_entry_points_are_one_class():
 
 def _fitted_common_object():
     """Return a fitted object of the class in `loop_common.math`."""
-    from loop_common.math import EuclideanTransformation as CommonClass
+    from LoopStructural.common.math import EuclideanTransformation as CommonClass
 
     fitted = CommonClass(dimensions=2)
     fitted.fit(_line_points(angle_deg=30.0))

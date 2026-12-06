@@ -166,7 +166,7 @@ class TestP2Evaluation:
         interpolator.solve_system()
         return interpolator
 
-    @pytest.mark.skip(reason="TetMesh in loop_common does not have evaluate_d2 method - mesh infrastructure limitation")
+    @pytest.mark.skip(reason="TetMesh in LoopStructural.common does not have evaluate_d2 method - mesh infrastructure limitation")
     def test_evaluate_d2_output_shape(self, interpolator_with_data):
         """Test that evaluate_d2 returns correct shape."""
         test_points = np.array([
@@ -179,7 +179,7 @@ class TestP2Evaluation:
         # Should be (n_points, 6) for second derivatives [d2x, dxdy, d2y, dxdz, dydz, d2z]
         assert result.shape == (3, 6), f"Expected shape (3, 6), got {result.shape}"
 
-    @pytest.mark.skip(reason="TetMesh in loop_common does not have evaluate_d2 method - mesh infrastructure limitation")
+    @pytest.mark.skip(reason="TetMesh in LoopStructural.common does not have evaluate_d2 method - mesh infrastructure limitation")
     def test_evaluate_d2_with_nan_points(self, interpolator_with_data):
         """Test that evaluate_d2 handles NaN points correctly."""
         test_points = np.array([
@@ -196,7 +196,7 @@ class TestP2Evaluation:
         # Result shape should be correct
         assert result.shape == (3, 6)
 
-    @pytest.mark.skip(reason="TetMesh in loop_common does not have evaluate_d2 method - mesh infrastructure limitation")
+    @pytest.mark.skip(reason="TetMesh in LoopStructural.common does not have evaluate_d2 method - mesh infrastructure limitation")
     def test_evaluate_d2_single_point(self, interpolator_with_data):
         """Test evaluate_d2 with a single point."""
         test_point = np.array([[1.5, 1.5, 1.5]])
@@ -345,7 +345,7 @@ class TestP2EdgeCases:
         ok = interpolator.solve_system()
         assert ok is True
 
-    @pytest.mark.skip(reason="TetMesh in loop_common does not have evaluate_d2 method - mesh infrastructure limitation")
+    @pytest.mark.skip(reason="TetMesh in LoopStructural.common does not have evaluate_d2 method - mesh infrastructure limitation")
     def test_points_at_mesh_boundaries(self, interpolator):
         """Test evaluation at mesh boundaries."""
         # Add constraint at origin (corner of mesh)

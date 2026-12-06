@@ -4,7 +4,7 @@ from __future__ import annotations
 import time
 
 import numpy as np
-from loop_common.math import rng as _package_rng
+from LoopStructural.common.math import rng as _package_rng
 from loop_interpolation import (
     DiscreteFoldInterpolator,
     FDFoldInterpolator,

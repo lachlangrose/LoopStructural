@@ -20,7 +20,7 @@ Coverage
 
 import numpy as np
 import pytest
-from loop_common.supports import RectilinearGrid
+from LoopStructural.common.supports import RectilinearGrid
 from loop_interpolation import FDFoldInterpolator, FiniteDifferenceInterpolator, StructuredGrid
 
 # ---------------------------------------------------------------------------

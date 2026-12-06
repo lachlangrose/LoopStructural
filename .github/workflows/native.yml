@@ -9,7 +9,10 @@ on:
       - master
     paths:
       - 'packages/loop_interpolation_core/**'
+      - 'packages/loop_common_core/**'
       - 'packages/loop_model_core/**'
+      - 'Cargo.toml'
+      - 'Cargo.lock'
       - 'packages/loop_interpolation/src/loop_interpolation/_native.py'
       - 'LoopStructural/modelling/features/_native_faults.py'
       - 'LoopStructural/utils/_fault_block.py'
@@ -19,7 +22,10 @@ on:
       - master
     paths:
       - 'packages/loop_interpolation_core/**'
+      - 'packages/loop_common_core/**'
       - 'packages/loop_model_core/**'
+      - 'Cargo.toml'
+      - 'Cargo.lock'
       - 'packages/loop_interpolation/src/loop_interpolation/_native.py'
       - 'LoopStructural/modelling/features/_native_faults.py'
       - 'LoopStructural/utils/_fault_block.py'
@@ -31,8 +37,7 @@ permissions:
 
 env:
   CARGO_TERM_COLOR: always
-  MANIFEST: packages/loop_interpolation_core/Cargo.toml
-  MODEL_MANIFEST: packages/loop_model_core/Cargo.toml
+  MANIFEST: Cargo.toml
 
 jobs:
   # Format, lint and test the crate with all feature sets.
@@ -50,37 +55,24 @@ jobs:
           path: |
             ~/.cargo/registry
             ~/.cargo/git
-            packages/loop_interpolation_core/target
-            packages/loop_model_core/target
-          key: rust-${{ runner.os }}-${{ hashFiles('packages/loop_interpolation_core/Cargo.lock', 'packages/loop_model_core/Cargo.lock') }}
+            target
+          key: rust-${{ runner.os }}-${{ hashFiles('Cargo.lock') }}
           restore-keys: rust-${{ runner.os }}-
       - name: Format
-        run: cargo fmt --manifest-path "$MANIFEST" --check
+        run: cargo fmt --manifest-path "$MANIFEST" --workspace --check
       - name: Clippy, no features
-        run: cargo clippy --manifest-path "$MANIFEST" --all-targets -- -D warnings
+        run: cargo clippy --manifest-path "$MANIFEST" --workspace --all-targets -- -D warnings
       - name: Clippy, parallel
-        run: cargo clippy --manifest-path "$MANIFEST" --all-targets --features parallel -- -D warnings
+        run: cargo clippy --manifest-path "$MANIFEST" --workspace --all-targets --features parallel -- -D warnings
       - name: Clippy, python
-        run: cargo clippy --manifest-path "$MANIFEST" --all-targets --features python -- -D warnings
+        run: cargo clippy --manifest-path "$MANIFEST" -p loop-interpolation-core --all-targets --features python -- -D warnings
       - name: Clippy, wasm
-        run: cargo clippy --manifest-path "$MANIFEST" --all-targets --features wasm --target wasm32-unknown-unknown -- -D warnings
+        run: cargo clippy --manifest-path "$MANIFEST" -p loop-interpolation-core --all-targets --features wasm --target wasm32-unknown-unknown -- -D warnings
       # Use --release. Debug test runs take many minutes.
       - name: Test, no features
-        run: cargo test --manifest-path "$MANIFEST" --release
+        run: cargo test --manifest-path "$MANIFEST" --workspace --release
       - name: Test, parallel
-        run: cargo test --manifest-path "$MANIFEST" --release --features parallel
-      - name: Model core format
-        run: cargo fmt --manifest-path "$MODEL_MANIFEST" --check
-      - name: Model core clippy, no features
-        run: cargo clippy --manifest-path "$MODEL_MANIFEST" --all-targets -- -D warnings
-      - name: Model core clippy, parallel
-        run: cargo clippy --manifest-path "$MODEL_MANIFEST" --all-targets --features parallel -- -D warnings
-      - name: Model core clippy, python
-        run: cargo clippy --manifest-path "$MODEL_MANIFEST" --all-targets --features python -- -D warnings
-      - name: Model core test, no features
-        run: cargo test --manifest-path "$MODEL_MANIFEST" --release
-      - name: Model core test, parallel
-        run: cargo test --manifest-path "$MODEL_MANIFEST" --release --features parallel
+        run: cargo test --manifest-path "$MANIFEST" --workspace --release --features parallel
 
   # Build the Python wheel and run the Python tests with the native core installed.
   wheel:
@@ -100,9 +92,8 @@ jobs:
           path: |
             ~/.cargo/registry
             ~/.cargo/git
-            packages/loop_interpolation_core/target
-            packages/loop_model_core/target
-          key: wheel-${{ runner.os }}-${{ hashFiles('packages/loop_interpolation_core/Cargo.lock', 'packages/loop_model_core/Cargo.lock') }}
+            target
+          key: wheel-${{ runner.os }}-${{ hashFiles('Cargo.lock') }}
           restore-keys: wheel-${{ runner.os }}-
       # maturin develop needs a virtual environment.
       # The Linux and macOS folder is bin. The Windows folder is Scripts.
@@ -145,13 +136,13 @@ jobs:
           path: |
             ~/.cargo/registry
             ~/.cargo/git
-            packages/loop_interpolation_core/target
-          key: wasm-${{ runner.os }}-${{ hashFiles('packages/loop_interpolation_core/Cargo.lock') }}
+            target
+          key: wasm-${{ runner.os }}-${{ hashFiles('Cargo.lock') }}
           restore-keys: wasm-${{ runner.os }}-
       # The wasm-bindgen CLI version must equal the wasm-bindgen version in Cargo.lock.
       - name: Read the wasm-bindgen version
         run: |
-          V=$(grep -A1 '^name = "wasm-bindgen"$' packages/loop_interpolation_core/Cargo.lock | sed -n 's/^version = "\(.*\)"$/\1/p')
+          V=$(grep -A1 '^name = "wasm-bindgen"$' Cargo.lock | sed -n 's/^version = "\(.*\)"$/\1/p')
           echo "Version: $V"
           test -n "$V"
           echo "WASM_BINDGEN_VERSION=$V" >> "$GITHUB_ENV"
@@ -196,12 +187,12 @@ jobs:
           path: |
             ~/.cargo/registry
             ~/.cargo/git
-            packages/loop_interpolation_core/target
-          key: reference-${{ runner.os }}-${{ hashFiles('packages/loop_interpolation_core/Cargo.lock') }}
+            target
+          key: reference-${{ runner.os }}-${{ hashFiles('Cargo.lock') }}
           restore-keys: reference-${{ runner.os }}-
       - name: Read the wasm-bindgen version
         run: |
-          V=$(grep -A1 '^name = "wasm-bindgen"$' packages/loop_interpolation_core/Cargo.lock | sed -n 's/^version = "\(.*\)"$/\1/p')
+          V=$(grep -A1 '^name = "wasm-bindgen"$' Cargo.lock | sed -n 's/^version = "\(.*\)"$/\1/p')
           test -n "$V"
           echo "WASM_BINDGEN_VERSION=$V" >> "$GITHUB_ENV"
       - name: Cache the wasm-bindgen CLI

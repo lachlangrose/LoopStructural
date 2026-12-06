@@ -1,0 +1,55 @@
+//! Constraints that a method applies on its own support locations.
+
+use std::sync::Arc;
+
+use crate::evaluate::{RegionEvaluator, ScalarEvaluator, VectorEvaluator};
+
+/// Constraint that the method evaluates at its own locations.
+#[derive(Clone)]
+pub enum SupportConstraint {
+    /// Field = reference * scale, at the locations of the method that are in the region.
+    FixedValues {
+        /// Reference field.
+        reference: Arc<dyn ScalarEvaluator>,
+        /// Factor for the reference.
+        scale: f64,
+        /// Region where the constraint applies.
+        region: Arc<dyn RegionEvaluator>,
+        /// Weight of the constraint.
+        weight: f64,
+    },
+    /// The gradient is orthogonal to the vector.
+    GradientOrthogonal {
+        /// Vectors, for example a fold axis.
+        vectors: Arc<dyn VectorEvaluator>,
+        /// Weight of the constraint.
+        weight: f64,
+    },
+    /// The gradient equals the vector in direction and norm.
+    GradientNorm {
+        /// Vectors, for example a dip isogon.
+        vectors: Arc<dyn VectorEvaluator>,
+        /// Weight of the constraint.
+        weight: f64,
+    },
+    /// The regulariser is projected onto these directions.
+    DirectionalRegularisation {
+        /// Directions of the projection.
+        directions: Arc<dyn VectorEvaluator>,
+        /// Weight of the constraint.
+        weight: f64,
+    },
+}
+
+/// Kind of a support constraint.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum SupportConstraintKind {
+    /// Fixed values.
+    FixedValues,
+    /// Gradient orthogonal to a vector.
+    GradientOrthogonal,
+    /// Gradient equal to a vector.
+    GradientNorm,
+    /// Directional regularisation.
+    DirectionalRegularisation,
+}

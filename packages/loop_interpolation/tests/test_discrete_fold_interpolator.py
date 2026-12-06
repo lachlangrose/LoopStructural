@@ -2,7 +2,7 @@
 
 import numpy as np
 import pytest
-from loop_common.supports._3d_structured_tetra import TetMesh
+from LoopStructural.common.supports._3d_structured_tetra import TetMesh
 from loop_interpolation._discrete_fold_interpolator import DiscreteFoldInterpolator
 from loop_interpolation._p1interpolator import P1Interpolator
 

@@ -1,6 +1,6 @@
 import numpy as np
 import pytest
-from loop_common.geometry import BoundingBox
+from LoopStructural.common.geometry import BoundingBox
 from loop_interpolation import FiniteDifferenceInterpolator as FDI
 from loop_interpolation import PiecewiseLinearInterpolator as PLI
 from loop_interpolation import StructuredGrid, TetMesh

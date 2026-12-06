@@ -50,6 +50,7 @@ skill sets the real ids from the stages of D13 and the Files lists.
 - A2 (2026-12-06, T038): `loop_common` does not depend on `LoopStructural` in its `pyproject.toml` (the user decision). T038 does not edit `packages/loop_common/pyproject.toml`.
 - A3 (2026-12-06, T038): modules outside the Files of T038 that import `loop_common` stay unchanged. They work through the shim. A later task changes them.
 - A5 (2026-12-06, T038): `tests/unit/utils/test_transformation.py::test_new_pickle_names_the_loop_common_path` now asserts the new path `LoopStructural.common.math._transformation` in the pickle. The test for the old path must still pass.
+- A6 (2026-12-07, T039): T039 adds no dependency on `LoopStructural` to the `pyproject.toml` of `loop_interpolation` (cycle: `LoopStructural` depends on it) or of `loop_link` (it must not import `LoopStructural`). The Python import of `LoopStructural.common` resolves in the full install.
 - A4 (2026-12-06, T003): the lints at `packages/loop_interpolation_core/tests/sparse.rs:74` and `packages/loop_model_core/src/model/build.rs:658` are fixed in a small fix run of T003.
 
 ## Summary

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Callable, Iterable
 
-from loop_common._revision_counter import bump_owner
+from LoopStructural.common._revision_counter import bump_owner
 
 
 def _bumping(name: str) -> Callable:
