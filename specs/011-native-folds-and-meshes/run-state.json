@@ -109,8 +109,8 @@
     {
       "wave": 7,
       "base": "d01475dab8af35eb6be79362906a3858e065fd54",
-      "commit": null,
-      "review": "pending"
+      "commit": "ba891e71a722e48caa92c916fa5ba0b7d2bf141a",
+      "review": "pass-with-open-minor"
     }
   ],
   "runs": {
@@ -256,7 +256,7 @@
     ]
   },
   "findings": {
-    "found": 18,
+    "found": 21,
     "rejected": 0,
     "dropped": 0,
     "fixed": 0,
@@ -275,7 +275,10 @@
       "w4 f3: P2/fold blocks have no Rust test: covered by T019/T023",
       "w5 f1: data_restored honoured only by mesh jobs (grid path restores twice if flag set); Python sets it for mesh jobs only",
       "w5 f2: parse_support P1 5*product unchecked overflow",
-      "w6 f1: T017 tie test no longer checks get_element_for_location; accepted (parity with feature). Optional: assert inside.sum()>0"
+      "w6 f1: T017 tie test no longer checks get_element_for_location; accepted (parity with feature). Optional: assert inside.sum()>0",
+      "w7 f1: failed-update undo sets up_to_date True; a builder already stale for a weight change may skip a rebuild (restoring saved flags brings back the RecursionError; weights are still caught via _native_weights). Add a test at T027 or find a better undo",
+      "w7 f2: test_unsupported.py region test asserts only that a log record is absent; also check a native report",
+      "w7 f3: _native_build.py ~303: zero-value row for a data-less frame member uses the dummy grid on a mesh job; restrict to non-mesh or raise _NotNative"
     ]
   },
   "merges": [
