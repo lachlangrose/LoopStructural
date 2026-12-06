@@ -33,10 +33,10 @@ Write in ASD-STE100 Simplified Technical English.
   - `P2Interpolator` (313 lines): the same constraints. Regularisation:
     gradient steepness and edge jumps. It also gives the second derivative
     (`evaluate_d2`).
-  - `_quadrature.py` has two sample rules for the tetrahedra: `centroid`
+  - The Python code has two sample rules for the tetrahedra: `centroid`
     and `gauss4`.
-  - The fold versions (`_discrete_fold_interpolator.py`,
-    `_p2_fold_interpolator.py`) add the fold constraints. Spec 013 names
+  - The Python fold interpolators (one for P1, one for P2) add the fold
+    constraints. Spec 013 names
     them: direction constraints from a vector field and directional
     regularisation.
   - A constant-norm version of P1 exists (`ConstantNormP1Interpolator`).
@@ -78,6 +78,11 @@ the nodes and at random points.
 3. **Given** a previous solution and a changed weight, **when** the method
    solves again with a warm start, **then** it uses fewer iterations than a
    start from zero.
+4. **Given** a constraint kind that the method does not support, **when**
+   the constraint is added, **then** the error names the kind and the
+   method.
+5. **Given** a solve with 3 points outside the mesh, **when** the solve
+   ends, **then** the report counts 3 dropped locations for that constraint.
 
 ### User story 2: Solve with P2 (priority: P1)
 
@@ -97,8 +102,11 @@ interpolation is not difficult.
 2. **Given** each of the two sample rules (`centroid`, `gauss4`), **when**
    the P2 method solves, **then** each agrees with the Python result for
    the same rule.
+3. **Given** a P2 solution, **when** the second derivative is evaluated at
+   the points of SC-002, **then** it agrees with `evaluate_d2` of Python
+   within SC-002.
 
-### User story 3: Support constraints from vector fields (priority: P2)
+### User story 3: Fold direction constraints (priority: P2)
 
 A fold gives vector fields. The mesh methods query each vector field at the
 points of the mesh, add the direction constraints, and project the
@@ -118,13 +126,16 @@ a case of the Python fold interpolator. Compare the misfit.
 2. **Given** a fixed-value constraint with a region and a reference field,
    **when** the method solves, **then** the nodes in the region have the
    values of the reference field, times the scale factor.
+3. **Given** a directional regularisation with a vector field, **when** the
+   method solves, **then** the gradient jump along the field direction is
+   lower than with no directional term.
 
 ### Edge cases
 
 - A data point outside the mesh: the method drops it, and the solve report
   counts it. It is not an error.
-- A data point on a face, an edge or a node: one element holds it, the same
-  one in each run.
+- A data point on a face, an edge or a node: the element with the lowest
+  index holds it, in each run.
 - A constraint kind that the method does not support: an error that names
   the kind and the method (spec 013, FR-015).
 - A non-finite value or direction: the method drops that location and
@@ -144,14 +155,14 @@ a case of the Python fold interpolator. Compare the misfit.
 - **FR-002** (story 2): The solver crate MUST have a P2 method that
   implements the same interface, on P2 elements, with the sample rules
   `centroid` and `gauss4`.
-- **FR-003** (stories 1, 2): Each method MUST map the point constraints of
-  spec 013 (value, gradient with and without the norm, normal, tangent,
-  interface, value inequality, pair inequality) into its problem, with the
-  element of the point and the shape functions of the mesh.
-- **FR-004** (story 3): Each method MUST support the support constraints of
-  spec 013: fixed values from a reference field in a region, direction
-  constraints from a vector field, and directional regularisation. The
-  method MUST ask the evaluators for values at the points of its own mesh.
+- **FR-003** (stories 1, 2): Each method MUST map the equality constraints
+  of spec 013 (value, gradient with and without the norm, normal, tangent,
+  interface) into its problem, with the element of the point and the shape
+  functions of the mesh.
+- **FR-004** (story 3): Each method MUST support the fixed values from a
+  reference field in a region, and the direction constraints from a vector
+  field (spec 013). The method MUST ask the evaluators for values at the
+  points of its own mesh.
 - **FR-005** (stories 1, 2): The PLI method MUST regularise with the edge
   jumps. The P2 method MUST regularise with the gradient steepness and the
   edge jumps. The weights are settings of the method.
@@ -164,40 +175,53 @@ a case of the Python fold interpolator. Compare the misfit.
 - **FR-008**: Each method MUST report the constraint kinds and the settings
   that it supports (spec 013, FR-015).
 - **FR-009**: The methods MUST use only the objects of the common crate. They
-  MUST NOT know a mesh file format, a mesh generator, or geology.
+  MUST NOT know a mesh file format, a mesh generator, or a geological model
+  type.
 - **FR-010**: The methods MUST build for WebAssembly, with no host
-  dependency in the solver crate, and MUST run on all threads when the
-  `parallel` feature is on, with the same result for each thread count.
+  dependency in the solver crate.
 - **FR-011**: Before the plan sets the targets of SC-004 and SC-005, it MUST
   measure the baselines of the Python P1 and P2 solves (median of 3 runs,
   no profiler, reference computer, a stated commit).
 - **FR-012**: The constant-norm iteration (spec 013, C-006) MUST be a
-  setting of each method. [NEEDS CLARIFICATION: is the constant-norm
-  iteration for PLI in this spec? The recommendation is no: no example uses
-  it (spec 011, C-001). The setting stays in the interface, and the method
-  gives the error of FR-008 for it.]
+  setting of the interface. The PLI and P2 methods do not implement the
+  iteration. Each method MUST give the error of FR-008 when the setting is
+  on (C-004).
+- **FR-013** (stories 1, 2): Each method MUST map the inequality constraints
+  of spec 013 (value inequality, pair inequality) into its problem.
+- **FR-014** (story 3): Each method MUST support the directional
+  regularisation of spec 013.
+- **FR-015**: The methods MUST run on all threads when the `parallel`
+  feature is on, with the same result for each thread count.
 
 ## Success criteria
 
 - **SC-001**: For 3 fixtures of mesh and constraints, the PLI field agrees
   with the Python P1 field at the nodes and at 10 000 random points to the
-  same-field tolerance of spec 008.
+  same-field tolerance of spec 008: positions within 1e-8 × the box size,
+  gradients within 1e-6.
 - **SC-002**: The same, for the P2 method and the Python P2 field, for each
   of the 2 sample rules.
 - **SC-003**: On the refolded-fold fixture, the misfit of the native fold
   solve is at most 1.1 × the misfit of the Python fold solve, for P1 and P2.
+  The misfit is the RMS of the cosine of the angle between the field
+  gradient and the vector, at the sample points.
 - **SC-004**: The PLI solve of the claudius mesh takes at most 25 % of the
-  Python P1 baseline of FR-011. [NEEDS CLARIFICATION: 25 % is a proposal.
-  The plan sets it after FR-011.]
+  Python P1 baseline of FR-011 (C-005). The plan checks the target against the
+  baseline and MAY ask to change it.
 - **SC-005**: On a mesh from a generator and on the split-grid mesh of the
   same volume, the PLI solve of the same constraints uses at most as many
-  iterations on the generator mesh. This tests the maintainer's view that
+  iterations on the generator mesh. The two meshes are the
+  split-grid mesh of the claudius volume and a TetGen mesh of the same
+  volume, with element counts within 20 % of each other. The solver stops at
+  a relative residual of 1e-8. This tests the maintainer's view that
   the split-grid elements are badly conditioned (spec 014, C-004).
 - **SC-006**: The crate builds for `wasm32-unknown-unknown`, and `cargo tree`
   lists 0 of `pyo3`, `numpy` and `wasm-bindgen`.
 - **SC-007**: A golden build case of spec 008 runs with the FDI method and
   with the PLI method, and 0 lines of the model crate change between the two
   runs (spec 013, SC-006).
+- **SC-008**: With 1 thread and with 4 threads, the PLI and P2 solves of
+  one fixture give the same field to the tolerance of SC-001.
 
 ## Out of scope
 
@@ -210,8 +234,7 @@ a case of the Python fold interpolator. Compare the misfit.
   mesh.
 - Direct solvers (`solver="lu"`) and the `damp` ridge term. Spec 011 found
   that `lu` is an unknown solver today.
-- The constant-norm iteration, unless the maintainer decides otherwise
-  (FR-012).
+- The constant-norm iteration (C-004).
 - New methods (RBF is spec 002).
 
 ## Clarifications
@@ -223,4 +246,11 @@ a case of the Python fold interpolator. Compare the misfit.
 - **C-003 Mesh source.** **Answer** (maintainer, 2026-12-06): build the
   interpolator for TetGen output and ignore kiridashi. Kiridashi may replace
   TetGen and give meshing inside the Rust core later.
-- **C-004 Constant norm.** [NEEDS CLARIFICATION: see FR-012.]
+- **C-004 Constant norm.** **Answer** (maintainer, 2026-12-06): the
+  constant-norm iteration is not in this spec. The setting stays in the
+  interface, and PLI and P2 give the unsupported-setting error (FR-012).
+- **C-005 Speed target.** **Answer** (maintainer, 2026-12-06): SC-004 stays
+  at 25 % of the Python P1 baseline.
+- **C-006 Comparison meshes.** **Answer** (maintainer, 2026-12-06): SC-005
+  uses the claudius volume, a split-grid mesh and a TetGen mesh, and a
+  relative residual of 1e-8.
