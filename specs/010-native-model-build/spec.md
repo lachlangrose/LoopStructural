@@ -50,6 +50,12 @@ Write in ASD-STE100 Simplified Technical English.
   only a progress callback.
 - Dependencies: spec 009 merged. Spec 008 gives the acceptance comparison.
   Spec 009 defines how a change marks features as out of date (stale).
+- End state (ROADMAP, decision of 2026-12-06): the Rust core owns the model
+  and Python is a thin facade. The Python build path that this spec keeps
+  is temporary. Spec 013 moves the shared objects (grid, transform,
+  observations) to one common crate; the `Grid` of this spec MUST come from
+  it. [NEEDS CLARIFICATION: update the plan of this spec after spec 013 is
+  clarified.]
 - Words used in this spec:
   - **feature definition**: the inputs of one feature: data, interpolator
     type and settings (for example regularisation weights), solver

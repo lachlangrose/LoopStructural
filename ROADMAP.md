@@ -625,6 +625,17 @@ deferred. The notice is in `COMPAT.md`.
     breaks (for example read-only builders) wait for 2.0. The Python path
     of each stage is removed in the next stage. Features defined by Python
     functions stay in Python. PyPI only (no conda).
+  - **Decision 2026-12-06 (maintainer, spec 013): end state.** The Rust
+    core owns the model state, the dependency graph and the build. Python
+    only turns `GeologicalModel` calls into recipe edits and passes
+    callbacks (a thin facade). The Python modelling code is retired, one
+    stage after each native gate (spec 008). The native crates share one
+    common crate of objects (bounding box, transform, grids, meshes,
+    observations, recipe); an object is defined once. Engine crates have no
+    PyO3 or wasm code; bindings are separate crates; geoviewer (Rust) uses
+    the engine as a plain library. Spec 013 sets this up and changes the
+    plans of 009 to 011. Native regions, inequality features and intrusions
+    need their own specs after 011.
 - [ ] **Stage 6 — Intrusion workflow (outcome 8).** Dedicated design
   discussion once the graph backend lands. `INTRUSIONS.md` (added
   2026-08-05) is the input for that discussion: a full review of the
