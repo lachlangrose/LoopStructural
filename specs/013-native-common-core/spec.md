@@ -200,9 +200,7 @@ spec 008 still passes.
       dip isogon field.
     - (c) Directional regularisation: the regulariser is projected onto
       directions that a vector field gives, so that it does not smooth out
-      the fold. [NEEDS CLARIFICATION: is the constant-norm iteration (an
-      outer loop of solves that updates the norm) a setting of the method,
-      or a constraint kind? The recommendation is a setting of the method.]
+      the fold.
 - **FR-014** (stories 1 and 2): All interpolation methods MUST implement one
   interpolator interface: add constraints of these kinds, set method
   settings, solve (with warm start and a report), and evaluate value and
@@ -288,3 +286,7 @@ spec 008 still passes.
   the constraints. The interpolator MUST be able to take a vector field and
   query it at the points of the mesh. This gives the kinds (b) and (c)
   of the requirement FR-013.
+- **C-006 Constant norm.** **Answer** (maintainer, 2026-12-06): the
+  constant-norm iteration is a setting of the interpolation method. It is
+  not a constraint kind. The model sets it and the method runs the outer
+  loop.
