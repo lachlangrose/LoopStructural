@@ -4,10 +4,13 @@
 
 **Input**: LoopStructural builds its tetrahedral meshes by splitting a
 structured grid into tetrahedra. The maintainer thinks that these
-elements are badly conditioned. The maintainer wants a tetrahedral mesh object in the native
-common crate (spec 013) that can be made by an external mesh generator
-(kiridashi, `~/dev/kiridashi`) for a volume, and that finds the element of a point with an
-object-aligned bounding box in the time of SC-001.
+elements are badly conditioned. The maintainer wants a tetrahedral mesh
+object in the native common crate (spec 013). It reads a mesh from files
+(nodes, tetrahedra and neighbours, as TetGen writes them), so a generator
+such as kiridashi (`~/dev/kiridashi`) can make the mesh. The structured
+split stays as an option. The mesh finds the element of a point with an
+oriented bounding box and a lookup table, and not with the structure of the
+grid.
 
 <!--
 A spec says WHAT the user needs and WHY. It does not say HOW.
@@ -89,10 +92,10 @@ within SC-001.
 
 ### User story 2: A well-conditioned mesh for a volume (priority: P1)
 
-A user gives a volume (the bounding box of the model, with a maximum
-element size, and a finer size near the data). A mesh generator makes a mesh
-whose elements are well conditioned. The mesh object reads it and reports
-its quality.
+A user makes a mesh of a volume with a mesh generator (kiridashi or
+TetGen), with a maximum element size and a finer size near the data. The
+generator writes the files of nodes, tetrahedra and neighbours. The mesh
+object reads them and reports the quality of the elements.
 
 **Why this priority**: badly conditioned elements make the interpolation
 equations worse, and this is the reason for the work.
@@ -150,14 +153,11 @@ and elements as the Python mesh for the same grid.
 - **FR-002** (story 1): The mesh MUST give, for a batch of points, the
   element of each point and its barycentric coordinates, and MUST give no
   element for a point that is outside.
-- **FR-003** (story 1): The element lookup MUST use an index that is
-  aligned with an oriented bounding box of the mesh. [NEEDS CLARIFICATION:
-  what does "object aligned" mean here? Choice A (recommended): one OBB of
-  the whole mesh (from its principal axes or from the model volume), a
-  regular cell grid in the axes of that box, and the elements that overlap
-  each cell. Choice B: a tree of boxes, with one OBB for each element or
-  group of elements. The recommendation is A, because an OBB of one
-  tetrahedron costs more to test than the tetrahedron.]
+- **FR-003** (story 1): The element lookup MUST use one oriented bounding
+  box of the mesh, a regular lookup table of cells in the axes of that box,
+  and for each cell the list of the elements that overlap it (C-001). The
+  lookup MUST NOT use the structure of a grid, so that it works for any
+  mesh. An axis-aligned bounding-box tree is not part of this spec.
 - **FR-004** (story 1): The lookup of a batch MUST run in parallel when the
   `parallel` feature is on, and MUST give the same result for each thread
   count.
@@ -166,12 +166,14 @@ and elements as the Python mesh for the same grid.
 - **FR-006** (story 1): The mesh MUST give the shape functions and the
   gradients of the shape functions of P1 and P2 elements at a point. The
   interpolation methods use them.
-- **FR-007** (story 2): The mesh MUST be made from nodes and elements that
-  a mesh generator gives. The common crate MUST NOT depend on a generator.
-  The path to a mesh for a volume is: a start mesh of the volume, then the
-  remesh of kiridashi to a size field. The size comes from the data
-  density. A separate crate or a feature that is off by default does the
-  conversion.
+- **FR-007** (story 2): The mesh MUST be read from files in the TetGen
+  format: a nodes file, an elements file and a neighbours file. The
+  neighbours file MAY be missing. When it is missing, the mesh MUST make the
+  neighbours from the elements. When it is there, the mesh MUST check it
+  against the elements and MUST reject a file that does not agree. The
+  common crate MUST NOT depend on a mesh generator (C-003). The plan MUST
+  check the node order of P2 elements (10 nodes) against the P2 support of
+  Python.
 - **FR-008** (story 2): The mesh MUST reject an element with a volume that
   is zero or negative, and a node that no element uses, with an error that
   names the element or the node.
@@ -180,8 +182,9 @@ and elements as the Python mesh for the same grid.
   mean of the whole mesh. The plan MUST measure the split-grid mesh of the
   claudius case before it sets SC-003.
 - **FR-010** (story 3): The common crate MUST make the split-grid mesh from
-  a structured grid, with the same nodes, elements and order as the Python
-  support.
+  a structured grid as an option, with the same nodes, elements and order as
+  the Python support. After it is made, the mesh MUST be like any other mesh:
+  the lookup MUST NOT use the grid.
 - **FR-011**: The mesh MUST build for WebAssembly, with no host dependency
   in the common crate.
 - **FR-012**: The mesh MUST give the same results in f64 as the Python
@@ -189,7 +192,7 @@ and elements as the Python mesh for the same grid.
 - **FR-013** (story 1): The mesh MUST use the rigid transform of spec 005 to
   convert world points to the computational frame once, at the boundary.
 - **FR-014** (story 2): The conversion between the mesh of kiridashi and the
-  mesh of the common crate MUST keep the nodes, the elements and the order,
+  mesh of the common crate (C-005) MUST keep the nodes, the elements and the order,
   MUST make the orientation of each element positive, and MUST be tested in
   both directions.
 
@@ -202,7 +205,7 @@ and elements as the Python mesh for the same grid.
 - **SC-002**: For the same mesh turned by 45 degrees about two axes, the
   lookup time is at most 1.2 × the time for the mesh that is parallel to
   the axes.
-- **SC-003**: A mesh that kiridashi makes for the claudius volume has a
+- **SC-003**: A mesh that a generator makes for the claudius volume has a
   smallest dihedral angle of at least 15 degrees and a mean radius ratio of
   at least 0.7. [NEEDS CLARIFICATION: these numbers are proposals. The plan
   sets them after FR-009 measures the split-grid mesh.]
@@ -213,14 +216,21 @@ and elements as the Python mesh for the same grid.
   and neighbours for 5 grids.
 - **SC-006**: The crate builds for `wasm32-unknown-unknown` and `cargo tree`
   of the crate lists 0 of `pyo3`, `numpy` and `wasm-bindgen`.
+- **SC-007**: The build of the lookup table for 1 000 000 elements takes at
+  most 2 s, one thread, reference computer. [NEEDS CLARIFICATION: this is a
+  proposal; the plan measures the build and the query of the Python lookup
+  separately. The maintainer thinks that the present lookup is slower than
+  needed; the cause can be the build (it compares every cell with every element) or the
+  query.]
 
 ## Out of scope
 
 - The interpolation methods that use the mesh (PLI, P2): spec 015.
 - Changing a mesh during a solve (refinement, remeshing).
 - Two-dimensional meshes.
-- Mesh file formats, other than the nodes and elements that a generator
-  gives.
+- Mesh file formats other than the TetGen files of FR-007.
+- A tree of bounding boxes for the lookup. The plan adds one only if the
+  table of FR-003 does not meet SC-001 on the test meshes.
 - Making the generator crate (kiridashi) itself.
 - A mesh of a built model with faults and horizons on element faces
   (`mesh_model` of kiridashi). This is an output mesh. A later spec can
@@ -229,24 +239,27 @@ and elements as the Python mesh for the same grid.
 
 ## Clarifications
 
-- **C-001 Object-aligned box.** [NEEDS CLARIFICATION: see FR-003 for the
-  two choices.]
+- **C-001 Object-aligned box.** **Answer** (maintainer, 2026-12-06):
+  LoopStructural uses an oriented box with a lookup table. It works well,
+  but the maintainer thinks it may be slower than needed. A tree of
+  axis-aligned boxes is heavy, and the maintainer thinks it is not needed
+  for fairly simple mesh shapes. Keep the oriented box
+  with a lookup table. Measure the build and the query separately (SC-007).
 - **C-002 P2.** **Answer** (maintainer, 2026-12-06): P2 stays; its
   interpolation is not difficult. The mesh holds P2 elements.
-- **C-003 Generator.** **Answer** (maintainer, 2026-12-06): kiridashi is
-  in `~/dev`. Facts from the code (2026-12-06) are in Context.
-  [NEEDS CLARIFICATION: kiridashi has `publish = false`. How does
-  LoopStructural depend on it: a path, a git dependency, or a release to
-  crates.io? The wheels of the Python package (PyPI only) must build from a
-  source archive, and spec 010 notes that a path dependency needs care.
-  Does kiridashi build for WebAssembly?]
+- **C-003 Generator.** **Answer** (maintainer, 2026-12-06): no crate
+  dependency. The mesh reads the files of nodes, tetrahedra and neighbours
+  (for example the TetGen output). Facts from the kiridashi code
+  (2026-12-06) are in Context. Check of the code (2026-12-06): the crate `volmesh-io` of kiridashi
+  reads the TetGen `.node` and `.ele` files and writes VTU files. It does not
+  write TetGen files and has no neighbours file. [NEEDS CLARIFICATION: add a
+  TetGen writer to kiridashi, or read the VTU file here? The recommendation
+  is the TetGen writer: the TetGen format is the one format that both
+  tools share.]
 - **C-004 Condition.** The maintainer thinks that the split-grid elements
   are poorly conditioned. FR-009 measures it before any target is set.
-- **C-005 One mesh type.** The common crate and kiridashi each define a tet
-  mesh. [NEEDS CLARIFICATION: choice A (recommended for now): two types and
-  a tested conversion (FR-014); the common mesh adds the lookup, the P2
-  nodes and the shape functions. Choice B: kiridashi depends on the common
-  crate and uses its mesh. Choice C: the common crate uses the mesh of
-  kiridashi. B and C change kiridashi or add a heavy dependency. Also: the
-  quality functions exist in kiridashi. Does the common mesh write its own
-  (a few dozen lines) and test against kiridashi, or depend on `volmesh`?]
+- **C-005 One mesh type.** **Answer** (maintainer, 2026-12-06): keep two
+  types for now (the common mesh, and the mesh of kiridashi), with a tested
+  conversion (FR-014). Merging kiridashi into LoopStructural is a possible
+  later step. Default (the maintainer can change it): the common mesh
+  writes its own quality functions and tests them against kiridashi.
