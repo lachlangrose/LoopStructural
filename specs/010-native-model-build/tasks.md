@@ -464,7 +464,7 @@
   - Done when: `pytest tests/native_model tests/native_build tests/fault_evaluation -q -m "not golden_slow"` passes, and a new test shows that `add_data_to_interpolator` of a Python-built feature after a native fault build calls the native restore (no per-fault Python `apply_to_points`) and gives the same data as the Python restore (atol 1e-9 x box size).
   - Context: After the flush, `model._native` holds the built faults. For a feature with no native index (a feature that falls back to the Python build, for example the unconformity feature and `group_0` of the 94-fault model), `restore_points` in `_native_model.py` returns None, so `add_data_to_interpolator` restores through all faults with `f.apply_to_points` in Python (7.5 s for the 94-fault model). Let `restore_points` (or a new function with the same rules) work for the builder's fault list of such a feature when the faults have a native index and are up to date. The Python path stays for every other case. Do not change a tolerance.
 
-- [ ] T026 [Finish] [M] Measure SC-002 again and update the results.
+- [x] T026 [Finish] [M] Measure SC-002 again and update the results.
   - Files: `specs/010-native-model-build/measurements.md`, `ROADMAP.md`
   - Needs: T024, T025
   - Wave: 13
