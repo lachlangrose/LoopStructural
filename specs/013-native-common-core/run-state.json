@@ -50,7 +50,12 @@
     },
     {
       "wave": 8,
-      "base": "6f6c2154cf00f4a5989a87587c49b522dc0e65f3"
+      "base": "6f6c2154cf00f4a5989a87587c49b522dc0e65f3",
+      "commit": "8be8c6a4c7665736fe2fd290b24747d4ec824d6b",
+      "review": "changes needed: 2 major (directional frame, no tests), fixed and verified by the orchestrator"
+    },
+    {
+      "wave": 9
     }
   ],
   "runs": {
@@ -198,14 +203,18 @@
       {
         "model": "sonnet",
         "result": "pass"
+      },
+      {
+        "model": "sonnet",
+        "result": "review fix pass"
       }
     ]
   },
   "findings": {
-    "found": 10,
+    "found": 12,
     "rejected": 0,
     "dropped": 0,
-    "fixed": 6,
+    "fixed": 8,
     "open_minor": [
       "older: 21 ruff errors outside wave files; test_gradient_context tetra refinement and 9 recipe/pickle tests fail on base; native_model tests need maturin build",
       "loop_link tests/test_import.py: 3 fail locally because python -I ignores PYTHONPATH; packages/loop_interpolation test_cg_position_tolerance: 2 fail on main too",

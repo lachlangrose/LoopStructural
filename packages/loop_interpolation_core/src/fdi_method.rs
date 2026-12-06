@@ -201,6 +201,15 @@ impl FdiMethod {
             }
             SupportConstraint::DirectionalRegularisation { directions, weight } => {
                 let mut d = directions.vectors(&world);
+                // The evaluator gives world vectors. The problem needs local vectors.
+                if let Some(f) = self.frame {
+                    for v in d.chunks_mut(3) {
+                        if v.iter().all(|x| x.is_finite()) {
+                            let l = f.vector_to_local([v[0], v[1], v[2]]);
+                            v.copy_from_slice(&l);
+                        }
+                    }
+                }
                 // A node without a finite direction gets a zero direction: no row there.
                 let finite: Vec<f64> = d
                     .chunks(3)
@@ -423,5 +432,227 @@ impl MethodFactory for Factory {
                 method: method.to_string(),
             }),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use loop_common_core::evaluate::{RegionEvaluator, ScalarEvaluator, VectorEvaluator};
+    use std::sync::Arc;
+
+    /// Scalar evaluator from a function of one point.
+    struct Scalar(fn([f64; 3]) -> f64);
+
+    impl ScalarEvaluator for Scalar {
+        fn values(&self, points: &[f64]) -> Vec<f64> {
+            points
+                .chunks(3)
+                .map(|p| (self.0)([p[0], p[1], p[2]]))
+                .collect()
+        }
+    }
+
+    /// Vector evaluator from a function of one point.
+    struct Vector(fn([f64; 3]) -> [f64; 3]);
+
+    impl VectorEvaluator for Vector {
+        fn vectors(&self, points: &[f64]) -> Vec<f64> {
+            points
+                .chunks(3)
+                .flat_map(|p| (self.0)([p[0], p[1], p[2]]))
+                .collect()
+        }
+    }
+
+    /// Region of the points with x at most 2.
+    struct LowX;
+
+    impl RegionEvaluator for LowX {
+        fn contains(&self, points: &[f64]) -> Vec<bool> {
+            points.chunks(3).map(|p| p[0] <= 2.0).collect()
+        }
+    }
+
+    /// Region of all points.
+    struct All;
+
+    impl RegionEvaluator for All {
+        fn contains(&self, points: &[f64]) -> Vec<bool> {
+            vec![true; points.len() / 3]
+        }
+    }
+
+    /// Return true if the point is the node (k, k, k).
+    fn on_node(p: [f64; 3], k: f64) -> bool {
+        p.iter().all(|c| (c - k).abs() < 1e-9)
+    }
+
+    /// Return a method on a 5 x 5 x 5 grid with one value observation.
+    fn method(frame: Option<RigidTransform>) -> FdiMethod {
+        let grid = StructuredGrid3D::new([0.0; 3], [5, 5, 5], [1.0; 3]);
+        let mut m = FdiMethod::new(grid, frame).unwrap();
+        m.add_observation(Observation::Value {
+            points: vec![2.5, 2.5, 2.5],
+            values: vec![2.5],
+            weights: vec![1.0],
+        })
+        .unwrap();
+        m
+    }
+
+    /// Reference field z with NaN at the nodes (1, 1, 1) and (3, 3, 3).
+    fn z_with_nan(p: [f64; 3]) -> f64 {
+        if on_node(p, 1.0) || on_node(p, 3.0) {
+            f64::NAN
+        } else {
+            p[2]
+        }
+    }
+
+    #[test]
+    fn fixed_values_counts_only_nodes_in_region_and_fixes_values() {
+        let mut m = method(None);
+        m.add_support_constraint(SupportConstraint::FixedValues {
+            reference: Arc::new(Scalar(z_with_nan)),
+            scale: 2.0,
+            region: Arc::new(LowX),
+            weight: 1000.0,
+        })
+        .unwrap();
+        let report = m.solve().unwrap();
+        // The NaN node (3, 3, 3) is outside the region: only (1, 1, 1) is counted.
+        assert_eq!(
+            report.dropped,
+            vec![DroppedCount {
+                constraint: "fixed_values".to_string(),
+                count: 1,
+            }]
+        );
+        let v = m.evaluate(&[2.0, 2.0, 2.0]).unwrap()[0];
+        assert!((v - 4.0).abs() < 1e-2, "value at fixed node: {v}");
+    }
+
+    #[test]
+    fn gradient_orthogonal_counts_zero_and_nan_vectors() {
+        fn vec_field(p: [f64; 3]) -> [f64; 3] {
+            if on_node(p, 1.0) {
+                [0.0; 3]
+            } else if on_node(p, 2.0) {
+                [f64::NAN; 3]
+            } else {
+                [0.0, 0.0, 1.0]
+            }
+        }
+        let mut m = method(None);
+        m.add_support_constraint(SupportConstraint::GradientOrthogonal {
+            vectors: Arc::new(Vector(vec_field)),
+            weight: 1.0,
+        })
+        .unwrap();
+        let report = m.solve().unwrap();
+        assert_eq!(
+            report.dropped,
+            vec![DroppedCount {
+                constraint: "gradient_orthogonal".to_string(),
+                count: 2,
+            }]
+        );
+    }
+
+    #[test]
+    fn directional_regularisation_counts_nan_direction() {
+        fn dir(p: [f64; 3]) -> [f64; 3] {
+            if on_node(p, 2.0) {
+                [f64::NAN; 3]
+            } else {
+                [1.0, 0.0, 0.0]
+            }
+        }
+        let mut m = method(None);
+        m.add_support_constraint(SupportConstraint::DirectionalRegularisation {
+            directions: Arc::new(Vector(dir)),
+            weight: 1.0,
+        })
+        .unwrap();
+        let report = m.solve().unwrap();
+        assert_eq!(
+            report.dropped,
+            vec![DroppedCount {
+                constraint: "directional_regularisation".to_string(),
+                count: 1,
+            }]
+        );
+    }
+
+    /// Solve with a constant direction and four value observations that vary in x and y.
+    fn solve_directional(frame: Option<RigidTransform>, direction: [f64; 3]) -> Vec<f64> {
+        let grid = StructuredGrid3D::new([0.0; 3], [5, 5, 5], [1.0; 3]);
+        let mut m = FdiMethod::new(grid, frame).unwrap();
+        m.add_observation(Observation::Value {
+            points: vec![0.5, 0.5, 2.0, 3.5, 0.5, 2.0, 0.5, 3.5, 2.0, 3.5, 3.5, 2.0],
+            values: vec![0.0, 3.0, 1.0, 5.0],
+            weights: vec![1.0; 4],
+        })
+        .unwrap();
+        // Evaluator that gives the same direction at all points.
+        struct Const([f64; 3]);
+        impl VectorEvaluator for Const {
+            fn vectors(&self, points: &[f64]) -> Vec<f64> {
+                (0..points.len() / 3).flat_map(|_| self.0).collect()
+            }
+        }
+        m.add_support_constraint(SupportConstraint::DirectionalRegularisation {
+            directions: Arc::new(Const(direction)),
+            weight: 10.0,
+        })
+        .unwrap();
+        m.solve().unwrap();
+        m.values().to_vec()
+    }
+
+    #[test]
+    fn directional_regularisation_directions_are_world_vectors() {
+        // Rotation of 90 degrees about z.
+        let rot = [[0.0, -1.0, 0.0], [1.0, 0.0, 0.0], [0.0, 0.0, 1.0]];
+        let frame = RigidTransform::new([0.0; 3], rot).unwrap();
+        let world_dir = [1.0, 0.0, 0.0];
+        let local_dir = frame.vector_to_local(world_dir);
+        let with_frame = solve_directional(Some(frame), world_dir);
+        let without_frame = solve_directional(None, local_dir);
+        let plain = solve_directional(None, world_dir);
+        assert_eq!(with_frame.len(), without_frame.len());
+        let diff = |a: &[f64], b: &[f64]| {
+            a.iter()
+                .zip(b)
+                .map(|(x, y)| (x - y).abs())
+                .fold(0.0, f64::max)
+        };
+        assert!(diff(&with_frame, &without_frame) < 1e-6);
+        // The test is able to see the frame: a wrong frame rule gives another result.
+        assert!(diff(&without_frame, &plain) > 1e-3);
+    }
+
+    #[test]
+    fn same_kind_dropped_counts_add_into_one_entry() {
+        let mut m = method(None);
+        for _ in 0..2 {
+            m.add_support_constraint(SupportConstraint::FixedValues {
+                reference: Arc::new(Scalar(z_with_nan)),
+                scale: 1.0,
+                region: Arc::new(All),
+                weight: 1.0,
+            })
+            .unwrap();
+        }
+        let report = m.solve().unwrap();
+        // Each constraint drops 2 nodes: one entry with count 4.
+        assert_eq!(
+            report.dropped,
+            vec![DroppedCount {
+                constraint: "fixed_values".to_string(),
+                count: 4,
+            }]
+        );
     }
 }
