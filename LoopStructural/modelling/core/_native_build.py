@@ -13,8 +13,11 @@ from collections.abc import Mapping
 
 import numpy as np
 from loop_interpolation._discrete_interpolator import EQUALITY_WEIGHT
+from loop_interpolation._solver_pipeline import extract_ridge_options
+from loop_interpolation._solver_strategy import resolve_solver_choice
 
 from ...utils import getLogger
+from ._change_tracking import fault_objects, revision_of
 from ..features._native_faults import _Build, _fault_spec, _region, _Unsupported, native_threads
 from . import _native_model
 from ._native_model import _ERRORS, _State, native_model_enabled
@@ -81,9 +84,15 @@ def log_python_build(feature_name: str, setting: str) -> None:
 class _Index:
     """Model fault indices: the faults of the last state and the faults of this run."""
 
-    def __init__(self, state: _State | None, pending: Mapping[int, tuple] | None) -> None:
+    def __init__(
+        self,
+        state: _State | None,
+        pending: Mapping[int, tuple] | None,
+        members: Mapping[int, int] | None = None,
+    ) -> None:
         self.state = state
         self.pending = dict(pending or {})
+        self.members = dict(members or {})
 
     def of(self, fault: object) -> int:
         """Return the model index of a fault, or raise ``_NotNative``."""
@@ -92,6 +101,15 @@ class _Index:
         entry = self.state.faults.get(id(fault)) if self.state is not None else None
         if entry is None or entry.index is None:
             raise _NotNative(f"dependency {fault.name}")
+        return entry.index
+
+    def feature(self, feature: object) -> int:
+        """Return the model index of a feature, or raise ``_NotNative``."""
+        if id(feature) in self.members:
+            return self.members[id(feature)]
+        entry = self.state.features.get(id(feature)) if self.state is not None else None
+        if entry is None or entry.index is None:
+            raise _NotNative(f"dependency {feature.name}")
         return entry.index
 
     def faults(self) -> list:
@@ -128,7 +146,7 @@ def _reference(feature: object, known: _Index) -> dict:
         for c in range(3):
             if fault[c] is feature:
                 return {"fault": index, "coordinate": c}
-    raise _NotNative("orthogonal feature")
+    return {"feature": known.feature(feature)}
 
 
 def _orthogonal(builder: object, known: _Index) -> list:
@@ -212,10 +230,9 @@ def _check_builder(builder: object, owner: object) -> None:
 
     if not isinstance(builder, GeologicalFeatureBuilder):
         raise _NotNative("feature type")
-    if getattr(builder, "fold", None) is not None:
-        raise _NotNative("fold")
     arguments = builder.build_arguments
-    if arguments.get("solver") not in (None, "cg", "native"):
+    # OP2: a string that resolves to "cg" (for example "lu") uses the native build.
+    if resolve_solver_choice(arguments.get("solver"), logger) not in ("cg", "native"):
         raise _NotNative("solver")
     if arguments.get("position_tolerance", getattr(builder.model, "position_tolerance", None)):
         raise _NotNative("position_tolerance")  # a stop rule of cg only
@@ -278,6 +295,93 @@ def _region_dict(region: object, owner: object, build: object) -> dict:
     }
 
 
+def _is_mesh(interpolator: object) -> bool:
+    """Return True if the interpolator works on a tetrahedral mesh."""
+    from loop_common.supports import P2UnstructuredTetMesh, TetMesh
+
+    return isinstance(getattr(interpolator, "support", None), (TetMesh, P2UnstructuredTetMesh))
+
+
+def _profile(profile: object) -> dict:
+    """Return the profile dict of a built-in fold rotation profile (D7)."""
+    from ..features.fold.fold_function import (
+        FourierSeriesFoldRotationAngleProfile,
+        TrigoFoldRotationAngleProfile,
+    )
+
+    if type(profile) is FourierSeriesFoldRotationAngleProfile:
+        kind = "FOURIER_SERIES"
+    elif type(profile) is TrigoFoldRotationAngleProfile:
+        kind = "TRIGONOMETRIC"
+    else:
+        raise _NotNative("fold profile")
+    return {"type": kind, **{k: float(v) for k, v in profile.params.items()}}
+
+
+def _fold_frame(builder: object, known: _Index) -> list:
+    """Check the fold of a builder. Return the model indices of its 2 frame features.
+
+    This runs before the interpolator is prepared, so a missing frame feature never
+    reaches Rust.
+    """
+    from ..features.fold import FoldEvent
+
+    fold = builder.fold
+    if type(fold) is not FoldEvent:
+        raise _NotNative("fold class")
+    if (builder.build_arguments.get("fold_weights") or {}).get("mask_fn") is not None:
+        raise _NotNative("fold mask")
+    return [known.feature(member) for member in fold.foldframe.features[:2]]
+
+
+def _fold_dict(builder: object, frame: list, fold_weights: dict) -> dict:
+    """Return the fold dict of a mesh job (D7)."""
+    fold = builder.fold
+    scale = []
+    for member in fold.foldframe.features[:2]:
+        model = member.model
+        scale.append(
+            float(np.min(model.bounding_box.step_vector) / 10) if model is not None else 1.0
+        )
+    if fold.fold_axis_rotation is not None:
+        axis = {"rotation": _profile(fold.fold_axis_rotation)}
+    else:
+        axis = {"constant": np.asarray(fold.fold_axis, dtype=float).tolist()}
+    return {
+        "frame": [{"feature": i} for i in frame],
+        "scale": scale,
+        "axis": axis,
+        "limb": _profile(fold.fold_limb_rotation),
+        "invert_norm": bool(fold.invert_norm),
+        # The P1 class has no sample rule and the P2 class no regularisation.
+        "weights": {"regularisation": None, "sample_rule": "centroid", **fold_weights},
+    }
+
+
+def _mesh_inputs(interpolator: object, setup: dict, solver_kwargs: dict, tol: object) -> tuple:
+    """Return the ``inputs`` dict (no rows) and the mesh dict of a mesh job."""
+    from loop_interpolation import _native
+
+    try:
+        found = _native.mesh_inputs(interpolator, setup, solver_kwargs, tol)
+    except NotImplementedError as error:
+        raise _NotNative(_setting(error)) from error
+    rows = {"rows": [], "weights": []}
+    inputs = {
+        **dict.fromkeys(("value", "gradient", "normal", "tangent", "value_bound"), rows),
+        "interface": None,
+        "pair_bound": {"a": [], "b": [], "lower": [], "upper": [], "weights": []},
+        "regularisation": dict.fromkeys(("dxx", "dyy", "dzz", "dxy", "dxz", "dyz"), 0.0),
+        "border": dict.fromkeys(("dx", "dy", "dz"), 0.0),
+        "directional": [],
+        "ridge_factor": found["ridge_factor"],
+        "settings": found["settings"],
+    }
+    support = _native_model._mesh_support(interpolator, True)
+    mesh = {"support": support, "weights": found["weights"], "fold": None}
+    return inputs, mesh, found["fold_weights"]
+
+
 def _job(
     builder: object,
     owner: object,
@@ -287,6 +391,7 @@ def _job(
     name: str,
     shell: bool,
     saved: list,
+    member: bool = False,
 ) -> dict:
     """Make the job dict of one member builder (D5).
 
@@ -298,9 +403,18 @@ def _job(
     from ...utils._fault_block import cutters_first, restore_order, with_cutters
 
     _check_builder(builder, owner)
+    interpolator = builder.interpolator
+    folded = getattr(builder, "fold", None) is not None
+    mesh = _is_mesh(interpolator)
+    if mesh and type(interpolator) not in _mesh_classes():
+        raise _NotNative("interpolator class")
+    if folded and not mesh:
+        raise _NotNative("interpolator class")
+    if mesh and "fault" in target:
+        raise _NotNative("fault support")
+    frame = _fold_frame(builder, known) if folded else []
     # ``BaseBuilder.update`` does this before the build; the native build skips it.
     owner.faults = builder.faults
-    interpolator = builder.interpolator
     # Save what prepare_native_job changes, so that the Python build can start again.
     saved.append((builder, interpolator.solver))
     # The native build restores the data; the rows must be the raw rows.
@@ -314,22 +428,61 @@ def _job(
         builder.check_interpolation_geometry(None, restore=True)
         arguments = {**builder.build_arguments, "domain": None}
     setup, solver_kwargs, tol = builder.prepare_native_job(**arguments)
-    try:
-        _native.check_supported(
-            interpolator, getattr(interpolator, "_setup_kwargs", None) or setup, solver_kwargs
+    mesh_job = None
+    if mesh:
+        if builder._orthogonal_features or builder._equality_constraints:
+            raise _NotNative("orthogonal feature")
+        inputs, mesh_job, fold_weights = _mesh_inputs(interpolator, setup, solver_kwargs, tol)
+        if folded:
+            if fold_weights is None:
+                raise _NotNative("interpolator class")
+            mesh_job["fold"] = _fold_dict(builder, frame, fold_weights)
+        orthogonal, equality = [], []
+        grid = {
+            "origin": [0.0] * 3,
+            "nsteps": [2] * 3,
+            "step_vector": [1.0] * 3,
+            "local_origin": mesh_job["support"]["local_origin"],
+            "local_rotation": mesh_job["support"]["local_rotation"],
+        }
+    else:
+        try:
+            _native.check_supported(
+                interpolator, getattr(interpolator, "_setup_kwargs", None) or setup, solver_kwargs
+            )
+        except NotImplementedError as error:
+            raise _NotNative(_setting(error)) from error
+        inputs = _native.problem_inputs(
+            interpolator, getattr(interpolator, "_setup_kwargs", None) or setup, solver_kwargs, tol
         )
-    except NotImplementedError as error:
-        raise _NotNative(_setting(error)) from error
-    inputs = _native.problem_inputs(
-        interpolator, getattr(interpolator, "_setup_kwargs", None) or setup, solver_kwargs, tol
-    )
-    orthogonal = _orthogonal(builder, known)
-    equality = _equality(builder, known)
+        # OP2: the ridge factor is the Python value.
+        add_ridge, ridge = extract_ridge_options(
+            dict(solver_kwargs),
+            interpolator.add_ridge_regulatisation,
+            interpolator.ridge_factor,
+            logger,
+        )
+        inputs["ridge_factor"] = ridge if add_ridge else 0.0
+        orthogonal = _orthogonal(builder, known)
+        equality = _equality(builder, known)
+        grid = _grid_dict(interpolator)
     data = _data(interpolator)
     # The Python build logs "Not enough constraints" and continues: let it do so.
     if not (orthogonal or equality or any(len(table) for table in data.values())):
-        raise _NotNative("no data")
-    if not (orthogonal or equality or _any_in_grid(interpolator, data)):
+        if not member or builder.faults:
+            raise _NotNative("no data")
+        # A frame member with no data has a field of zeros in the Python build. The
+        # solver needs one row: a zero value row at a node gives the same field.
+        node = np.asarray(grid["origin"]) + (np.asarray(grid["nsteps"]) // 2) * np.asarray(
+            grid["step_vector"]
+        )
+        data["value"] = np.array([[*node, 0.0, 1.0]])
+        inputs["value"] = {"rows": np.array([0]), "weights": np.array([1.0])}
+    elif mesh:
+        for family in ("inequality", "interface"):
+            if len(data[family]):
+                raise _NotNative(family)
+    elif not (orthogonal or equality or _any_in_grid(interpolator, data)):
         # The solver drops points outside the grid and has no rows left: the Python
         # build solves the regularisation only.
         raise _NotNative("no data in the grid")
@@ -351,18 +504,32 @@ def _job(
     return {
         "target": target,
         "name": name,
-        "grid": _grid_dict(interpolator),
+        "grid": grid,
         "faults": [known.of(f) for f in faults],
         "vector_faults": [known.of(f) for f in vector_faults],
         "data": data,
         "inputs": inputs,
         "orthogonal": orthogonal,
         "equality": equality,
+        # Another solver name (for example "lu") resolves to cg in Python with no warm
+        # start. A warm cg solve differs from a fresh one by the cg tolerance.
         "warm_start": bool(
-            solver_kwargs.get("warm_start", True) and _has_native_field(state, owner, target)
+            solver_kwargs.get(
+                "warm_start", builder.build_arguments.get("solver") in (None, "cg", "native")
+            )
+            and _has_native_field(state, owner, target)
         ),
         "feature": feature,
+        "mesh": mesh_job,
+        "data_restored": folded,
     }
+
+
+def _mesh_classes() -> tuple:
+    """Return the interpolator classes of the native mesh build (D7)."""
+    from loop_interpolation import DiscreteFoldInterpolator, P1Interpolator, P2FoldInterpolator
+
+    return (P1Interpolator, DiscreteFoldInterpolator, P2FoldInterpolator)
 
 
 def _any_in_grid(interpolator: object, data: dict) -> bool:
@@ -526,6 +693,59 @@ def make_fault_jobs(
     return shell, jobs
 
 
+def make_frame_jobs(frame: object, state: _State | None, indices: list) -> list[dict]:
+    """Make the 3 jobs of a structural frame (D7).
+
+    Member 0 can be a mesh job (with a fold for a folded frame). Members 1 and 2
+    have the orthogonal rows of member 0 (and of each other).
+
+    Parameters
+    ----------
+    frame : StructuralFrame
+        The frame to build.
+    state : _State or None
+        The last native state.
+    indices : list of int
+        The native feature index of each member.
+
+    Returns
+    -------
+    list of dict
+        The jobs of the members 0, 1 and 2.
+
+    Raises
+    ------
+    _NotNative
+        If the frame uses the Python build. ``str(exc)`` is the setting name.
+    """
+    from ..features.builders._structural_frame_builder import StructuralFrameBuilder
+
+    builder = getattr(frame, "builder", None)
+    if not isinstance(builder, StructuralFrameBuilder):
+        raise _NotNative("feature type")
+    # Not ``frame[c]``: member 2 can be an analytic cross product with no builder.
+    members = [b.feature for b in builder.builders]
+    known = _Index(state, None, {id(m): int(i) for m, i in zip(members, indices)})
+    saved: list = []
+    try:
+        return [
+            _job(
+                builder.builders[c],
+                members[c],
+                state,
+                known,
+                {"feature": int(indices[c])},
+                str(builder.builders[c].name),
+                True,
+                saved,
+                True,
+            )
+            for c in range(3)
+        ]
+    finally:
+        _undo(saved)
+
+
 def _equality_rows(builder: object) -> None:
     """Keep the equality rows of the solve in ``interpolator._native_equality``."""
     interpolator = builder.interpolator
@@ -556,7 +776,10 @@ def write_back(builder: object, report: dict) -> None:
         The report dict of the job.
     """
     interpolator = builder.interpolator
-    for family, rows in report["data"].items():
+    # A job with restored data (a fold) has the rows in the interpolator already.
+    # A builder with no data has only the row of a frame member job: do not keep it.
+    keep = not report.get("data_restored") and len(builder.data) > 0
+    for family, rows in (report["data"] if keep else {}).items():
         if len(rows) > 0:
             interpolator.data[family] = rows
     values = np.asarray(report["values"], dtype=float)
@@ -647,8 +870,44 @@ class _Batch:
         self.new_faults = 0
         self.new_features = 0
 
+    def _flush_for_fold(self, builder: object) -> None:
+        """Build the waiting jobs before Python prepares a fold job (OP3)."""
+        from ..features.builders._folded_feature_builder import FoldedFeatureBuilder
+
+        if isinstance(builder, FoldedFeatureBuilder):
+            self.flush()
+
+    def add_frame(self, frame: object) -> None:
+        """Make the 3 jobs of a structural frame, or raise ``_NotNative``."""
+        builders = getattr(getattr(frame, "builder", None), "builders", None) or [None]
+        self._flush_for_fold(builders[0])
+        members = [getattr(b, "feature", None) for b in builders[:3]]
+        for _ in range(2):
+            state = self.model._native
+            count = state.native.feature_count if state is not None else 0
+            indices, new = [], 0
+            for member in members:
+                entry = state.features.get(id(member)) if state is not None else None
+                if entry is not None and entry.index is not None:
+                    indices.append(entry.index)
+                else:
+                    indices.append(count + self.new_features + new)
+                    new += 1
+            jobs = make_frame_jobs(frame, state, indices)
+            # As in ``add_feature``: a region can take a slot while the jobs are made.
+            grown = self.model._native
+            if (grown.native.feature_count if grown is not None else 0) == count:
+                break
+        self.new_features += new
+        self.jobs.extend(jobs)
+        for member, index, job in zip(members, indices, jobs):
+            self.builders[("feature", index)] = member.builder
+            self.built.append((member, index, job["feature"]))
+        self.weight += 3
+
     def add_feature(self, feature: object) -> None:
         """Make the job of a foliation, or raise ``_NotNative``."""
+        self._flush_for_fold(getattr(feature, "builder", None))
         state = self.model._native
         entry = state.features.get(id(feature)) if state is not None else None
         if entry is not None and entry.index is not None:
@@ -700,6 +959,7 @@ class _Batch:
             state.native if state is not None else _native_model._make_native(model, fb, {}, {})
         )
         native, reports = native.build_features(self.jobs, self.faults, native_threads())
+        restored = {tuple(job["target"].values()): job["data_restored"] for job in self.jobs}
         written = []
         for report in reports:
             target = report["target"]
@@ -709,6 +969,8 @@ class _Batch:
                 else ("feature", target["feature"])
             )
             written.append(self.builders[key])
+            if restored[tuple(target.values())]:
+                report = {**report, "data_restored": True}
             write_back(self.builders[key], report)
         _native_model.adopt(model, native, self.built)
         for builder in written:
@@ -729,17 +991,41 @@ def _python_build(model: object, feature: object, batch: _Batch, setting: str) -
         batch.callback(3 if hasattr(feature.builder, "builders") else 1)
 
 
+def _fault_changed(model: object, feature: object) -> bool:
+    """Return True if a fault has a new displacement or profile since the last state.
+
+    The native spec of the fault is old then. Build the fault again, so that the
+    features it cuts use the new spec (a fresh build gives the same result).
+    """
+    from ..features.fault._fault_segment import FaultSegment
+
+    state = model._native
+    entry = state.faults.get(id(feature)) if state is not None else None
+    return (
+        isinstance(feature, FaultSegment)
+        and entry is not None
+        and entry.index is not None
+        and entry.revision != revision_of(fault_objects(feature))
+    )
+
+
 def _walk(model: object, features: list, batch: _Batch) -> None:
     """Make the jobs in the order of the features and run them (D9 steps 5 to 7)."""
+    from ..features import StructuralFrame
     from ..features.fault._fault_segment import FaultSegment
 
     for feature in features:
         if getattr(feature, "builder", None) is None:
             continue
-        if not _stale(feature):
+        if not _stale(feature) and not _fault_changed(model, feature):
             feature.builder.up_to_date(callback=batch.callback)
             continue
-        make = batch.add_fault if isinstance(feature, FaultSegment) else batch.add_feature
+        if isinstance(feature, FaultSegment):
+            make = batch.add_fault
+        elif isinstance(feature, StructuralFrame):
+            make = batch.add_frame
+        else:
+            make = batch.add_feature
         try:
             try:
                 make(feature)
@@ -781,7 +1067,15 @@ def build(model: object, features: list, callback: object = None) -> None:
         _walk(model, features, _Batch(model, callback))
     except BaseException:
         model._native = native
+        undo = getattr(model, "_stale_undo", {})
         for m, c in saved:
             m.interpolator.c = c
-            m.set_not_up_to_date(model)
+            if id(m) in undo:
+                # A source change marked it. Evaluation keeps the old state. The next
+                # update marks it again, as the sources stay unrecorded.
+                m._up_to_date = True
+                if hasattr(m, "_interpolator"):
+                    m._interpolator.up_to_date = True
+            else:
+                m.set_not_up_to_date(model)
         raise

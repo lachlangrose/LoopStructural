@@ -435,7 +435,7 @@
     the `native-fold-build` engine under `caplog` (level WARNING) and
     assert that no record has the text "uses the Python build".
 
-- [ ] T022 [US2] [M] Python: fold, mesh and frame jobs, and the flush before a fold (D7, OP2, OP3, OP4, OP5, FR-002 to FR-005, FR-008).
+- [x] T022 [US2] [M] Python: fold, mesh and frame jobs, and the flush before a fold (D7, OP2, OP3, OP4, OP5, FR-002 to FR-005, FR-008).
   - Files: `LoopStructural/modelling/core/_native_build.py`, `LoopStructural/modelling/features/builders/_folded_feature_builder.py`, `LoopStructural/modelling/core/_change_tracking.py`
   - Needs: T005, T015, T018, T019, T020
   - Wave: 7

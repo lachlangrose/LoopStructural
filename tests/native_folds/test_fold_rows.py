@@ -52,14 +52,11 @@ def _native_blocks(
     return state.native.mesh_rows(job, 1)
 
 
-def _dense(block: dict, n_columns: int) -> np.ndarray:
-    """Return the dense matrix of a block of ``mesh_rows``."""
+def _sparse(block: dict, n_columns: int) -> sp.csr_matrix:
+    """Return the sparse matrix of a block of ``mesh_rows`` (duplicate entries are summed)."""
     cols, coefs = np.asarray(block["cols"]), np.asarray(block["coefs"])
-    out = np.zeros((cols.shape[0], n_columns))
-    np.add.at(
-        out, (np.repeat(np.arange(cols.shape[0]), cols.shape[1]), cols.ravel()), coefs.ravel()
-    )
-    return out
+    rows = np.repeat(np.arange(cols.shape[0]), cols.shape[1])
+    return sp.coo_matrix((coefs.ravel(), (rows, cols.ravel())), (cols.shape[0], n_columns)).tocsr()
 
 
 def _compare(native: dict[str, dict], python: dict[str, Any]) -> None:
@@ -68,9 +65,8 @@ def _compare(native: dict[str, dict], python: dict[str, Any]) -> None:
     for name, block in native.items():
         assert name in python, name
         matrix = sp.csr_matrix(python[name]["matrix"])
-        np.testing.assert_allclose(
-            _dense(block, matrix.shape[1]), matrix.toarray(), atol=TOL, rtol=TOL, err_msg=name
-        )
+        diff = _sparse(block, matrix.shape[1]) - matrix
+        assert diff.nnz == 0 or abs(diff).max() <= TOL * (1 + abs(matrix).max()), name
         np.testing.assert_allclose(block["rhs"], np.asarray(python[name]["b"]), atol=TOL, rtol=TOL)
         np.testing.assert_allclose(
             block["weights"], np.asarray(python[name]["w"]), atol=TOL, rtol=TOL

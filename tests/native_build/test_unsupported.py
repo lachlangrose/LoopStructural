@@ -78,12 +78,12 @@ def test_erosional_feature_builds_natively(case_model, monkeypatch):
 
 
 def test_lu_solver_logs_solver(case_model, caplog):
-    """solver="lu" on strati uses the Python build and logs "solver"."""
+    """solver="lu" resolves to cg (OP2): strati is built natively, with no "solver" fallback log."""
     model = case_model("an_fault_throw", True)
     model["strati"].builder.update_build_arguments({"solver": "lu"})
     with caplog.at_level(logging.INFO):
         model.update()
-    assert _records(caplog, "strati", "solver")
+    assert not _records(caplog, "strati", "solver")
 
 
 def test_lambda_feature(case_model):

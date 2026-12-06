@@ -11,22 +11,6 @@ pytestmark = pytest.mark.usefixtures("native_fold_on")
 CASES = ["an_fold", "ex_fold_3_p2_fold", "ex_fold_2_refolded_folds"]
 
 
-class _CountingNative:
-    """Proxy of a NativeModel that counts build_features calls."""
-
-    def __init__(self, native, calls):
-        self._native = native
-        self._calls = calls
-
-    def __getattr__(self, name):
-        return getattr(self._native, name)
-
-    def build_features(self, *args, **kwargs):
-        """Count the call and run the real build."""
-        self._calls.append(args)
-        return self._native.build_features(*args, **kwargs)
-
-
 @pytest.mark.parametrize("case_id", CASES)
 def test_native_fold_build_passes_re_solve(case_id):
     """The native fold build passes the re-solve tier against the Python build."""
@@ -44,21 +28,26 @@ def test_folded_frame_supports(case_model):
     model.update()
     frame = model["s1"]
     assert not isinstance(frame[0].builder.interpolator.support, StructuredGrid)
-    for member in (frame[1], frame[2]):
-        assert isinstance(member.builder.interpolator.support, StructuredGrid)
+    # Member 2 is a cross product with no builder.
+    assert isinstance(frame[1].builder.interpolator.support, StructuredGrid)
     state = model._native
-    assert all(state.features[id(frame[i])].index is not None for i in range(3))
+    assert all(state.features[id(b.feature)].index is not None for b in frame.builder.builders)
 
 
 @pytest.mark.parametrize("case_id,calls", [("an_fold", 2), ("ex_fold_2_refolded_folds", 3)])
 def test_one_call_for_each_flush(case_model, monkeypatch, case_id, calls):
     """Each fold job gets a flush of the jobs before it: one build_features call for each flush."""
-    from LoopStructural.modelling.core import _native_model
+    from LoopStructural.modelling.core import _native_build
 
     seen: list = []
-    make = _native_model._make_native
-    monkeypatch.setattr(
-        _native_model, "_make_native", lambda *a, **k: _CountingNative(make(*a, **k), seen)
-    )
+    flush = _native_build._Batch.flush
+
+    def counting(self):
+        # Each flush with jobs is one build_features call (the native model is replaced after it).
+        if self.jobs:
+            seen.append(len(self.jobs))
+        return flush(self)
+
+    monkeypatch.setattr(_native_build._Batch, "flush", counting)
     case_model(case_id, True).update()
     assert len(seen) == calls

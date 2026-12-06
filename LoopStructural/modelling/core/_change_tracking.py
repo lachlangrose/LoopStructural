@@ -186,7 +186,9 @@ def _depends_on(feature: object, source: object) -> bool:
     ):
         return True
     fold = getattr(builder, "fold", None)
-    return getattr(fold, "foldframe", None) is source
+    if fold is None:
+        return False
+    return fold is source or getattr(fold, "foldframe", None) is source
 
 
 def _is_source(feature: object) -> bool:
@@ -205,11 +207,23 @@ def mark_stale(model: object) -> None:
         The model. A source with no record has not changed (first build).
         A change of an unconformity is not a source.
     """
+    # Keep the old flag of each builder, so a failed build can put it back (FR-009).
+    undo: dict = {}
+    model._stale_undo = undo
+
+    def mark(builder: object, caller: object) -> None:
+        interpolator = getattr(builder, "_interpolator", None)
+        undo.setdefault(
+            id(builder),
+            (builder._up_to_date, getattr(interpolator, "up_to_date", True)),
+        )
+        builder.set_not_up_to_date(caller)
+
     recorded = model._box_revision
     if recorded is not None and recorded != _box_revision(model):
         for f in model.features:
             if getattr(f, "builder", None) is not None:
-                f.builder.set_not_up_to_date(model)
+                mark(f.builder, model)
         model._native = None
         return
     work = [
@@ -227,7 +241,7 @@ def mark_stale(model: object) -> None:
         for g in model.features:
             if getattr(g, "builder", None) is None or not _depends_on(g, source):
                 continue
-            g.builder.set_not_up_to_date(source)
+            mark(g.builder, source)
             if _is_source(g):
                 work.append(g)
 
