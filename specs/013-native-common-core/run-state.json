@@ -1,0 +1,11 @@
+{
+  "spec": "013-native-common-core",
+  "worktree": "/home/lgrose/dev/LoopStructural-013",
+  "branch": "feat/013-native-common-core",
+  "base_branch": "feat/011-native-folds-and-meshes",
+  "review_mode": "wave",
+  "start_commit": "ce827d3229b675bd054a638d93e9ad40938b5047",
+  "waves": [],
+  "runs": {},
+  "findings": { "found": 0, "rejected": 0, "dropped": 0, "fixed": 0, "open_minor": [] }
+}

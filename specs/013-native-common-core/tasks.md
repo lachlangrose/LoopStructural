@@ -20,7 +20,7 @@
 
 ## Phase 1: Setup and baseline
 
-- [ ] T001 [P] [Setup] [M] Check the start condition and measure the SC-004 baseline (OP10).
+- [x] T001 [P] [Setup] [M] Check the start condition and measure the SC-004 baseline (OP10).
   - Files: `specs/013-native-common-core/measurements.md`
   - Needs: none
   - Wave: 1
@@ -32,7 +32,7 @@
     `scripts/native_claudius.py` is the script), median of 3 runs, no profiler, same thread count as T036 will use. Write CPU, thread count,
     commit hash, the three times and the median. T036 compares with 1.05 x the median.
 
-- [ ] T002 [P] [Setup] [M] Read the unread model-crate modules and write the move list (OP1, FR-016, FR-017).
+- [x] T002 [P] [Setup] [M] Read the unread model-crate modules and write the move list (OP1, FR-016, FR-017).
   - Files: `specs/013-native-common-core/move-list.md`
   - Needs: none
   - Wave: 1
@@ -402,7 +402,7 @@
 
 ## Phase 7: Stage S6, Python facade, shim, retire and ROADMAP (story 3)
 
-- [ ] T037 [P] [US3] [M] Test: the `loop_common` shim and the new `LoopStructural.common` paths (FR-009, C-010).
+- [x] T037 [P] [US3] [M] Test: the `loop_common` shim and the new `LoopStructural.common` paths (FR-009, C-010).
   - Files: `tests/test_loop_common_shim.py`
   - Needs: none
   - Wave: 1
