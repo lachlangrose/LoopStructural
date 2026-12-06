@@ -40,6 +40,15 @@ Write in ASD-STE100 Simplified Technical English.
   that two copies of a transform can break.
 - Geoviewer is a Rust program. Spec 006 (`loop_link`) sends data to it from
   Python. It cannot call the model engine as a library today.
+- Boundary between the model and the interpolation (maintainer, 2026-12-06):
+  the interpolation is numerics only and has no geology. The model decides
+  which kinds of constraint each interpolator gets (value, gradient with or
+  without the norm, orthogonal gradient, inequality, and so on). The
+  interpolator maps each constraint into its own problem. The model does
+  not know the method, so it works with the finite-difference method (FDI),
+  the piecewise-linear mesh method (PLI), RBF (spec 002) and a future method.
+  The solver crate already works this way: its `Problem` takes points with
+  values or vectors, not matrix rows.
 - Words used in this spec:
   - **common crate**: one Rust crate that defines the shared objects and
     has no Python and no WebAssembly code.
@@ -172,6 +181,31 @@ spec 008 still passes.
   crate?]
 - **FR-012**: The WebAssembly build of the solver MUST still build and
   pass its present test after the split.
+- **FR-013** (stories 1 and 2): The common crate MUST define the constraint
+  kinds that link the model to an interpolator, as typed data on points:
+  value, gradient (with and without the norm), normal, tangent, orthogonal
+  and parallel to a direction, interface (pair), value inequality and pair
+  inequality. [NEEDS CLARIFICATION: can the fold constraints of spec 011 and
+  the splay equality constraints of spec 010 be written with these kinds?
+  If not, name the kinds that are missing.]
+- **FR-014** (stories 1 and 2): All interpolation methods MUST implement one
+  interpolator interface: add constraints of these kinds, set method
+  settings, solve (with warm start and a report), and evaluate value and
+  gradient at points. The model crate MUST use only this interface and MUST
+  NOT depend on a method.
+- **FR-015** (story 1): Each method MUST report which constraint kinds and
+  settings it supports. An unsupported constraint kind MUST give a clear
+  error that names the kind and the method. It MUST NOT be dropped
+  silently.
+- **FR-016** (story 1): Each method MUST map the constraints into its own
+  problem (for example a matrix-free operator for FDI, sparse rows for PLI,
+  a dense kernel system for RBF). The model crate MUST NOT build matrix
+  rows. Matrix-free is the default of FDI. An explicit sparse backend is an
+  internal part of a method that needs it.
+- **FR-017** (story 1): Geology that changes the data (restoring points
+  through faults, choosing which constraints a feature has) MUST stay in
+  the model crate. Method settings (regularisation weights, constant-norm
+  iterations) MUST stay with the interpolator.
 
 ## Success criteria
 
@@ -186,6 +220,9 @@ spec 008 still passes.
   the split does not cost speed.
 - **SC-005**: The golden suite of spec 008 and the test suite pass after
   each step. The QGIS-plugin compatibility job passes.
+- **SC-006**: A test interpolator implements the interface of FR-014.
+  It passes a golden build case of spec 008. The model crate has 0 lines
+  changed.
 
 ## Out of scope
 

@@ -636,6 +636,10 @@ deferred. The notice is in `COMPAT.md`.
     the engine as a plain library. Spec 013 sets this up and changes the
     plans of 009 to 011. Native regions, inequality features and intrusions
     need their own specs after 011.
+    The model crate is agnostic of the interpolation method: it picks
+    constraint kinds for each interpolator (value, gradient, orthogonal,
+    inequality, ...), and each method (FDI, PLI, RBF, future) maps them
+    into its own problem. Matrix-free stays the FDI default.
 - [ ] **Stage 6 — Intrusion workflow (outcome 8).** Dedicated design
   discussion once the graph backend lands. `INTRUSIONS.md` (added
   2026-08-05) is the input for that discussion: a full review of the
