@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Features
+
+* **loop-interpolation-core:** add `SparseProblem`, a weighted least-squares problem with free sparse rows. It uses a Jacobi preconditioned CG solver and a ridge term. `loop-model-core` uses it for the native build of folds and meshes (spec 011).
+
 ## 0.1.0 (2026-10-28)
 
 

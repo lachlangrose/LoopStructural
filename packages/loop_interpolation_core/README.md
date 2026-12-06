@@ -84,6 +84,26 @@ npm --prefix packages/loop_interpolation_core/tests_web ci
 npm --prefix packages/loop_interpolation_core/tests_web test
 ```
 
+## Sparse problem
+
+`SparseProblem` is a weighted linear least-squares problem with free
+sparse rows. It minimises `sum_r (w_r (a_r . x - b_r))^2 + ridge^2 |x|^2`.
+It is for supports that are not structured grids, for example a tetrahedral
+mesh. The crate has no mesh code. The caller makes the rows.
+
+```rust
+let mut p = SparseProblem::new(dof)?;
+p.add_rows("name", width, &cols, &coefs, &rhs, &weights)?;
+let (x, report) = p.solve(&settings)?;
+```
+
+- `add_rows` drops a row with a value that is not finite and adds a
+  warning. It divides a row by its norm. A column that is `dof` or more
+  gives an `InvalidInput` error that names the row.
+- `solve` uses the preconditioned CG solver with a Jacobi preconditioner.
+  `Precision::F32` is not supported.
+- `set_ridge_factor` and `set_start` change the ridge and the start vector.
+
 ## Contract
 
 - Inputs are flat arrays. Points are stored as 3n values, one x, y, z set

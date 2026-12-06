@@ -80,6 +80,11 @@
       "id": "D-T026",
       "decision": "T026 is done: it records the numbers. SC-002 not met (10.519 s vs 5.214 s; Rust native_build_features is 10.17 s of 11.0 s in cProfile). SC-003 met for 5 features, 2 not measurable. Targets not changed. The baseline was re-measured with model.update() in _build (the first baseline 1.41 s timed lazy support build only, at load 47): new baseline 20.857 s. Load during the run was 14.7 to 22.8 (not under 4).",
       "reason": "Do not change a target; report."
+    },
+    {
+      "id": "D-T027-fixes",
+      "decision": "Fix in this spec: (1) test_frame_copy_and_lifecycle.py::test_fault_restoration_uses_current_frame[PLI] now fails with the native model on (DID NOT RAISE StaleFrameError; passes with native off): a regression of 011, the native PLI fault build skips the stale-frame check; (2) ruff I001 in _native_build.py:9 (35 vs base 34). Fix both with the smallest change in 011 code. QGIS compat job cannot run locally: reported, not claimed.",
+      "reason": "New failures caused by this spec must not be counted as base failures."
     }
   ],
   "waves": [

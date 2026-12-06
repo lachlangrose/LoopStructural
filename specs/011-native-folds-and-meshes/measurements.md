@@ -173,3 +173,35 @@ cProfile, top 15 rows (separate run):
         3    0.000    0.000    0.692    0.231 /home/lgrose/dev/LoopStructural-011/LoopStructural/modelling/core/_feature_registry.py:19(create)
         7    0.000    0.000    0.671    0.096 /home/lgrose/dev/LoopStructural-011/LoopStructural/modelling/features/builders/_geological_feature_builder.py:59(__init__)
 ```
+
+## Final gates (T027)
+
+Worktree HEAD at the start: `793c406b`. The T027 doc changes were not committed.
+
+| Gate | Result |
+| --- | --- |
+| `ruff check LoopStructural packages` | 35 errors (base 34). The new one is `I001` in `LoopStructural/modelling/core/_native_build.py:9` (import block not sorted; fixable). Not fixed: the file is not in the T027 scope. |
+| `cargo test --release` (loop_interpolation_core) | pass |
+| `cargo test --release --features parallel` (loop_model_core) | pass, 63 tests, 0 failed |
+| `cargo fmt --check`, both crates | pass |
+| `cargo clippy --all-targets -- -D warnings` (loop_interpolation_core) and `--features python` (loop_model_core) | pass |
+| pytest, native model on, by directory | see below |
+| `LOOPSTRUCTURAL_NATIVE_MODEL=off`, by directory | pass for the 5 directories run (see below) |
+| `qgis-compat.yml` | not run (see below) |
+
+pytest, native model on (default markers, so `golden_slow` and `example_gallery` are deselected):
+
+- tests/native_folds: 40 passed, 4 skipped.
+- tests/native_model: 93 passed.
+- tests/native_build: 24 passed.
+- tests/fault_evaluation: 436 passed.
+- tests/model_golden: 64 passed (50 deselected).
+- tests/integration: 25 passed (25 deselected).
+- tests/examples: 1 passed (20 deselected).
+- tests/unit: 2 failed, 2973 passed, 20 skipped (18 min 32 s).
+  - `tests/unit/modelling/test_native_fault_frame.py::test_the_native_fault_frame_is_the_cg_fault_frame`: `assert 0.00093741 <= (0.001 * 0.6248)`. Known failure at base.
+  - `tests/unit/modelling/test_frame_copy_and_lifecycle.py::test_fault_restoration_uses_current_frame[PLI]`: `Failed: DID NOT RAISE StaleFrameError`. It fails alone with the native model on and passes with `LOOPSTRUCTURAL_NATIVE_MODEL=off` (50 passed). It is probably caused by spec 011: a PLI (P1 mesh) fault now builds natively, and the native path does not raise the stale-frame error. Not fixed (code outside T027 scope). Needs a decision.
+
+With `LOOPSTRUCTURAL_NATIVE_MODEL=off`: tests/native_model 93 passed; tests/native_folds 40 passed, 4 skipped; tests/native_build 24 passed; tests/model_golden 64 passed; tests/integration 25 passed. Not run with the switch off: tests/unit (except the file `test_frame_copy_and_lifecycle.py`, 50 passed), tests/fault_evaluation, tests/examples, the `golden_slow` tests. The `packages/*/tests` folders were not run.
+
+`qgis-compat.yml`: the job checks out `Loop3D/plugin_loopstructural` from GitHub and runs its non-QGIS unit tests against this branch. The plugin is not in this worktree, so the job was not run and it is not claimed to pass. The first step of the job, `tests/unit/test_stable_api_surface.py`, was run locally: 13 passed. This branch changes no public API (COMPAT.md has no public change), but the branch does change `LoopStructural/__init__.py` and `geological_model.py`, so a CI run is needed.
