@@ -5,12 +5,11 @@
 **Input**: LoopStructural builds its tetrahedral meshes by splitting a
 structured grid into tetrahedra. The maintainer thinks that these
 elements are badly conditioned. The maintainer wants a tetrahedral mesh
-object in the native common crate (spec 013). It reads a mesh from files
-(nodes, tetrahedra and neighbours, as TetGen writes them), so a generator
-such as kiridashi (`~/dev/kiridashi`) can make the mesh. The structured
-split stays as an option. The mesh finds the element of a point with an
-oriented bounding box and a lookup table, and not with the structure of the
-grid.
+object in the native common crate (spec 013). It reads a mesh from TetGen
+files (nodes, tetrahedra and neighbours). The structured split stays as an
+option. The mesh finds the element of a point with an oriented bounding box
+and a lookup table, and not with the structure of the grid. Kiridashi is
+ignored in this spec (C-003).
 
 <!--
 A spec says WHAT the user needs and WHY. It does not say HOW.
@@ -33,23 +32,11 @@ Write in ASD-STE100 Simplified Technical English.
 - The maintainer thinks that the elements of the split grid are poorly
   conditioned (long, thin elements). This is not measured. FR-009 asks for
   the measurement.
-- A mesh that has good elements needs a mesh generator. The maintainer
-  proposes kiridashi (`~/dev/kiridashi`, a Rust workspace, licence MIT OR
-  Apache-2.0, `publish = false`, edition 2021). Its crate `volmesh` has:
-  - its own `TetMesh` (glam `DVec3` vertices, `[u32; 4]` tets, no
-    orientation enforced, no element lookup: its spatial queries are brute
-    force);
-  - `grid_tet_mesh`, `box_start_mesh` and `given_start_mesh` (a start mesh
-    from a grid, a box or the caller), and `isotropic_remesh` and
-    `adapt_mesh` (a remesh to a size field);
-  - quality functions (`tet_shape_quality`, the smallest and largest
-    dihedral angle) and `shape_summary`;
-  - `mesh_model`, which meshes a built geological model so that faults and
-    horizons lie on element faces, through the `FieldOracle` interface.
-    That is a mesh for output, not a support for interpolation.
-  Its support for WebAssembly is not checked.
-- The tet mesh of kiridashi and the tet mesh of this spec are two
-  definitions of one object. Spec 013 asks for one definition (C-005).
+- A mesh that has good elements needs a mesh generator. This spec uses
+  TetGen output. The maintainer's own tool kiridashi (`~/dev/kiridashi`)
+  is ignored here. The maintainer notes that it may replace TetGen and give
+  meshing inside the Rust core later. The mesh object takes nodes and
+  elements from any source, so that change needs no change of this spec.
 - The native interpolation methods (the piecewise-linear method, PLI, and
   P2) use the mesh to give: the element of a point, the barycentric
   coordinates, the shape functions and their gradients, and the neighbour
@@ -92,8 +79,7 @@ within SC-001.
 
 ### User story 2: A well-conditioned mesh for a volume (priority: P1)
 
-A user makes a mesh of a volume with a mesh generator (kiridashi or
-TetGen), with a maximum element size and a finer size near the data. The
+A user makes a mesh of a volume with TetGen, with a maximum element size and a finer size near the data. The
 generator writes the files of nodes, tetrahedra and neighbours. The mesh
 object reads them and reports the quality of the elements.
 
@@ -191,10 +177,6 @@ and elements as the Python mesh for the same grid.
   support, for the same nodes and elements, to the tolerance of spec 008.
 - **FR-013** (story 1): The mesh MUST use the rigid transform of spec 005 to
   convert world points to the computational frame once, at the boundary.
-- **FR-014** (story 2): The conversion between the mesh of kiridashi and the
-  mesh of the common crate (C-005) MUST keep the nodes, the elements and the order,
-  MUST make the orientation of each element positive, and MUST be tested in
-  both directions.
 
 ## Success criteria
 
@@ -231,11 +213,8 @@ and elements as the Python mesh for the same grid.
 - Mesh file formats other than the TetGen files of FR-007.
 - A tree of bounding boxes for the lookup. The plan adds one only if the
   table of FR-003 does not meet SC-001 on the test meshes.
-- Making the generator crate (kiridashi) itself.
-- A mesh of a built model with faults and horizons on element faces
-  (`mesh_model` of kiridashi). This is an output mesh. A later spec can
-  implement its `FieldOracle` on the native model, with the evaluators of
-  spec 013.
+- Making meshes. This includes the use of kiridashi, and meshing inside the
+  Rust core.
 
 ## Clarifications
 
@@ -248,18 +227,12 @@ and elements as the Python mesh for the same grid.
 - **C-002 P2.** **Answer** (maintainer, 2026-12-06): P2 stays; its
   interpolation is not difficult. The mesh holds P2 elements.
 - **C-003 Generator.** **Answer** (maintainer, 2026-12-06): no crate
-  dependency. The mesh reads the files of nodes, tetrahedra and neighbours
-  (for example the TetGen output). Facts from the kiridashi code
-  (2026-12-06) are in Context. Check of the code (2026-12-06): the crate `volmesh-io` of kiridashi
-  reads the TetGen `.node` and `.ele` files and writes VTU files. It does not
-  write TetGen files and has no neighbours file. [NEEDS CLARIFICATION: add a
-  TetGen writer to kiridashi, or read the VTU file here? The recommendation
-  is the TetGen writer: the TetGen format is the one format that both
-  tools share.]
+  dependency. The mesh reads the TetGen files of nodes, tetrahedra and
+  neighbours. Ignore kiridashi in this spec. Kiridashi may replace TetGen
+  and give meshing inside the Rust core later (spec 015, C-003).
 - **C-004 Condition.** The maintainer thinks that the split-grid elements
   are poorly conditioned. FR-009 measures it before any target is set.
-- **C-005 One mesh type.** **Answer** (maintainer, 2026-12-06): keep two
-  types for now (the common mesh, and the mesh of kiridashi), with a tested
-  conversion (FR-014). Merging kiridashi into LoopStructural is a possible
-  later step. Default (the maintainer can change it): the common mesh
-  writes its own quality functions and tests them against kiridashi.
+- **C-005 Later merge with kiridashi.** **Answer** (maintainer,
+  2026-12-06): ignore kiridashi now. A later merge of kiridashi into
+  LoopStructural is possible. The quality functions of this mesh are written
+  in the common crate.

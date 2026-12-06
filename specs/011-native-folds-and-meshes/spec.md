@@ -50,6 +50,13 @@ Write in ASD-STE100 Simplified Technical English.
 - The refolded-fold example builds the youngest fold frame with
   `solver="lu"` and `damp=True`.
 - Dependencies: spec 010 merged.
+- Split of the work (ROADMAP, decision of 2026-12-06): the tetrahedral mesh
+  is spec 014, and the PLI and P2 methods on it are spec 015, in the solver
+  crate. This spec keeps the fold model: fold frames, the three vector
+  fields, the fold-norm sign check, and the fold rotation profiles. The
+  mesh and the mesh methods in FR-001 and FR-005 move to specs 014 and 015.
+  [NEEDS CLARIFICATION: narrow this spec and its plan after specs 013 to 015
+  are clarified.]
 - Words used in this spec:
   - **tetrahedral mesh**: the structured tetrahedral support of the P1 and
     P2 interpolators.
