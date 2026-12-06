@@ -200,7 +200,7 @@
     (5) after `solve()`, `set_start(values().to_vec())` then `solve()` again needs at most 2 iterations. Tests in `dropped_report.rs`: a `FixedValues` constraint with a `ScalarEvaluator` that returns NaN at 3 nodes
     gives `report.dropped == [DroppedCount{constraint:"fixed_values", count:3}]` (spec acceptance scenario 4). Use small test structs that implement the evaluator traits.
 
-- [ ] T018 [US1] [M] Implement `FdiMethod` observations, settings, solve and evaluate; implement `Factory` (D7, FR-014, FR-016).
+- [x] T018 [US1] [M] Implement `FdiMethod` observations, settings, solve and evaluate; implement `Factory` (D7, FR-014, FR-016).
   - Files: `packages/loop_interpolation_core/src/fdi_method.rs`
   - Needs: T017
   - Wave: 7
