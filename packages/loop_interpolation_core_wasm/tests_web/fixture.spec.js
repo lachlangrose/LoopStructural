@@ -8,7 +8,7 @@ test('worker solves the 20^3 fixture and agrees with the reference', async ({ pa
   const errors = [];
   page.on('pageerror', (e) => errors.push(String(e)));
 
-  const response = await page.goto('/tests_web/harness.html');
+  const response = await page.goto('/loop_interpolation_core_wasm/tests_web/harness.html');
   expect(response && response.ok()).toBeTruthy();
 
   // FR-006: no COOP/COEP headers, so the page is not cross-origin isolated.
@@ -21,7 +21,7 @@ test('worker solves the 20^3 fixture and agrees with the reference', async ({ pa
 
   // Fetch the fixture in the page and give the bytes to runFixture.
   const outcome = await page.evaluate(async () => {
-    const res = await fetch('/fixtures/fixture_20.bin');
+    const res = await fetch('/loop_interpolation_core/fixtures/fixture_20.bin');
     if (!res.ok) throw new Error('cannot fetch the fixture: ' + res.status);
     const bytes = await res.arrayBuffer();
     return await window.runFixture(bytes);

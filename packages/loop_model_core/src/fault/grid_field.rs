@@ -1,5 +1,7 @@
 //! A scalar field on a regular 3D grid.
 
+use loop_common_core::transform::RigidTransform;
+
 /// A scalar field on a regular 3D grid with trilinear interpolation.
 #[derive(Debug, Clone)]
 pub struct GridField {
@@ -9,10 +11,8 @@ pub struct GridField {
     pub nsteps: [usize; 3],
     /// The distance between nodes along each axis.
     pub step_vector: [f64; 3],
-    /// The origin of the local frame, if the grid has one.
-    pub local_origin: Option<[f64; 3]>,
-    /// The rotation from the world frame to the local frame, if the grid has one.
-    pub local_rotation: Option<[[f64; 3]; 3]>,
+    /// The transform from the world frame to the local frame, if the grid has one.
+    pub frame: Option<RigidTransform>,
     /// The node values.
     pub values: Vec<f64>,
 }
@@ -47,23 +47,14 @@ impl GridField {
                 / self.step_vector[axis];
         }
         // Rotate the gradient from the local frame to the world frame (transpose of R).
-        match self.local_rotation {
-            Some(r) => std::array::from_fn(|i| (0..3).map(|j| r[j][i] * g[j]).sum()),
-            None => g,
-        }
+        self.frame.map_or(g, |f| f.vector_to_world(g))
     }
 
     /// Find the 8 corner node indexes and the local cell coordinates of a world point.
     /// Return None when the point is outside the grid or has a NaN coordinate.
     fn lookup(&self, p: [f64; 3]) -> Option<([usize; 8], [f64; 3])> {
-        // World to local frame: R (p - local_origin).
-        let mut q = p;
-        if let Some(o) = self.local_origin {
-            q = std::array::from_fn(|i| p[i] - o[i]);
-        }
-        if let Some(r) = self.local_rotation {
-            q = std::array::from_fn(|i| (0..3).map(|j| r[i][j] * q[j]).sum());
-        }
+        // World to local frame: R (p - origin).
+        let q = self.frame.map_or(p, |f| f.to_local(p));
         let mut cell = [0usize; 3];
         let mut t = [0.0; 3];
         for a in 0..3 {

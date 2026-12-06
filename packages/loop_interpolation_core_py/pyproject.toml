@@ -4,7 +4,7 @@ build-backend = "maturin"
 
 [project]
 name = "loop-interpolation-core"
-version = "0.1.0"
+dynamic = ["version"]
 description = "Native (Rust) core for the low-memory LoopStructural interpolator"
 readme = "README.md"
 requires-python = ">=3.9"
@@ -29,5 +29,4 @@ Documentation = "https://Loop3d.org/LoopStructural/"
 "Source Code" = "https://github.com/loop3d/loopstructural"
 
 [tool.maturin]
-features = ["python", "parallel"]
 module-name = "loop_interpolation_core"

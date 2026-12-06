@@ -9,12 +9,17 @@ crate-type = ["cdylib", "rlib"]
 
 [dependencies]
 loop-common-core.workspace = true
-loop-interpolation-core.workspace = true
+loop-interpolation-core = { workspace = true, optional = true }
 rayon = { workspace = true, optional = true }
 pyo3 = { workspace = true, optional = true }
 numpy = { workspace = true, optional = true }
 
 [features]
 default = []
-parallel = ["dep:rayon", "loop-interpolation-core/parallel", "loop-common-core/parallel"]
-python = ["dep:pyo3", "dep:numpy"]
+parallel = ["dep:rayon", "loop-interpolation-core?/parallel", "loop-common-core/parallel"]
+python = ["dep:pyo3", "dep:numpy", "loop-interpolation-core"]
+
+[dev-dependencies]
+loop-interpolation-core.workspace = true
+# The tests build mesh jobs, which need the solver feature of this crate.
+loop-model-core = { workspace = true, features = ["loop-interpolation-core"] }

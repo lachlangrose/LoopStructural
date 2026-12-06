@@ -9,7 +9,7 @@
 // f = x + 0.5 y + 0.25 z, weights 1, tol 1e-8, max_iter 5000, precision f64.
 // The Rust test `r1_write_field` writes the reference field to
 // target/r1_field.f64 (little-endian f64, x fastest). The static server
-// serves it as /target/r1_field.f64.
+// serves it as /loop_interpolation_core/target/r1_field.f64.
 //
 // R2 (200 active pair bounds) is NOT in this file. The pair-bound path needs
 // the free field first. It is not needed for T052.
@@ -20,7 +20,7 @@ const { test, expect } = require('@playwright/test');
 const fs = require('fs');
 const path = require('path');
 
-const FIELD_FILE = path.join(__dirname, '..', 'target', 'r1_field.f64');
+const FIELD_FILE = path.join(__dirname, '..', '..', 'loop_interpolation_core', 'target', 'r1_field.f64');
 const N = 100;
 const N_VALUE = 2000;
 const N_NORMAL = 500;
@@ -99,7 +99,7 @@ test.describe('R1 reference run', () => {
     }
     expect(fs.statSync(FIELD_FILE).size).toBe(8 * N * N * N);
 
-    await page.goto('/tests_web/harness.html');
+    await page.goto('/loop_interpolation_core_wasm/tests_web/harness.html');
     await page.waitForFunction(() => window.harnessReady === true);
     await page.evaluate(installR1Generator);
     await page.evaluate(() => window.loopHarness.post({ type: 'init' }));
@@ -131,7 +131,7 @@ test.describe('R1 reference run', () => {
 
     // Compare with the reference field. The page reads it from the static server.
     const cmp = await page.evaluate(async () => {
-      const buf = await (await fetch('/target/r1_field.f64')).arrayBuffer();
+      const buf = await (await fetch('/loop_interpolation_core/target/r1_field.f64')).arrayBuffer();
       const r = new Float64Array(buf);
       const f = window.fieldResult;
       let maxDiff = 0;

@@ -113,7 +113,7 @@ function waitType(page, id, types, ms) {
 }
 
 test.beforeEach(async ({ page }) => {
-  await page.goto('/tests_web/harness.html');
+  await page.goto('/loop_interpolation_core_wasm/tests_web/harness.html');
   await page.waitForFunction(() => window.harnessReady === true);
   await page.evaluate(installGenerator);
   await page.evaluate(() => window.loopHarness.post({ type: 'init' }));

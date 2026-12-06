@@ -79,19 +79,26 @@ name = "loop-interpolation-core"
 version = "0.1.0"
 dependencies = [
  "loop-common-core",
- "numpy",
- "pyo3",
  "rayon",
- "wasm-bindgen",
 ]
 
 [[package]]
 name = "loop-interpolation-core-py"
 version = "0.1.0"
+dependencies = [
+ "loop-common-core",
+ "loop-interpolation-core",
+ "numpy",
+ "pyo3",
+]
 
 [[package]]
 name = "loop-interpolation-core-wasm"
 version = "0.1.0"
+dependencies = [
+ "loop-interpolation-core",
+ "wasm-bindgen",
+]
 
 [[package]]
 name = "loop-model-core"
@@ -99,6 +106,7 @@ version = "0.1.0"
 dependencies = [
  "loop-common-core",
  "loop-interpolation-core",
+ "loop-model-core",
  "numpy",
  "pyo3",
  "rayon",

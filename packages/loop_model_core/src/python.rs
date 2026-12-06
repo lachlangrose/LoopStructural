@@ -16,17 +16,18 @@ use crate::fault::{
 use crate::mesh::field::{FieldEval, SupportField, TetraField};
 use crate::mesh::{Faces, Order, Search, TetraSupport};
 use crate::model::build::{
-    Alignment, BuildReport, Data, Equality, FaultShell, FeatureShell, FoldJob, FoldWeights, Grid,
-    Inputs, Job, MeshJob, MeshWeights, NativeBuildError, Orthogonal, Pairs, Reference, Rows,
-    SampleRule, Table, Target,
+    Alignment, BuildReport, Data, Equality, FaultShell, FeatureShell, FoldJob, FoldWeights, Inputs,
+    Job, MeshJob, MeshWeights, NativeBuildError, Orthogonal, Pairs, Reference, Rows, SampleRule,
+    Table, Target,
 };
 use crate::model::fold::{FoldAxis, FoldSpec, RotationProfile};
 use crate::model::mesh_rows::mesh_rows;
 use crate::model::restore_data::restore_data;
 use crate::model::{Bounds, Feature, Group, Model, Unit};
-use loop_interpolation_core::{
-    BorderRegularisationWeights, Precision, RegularisationWeights, Settings,
-};
+use loop_common_core::grid::StructuredGrid3D;
+use loop_common_core::interpolator::SettingValue;
+use loop_common_core::transform::RigidTransform;
+use loop_interpolation_core::fdi_method::Factory;
 use std::sync::Arc;
 
 // Fault kernel
@@ -166,6 +167,8 @@ fn parse_grid_with(ctx: &str, v: &Bound<'_, PyAny>, with_values: bool) -> PyResu
         .ok_or_else(|| bad(ctx, "'nsteps' must have 3 integers of 2 or more"))?;
     let step_vector = fixed::<3>(ctx, "step_vector", &k(2, "step_vector")?)?;
     let (local_origin, local_rotation) = local_frame(ctx, &d[3], &d[4])?;
+    let frame =
+        RigidTransform::from_optional(local_origin, local_rotation).map_err(|e| bad(ctx, e))?;
     let values = if with_values {
         floats(ctx, "values", &k(5, "values")?)?
     } else {
@@ -185,8 +188,7 @@ fn parse_grid_with(ctx: &str, v: &Bound<'_, PyAny>, with_values: bool) -> PyResu
         origin,
         nsteps,
         step_vector,
-        local_origin,
-        local_rotation,
+        frame,
         values,
     })
 }
@@ -950,32 +952,32 @@ fn parse_rows(ctx: &str, v: &Bound<'_, PyAny>) -> PyResult<Rows> {
 }
 
 /// Read the solver settings dict. A key that is not known raises `ValueError`.
-fn parse_settings(ctx: &str, v: &Bound<'_, PyAny>) -> PyResult<Settings> {
-    let mut s = Settings::default();
+fn parse_settings(ctx: &str, v: &Bound<'_, PyAny>) -> PyResult<Vec<(String, SettingValue)>> {
+    let mut s = Vec::new();
     for (k, x) in as_dict(ctx, v)?.iter() {
         let key: String = k.extract().map_err(|_| bad(ctx, "keys must be text"))?;
         let uint = || {
             x.extract::<u64>()
                 .map_err(|_| bad(ctx, format!("'{key}' must be a non-negative integer")))
+                .and_then(|u| {
+                    i64::try_from(u).map_err(|_| bad(ctx, format!("'{key}' is too large")))
+                })
         };
-        match key.as_str() {
-            "precision" => {
-                s.precision = match x.extract::<String>().as_deref() {
-                    Ok("f64") => Precision::F64,
-                    Ok("f32") => Precision::F32,
-                    _ => return Err(bad(ctx, "'precision' must be \"f64\" or \"f32\"")),
-                }
+        let value = match key.as_str() {
+            "precision" => match x.extract::<String>().as_deref() {
+                Ok(p @ ("f64" | "f32")) => SettingValue::Text(p.to_string()),
+                _ => return Err(bad(ctx, "'precision' must be \"f64\" or \"f32\"")),
+            },
+            "tol" | "rho" | "inner_tol" | "admm_abs_tol" | "admm_rel_tol" => {
+                SettingValue::Float(float(ctx, &key, &x)?)
             }
-            "tol" => s.tol = float(ctx, &key, &x)?,
-            "max_iter" => s.max_iter = uint()? as usize,
-            "budget_bytes" => s.budget_bytes = if x.is_none() { None } else { Some(uint()?) },
-            "rho" => s.rho = float(ctx, &key, &x)?,
-            "inner_max_iter" => s.inner_max_iter = uint()? as usize,
-            "inner_tol" => s.inner_tol = float(ctx, &key, &x)?,
-            "admm_abs_tol" => s.admm_abs_tol = float(ctx, &key, &x)?,
-            "admm_rel_tol" => s.admm_rel_tol = float(ctx, &key, &x)?,
+            "max_iter" | "inner_max_iter" => SettingValue::Int(uint()?),
+            // None: the key has no value, as the default.
+            "budget_bytes" if x.is_none() => continue,
+            "budget_bytes" => SettingValue::Int(uint()?),
             other => return Err(bad(ctx, format!("unknown setting '{other}'"))),
-        }
+        };
+        s.push((key, value));
     }
     Ok(s)
 }
@@ -1036,22 +1038,18 @@ fn parse_inputs(ctx: &str, v: &Bound<'_, PyAny>) -> PyResult<Inputs> {
         &["dxx", "dyy", "dzz", "dxy", "dxz", "dyz"],
     )?;
     let rf = |i: usize, key: &str| float(rc, key, &need(rc, key, &r[i])?);
-    let regularisation = RegularisationWeights {
-        dxx: rf(0, "dxx")?,
-        dyy: rf(1, "dyy")?,
-        dzz: rf(2, "dzz")?,
-        dxy: rf(3, "dxy")?,
-        dxz: rf(4, "dxz")?,
-        dyz: rf(5, "dyz")?,
-    };
+    let regularisation = [
+        rf(0, "dxx")?,
+        rf(1, "dyy")?,
+        rf(2, "dzz")?,
+        rf(3, "dxy")?,
+        rf(4, "dxz")?,
+        rf(5, "dyz")?,
+    ];
     let bc = &format!("{ctx} key 'border'");
     let b = fields(bc, as_dict(bc, &k(8, "border")?)?, &["dx", "dy", "dz"])?;
     let bf = |i: usize, key: &str| float(bc, key, &need(bc, key, &b[i])?);
-    let border = BorderRegularisationWeights {
-        dx: bf(0, "dx")?,
-        dy: bf(1, "dy")?,
-        dz: bf(2, "dz")?,
-    };
+    let border = [bf(0, "dx")?, bf(1, "dy")?, bf(2, "dz")?];
     let dc = &format!("{ctx} key 'directional'");
     let items: Vec<Bound<'_, PyAny>> = k(9, "directional")?
         .extract()
@@ -1639,13 +1637,8 @@ fn parse_job(i: usize, v: &Bound<'_, PyAny>, nfaults: usize) -> PyResult<Job> {
         Reference::FaultMember { fault, coordinate } => Target::FaultMember { fault, coordinate },
     };
     let gf = parse_grid_with(&format!("{ctx} key 'grid'"), &k(2, "grid")?, false)?;
-    let grid = Grid {
-        origin: gf.origin,
-        nsteps: gf.nsteps,
-        step_vector: gf.step_vector,
-        local_origin: gf.local_origin,
-        local_rotation: gf.local_rotation,
-    };
+    let grid = StructuredGrid3D::new(gf.origin, gf.nsteps, gf.step_vector);
+    let frame = gf.frame;
     let list = |j: usize, key: &str| -> PyResult<Vec<Bound<'_, PyAny>>> {
         k(j, key)?
             .extract()
@@ -1716,6 +1709,7 @@ fn parse_job(i: usize, v: &Bound<'_, PyAny>, nfaults: usize) -> PyResult<Job> {
         target,
         name,
         grid,
+        frame,
         order: indices(&ctx, "faults", &k(3, "faults")?, nfaults)?,
         vector_order: indices(&ctx, "vector_faults", &k(4, "vector_faults")?, nfaults)?,
         data: parse_data(&ctx, &k(5, "data")?)?,
@@ -2077,8 +2071,11 @@ impl PyNativeModel {
             .enumerate()
             .map(|(i, j)| parse_job(i, j, nfaults))
             .collect::<PyResult<Vec<_>>>()?;
-        let (model, reports) = guarded(py, || self.inner.build_features(jobs, shells, threads))?
-            .map_err(build_error)?;
+        let (model, reports) = guarded(py, || {
+            self.inner
+                .build_features(jobs, shells, threads, Arc::new(Factory))
+        })?
+        .map_err(build_error)?;
         let list = PyList::empty(py);
         for r in reports {
             list.append(report_dict(py, r)?)?;
@@ -2109,7 +2106,7 @@ impl PyNativeModel {
             } else {
                 restore_data(
                     &self.inner.chain,
-                    &job.grid,
+                    &job.frame,
                     &job.order,
                     &job.vector_order,
                     &job.data,

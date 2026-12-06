@@ -3,18 +3,29 @@
 use crate::fault::{Fault, GridField, Profile, Region};
 use crate::mesh::Order;
 use crate::mesh::TetraSupport;
-use crate::mesh::field::{FieldEval, SupportField, TetraField};
-use crate::model::constraints::{GradientCache, orthogonal_rows_cached, splay_rows};
+#[cfg(feature = "loop-interpolation-core")]
+use crate::mesh::field::TetraField;
+use crate::mesh::field::{FieldEval, SupportField};
+use crate::model::constraints::{GradientCache, orthogonal_rows_cached, splay_constraint};
 use crate::model::fold::FoldSpec;
+#[cfg(feature = "loop-interpolation-core")]
 use crate::model::mesh_rows::mesh_rows;
 use crate::model::restore_data::restore_data;
 use crate::model::{Feature, Model};
-use loop_interpolation_core::{
-    BorderRegularisationWeights, Problem, RegularisationWeights, Settings, SparseProblem,
-};
+use loop_common_core::error::CoreError;
+use loop_common_core::evaluate::VectorEvaluator;
+use loop_common_core::factory::{MethodFactory, SupportSpec};
+use loop_common_core::grid::StructuredGrid3D;
+use loop_common_core::interpolator::{Interpolator, SettingValue, setting};
+use loop_common_core::observation::Observation;
+use loop_common_core::support_constraint::SupportConstraint;
+use loop_common_core::transform::RigidTransform;
 use std::collections::{BTreeSet, HashMap};
 use std::sync::Arc;
 use std::time::Instant;
+
+/// The name of the method that builds a structured-grid job.
+const GRID_METHOD: &str = "fdi";
 
 /// What a job builds.
 #[derive(Debug, Clone, PartialEq)]
@@ -79,22 +90,15 @@ pub struct Inputs {
     pub interface: Option<(Vec<usize>, f64)>,
     pub value_bound: Rows,
     pub pair_bound: Pairs,
-    pub regularisation: RegularisationWeights,
-    pub border: BorderRegularisationWeights,
+    /// Weights of the regulariser: dxx, dyy, dzz, dxy, dxz, dyz.
+    pub regularisation: [f64; 6],
+    /// Weights of the border regulariser: dx, dy, dz.
+    pub border: [f64; 3],
     /// Node directions (3 values for each node, local frame) and weight.
     pub directional: Vec<(Vec<f64>, f64)>,
     pub ridge_factor: Option<f64>,
-    pub settings: Settings,
-}
-
-/// The grid of a job. The local frame is the frame of the grid field (007).
-#[derive(Debug, Clone, PartialEq)]
-pub struct Grid {
-    pub origin: [f64; 3],
-    pub nsteps: [usize; 3],
-    pub step_vector: [f64; 3],
-    pub local_origin: Option<[f64; 3]>,
-    pub local_rotation: Option<[[f64; 3]; 3]>,
+    /// Settings of the method (name and value), set in this order.
+    pub settings: Vec<(String, SettingValue)>,
 }
 
 /// A field that a job reads: a fault member or a model feature.
@@ -130,7 +134,10 @@ pub struct Equality {
 pub struct Job {
     pub target: Target,
     pub name: String,
-    pub grid: Grid,
+    /// The grid of the job, in the local frame.
+    pub grid: StructuredGrid3D,
+    /// The local frame of the grid (007). `None`: the local frame is the world frame.
+    pub frame: Option<RigidTransform>,
     /// Faults that restore the points, in restore order.
     pub order: Vec<usize>,
     /// Faults that rotate the vectors, one by one.
@@ -149,7 +156,7 @@ pub struct Job {
     pub data_restored: bool,
 }
 
-/// A job on a tetrahedral mesh. `Job.grid` holds the local frame of the mesh.
+/// A job on a tetrahedral mesh. `Job.frame` holds the local frame of the mesh.
 #[derive(Debug, Clone)]
 pub struct MeshJob {
     pub support: Arc<TetraSupport>,
@@ -289,13 +296,97 @@ fn gather(t: &Table, rows: &[usize], start: usize, n: usize) -> Result<Vec<f64>,
     Ok(out)
 }
 
-/// The grid of a field as a `Grid`, to compare with the grid of a job.
-fn same_grid(f: &GridField, g: &Grid) -> bool {
+/// Compare the grid and the local frame of a field with the grid and the frame of a job.
+fn same_grid(f: &GridField, g: &StructuredGrid3D, frame: &Option<RigidTransform>) -> bool {
     f.origin == g.origin
         && f.nsteps == g.nsteps
         && f.step_vector == g.step_vector
-        && f.local_origin == g.local_origin
-        && f.local_rotation == g.local_rotation
+        && f.frame == *frame
+}
+
+/// Make the solver settings of a mesh job from the settings of the method.
+#[cfg(feature = "loop-interpolation-core")]
+fn mesh_settings(
+    list: &[(String, SettingValue)],
+) -> Result<loop_interpolation_core::Settings, String> {
+    use loop_interpolation_core::{Precision, Settings};
+    let mut s = Settings::default();
+    for (name, value) in list {
+        let bad = || format!("the setting {name} has a wrong type or value");
+        match (name.as_str(), value) {
+            (setting::TOL, SettingValue::Float(v)) => s.tol = *v,
+            (setting::MAX_ITER, SettingValue::Int(v)) => {
+                s.max_iter = usize::try_from(*v).map_err(|_| bad())?;
+            }
+            (setting::PRECISION, SettingValue::Text(t)) => {
+                s.precision = match t.as_str() {
+                    "f64" => Precision::F64,
+                    "f32" => Precision::F32,
+                    _ => return Err(bad()),
+                };
+            }
+            ("budget_bytes", SettingValue::Int(v)) => {
+                s.budget_bytes = Some(u64::try_from(*v).map_err(|_| bad())?);
+            }
+            ("rho", SettingValue::Float(v)) => s.rho = *v,
+            ("inner_max_iter", SettingValue::Int(v)) => {
+                s.inner_max_iter = usize::try_from(*v).map_err(|_| bad())?;
+            }
+            ("inner_tol", SettingValue::Float(v)) => s.inner_tol = *v,
+            ("admm_abs_tol", SettingValue::Float(v)) => s.admm_abs_tol = *v,
+            ("admm_rel_tol", SettingValue::Float(v)) => s.admm_rel_tol = *v,
+            _ => return Err(format!("unknown setting {name}")),
+        }
+    }
+    Ok(s)
+}
+
+/// Set the regulariser weights, the ridge factor and the settings of a method.
+fn apply_settings(method: &mut dyn Interpolator, inp: &Inputs) -> Result<(), CoreError> {
+    const REGULARISATION: [&str; 6] = [
+        "regularisation_dxx",
+        "regularisation_dyy",
+        "regularisation_dzz",
+        "regularisation_dxy",
+        "regularisation_dxz",
+        "regularisation_dyz",
+    ];
+    const BORDER: [&str; 3] = ["border_dx", "border_dy", "border_dz"];
+    for (name, w) in REGULARISATION.iter().zip(inp.regularisation) {
+        method.set_setting(name, SettingValue::Float(w))?;
+    }
+    for (name, w) in BORDER.iter().zip(inp.border) {
+        method.set_setting(name, SettingValue::Float(w))?;
+    }
+    if let Some(r) = inp.ridge_factor {
+        method.set_setting(setting::RIDGE_FACTOR, SettingValue::Float(r))?;
+    }
+    for (name, value) in &inp.settings {
+        method.set_setting(name, value.clone())?;
+    }
+    Ok(())
+}
+
+/// Node directions from the local frame, as a `VectorEvaluator` in world vectors.
+///
+/// The method calls it at all of its nodes in node order: the vector of the point `i` is the
+/// direction `i`. The method turns each world vector back to the local frame.
+struct NodeDirections {
+    /// 3 values for each node, local frame.
+    local: Vec<f64>,
+    frame: Option<RigidTransform>,
+}
+
+impl VectorEvaluator for NodeDirections {
+    fn vectors(&self, _points: &[f64]) -> Vec<f64> {
+        let mut out = self.local.clone();
+        if let Some(f) = self.frame {
+            for v in out.as_chunks_mut::<3>().0 {
+                *v = f.vector_to_world(*v);
+            }
+        }
+        out
+    }
 }
 
 /// The jobs that job `j` reads (indices into `jobs`).
@@ -465,7 +556,23 @@ impl Model {
         Ok(())
     }
 
+    /// Build one mesh job on the work copy. Without the solver feature, a mesh job is invalid.
+    #[cfg(not(feature = "loop-interpolation-core"))]
+    fn build_mesh_job(
+        &self,
+        _work: &mut Model,
+        job: &Job,
+        _mesh: &MeshJob,
+        _threads: usize,
+    ) -> Result<BuildReport, NativeBuildError> {
+        Err(NativeBuildError::Invalid {
+            job: job.name.clone(),
+            reason: "a mesh job needs the feature loop-interpolation-core".into(),
+        })
+    }
+
     /// Build one mesh job on the work copy (D6 steps 1 to 7).
+    #[cfg(feature = "loop-interpolation-core")]
     fn build_mesh_job(
         &self,
         work: &mut Model,
@@ -483,7 +590,7 @@ impl Model {
         } else {
             restore_data(
                 &work.chain,
-                &job.grid,
+                &job.frame,
                 &job.order,
                 &job.vector_order,
                 &job.data,
@@ -492,7 +599,8 @@ impl Model {
         };
         let (blocks, mut warnings) = mesh_rows(work, job, mesh, &data, threads);
         let n = mesh.support.nodes.len();
-        let mut problem = SparseProblem::new(n).map_err(|e| solve_err(e.to_string()))?;
+        let mut problem =
+            loop_interpolation_core::SparseProblem::new(n).map_err(|e| solve_err(e.to_string()))?;
         for b in &blocks {
             problem
                 .add_rows(&b.name, b.width, &b.cols, &b.coefs, &b.rhs, &b.weights)
@@ -524,8 +632,9 @@ impl Model {
                 .set_start(&t.values)
                 .map_err(|e| solve_err(e.to_string()))?;
         }
+        let settings = mesh_settings(&job.inputs.settings).map_err(solve_err)?;
         let (mut values, rep) = problem
-            .solve(&job.inputs.settings)
+            .solve(&settings)
             .map_err(|e| solve_err(e.to_string()))?;
         if !rep.converged {
             warnings.push(format!(
@@ -590,11 +699,13 @@ impl Model {
     /// Build the jobs in dependency order. Return a new snapshot and one report for each job.
     ///
     /// `self` does not change. A job that fails gives an error and no snapshot.
+    /// A structured-grid job is built by the method "fdi" of `factory`.
     pub fn build_features(
         &self,
         jobs: Vec<Job>,
         faults: Vec<FaultShell>,
         threads: usize,
+        factory: Arc<dyn MethodFactory>,
     ) -> Result<(Model, Vec<BuildReport>), NativeBuildError> {
         self.check_jobs(&jobs, &faults)?;
         let mut work = self.clone();
@@ -630,42 +741,53 @@ impl Model {
             let start = Instant::now();
             let data = restore_data(
                 &work.chain,
-                &job.grid,
+                &job.frame,
                 &job.order,
                 &job.vector_order,
                 &job.data,
                 threads,
             );
             let g = &job.grid;
-            let mut problem = Problem::new(g.origin, g.nsteps, g.step_vector)
+            let mut method = factory
+                .create(
+                    GRID_METHOD,
+                    &SupportSpec::Grid {
+                        grid: *g,
+                        frame: job.frame,
+                    },
+                )
                 .map_err(|e| solve_err(e.to_string()))?;
             let inp = &job.inputs;
-            problem.set_regularisation(inp.regularisation);
-            problem.set_border_regularisation(inp.border);
-            if let Some(r) = inp.ridge_factor {
-                problem
-                    .set_ridge_factor(r)
-                    .map_err(|e| solve_err(e.to_string()))?;
-            }
+            apply_settings(method.as_mut(), inp).map_err(|e| solve_err(e.to_string()))?;
             for (d, w) in &inp.directional {
-                problem
-                    .add_directional_regularisation(d, *w)
+                let directions = Arc::new(NodeDirections {
+                    local: d.clone(),
+                    frame: job.frame,
+                });
+                method
+                    .add_support_constraint(SupportConstraint::DirectionalRegularisation {
+                        directions,
+                        weight: *w,
+                    })
                     .map_err(|e| solve_err(e.to_string()))?;
             }
             let mut warnings = Vec::new();
             let mut excluded = Vec::new();
             let rows =
                 |t: &Table, r: &[usize], s: usize, n: usize| gather(t, r, s, n).map_err(invalid);
-            let add = |r: Result<(), loop_interpolation_core::CoreError>| {
-                r.map_err(|e| solve_err(e.to_string()))
+            let add = |m: &mut dyn Interpolator, o: Observation| {
+                m.add_observation(o).map_err(|e| solve_err(e.to_string()))
             };
             let v = &inp.value;
             if !v.rows.is_empty() {
-                add(problem.add_value(
-                    &rows(&data.value, &v.rows, 0, 3)?,
-                    &rows(&data.value, &v.rows, 3, 1)?,
-                    &v.weights,
-                ))?;
+                add(
+                    method.as_mut(),
+                    Observation::Value {
+                        points: rows(&data.value, &v.rows, 0, 3)?,
+                        values: rows(&data.value, &v.rows, 3, 1)?,
+                        weights: v.weights.clone(),
+                    },
+                )?;
             }
             for k in 0..3 {
                 let (t, r) = [
@@ -676,38 +798,63 @@ impl Model {
                 if r.rows.is_empty() {
                     continue;
                 }
-                let (p, v) = (rows(t, &r.rows, 0, 3)?, rows(t, &r.rows, 3, 3)?);
-                add(match k {
-                    0 => problem.add_gradient(&p, &v, &r.weights),
-                    1 => problem.add_normal(&p, &v, &r.weights),
-                    _ => problem.add_tangent(&p, &v, &r.weights),
-                })?;
+                let (points, vectors) = (rows(t, &r.rows, 0, 3)?, rows(t, &r.rows, 3, 3)?);
+                let weights = r.weights.clone();
+                add(
+                    method.as_mut(),
+                    match k {
+                        0 => Observation::Gradient {
+                            points,
+                            vectors,
+                            weights,
+                        },
+                        1 => Observation::Normal {
+                            points,
+                            vectors,
+                            weights,
+                        },
+                        _ => Observation::Tangent {
+                            points,
+                            vectors,
+                            weights,
+                        },
+                    },
+                )?;
             }
             if let Some((r, w)) = inp.interface.as_ref().filter(|(r, _)| !r.is_empty()) {
-                add(problem.add_interface(
-                    &rows(&data.interface, r, 0, 3)?,
-                    &rows(&data.interface, r, 3, 1)?,
-                    *w,
-                ))?;
+                add(
+                    method.as_mut(),
+                    Observation::Interface {
+                        points: rows(&data.interface, r, 0, 3)?,
+                        ids: rows(&data.interface, r, 3, 1)?,
+                        weight: *w,
+                    },
+                )?;
             }
             let b = &inp.value_bound;
             if !b.rows.is_empty() {
-                add(problem.add_value_bound(
-                    &rows(&data.inequality, &b.rows, 0, 3)?,
-                    &rows(&data.inequality, &b.rows, 3, 1)?,
-                    &rows(&data.inequality, &b.rows, 4, 1)?,
-                    &b.weights,
-                ))?;
+                add(
+                    method.as_mut(),
+                    Observation::ValueBound {
+                        points: rows(&data.inequality, &b.rows, 0, 3)?,
+                        lower: rows(&data.inequality, &b.rows, 3, 1)?,
+                        upper: rows(&data.inequality, &b.rows, 4, 1)?,
+                        weights: b.weights.clone(),
+                    },
+                )?;
             }
             let p = &inp.pair_bound;
             if !p.a.is_empty() {
-                add(problem.add_pair_bound(
-                    &rows(&data.inequality_pairs, &p.a, 0, 3)?,
-                    &rows(&data.inequality_pairs, &p.b, 0, 3)?,
-                    &p.lower,
-                    &p.upper,
-                    &p.weights,
-                ))?;
+                add(
+                    method.as_mut(),
+                    Observation::PairBound {
+                        points_a: rows(&data.inequality_pairs, &p.a, 0, 3)?,
+                        points_b: rows(&data.inequality_pairs, &p.b, 0, 3)?,
+                        lower: p.lower.clone(),
+                        upper: p.upper.clone(),
+                        weights: p.weights.clone(),
+                    },
+                )?;
             }
             // Rows that read other fields of the work copy.
             for o in &job.orthogonal {
@@ -733,45 +880,37 @@ impl Model {
                     }
                     _ => None,
                 };
-                let r = orthogonal_rows_cached(&work, g, o, own, &mut gradient_cache);
+                let r = orthogonal_rows_cached(&work, &job.frame, o, own, &mut gradient_cache);
                 if r.excluded > 0 {
                     excluded.push(("orthogonal".to_string(), r.excluded));
                 }
                 if !r.rows.is_empty() {
+                    // The sample points are not the nodes of the grid: the rows are
+                    // tangent observations (unit local gradient of the reference).
                     let t = Table {
                         cols: 7,
                         values: r.rows,
                     };
                     let all: Vec<usize> = (0..t.values.len() / 7).collect();
-                    add(problem.add_tangent(
-                        &rows(&t, &all, 0, 3)?,
-                        &rows(&t, &all, 3, 3)?,
-                        &rows(&t, &all, 6, 1)?,
-                    ))?;
+                    add(
+                        method.as_mut(),
+                        Observation::Tangent {
+                            points: rows(&t, &all, 0, 3)?,
+                            vectors: rows(&t, &all, 3, 3)?,
+                            weights: rows(&t, &all, 6, 1)?,
+                        },
+                    )?;
                 }
             }
             for e in &job.equality {
-                let r = splay_rows(&work, g, e);
-                if r.no_overlap {
-                    warnings.push(format!(
+                match splay_constraint(&work, e) {
+                    Some(c) => method
+                        .add_support_constraint(c)
+                        .map_err(|e| solve_err(e.to_string()))?,
+                    None => warnings.push(format!(
                         "Not adding splay, cannot identify splay overlap region for {}",
                         job.name
-                    ));
-                }
-                if r.excluded > 0 {
-                    excluded.push(("equality".to_string(), r.excluded));
-                }
-                if !r.rows.is_empty() {
-                    let t = Table {
-                        cols: 5,
-                        values: r.rows,
-                    };
-                    let all: Vec<usize> = (0..t.values.len() / 5).collect();
-                    add(problem.add_value(
-                        &rows(&t, &all, 0, 3)?,
-                        &rows(&t, &all, 3, 1)?,
-                        &rows(&t, &all, 4, 1)?,
-                    ))?;
+                    )),
                 }
             }
             // The previous field of the target, from the snapshot before this call.
@@ -789,18 +928,20 @@ impl Model {
                     self.chain.faults.get(fault).map(|f| &f.frame[coordinate])
                 }
             }
-            .filter(|f| same_grid(f, g));
+            .filter(|f| same_grid(f, g, &job.frame));
             let finite = previous.filter(|f| f.values.iter().all(|v| v.is_finite()));
             let warm = job.warm_start && finite.is_some();
             if let (true, Some(f)) = (warm, finite) {
-                problem
+                method
                     .set_start(&f.values)
                     .map_err(|e| solve_err(e.to_string()))?;
             }
-            let (field, rep) = problem
-                .solve(inp.settings.clone())
-                .map_err(|e| solve_err(e.to_string()))?;
-            let mut values = field.values_f64();
+            let rep = method.solve().map_err(|e| solve_err(e.to_string()))?;
+            // The splay nodes with a reference value that is not finite.
+            if let Some(d) = rep.dropped.iter().find(|d| d.constraint == "fixed_values") {
+                excluded.push(("equality".to_string(), d.count));
+            }
+            let mut values = method.values().to_vec();
             if !rep.converged {
                 warnings.push(format!(
                     "The native solver did not converge: {} iterations, residual {}.",
@@ -814,8 +955,7 @@ impl Model {
                 origin: g.origin,
                 nsteps: g.nsteps,
                 step_vector: g.step_vector,
-                local_origin: g.local_origin,
-                local_rotation: g.local_rotation,
+                frame: job.frame,
                 values: values.clone(),
             };
             match job.target {

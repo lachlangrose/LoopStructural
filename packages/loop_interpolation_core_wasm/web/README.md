@@ -1,4 +1,4 @@
-# loop_interpolation_core: browser package
+# loop_interpolation_core_wasm: browser package
 
 This folder contains the Web Worker that runs the solver. The solver is
 WebAssembly. The worker file is `worker.js`. The type declarations are in
@@ -19,7 +19,7 @@ The worker loads `../pkg/`. Serve `web/` and `pkg/` from the same origin.
 1. Install the Rust target: `rustup target add wasm32-unknown-unknown`.
 2. Install the wasm-bindgen CLI. Its version must equal the `wasm-bindgen`
    version in `Cargo.lock`.
-3. From the package folder, run:
+3. From the folder `packages/loop_interpolation_core_wasm`, run:
 
    ```sh
    bash scripts/build_wasm.sh

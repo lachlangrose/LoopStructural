@@ -55,7 +55,9 @@
       "review": "changes needed: 2 major (directional frame, no tests), fixed and verified by the orchestrator"
     },
     {
-      "wave": 9
+      "wave": 9,
+      "base": "1228a99f48e09d8a331dad6e78ead3826bc22ff9",
+      "commit": "pending"
     }
   ],
   "runs": {
@@ -208,6 +210,32 @@
         "model": "sonnet",
         "result": "review fix pass"
       }
+    ],
+    "T020": [
+      {
+        "model": "sonnet",
+        "result": "blocked: 4 questions (answered A8-A10)"
+      },
+      {
+        "model": "sonnet",
+        "result": "pass"
+      },
+      {
+        "model": "sonnet",
+        "result": "fix A11 pass"
+      }
+    ],
+    "T032": [
+      {
+        "model": "sonnet",
+        "result": "pass (maturin in throw-away venv)"
+      }
+    ],
+    "T033": [
+      {
+        "model": "sonnet",
+        "result": "pass for cargo build/clippy; NOT RUN: build_wasm.sh (wasm-bindgen CLI 0.2.129 vs 0.2.130) and the Playwright suite (no npm): left to CI"
+      }
     ]
   },
   "findings": {
@@ -219,7 +247,11 @@
       "older: 21 ruff errors outside wave files; test_gradient_context tetra refinement and 9 recipe/pickle tests fail on base; native_model tests need maturin build",
       "loop_link tests/test_import.py: 3 fail locally because python -I ignores PYTHONPATH; packages/loop_interpolation test_cg_position_tolerance: 2 fail on main too",
       "T044 test_api_compat: removed_in_2_0 accepts any word in the section; section ends at first heading of any level (### ends it); shim-call warning not tested. Revisit when T045 writes the ROADMAP section.",
-      "T019: wasm error JSON shapes for UnsupportedConstraint {kind,method} and UnsupportedSetting {setting,method} chosen by the worker: confirm at T033. No test compares the FDI support rows with the model-crate rows: the golden suite after T020 is the check."
+      "T019: wasm error JSON shapes for UnsupportedConstraint {kind,method} and UnsupportedSetting {setting,method} chosen by the worker: confirm at T033. No test compares the FDI support rows with the model-crate rows: the golden suite after T020 is the check.",
+      "A12: orthogonal rows still use add_observation(Tangent) at cell barycentres, not SupportConstraint::GradientOrthogonal: spec decision needed to move them (changes results). T019 GradientOrthogonal is then unused by the model.",
+      "REGRESSION since wave 3 (T038/T039): `import loop_interpolation` alone fails with a circular import (loop_interpolation -> LoopStructural.common -> LoopStructural/__init__ -> interpolators -> loop_interpolation). `import LoopStructural` first works. packages/loop_interpolation/tests/test_native_no_rows.py::test_import_does_not_import_core fails. Planned fix: T043 removes packages/loop_interpolation; re-check after T043.",
+      "T032: pytest of `tests` and `packages/loop_interpolation` in ONE command collides on two conftest.py files (Plugin already registered): check at base",
+      "T033: build_wasm.sh and the Playwright suite not run locally: must pass in CI"
     ]
   }
 }

@@ -1,4 +1,4 @@
-// Playwright configuration for the browser tests of loop_interpolation_core.
+// Playwright configuration for the browser tests of loop_interpolation_core_wasm.
 // Chromium only. The server is a plain static server (Python standard
 // library). It sends NO cross-origin isolation headers (FR-006): the tests
 // must pass without SharedArrayBuffer and without threads.
@@ -19,10 +19,11 @@ module.exports = defineConfig({
   },
   projects: [{ name: 'chromium', use: { browserName: 'chromium' } }],
   webServer: {
-    // The served root is the package root (the folder above tests_web).
+    // The served root is the folder packages/ (two folders above tests_web).
+    // It holds this package and the solver crate (for fixtures/).
     // The command runs in the folder of this file.
-    command: `python -m http.server ${PORT} --bind 127.0.0.1 --directory ..`,
-    url: `http://127.0.0.1:${PORT}/tests_web/harness.html`,
+    command: `python -m http.server ${PORT} --bind 127.0.0.1 --directory ../..`,
+    url: `http://127.0.0.1:${PORT}/loop_interpolation_core_wasm/tests_web/harness.html`,
     reuseExistingServer: false,
     timeout: 30000,
   },

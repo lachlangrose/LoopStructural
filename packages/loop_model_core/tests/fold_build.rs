@@ -1,11 +1,13 @@
 //! Tests of fold geometry (`geometry_*`), mesh rows (`rows_*`) and the build of mesh jobs.
 
-use loop_interpolation_core::{BorderRegularisationWeights, RegularisationWeights, Settings};
+use loop_common_core::factory::MethodFactory;
+use loop_common_core::grid::StructuredGrid3D;
+use loop_interpolation_core::fdi_method::Factory;
 use loop_model_core::fault::{BlockSettings, Extension, FaultChain, GridField};
 use loop_model_core::mesh::{Order, Search, TetraSupport};
 use loop_model_core::model::build::{
-    Alignment, Data, FeatureShell, FoldJob, FoldWeights, Grid, Inputs, Job, MeshJob, MeshWeights,
-    Pairs, Reference, Rows, SampleRule, Table, Target,
+    Alignment, Data, FeatureShell, FoldJob, FoldWeights, Inputs, Job, MeshJob, MeshWeights, Pairs,
+    Reference, Rows, SampleRule, Table, Target,
 };
 use loop_model_core::model::fold::{
     FoldAxis, FoldSpec, RotationProfile, deformed_orientation, fold_norm_target,
@@ -171,8 +173,7 @@ fn grid_field(f: impl Fn(f64, f64, f64) -> f64) -> GridField {
         origin: [-5.0; 3],
         nsteps: [N; 3],
         step_vector: [1.0; 3],
-        local_origin: None,
-        local_rotation: None,
+        frame: None,
         values,
     }
 }
@@ -304,14 +305,13 @@ fn weights(cgw: f64, cpw: f64, npw: f64) -> MeshWeights {
     }
 }
 
-fn grid() -> Grid {
-    Grid {
-        origin: [0.0; 3],
-        nsteps: [3; 3],
-        step_vector: [1.0; 3],
-        local_origin: None,
-        local_rotation: None,
-    }
+fn grid() -> StructuredGrid3D {
+    StructuredGrid3D::new([0.0; 3], [3; 3], [1.0; 3])
+}
+
+/// The method factory of the tests.
+fn factory() -> Arc<dyn MethodFactory> {
+    Arc::new(Factory)
 }
 
 fn inputs() -> Inputs {
@@ -323,11 +323,11 @@ fn inputs() -> Inputs {
         interface: None,
         value_bound: Rows::default(),
         pair_bound: Pairs::default(),
-        regularisation: RegularisationWeights::default(),
-        border: BorderRegularisationWeights::default(),
+        regularisation: [1.0; 6],
+        border: [1.0; 3],
         directional: vec![],
         ridge_factor: None,
-        settings: Settings::default(),
+        settings: vec![],
     }
 }
 
@@ -344,6 +344,7 @@ fn mesh_job(
         target: Target::Feature(target),
         name: name.to_string(),
         grid: grid(),
+        frame: None,
         order: vec![],
         vector_order: vec![],
         data,
@@ -480,7 +481,7 @@ fn fold_job() -> FoldJob {
 fn build_p1_mesh_job_of_20_value_points_solves() {
     let job = mesh_job(0, "mesh", 3, weights(0.0, 1.0, 1.0), value_data(20), None);
     let (_, reports) = model(vec![None])
-        .build_features(vec![job], vec![], 1)
+        .build_features(vec![job], vec![], 1, factory())
         .unwrap();
     assert!(reports[0].converged);
     assert_eq!(reports[0].values.len(), 64);
@@ -502,7 +503,7 @@ fn build_fold_job_comes_after_its_frame_job() {
     let frame = mesh_job(0, "frame", 3, weights(0.0, 1.0, 1.0), value_data(20), None);
     // Input order: the fold job first.
     let (_, reports) = model(vec![None, None])
-        .build_features(vec![fold, frame], vec![], 1)
+        .build_features(vec![fold, frame], vec![], 1, factory())
         .unwrap();
     let got: Vec<Target> = reports.iter().map(|r| r.target.clone()).collect();
     assert_eq!(got, vec![Target::Feature(0), Target::Feature(1)]);
@@ -512,9 +513,9 @@ fn build_fold_job_comes_after_its_frame_job() {
 fn build_warm_start_on_equal_digest() {
     let job = || mesh_job(0, "mesh", 3, weights(0.0, 1.0, 1.0), value_data(20), None);
     let (m, first) = model(vec![None])
-        .build_features(vec![job()], vec![], 1)
+        .build_features(vec![job()], vec![], 1, factory())
         .unwrap();
     assert!(!first[0].warm_start);
-    let (_, second) = m.build_features(vec![job()], vec![], 1).unwrap();
+    let (_, second) = m.build_features(vec![job()], vec![], 1, factory()).unwrap();
     assert!(second[0].warm_start);
 }

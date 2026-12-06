@@ -6,3 +6,7 @@ edition.workspace = true
 [lib]
 name = "loop_interpolation_core_wasm"
 crate-type = ["cdylib"]
+
+[dependencies]
+loop-interpolation-core.workspace = true
+wasm-bindgen.workspace = true

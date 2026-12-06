@@ -1,9 +1,10 @@
 //! Constraint rows of a mesh job.
 
 use crate::mesh::{Order, TetraSupport, p2};
-use crate::model::build::{Data, FoldJob, Grid, Job, MeshJob, Reference, Table};
+use crate::model::build::{Data, FoldJob, Job, MeshJob, Reference, Table};
 use crate::model::fold::{FoldDirections, deformed_orientation, fold_norm_target};
 use crate::model::{Model, PAR_MIN_POINTS};
+use loop_common_core::transform::RigidTransform;
 
 type V3 = [f64; 3];
 
@@ -109,28 +110,18 @@ fn contract(d: &[[f64; 3]; 10], v: V3, width: usize) -> [f64; 10] {
 }
 
 /// Rotate a world vector into the local frame (`R v`).
-fn to_local_vector(g: &Grid, v: V3) -> V3 {
-    match g.local_rotation {
-        Some(r) => std::array::from_fn(|i| (0..3).map(|j| r[i][j] * v[j]).sum()),
-        None => v,
-    }
+fn to_local_vector(f: &Option<RigidTransform>, v: V3) -> V3 {
+    f.map_or(v, |f| f.vector_to_local(v))
 }
 
 /// Rotate a local vector into the world frame (`R^T v`).
-fn to_world_vector(g: &Grid, v: V3) -> V3 {
-    match g.local_rotation {
-        Some(r) => std::array::from_fn(|i| (0..3).map(|j| r[j][i] * v[j]).sum()),
-        None => v,
-    }
+fn to_world_vector(f: &Option<RigidTransform>, v: V3) -> V3 {
+    f.map_or(v, |f| f.vector_to_world(v))
 }
 
 /// Move a local point to the world frame.
-fn to_world_point(g: &Grid, p: V3) -> V3 {
-    let w = to_world_vector(g, p);
-    match g.local_origin {
-        Some(o) => std::array::from_fn(|i| w[i] + o[i]),
-        None => w,
-    }
+fn to_world_point(f: &Option<RigidTransform>, p: V3) -> V3 {
+    f.map_or(p, |f| f.to_world(p))
 }
 
 /// Port of `get_vectors` for one normal: the strike and dip vectors, scaled by the normal length.
@@ -359,11 +350,11 @@ fn local_directions(
 ) -> FoldDirections {
     let world: Vec<V3> = local
         .iter()
-        .map(|&p| to_world_point(&job.grid, p))
+        .map(|&p| to_world_point(&job.frame, p))
         .collect();
     let (a, b, c) = deformed_orientation(view, &f.geometry, &world, threads);
     let conv =
-        |v: Vec<V3>| -> Vec<V3> { v.iter().map(|&x| to_local_vector(&job.grid, x)).collect() };
+        |v: Vec<V3>| -> Vec<V3> { v.iter().map(|&x| to_local_vector(&job.frame, x)).collect() };
     (conv(a), conv(b), conv(c))
 }
 
@@ -379,8 +370,8 @@ fn norm_target(
     let normals: Vec<[f64; 6]> = table_rows(&data.normal, 6)
         .iter()
         .map(|r| {
-            let p = to_world_point(&job.grid, point(r));
-            let v = to_world_vector(&job.grid, vector(r));
+            let p = to_world_point(&job.frame, point(r));
+            let v = to_world_vector(&job.frame, vector(r));
             [p[0], p[1], p[2], v[0], v[1], v[2]]
         })
         .collect();

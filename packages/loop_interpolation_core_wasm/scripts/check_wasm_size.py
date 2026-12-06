@@ -1,6 +1,6 @@
 """Check the gzip size of the browser wasm (SC-010).
 
-Run with: python -I packages/loop_interpolation_core/scripts/check_wasm_size.py
+Run with: python -I packages/loop_interpolation_core_wasm/scripts/check_wasm_size.py
 Exit code 1 if the gzip size is above the limit.
 """
 

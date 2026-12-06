@@ -28,8 +28,7 @@ fn grid(
         origin,
         nsteps,
         step_vector: step,
-        local_origin: None,
-        local_rotation: None,
+        frame: None,
         values,
     }
 }
@@ -51,8 +50,7 @@ fn rotated_local_frame() {
     let r = [[c, -s, 0.0], [s, c, 0.0], [0.0, 0.0, 1.0]];
     let o = [10.0, 20.0, 30.0];
     let mut g = grid([0.0; 3], [5, 5, 5], [1.0; 3], |q| q[0] + 2.0 * q[1] - q[2]);
-    g.local_origin = Some(o);
-    g.local_rotation = Some(r);
+    g.frame = Some(loop_common_core::transform::RigidTransform::new(o, r).unwrap());
     // World point whose local coordinates are (1.5, 2.5, 3.5).
     let q = [1.5, 2.5, 3.5];
     let p: [f64; 3] = std::array::from_fn(|i| o[i] + (0..3).map(|j| r[j][i] * q[j]).sum::<f64>());

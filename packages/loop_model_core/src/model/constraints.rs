@@ -1,36 +1,15 @@
-//! Rows that depend on other fields: orthogonal rows and splay rows.
+//! Constraints that depend on other fields: orthogonal rows and the splay constraint.
 
+use crate::fault::FaultChain;
 use crate::fault::Side;
 use crate::fault::gradient::{PreparedGradient, finish_gradient, prepare_gradient};
 use crate::mesh::field::FieldEval;
 use crate::model::Model;
-use crate::model::build::{Equality, Grid, Orthogonal, Reference};
+use crate::model::build::{Equality, Orthogonal, Reference};
+use loop_common_core::evaluate::{RegionEvaluator, ScalarEvaluator};
+use loop_common_core::support_constraint::SupportConstraint;
+use loop_common_core::transform::RigidTransform;
 use std::sync::Arc;
-
-/// Rotate a world vector into the local frame of the grid (`R v`).
-fn to_local_vector(grid: &Grid, v: [f64; 3]) -> [f64; 3] {
-    match grid.local_rotation {
-        Some(r) => std::array::from_fn(|i| (0..3).map(|j| r[i][j] * v[j]).sum()),
-        None => v,
-    }
-}
-
-/// Rotate a local vector into the world frame (`R^T v`).
-fn to_world_vector(grid: &Grid, v: [f64; 3]) -> [f64; 3] {
-    match grid.local_rotation {
-        Some(r) => std::array::from_fn(|i| (0..3).map(|j| r[j][i] * v[j]).sum()),
-        None => v,
-    }
-}
-
-/// Move a local point to the world frame.
-fn to_world(grid: &Grid, p: [f64; 3]) -> [f64; 3] {
-    let w = to_world_vector(grid, p);
-    match grid.local_origin {
-        Some(o) => std::array::from_fn(|i| w[i] + o[i]),
-        None => w,
-    }
-}
 
 /// The tangent rows of an `Orthogonal` entry.
 #[derive(Debug, Clone, Default, PartialEq)]
@@ -41,35 +20,27 @@ pub struct OrthogonalRows {
     pub excluded: usize,
 }
 
-/// The value rows of an `Equality` (splay) entry.
-#[derive(Debug, Clone, Default, PartialEq)]
-pub struct SplayRows {
-    /// 5 values for each selected grid node: x y z v w, in the local frame (x-fastest order).
-    pub rows: Vec<f64>,
-    /// The number of selected nodes left out because the reference value is not finite.
-    pub excluded: usize,
-    /// True when the splay region cannot be identified: the median equals the reference
-    /// extent, the reference extent is NaN, or the side is unknown. Then `rows` is empty.
-    pub no_overlap: bool,
-}
-
 /// Make the tangent rows of an `Orthogonal` entry from the gradient of its reference field.
 ///
 /// Points where the gradient is not finite or is zero are left out and counted in
 /// `excluded`. If the reference is not in the model, the result is empty.
-pub fn orthogonal_rows(model: &Model, grid: &Grid, spec: &Orthogonal) -> OrthogonalRows {
-    orthogonal_rows_with(model, grid, spec, None)
+pub fn orthogonal_rows(
+    model: &Model,
+    frame: &Option<RigidTransform>,
+    spec: &Orthogonal,
+) -> OrthogonalRows {
+    orthogonal_rows_with(model, frame, spec, None)
 }
 
 /// As `orthogonal_rows`; `own` is the field and the cutters of a frame member that is built
 /// but not yet installed in the chain (a reference to the own fault).
 pub fn orthogonal_rows_with(
     model: &Model,
-    grid: &Grid,
+    frame: &Option<RigidTransform>,
     spec: &Orthogonal,
     own: Option<(&(dyn FieldEval + Sync), &[usize])>,
 ) -> OrthogonalRows {
-    orthogonal_rows_cached(model, grid, spec, own, &mut GradientCache::default())
+    orthogonal_rows_cached(model, frame, spec, own, &mut GradientCache::default())
 }
 
 /// The restored tetrahedra of the last orthogonal entry. The restore does not read the field,
@@ -91,7 +62,7 @@ struct CacheEntry {
 /// As `orthogonal_rows_with`, reusing the restore of `cache` for equal points and order.
 pub fn orthogonal_rows_cached(
     model: &Model,
-    grid: &Grid,
+    frame: &Option<RigidTransform>,
     spec: &Orthogonal,
     own: Option<(&(dyn FieldEval + Sync), &[usize])>,
     cache: &mut GradientCache,
@@ -117,7 +88,10 @@ pub fn orthogonal_rows_cached(
     let restored = vec![false; n];
     let jumping: Vec<bool> = (0..n).map(|i| order.contains(&i)).collect();
     let local: Vec<[f64; 3]> = spec.points.as_chunks::<3>().0.to_vec();
-    let world: Vec<[f64; 3]> = local.iter().map(|&p| to_world(grid, p)).collect();
+    let world: Vec<[f64; 3]> = local
+        .iter()
+        .map(|&p| frame.map_or(p, |f| f.to_world(p)))
+        .collect();
     // As Python `evaluate_gradient`: a field without faults has the gradient of its grid;
     // a faulted field has the gradient of a tetrahedron of the restored points.
     let grads: Vec<[f64; 3]> = if order.is_empty() {
@@ -157,7 +131,8 @@ pub fn orthogonal_rows_cached(
             excluded += 1;
             continue;
         }
-        let v = to_local_vector(grid, g.map(|x| x / norm));
+        let u = g.map(|x| x / norm);
+        let v = frame.map_or(u, |f| f.vector_to_local(u));
         rows.extend_from_slice(p);
         rows.extend_from_slice(&v);
         rows.push(spec.weight);
@@ -165,39 +140,93 @@ pub fn orthogonal_rows_cached(
     OrthogonalRows { rows, excluded }
 }
 
-/// Make the value rows of an `Equality` entry from the host fault field.
+/// The values of the host fault member 0 at world points.
+#[derive(Clone)]
+struct HostValues {
+    chain: FaultChain,
+    host: usize,
+}
+
+impl HostValues {
+    /// Return the value of coordinate `c` of the host fault at the world point `p`.
+    fn value(&self, c: usize, p: [f64; 3]) -> f64 {
+        let n = self.chain.faults.len();
+        let sides = vec![Side::Free; n];
+        let restored = vec![false; n];
+        self.chain.frame_value(self.host, c, p, &sides, &restored)
+    }
+}
+
+impl ScalarEvaluator for HostValues {
+    fn values(&self, points: &[f64]) -> Vec<f64> {
+        points
+            .as_chunks::<3>()
+            .0
+            .iter()
+            .map(|p| self.value(0, *p))
+            .collect()
+    }
+}
+
+/// The splay region: the points on the low side of the host extent at the splay surface.
+struct SplayRegion {
+    host: HostValues,
+    /// The extent of the host at the splay surface.
+    iv: f64,
+    /// True if the median of the extents is above `iv`.
+    low_side: bool,
+}
+
+impl RegionEvaluator for SplayRegion {
+    fn contains(&self, points: &[f64]) -> Vec<bool> {
+        points
+            .as_chunks::<3>()
+            .0
+            .iter()
+            .map(|p| {
+                let e = self.host.value(2, *p);
+                // A NaN extent gives false in both tests.
+                if self.low_side {
+                    e < self.iv
+                } else {
+                    e > self.iv
+                }
+            })
+            .collect()
+    }
+}
+
+/// Make the splay constraint of an `Equality` entry from the host fault field.
 ///
-/// A node is selected when it is on the low side of the host extent at the splay surface.
-/// If the side cannot be found, `no_overlap` is true and the rows are empty. Selected nodes
-/// with a reference value that is not finite are left out and counted in `excluded`.
-pub fn splay_rows(model: &Model, grid: &Grid, spec: &Equality) -> SplayRows {
-    let none = SplayRows {
-        no_overlap: true,
-        ..Default::default()
-    };
+/// A node is in the region when it is on the low side of the host extent at the splay
+/// surface. Return `None` when the splay region cannot be identified: the median equals the
+/// reference extent, the reference extent is NaN, or the side is unknown.
+pub fn splay_constraint(model: &Model, spec: &Equality) -> Option<SupportConstraint> {
     let chain = &model.chain;
     if spec.host >= chain.faults.len() {
-        return none;
+        return None;
     }
-    let n = chain.faults.len();
-    let sides = vec![Side::Free; n];
-    let restored = vec![false; n];
-    let value = |c: usize, p: [f64; 3]| chain.frame_value(spec.host, c, p, &sides, &restored);
-    let ext: Vec<f64> = spec.surface_points.iter().map(|&p| value(2, p)).collect();
+    let host = HostValues {
+        chain: chain.clone(),
+        host: spec.host,
+    };
+    let ext: Vec<f64> = spec
+        .surface_points
+        .iter()
+        .map(|&p| host.value(2, p))
+        .collect();
     // The surface point nearest to the host surface; NaN is skipped.
     let mut best: Option<(f64, f64)> = None;
     for (&p, &e) in spec.surface_points.iter().zip(&ext) {
-        let s = value(0, p).abs();
+        let s = host.value(0, p).abs();
         if !s.is_nan() && best.is_none_or(|(b, _)| s < b) {
             best = Some((s, e));
         }
     }
     let mut finite: Vec<f64> = ext.into_iter().filter(|e| !e.is_nan()).collect();
-    let Some((_, iv)) = best else {
-        return none;
-    };
+    let (_, iv) = best?;
     if finite.is_empty() || iv.is_nan() {
-        return none;
+        return None;
     }
     finite.sort_by(f64::total_cmp);
     let m = finite.len();
@@ -207,36 +236,17 @@ pub fn splay_rows(model: &Model, grid: &Grid, spec: &Equality) -> SplayRows {
         (finite[m / 2 - 1] + finite[m / 2]) / 2.0
     };
     if med == iv {
-        return none;
+        return None;
     }
-    let mut rows = Vec::new();
-    let mut excluded = 0;
-    for k in 0..grid.nsteps[2] {
-        for j in 0..grid.nsteps[1] {
-            for i in 0..grid.nsteps[0] {
-                let l = [i, j, k].map(|a| a as f64);
-                let node: [f64; 3] =
-                    std::array::from_fn(|a| grid.origin[a] + l[a] * grid.step_vector[a]);
-                let w = to_world(grid, node);
-                let e = value(2, w);
-                let selected = if med > iv { e < iv } else { e > iv };
-                if !selected {
-                    continue;
-                }
-                let v = value(0, w);
-                if v.is_finite() {
-                    rows.extend_from_slice(&node);
-                    rows.push(v * spec.scale);
-                    rows.push(spec.weight);
-                } else {
-                    excluded += 1;
-                }
-            }
-        }
-    }
-    SplayRows {
-        rows,
-        excluded,
-        no_overlap: false,
-    }
+    let region = SplayRegion {
+        host: host.clone(),
+        iv,
+        low_side: med > iv,
+    };
+    Some(SupportConstraint::FixedValues {
+        reference: Arc::new(host),
+        scale: spec.scale,
+        region: Arc::new(region),
+        weight: spec.weight,
+    })
 }

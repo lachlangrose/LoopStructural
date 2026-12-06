@@ -11,12 +11,37 @@ use loop_common_core::support_rules::{drop_report, finite_locations};
 use loop_common_core::transform::RigidTransform;
 
 use crate::field::Field;
-use crate::interpolator::RegularisationWeights;
+use crate::interpolator::{BorderRegularisationWeights, RegularisationWeights};
 use crate::problem::Problem;
 use crate::settings::{Precision, Settings};
 
 /// Name of the method.
 const METHOD: &str = "fdi";
+
+/// Names of the settings for the six weights of the regulariser: dxx, dyy, dzz, dxy, dxz, dyz.
+const REGULARISATION_NAMES: [&str; 6] = [
+    "regularisation_dxx",
+    "regularisation_dyy",
+    "regularisation_dzz",
+    "regularisation_dxy",
+    "regularisation_dxz",
+    "regularisation_dyz",
+];
+
+/// Names of the settings for the three weights of the border regulariser: dx, dy, dz.
+const BORDER_NAMES: [&str; 3] = ["border_dx", "border_dy", "border_dz"];
+
+/// Names of the settings that go straight into the solver `Settings`.
+/// `budget_bytes` is an integer or `false`. `inner_max_iter` is an integer.
+/// The others are floats.
+const SOLVER_NAMES: [&str; 6] = [
+    "budget_bytes",
+    "rho",
+    "inner_max_iter",
+    "inner_tol",
+    "admm_abs_tol",
+    "admm_rel_tol",
+];
 
 /// Return the snake case name of an observation kind.
 fn observation_kind_name(kind: ObservationKind) -> &'static str {
@@ -57,8 +82,10 @@ pub struct FdiMethod {
     settings: Settings,
     /// Ridge factor. `None`: the default of the problem.
     ridge_factor: Option<f64>,
-    /// Weight of the main regulariser. `None`: the default of the problem.
-    regularisation: Option<f64>,
+    /// Weights of the main regulariser. `None`: the default of the problem.
+    regularisation: Option<RegularisationWeights>,
+    /// Weights of the border regulariser. `None`: the default of the problem.
+    border: Option<BorderRegularisationWeights>,
     /// Start vector. `None`: start from the last solution, or from zero.
     start: Option<Vec<f64>>,
     /// The solved field. `None` before the first solve.
@@ -92,6 +119,21 @@ impl FdiMethod {
                 setting::PRECISION,
                 setting::RIDGE_FACTOR,
                 setting::REGULARISATION,
+                REGULARISATION_NAMES[0],
+                REGULARISATION_NAMES[1],
+                REGULARISATION_NAMES[2],
+                REGULARISATION_NAMES[3],
+                REGULARISATION_NAMES[4],
+                REGULARISATION_NAMES[5],
+                BORDER_NAMES[0],
+                BORDER_NAMES[1],
+                BORDER_NAMES[2],
+                SOLVER_NAMES[0],
+                SOLVER_NAMES[1],
+                SOLVER_NAMES[2],
+                SOLVER_NAMES[3],
+                SOLVER_NAMES[4],
+                SOLVER_NAMES[5],
             ],
         };
         Ok(Self {
@@ -103,6 +145,7 @@ impl FdiMethod {
             settings: Settings::default(),
             ridge_factor: None,
             regularisation: None,
+            border: None,
             start: None,
             field: None,
             values: Vec::new(),
@@ -298,9 +341,59 @@ impl Interpolator for FdiMethod {
                 };
             }
             (setting::RIDGE_FACTOR, SettingValue::Float(v)) => self.ridge_factor = Some(v),
-            (setting::REGULARISATION, SettingValue::Float(v)) => self.regularisation = Some(v),
-            (setting::TOL | setting::MAX_ITER | setting::PRECISION, _)
-            | (setting::RIDGE_FACTOR | setting::REGULARISATION, _) => {
+            (setting::REGULARISATION, SettingValue::Float(v)) => {
+                self.regularisation = Some(RegularisationWeights {
+                    dxx: v,
+                    dyy: v,
+                    dzz: v,
+                    dxy: v,
+                    dxz: v,
+                    dyz: v,
+                });
+            }
+            (n, SettingValue::Float(v)) if REGULARISATION_NAMES.contains(&n) => {
+                let w = self.regularisation.get_or_insert_with(Default::default);
+                match n {
+                    "regularisation_dxx" => w.dxx = v,
+                    "regularisation_dyy" => w.dyy = v,
+                    "regularisation_dzz" => w.dzz = v,
+                    "regularisation_dxy" => w.dxy = v,
+                    "regularisation_dxz" => w.dxz = v,
+                    _ => w.dyz = v,
+                }
+            }
+            (n, SettingValue::Float(v)) if BORDER_NAMES.contains(&n) => {
+                let w = self.border.get_or_insert_with(Default::default);
+                match n {
+                    "border_dx" => w.dx = v,
+                    "border_dy" => w.dy = v,
+                    _ => w.dz = v,
+                }
+            }
+            // A budget of `false` means no budget. SettingValue has no None.
+            ("budget_bytes", SettingValue::Int(v)) if v >= 0 => {
+                self.settings.budget_bytes = Some(v as u64);
+            }
+            ("budget_bytes", SettingValue::Bool(false)) => self.settings.budget_bytes = None,
+            ("rho", SettingValue::Float(v)) => self.settings.rho = v,
+            ("inner_max_iter", SettingValue::Int(v)) if v >= 0 => {
+                self.settings.inner_max_iter = v as usize;
+            }
+            ("inner_tol", SettingValue::Float(v)) => self.settings.inner_tol = v,
+            ("admm_abs_tol", SettingValue::Float(v)) => self.settings.admm_abs_tol = v,
+            ("admm_rel_tol", SettingValue::Float(v)) => self.settings.admm_rel_tol = v,
+            (n, _)
+                if matches!(
+                    n,
+                    setting::TOL
+                        | setting::MAX_ITER
+                        | setting::PRECISION
+                        | setting::RIDGE_FACTOR
+                        | setting::REGULARISATION
+                ) || SOLVER_NAMES.contains(&n)
+                    || REGULARISATION_NAMES.contains(&n)
+                    || BORDER_NAMES.contains(&n) =>
+            {
                 return Err(Self::bad_setting(name, "wrong type or value"));
             }
             _ => {
@@ -326,14 +419,10 @@ impl Interpolator for FdiMethod {
             p.set_ridge_factor(r)?;
         }
         if let Some(w) = self.regularisation {
-            p.set_regularisation(RegularisationWeights {
-                dxx: w,
-                dyy: w,
-                dzz: w,
-                dxy: w,
-                dxz: w,
-                dyz: w,
-            });
+            p.set_regularisation(w);
+        }
+        if let Some(w) = self.border {
+            p.set_border_regularisation(w);
         }
         for o in &self.observations {
             match o {
@@ -654,5 +743,177 @@ mod tests {
                 count: 4,
             }]
         );
+    }
+
+    /// Points of three value observations that depend on the regulariser.
+    const POINTS: [f64; 9] = [0.5, 0.5, 0.5, 3.5, 1.5, 2.5, 1.5, 3.5, 3.5];
+    /// Values of the three value observations.
+    const VALUES: [f64; 3] = [0.0, 4.0, -2.0];
+
+    /// Solve with `FdiMethod` and the given settings. Return the node values.
+    fn solve_with_settings(settings: &[(&str, f64)]) -> Vec<f64> {
+        let grid = StructuredGrid3D::new([0.0; 3], [5, 5, 5], [1.0; 3]);
+        let mut m = FdiMethod::new(grid, None).unwrap();
+        m.add_observation(Observation::Value {
+            points: POINTS.to_vec(),
+            values: VALUES.to_vec(),
+            weights: vec![1.0; 3],
+        })
+        .unwrap();
+        for (name, v) in settings {
+            m.set_setting(name, SettingValue::Float(*v)).unwrap();
+        }
+        m.solve().unwrap();
+        m.values().to_vec()
+    }
+
+    /// Solve with `Problem` and the given weights. Return the node values.
+    fn solve_with_problem(
+        regularisation: RegularisationWeights,
+        border: BorderRegularisationWeights,
+    ) -> Vec<f64> {
+        let mut p = Problem::new([0.0; 3], [5, 5, 5], [1.0; 3]).unwrap();
+        p.set_regularisation(regularisation);
+        p.set_border_regularisation(border);
+        p.add_value(&POINTS, &VALUES, &[1.0; 3]).unwrap();
+        p.solve(Settings::default()).unwrap().0.values_f64()
+    }
+
+    /// Return the weights dxx, dyy, dzz, dxy, dxz, dyz.
+    fn weights(w: [f64; 6]) -> RegularisationWeights {
+        RegularisationWeights {
+            dxx: w[0],
+            dyy: w[1],
+            dzz: w[2],
+            dxy: w[3],
+            dxz: w[4],
+            dyz: w[5],
+        }
+    }
+
+    #[test]
+    fn solver_settings_are_accepted_and_stored() {
+        let mut m = method(None);
+        m.set_setting("budget_bytes", SettingValue::Int(123))
+            .unwrap();
+        m.set_setting("rho", SettingValue::Float(2.0)).unwrap();
+        m.set_setting("inner_max_iter", SettingValue::Int(7))
+            .unwrap();
+        m.set_setting("inner_tol", SettingValue::Float(1e-3))
+            .unwrap();
+        m.set_setting("admm_abs_tol", SettingValue::Float(1e-2))
+            .unwrap();
+        m.set_setting("admm_rel_tol", SettingValue::Float(1e-1))
+            .unwrap();
+        let s = &m.settings;
+        assert_eq!(s.budget_bytes, Some(123));
+        assert_eq!(s.rho, 2.0);
+        assert_eq!(s.inner_max_iter, 7);
+        assert_eq!(s.inner_tol, 1e-3);
+        assert_eq!(s.admm_abs_tol, 1e-2);
+        assert_eq!(s.admm_rel_tol, 1e-1);
+        m.set_setting("budget_bytes", SettingValue::Bool(false))
+            .unwrap();
+        assert_eq!(m.settings.budget_bytes, None);
+        for name in SOLVER_NAMES {
+            assert!(m.capabilities().settings.contains(&name), "{name}");
+        }
+    }
+
+    #[test]
+    fn solver_settings_with_a_wrong_type_give_invalid_input() {
+        let mut m = method(None);
+        let bad = [
+            ("budget_bytes", SettingValue::Int(-1)),
+            ("budget_bytes", SettingValue::Bool(true)),
+            ("budget_bytes", SettingValue::Float(1.0)),
+            ("rho", SettingValue::Text("x".to_string())),
+            ("inner_max_iter", SettingValue::Int(-1)),
+            ("inner_max_iter", SettingValue::Float(1.0)),
+            ("inner_tol", SettingValue::Int(1)),
+            ("admm_abs_tol", SettingValue::Bool(true)),
+            ("admm_rel_tol", SettingValue::Text("x".to_string())),
+        ];
+        for (name, v) in bad {
+            let e = m.set_setting(name, v).unwrap_err();
+            assert!(matches!(e, CoreError::InvalidInput { .. }), "{name}: {e:?}");
+        }
+    }
+
+    #[test]
+    fn small_budget_reaches_the_solver() {
+        let mut m = method(None);
+        m.set_setting("budget_bytes", SettingValue::Int(1)).unwrap();
+        let e = m.solve().unwrap_err();
+        assert!(matches!(e, CoreError::OverBudget { .. }), "{e:?}");
+    }
+
+    #[test]
+    fn capabilities_list_the_regulariser_settings() {
+        let m = method(None);
+        for name in REGULARISATION_NAMES.iter().chain(&BORDER_NAMES) {
+            assert!(m.capabilities().settings.contains(name), "{name}");
+        }
+    }
+
+    #[test]
+    fn unset_weights_equal_the_default_weights_of_the_problem() {
+        let a = solve_with_settings(&[]);
+        let b = solve_with_problem(Default::default(), Default::default());
+        assert_eq!(a, b);
+    }
+
+    #[test]
+    fn single_regularisation_setting_sets_all_six_weights() {
+        let a = solve_with_settings(&[("regularisation", 3.0)]);
+        let b = solve_with_problem(weights([3.0; 6]), Default::default());
+        assert_eq!(a, b);
+        let c = solve_with_problem(Default::default(), Default::default());
+        assert_ne!(a, c);
+    }
+
+    #[test]
+    fn each_regularisation_weight_reaches_the_problem() {
+        for (k, name) in REGULARISATION_NAMES.iter().enumerate() {
+            let mut w = [1.0; 6];
+            w[k] = 7.0;
+            let a = solve_with_settings(&[(name, 7.0)]);
+            let b = solve_with_problem(weights(w), Default::default());
+            assert_eq!(a, b, "{name}");
+        }
+    }
+
+    #[test]
+    fn single_setting_then_one_weight_overrides_that_weight() {
+        let a = solve_with_settings(&[("regularisation", 2.0), ("regularisation_dxy", 9.0)]);
+        let b = solve_with_problem(weights([2.0, 2.0, 2.0, 9.0, 2.0, 2.0]), Default::default());
+        assert_eq!(a, b);
+    }
+
+    #[test]
+    fn each_border_weight_reaches_the_problem() {
+        for (k, name) in BORDER_NAMES.iter().enumerate() {
+            let mut w = [1.0; 3];
+            w[k] = 0.0;
+            let a = solve_with_settings(&[(name, 0.0)]);
+            let border = BorderRegularisationWeights {
+                dx: w[0],
+                dy: w[1],
+                dz: w[2],
+            };
+            let b = solve_with_problem(Default::default(), border);
+            assert_eq!(a, b, "{name}");
+        }
+    }
+
+    #[test]
+    fn regulariser_setting_with_a_wrong_type_is_an_error() {
+        let mut m = method(None);
+        for name in ["regularisation_dyz", "border_dz"] {
+            assert!(matches!(
+                m.set_setting(name, SettingValue::Int(1)),
+                Err(CoreError::InvalidInput { .. })
+            ));
+        }
     }
 }

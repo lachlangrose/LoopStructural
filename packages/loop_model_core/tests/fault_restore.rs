@@ -25,8 +25,7 @@ fn grid(f: impl Fn(f64, f64, f64) -> f64) -> GridField {
         origin: [-5.0; 3],
         nsteps: [N; 3],
         step_vector: [1.0; 3],
-        local_origin: None,
-        local_rotation: None,
+        frame: None,
         values,
     }
 }

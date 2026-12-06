@@ -5,17 +5,12 @@ edition.workspace = true
 
 [lib]
 name = "loop_interpolation_core"
-crate-type = ["cdylib", "rlib"]
+crate-type = ["rlib"]
 
 [dependencies]
 loop-common-core.workspace = true
 rayon = { workspace = true, optional = true }
-pyo3 = { workspace = true, optional = true }
-numpy = { workspace = true, optional = true }
-wasm-bindgen = { workspace = true, optional = true }
 
 [features]
 default = []
 parallel = ["dep:rayon", "loop-common-core/parallel"]
-python = ["dep:pyo3", "dep:numpy"]
-wasm = ["dep:wasm-bindgen"]

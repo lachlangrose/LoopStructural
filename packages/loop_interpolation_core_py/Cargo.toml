@@ -6,3 +6,9 @@ edition.workspace = true
 [lib]
 name = "loop_interpolation_core_py"
 crate-type = ["cdylib"]
+
+[dependencies]
+loop-common-core.workspace = true
+loop-interpolation-core = { workspace = true, features = ["parallel"] }
+pyo3.workspace = true
+numpy.workspace = true

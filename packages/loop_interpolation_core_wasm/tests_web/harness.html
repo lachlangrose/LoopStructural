@@ -7,7 +7,7 @@
 <body>
 <!--
   Test page for the Playwright specs.
-  It starts /web/worker.js as a module Worker. The main thread never loads
+  It starts /loop_interpolation_core_wasm/web/worker.js as a module Worker. The main thread never loads
   the WebAssembly module (story 3, FR-008).
 
   API on window:
@@ -25,7 +25,7 @@
   const messages = [];
   const waiters = [];
 
-  const worker = new Worker('/web/worker.js', { type: 'module' });
+  const worker = new Worker('/loop_interpolation_core_wasm/web/worker.js', { type: 'module' });
   worker.onmessage = (event) => {
     const msg = event.data;
     messages.push(msg);

@@ -20,11 +20,6 @@ pub mod settings;
 pub mod sparse;
 pub mod stencil;
 
-#[cfg(feature = "python")]
-mod python;
-#[cfg(feature = "wasm")]
-mod wasm;
-
 /// Rayon chunk-splitting floor shared by every parallel pass in the CG hot
 /// loop (`cg.rs`, `interpolator.rs`, `stencil.rs`). Rayon's default
 /// splitting for a plain `.par_iter()` recursively halves a slice down to

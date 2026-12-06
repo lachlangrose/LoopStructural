@@ -224,8 +224,8 @@
     Make `pub(crate)` items of `Problem` or `interpolator.rs` visible to `fdi_method.rs` only as needed.
     Binding prep (so that T032 and T033 can run in parallel): list the solver items that `src/python.rs` and `src/wasm.rs` use through `crate::` paths, and make each of them `pub` (and re-export it from `lib.rs`). T032 and T033 must not edit the solver `src/` files except `lib.rs`, `python.rs` and `wasm.rs`.
 
-- [ ] T020 [P] [US1] [M] Make the model build use only the `Interpolator` trait; remove the row code and the solver dependency (FR-014, FR-016, FR-017).
-  - Files: `packages/loop_model_core/Cargo.toml`, `packages/loop_model_core/src/model/build.rs`, `packages/loop_model_core/src/model/constraints.rs`, `packages/loop_model_core/src/model/restore_data.rs`, `packages/loop_model_core/src/model/mod.rs`, `packages/loop_model_core/src/python.rs`, `packages/loop_model_core/src/lib.rs`
+- [x] T020 [P] [US1] [M] Make the model build use only the `Interpolator` trait; remove the row code and the solver dependency (FR-014, FR-016, FR-017).
+  - Files: `packages/loop_model_core/Cargo.toml`, `packages/loop_model_core/src/model/build.rs`, `packages/loop_model_core/src/model/constraints.rs`, `packages/loop_model_core/src/model/restore_data.rs`, `packages/loop_model_core/src/model/mod.rs`, `packages/loop_model_core/src/python.rs`, `packages/loop_model_core/src/lib.rs`, `packages/loop_model_core/src/model/mesh_rows.rs`, `packages/loop_model_core/src/fault/grid_field.rs`, `packages/loop_model_core/tests/`, `packages/loop_interpolation_core/src/fdi_method.rs` (plan Answers A8 to A10)
   - Needs: T019
   - Wave: 9
   - Done when: `cargo test -p loop-model-core --release` passes, and `cargo tree -p loop-model-core -e normal --prefix none` does not list `loop-interpolation-core`.
@@ -353,7 +353,7 @@
 
 ## Phase 6: Stage S5, binding crates and release (story 2)
 
-- [ ] T032 [P] [US2] [M] Create the binding crate `loop_interpolation_core_py`; remove the `python` feature from the solver crate (FR-004, OP3).
+- [x] T032 [P] [US2] [M] Create the binding crate `loop_interpolation_core_py`; remove the `python` feature from the solver crate (FR-004, OP3).
   - Files: `packages/loop_interpolation_core/Cargo.toml`, `packages/loop_interpolation_core/src/lib.rs`, `packages/loop_interpolation_core/src/python.rs`, `packages/loop_interpolation_core/pyproject.toml`, `packages/loop_interpolation_core_py/`
   - Needs: T003, T019
   - Wave: 9
@@ -364,7 +364,7 @@
     Items that `python.rs` needs are already `pub` (T019). If the compiler still shows a private solver item, stop and report; do not edit other solver `src/` files.
     The Python import names and the Python API do not change. Add a `README.md` of 5 lines to the new crate. Runs in parallel with T033 and T034.
 
-- [ ] T033 [P] [US2] [M] Create the binding crate `loop_interpolation_core_wasm` and move the web files (FR-012).
+- [x] T033 [P] [US2] [M] Create the binding crate `loop_interpolation_core_wasm` and move the web files (FR-012).
   - Files: `packages/loop_interpolation_core/src/wasm.rs`, `packages/loop_interpolation_core_wasm/`, `packages/loop_interpolation_core/web/`, `packages/loop_interpolation_core/tests_web/`, `packages/loop_interpolation_core/scripts/`
   - Needs: T003, T004, T019
   - Wave: 9

@@ -8,10 +8,12 @@ cd "$(dirname "$0")/.."
 # The workspace root holds Cargo.toml and Cargo.lock.
 ROOT="$(cd ../.. && pwd)"
 
+# The wasm file has the crate name. The JS glue keeps the name loop_interpolation_core.
 NAME=loop_interpolation_core
+CRATE=loop_interpolation_core_wasm
 
 # Step 1: build the wasm with the size profile.
-cargo build --manifest-path "$ROOT/Cargo.toml" --profile wasm-size --target wasm32-unknown-unknown -p loop-interpolation-core --features wasm
+cargo build --manifest-path "$ROOT/Cargo.toml" --profile wasm-size --target wasm32-unknown-unknown -p loop-interpolation-core-wasm
 
 # Step 2: find the cargo target dir. The user config can set a shared dir.
 # Use the first of python3, python that works.
@@ -23,7 +25,7 @@ TARGET_DIR="$(cargo metadata --manifest-path "$ROOT/Cargo.toml" --format-version
 if command -v cygpath >/dev/null 2>&1; then
   TARGET_DIR="$(cygpath -u "$TARGET_DIR")"
 fi
-WASM="$TARGET_DIR/wasm32-unknown-unknown/wasm-size/$NAME.wasm"
+WASM="$TARGET_DIR/wasm32-unknown-unknown/wasm-size/$CRATE.wasm"
 if [ ! -f "$WASM" ]; then
   echo "error: wasm file not found: $WASM" >&2
   exit 1
