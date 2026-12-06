@@ -182,12 +182,18 @@ spec 008 still passes.
 - **FR-012**: The WebAssembly build of the solver MUST still build and
   pass its present test after the split.
 - **FR-013** (stories 1 and 2): The common crate MUST define the constraint
-  kinds that link the model to an interpolator, as typed data on points:
-  value, gradient (with and without the norm), normal, tangent, orthogonal
-  and parallel to a direction, interface (pair), value inequality and pair
-  inequality. [NEEDS CLARIFICATION: can the fold constraints of spec 011 and
-  the splay equality constraints of spec 010 be written with these kinds?
-  If not, name the kinds that are missing.]
+  kinds that link the model to an interpolator. There are two groups:
+  - Point constraints, as typed data on points: value, gradient (with and
+    without the norm), normal, tangent, interface (pair), value inequality
+    and pair inequality.
+  - Support constraints, which act on the whole support and not on a data
+    point: (a) fixed values, where the field equals a reference field,
+    multiplied by a scale factor, inside a region (a fault splay); (b) a
+    direction constraint over the whole support, where the gradient is
+    orthogonal or parallel to a direction field, or has a given norm (a
+    fold). [NEEDS CLARIFICATION: check the exact forms of the fold
+    constraints in the fold interpolators against (b): orthogonal to the fold
+    axis, the fold-norm alignment, and the constant-norm iteration.]
 - **FR-014** (stories 1 and 2): All interpolation methods MUST implement one
   interpolator interface: add constraints of these kinds, set method
   settings, solve (with warm start and a report), and evaluate value and
@@ -206,6 +212,15 @@ spec 008 still passes.
   through faults, choosing which constraints a feature has) MUST stay in
   the model crate. Method settings (regularisation weights, constant-norm
   iterations) MUST stay with the interpolator.
+
+- **FR-018** (story 1): The common crate MUST define evaluator interfaces:
+  a scalar field, a vector field and a region, each evaluated at a batch of
+  points in world coordinates. A support constraint uses them. The model
+  gives the evaluators (built features, fold frames, region rules). The
+  method chooses where to evaluate them (its own nodes, elements or
+  quadrature points), and converts coordinates with the common transform.
+  A non-finite reference value MUST drop that location, and the solve
+  report MUST count the dropped locations by constraint.
 
 ## Success criteria
 
@@ -244,3 +259,13 @@ spec 008 still passes.
 - **C-003 Retire scope.** [NEEDS CLARIFICATION: which Python modules are
   kept as the facade at the end? The plan lists them after a count of the
   modules in `LoopStructural/modelling` and `packages/loop_interpolation`.]
+- **C-004 Splay and fold constraints.** Can splays and folds use the
+  constraint kinds of FR-013? **Answer** (maintainer, 2026-12-06): a splay
+  is an equality of two fields on a set of nodes; a fold is an
+  orthogonality or norm direction constraint over the whole grid. Check of
+  the code (2026-12-06): `install_equality_constraints` fixes the nodes of
+  the splay fault inside a region to the value of an already built
+  feature, times a scale factor. The reference is known, so no coupled
+  solve is needed. The region is a function of the world coordinates of
+  the nodes (spec 012 lists it as a Python function). The kinds (a) and
+  (b) of FR-013 and the evaluators of FR-018 follow from this.
