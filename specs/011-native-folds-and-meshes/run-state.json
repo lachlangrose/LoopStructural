@@ -75,6 +75,11 @@
       "id": "D-T024-fail",
       "decision": "T024 and T025 marked [!]. T026 Needs T024 kept in the graph but T026 runs anyway (it measures speed and does not need the failed records); T027 follows T026; T027 docs say the 010 Python path stays.",
       "reason": "One new same-field record (ex_fold_1_folded_foliation s1__2) is rounding noise on a near-zero gradient; fixing it needs a measure or tolerance change, which is forbidden."
+    },
+    {
+      "id": "D-T026",
+      "decision": "T026 is done: it records the numbers. SC-002 not met (10.519 s vs 5.214 s; Rust native_build_features is 10.17 s of 11.0 s in cProfile). SC-003 met for 5 features, 2 not measurable. Targets not changed. The baseline was re-measured with model.update() in _build (the first baseline 1.41 s timed lazy support build only, at load 47): new baseline 20.857 s. Load during the run was 14.7 to 22.8 (not under 4).",
+      "reason": "Do not change a target; report."
     }
   ],
   "waves": [
@@ -274,6 +279,12 @@
       {
         "model": "sonnet",
         "result": "fail (gate not met, see measurements.md Gate)"
+      }
+    ],
+    "T026": [
+      {
+        "model": "sonnet",
+        "result": "pass (task done; SC-002 not met)"
       }
     ]
   },

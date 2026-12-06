@@ -513,7 +513,7 @@
 
 ## Phase 8: Finish
 
-- [ ] T026 [Finish] [M] Measure SC-002 and SC-003 (D15, OP9).
+- [x] T026 [Finish] [M] Measure SC-002 and SC-003 (D15, OP9). RESULT: SC-002 FAIL (native build 10.519 s, target 5.214 s = 0.25 x 20.857 s); SC-003 pass for s2[0], s2[1], s1[0], s1[1], s0; s2[2] and s1[2] not measurable (baseline 0.000 s).
   - Files: `benchmarks/native_folds/timing.py`, `specs/011-native-folds-and-meshes/measurements.md`
   - Needs: T001, T022, T024
   - Wave: 9

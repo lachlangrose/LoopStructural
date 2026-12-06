@@ -97,3 +97,79 @@ Counts: pass 1008, fail 19, not_supported 0, error 0.
 - same-field: 18 of 19 failures (`an_fault_splay` 3, `ex_advanced_1_map_with_faults` 9, `ex_basic_7_fault_parameters_b` 2, `_d` 1, `ex_fault_1_faulted_intrusion` 3) fail with the same counts with the 010 engines at the 010 head. They are fault cases, not folds.
 - same-field, new in 011: `ex_fold_1_folded_foliation` gradient `s1__2`: 1.2038856e-05 > 1e-06 at 92 points (x = 750, 1250, 1750, 2250, 3250, 3750). `s1__2` is the cross product of `s1__0` and `s1__1`. `s1__1` has a gradient of 1e-20 to 1e-52 on that grid (0 at 6562 points), so `|grad s1__2|` is 1.6e-78 to 3.9e-29. The P1 gradient of member 0 differs from Python by about 1e-15 (summation order), and the cross product turns it into 1.2e-5 relative. Values of `s1__2` agree (both 0). No tie, element or masking defect was found. No tolerance and no measure was changed.
 - `pytest -m golden_slow` was not run: it asserts the same reports and fails on the same records.
+
+## Baselines (re-measured)
+
+Commit: `9a46390c1b31fddb7f182df7e256c1268885b41a`
+CPU: 12th Gen Intel(R) Core(TM) i7-12700H
+RAYON_NUM_THREADS: not set
+OMP_NUM_THREADS: not set
+Load average (1, 5, 15 min): 14.66, 11.01, 17.21
+
+Median of 3, no profiler. Native fold build and native model off (the Python
+path). The fault-support listing is not run.
+Evaluation: 500000 points in the box, `default_rng(0)`.
+
+| Measure | Median time |
+| --- | --- |
+| Build of `plot_2_refolded_folds.py` model (with `model.update()`) | 20.857 s |
+| evaluate_value s2[0] | 0.173 s |
+| evaluate_value s2[1] | 0.172 s |
+| evaluate_value s2[2] | 0.000 s |
+| evaluate_value s1[0] | 0.909 s |
+| evaluate_value s1[1] | 0.169 s |
+| evaluate_value s1[2] | 0.000 s |
+| evaluate_value s0 | 0.906 s |
+
+## Results
+
+Commit: `9a46390c1b31fddb7f182df7e256c1268885b41a`
+CPU: 12th Gen Intel(R) Core(TM) i7-12700H
+RAYON_NUM_THREADS: not set
+OMP_NUM_THREADS: not set
+Load average (1, 5, 15 min): 22.84, 14.22, 17.81
+
+Median of 3, no profiler. Native fold build on (default). Same points and
+thread settings as the re-measured baselines. Targets use the re-measured baselines.
+
+| Measure | Baseline | Factor | Target | Measured | Result |
+| --- | --- | --- | --- | --- | --- |
+| SC-002 build | 20.857 s | 0.25 | 5.214 s | 10.519 s | fail |
+| SC-003 s2[0] | 0.173 s | 0.15 | 0.026 s | 0.004 s | pass |
+| SC-003 s2[1] | 0.172 s | 0.15 | 0.026 s | 0.004 s | pass |
+| SC-003 s2[2] | 0.000 s | 0.15 | 0.000 s | 0.000 s | not measurable (baseline about 0) |
+| SC-003 s1[0] | 0.909 s | 0.15 | 0.136 s | 0.012 s | pass |
+| SC-003 s1[1] | 0.169 s | 0.15 | 0.025 s | 0.005 s | pass |
+| SC-003 s1[2] | 0.000 s | 0.15 | 0.000 s | 0.000 s | not measurable (baseline about 0) |
+| SC-003 s0 | 0.906 s | 0.15 | 0.136 s | 0.012 s | pass |
+
+Python part of one native build (median of 3):
+
+- prepare_native_job (total): 0.033 s
+- profile fit (`fit`): 0.003 s
+- av_fold_axis (`calculate_intersection_lineation`): 0.006 s
+
+Failed: SC-002 build
+
+cProfile, top 15 rows (separate run):
+
+`build`:
+
+```
+   ncalls  tottime  percall  cumtime  percall filename:lineno(function)
+        1    0.000    0.000   11.021   11.021 /home/lgrose/dev/LoopStructural-011/benchmarks/native_folds/timing.py:312(<lambda>)
+        1    0.000    0.000   11.021   11.021 /home/lgrose/dev/LoopStructural-011/benchmarks/native_folds/timing.py:115(_build)
+     23/5    0.000    0.000   11.017    2.203 /home/lgrose/dev/LoopStructural-011/LoopStructural/utils/_api_registry.py:25(wrapper)
+        1    0.000    0.000   10.324   10.324 /home/lgrose/dev/LoopStructural-011/LoopStructural/modelling/core/geological_model.py:1655(update)
+        1    0.000    0.000   10.324   10.324 /home/lgrose/dev/LoopStructural-011/LoopStructural/modelling/core/geological_model.py:1662(_update)
+        1    0.000    0.000   10.324   10.324 /home/lgrose/dev/LoopStructural-011/LoopStructural/modelling/core/geological_model.py:1696(_build_features)
+        1    0.000    0.000   10.324   10.324 /home/lgrose/dev/LoopStructural-011/LoopStructural/modelling/core/_native_build.py:1043(build)
+        1    0.000    0.000   10.324   10.324 /home/lgrose/dev/LoopStructural-011/LoopStructural/modelling/core/_native_build.py:1012(_walk)
+        3    0.000    0.000   10.169    3.390 /home/lgrose/dev/LoopStructural-011/LoopStructural/modelling/core/_native_build.py:950(flush)
+        3   10.168    3.389   10.168    3.389 {method 'build_features' of 'builtins.NativeModel' objects}
+        3    0.000    0.000    5.499    1.833 /home/lgrose/dev/LoopStructural-011/LoopStructural/modelling/core/_native_build.py:873(_flush_for_fold)
+        1    0.000    0.000    5.318    5.318 /home/lgrose/dev/LoopStructural-011/LoopStructural/modelling/core/_native_build.py:908(add_feature)
+        3    0.000    0.000    0.692    0.231 /home/lgrose/dev/LoopStructural-011/LoopStructural/modelling/core/geological_model.py:774(create_and_add_feature)
+        3    0.000    0.000    0.692    0.231 /home/lgrose/dev/LoopStructural-011/LoopStructural/modelling/core/_feature_registry.py:19(create)
+        7    0.000    0.000    0.671    0.096 /home/lgrose/dev/LoopStructural-011/LoopStructural/modelling/features/builders/_geological_feature_builder.py:59(__init__)
+```

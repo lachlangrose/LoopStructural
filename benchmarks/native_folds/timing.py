@@ -11,7 +11,14 @@ frame member. It builds the model part of ``examples/2_fold/plot_2_refolded_fold
 "Baselines" and "Targets". SC-002 is 0.25 x the build time. SC-003 is 0.15 x the
 evaluation time of each feature.
 
-``--measure`` is a stub until task T026.
+``--baseline-quick`` skips the check of the start and of the fault supports. It builds
+with the native fold build off (the baseline of the Python path), and writes the section
+"Baselines (re-measured)".
+
+``--measure`` runs ``--baseline-quick``. It then builds with the native fold build on,
+evaluates the same points, and writes the section "Results" (SC-002, SC-003, the time of
+the Python part). If a target fails, it adds the top 15 lines of ``cProfile`` (a
+separate run).
 """
 
 # ruff: noqa: ANN001, ANN201, ANN202, D103  (a measurement script)
@@ -19,9 +26,12 @@ evaluation time of each feature.
 from __future__ import annotations
 
 import argparse
+import cProfile
 import importlib
 import inspect
+import io
 import os
+import pstats
 import statistics
 import subprocess
 import time
@@ -102,8 +112,12 @@ def _fault_supports():
     return rows, bad
 
 
-def _build():
-    """Build the model part of ``plot_2_refolded_folds.py`` (no viewer)."""
+def _build(native=None):
+    """Build the model part of ``plot_2_refolded_folds.py`` (no viewer).
+
+    ``native`` sets the native fold build and the native model evaluation
+    (None: the default; False: the Python path of both).
+    """
     from LoopStructural import GeologicalModel
     from LoopStructural.datasets import load_laurent2016
 
@@ -115,6 +129,9 @@ def _build():
     data = pd.concat([data, extra], sort=False)
     model = GeologicalModel(bb[0, :], bb[1, :])
     model.data = data
+    if native is not None:
+        model._native_build_enabled = native
+        model._native_model_enabled = native
     s2 = model.create_and_add_fold_frame("s2", nelements=10000, buffer=0.5, solver="lu", damp=True)
     s1 = model.create_and_add_folded_fold_frame(
         "s1", fold_frame=s2, av_fold_axis=True, nelements=50000, buffer=0.3, limb_wl=4
@@ -122,6 +139,7 @@ def _build():
     s0 = model.create_and_add_folded_foliation(
         "s0", fold_frame=s1, av_fold_axis=True, nelements=50000, buffer=0.2
     )
+    model.update()  # the features build on demand; force the solves into the build time
     return model, bb, (s2, s1, s0)
 
 
@@ -139,6 +157,167 @@ def _cpu():
         if line.startswith("model name"):
             return line.split(":", 1)[1].strip()
     return "unknown"
+
+
+def _conditions():
+    """Return the lines that describe the run conditions."""
+    sha = subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip()
+    return [
+        f"Commit: `{sha}`",
+        f"CPU: {_cpu()}",
+        f"RAYON_NUM_THREADS: {os.environ.get('RAYON_NUM_THREADS', 'not set')}",
+        f"OMP_NUM_THREADS: {os.environ.get('OMP_NUM_THREADS', 'not set')}",
+        f"Load average (1, 5, 15 min): {', '.join(f'{x:.2f}' for x in os.getloadavg())}",
+    ]
+
+
+def _points(bb):
+    rng = np.random.default_rng(0)
+    return bb[0] + rng.random((N_POINTS, 3)) * (bb[1] - bb[0])
+
+
+def _features(s2, s1, s0):
+    return dict(zip(NAMES, (s2[0], s2[1], s2[2], s1[0], s1[1], s1[2], s0)))
+
+
+def _time_all(native):
+    """Return the median build time and the median evaluation time of each feature."""
+    t_build = _median(lambda: _build(native))
+    _, bb, parts = _build(native)
+    pts = _points(bb)
+    t = {k: _median(lambda f=f: f.evaluate_value(pts)) for k, f in _features(*parts).items()}
+    return t_build, t
+
+
+def _replace_section(path, title, body):
+    """Write the section ``## title`` at the end of the file; drop an older one."""
+    text = path.read_text() if path.exists() else ""
+    head, sep, rest = text.partition(f"## {title}\n")
+    if sep:
+        rest = rest[rest.find("\n## ") + 1 :] if "\n## " in rest else ""
+        text = head + rest
+    path.write_text(text.rstrip("\n") + f"\n\n## {title}\n\n" + "\n".join(body) + "\n")
+
+
+def _baseline_quick_lines():
+    t_build, t = _time_all(False)
+    lines = [
+        *_conditions(),
+        "",
+        f"Median of {RUNS}, no profiler. Native fold build and native model off (the Python",
+        "path). The fault-support listing is not run.",
+        f"Evaluation: {N_POINTS} points in the box, `default_rng(0)`.",
+        "",
+        "| Measure | Median time |",
+        "| --- | --- |",
+        f"| Build of `plot_2_refolded_folds.py` model (with `model.update()`) | {t_build:.3f} s |",
+    ]
+    lines += [f"| evaluate_value {k} | {v:.3f} s |" for k, v in t.items()]
+    return lines, t_build, t
+
+
+def _python_part():
+    """Return the median times of the Python part of one native build."""
+    from LoopStructural.modelling.features.builders import FoldedFeatureBuilder
+    from LoopStructural.modelling.features.fold import FoldFrame
+    from LoopStructural.modelling.features.fold.fold_function._base_fold_rotation_angle import (
+        BaseFoldRotationAngleProfile,
+    )
+
+    targets = {
+        "prepare_native_job (total)": (FoldedFeatureBuilder, "prepare_native_job"),
+        "profile fit (`fit`)": (BaseFoldRotationAngleProfile, "fit"),
+        "av_fold_axis (`calculate_intersection_lineation`)": (
+            FoldFrame,
+            "calculate_intersection_lineation",
+        ),
+    }
+    acc = dict.fromkeys(targets, 0.0)
+    originals = {k: getattr(c, n) for k, (c, n) in targets.items()}
+
+    def wrap(key):
+        def timed(*a: object, **kw: object) -> object:
+            start = time.perf_counter()
+            try:
+                return originals[key](*a, **kw)
+            finally:
+                acc[key] += time.perf_counter() - start
+
+        return timed
+
+    for k, (c, n) in targets.items():
+        setattr(c, n, wrap(k))
+    runs = {k: [] for k in targets}
+    try:
+        for _ in range(RUNS):
+            acc.update(dict.fromkeys(acc, 0.0))
+            _build(True)
+            for k, v in acc.items():
+                runs[k].append(v)
+    finally:
+        for k, (c, n) in targets.items():
+            setattr(c, n, originals[k])
+    return {k: statistics.median(v) for k, v in runs.items()}
+
+
+def _profile(fn, rows=15):
+    """Return the first ``rows`` function rows of a cumulative cProfile of ``fn``."""
+    prof = cProfile.Profile()
+    prof.runcall(fn)
+    out = io.StringIO()
+    pstats.Stats(prof, stream=out).sort_stats("cumulative").print_stats(rows)
+    text = out.getvalue().splitlines()
+    start = next(i for i, x in enumerate(text) if "ncalls" in x)
+    return text[start : start + 1 + rows]
+
+
+def measure(path):
+    base_lines, b_build, b_t = _baseline_quick_lines()
+    _replace_section(path, "Baselines (re-measured)", base_lines)
+    print("\n".join(base_lines))
+    t_build, t = _time_all(True)
+    py = _python_part()
+    rows = [("SC-002 build", SC002_FACTOR, b_build, t_build)]
+    rows += [(f"SC-003 {k}", SC003_FACTOR, b_t[k], t[k]) for k in NAMES]
+    lines = [
+        *_conditions(),
+        "",
+        f"Median of {RUNS}, no profiler. Native fold build on (default). Same points and",
+        "thread settings as the re-measured baselines. Targets use the re-measured baselines.",
+        "",
+        "| Measure | Baseline | Factor | Target | Measured | Result |",
+        "| --- | --- | --- | --- | --- | --- |",
+    ]
+    failed = []
+    for name, factor, base, now in rows:
+        if base < 0.005:
+            res = "not measurable (baseline about 0)"
+        elif now <= factor * base:
+            res = "pass"
+        else:
+            res = "fail"
+            failed.append(name)
+        lines.append(
+            f"| {name} | {base:.3f} s | {factor} | {factor * base:.3f} s | {now:.3f} s | {res} |"
+        )
+    lines += ["", "Python part of one native build (median of 3):", ""]
+    lines += [f"- {k}: {v:.3f} s" for k, v in py.items()]
+    if failed:
+        lines += ["", "Failed: " + ", ".join(failed), "", "cProfile, top 15 rows (separate run):"]
+        _, bb, parts = _build(True)
+        pts = _points(bb)
+        feats = _features(*parts)
+        profiled = []
+        if "SC-002 build" in failed:
+            profiled.append(("build", lambda: _build(True)))
+        for n in failed:
+            key = n.split(" ", 1)[1]
+            if key in feats:
+                profiled.append((key, lambda f=feats[key]: f.evaluate_value(pts)))
+        for name, fn in profiled:
+            lines += ["", f"`{name}`:", "", "```", *_profile(fn), "```"]
+    _replace_section(path, "Results", lines)
+    print("\n".join(lines))
 
 
 def baseline(path):
@@ -164,29 +343,12 @@ def baseline(path):
         ]
         path.write_text("\n".join(lines) + "\n")
         raise SystemExit("fault support is not a structured grid: " + path.as_posix())
-    t_build = _median(_build)
-    _, bb, (s2, s1, s0) = _build()
-    rng = np.random.default_rng(0)
-    pts = bb[0] + rng.random((N_POINTS, 3)) * (bb[1] - bb[0])
-    feats = {
-        "s2[0]": s2[0],
-        "s2[1]": s2[1],
-        "s2[2]": s2[2],
-        "s1[0]": s1[0],
-        "s1[1]": s1[1],
-        "s1[2]": s1[2],
-        "s0": s0,
-    }
-    t = {k: _median(lambda f=f: f.evaluate_value(pts)) for k, f in feats.items()}
-    sha = subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip()
+    t_build, t = _time_all(None)
     lines += [
         "",
         "## Baselines",
         "",
-        f"Commit: `{sha}`",
-        f"CPU: {_cpu()}",
-        f"RAYON_NUM_THREADS: {os.environ.get('RAYON_NUM_THREADS', 'not set')}",
-        f"OMP_NUM_THREADS: {os.environ.get('OMP_NUM_THREADS', 'not set')}",
+        *_conditions(),
         "",
         f"Median of {RUNS}, no profiler, native model on (default).",
         f"Evaluation: {N_POINTS} points in the box, `default_rng(0)`.",
@@ -212,15 +374,20 @@ def baseline(path):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--baseline", action="store_true")
+    parser.add_argument("--baseline-quick", action="store_true")
     parser.add_argument("--measure", action="store_true")
     parser.add_argument("--write", type=Path)
     args = parser.parse_args()
-    if args.measure:
-        raise SystemExit("T026")
-    if args.baseline and args.write:
+    if args.measure and args.write:
+        measure(args.write)
+    elif args.baseline_quick and args.write:
+        lines, _, _ = _baseline_quick_lines()
+        _replace_section(args.write, "Baselines (re-measured)", lines)
+        print("\n".join(lines))
+    elif args.baseline and args.write:
         baseline(args.write)
     else:
-        parser.error("use --baseline --write FILE")
+        parser.error("use --baseline, --baseline-quick or --measure with --write FILE")
 
 
 if __name__ == "__main__":
