@@ -2,9 +2,9 @@
 
 use loop_common_core::factory::MethodFactory;
 use loop_common_core::grid::StructuredGrid3D;
+use loop_common_core::mesh::{Order, Search, TetraSupport};
 use loop_interpolation_core::fdi_method::Factory;
 use loop_model_core::fault::{BlockSettings, Extension, FaultChain, GridField};
-use loop_model_core::mesh::{Order, Search, TetraSupport};
 use loop_model_core::model::build::{
     Alignment, Data, FeatureShell, FoldJob, FoldWeights, Inputs, Job, MeshJob, MeshWeights, Pairs,
     Reference, Rows, SampleRule, Table, Target,
@@ -73,8 +73,7 @@ fn p1_support(c: usize) -> TetraSupport {
             step_vector: [1.0; 3],
         },
         faces: None,
-        local_origin: None,
-        local_rotation: None,
+        frame: None,
         digest: 7,
     }
 }

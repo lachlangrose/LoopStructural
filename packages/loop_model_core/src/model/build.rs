@@ -1,15 +1,9 @@
 //! Native build of model features: the job types and the build entry point.
 
 use crate::fault::{Fault, GridField, Profile, Region};
-use crate::mesh::Order;
-use crate::mesh::TetraSupport;
-#[cfg(feature = "loop-interpolation-core")]
-use crate::mesh::field::TetraField;
 use crate::mesh::field::{FieldEval, SupportField};
 use crate::model::constraints::{GradientCache, orthogonal_rows_cached, splay_constraint};
 use crate::model::fold::FoldSpec;
-#[cfg(feature = "loop-interpolation-core")]
-use crate::model::mesh_rows::mesh_rows;
 use crate::model::restore_data::restore_data;
 use crate::model::{Feature, Model};
 use loop_common_core::error::CoreError;
@@ -17,6 +11,8 @@ use loop_common_core::evaluate::VectorEvaluator;
 use loop_common_core::factory::{MethodFactory, SupportSpec};
 use loop_common_core::grid::StructuredGrid3D;
 use loop_common_core::interpolator::{Interpolator, SettingValue, setting};
+use loop_common_core::mesh::Order;
+use loop_common_core::mesh::TetraSupport;
 use loop_common_core::observation::Observation;
 use loop_common_core::support_constraint::SupportConstraint;
 use loop_common_core::transform::RigidTransform;
@@ -304,44 +300,6 @@ fn same_grid(f: &GridField, g: &StructuredGrid3D, frame: &Option<RigidTransform>
         && f.frame == *frame
 }
 
-/// Make the solver settings of a mesh job from the settings of the method.
-#[cfg(feature = "loop-interpolation-core")]
-fn mesh_settings(
-    list: &[(String, SettingValue)],
-) -> Result<loop_interpolation_core::Settings, String> {
-    use loop_interpolation_core::{Precision, Settings};
-    let mut s = Settings::default();
-    for (name, value) in list {
-        let bad = || format!("the setting {name} has a wrong type or value");
-        match (name.as_str(), value) {
-            (setting::TOL, SettingValue::Float(v)) => s.tol = *v,
-            (setting::MAX_ITER, SettingValue::Int(v)) => {
-                s.max_iter = usize::try_from(*v).map_err(|_| bad())?;
-            }
-            (setting::PRECISION, SettingValue::Text(t)) => {
-                s.precision = match t.as_str() {
-                    "f64" => Precision::F64,
-                    "f32" => Precision::F32,
-                    _ => return Err(bad()),
-                };
-            }
-            ("budget_bytes", SettingValue::Int(v)) => {
-                s.budget_bytes = Some(u64::try_from(*v).map_err(|_| bad())?);
-            }
-            ("budget_bytes", SettingValue::Bool(false)) => s.budget_bytes = None,
-            ("rho", SettingValue::Float(v)) => s.rho = *v,
-            ("inner_max_iter", SettingValue::Int(v)) => {
-                s.inner_max_iter = usize::try_from(*v).map_err(|_| bad())?;
-            }
-            ("inner_tol", SettingValue::Float(v)) => s.inner_tol = *v,
-            ("admm_abs_tol", SettingValue::Float(v)) => s.admm_abs_tol = *v,
-            ("admm_rel_tol", SettingValue::Float(v)) => s.admm_rel_tol = *v,
-            _ => return Err(format!("unknown setting {name}")),
-        }
-    }
-    Ok(s)
-}
-
 /// Set the regulariser weights, the ridge factor and the settings of a method.
 fn apply_settings(method: &mut dyn Interpolator, inp: &Inputs) -> Result<(), CoreError> {
     const REGULARISATION: [&str; 6] = [
@@ -569,111 +527,6 @@ impl Model {
         Err(NativeBuildError::Invalid {
             job: job.name.clone(),
             reason: "a mesh job needs the feature loop-interpolation-core".into(),
-        })
-    }
-
-    /// Build one mesh job on the work copy (D6 steps 1 to 7).
-    #[cfg(feature = "loop-interpolation-core")]
-    fn build_mesh_job(
-        &self,
-        work: &mut Model,
-        job: &Job,
-        mesh: &MeshJob,
-        threads: usize,
-    ) -> Result<BuildReport, NativeBuildError> {
-        let solve_err = |reason: String| NativeBuildError::Solve {
-            job: job.name.clone(),
-            reason,
-        };
-        let start = Instant::now();
-        let data = if job.data_restored {
-            job.data.clone()
-        } else {
-            restore_data(
-                &work.chain,
-                &job.frame,
-                &job.order,
-                &job.vector_order,
-                &job.data,
-                threads,
-            )
-        };
-        let (blocks, mut warnings) = mesh_rows(work, job, mesh, &data, threads);
-        let n = mesh.support.nodes.len();
-        let mut problem =
-            loop_interpolation_core::SparseProblem::new(n).map_err(|e| solve_err(e.to_string()))?;
-        for b in &blocks {
-            problem
-                .add_rows(&b.name, b.width, &b.cols, &b.coefs, &b.rhs, &b.weights)
-                .map_err(|e| solve_err(e.to_string()))?;
-        }
-        problem
-            .set_ridge_factor(job.inputs.ridge_factor.unwrap_or(1e-8))
-            .map_err(|e| solve_err(e.to_string()))?;
-        warnings.extend(problem.warnings().iter().cloned());
-        let Target::Feature(i) = job.target else {
-            return Err(NativeBuildError::Invalid {
-                job: job.name.clone(),
-                reason: "a mesh job builds a feature".into(),
-            });
-        };
-        let previous: Option<&TetraField> = self
-            .features
-            .get(i)
-            .and_then(|f| f.as_ref())
-            .and_then(|f| match &f.field {
-                SupportField::Tetra(t) => Some(t),
-                SupportField::Grid(_) => None,
-            })
-            .filter(|t| t.support.digest == mesh.support.digest && t.values.len() == n);
-        let finite = previous.filter(|t| t.values.iter().all(|v| v.is_finite()));
-        let warm = job.warm_start && finite.is_some();
-        if let (true, Some(t)) = (warm, finite) {
-            problem
-                .set_start(&t.values)
-                .map_err(|e| solve_err(e.to_string()))?;
-        }
-        let settings = mesh_settings(&job.inputs.settings).map_err(solve_err)?;
-        let (mut values, rep) = problem
-            .solve(&settings)
-            .map_err(|e| solve_err(e.to_string()))?;
-        if !rep.converged {
-            warnings.push(format!(
-                "The native solver did not converge: {} iterations, residual {}.",
-                rep.iterations, rep.residual
-            ));
-            if let Some(t) = previous.filter(|t| t.values.iter().any(|v| v.is_finite())) {
-                values = t.values.clone();
-            }
-        }
-        let shell = job
-            .feature
-            .as_ref()
-            .ok_or_else(|| NativeBuildError::Invalid {
-                job: job.name.clone(),
-                reason: "no feature".into(),
-            })?;
-        work.features[i] = Some(Arc::new(Feature {
-            name: job.name.clone(),
-            field: SupportField::Tetra(TetraField {
-                support: mesh.support.clone(),
-                values: values.clone(),
-            }),
-            order: shell.order.clone(),
-            regions: shell.regions.clone(),
-        }));
-        Ok(BuildReport {
-            target: job.target.clone(),
-            name: job.name.clone(),
-            converged: rep.converged,
-            iterations: rep.iterations,
-            residual: rep.residual,
-            warm_start: warm,
-            seconds: start.elapsed().as_secs_f64(),
-            warnings,
-            excluded: vec![],
-            data,
-            values,
         })
     }
 

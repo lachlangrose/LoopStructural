@@ -1,7 +1,6 @@
 //! P1 meshes: element search and shape functions.
 
 use super::{Location, Search, TetraSupport};
-use crate::model::PAR_MIN_POINTS;
 
 /// Tolerance of the barycentric test; the value of the Python `_BARYCENTRIC_TOLERANCE`.
 const BARYCENTRIC_TOLERANCE: f64 = 1e-10;
@@ -81,19 +80,13 @@ pub fn locate(support: &TetraSupport, p: [f64; 3]) -> Option<Location> {
     })
 }
 
-/// Find the elements of many local points. Use the pool for many points.
+/// Find the elements of many local points. The caller makes the thread pool, so this function is sequential.
 pub fn locate_points(
     support: &TetraSupport,
     points: &[[f64; 3]],
     threads: usize,
 ) -> Vec<Option<Location>> {
-    #[cfg(feature = "parallel")]
-    if points.len() >= PAR_MIN_POINTS {
-        use rayon::prelude::*;
-        return crate::fault::pool::pool(threads)
-            .install(|| points.par_iter().map(|&p| locate(support, p)).collect());
-    }
-    let _ = (threads, PAR_MIN_POINTS);
+    let _ = threads;
     points.iter().map(|&p| locate(support, p)).collect()
 }
 

@@ -1,8 +1,8 @@
 //! Tests of tetrahedral meshes: element search, shape functions and fields.
 //! `p1_*` tests use a P1 mesh of 2 x 2 x 2 cells. `p2_*` tests use P2 meshes.
 
+use loop_common_core::mesh::{Order, Search, TetraSupport};
 use loop_model_core::mesh::field::{FieldEval, TetraField};
-use loop_model_core::mesh::{Order, Search, TetraSupport};
 use std::collections::HashMap;
 use std::sync::Arc;
 
@@ -64,8 +64,7 @@ fn p1_support() -> TetraSupport {
             step_vector: [1.0; 3],
         },
         faces: None,
-        local_origin: None,
-        local_rotation: None,
+        frame: None,
         digest: 0,
     }
 }
@@ -211,8 +210,7 @@ fn p2_support(corners: &[[f64; 3]], tets: &[[usize; 4]], nsteps: [usize; 3]) -> 
             items,
         },
         faces: None,
-        local_origin: None,
-        local_rotation: None,
+        frame: None,
         digest: 0,
     }
 }

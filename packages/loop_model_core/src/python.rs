@@ -14,7 +14,6 @@ use crate::fault::{
     BlockSettings, Extension, Fault, FaultChain, GridField, Profile, Profile1, Region, Side,
 };
 use crate::mesh::field::{FieldEval, SupportField, TetraField};
-use crate::mesh::{Faces, Order, Search, TetraSupport};
 use crate::model::build::{
     Alignment, BuildReport, Data, Equality, FaultShell, FeatureShell, FoldJob, FoldWeights, Inputs,
     Job, MeshJob, MeshWeights, NativeBuildError, Orthogonal, Pairs, Reference, Rows, SampleRule,
@@ -26,6 +25,7 @@ use crate::model::restore_data::restore_data;
 use crate::model::{Bounds, Feature, Group, Model, Unit};
 use loop_common_core::grid::StructuredGrid3D;
 use loop_common_core::interpolator::SettingValue;
+use loop_common_core::mesh::{Faces, Order, Search, TetraSupport};
 use loop_common_core::transform::RigidTransform;
 use loop_interpolation_core::fdi_method::Factory;
 use std::sync::Arc;
@@ -1269,12 +1269,11 @@ fn parse_support<'py>(
             step_vector: [1.0; 3],
         },
         faces: None,
-        local_origin: None,
-        local_rotation: None,
+        frame: None,
         digest: 0,
     };
     let (lo, lr) = local_frame(ctx, &d[5], &d[6])?;
-    (support.local_origin, support.local_rotation) = (lo, lr);
+    support.frame = RigidTransform::from_optional(lo, lr).map_err(|e| bad(ctx, e))?;
     let (kind, body) = match (sd.len(), sd.get_item("cells")?, sd.get_item("buckets")?) {
         (1, Some(b), None) => ("cells", b),
         (1, None, Some(b)) => ("buckets", b),

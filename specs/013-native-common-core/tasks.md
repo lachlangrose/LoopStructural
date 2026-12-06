@@ -258,7 +258,7 @@
 
 ## Phase 5: Stage S4, moves to the common crate and the model API (stories 1 and 2)
 
-- [ ] T023 [US1] [M] Move the mesh module to the common crate; `TetraSupport` gets `frame: Option<RigidTransform>` (FR-002, FR-003, D4).
+- [x] T023 [US1] [M] Move the mesh module to the common crate; `TetraSupport` gets `frame: Option<RigidTransform>` (FR-002, FR-003, D4).
   - Files: `packages/loop_common_core/src/mesh/mod.rs`, `packages/loop_common_core/src/mesh/tetra.rs`, `packages/loop_common_core/src/mesh/p2.rs`, `packages/loop_common_core/src/lib.rs`, `packages/loop_common_core/src/factory.rs`, `packages/loop_model_core/src/mesh/mod.rs`, `packages/loop_model_core/src/mesh/tetra.rs`, `packages/loop_model_core/src/mesh/p2.rs`, `packages/loop_model_core/src/mesh/field.rs`, `packages/loop_model_core/src/lib.rs`, `packages/loop_model_core/src/model/mesh_rows.rs`, `packages/loop_model_core/src/model/restore_data.rs`, `packages/loop_model_core/src/model/build.rs`, `packages/loop_model_core/src/model/fold.rs`, `packages/loop_model_core/src/python.rs`
   - Needs: T010, T021, T022
   - Wave: 11

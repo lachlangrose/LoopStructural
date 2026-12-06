@@ -1,7 +1,6 @@
 //! P2 meshes: bucket search, shape functions and quadrature.
 
 use super::{Location, Search, TetraSupport};
-use crate::model::build::SampleRule;
 
 /// The second derivatives of the P2 shape functions in the reference tetrahedron
 /// (`P2UnstructuredTetMesh.hessian`), indexed `[k][l][node]`.
@@ -21,16 +20,6 @@ const HESSIAN: [[[f64; 10]; 3]; 3] = [
         [4., 0., 0., 0., 4., -4., 0., 0., 0., -4.],
         [4., 0., 0., 4., 0., -8., 0., 0., 0., 0.],
     ],
-];
-
-const GAUSS4_A: f64 = 0.1381966011250105;
-const GAUSS4_B: f64 = 0.5854101966249685;
-static CENTROID: [([f64; 4], f64); 1] = [([0.25; 4], 1.0)];
-static GAUSS4: [([f64; 4], f64); 4] = [
-    ([GAUSS4_B, GAUSS4_A, GAUSS4_A, GAUSS4_A], 0.25),
-    ([GAUSS4_A, GAUSS4_B, GAUSS4_A, GAUSS4_A], 0.25),
-    ([GAUSS4_A, GAUSS4_A, GAUSS4_B, GAUSS4_A], 0.25),
-    ([GAUSS4_A, GAUSS4_A, GAUSS4_A, GAUSS4_B], 0.25),
 ];
 
 fn sub(a: [f64; 3], b: [f64; 3]) -> [f64; 3] {
@@ -209,12 +198,4 @@ pub fn barycentre(support: &TetraSupport, e: usize) -> [f64; 3] {
 pub fn volume(support: &TetraSupport, e: usize) -> f64 {
     let v = corners(support, e);
     dot(sub(v[1], v[0]), cross(sub(v[2], v[0]), sub(v[3], v[0]))).abs() / 6.0
-}
-
-/// Return the quadrature points (barycentric) and weights of a tetrahedron. The weights sum to 1.
-pub fn tet_quadrature(rule: SampleRule) -> &'static [([f64; 4], f64)] {
-    match rule {
-        SampleRule::Centroid => &CENTROID,
-        SampleRule::Gauss4 => &GAUSS4,
-    }
 }

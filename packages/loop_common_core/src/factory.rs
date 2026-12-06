@@ -5,11 +5,8 @@ use std::sync::Arc;
 use crate::error::CoreError;
 use crate::grid::StructuredGrid3D;
 use crate::interpolator::Interpolator;
+use crate::mesh::TetraSupport;
 use crate::transform::RigidTransform;
-
-/// Placeholder for the tetrahedral mesh type. A later task replaces it.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct TetraSupportPlaceholder;
 
 /// Support that a method uses.
 #[derive(Debug, Clone)]
@@ -22,7 +19,7 @@ pub enum SupportSpec {
         frame: Option<RigidTransform>,
     },
     /// A tetrahedral mesh.
-    Tetra(Arc<TetraSupportPlaceholder>),
+    Tetra(Arc<TetraSupport>),
 }
 
 /// Factory of interpolation methods.

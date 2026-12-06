@@ -1,12 +1,46 @@
 //! Constraint rows of a mesh job.
 
-use crate::mesh::{Order, TetraSupport, p2};
-use crate::model::build::{Data, FoldJob, Job, MeshJob, Reference, Table};
+#[cfg(feature = "loop-interpolation-core")]
+use crate::mesh::field::SupportField;
+#[cfg(feature = "loop-interpolation-core")]
+use crate::mesh::field::TetraField;
+#[cfg(feature = "loop-interpolation-core")]
+use crate::model::Feature;
+#[cfg(feature = "loop-interpolation-core")]
+use crate::model::build::{BuildReport, NativeBuildError, Target};
+use crate::model::build::{Data, FoldJob, Job, MeshJob, Reference, SampleRule, Table};
 use crate::model::fold::{FoldDirections, deformed_orientation, fold_norm_target};
+#[cfg(feature = "loop-interpolation-core")]
+use crate::model::restore_data::restore_data;
 use crate::model::{Model, PAR_MIN_POINTS};
+#[cfg(feature = "loop-interpolation-core")]
+use loop_common_core::interpolator::{SettingValue, setting};
+use loop_common_core::mesh::{Order, TetraSupport, p2};
 use loop_common_core::transform::RigidTransform;
+#[cfg(feature = "loop-interpolation-core")]
+use std::sync::Arc;
+#[cfg(feature = "loop-interpolation-core")]
+use std::time::Instant;
 
 type V3 = [f64; 3];
+
+const GAUSS4_A: f64 = 0.1381966011250105;
+const GAUSS4_B: f64 = 0.5854101966249685;
+const CENTROID: [([f64; 4], f64); 1] = [([0.25; 4], 1.0)];
+const GAUSS4: [([f64; 4], f64); 4] = [
+    ([GAUSS4_B, GAUSS4_A, GAUSS4_A, GAUSS4_A], 0.25),
+    ([GAUSS4_A, GAUSS4_B, GAUSS4_A, GAUSS4_A], 0.25),
+    ([GAUSS4_A, GAUSS4_A, GAUSS4_B, GAUSS4_A], 0.25),
+    ([GAUSS4_A, GAUSS4_A, GAUSS4_A, GAUSS4_B], 0.25),
+];
+
+/// Return the quadrature points (barycentric) and weights of a tetrahedron. The weights sum to 1.
+fn tet_quadrature(rule: SampleRule) -> &'static [([f64; 4], f64)] {
+    match rule {
+        SampleRule::Centroid => &CENTROID,
+        SampleRule::Gauss4 => &GAUSS4,
+    }
+}
 
 /// One named family of rows, before `SparseProblem::add_rows`.
 #[derive(Debug, Clone)]
@@ -469,7 +503,7 @@ fn fold_rows_p2(
     warnings: &mut Vec<String>,
 ) {
     let fw = &f.weights;
-    let rule = p2::tet_quadrature(fw.sample_rule);
+    let rule = tet_quadrature(fw.sample_rule);
     let q = rule.len();
     let n = s.width();
     let pts = par_map(s.n_elements() * q, threads, |i| {
@@ -519,5 +553,150 @@ fn fold_rows_p2(
     if let Some(w) = fw.normalisation {
         let t = norm_target(view, job, f, data, threads, out.1);
         family(&dgz, "fold normalisation", t, w, &mut out);
+    }
+}
+
+/// Make the solver settings of a mesh job from the settings of the method.
+#[cfg(feature = "loop-interpolation-core")]
+fn mesh_settings(
+    list: &[(String, SettingValue)],
+) -> Result<loop_interpolation_core::Settings, String> {
+    use loop_interpolation_core::{Precision, Settings};
+    let mut s = Settings::default();
+    for (name, value) in list {
+        let bad = || format!("the setting {name} has a wrong type or value");
+        match (name.as_str(), value) {
+            (setting::TOL, SettingValue::Float(v)) => s.tol = *v,
+            (setting::MAX_ITER, SettingValue::Int(v)) => {
+                s.max_iter = usize::try_from(*v).map_err(|_| bad())?;
+            }
+            (setting::PRECISION, SettingValue::Text(t)) => {
+                s.precision = match t.as_str() {
+                    "f64" => Precision::F64,
+                    "f32" => Precision::F32,
+                    _ => return Err(bad()),
+                };
+            }
+            ("budget_bytes", SettingValue::Int(v)) => {
+                s.budget_bytes = Some(u64::try_from(*v).map_err(|_| bad())?);
+            }
+            ("budget_bytes", SettingValue::Bool(false)) => s.budget_bytes = None,
+            ("rho", SettingValue::Float(v)) => s.rho = *v,
+            ("inner_max_iter", SettingValue::Int(v)) => {
+                s.inner_max_iter = usize::try_from(*v).map_err(|_| bad())?;
+            }
+            ("inner_tol", SettingValue::Float(v)) => s.inner_tol = *v,
+            ("admm_abs_tol", SettingValue::Float(v)) => s.admm_abs_tol = *v,
+            ("admm_rel_tol", SettingValue::Float(v)) => s.admm_rel_tol = *v,
+            _ => return Err(format!("unknown setting {name}")),
+        }
+    }
+    Ok(s)
+}
+
+#[cfg(feature = "loop-interpolation-core")]
+impl Model {
+    /// Build one mesh job on the work copy (D6 steps 1 to 7).
+    pub(crate) fn build_mesh_job(
+        &self,
+        work: &mut Model,
+        job: &Job,
+        mesh: &MeshJob,
+        threads: usize,
+    ) -> Result<BuildReport, NativeBuildError> {
+        let solve_err = |reason: String| NativeBuildError::Solve {
+            job: job.name.clone(),
+            reason,
+        };
+        let start = Instant::now();
+        let data = if job.data_restored {
+            job.data.clone()
+        } else {
+            restore_data(
+                &work.chain,
+                &job.frame,
+                &job.order,
+                &job.vector_order,
+                &job.data,
+                threads,
+            )
+        };
+        let (blocks, mut warnings) = mesh_rows(work, job, mesh, &data, threads);
+        let n = mesh.support.nodes.len();
+        let mut problem =
+            loop_interpolation_core::SparseProblem::new(n).map_err(|e| solve_err(e.to_string()))?;
+        for b in &blocks {
+            problem
+                .add_rows(&b.name, b.width, &b.cols, &b.coefs, &b.rhs, &b.weights)
+                .map_err(|e| solve_err(e.to_string()))?;
+        }
+        problem
+            .set_ridge_factor(job.inputs.ridge_factor.unwrap_or(1e-8))
+            .map_err(|e| solve_err(e.to_string()))?;
+        warnings.extend(problem.warnings().iter().cloned());
+        let Target::Feature(i) = job.target else {
+            return Err(NativeBuildError::Invalid {
+                job: job.name.clone(),
+                reason: "a mesh job builds a feature".into(),
+            });
+        };
+        let previous: Option<&TetraField> = self
+            .features
+            .get(i)
+            .and_then(|f| f.as_ref())
+            .and_then(|f| match &f.field {
+                SupportField::Tetra(t) => Some(t),
+                SupportField::Grid(_) => None,
+            })
+            .filter(|t| t.support.digest == mesh.support.digest && t.values.len() == n);
+        let finite = previous.filter(|t| t.values.iter().all(|v| v.is_finite()));
+        let warm = job.warm_start && finite.is_some();
+        if let (true, Some(t)) = (warm, finite) {
+            problem
+                .set_start(&t.values)
+                .map_err(|e| solve_err(e.to_string()))?;
+        }
+        let settings = mesh_settings(&job.inputs.settings).map_err(solve_err)?;
+        let (mut values, rep) = problem
+            .solve(&settings)
+            .map_err(|e| solve_err(e.to_string()))?;
+        if !rep.converged {
+            warnings.push(format!(
+                "The native solver did not converge: {} iterations, residual {}.",
+                rep.iterations, rep.residual
+            ));
+            if let Some(t) = previous.filter(|t| t.values.iter().any(|v| v.is_finite())) {
+                values = t.values.clone();
+            }
+        }
+        let shell = job
+            .feature
+            .as_ref()
+            .ok_or_else(|| NativeBuildError::Invalid {
+                job: job.name.clone(),
+                reason: "no feature".into(),
+            })?;
+        work.features[i] = Some(Arc::new(Feature {
+            name: job.name.clone(),
+            field: SupportField::Tetra(TetraField {
+                support: mesh.support.clone(),
+                values: values.clone(),
+            }),
+            order: shell.order.clone(),
+            regions: shell.regions.clone(),
+        }));
+        Ok(BuildReport {
+            target: job.target.clone(),
+            name: job.name.clone(),
+            converged: rep.converged,
+            iterations: rep.iterations,
+            residual: rep.residual,
+            warm_start: warm,
+            seconds: start.elapsed().as_secs_f64(),
+            warnings,
+            excluded: vec![],
+            data,
+            values,
+        })
     }
 }

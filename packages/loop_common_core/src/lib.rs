@@ -6,6 +6,7 @@ pub mod evaluate;
 pub mod factory;
 pub mod grid;
 pub mod interpolator;
+pub mod mesh;
 pub mod observation;
 pub mod report;
 pub mod support_constraint;

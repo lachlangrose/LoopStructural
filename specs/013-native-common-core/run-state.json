@@ -62,7 +62,13 @@
     },
     {
       "wave": 10,
-      "base": "5e9faa7d62f5636d3147a2337e5be8aa7dcd5c75"
+      "base": "5e9faa7d62f5636d3147a2337e5be8aa7dcd5c75",
+      "commit": "24c66b14affb9387b7090f26e8e5583f2d7e25d9",
+      "review": "pass (3 minor)"
+    },
+    {
+      "wave": 11,
+      "base": "24c66b14affb9387b7090f26e8e5583f2d7e25d9"
     }
   ],
   "runs": {
@@ -257,10 +263,16 @@
         "model": "sonnet",
         "result": "pass (script exits 1 on the real tree until T023, T030, T034)"
       }
+    ],
+    "T023": [
+      {
+        "model": "sonnet",
+        "result": "pass (tests/native_model 93 passed in a throw-away venv)"
+      }
     ]
   },
   "findings": {
-    "found": 18,
+    "found": 21,
     "rejected": 0,
     "dropped": 0,
     "fixed": 12,
@@ -277,7 +289,9 @@
       "uv.lock is stale before this spec (loop-common, loop-interpolation, loopstructural versions; ruamel-yaml and loop-model-core missing): `uv lock --check` fails; a re-lock changes 1184 lines: not done here",
       "Wave 9 review fixes touched files outside the task Files (root pyproject.toml, uv.lock, .gitignore, solver README, scripts/native_claudius.py): stale references from T032/T033, widened by the orchestrator",
       "T022: check_layers.py exits 1 on the real tree until T023 (TetraSupport, p2 statics, mesh job code in build.rs), T030 (static POOLS in fault/pool.rs, FR-020) and T034 (python.rs): ownership written into their tasks",
-      "T021 compares with the ANALYTIC planes of an_flat_layers (z=100..400, loose tier 1.0), not the stored reference.npz (deflate, no Rust reader, no new dependency). TestFactory accepts the method name 'fdi' because build_features hard-codes GRID_METHOD='fdi'."
+      "T021 compares with the ANALYTIC planes of an_flat_layers (z=100..400, loose tier 1.0), not the stored reference.npz (deflate, no Rust reader, no new dependency). TestFactory accepts the method name 'fdi' because build_features hard-codes GRID_METHOD='fdi'.",
+      "T022/T021 minors: test_check_layers does not assert the rule number; _code() cuts '//' inside strings and ignores /* */; test_interpolator has no negative control for wrong normals",
+      "T023: tetra::locate_points moved unchanged in name but is now always sequential (no pool in the common crate); it had no caller before either. model mesh/mod.rs stays as a 3-line `pub mod field;` file. tests/fold_build.rs and mesh_eval.rs: use-path edits only."
     ]
   }
 }

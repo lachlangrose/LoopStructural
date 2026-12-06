@@ -1,7 +1,7 @@
 //! Fields on grids and on tetrahedral meshes.
 
-use super::TetraSupport;
 use crate::fault::GridField;
+use loop_common_core::mesh::TetraSupport;
 use std::sync::Arc;
 
 /// Evaluation of a scalar field at local points.
@@ -32,14 +32,11 @@ impl TetraField {
     /// Return the element of a world point, and the point in the local frame.
     fn locate(&self, p: [f64; 3]) -> Option<(usize, [f64; 3])> {
         let s = &self.support;
-        // World to local frame: R (p - local_origin), the rule of `GridField`.
-        let mut q = p;
-        if let Some(o) = s.local_origin {
-            q = std::array::from_fn(|i| p[i] - o[i]);
-        }
-        if let Some(r) = s.local_rotation {
-            q = std::array::from_fn(|i| (0..3).map(|j| r[i][j] * q[j]).sum());
-        }
+        // World to local frame: R (p - origin), the rule of `GridField`.
+        let q = match &s.frame {
+            Some(f) => f.to_local(p),
+            None => p,
+        };
         s.locate(q).map(|l| (l.element, q))
     }
 }
@@ -71,8 +68,8 @@ impl FieldEval for TetraField {
                 .sum()
         });
         // Rotate the gradient from the local frame to the world frame (transpose of R).
-        match self.support.local_rotation {
-            Some(r) => std::array::from_fn(|i| (0..3).map(|j| r[j][i] * g[j]).sum()),
+        match &self.support.frame {
+            Some(f) => f.vector_to_world(g),
             None => g,
         }
     }
