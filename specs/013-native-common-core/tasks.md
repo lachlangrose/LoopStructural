@@ -236,7 +236,7 @@
     The mesh path (spec 011) still calls the solver `SparseProblem` from `mesh_rows.rs`: keep it behind the optional dependency until spec 015 (D6); a mesh test uses the dev-dependency.
     Do not change a tolerance of spec 008. If a golden result changes, stop and report.
 
-- [ ] T021 [P] [US1] [M] Test: a test interpolator builds a golden case with no change in the model crate (SC-006).
+- [x] T021 [P] [US1] [M] Test: a test interpolator builds a golden case with no change in the model crate (SC-006).
   - Files: `packages/loop_model_core/tests/test_interpolator.rs`
   - Needs: T020
   - Wave: 10
@@ -245,7 +245,7 @@
     Any other observation or support constraint gives `UnsupportedConstraint`. Choose one analytic case of spec 008 with value and normal data only and no fault (see `tests/model_golden/cases/`) and build it through `build_features` with `TestFactory`;
     compare with the stored reference at the loose tier of spec 008 (read the tier file in `tests/model_golden/`). Write the case id in a comment. The task changes no file in `src/`.
 
-- [ ] T022 [P] [US1] [M] Write the layer check script and run it in CI (D11, SC-001, SC-002; OP11).
+- [x] T022 [P] [US1] [M] Write the layer check script and run it in CI (D11, SC-001, SC-002; OP11).
   - Files: `packages/loop_common_core/tools/check_layers.py`, `tests/native/test_check_layers.py`
   - Needs: T020
   - Wave: 10
@@ -267,6 +267,7 @@
     Replace the two fields `local_origin: Option<[f64;3]>` and `local_rotation: Option<[[f64;3];3]>` by `frame: Option<RigidTransform>` (build it with `RigidTransform::from_optional`; the Python dict form keeps the old keys and `python.rs` converts).
     `TetraField::locate` uses `frame.to_local(p)`. `mesh/field.rs` keeps `FieldEval`, `TetraField`, `SupportField` and imports the moved types.
     In `factory.rs` replace `TetraSupportPlaceholder` (T005) by `loop_common_core::mesh::TetraSupport`. `digest` and every search rule stay as they are. Spec 014 rewrites the module later: do not improve it.
+    Layer check (T022) additions: also MOVE the mesh job code that `build.rs` still holds (`mesh_settings`, `build_mesh_job` and every use of `SparseProblem`, `Problem::`, `add_rows(` or `loop_interpolation_core::` in `build.rs`) into `model/mesh_rows.rs` (a listed row exception, D6), so that `build.rs` names no solver item. After this task `check_layers.py` rule 1 (`TetraSupport`) and the `static` tables of `mesh/p2.rs` (rule 5) are clean.
 
 - [ ] T024 [US1] [M] Move the `GridField` geometry, `Grid` and `Bounds` to the common crate; test the frame rule (FR-003, D4).
   - Files: `packages/loop_model_core/src/fault/grid_field.rs`, `packages/loop_model_core/src/fault/mod.rs`, `packages/loop_model_core/src/fault/region.rs`, `packages/loop_model_core/src/fault/restore.rs`, `packages/loop_model_core/src/model/mod.rs`, `packages/loop_model_core/src/model/build.rs`, `packages/loop_model_core/src/model/eval.rs`, `packages/loop_model_core/src/python.rs`, `packages/loop_model_core/tests/grid_field_frame.rs`
@@ -331,7 +332,7 @@
     `engine_callback`: a recipe with a Python-defined feature (kind of spec 012) and no callback gives `ModelError::NoCallback{feature}` from `update()` and the old snapshot stays (`evaluate_feature` of another feature gives the old values); a callback that returns `Err` gives `ModelError::Callback`; a working callback gives its values.
 
 - [ ] T030 [US2] [M] Implement `Engine` (FR-005, FR-007, FR-019, FR-020).
-  - Files: `packages/loop_model_core/src/api.rs`
+  - Files: `packages/loop_model_core/src/api.rs`, `packages/loop_model_core/src/fault/pool.rs` (and the files that call `pool()`; list them in the report)
   - Needs: T029
   - Wave: 18
   - Done when: `cargo test -p loop-model-core --release --test engine_update --test engine_isolation --test engine_callback` passes.
@@ -340,6 +341,7 @@
     `mark_changed(name)`: unknown name gives `UnknownFeature`; bump the revision of the feature and mark its descendants stale by the relation edges of the recipe (rule of spec 009 `mark_stale`). `stale()` returns names in `build_order` order.
     `update()`: for each stale feature call `JobSource::job` (none: `NoJobSource`); a Python-defined feature with no callback: `NoCallback`; run `Model::build_features` once with all jobs and `threads`; swap the snapshot only when every step succeeded (last good state, C-008).
     `evaluate_feature` and `evaluate_ids` use `model::eval`; a Python-defined feature calls the callback and wraps its error in `ModelError::Callback`; unknown name gives `UnknownFeature`.
+    Layer check (T022) addition (FR-020): `fault/pool.rs` holds `static POOLS: OnceLock<Mutex<HashMap<..>>>`, the only global state of the model crate. Remove it: the `Engine` owns its thread pools (one `Arc<rayon::ThreadPool>` for each thread count, in the engine value), and the callers get the pool from the engine or from a parameter. Two engines must not share a pool. `check_layers.py` rule 5 must find no `static`, `OnceLock`, `lazy_static` or `thread_local` in `loop_model_core/src` after this task.
 
 - [ ] T031 [US2] [M] Write the example program and run it in CI with no Python (FR-006, SC-003).
   - Files: `packages/loop_model_core/examples/evaluate_recipe.rs`, `tests/native/data/example.reference.json`
@@ -382,6 +384,7 @@
     Remove the `python` feature and the optional dependencies (`pyo3`, `numpy`, and the optional solver dependency of T020) from the model `Cargo.toml`; the solver stays only a dev-dependency.
     Common binding: `packages/loop_common_core_py` with `#[pyclass]` `BoundingBox` (`new(origin, maximum)`, `origin`, `maximum`, `contains`), `RigidTransform` (`new(origin, rotation)`, `to_local`, `to_world`, `vector_to_local`, `vector_to_world`) and `StructuredGrid3D`
     (`new(origin, nsteps, step_vector)`, `trilinear_coeffs(point) -> Optional[(list[int], list[float])]`), module name `loop_common_core`. Errors map to `ValueError` with the `CoreError` text. Both crates are already workspace members (T003): do not edit the root `Cargo.toml`. Runs in parallel with T032 and T033.
+    Layer check (T022) note: `python.rs` names `loop_interpolation_core` (rule 4); moving it to `loop_model_core_py` clears this. The task is done only when `check_layers.py` exits 0 (T023 and T030 clear the other findings; if a line is left, stop and report it).
 
 - [ ] T035 [US2] [M] Release unit, wheels and CI for the binding crates (FR-011, OP4).
   - Files: `.release-please-config.json`, `.release-please-manifest.json`, `.github/workflows/native.yml`, `.github/workflows/core-wheels.yml`, `.dev-tools/project.json`, `packages/loop_common_core/CHANGELOG.md`, `packages/loop_interpolation_core/CHANGELOG.md`

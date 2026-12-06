@@ -61,7 +61,8 @@
       "review": "changes needed: 2 major + 4 minor; fixed except CI (T035) and uv.lock re-lock"
     },
     {
-      "wave": 10
+      "wave": 10,
+      "base": "5e9faa7d62f5636d3147a2337e5be8aa7dcd5c75"
     }
   ],
   "runs": {
@@ -240,6 +241,22 @@
         "model": "sonnet",
         "result": "pass for cargo build/clippy; NOT RUN: build_wasm.sh (wasm-bindgen CLI 0.2.129 vs 0.2.130) and the Playwright suite (no npm): left to CI"
       }
+    ],
+    "T021": [
+      {
+        "model": "sonnet",
+        "result": "blocked: stored reference unreadable from Rust"
+      },
+      {
+        "model": "sonnet",
+        "result": "pass (analytic planes instead of the stored npz, orchestrator decision)"
+      }
+    ],
+    "T022": [
+      {
+        "model": "sonnet",
+        "result": "pass (script exits 1 on the real tree until T023, T030, T034)"
+      }
     ]
   },
   "findings": {
@@ -258,7 +275,9 @@
       "T033: build_wasm.sh and the Playwright suite not run locally: must pass in CI",
       "CI (native.yml, core-wheels.yml) fails on the removed python/wasm features and old paths until T035 (wave 20). Items added to T035 Context.",
       "uv.lock is stale before this spec (loop-common, loop-interpolation, loopstructural versions; ruamel-yaml and loop-model-core missing): `uv lock --check` fails; a re-lock changes 1184 lines: not done here",
-      "Wave 9 review fixes touched files outside the task Files (root pyproject.toml, uv.lock, .gitignore, solver README, scripts/native_claudius.py): stale references from T032/T033, widened by the orchestrator"
+      "Wave 9 review fixes touched files outside the task Files (root pyproject.toml, uv.lock, .gitignore, solver README, scripts/native_claudius.py): stale references from T032/T033, widened by the orchestrator",
+      "T022: check_layers.py exits 1 on the real tree until T023 (TetraSupport, p2 statics, mesh job code in build.rs), T030 (static POOLS in fault/pool.rs, FR-020) and T034 (python.rs): ownership written into their tasks",
+      "T021 compares with the ANALYTIC planes of an_flat_layers (z=100..400, loose tier 1.0), not the stored reference.npz (deflate, no Rust reader, no new dependency). TestFactory accepts the method name 'fdi' because build_features hard-codes GRID_METHOD='fdi'."
     ]
   }
 }
