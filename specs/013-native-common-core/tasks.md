@@ -279,7 +279,7 @@
     Test `grid_field_frame.rs`: keep a copy of the OLD `GridField::value` and `gradient` code in the test, and compare with the new code for 10 000 random points of a grid rotated about two axes: equal to 1e-12, NaN at the same positions.
     If the edge tolerance (`EPS = 1e-9` of `cell_and_local_coords`) differs from the old `GridField` code, keep the common one and add a line to `move-list.md` under "Differences".
 
-- [ ] T025 [US2] [M] Add the stubs of the model API, the error type, the recipe reader and the fields file (D5, OP6).
+- [x] T025 [US2] [M] Add the stubs of the model API, the error type, the recipe reader and the fields file (D5, OP6).
   - Files: `packages/loop_model_core/Cargo.toml`, `packages/loop_model_core/src/lib.rs`, `packages/loop_model_core/src/error.rs`, `packages/loop_model_core/src/api.rs`, `packages/loop_model_core/src/recipe.rs`, `packages/loop_model_core/src/fields_file.rs`
   - Needs: T024
   - Wave: 13

@@ -13,9 +13,15 @@ loop-interpolation-core = { workspace = true, optional = true }
 rayon = { workspace = true, optional = true }
 pyo3 = { workspace = true, optional = true }
 numpy = { workspace = true, optional = true }
+serde = { version = "1", features = ["derive"], optional = true }
+serde_json = { version = "1", optional = true }
+serde_yaml_ng = { version = "0.10", optional = true }
+zip = { version = "2", default-features = false, features = ["deflate"], optional = true }
+npyz = { version = "0.8", optional = true }
 
 [features]
-default = []
+default = ["recipe"]
+recipe = ["dep:serde", "dep:serde_json", "dep:serde_yaml_ng", "dep:zip", "dep:npyz"]
 parallel = ["dep:rayon", "loop-interpolation-core?/parallel", "loop-common-core/parallel"]
 python = ["dep:pyo3", "dep:numpy", "loop-interpolation-core"]
 

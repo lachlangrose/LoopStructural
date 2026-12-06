@@ -74,7 +74,13 @@
     },
     {
       "wave": 12,
-      "base": "4c6760c8df23839af72fe20de11d7e99ee4cfbe0"
+      "base": "4c6760c8df23839af72fe20de11d7e99ee4cfbe0",
+      "commit": "3fe574b1de71ea1ed1919cc942e9627643841105",
+      "review": "pass (1 minor accepted); tests/native_model 93 passed"
+    },
+    {
+      "wave": 13,
+      "base": "3fe574b1de71ea1ed1919cc942e9627643841105"
     }
   ],
   "runs": {
@@ -281,10 +287,16 @@
         "model": "sonnet",
         "result": "pass"
       }
+    ],
+    "T025": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
     ]
   },
   "findings": {
-    "found": 21,
+    "found": 22,
     "rejected": 0,
     "dropped": 0,
     "fixed": 12,
@@ -305,7 +317,9 @@
       "T022/T021 minors: test_check_layers does not assert the rule number; _code() cuts '//' inside strings and ignores /* */; test_interpolator has no negative control for wrong normals",
       "T023: tetra::locate_points moved unchanged in name but is now always sequential (no pool in the common crate); it had no caller before either. model mesh/mod.rs stays as a 3-line `pub mod field;` file. tests/fold_build.rs and mesh_eval.rs: use-path edits only.",
       "T023: a mesh rotation passed to the model Python binding is now validated (orthonormal, det +1); the old code accepted any matrix (declared by the task).",
-      "T024: edge tolerance of GridField is now the common 1e-9 cells (old: 32*EPS*extent in length units); points just outside an edge may differ; not in the test. parse_bounds now rejects max<=origin and non-finite boxes via BoundingBox::new (old code accepted them)."
+      "T024: edge tolerance of GridField is now the common 1e-9 cells (old: 32*EPS*extent in length units); points just outside an edge may differ; not in the test. parse_bounds now rejects max<=origin and non-finite boxes via BoundingBox::new (old code accepted them).",
+      "T024 review: the native model rejects a FLAT bounds box (maximum == origin on an axis) that the Python BoundingBox accepts; model.bounds is only stored in Rust, so the check can only fail. Accepted: a 3D native model needs volume. Add to move-list Differences when convenient.",
+      "T025: ModelError::Build prints NativeBuildError with Debug ({e:?}) because NativeBuildError has no Display: add Display later (build.rs)."
     ]
   }
 }
