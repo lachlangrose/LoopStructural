@@ -6,7 +6,7 @@
 structured grid into tetrahedra. The maintainer thinks that these
 elements are badly conditioned. The maintainer wants a tetrahedral mesh object in the native
 common crate (spec 013) that can be made by an external mesh generator
-(kiridashi) for a volume, and that finds the element of a point with an
+(kiridashi, `~/dev/kiridashi`) for a volume, and that finds the element of a point with an
 object-aligned bounding box in the time of SC-001.
 
 <!--
@@ -31,9 +31,22 @@ Write in ASD-STE100 Simplified Technical English.
   conditioned (long, thin elements). This is not measured. FR-009 asks for
   the measurement.
 - A mesh that has good elements needs a mesh generator. The maintainer
-  proposes the crate "kiridashi". The repository has no reference to it and
-  a search of crates.io found no crate of this name, so its interface, its
-  licence and its WebAssembly support are not checked.
+  proposes kiridashi (`~/dev/kiridashi`, a Rust workspace, licence MIT OR
+  Apache-2.0, `publish = false`, edition 2021). Its crate `volmesh` has:
+  - its own `TetMesh` (glam `DVec3` vertices, `[u32; 4]` tets, no
+    orientation enforced, no element lookup: its spatial queries are brute
+    force);
+  - `grid_tet_mesh`, `box_start_mesh` and `given_start_mesh` (a start mesh
+    from a grid, a box or the caller), and `isotropic_remesh` and
+    `adapt_mesh` (a remesh to a size field);
+  - quality functions (`tet_shape_quality`, the smallest and largest
+    dihedral angle) and `shape_summary`;
+  - `mesh_model`, which meshes a built geological model so that faults and
+    horizons lie on element faces, through the `FieldOracle` interface.
+    That is a mesh for output, not a support for interpolation.
+  Its support for WebAssembly is not checked.
+- The tet mesh of kiridashi and the tet mesh of this spec are two
+  definitions of one object. Spec 013 asks for one definition (C-005).
 - The native interpolation methods (the piecewise-linear method, PLI, and
   P2) use the mesh to give: the element of a point, the barycentric
   coordinates, the shape functions and their gradients, and the neighbour
@@ -154,11 +167,11 @@ and elements as the Python mesh for the same grid.
   gradients of the shape functions of P1 and P2 elements at a point. The
   interpolation methods use them.
 - **FR-007** (story 2): The mesh MUST be made from nodes and elements that
-  a mesh generator gives. The crate MUST NOT depend on one generator. A
-  generator is a separate crate or a feature that is off by default.
-  [NEEDS CLARIFICATION: the interface, the licence and the WebAssembly
-  support of kiridashi. Is it a crate of the maintainer? Where is it? The
-  plan cannot choose until this is known.]
+  a mesh generator gives. The common crate MUST NOT depend on a generator.
+  The path to a mesh for a volume is: a start mesh of the volume, then the
+  remesh of kiridashi to a size field. The size comes from the data
+  density. A separate crate or a feature that is off by default does the
+  conversion.
 - **FR-008** (story 2): The mesh MUST reject an element with a volume that
   is zero or negative, and a node that no element uses, with an error that
   names the element or the node.
@@ -175,6 +188,10 @@ and elements as the Python mesh for the same grid.
   support, for the same nodes and elements, to the tolerance of spec 008.
 - **FR-013** (story 1): The mesh MUST use the rigid transform of spec 005 to
   convert world points to the computational frame once, at the boundary.
+- **FR-014** (story 2): The conversion between the mesh of kiridashi and the
+  mesh of the common crate MUST keep the nodes, the elements and the order,
+  MUST make the orientation of each element positive, and MUST be tested in
+  both directions.
 
 ## Success criteria
 
@@ -185,7 +202,7 @@ and elements as the Python mesh for the same grid.
 - **SC-002**: For the same mesh turned by 45 degrees about two axes, the
   lookup time is at most 1.2 × the time for the mesh that is parallel to
   the axes.
-- **SC-003**: A mesh that the generator makes for the claudius volume has a
+- **SC-003**: A mesh that kiridashi makes for the claudius volume has a
   smallest dihedral angle of at least 15 degrees and a mean radius ratio of
   at least 0.7. [NEEDS CLARIFICATION: these numbers are proposals. The plan
   sets them after FR-009 measures the split-grid mesh.]
@@ -205,6 +222,10 @@ and elements as the Python mesh for the same grid.
 - Mesh file formats, other than the nodes and elements that a generator
   gives.
 - Making the generator crate (kiridashi) itself.
+- A mesh of a built model with faults and horizons on element faces
+  (`mesh_model` of kiridashi). This is an output mesh. A later spec can
+  implement its `FieldOracle` on the native model, with the evaluators of
+  spec 013.
 
 ## Clarifications
 
@@ -212,6 +233,20 @@ and elements as the Python mesh for the same grid.
   two choices.]
 - **C-002 P2.** **Answer** (maintainer, 2026-12-06): P2 stays; its
   interpolation is not difficult. The mesh holds P2 elements.
-- **C-003 Generator.** [NEEDS CLARIFICATION: see FR-007.]
+- **C-003 Generator.** **Answer** (maintainer, 2026-12-06): kiridashi is
+  in `~/dev`. Facts from the code (2026-12-06) are in Context.
+  [NEEDS CLARIFICATION: kiridashi has `publish = false`. How does
+  LoopStructural depend on it: a path, a git dependency, or a release to
+  crates.io? The wheels of the Python package (PyPI only) must build from a
+  source archive, and spec 010 notes that a path dependency needs care.
+  Does kiridashi build for WebAssembly?]
 - **C-004 Condition.** The maintainer thinks that the split-grid elements
   are poorly conditioned. FR-009 measures it before any target is set.
+- **C-005 One mesh type.** The common crate and kiridashi each define a tet
+  mesh. [NEEDS CLARIFICATION: choice A (recommended for now): two types and
+  a tested conversion (FR-014); the common mesh adds the lookup, the P2
+  nodes and the shape functions. Choice B: kiridashi depends on the common
+  crate and uses its mesh. Choice C: the common crate uses the mesh of
+  kiridashi. B and C change kiridashi or add a heavy dependency. Also: the
+  quality functions exist in kiridashi. Does the common mesh write its own
+  (a few dozen lines) and test against kiridashi, or depend on `volmesh`?]
