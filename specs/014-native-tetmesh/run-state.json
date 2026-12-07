@@ -53,6 +53,12 @@
       "wave": 8,
       "base": "b6824fa65f274b0fae1fd549d9ac5fd2741a65d3",
       "commit": "089463a58d9b42be2b5394abc9465ffedceb349d",
+      "review": "pass"
+    },
+    {
+      "wave": 9,
+      "base": "089463a58d9b42be2b5394abc9465ffedceb349d",
+      "commit": null,
       "review": "pending"
     }
   ],
@@ -185,7 +191,7 @@
     ]
   },
   "findings": {
-    "found": 19,
+    "found": 23,
     "rejected": 0,
     "dropped": 0,
     "fixed": 4,
@@ -205,7 +211,11 @@
       "W7: mesh_lookup check_special runs only on P1 meshes",
       "W7: mesh_lookup tiny-element mesh is 2 elements, no table-cell effects",
       "W7: mesh_frame tests only one far-outside point",
-      "W7: thin grid thickness is 2.5e-4 of length, task said 1e-3"
+      "W7: thin grid thickness is 2.5e-4 of length, task said 1e-3",
+      "W8: lookup.rs starts/items are u32; pair total can pass 2^32 on pathological slivers (sum in u64, check)",
+      "W8: lookup.rs nc product in usize overflows on 32-bit targets before the cap loop (use u64/checked_mul)",
+      "W8: zero-extent best box gives one cell (linear scan); only coplanar meshes",
+      "W8: quality.rs degenerate threshold underflows below ~1e-100 edges (non-finite check still catches)"
     ]
   },
   "notes": [
