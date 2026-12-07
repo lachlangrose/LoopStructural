@@ -1,7 +1,7 @@
 //! Mesh data that the common mesh does not hold: the face quadrature, the recipe flag for
 //! the faces, and the helpers for points and second derivatives.
 //!
-//! Spec 015 moves this module to `loop_interpolation_core`.
+//! Spec 015 moves this module to the interpolation crate.
 
 use loop_common_core::mesh::{Location, TetraSupport};
 
