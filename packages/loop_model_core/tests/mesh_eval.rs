@@ -1,7 +1,7 @@
 //! Tests of tetrahedral meshes: element search, shape functions and fields.
 //! `p1_*` tests use a P1 mesh of 2 x 2 x 2 cells. `p2_*` tests use P2 meshes.
 
-use loop_common_core::mesh::{Order, Search, TetraSupport};
+use loop_common_core::mesh::{Order, Orientation, TetraSupport};
 use loop_model_core::mesh::field::{FieldEval, TetraField};
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -54,19 +54,8 @@ fn p1_support() -> TetraSupport {
             }
         }
     }
-    TetraSupport {
-        order: Order::P1,
-        nodes,
-        elements,
-        search: Search::Cells {
-            origin: [0.0; 3],
-            nsteps_cells: [2; 3],
-            step_vector: [1.0; 3],
-        },
-        faces: None,
-        frame: None,
-        digest: 0,
-    }
+    TetraSupport::new(Order::P1, nodes, elements, None, Orientation::Any, None)
+        .expect("valid P1 mesh")
 }
 
 /// The values of `p1_support().locate` in Python: `TetMesh(origin=0, nsteps_cells=[2, 2, 2],
@@ -124,7 +113,7 @@ fn linear(p: [f64; 3]) -> f64 {
 #[test]
 fn p1_linear_field_is_exact() {
     let s = Arc::new(p1_support());
-    let values = s.nodes.iter().map(|&p| linear(p)).collect();
+    let values = s.nodes().iter().map(|&p| linear(p)).collect();
     let f = TetraField { support: s, values };
     for p in [
         [0.3, 0.2, 0.1],
@@ -140,7 +129,7 @@ fn p1_linear_field_is_exact() {
 #[test]
 fn p1_field_outside_is_nan() {
     let s = Arc::new(p1_support());
-    let values = s.nodes.iter().map(|&p| linear(p)).collect();
+    let values = s.nodes().iter().map(|&p| linear(p)).collect();
     let f = TetraField { support: s, values };
     assert!(f.value([2.5, 0.5, 0.5]).is_nan());
     assert!(f.gradient([2.5, 0.5, 0.5]).iter().all(|g| g.is_nan()));
@@ -152,7 +141,7 @@ fn p1_field_outside_is_nan() {
 const EDGES: [[usize; 2]; 6] = [[2, 3], [0, 3], [0, 1], [1, 2], [1, 3], [0, 2]];
 
 /// A P2 mesh from corner points and tetrahedra (corner indices). Edge nodes are shared.
-fn p2_support(corners: &[[f64; 3]], tets: &[[usize; 4]], nsteps: [usize; 3]) -> TetraSupport {
+fn p2_support(corners: &[[f64; 3]], tets: &[[usize; 4]], _nsteps: [usize; 3]) -> TetraSupport {
     let mut nodes = corners.to_vec();
     let mut edge_ids: HashMap<(usize, usize), u32> = HashMap::new();
     let mut elements = Vec::new();
@@ -169,50 +158,8 @@ fn p2_support(corners: &[[f64; 3]], tets: &[[usize; 4]], nsteps: [usize; 3]) -> 
             elements.push(id);
         }
     }
-    // Bucket grid of the box of the corners. `nsteps` counts the bucket nodes (Python rule).
-    let lo: [f64; 3] =
-        std::array::from_fn(|k| corners.iter().map(|c| c[k]).fold(f64::MAX, f64::min));
-    let hi: [f64; 3] =
-        std::array::from_fn(|k| corners.iter().map(|c| c[k]).fold(f64::MIN, f64::max));
-    let cells: [usize; 3] = std::array::from_fn(|k| nsteps[k] - 1);
-    let step: [f64; 3] = std::array::from_fn(|k| (hi[k] - lo[k]) / cells[k] as f64);
-    let mut starts = vec![0u32];
-    let mut items = Vec::new();
-    for bz in 0..cells[2] {
-        for by in 0..cells[1] {
-            for bx in 0..cells[0] {
-                let b = [bx, by, bz];
-                for (e, t) in tets.iter().enumerate() {
-                    // An element is in each bucket that its box touches.
-                    let touches = (0..3).all(|k| {
-                        let tmin = t.iter().map(|&c| corners[c][k]).fold(f64::MAX, f64::min);
-                        let tmax = t.iter().map(|&c| corners[c][k]).fold(f64::MIN, f64::max);
-                        tmax >= lo[k] + step[k] * b[k] as f64
-                            && tmin <= lo[k] + step[k] * (b[k] + 1) as f64
-                    });
-                    if touches {
-                        items.push(e as u32);
-                    }
-                }
-                starts.push(items.len() as u32);
-            }
-        }
-    }
-    TetraSupport {
-        order: Order::P2,
-        nodes,
-        elements,
-        search: Search::Buckets {
-            origin: lo,
-            nsteps,
-            step_vector: step,
-            starts,
-            items,
-        },
-        faces: None,
-        frame: None,
-        digest: 0,
-    }
+    TetraSupport::new(Order::P2, nodes, elements, None, Orientation::Any, None)
+        .expect("valid P2 mesh")
 }
 
 fn quadratic(p: [f64; 3]) -> f64 {
@@ -241,7 +188,7 @@ fn p2_quadratic_field_is_exact_on_one_element() {
         [0.3, 0.4, 1.2],
     ];
     let s = Arc::new(p2_support(&corners, &[[0, 1, 2, 3]], [2, 2, 2]));
-    let values = s.nodes.iter().map(|&p| quadratic(p)).collect();
+    let values = s.nodes().iter().map(|&p| quadratic(p)).collect();
     let f = TetraField { support: s, values };
     for w in [
         [0.25, 0.25, 0.25, 0.25],

@@ -10,12 +10,13 @@ use crate::model::Feature;
 use crate::model::build::{BuildReport, NativeBuildError, Target};
 use crate::model::build::{Data, FoldJob, Job, MeshJob, Reference, SampleRule, Table};
 use crate::model::fold::{FoldDirections, deformed_orientation, fold_norm_target};
+use crate::model::mesh_extra::{MeshExtra, locate_local, shape_at, shape_d2, shape_derivatives_at};
 #[cfg(feature = "loop-interpolation-core")]
 use crate::model::restore_data::restore_data;
 use crate::model::{Model, PAR_MIN_POINTS};
 #[cfg(feature = "loop-interpolation-core")]
 use loop_common_core::interpolator::{SettingValue, setting};
-use loop_common_core::mesh::{Order, TetraSupport, p2};
+use loop_common_core::mesh::{Order, TetraSupport};
 use loop_common_core::transform::RigidTransform;
 #[cfg(feature = "loop-interpolation-core")]
 use std::sync::Arc;
@@ -182,15 +183,16 @@ pub fn mesh_rows(
     threads: usize,
 ) -> (Vec<RowBlock>, Vec<String>) {
     let s = &*mesh.support;
+    let ex = &mesh.extra;
     let w = &mesh.weights;
     let mut blocks: Vec<RowBlock> = vec![];
     let mut warnings = vec![];
     if w.cgw > 0.0 {
-        match s.order {
-            Order::P1 => blocks.extend(edge_jumps_p1(s, w.cgw, None, "edge jump", threads)),
+        match s.order() {
+            Order::P1 => blocks.extend(edge_jumps_p1(s, ex, w.cgw, None, "edge jump", threads)),
             Order::P2 => {
-                blocks.extend(edge_jumps_p2(s, w.cgw, threads));
-                blocks.extend(steepness(s, w.steepness, threads));
+                blocks.extend(edge_jumps_p2(s, ex, w.cgw, threads));
+                blocks.extend(steepness(s, ex, w.steepness, threads));
             }
         }
     }
@@ -206,10 +208,18 @@ pub fn mesh_rows(
         if missing {
             warnings.push("fold rows skipped: a fold frame feature is not in the model".into());
         } else {
-            match s.order {
-                Order::P1 => {
-                    fold_rows_p1(view, job, s, f, data, threads, &mut blocks, &mut warnings)
-                }
+            match s.order() {
+                Order::P1 => fold_rows_p1(
+                    view,
+                    job,
+                    s,
+                    ex,
+                    f,
+                    data,
+                    threads,
+                    &mut blocks,
+                    &mut warnings,
+                ),
                 Order::P2 => {
                     fold_rows_p2(view, job, s, f, data, threads, &mut blocks, &mut warnings)
                 }
@@ -222,18 +232,22 @@ pub fn mesh_rows(
 /// Port of `P1Interpolator.minimise_edge_jumps`. `vectors` replace the face normals.
 fn edge_jumps_p1(
     s: &TetraSupport,
+    ex: &MeshExtra,
     w: f64,
     vectors: Option<&[V3]>,
     name: &str,
     threads: usize,
 ) -> Option<RowBlock> {
-    let f = s.faces.as_ref()?;
+    if !ex.has_faces {
+        return None;
+    }
+    let f = s.faces();
     let n = s.width();
     let rows = par_map(f.pairs.len(), threads, |i| {
         let [a, b] = f.pairs[i].map(|e| e as usize);
         let nv = vectors.map_or(f.normals[i], |v| v[i]);
-        let dt = s.shape_derivatives(a, s.barycentre(a));
-        let dn = s.shape_derivatives(b, s.barycentre(b));
+        let dt = s.shape_gradients(a, [0.25; 4]);
+        let dn = s.shape_gradients(b, [0.25; 4]);
         let ct = contract(&dt, nv, n);
         let cn = contract(&dn, nv, n).map(|x| -x);
         Row::new(
@@ -246,11 +260,12 @@ fn edge_jumps_p1(
 }
 
 /// Port of `P2Interpolator.minimise_edge_jumps`: one block for each face quadrature point.
-fn edge_jumps_p2(s: &TetraSupport, w: f64, threads: usize) -> Vec<RowBlock> {
-    let Some(f) = &s.faces else { return vec![] };
-    let Some((q, pts, wts)) = &f.quadrature else {
+fn edge_jumps_p2(s: &TetraSupport, ex: &MeshExtra, w: f64, threads: usize) -> Vec<RowBlock> {
+    let f = s.faces();
+    let Some(qd) = ex.quadrature.as_ref().filter(|_| ex.has_faces) else {
         return vec![];
     };
+    let (q, pts, wts) = (&qd.per_face, &qd.points, &qd.weights);
     let n = s.width();
     (0..*q)
         .filter_map(|i| {
@@ -258,8 +273,8 @@ fn edge_jumps_p2(s: &TetraSupport, w: f64, threads: usize) -> Vec<RowBlock> {
                 let [a, b] = f.pairs[k].map(|e| e as usize);
                 let o = (k * q + i) * 3;
                 let p = [pts[o], pts[o + 1], pts[o + 2]];
-                let ct = contract(&s.shape_derivatives(a, p), f.normals[k], n);
-                let cn = contract(&s.shape_derivatives(b, p), f.normals[k], n).map(|x| -x);
+                let ct = contract(&shape_derivatives_at(s, a, p), f.normals[k], n);
+                let cn = contract(&shape_derivatives_at(s, b, p), f.normals[k], n).map(|x| -x);
                 Row::new(
                     &[(s.element(a), &ct[..n]), (s.element(b), &cn[..n])],
                     0.0,
@@ -272,8 +287,11 @@ fn edge_jumps_p2(s: &TetraSupport, w: f64, threads: usize) -> Vec<RowBlock> {
 }
 
 /// Port of `P2Interpolator.minimise_grad_steepness` (internal elements only).
-fn steepness(s: &TetraSupport, w: f64, threads: usize) -> Vec<RowBlock> {
-    let Some(f) = &s.faces else { return vec![] };
+fn steepness(s: &TetraSupport, ex: &MeshExtra, w: f64, threads: usize) -> Vec<RowBlock> {
+    if !ex.has_faces {
+        return vec![];
+    }
+    let f = s.faces();
     // An element with 4 shared faces has 4 neighbours.
     let mut count = vec![0u8; s.n_elements()];
     for p in &f.pairs {
@@ -281,7 +299,7 @@ fn steepness(s: &TetraSupport, w: f64, threads: usize) -> Vec<RowBlock> {
         count[p[1] as usize] += 1;
     }
     let inner: Vec<usize> = (0..count.len()).filter(|&e| count[e] == 4).collect();
-    let d2 = par_map(inner.len(), threads, |k| p2::shape_d2(s, inner[k]));
+    let d2 = par_map(inner.len(), threads, |k| shape_d2(s, inner[k]));
     (0..6)
         .filter_map(|i| {
             let rows = inner
@@ -298,8 +316,8 @@ fn gradient_rows(s: &TetraSupport, t: &Table, gpw: f64, threads: usize) -> Optio
     let r = table_rows(t, 7);
     let n = s.width();
     let items = par_map(r.len(), threads, |i| {
-        let l = s.locate(point(r[i]))?;
-        let d = s.shape_derivatives(l.element, point(r[i]));
+        let l = locate_local(s, point(r[i]))?;
+        let d = shape_derivatives_at(s, l.element, point(r[i]));
         let (sv, dv) = strike_dip(vector(r[i]));
         Some((
             l.element,
@@ -323,8 +341,12 @@ fn norm_rows(s: &TetraSupport, t: &Table, npw: f64, threads: usize) -> Option<Ro
     let r = table_rows(t, 7);
     let n = s.width();
     let items = par_map(r.len(), threads, |i| {
-        let l = s.locate(point(r[i]))?;
-        Some((l.element, s.shape_derivatives(l.element, point(r[i])), i))
+        let l = locate_local(s, point(r[i]))?;
+        Some((
+            l.element,
+            shape_derivatives_at(s, l.element, point(r[i])),
+            i,
+        ))
     });
     let rows = items.into_iter().flatten().flat_map(|(e, d, i)| {
         (0..3).map(move |c| (e, d, i, c)).map(|(e, d, i, c)| {
@@ -340,8 +362,8 @@ fn value_rows(s: &TetraSupport, t: &Table, cpw: f64, threads: usize) -> Option<R
     let r = table_rows(t, 5);
     let n = s.width();
     let rows = par_map(r.len(), threads, |i| {
-        let l = s.locate(point(r[i]))?;
-        let a = s.shape(l.element, point(r[i]));
+        let l = locate_local(s, point(r[i]))?;
+        let a = shape_at(s, l.element, point(r[i]));
         Some(Row::new(
             &[(s.element(l.element), &a[..n])],
             r[i][3],
@@ -356,11 +378,11 @@ fn tangent_rows(s: &TetraSupport, t: &Table, tpw: f64, threads: usize) -> Option
     let r = table_rows(t, 7);
     let n = s.width();
     let rows = par_map(r.len(), threads, |i| {
-        let l = s.locate(point(r[i]))?;
-        let d = s.shape_derivatives(l.element, point(r[i]));
+        let l = locate_local(s, point(r[i]))?;
+        let d = shape_derivatives_at(s, l.element, point(r[i]));
         let mut v = vector(r[i]);
         let mut w = tpw * r[i][6];
-        if s.order == Order::P1 {
+        if s.order() == Order::P1 {
             let len = norm(v);
             if len > 0.0 {
                 v = v.map(|x| x / len);
@@ -426,6 +448,7 @@ fn fold_rows_p1(
     view: &Model,
     job: &Job,
     s: &TetraSupport,
+    ex: &MeshExtra,
     f: &FoldJob,
     data: &Data,
     threads: usize,
@@ -437,7 +460,7 @@ fn fold_rows_p1(
     let n = s.width();
     let bc = par_map(ne, threads, |e| s.barycentre(e));
     let (dir, axis, dgz) = local_directions(view, job, f, &bc, threads);
-    let grad = par_map(ne, threads, |e| s.shape_derivatives(e, bc[e]));
+    let grad = par_map(ne, threads, |e| shape_derivatives_at(s, e, bc[e]));
     let vol = par_map(ne, threads, |e| s.volume(e));
     let family = |vectors: &[V3], name: &str, rhs: f64, w: f64| {
         let rows = (0..ne).map(|e| {
@@ -458,7 +481,7 @@ fn fold_rows_p1(
         // Python: the target is multiplied by the weight and by the volume.
         blocks.extend(family(&dgz, "fold normalisation", t * w, w));
     }
-    if let (Some(reg), Some(faces)) = (fw.regularisation, &s.faces)
+    if let (Some(reg), Some(faces)) = (fw.regularisation, ex.has_faces.then(|| s.faces()))
         && reg.iter().any(|&w| w != 0.0)
     {
         let centres: Vec<V3> = faces
@@ -466,9 +489,9 @@ fn fold_rows_p1(
             .iter()
             .map(|t| {
                 std::array::from_fn(|c| {
-                    (s.nodes[t[0] as usize][c]
-                        + s.nodes[t[1] as usize][c]
-                        + s.nodes[t[2] as usize][c])
+                    (s.nodes()[t[0] as usize][c]
+                        + s.nodes()[t[1] as usize][c]
+                        + s.nodes()[t[2] as usize][c])
                         / 3.0
                 })
             })
@@ -479,6 +502,7 @@ fn fold_rows_p1(
             if w != 0.0 {
                 blocks.extend(edge_jumps_p1(
                     s,
+                    ex,
                     w,
                     Some(v),
                     &format!("fold regularisation {}", i + 1),
@@ -508,13 +532,15 @@ fn fold_rows_p2(
     let pts = par_map(s.n_elements() * q, threads, |i| {
         let v: Vec<V3> = s.element(i / q)[..4]
             .iter()
-            .map(|&k| s.nodes[k as usize])
+            .map(|&k| s.nodes()[k as usize])
             .collect();
         let b = rule[i % q].0;
         std::array::from_fn(|c| b[0] * v[0][c] + b[1] * v[1][c] + b[2] * v[2][c] + b[3] * v[3][c])
     });
     let (dir, axis, dgz) = local_directions(view, job, f, &pts, threads);
-    let grad = par_map(pts.len(), threads, |i| s.shape_derivatives(i / q, pts[i]));
+    let grad = par_map(pts.len(), threads, |i| {
+        shape_derivatives_at(s, i / q, pts[i])
+    });
     let family = |vectors: &[V3],
                   name: &str,
                   rhs: f64,
@@ -621,7 +647,7 @@ impl Model {
             )
         };
         let (blocks, mut warnings) = mesh_rows(work, job, mesh, &data, threads);
-        let n = mesh.support.nodes.len();
+        let n = mesh.support.nodes().len();
         let mut problem =
             loop_interpolation_core::SparseProblem::new(n).map_err(|e| solve_err(e.to_string()))?;
         for b in &blocks {
@@ -647,7 +673,7 @@ impl Model {
                 SupportField::Tetra(t) => Some(t),
                 SupportField::Grid(_) => None,
             })
-            .filter(|t| t.support.digest == mesh.support.digest && t.values.len() == n);
+            .filter(|t| t.support.digest() == mesh.support.digest() && t.values.len() == n);
         let finite = previous.filter(|t| t.values.iter().all(|v| v.is_finite()));
         let warm = job.warm_start && finite.is_some();
         if let (true, Some(t)) = (warm, finite) {

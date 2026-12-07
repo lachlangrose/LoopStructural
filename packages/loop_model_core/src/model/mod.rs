@@ -4,6 +4,7 @@ pub mod build;
 pub mod constraints;
 pub mod eval;
 pub mod fold;
+pub mod mesh_extra;
 pub mod mesh_rows;
 pub mod restore_data;
 

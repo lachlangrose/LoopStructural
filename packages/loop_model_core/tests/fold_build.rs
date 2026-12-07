@@ -3,7 +3,7 @@
 use loop_common_core::bbox::BoundingBox;
 use loop_common_core::factory::MethodFactory;
 use loop_common_core::grid::StructuredGrid3D;
-use loop_common_core::mesh::{Order, Search, TetraSupport};
+use loop_common_core::mesh::{Order, Orientation, TetraSupport};
 use loop_interpolation_core::fdi_method::Factory;
 use loop_model_core::fault::{BlockSettings, Extension, FaultChain, GridField};
 use loop_model_core::model::build::{
@@ -64,19 +64,8 @@ fn p1_support(c: usize) -> TetraSupport {
             }
         }
     }
-    TetraSupport {
-        order: Order::P1,
-        nodes,
-        elements,
-        search: Search::Cells {
-            origin: [0.0; 3],
-            nsteps_cells: [c; 3],
-            step_vector: [1.0; 3],
-        },
-        faces: None,
-        frame: None,
-        digest: 7,
-    }
+    TetraSupport::new(Order::P1, nodes, elements, None, Orientation::Any, None)
+        .expect("valid P1 mesh")
 }
 
 fn empty_chain() -> FaultChain {
@@ -356,6 +345,7 @@ fn mesh_job(
         }),
         mesh: Some(MeshJob {
             support: Arc::new(p1_support(cells)),
+            extra: Default::default(),
             weights: w,
             fold,
         }),

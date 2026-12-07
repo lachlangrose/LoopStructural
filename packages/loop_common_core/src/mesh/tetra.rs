@@ -1,136 +1,132 @@
-//! P1 meshes: element search and shape functions.
+//! The methods of `TetraSupport`.
 
-use super::{Location, Search, TetraSupport};
+use super::{Faces, Located, Location, MeshError, Obb, Order, Orientation, TetraSupport};
+use crate::transform::RigidTransform;
 
-/// Tolerance of the barycentric test; the value of the Python `_BARYCENTRIC_TOLERANCE`.
-const BARYCENTRIC_TOLERANCE: f64 = 1e-10;
-
-type V3 = [f64; 3];
-
-fn sub(a: V3, b: V3) -> V3 {
-    [a[0] - b[0], a[1] - b[1], a[2] - b[2]]
-}
-
-fn cross(a: V3, b: V3) -> V3 {
-    [
-        a[1] * b[2] - a[2] * b[1],
-        a[2] * b[0] - a[0] * b[2],
-        a[0] * b[1] - a[1] * b[0],
-    ]
-}
-
-fn dot(a: V3, b: V3) -> f64 {
-    a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
-}
-
-/// Return the four corner points of element `e`.
-fn corners(support: &TetraSupport, e: usize) -> [V3; 4] {
-    let n = &support.elements[4 * e..4 * e + 4];
-    std::array::from_fn(|i| support.nodes[n[i] as usize])
-}
-
-/// Return the barycentric coordinates of `p` in a tetrahedron (scalar triple products).
-fn barycentric(v: &[V3; 4], p: V3) -> [f64; 4] {
-    let vap = sub(p, v[0]);
-    let vbp = sub(p, v[1]);
-    let vab = sub(v[1], v[0]);
-    let vac = sub(v[2], v[0]);
-    let vad = sub(v[3], v[0]);
-    let vbc = sub(v[2], v[1]);
-    let vbd = sub(v[3], v[1]);
-    let va = dot(vbp, cross(vbd, vbc)) / 6.0;
-    let vb = dot(vap, cross(vac, vad)) / 6.0;
-    let vc = dot(vap, cross(vad, vab)) / 6.0;
-    let vd = dot(vap, cross(vab, vac)) / 6.0;
-    let vol = dot(vab, cross(vac, vad)) / 6.0;
-    [va / vol, vb / vol, vc / vol, vd / vol]
-}
-
-/// Find the element of a local point in a P1 mesh.
-pub fn locate(support: &TetraSupport, p: [f64; 3]) -> Option<Location> {
-    let Search::Cells {
-        origin,
-        nsteps_cells,
-        step_vector,
-    } = &support.search
-    else {
-        return None;
-    };
-    let mut cell = [0usize; 3];
-    for a in 0..3 {
-        let max = origin[a] + nsteps_cells[a] as f64 * step_vector[a];
-        let tol = f64::EPSILON * 32.0 * (max - origin[a]).abs().max(1.0);
-        // The negated form is also false for NaN.
-        if !(p[a] >= origin[a] - tol && p[a] <= max + tol) {
-            return None;
-        }
-        let f = ((p[a] - origin[a]) / step_vector[a]).floor();
-        cell[a] = (f.max(0.0) as usize).min(nsteps_cells[a] - 1);
+impl TetraSupport {
+    /// Make a mesh. `elements` has `width` values for each element (4 for P1, 10 for P2).
+    ///
+    /// `neighbours`: `None` makes the table; `Some` checks it against the elements (4 values
+    /// for each element, `NO_NEIGHBOUR` for a border). The nodes are in the local frame.
+    /// `frame` maps world to local coordinates (`None` is the identity).
+    pub fn new(
+        _order: Order,
+        _nodes: Vec<[f64; 3]>,
+        _elements: Vec<u32>,
+        _neighbours: Option<Vec<u32>>,
+        _orientation: Orientation,
+        _frame: Option<RigidTransform>,
+    ) -> Result<TetraSupport, MeshError> {
+        todo!()
     }
-    let base = 5 * (cell[0] + nsteps_cells[0] * (cell[1] + nsteps_cells[1] * cell[2]));
-    // The last tetrahedron of the cell that holds the point wins: search from the end.
-    (0..5).rev().find_map(|j| {
-        let bary = barycentric(&corners(support, base + j), p);
-        bary.iter()
-            .all(|&c| c >= -BARYCENTRIC_TOLERANCE)
-            .then_some(Location {
-                element: base + j,
-                bary,
-            })
-    })
-}
 
-/// Find the elements of many local points. The caller makes the thread pool, so this function is sequential.
-pub fn locate_points(
-    support: &TetraSupport,
-    points: &[[f64; 3]],
-    threads: usize,
-) -> Vec<Option<Location>> {
-    let _ = threads;
-    points.iter().map(|&p| locate(support, p)).collect()
-}
+    /// Make a P2 mesh from P1 elements. The edge nodes use `EdgeNumbering::Sorted`.
+    pub fn new_p2_from_p1(
+        _nodes: Vec<[f64; 3]>,
+        _elements: Vec<u32>,
+        _neighbours: Option<Vec<u32>>,
+        _orientation: Orientation,
+        _frame: Option<RigidTransform>,
+    ) -> Result<TetraSupport, MeshError> {
+        todo!()
+    }
 
-/// Return the P1 shape function values: the barycentric coordinates.
-pub fn shape(support: &TetraSupport, e: usize, p: [f64; 3]) -> [f64; 10] {
-    let b = barycentric(&corners(support, e), p);
-    let mut out = [0.0; 10];
-    out[..4].copy_from_slice(&b);
-    out
-}
+    /// Return the order of the elements.
+    pub fn order(&self) -> Order {
+        self.order
+    }
 
-/// Return the P1 shape function derivatives: the element gradients.
-pub fn shape_derivatives(support: &TetraSupport, e: usize, _p: [f64; 3]) -> [[f64; 3]; 10] {
-    let v = corners(support, e);
-    // Rows of `m` are the edges from node 0; the gradient of node k is column k - 1 of its inverse.
-    let m = [sub(v[1], v[0]), sub(v[2], v[0]), sub(v[3], v[0])];
-    let inv = inverse(&m);
-    let mut out = [[0.0; 3]; 10];
-    for c in 0..3 {
-        for k in 1..4 {
-            out[k][c] = inv[c][k - 1];
-            out[0][c] -= inv[c][k - 1];
+    /// Return the number of nodes of an element: 4 or 10.
+    pub fn width(&self) -> usize {
+        match self.order {
+            Order::P1 => 4,
+            Order::P2 => 10,
         }
     }
-    out
-}
 
-/// Return the inverse of a 3 x 3 matrix. NaN for a singular matrix.
-fn inverse(m: &[V3; 3]) -> [V3; 3] {
-    let c0 = cross(m[1], m[2]);
-    let c1 = cross(m[2], m[0]);
-    let c2 = cross(m[0], m[1]);
-    let det = dot(m[0], c0);
-    std::array::from_fn(|i| [c0[i] / det, c1[i] / det, c2[i] / det])
-}
+    /// Return the number of nodes.
+    pub fn n_nodes(&self) -> usize {
+        self.nodes.len()
+    }
 
-/// Return the barycentre of a P1 element.
-pub fn barycentre(support: &TetraSupport, e: usize) -> [f64; 3] {
-    let v = corners(support, e);
-    std::array::from_fn(|k| v.iter().map(|c| c[k]).sum::<f64>() / 4.0)
-}
+    /// Return the number of elements.
+    pub fn n_elements(&self) -> usize {
+        self.elements.len() / self.width()
+    }
 
-/// Return the volume of a P1 element.
-pub fn volume(support: &TetraSupport, e: usize) -> f64 {
-    let v = corners(support, e);
-    dot(sub(v[1], v[0]), cross(sub(v[2], v[0]), sub(v[3], v[0]))).abs() / 6.0
+    /// Return the node coordinates, local frame.
+    pub fn nodes(&self) -> &[[f64; 3]] {
+        &self.nodes
+    }
+
+    /// Return the node indices of element `e`, Python order.
+    pub fn element(&self, e: usize) -> &[u32] {
+        let w = self.width();
+        &self.elements[w * e..w * (e + 1)]
+    }
+
+    /// Return the 4 neighbours of element `e`. `NO_NEIGHBOUR` is a border face.
+    pub fn neighbours(&self, e: usize) -> [u32; 4] {
+        std::array::from_fn(|k| self.neighbours[4 * e + k])
+    }
+
+    /// Return the shared faces.
+    pub fn faces(&self) -> &Faces {
+        &self.faces
+    }
+
+    /// Return the transform between world and local coordinates, if any.
+    pub fn frame(&self) -> Option<&RigidTransform> {
+        self.frame.as_ref()
+    }
+
+    /// Return the FNV-1a 64 hash of the node bits and the elements.
+    pub fn digest(&self) -> u64 {
+        self.digest
+    }
+
+    /// Return the volume `|V|` of element `e`.
+    pub fn volume(&self, _e: usize) -> f64 {
+        todo!()
+    }
+
+    /// Return the mean of the 4 corners of element `e`, local frame.
+    pub fn barycentre(&self, _e: usize) -> [f64; 3] {
+        todo!()
+    }
+
+    /// Return the oriented box of the mesh.
+    pub fn obb(&self) -> &Obb {
+        &self.lookup.obb
+    }
+
+    /// Find the element of a point in world coordinates. `None`: the point is outside.
+    pub fn locate(&self, _p: [f64; 3]) -> Option<Location> {
+        todo!()
+    }
+
+    /// Find the elements of many points. `points` has 3 values for each point, world coordinates.
+    pub fn locate_batch(&self, _points: &[f64]) -> Located {
+        todo!()
+    }
+
+    /// Find the element of a point with the same test, but over all elements. For tests.
+    pub fn locate_brute_force(&self, _p: [f64; 3]) -> Option<Location> {
+        todo!()
+    }
+
+    /// Return the gradients of the 4 barycentric coordinates of element `e`, local frame.
+    pub fn bary_gradients(&self, _e: usize) -> [[f64; 3]; 4] {
+        todo!()
+    }
+
+    /// Return the shape function values. The first `width` entries are used.
+    pub fn shape(&self, _bary: [f64; 4]) -> [f64; 10] {
+        todo!()
+    }
+
+    /// Return the shape function gradients of element `e`, local frame.
+    pub fn shape_gradients(&self, _e: usize, _bary: [f64; 4]) -> [[f64; 3]; 10] {
+        todo!()
+    }
 }

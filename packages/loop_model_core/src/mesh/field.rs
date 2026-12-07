@@ -29,24 +29,18 @@ pub struct TetraField {
 }
 
 impl TetraField {
-    /// Return the element of a world point, and the point in the local frame.
-    fn locate(&self, p: [f64; 3]) -> Option<(usize, [f64; 3])> {
-        let s = &self.support;
-        // World to local frame: R (p - origin), the rule of `GridField`.
-        let q = match &s.frame {
-            Some(f) => f.to_local(p),
-            None => p,
-        };
-        s.locate(q).map(|l| (l.element, q))
+    /// Return the element of a world point and its barycentric coordinates.
+    fn locate(&self, p: [f64; 3]) -> Option<(usize, [f64; 4])> {
+        self.support.locate(p).map(|l| (l.element, l.bary))
     }
 }
 
 impl FieldEval for TetraField {
     fn value(&self, p: [f64; 3]) -> f64 {
-        let Some((e, q)) = self.locate(p) else {
+        let Some((e, b)) = self.locate(p) else {
             return f64::NAN;
         };
-        let w = self.support.shape(e, q);
+        let w = self.support.shape(b);
         let nodes = self.support.element(e);
         nodes
             .iter()
@@ -55,10 +49,10 @@ impl FieldEval for TetraField {
             .sum()
     }
     fn gradient(&self, p: [f64; 3]) -> [f64; 3] {
-        let Some((e, q)) = self.locate(p) else {
+        let Some((e, b)) = self.locate(p) else {
             return [f64::NAN; 3];
         };
-        let d = self.support.shape_derivatives(e, q);
+        let d = self.support.shape_gradients(e, b);
         let nodes = self.support.element(e);
         let g: [f64; 3] = std::array::from_fn(|c| {
             nodes
@@ -68,7 +62,7 @@ impl FieldEval for TetraField {
                 .sum()
         });
         // Rotate the gradient from the local frame to the world frame (transpose of R).
-        match &self.support.frame {
+        match self.support.frame() {
             Some(f) => f.vector_to_world(g),
             None => g,
         }

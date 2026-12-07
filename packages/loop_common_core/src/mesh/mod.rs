@@ -1,12 +1,28 @@
-//! Tetrahedral meshes: element search and shape functions.
+//! Tetrahedral meshes: construction, element lookup and shape functions.
 
+mod error;
+mod lookup;
 pub mod p2;
-pub mod tetra;
+pub mod quality;
+mod split;
+pub mod tetgen;
+mod tetra;
+
+pub use error::MeshError;
+pub use quality::{ElementQuality, QualityReport};
+pub use tetgen::{TetgenSource, read_tetgen, read_tetgen_paths};
 
 use crate::transform::RigidTransform;
 
+/// The value of a missing neighbour (a border face).
+pub const NO_NEIGHBOUR: u32 = u32::MAX;
+/// The value of a missing element in a batch result.
+pub const NO_ELEMENT: u32 = u32::MAX;
+/// A point is in an element when the smallest barycentric coordinate is at least `-BARY_TOL`.
+pub const BARY_TOL: f64 = 1e-9;
+
 /// The order of the shape functions of a mesh.
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Order {
     /// Linear elements with 4 nodes.
     P1,
@@ -14,121 +30,67 @@ pub enum Order {
     P2,
 }
 
-/// How to find the element of a point.
-#[derive(Debug, Clone, PartialEq)]
-pub enum Search {
-    /// `TetMesh`: cells of 5 tetrahedra, element `5 * cell + j`.
-    Cells {
-        origin: [f64; 3],
-        nsteps_cells: [usize; 3],
-        step_vector: [f64; 3],
-    },
-    /// `UnStructuredTetMesh`: buckets of a regular grid.
-    Buckets {
-        origin: [f64; 3],
-        nsteps: [usize; 3],
-        step_vector: [f64; 3],
-        starts: Vec<u32>,
-        items: Vec<u32>,
-    },
-}
-
-/// Shared faces of neighbour elements (edge-jump rows).
-#[derive(Debug, Clone, PartialEq)]
-pub struct Faces {
-    /// The two elements of each face (`shared_element_relationships`).
-    pub pairs: Vec<[u32; 2]>,
-    /// The three nodes of each face (`shared_elements`).
-    pub nodes: Vec<[u32; 3]>,
-    /// The normal of each face (`shared_element_norm`).
-    pub normals: Vec<[f64; 3]>,
-    /// P2: number of points per face, points (n_faces x q x 3, local) and weights (n_faces x q).
-    pub quadrature: Option<(usize, Vec<f64>, Vec<f64>)>,
-}
-
-/// A tetrahedral mesh in the local frame.
-#[derive(Debug, Clone)]
-pub struct TetraSupport {
-    /// The order of the elements.
-    pub order: Order,
-    /// The node coordinates, local frame.
-    pub nodes: Vec<[f64; 3]>,
-    /// 4 (P1) or 10 (P2) node indices for each element, Python order.
-    pub elements: Vec<u32>,
-    /// The element search.
-    pub search: Search,
-    /// None for a field that is only evaluated.
-    pub faces: Option<Faces>,
-    /// The transform between world and local coordinates, if any.
-    pub frame: Option<RigidTransform>,
-    /// Hash of nodes, elements and search (warm start check).
-    pub digest: u64,
+/// The rule for the sign of the element volume.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Orientation {
+    /// Accept any sign of the volume.
+    Any,
+    /// Accept only a positive volume.
+    Positive,
 }
 
 /// The element of a point and its barycentric coordinates.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Location {
+    /// The element index.
     pub element: usize,
+    /// The barycentric coordinates of the point.
     pub bary: [f64; 4],
 }
 
-impl TetraSupport {
-    /// Return the number of elements.
-    pub fn n_elements(&self) -> usize {
-        self.elements.len() / self.width()
-    }
+/// The result of a batch lookup. A point with no element has `NO_ELEMENT` and NaN coordinates.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Located {
+    /// The element of each point, or `NO_ELEMENT`.
+    pub element: Vec<u32>,
+    /// The barycentric coordinates of each point.
+    pub bary: Vec<[f64; 4]>,
+}
 
-    /// Return the number of nodes of an element: 4 or 10.
-    pub fn width(&self) -> usize {
-        match self.order {
-            Order::P1 => 4,
-            Order::P2 => 10,
-        }
-    }
+/// Shared faces of neighbour elements.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Faces {
+    /// The two elements `[i, j]` of each face, `i > j`, sorted by `i` then `j`.
+    pub pairs: Vec<[u32; 2]>,
+    /// The 3 corner nodes of each face, ascending.
+    pub nodes: Vec<[u32; 3]>,
+    /// The normal of each face, `cross(n1 - n0, n2 - n0)`. It is not unit length.
+    pub normals: Vec<[f64; 3]>,
+}
 
-    /// Return the node indices of element `e`.
-    pub fn element(&self, e: usize) -> &[u32] {
-        let w = self.width();
-        &self.elements[w * e..w * (e + 1)]
-    }
+/// An oriented box. A local point `p` has box coordinates `q = axes * (p - origin)`.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Obb {
+    /// The corner of the box with the lowest box coordinates.
+    pub origin: [f64; 3],
+    /// The 3 orthonormal axes, as rows.
+    pub axes: [[f64; 3]; 3],
+    /// The size of the box along each axis.
+    pub extent: [f64; 3],
+}
 
-    /// Find the element of a local point. None: the point is outside.
-    pub fn locate(&self, p: [f64; 3]) -> Option<Location> {
-        match self.order {
-            Order::P1 => tetra::locate(self, p),
-            Order::P2 => p2::locate(self, p),
-        }
-    }
-
-    /// Return the shape function values (the first `width` entries are used).
-    pub fn shape(&self, e: usize, p: [f64; 3]) -> [f64; 10] {
-        match self.order {
-            Order::P1 => tetra::shape(self, e, p),
-            Order::P2 => p2::shape(self, e, p),
-        }
-    }
-
-    /// Return the shape function derivatives, local frame.
-    pub fn shape_derivatives(&self, e: usize, p: [f64; 3]) -> [[f64; 3]; 10] {
-        match self.order {
-            Order::P1 => tetra::shape_derivatives(self, e, p),
-            Order::P2 => p2::shape_derivatives(self, e, p),
-        }
-    }
-
-    /// Return the barycentre of element `e`.
-    pub fn barycentre(&self, e: usize) -> [f64; 3] {
-        match self.order {
-            Order::P1 => tetra::barycentre(self, e),
-            Order::P2 => p2::barycentre(self, e),
-        }
-    }
-
-    /// Return the volume of element `e`: `|det| / 6`.
-    pub fn volume(&self, e: usize) -> f64 {
-        match self.order {
-            Order::P1 => tetra::volume(self, e),
-            Order::P2 => p2::volume(self, e),
-        }
-    }
+/// A tetrahedral mesh. It cannot change after construction.
+#[derive(Debug, Clone)]
+pub struct TetraSupport {
+    order: Order,
+    nodes: Vec<[f64; 3]>,
+    elements: Vec<u32>,
+    neighbours: Vec<u32>,
+    faces: Faces,
+    frame: Option<RigidTransform>,
+    // Fields are private; the sibling files of the module can read them.
+    #[allow(dead_code)]
+    inv: Vec<[f64; 9]>,
+    lookup: lookup::Lookup,
+    digest: u64,
 }

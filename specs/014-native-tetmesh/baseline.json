@@ -1,0 +1,11 @@
+{
+  "cpu": "arm",
+  "n_points": 500000,
+  "n_elements": 2582,
+  "runs": 3,
+  "unstructured": {
+    "build_s": 1.8535749576985836,
+    "query_s": 2.9409060832113028
+  },
+  "tetmesh_query_s": 1.0448925411328673
+}

@@ -4,6 +4,7 @@ use crate::fault::{Fault, GridField, Profile, Region};
 use crate::mesh::field::{FieldEval, SupportField};
 use crate::model::constraints::{GradientCache, orthogonal_rows_cached, splay_constraint};
 use crate::model::fold::FoldSpec;
+use crate::model::mesh_extra::MeshExtra;
 use crate::model::restore_data::restore_data;
 use crate::model::{Feature, Model};
 use loop_common_core::error::CoreError;
@@ -156,6 +157,8 @@ pub struct Job {
 #[derive(Debug, Clone)]
 pub struct MeshJob {
     pub support: Arc<TetraSupport>,
+    /// The recipe data that the mesh does not hold (faces flag, face quadrature).
+    pub extra: MeshExtra,
     pub weights: MeshWeights,
     pub fold: Option<FoldJob>,
 }
@@ -213,17 +216,18 @@ pub struct FoldJob {
 impl MeshJob {
     /// Check that the job has what its rows need. Return the key name on error.
     pub fn check(&self) -> Result<(), String> {
-        let faces = self.support.faces.as_ref();
-        if faces.is_none() && self.weights.cgw > 0.0 {
+        let faces = self.extra.has_faces;
+        if !faces && self.weights.cgw > 0.0 {
             return Err("mesh.weights.cgw needs mesh.support.faces".into());
         }
         let reg = self.fold.as_ref().and_then(|f| f.weights.regularisation);
-        if faces.is_none() && reg.is_some_and(|r| r.iter().any(|&w| w > 0.0)) {
+        if !faces && reg.is_some_and(|r| r.iter().any(|&w| w > 0.0)) {
             return Err("mesh.fold.weights.regularisation needs mesh.support.faces".into());
         }
-        if self.support.order == Order::P2
+        if self.support.order() == Order::P2
             && self.weights.cgw > 0.0
-            && faces.is_some_and(|f| f.quadrature.is_none())
+            && faces
+            && self.extra.quadrature.is_none()
         {
             return Err("mesh.weights.cgw needs mesh.support.faces.quadrature".into());
         }

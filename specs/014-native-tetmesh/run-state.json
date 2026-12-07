@@ -10,6 +10,12 @@
       "wave": 1,
       "base": "b671450262dbdd3c1e3280d200bbafcdd8693d2f",
       "commit": "ff3200164d07ff8bc01365add2bc457ca1112bfb",
+      "review": "pass"
+    },
+    {
+      "wave": 2,
+      "base": "ff3200164d07ff8bc01365add2bc457ca1112bfb",
+      "commit": null,
       "review": "pending"
     }
   ],
@@ -31,6 +37,22 @@
         "model": "sonnet",
         "result": "pass"
       }
+    ],
+    "T004": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T005": [
+      {
+        "model": "sonnet",
+        "result": "blocked: model-core src (user chose local module)"
+      },
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
     ]
   },
   "findings": {
@@ -43,6 +65,7 @@
   "notes": [
     "ruff and black not installed: python tool lint not run",
     "TETGEN_SIGN stays 1.0 (all 2582 fixture elements V>0)",
-    "T005 widened by user to edit loop_model_core tests and loop_model_core_py"
+    "T005 widened by user to edit loop_model_core tests and loop_model_core_py",
+    "T005 also moved loop_model_core src to new API; FaceQuadrature and shape_d2 in model/mesh_extra.rs (move to loop_interpolation_core in spec 015). TetraSupport fields are private, not pub(super). shape_d2 re-derived, check against old once T007 done."
   ]
 }
