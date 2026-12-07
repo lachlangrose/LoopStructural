@@ -21,7 +21,7 @@
 
 ## Phase 1: Setup and measurements
 
-- [ ] T001 [P] [Setup] [M] Measure the Python P1 and P2 baselines (FR-011, OP6).
+- [x] T001 [P] [Setup] [M] Measure the Python P1 and P2 baselines (FR-011, OP6).
   - Files: `scripts/native_mesh_baseline.py`, `specs/015-native-pli-p2-methods/measurements.md`
   - Needs: none
   - Wave: 1
@@ -375,6 +375,7 @@
     Assert only that the solve converged; print the ratio. If the ratio is over 0.25, write the numbers in `measurements.md`, section "Native PLI", and a line "SC-004 target missed: change request" (OP6, C-005); do not fail the test.
     Rust: `///` docs on public items; `cargo fmt --check` and `cargo clippy --all-targets -- -D warnings` pass (run in `packages/loop_interpolation_core`).
     ANSWER: use `cargo test --release --features parallel` for the timed run.
+    ANSWER (see measurements.md): `from_grid` with nsteps [38, 55, 27] (node counts) and step [100, 100, 2610/26], 21023 value and 25 normal constraints, all weights 1. Python P1 median 2.016 s; target 0.504 s. The Rust default max_iter is 5000: set a larger value if the solve does not converge, and report the iteration count.
 
 - [ ] T030 [P] [US1] [M] Test: PLI on a split-grid mesh and on a TetGen mesh needs no more iterations on the TetGen mesh (SC-005).
   - Files: `packages/loop_interpolation_core/tests/mesh_conditioning.rs`
@@ -385,6 +386,7 @@
   - Context: Files `packages/loop_interpolation_core/tests/fixtures/mesh/claudius_tetgen/` (nodes, elements, neighbours; spec 014 `read_tetgen_paths`). The same claudius observations as T029, and the claudius split-grid mesh `from_grid`. Element counts within 20 % of each other (assert).
     Settings: `tol = 1e-8` relative residual (see `measurements.md`, section "Tolerance rule"), `max_iter` 100000. Assert `report_tetgen.iterations <= report_split.iterations` and both `converged`. Print both numbers.
     Observations must be in the world frame of both meshes (same frame, `frame: None`).
+    ANSWER: same case numbers as T029 (see its ANSWER line).
 
 - [ ] T031 [P] [US1] [M] Test: a golden build case runs with FDI and with PLI and no model line changes (SC-007).
   - Files: `packages/loop_model_core/tests/golden_pli.rs`
