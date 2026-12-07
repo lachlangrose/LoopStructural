@@ -45,7 +45,9 @@ jobs:
           uv pip install pydantic eval-type-backport
 
       - name: Install this branch's LoopStructural over the pinned version
+        # loop-common-core is not on PyPI. Build it from this branch.
         run: |
+          uv pip install --no-deps ./LoopStructural/packages/loop_common_core_py
           uv pip install --no-deps -e ./LoopStructural/packages/loop_common
           uv pip install --no-deps -e ./LoopStructural/packages/loop_interpolation
           uv pip install --no-deps -e ./LoopStructural
