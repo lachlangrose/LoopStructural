@@ -366,7 +366,7 @@
     Use `Arc<dyn MethodFactory>` to check the trait object.
     Rust: `///` docs on public items; `cargo fmt --check` and `cargo clippy --all-targets -- -D warnings` pass (run in `packages/loop_interpolation_core`).
 
-- [ ] T028 [US2] [M] Write the factories `mesh_method::Factory` and `StandardFactory` (D7).
+- [x] T028 [US2] [M] Write the factories `mesh_method::Factory` and `StandardFactory` (D7).
   - Files: `packages/loop_interpolation_core/src/mesh_method/factory.rs`, `packages/loop_interpolation_core/src/factory.rs`, `packages/loop_interpolation_core/src/lib.rs`
   - Needs: T027
   - Wave: 10

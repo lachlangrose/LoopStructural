@@ -7,6 +7,7 @@
 pub mod admm;
 pub mod cg;
 pub(crate) mod class_stencil;
+pub mod factory;
 pub mod fdi_method;
 pub mod field;
 pub mod interpolator;
@@ -50,6 +51,7 @@ pub mod stencil;
 pub(crate) const PAR_MIN_LEN: usize = 200;
 
 pub use cg::CgResult;
+pub use factory::StandardFactory;
 pub use field::{Field, FieldData};
 pub use interpolator::{
     AdmmResult, BorderRegularisationWeights, FiniteDifferenceInterpolator, RegularisationWeights,

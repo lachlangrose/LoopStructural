@@ -56,7 +56,13 @@
     },
     {
       "wave": 9,
-      "base": "c0cfcacf"
+      "base": "c0cfcacf",
+      "commit": "0c8e7f03",
+      "review": "pass"
+    },
+    {
+      "wave": 10,
+      "base": "0c8e7f03"
     }
   ],
   "runs": {
@@ -225,10 +231,44 @@
         "model": "sonnet",
         "result": "pass"
       }
+    ],
+    "T020": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T023": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T026": [
+      {
+        "model": "sonnet",
+        "result": "blocked: frame test conditioning"
+      },
+      {
+        "model": "sonnet",
+        "result": "pass after test fix"
+      }
+    ],
+    "T027": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T029": [
+      {
+        "model": "sonnet",
+        "result": "pass, SC-004 target missed"
+      }
     ]
   },
   "findings": {
-    "found": 35,
+    "found": 39,
     "rejected": 0,
     "dropped": 0,
     "fixed": 12,
@@ -254,7 +294,12 @@
       "method.rs: assembly blocks stay in memory during the solve, about 500 MB on the claudius P2 mesh (T018)",
       "method.rs: report.residual is the absolute norm; FDI reports a relative one (T018)",
       "method.rs: the part warning counts rows that add_rows later drops (T018)",
-      "mesh_constraints.rs: no test that solve uses and then clears set_start (T018)"
+      "mesh_constraints.rs: no test that solve uses and then clears set_start (T018)",
+      "support.rs: a zero vector is not dropped or counted (FdiMethod drops it) (T026)",
+      "support.rs: evaluator output lengths are not checked (T026)",
+      "method.rs: no test that directional blocks are not data in the part warning (T026)",
+      "support.rs and regularise.rs have the same finite() helper (T026)",
+      "P2: with FixedValues weight 1e3 the relative CG stop leaves the solution round-off dependent at tol 1e-14 (T026)"
     ]
   }
 }
