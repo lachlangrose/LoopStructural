@@ -1,6 +1,7 @@
 //! Fields on grids and on tetrahedral meshes.
 
 use crate::fault::GridField;
+use crate::mesh::search::Search;
 use loop_common_core::mesh::TetraSupport;
 use std::sync::Arc;
 
@@ -25,13 +26,22 @@ impl FieldEval for GridField {
 #[derive(Debug, Clone)]
 pub struct TetraField {
     pub support: Arc<TetraSupport>,
+    /// The Python element search of the mesh.
+    pub search: Arc<Search>,
     pub values: Vec<f64>,
 }
 
 impl TetraField {
     /// Return the element of a world point and its barycentric coordinates.
     fn locate(&self, p: [f64; 3]) -> Option<(usize, [f64; 4])> {
-        self.support.locate(p).map(|l| (l.element, l.bary))
+        // World to local frame: R (p - origin), the rule of `GridField`.
+        let q = match self.support.frame() {
+            Some(f) => f.to_local(p),
+            None => p,
+        };
+        self.search
+            .locate(&self.support, q)
+            .map(|l| (l.element, l.bary))
     }
 }
 

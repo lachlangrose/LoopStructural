@@ -4,13 +4,14 @@
 use crate::mesh::field::SupportField;
 #[cfg(feature = "loop-interpolation-core")]
 use crate::mesh::field::TetraField;
+use crate::mesh::search::Search;
 #[cfg(feature = "loop-interpolation-core")]
 use crate::model::Feature;
 #[cfg(feature = "loop-interpolation-core")]
 use crate::model::build::{BuildReport, NativeBuildError, Target};
 use crate::model::build::{Data, FoldJob, Job, MeshJob, Reference, SampleRule, Table};
 use crate::model::fold::{FoldDirections, deformed_orientation, fold_norm_target};
-use crate::model::mesh_extra::{MeshExtra, locate_local, shape_at, shape_d2, shape_derivatives_at};
+use crate::model::mesh_extra::{MeshExtra, shape_at, shape_d2, shape_derivatives_at};
 #[cfg(feature = "loop-interpolation-core")]
 use crate::model::restore_data::restore_data;
 use crate::model::{Model, PAR_MIN_POINTS};
@@ -196,10 +197,10 @@ pub fn mesh_rows(
             }
         }
     }
-    blocks.extend(gradient_rows(s, &data.gradient, w.gpw, threads));
-    blocks.extend(norm_rows(s, &data.normal, w.npw, threads));
-    blocks.extend(value_rows(s, &data.value, w.cpw, threads));
-    blocks.extend(tangent_rows(s, &data.tangent, w.tpw, threads));
+    blocks.extend(gradient_rows(s, &ex.search, &data.gradient, w.gpw, threads));
+    blocks.extend(norm_rows(s, &ex.search, &data.normal, w.npw, threads));
+    blocks.extend(value_rows(s, &ex.search, &data.value, w.cpw, threads));
+    blocks.extend(tangent_rows(s, &ex.search, &data.tangent, w.tpw, threads));
     if let Some(f) = &mesh.fold {
         let missing = f.geometry.frame.iter().any(|r| match r {
             Reference::Feature(i) => !matches!(view.features.get(*i), Some(Some(_))),
@@ -238,10 +239,7 @@ fn edge_jumps_p1(
     name: &str,
     threads: usize,
 ) -> Option<RowBlock> {
-    if !ex.has_faces {
-        return None;
-    }
-    let f = s.faces();
+    let f = ex.faces.as_ref()?;
     let n = s.width();
     let rows = par_map(f.pairs.len(), threads, |i| {
         let [a, b] = f.pairs[i].map(|e| e as usize);
@@ -261,8 +259,8 @@ fn edge_jumps_p1(
 
 /// Port of `P2Interpolator.minimise_edge_jumps`: one block for each face quadrature point.
 fn edge_jumps_p2(s: &TetraSupport, ex: &MeshExtra, w: f64, threads: usize) -> Vec<RowBlock> {
-    let f = s.faces();
-    let Some(qd) = ex.quadrature.as_ref().filter(|_| ex.has_faces) else {
+    let Some(f) = &ex.faces else { return vec![] };
+    let Some(qd) = &f.quadrature else {
         return vec![];
     };
     let (q, pts, wts) = (&qd.per_face, &qd.points, &qd.weights);
@@ -288,10 +286,7 @@ fn edge_jumps_p2(s: &TetraSupport, ex: &MeshExtra, w: f64, threads: usize) -> Ve
 
 /// Port of `P2Interpolator.minimise_grad_steepness` (internal elements only).
 fn steepness(s: &TetraSupport, ex: &MeshExtra, w: f64, threads: usize) -> Vec<RowBlock> {
-    if !ex.has_faces {
-        return vec![];
-    }
-    let f = s.faces();
+    let Some(f) = &ex.faces else { return vec![] };
     // An element with 4 shared faces has 4 neighbours.
     let mut count = vec![0u8; s.n_elements()];
     for p in &f.pairs {
@@ -312,11 +307,17 @@ fn steepness(s: &TetraSupport, ex: &MeshExtra, w: f64, threads: usize) -> Vec<Ro
 }
 
 /// Port of `DiscreteInterpolator.add_gradient_constraints`: all strike rows, then all dip rows.
-fn gradient_rows(s: &TetraSupport, t: &Table, gpw: f64, threads: usize) -> Option<RowBlock> {
+fn gradient_rows(
+    s: &TetraSupport,
+    search: &Search,
+    t: &Table,
+    gpw: f64,
+    threads: usize,
+) -> Option<RowBlock> {
     let r = table_rows(t, 7);
     let n = s.width();
     let items = par_map(r.len(), threads, |i| {
-        let l = locate_local(s, point(r[i]))?;
+        let l = search.locate(s, point(r[i]))?;
         let d = shape_derivatives_at(s, l.element, point(r[i]));
         let (sv, dv) = strike_dip(vector(r[i]));
         Some((
@@ -337,11 +338,17 @@ fn gradient_rows(s: &TetraSupport, t: &Table, gpw: f64, threads: usize) -> Optio
 }
 
 /// Port of `add_norm_constraints`: one row for each axis of each point.
-fn norm_rows(s: &TetraSupport, t: &Table, npw: f64, threads: usize) -> Option<RowBlock> {
+fn norm_rows(
+    s: &TetraSupport,
+    search: &Search,
+    t: &Table,
+    npw: f64,
+    threads: usize,
+) -> Option<RowBlock> {
     let r = table_rows(t, 7);
     let n = s.width();
     let items = par_map(r.len(), threads, |i| {
-        let l = locate_local(s, point(r[i]))?;
+        let l = search.locate(s, point(r[i]))?;
         Some((
             l.element,
             shape_derivatives_at(s, l.element, point(r[i])),
@@ -358,11 +365,17 @@ fn norm_rows(s: &TetraSupport, t: &Table, npw: f64, threads: usize) -> Option<Ro
 }
 
 /// Port of `add_value_constraints`.
-fn value_rows(s: &TetraSupport, t: &Table, cpw: f64, threads: usize) -> Option<RowBlock> {
+fn value_rows(
+    s: &TetraSupport,
+    search: &Search,
+    t: &Table,
+    cpw: f64,
+    threads: usize,
+) -> Option<RowBlock> {
     let r = table_rows(t, 5);
     let n = s.width();
     let rows = par_map(r.len(), threads, |i| {
-        let l = locate_local(s, point(r[i]))?;
+        let l = search.locate(s, point(r[i]))?;
         let a = shape_at(s, l.element, point(r[i]));
         Some(Row::new(
             &[(s.element(l.element), &a[..n])],
@@ -374,11 +387,17 @@ fn value_rows(s: &TetraSupport, t: &Table, cpw: f64, threads: usize) -> Option<R
 }
 
 /// Port of `add_tangent_constraints`. P1 normalises the vector and weights by the volume.
-fn tangent_rows(s: &TetraSupport, t: &Table, tpw: f64, threads: usize) -> Option<RowBlock> {
+fn tangent_rows(
+    s: &TetraSupport,
+    search: &Search,
+    t: &Table,
+    tpw: f64,
+    threads: usize,
+) -> Option<RowBlock> {
     let r = table_rows(t, 7);
     let n = s.width();
     let rows = par_map(r.len(), threads, |i| {
-        let l = locate_local(s, point(r[i]))?;
+        let l = search.locate(s, point(r[i]))?;
         let d = shape_derivatives_at(s, l.element, point(r[i]));
         let mut v = vector(r[i]);
         let mut w = tpw * r[i][6];
@@ -481,7 +500,7 @@ fn fold_rows_p1(
         // Python: the target is multiplied by the weight and by the volume.
         blocks.extend(family(&dgz, "fold normalisation", t * w, w));
     }
-    if let (Some(reg), Some(faces)) = (fw.regularisation, ex.has_faces.then(|| s.faces()))
+    if let (Some(reg), Some(faces)) = (fw.regularisation, &ex.faces)
         && reg.iter().any(|&w| w != 0.0)
     {
         let centres: Vec<V3> = faces
@@ -673,7 +692,10 @@ impl Model {
                 SupportField::Tetra(t) => Some(t),
                 SupportField::Grid(_) => None,
             })
-            .filter(|t| t.support.digest() == mesh.support.digest() && t.values.len() == n);
+            .filter(|t| {
+                t.search.digest(&t.support) == mesh.extra.search.digest(&mesh.support)
+                    && t.values.len() == n
+            });
         let finite = previous.filter(|t| t.values.iter().all(|v| v.is_finite()));
         let warm = job.warm_start && finite.is_some();
         if let (true, Some(t)) = (warm, finite) {
@@ -705,6 +727,7 @@ impl Model {
             name: job.name.clone(),
             field: SupportField::Tetra(TetraField {
                 support: mesh.support.clone(),
+                search: mesh.extra.search.clone(),
                 values: values.clone(),
             }),
             order: shell.order.clone(),

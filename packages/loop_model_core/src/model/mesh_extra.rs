@@ -1,9 +1,11 @@
-//! Mesh data that the common mesh does not hold: the face quadrature, the recipe flag for
-//! the faces, and the helpers for points and second derivatives.
+//! Mesh data that the common mesh does not hold: the element search, the shared faces of the
+//! recipe, and the helpers for points and second derivatives.
 //!
 //! Spec 015 moves this module to the interpolation crate.
 
-use loop_common_core::mesh::{Location, TetraSupport};
+use crate::mesh::search::Search;
+use loop_common_core::mesh::TetraSupport;
+use std::sync::Arc;
 
 /// The quadrature points of the shared faces (P2 edge jumps).
 #[derive(Debug, Clone, PartialEq)]
@@ -16,13 +18,26 @@ pub struct FaceQuadrature {
     pub weights: Vec<f64>,
 }
 
-/// The parts of a mesh recipe that `TetraSupport` does not hold.
-#[derive(Debug, Clone, Default, PartialEq)]
-pub struct MeshExtra {
-    /// True when the recipe has a `faces` key (the edge-jump rows then use the mesh faces).
-    pub has_faces: bool,
-    /// The face quadrature of the recipe, if any.
+/// The shared faces of neighbour elements in the recipe (edge-jump rows), in the recipe order.
+#[derive(Debug, Clone, PartialEq)]
+pub struct RecipeFaces {
+    /// The two elements of each face (`shared_element_relationships`).
+    pub pairs: Vec<[u32; 2]>,
+    /// The three nodes of each face (`shared_elements`).
+    pub nodes: Vec<[u32; 3]>,
+    /// The normal of each face (`shared_element_norm`).
+    pub normals: Vec<[f64; 3]>,
+    /// The face quadrature of the recipe (P2), if any.
     pub quadrature: Option<FaceQuadrature>,
+}
+
+/// The parts of a mesh recipe that `TetraSupport` does not hold.
+#[derive(Debug, Clone, PartialEq)]
+pub struct MeshExtra {
+    /// The Python element search of the recipe key `search`.
+    pub search: Arc<Search>,
+    /// The faces of the recipe key `faces`. None for a field that is only evaluated.
+    pub faces: Option<RecipeFaces>,
 }
 
 /// Return the barycentric coordinates of a local point in element `e`.
@@ -46,14 +61,6 @@ pub fn shape_at(s: &TetraSupport, e: usize, p: [f64; 3]) -> [f64; 10] {
 /// Return the shape function gradients (local frame) at a local point of element `e`.
 pub fn shape_derivatives_at(s: &TetraSupport, e: usize, p: [f64; 3]) -> [[f64; 3]; 10] {
     s.shape_gradients(e, bary_at(s, e, p))
-}
-
-/// Find the element of a local point. The mesh `locate` takes world points.
-pub fn locate_local(s: &TetraSupport, p: [f64; 3]) -> Option<Location> {
-    match s.frame() {
-        Some(f) => s.locate(f.to_world(p)),
-        None => s.locate(p),
-    }
 }
 
 /// Return the second derivatives of the P2 shape functions of element `e` (6 components:

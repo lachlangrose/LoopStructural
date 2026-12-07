@@ -6,6 +6,7 @@ use loop_common_core::grid::StructuredGrid3D;
 use loop_common_core::mesh::{Order, Orientation, TetraSupport};
 use loop_interpolation_core::fdi_method::Factory;
 use loop_model_core::fault::{BlockSettings, Extension, FaultChain, GridField};
+use loop_model_core::mesh::search::Search;
 use loop_model_core::model::build::{
     Alignment, Data, FeatureShell, FoldJob, FoldWeights, Inputs, Job, MeshJob, MeshWeights, Pairs,
     Reference, Rows, SampleRule, Table, Target,
@@ -13,6 +14,7 @@ use loop_model_core::model::build::{
 use loop_model_core::model::fold::{
     FoldAxis, FoldSpec, RotationProfile, deformed_orientation, fold_norm_target,
 };
+use loop_model_core::model::mesh_extra::MeshExtra;
 use loop_model_core::model::mesh_rows::mesh_rows;
 use loop_model_core::model::{Feature, Model};
 use std::sync::Arc;
@@ -66,6 +68,15 @@ fn p1_support(c: usize) -> TetraSupport {
     }
     TetraSupport::new(Order::P1, nodes, elements, None, Orientation::Any, None)
         .expect("valid P1 mesh")
+}
+
+/// The Python search of `p1_support(c)`: `c` x `c` x `c` cells of size 1.
+fn p1_search(c: usize) -> Search {
+    Search::Cells {
+        origin: [0.0; 3],
+        nsteps_cells: [c; 3],
+        step_vector: [1.0; 3],
+    }
 }
 
 fn empty_chain() -> FaultChain {
@@ -345,7 +356,10 @@ fn mesh_job(
         }),
         mesh: Some(MeshJob {
             support: Arc::new(p1_support(cells)),
-            extra: Default::default(),
+            extra: MeshExtra {
+                search: Arc::new(p1_search(cells)),
+                faces: None,
+            },
             weights: w,
             fold,
         }),
