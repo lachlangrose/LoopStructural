@@ -68,7 +68,13 @@
     },
     {
       "wave": 11,
-      "base": "effa6201"
+      "base": "effa6201",
+      "commit": "465033e5",
+      "review": "pass"
+    },
+    {
+      "wave": 12,
+      "base": "465033e5"
     }
   ],
   "runs": {
@@ -277,10 +283,22 @@
         "model": "sonnet",
         "result": "pass"
       }
+    ],
+    "T031": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T035": [
+      {
+        "model": "haiku",
+        "result": "pass"
+      }
     ]
   },
   "findings": {
-    "found": 39,
+    "found": 42,
     "rejected": 0,
     "dropped": 0,
     "fixed": 12,
@@ -311,7 +329,10 @@
       "support.rs: evaluator output lengths are not checked (T026)",
       "method.rs: no test that directional blocks are not data in the part warning (T026)",
       "support.rs and regularise.rs have the same finite() helper (T026)",
-      "P2: with FixedValues weight 1e3 the relative CG stop leaves the solution round-off dependent at tol 1e-14 (T026)"
+      "P2: with FixedValues weight 1e3 the relative CG stop leaves the solution round-off dependent at tol 1e-14 (T026)",
+      "golden_pli.rs: the 90 % limit finds only large PLI errors (T031)",
+      "golden_pli.rs: zero origin and identity rotation, so it cannot find a frame mix-up (T031)",
+      "README: for P2, regularisation = 0 also removes the steepness rows (T035)"
     ]
   }
 }

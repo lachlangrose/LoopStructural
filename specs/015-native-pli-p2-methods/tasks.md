@@ -410,7 +410,7 @@
     Uses `loop-interpolation-core` as a `[dev-dependencies]` entry of `packages/loop_model_core/Cargo.toml` (edit it only if missing; the 013 example already needs it; OP8).
     Read `specs/013-native-common-core/move-list.md` and `specs/008-model-golden-suite/plan.md` for the case names and recipe keys. The `pli` run fails until T033 (the model crate builds mesh rows itself today); that is the failing start.
 
-- [ ] T032 [US3] [M] Model crate: build the fold evaluators (fold geometry to `VectorEvaluator`) (D9).
+- [x] T032 [US3] [M] Model crate: build the fold evaluators (fold geometry to `VectorEvaluator`) (D9).
   - Files: `packages/loop_model_core/src/model/fold.rs`
   - Needs: T031
   - Wave: 12
