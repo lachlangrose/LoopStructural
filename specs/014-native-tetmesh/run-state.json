@@ -64,12 +64,12 @@
     {
       "wave": 10,
       "base": "2a72a05cad511ae08ad2b465a3f117519fe5358b",
-      "commit": null,
+      "commit": "1b9a3c50fe21cacd0524306727c9c7e36577302c",
       "review": "orchestrator read the document (doc-only wave); no code reviewer"
     },
     {
       "wave": 11,
-      "base": null,
+      "base": "1b9a3c50fe21cacd0524306727c9c7e36577302c",
       "commit": null,
       "review": "pending"
     }
