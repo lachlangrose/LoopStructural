@@ -215,7 +215,7 @@
     Build: `TetraSupport::from_grid` with nodes `[64, 64, 51]` (cells `[63, 63, 50]`, 992 250 elements), origin 0, step 1; `build_s` is the time of `from_grid` (it includes the table build; one thread). Query: 500 000 points from a small xorshift64* generator (seed 14) uniform in the box. `query_s_1thread`: inside `rayon::ThreadPoolBuilder::new().num_threads(1)`; `query_s_all_threads`: global pool. `query_s_turned`: the same mesh with every node rotated by 45 degrees about x and then about y (rebuilt with `TetraSupport::new(.., Orientation::Any, None)`), points turned the same way, all threads.
     The example needs the feature `parallel`; without it, use a plain loop for all three and print the same keys. Mark the example with `required-features = ["parallel"]` only if `Cargo.toml` already has an `[[example]]` table for it; do not edit `Cargo.toml` (it is not in `Files`).
 
-- [ ] T021 [Finish] [M] Run the timing and write the measurements (SC-001, SC-002, SC-003, SC-007; C-007).
+- [x] T021 [Finish] [M] Run the timing and write the measurements (SC-001, SC-002, SC-003, SC-007; C-007).
   - Files: `specs/014-native-tetmesh/measurements.md`
   - Needs: T020, T019, T004
   - Wave: 10

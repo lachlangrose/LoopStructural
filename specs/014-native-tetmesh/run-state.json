@@ -65,6 +65,12 @@
       "wave": 10,
       "base": "2a72a05cad511ae08ad2b465a3f117519fe5358b",
       "commit": null,
+      "review": "orchestrator read the document (doc-only wave); no code reviewer"
+    },
+    {
+      "wave": 11,
+      "base": null,
+      "commit": null,
       "review": "pending"
     }
   ],
@@ -199,6 +205,12 @@
       {
         "model": "sonnet",
         "result": "pass"
+      }
+    ],
+    "T021": [
+      {
+        "model": "sonnet",
+        "result": "pass (orchestrator ran tools on idle machine; worker wrote the document)"
       }
     ]
   },
