@@ -99,6 +99,25 @@ fn contradictory_bounds_are_infeasible() -> Result<(), CoreError> {
     Ok(())
 }
 
+/// A large data weight must not make a feasible bound slow to reach.
+#[test]
+fn active_bound_with_a_large_data_weight() -> Result<(), CoreError> {
+    let mut p = SparseProblem::new(3)?;
+    p.add_rows(
+        "value",
+        1,
+        &[0, 1, 2],
+        &[1.0; 3],
+        &[5.0, 1.0, 0.0],
+        &[100.0, 1.0, 1.0],
+    )?;
+    p.add_bounds("upper", 1, &[0], &[1.0], &[-INF], &[2.0])?;
+    let (x, report) = p.solve_bounded(&settings())?;
+    assert!(report.converged);
+    assert_close(&x, &[2.0, 1.0, 0.0], 2e-3);
+    Ok(())
+}
+
 /// `2 x0 <= 4`, `x1 >= 4` and `-10 <= x2 <= 10` (not active).
 #[test]
 fn lower_and_unscaled_bounds() -> Result<(), CoreError> {

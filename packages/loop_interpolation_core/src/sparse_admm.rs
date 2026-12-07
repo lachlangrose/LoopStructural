@@ -23,6 +23,27 @@ fn violation_limit(x: &[f64]) -> f64 {
     VIOLATION_LIMIT * (max - min)
 }
 
+/// The penalty `rho`: `rho` of the settings times the ratio of the mean data
+/// diagonal to the mean diagonal of `Q^T Q`.
+///
+/// The means use only the unknowns of the bound rows. Without this scale, a
+/// large data weight makes ADMM very slow. Return `rho` of the settings if a
+/// mean is zero or not finite.
+fn scaled_rho(rho: f64, data_diag: &[f64], q_diag: &[f64]) -> f64 {
+    // The two means have the same count, thus the ratio of the sums is equal.
+    let (data, bound) = data_diag
+        .iter()
+        .zip(q_diag)
+        .filter(|(_, q)| **q > 0.0)
+        .fold((0.0, 0.0), |(a, b), (d, q)| (a + d, b + q));
+    let usable = |v: f64| v.is_finite() && v != 0.0;
+    if usable(data) && usable(bound) {
+        rho * data / bound
+    } else {
+        rho
+    }
+}
+
 fn norm(v: &[f64]) -> f64 {
     v.iter().map(|x| x * x).sum::<f64>().sqrt()
 }
@@ -45,11 +66,13 @@ impl SparseProblem {
         if self.n_rows() == 0 {
             return Err(CoreError::NoConstraints);
         }
-        let (dof, m, rho) = (self.dof(), self.n_bounds(), s.rho);
+        let (dof, m) = (self.dof(), self.n_bounds());
         let (lower, upper) = self.bound_limits();
         let data = NormalOperator::from_problem(&self);
         let bound_rows = self.bound_problem();
         let q = NormalOperator::from_problem(&bound_rows);
+        // Constant for all iterations, thus the scaled dual `u` stays valid.
+        let rho = scaled_rho(s.rho, data.diag(), q.diag());
 
         // Pre-solve without the bounds.
         let mut cg = conjugate_gradient_preconditioned(

@@ -89,6 +89,9 @@ lists.
 - 2026-12-07 (maintainer, T006): the bounded solve is converged only if the
   Boyd residuals pass AND the largest bound violation is within
   `VIOLATION_LIMIT * (max(x) - min(x))`, as `admm.rs` `end_outer`.
+- 2026-12-07 (maintainer, T006): the ADMM penalty is scaled to the data:
+  `rho = s.rho * mean(diag N) / mean(diag Q^T Q)`, both means over the
+  unknowns that a bound row uses. This replaces `rho = s.rho` of D6.
 
 ## Summary
 

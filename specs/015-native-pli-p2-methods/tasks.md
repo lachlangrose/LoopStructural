@@ -95,6 +95,7 @@
     `par` shim: use `crate::par::*` as `sparse.rs` does. f64 only (`s.precision != F64` gives `Unsupported`, as `solve`).
     Rust: `///` docs on public items; `cargo fmt --check` and `cargo clippy --all-targets -- -D warnings` pass (run in `packages/loop_interpolation_core`).
     ANSWER (maintainer, 2026-12-07; replaces the stop rule above): converged only if the Boyd residuals pass AND the largest bound violation is within `crate::admm::VIOLATION_LIMIT * (max(x) - min(x))` of the current iterate, as `admm.rs` `end_outer`.
+    ANSWER (maintainer, 2026-12-07; replaces `rho = s.rho`): rho = s.rho * (mean of the data normal diagonal) / (mean of diag Q^T Q), both means over the unknowns with diag Q^T Q > 0; use s.rho if either mean is 0 or not finite.
 
 ## Phase 3: Stage S2, mesh method foundation and PLI (user story 1)
 
