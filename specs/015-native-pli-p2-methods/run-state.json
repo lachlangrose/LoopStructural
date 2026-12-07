@@ -5,8 +5,38 @@
   "base_branch": "feat/014-native-tetmesh",
   "review_mode": "wave",
   "start_commit": "a84968ac9c5b07439071bf457555f92e9b9c0ee1",
-  "waves": [],
-  "runs": {},
+  "waves": [
+    {
+      "wave": 1,
+      "base": "42862998a5fc4cd888152d0d3b0b0f6c9918d2ba"
+    }
+  ],
+  "runs": {
+    "T002": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T003": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T012": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T001": [
+      {
+        "model": "sonnet",
+        "result": "deferred: machine not idle"
+      }
+    ]
+  },
   "findings": {
     "found": 0,
     "rejected": 0,

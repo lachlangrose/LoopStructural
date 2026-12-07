@@ -68,6 +68,24 @@ lists.
   reports 114 errors; `check_layers.py` fails on
   `loop_model_core/src/model/mesh_extra.rs`. T033 also deletes
   `mesh_extra.rs`.
+- 2026-12-07 (orchestrator, OP2, from `api-check.md`): 013 is built with the
+  LOCAL rule. `Observation` points and vectors, and the points and results of
+  `evaluate*`, are in the frame of the support. `MeshView::locate_batch` takes
+  local points and applies `to_world` before the mesh lookup. No
+  `vector_to_local` on observations, no rotation of the gradient or of d2.
+  Support-constraint evaluators stay WORLD (D4, no change). This replaces the
+  "world" text of OP2, D5 and the Handover for observations and evaluation.
+- 2026-12-07 (orchestrator, from `api-check.md`): the order of the second
+  derivative is that of the Python code and of the built `shape_d2`:
+  `[xx, xy, xz, yy, yz, zz]`. The order `[xx, xy, yy, xz, yz, zz]` in D1, D2
+  and the tasks is wrong (SC-002 needs parity with Python). The maintainer can
+  change this.
+- 2026-12-07 (orchestrator, from T012): fixtures use `tol` 1e-14, not 1e-12 (P2
+  solves at 1e-12 are only exact to about 5e-8 of range). The test tolerances
+  of SC-001 and SC-002 do not change. On a P1 mesh the weight of a tangent row
+  is data weight x element volume (as `tangent_rows` of 011 and Python). A
+  split-grid P2 system is singular if no value point is in a box-corner
+  element.
 
 ## Summary
 

@@ -33,7 +33,7 @@
     Also read `packages/loop_interpolation_core/src/cg.rs` and write in section "Tolerance rule" whether `Settings.tol` is a relative residual (needed by SC-005, OP6).
     Python: numpy docstrings, type hints, py39 syntax; `ruff check LoopStructural packages` and `black` pass.
 
-- [ ] T002 [P] [Setup] [M] Check the 013 and 014 names against the built code (OP1, OP2).
+- [x] T002 [P] [Setup] [M] Check the 013 and 014 names against the built code (OP1, OP2).
   - Files: `specs/015-native-pli-p2-methods/api-check.md`
   - Needs: none
   - Wave: 1
@@ -48,7 +48,7 @@
 
 ## Phase 2: Stage S1, bounded sparse solver (FR-013)
 
-- [ ] T003 [P] [Found] [M] Move the normal operator of `SparseProblem::solve` into a private `NormalOperator` (D6 step 1).
+- [x] T003 [P] [Found] [M] Move the normal operator of `SparseProblem::solve` into a private `NormalOperator` (D6 step 1).
   - Files: `packages/loop_interpolation_core/src/sparse.rs`
   - Needs: none
   - Wave: 1
@@ -118,6 +118,7 @@
     `face_samples(&self) -> FaceSamples` with `pub(crate) struct FaceSamples { q: usize (=3), weight: f64 (=1/6), bary_a: Vec<[f64;4]>, bary_b: Vec<[f64;4]>, local: Vec<[f64;3]> }`, index `k*3+i` for face `k`. Face nodes `n0,n1,n2 = faces().nodes[k]`; reference `(r,s)` = (1/6,1/6), (2/3,1/6), (1/6,2/3); face weights `(1-r-s, r, s)` for `(n0,n1,n2)`; `local = n0*(1-r-s) + n1*r + n2*s`. Element bary: for each corner `c` of `element(e)[0..4]`: the face weight of `c` if `c` is one of `n0,n1,n2`, else 0. `bary_a` for element `pairs[k][0]`, `bary_b` for `pairs[k][1]`. `face_centres(&self) -> Vec<[f64;3]>` = mean of the 3 face nodes (local).
     Tests: `shape_d2` equals a central difference (step 1e-5, tolerance 1e-6) of `shape_gradients` along each axis on a unit corner tetrahedron P2; each node column sums to 0 over `shape`-partition (sum over nodes of `shape_d2` = 0); `face_samples` bary sums to 1 and `sum bary_a * corner = local`.
     Rust: `///` docs on public items; `cargo fmt --check` and `cargo clippy --all-targets -- -D warnings` pass (run in `packages/loop_interpolation_core`). Mesh and 013 names: use `specs/015-native-pli-p2-methods/api-check.md` (T002); plan names are in `specs/015-native-pli-p2-methods/plan.md` D2.
+    ANSWER (replaces the text above where it differs): observation points and vectors and the points and results of `evaluate*` are in the LOCAL frame of the support (`api-check.md`, OP2). `MeshView::locate_batch` takes local points and applies `to_world` before `TetraSupport::locate_batch`. The second-derivative component order is `[xx, xy, xz, yy, yz, zz]` = axis pairs (0,0),(0,1),(0,2),(1,1),(1,2),(2,2) (not the order written above).
 
 - [ ] T009 [P] [US1] [M] Write the stubs of `MeshMethod`: struct, constructors, `Interpolator` with `todo!()` (D1).
   - Files: `packages/loop_interpolation_core/src/mesh_method/method.rs`
@@ -155,7 +156,7 @@
     `set_start(x0)`: length must be `n_nodes`, else `InvalidInput { constraint: "start".into(), reason }`; store in `start`. `values()` returns `&self.solution`.
     Rust: `///` docs on public items; `cargo fmt --check` and `cargo clippy --all-targets -- -D warnings` pass (run in `packages/loop_interpolation_core`).
 
-- [ ] T012 [P] [US1] [M] Python fixtures: make the 3 equality fixtures for P1 and P2 and a test that they are current (D8).
+- [x] T012 [P] [US1] [M] Python fixtures: make the 3 equality fixtures for P1 and P2 and a test that they are current (D8).
   - Files: `packages/loop_interpolation_core/fixtures/make_mesh_fixtures.py`, `packages/loop_interpolation_core/fixtures/mesh/`, `tests/native/test_mesh_fixtures.py`
   - Needs: none
   - Wave: 1
@@ -176,6 +177,7 @@
     `FixtureSettings { regularisation, steepness_weight, sample_rule: String, tol, max_iter }`. JSON keys: see T012. `Observation` flat arrays have 3n values for points and vectors (013 D2). Add `pub mod mesh_fixture;` to `tests/common/mod.rs`.
     Unit test: `load("cube_split_p1")` has `nodes.len() == expected_nodes.len()` and `eval_points.len() == 30000`.
     Rust: `///` docs on public items; `cargo fmt --check` and `cargo clippy --all-targets -- -D warnings` pass (run in `packages/loop_interpolation_core`). Mesh and 013 names: use `specs/015-native-pli-p2-methods/api-check.md` (T002); plan names are in `specs/015-native-pli-p2-methods/plan.md` D2.
+    ANSWER (fixtures): all JSON arrays are nested except `expected_nodes` and `expected_values` (flatten the others). Build the mesh with `Orientation::Any` (about half of the elements have negative volume); elements are in Python node order. Take `tol` and `max_iter` from the fixture (`tol` is 1e-14).
 
 - [ ] T014 [P] [US1] [M] Test: PLI parity with Python P1 on 3 fixtures (SC-001).
   - Files: `packages/loop_interpolation_core/tests/mesh_pli_parity.rs`
@@ -186,6 +188,7 @@
     Tolerances (SC-001, spec 008): values within `1e-8 * (max - min of expected)`; gradients within `1e-6 * max|g|`. If a check fails by less than 100 x, report it; do not widen a tolerance.
     Assert `report.converged`.
     Rust: `///` docs on public items; `cargo fmt --check` and `cargo clippy --all-targets -- -D warnings` pass (run in `packages/loop_interpolation_core`).
+    ANSWER: use `tol` and `max_iter` of the fixture settings (`tol` 1e-14).
 
 - [ ] T015 [P] [US1] [M] Write the regularisation rows: P1 edge jumps, P2 edge jumps and steepness (D3 step 1, FR-005).
   - Files: `packages/loop_interpolation_core/src/mesh_method/regularise.rs`
@@ -208,6 +211,8 @@
     Rows: Value `shape(bary) . u = value` over `element(e)`, block `"value"`. Gradient: all strike rows then all dip rows, `shape_gradients(e, bary) . s_local = 0` and `. d_local = 0` with `(s, d) = strike_dip(v.vector_to_local(vec))`, block `"gradient"`. Normal: 3 rows per point `grad[k] . u = vec_local[k]`, block `"norm"`. Tangent: as the port. All direction vectors are WORLD vectors: convert with `vector_to_local` once before the row (OP2). Weight = `weights[i]`.
     Interface: group points by `ids[i].to_bits()` (NaN id dropped); sort groups by the lowest point index; for each point `j` after the first of a group: row `shape_j . u - shape_first . u = 0` over `element(e_j)` and `element(e_first)` (width 2*width), weight `weight`; a group of 1 point gives no row; a point of the group that is outside is dropped and counted. Block `"interface"`.
     Rust: `///` docs on public items; `cargo fmt --check` and `cargo clippy --all-targets -- -D warnings` pass (run in `packages/loop_interpolation_core`). Mesh and 013 names: use `specs/015-native-pli-p2-methods/api-check.md` (T002); plan names are in `specs/015-native-pli-p2-methods/plan.md` D2.
+    ANSWER (replaces the text above where it differs): observation points and vectors and the points and results of `evaluate*` are in the LOCAL frame of the support (`api-check.md`, OP2). Do NOT call `vector_to_local` on observation vectors.
+    ANSWER: on a P1 mesh the weight of a tangent row is data weight x element volume (as `tangent_rows` of the base branch; keep it). P2 has no volume factor.
 
 - [ ] T017 [P] [US1] [M] Write the evaluation functions (value, gradient, second derivative) (D5, FR-007).
   - Files: `packages/loop_interpolation_core/src/mesh_method/evaluate.rs`
@@ -219,6 +224,7 @@
     Loop over points with `par_map`. Non-finite input gives NaN (locate gives no element).
     Unit tests on a P1 and a P2 mesh with a linear and a quadratic node field: value and gradient exact; second derivative of `x*x` is `[2,0,0,0,0,0]`; a point outside gives NaN; a mesh with a 90 degree frame rotation gives rotated gradient and `d2`.
     Rust: `///` docs on public items; `cargo fmt --check` and `cargo clippy --all-targets -- -D warnings` pass (run in `packages/loop_interpolation_core`). Mesh and 013 names: use `specs/015-native-pli-p2-methods/api-check.md` (T002); plan names are in `specs/015-native-pli-p2-methods/plan.md` D2.
+    ANSWER (replaces the text above where it differs): observation points and vectors and the points and results of `evaluate*` are in the LOCAL frame of the support (`api-check.md`, OP2). Do not rotate the gradient or d2. The frame unit test: with a rotated frame, local evaluation points give the same results as with no frame. The second-derivative component order is `[xx, xy, xz, yy, yz, zz]` = axis pairs (0,0),(0,1),(0,2),(1,1),(1,2),(2,2) (not the order written above).
 
 - [ ] T018 [US1] [M] Implement `assemble`, `solve`, warm start, report and the part warning (D3, D6, FR-006).
   - Files: `packages/loop_interpolation_core/src/mesh_method/method.rs`
@@ -231,6 +237,7 @@
     Parts: union-find of the elements over `faces().pairs`. For each part with no data row on any of its nodes (rows of `regularise` do not count; data rows = blocks that are not regularisation blocks and all bound blocks) push `"mesh part {k} (first element {e}) has no constraint"` (k counts parts from 0 in order of the first element).
     `Interpolator::evaluate`, `evaluate_gradient`, `MeshMethod::evaluate_d2`: call `evaluate.rs` with `self.solution`; before the first solve: `InvalidInput { constraint: "solution".into(), reason: "solve has not run".into() }`.
     Rust: `///` docs on public items; `cargo fmt --check` and `cargo clippy --all-targets -- -D warnings` pass (run in `packages/loop_interpolation_core`). Mesh and 013 names: use `specs/015-native-pli-p2-methods/api-check.md` (T002); plan names are in `specs/015-native-pli-p2-methods/plan.md` D2.
+    ANSWER (replaces the text above where it differs): observation points and vectors and the points and results of `evaluate*` are in the LOCAL frame of the support (`api-check.md`, OP2). 
 
 - [ ] T019 [P] [US1] [M] Test: story 1 scenarios and edge cases (outside points, dropped counts, warm start, ties, parts, non-convergence).
   - Files: `packages/loop_interpolation_core/tests/mesh_constraints.rs`
@@ -245,6 +252,7 @@
     Parts: two disjoint cubes (nodes and elements of 2 meshes joined, no shared node) with data only in the first: `report.warnings` contains `"mesh part 1"`. Non-convergence: `max_iter = 3`: `converged == false`, the values are finite and a warning with `"did not converge"` exists.
     Stories: 1 (scenarios 2, 3, 5), edge cases 1 to 4 and 6.
     Rust: `///` docs on public items; `cargo fmt --check` and `cargo clippy --all-targets -- -D warnings` pass (run in `packages/loop_interpolation_core`).
+    ANSWER: a split-grid P2 system is singular if no value point is in a box-corner element (an element with 1 neighbour). Keep this in mind for each P2 case on a split grid.
 
 - [ ] T020 [P] [US1] [M] Test: thread count does not change the result (SC-008, FR-015).
   - Files: `packages/loop_interpolation_core/tests/mesh_threads.rs`
@@ -267,6 +275,7 @@
     The plain P2 solve does not use the sample rule: both rules give the same field (story 2 scenario 2 holds with Python's field for each rule). The rule matters in T027.
     If the d2 order differs from Python, report it (do not reorder silently); the plan fixes the order as `[xx, xy, yy, xz, yz, zz]`.
     Rust: `///` docs on public items; `cargo fmt --check` and `cargo clippy --all-targets -- -D warnings` pass (run in `packages/loop_interpolation_core`).
+    ANSWER: The second-derivative component order is `[xx, xy, xz, yy, yz, zz]` = axis pairs (0,0),(0,1),(0,2),(1,1),(1,2),(2,2) (not the order written above). Python and the fixtures use this order.
 
 ## Phase 5: Stage S4, support constraints and folds (user story 3)
 
@@ -326,6 +335,7 @@
     GradientOrthogonal: row `shape_gradients(e, bary) . v_local = 0` over `element(e)`. GradientNorm (OP5): one row `shape_gradients(e, bary) . (v_local/|v_local|) = |v_local|`; `|v| = 0` or non-finite: dropped. Blocks named `"gradient_orthogonal"`, `"gradient_norm"`.
     DirectionalRegularisation: PLI: vectors at `v.face_centres()` (to world, evaluate, to local), `edge_jumps_p1(v, weight, Some(&vectors), "directional regularisation")`. P2: vectors at `v.face_samples().local`, `edge_jumps_p2(v, &fs, weight, Some(&vectors), ..)`. A non-finite direction: that face (P2: that sample) gets no row, counted. The isotropic term stays (it is in `regularisation_rows`). Vectors are not normalised.
     Use `par_map`. Rust: `///` docs on public items; `cargo fmt --check` and `cargo clippy --all-targets -- -D warnings` pass (run in `packages/loop_interpolation_core`). Mesh and 013 names: use `specs/015-native-pli-p2-methods/api-check.md` (T002); plan names are in `specs/015-native-pli-p2-methods/plan.md` D2.
+    ANSWER: evaluators stay WORLD in and WORLD out, as written. `MeshView::locate_batch` takes local points.
 
 ## Phase 6: Stage S5, factories, model crate, speed (SC-004, SC-005, SC-007)
 
@@ -402,6 +412,7 @@
     Delete `mesh_rows.rs` and its `mod` line. No `SparseProblem`, `add_rows(` or `loop_interpolation_core` name may remain in `loop_model_core/src` (013 D11 item 4).
     Weights `gpw`, `npw`, `cpw`, `tpw` multiply the per-point weights inside the `Observation` (the method has no such settings).
     Do not change a tolerance of spec 008. If a golden case changes by more than its tolerance, stop and report.
+    ANSWER (replaces the text above where it differs): observation points and vectors and the points and results of `evaluate*` are in the LOCAL frame of the support (`api-check.md`, OP2). Pass the `restore_data` output with no change.
 
 - [ ] T034 [P] [Finish] [S] Empty `ROW_EXCEPTIONS` in the layer check (013 D11).
   - Files: `packages/loop_common_core/tools/check_layers.py`

@@ -11,6 +11,7 @@ use crate::par::*;
 use crate::report::SolveReport;
 use crate::settings::Precision;
 use crate::settings::Settings;
+use std::cell::RefCell;
 
 /// Largest number of unknowns (the same limit as `Problem`).
 const MAX_NODES: u64 = isize::MAX as u64 / 8;
@@ -27,6 +28,115 @@ pub struct SparseProblem {
     ridge_factor: f64,
     start: Option<Vec<f64>>,
     warnings: Vec<String>,
+}
+
+/// Normal operator `A^T W^2 A + ridge^2 I` of a `SparseProblem`.
+struct NormalOperator<'a> {
+    problem: &'a SparseProblem,
+    w2: Vec<f64>,
+    ridge2: f64,
+    col_ptr: Vec<usize>,
+    row_idx: Vec<u32>,
+    csc_vals: Vec<f64>,
+    rhs: Vec<f64>,
+    diag: Vec<f64>,
+    /// Scratch for `W^2 A x`.
+    ax: RefCell<Vec<f64>>,
+}
+
+impl<'a> NormalOperator<'a> {
+    /// Build the column form, the diagonal and the right-hand side.
+    fn from_problem(problem: &'a SparseProblem) -> NormalOperator<'a> {
+        let n_rows = problem.n_rows();
+        let dof = problem.dof;
+        let nnz = problem.cols.len();
+        let w2: Vec<f64> = problem.weights.iter().map(|w| w * w).collect();
+        let ridge2 = problem.ridge_factor * problem.ridge_factor;
+
+        // CSC of the matrix: entries of each column in the order of the rows.
+        let mut col_ptr = vec![0usize; dof + 1];
+        for &c in &problem.cols {
+            col_ptr[c as usize + 1] += 1;
+        }
+        for c in 0..dof {
+            col_ptr[c + 1] += col_ptr[c];
+        }
+        let mut fill = col_ptr.clone();
+        let mut row_idx = vec![0u32; nnz];
+        let mut csc_vals = vec![0.0; nnz];
+        for r in 0..n_rows {
+            for k in problem.row_ptr[r]..problem.row_ptr[r + 1] {
+                let c = problem.cols[k] as usize;
+                row_idx[fill[c]] = r as u32;
+                csc_vals[fill[c]] = problem.coefs[k];
+                fill[c] += 1;
+            }
+        }
+
+        let mut rhs = vec![0.0; dof];
+        let mut diag = vec![ridge2; dof];
+        let wb: Vec<f64> = problem.rhs.iter().zip(&w2).map(|(b, w)| b * w).collect();
+        for (c, (rv, d)) in rhs.iter_mut().zip(diag.iter_mut()).enumerate() {
+            for k in col_ptr[c]..col_ptr[c + 1] {
+                let r = row_idx[k] as usize;
+                *rv += csc_vals[k] * wb[r];
+                *d += w2[r] * csc_vals[k] * csc_vals[k];
+            }
+        }
+
+        NormalOperator {
+            problem,
+            w2,
+            ridge2,
+            col_ptr,
+            row_idx,
+            csc_vals,
+            rhs,
+            diag,
+            ax: RefCell::new(vec![0.0; n_rows]),
+        }
+    }
+
+    /// Set `out = A^T W^2 A x + ridge^2 x`.
+    fn apply(&self, x: &[f64], out: &mut [f64]) {
+        let (row_ptr, cols, coefs) = (
+            &self.problem.row_ptr,
+            &self.problem.cols,
+            &self.problem.coefs,
+        );
+        let (w2, col_ptr, row_idx, csc_vals) =
+            (&self.w2, &self.col_ptr, &self.row_idx, &self.csc_vals);
+        let ridge2 = self.ridge2;
+        let mut ax = self.ax.borrow_mut();
+        ax.par_iter_mut()
+            .enumerate()
+            .with_min_len(PAR_MIN_LEN)
+            .for_each(|(r, a)| {
+                let (lo, hi) = (row_ptr[r], row_ptr[r + 1]);
+                let dot: f64 = (lo..hi).map(|k| coefs[k] * x[cols[k] as usize]).sum();
+                *a = w2[r] * dot;
+            });
+        let ax: &[f64] = &ax;
+        out.par_iter_mut()
+            .enumerate()
+            .with_min_len(PAR_MIN_LEN)
+            .for_each(|(c, o)| {
+                let sum: f64 = (col_ptr[c]..col_ptr[c + 1])
+                    .map(|k| csc_vals[k] * ax[row_idx[k] as usize])
+                    .sum();
+                *o = sum + ridge2 * x[c];
+            });
+    }
+
+    /// Return the diagonal of the operator.
+    fn diag(&self) -> &[f64] {
+        &self.diag
+    }
+
+    /// Return `A^T W^2 b`.
+    fn rhs(&self) -> &[f64] {
+        &self.rhs
+    }
 }
 
 fn invalid(constraint: String, reason: &str) -> CoreError {
@@ -175,77 +285,25 @@ impl SparseProblem {
         }
         let dof = self.dof;
         let nnz = self.cols.len();
-        let w2: Vec<f64> = self.weights.iter().map(|w| w * w).collect();
-        let ridge2 = self.ridge_factor * self.ridge_factor;
-
-        // CSC of the matrix: entries of each column in the order of the rows.
-        let mut col_ptr = vec![0usize; dof + 1];
-        for &c in &self.cols {
-            col_ptr[c as usize + 1] += 1;
-        }
-        for c in 0..dof {
-            col_ptr[c + 1] += col_ptr[c];
-        }
-        let mut fill = col_ptr.clone();
-        let mut row_idx = vec![0u32; nnz];
-        let mut csc_vals = vec![0.0; nnz];
-        for r in 0..n_rows {
-            for k in self.row_ptr[r]..self.row_ptr[r + 1] {
-                let c = self.cols[k] as usize;
-                row_idx[fill[c]] = r as u32;
-                csc_vals[fill[c]] = self.coefs[k];
-                fill[c] += 1;
-            }
-        }
-
-        let mut rhs = vec![0.0; dof];
-        let mut diag = vec![ridge2; dof];
-        let wb: Vec<f64> = self.rhs.iter().zip(&w2).map(|(b, w)| b * w).collect();
-        for (c, (rv, d)) in rhs.iter_mut().zip(diag.iter_mut()).enumerate() {
-            for k in col_ptr[c]..col_ptr[c + 1] {
-                let r = row_idx[k] as usize;
-                *rv += csc_vals[k] * wb[r];
-                *d += w2[r] * csc_vals[k] * csc_vals[k];
-            }
-        }
-
-        let mut ax = vec![0.0; n_rows];
-        let apply = |x: &[f64], out: &mut [f64]| {
-            ax.par_iter_mut()
-                .enumerate()
-                .with_min_len(PAR_MIN_LEN)
-                .for_each(|(r, a)| {
-                    let (lo, hi) = (self.row_ptr[r], self.row_ptr[r + 1]);
-                    let dot: f64 = (lo..hi)
-                        .map(|k| self.coefs[k] * x[self.cols[k] as usize])
-                        .sum();
-                    *a = w2[r] * dot;
-                });
-            out.par_iter_mut()
-                .enumerate()
-                .with_min_len(PAR_MIN_LEN)
-                .for_each(|(c, o)| {
-                    let sum: f64 = (col_ptr[c]..col_ptr[c + 1])
-                        .map(|k| csc_vals[k] * ax[row_idx[k] as usize])
-                        .sum();
-                    *o = sum + ridge2 * x[c];
-                });
-        };
+        let operator = NormalOperator::from_problem(&self);
+        let diag = operator.diag();
+        let apply = |x: &[f64], out: &mut [f64]| operator.apply(x, out);
         let precondition = |r: &[f64], out: &mut [f64]| {
-            for ((o, v), d) in out.iter_mut().zip(r).zip(&diag) {
+            for ((o, v), d) in out.iter_mut().zip(r).zip(diag) {
                 *o = if *d > 0.0 { v / d } else { *v };
             }
         };
         let cg = conjugate_gradient_preconditioned(
             apply,
             precondition,
-            &rhs,
+            operator.rhs(),
             self.start.clone(),
             s.max_iter,
             s.tol,
         );
         let peak_bytes =
             (self.row_ptr.len() * 8 + nnz * 24 + n_rows * 24 + (dof + 1) * 8 + dof * 8 * 7) as u64;
+        drop(operator);
         let report = SolveReport {
             converged: cg.converged,
             iterations: cg.iterations,
