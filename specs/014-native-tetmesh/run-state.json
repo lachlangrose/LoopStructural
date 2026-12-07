@@ -34,6 +34,12 @@
       "wave": 5,
       "base": "5271c56c8dc4feba68fe2172ac4e3a1a1f057e3a",
       "commit": "1e179a35f96f68200666bde652e7aa8dd0045ac5",
+      "review": "pass"
+    },
+    {
+      "wave": 6,
+      "base": "1e179a35f96f68200666bde652e7aa8dd0045ac5",
+      "commit": null,
       "review": "pending"
     }
   ],
