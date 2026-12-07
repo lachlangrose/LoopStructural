@@ -3,6 +3,8 @@
 //! and the highest value of CURRENT since the last reset (PEAK).
 #![allow(dead_code)]
 
+pub mod mesh_fixture;
+
 use std::alloc::{GlobalAlloc, Layout, System};
 use std::sync::atomic::{AtomicUsize, Ordering};
 

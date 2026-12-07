@@ -59,7 +59,7 @@
     `sparse.rs` comes from spec 011 (branch `feat/011-native-folds-and-meshes`, now on the base branch).
     Rust: `///` docs on public items; `cargo fmt --check` and `cargo clippy --all-targets -- -D warnings` pass (run in `packages/loop_interpolation_core`).
 
-- [ ] T004 [P] [Found] [M] Add the stubs `add_bounds`, `n_bounds` and `solve_bounded` (D6).
+- [x] T004 [P] [Found] [M] Add the stubs `add_bounds`, `n_bounds` and `solve_bounded` (D6).
   - Files: `packages/loop_interpolation_core/src/sparse.rs`, `packages/loop_interpolation_core/src/sparse_admm.rs`, `packages/loop_interpolation_core/src/lib.rs`
   - Needs: T003
   - Wave: 2
@@ -168,7 +168,7 @@
     `tests/native/test_mesh_fixtures.py`: regenerate each fixture in memory and compare with the file (`np.allclose`, rtol 1e-12). Add `fixtures/mesh/` to the folder only (not `.gitignore`).
     Python: numpy docstrings, type hints, py39 syntax; `ruff check LoopStructural packages` and `black` pass.
 
-- [ ] T013 [P] [US1] [M] Write the Rust fixture reader and mesh builder for the tests.
+- [x] T013 [P] [US1] [M] Write the Rust fixture reader and mesh builder for the tests.
   - Files: `packages/loop_interpolation_core/tests/common/mesh_fixture.rs`, `packages/loop_interpolation_core/tests/common/mod.rs`
   - Needs: T002, T012
   - Wave: 2
@@ -178,6 +178,7 @@
     Unit test: `load("cube_split_p1")` has `nodes.len() == expected_nodes.len()` and `eval_points.len() == 30000`.
     Rust: `///` docs on public items; `cargo fmt --check` and `cargo clippy --all-targets -- -D warnings` pass (run in `packages/loop_interpolation_core`). Mesh and 013 names: use `specs/015-native-pli-p2-methods/api-check.md` (T002); plan names are in `specs/015-native-pli-p2-methods/plan.md` D2.
     ANSWER (fixtures): all JSON arrays are nested except `expected_nodes` and `expected_values` (flatten the others). Build the mesh with `Orientation::Any` (about half of the elements have negative volume); elements are in Python node order. Take `tol` and `max_iter` from the fixture (`tol` is 1e-14).
+    ANSWER (correction): observation `values` and `weights` are also flat arrays, like `expected_nodes` and `expected_values`.
 
 - [ ] T014 [P] [US1] [M] Test: PLI parity with Python P1 on 3 fixtures (SC-001).
   - Files: `packages/loop_interpolation_core/tests/mesh_pli_parity.rs`
@@ -301,7 +302,7 @@
     Dropped: outside or non-finite point (pair: a or b), counted with `drop_report("value_bound" | "pair_bound", n)` into `asm.dropped`.
     Rust: `///` docs on public items; `cargo fmt --check` and `cargo clippy --all-targets -- -D warnings` pass (run in `packages/loop_interpolation_core`).
 
-- [ ] T024 [P] [US3] [M] Python fixture: the analytic fold fixture and its Python misfit (D8, SC-003, OP12).
+- [x] T024 [P] [US3] [M] Python fixture: the analytic fold fixture and its Python misfit (D8, SC-003, OP12).
   - Files: `packages/loop_interpolation_core/fixtures/make_mesh_fixtures.py`, `packages/loop_interpolation_core/fixtures/mesh/fold_an_fold_p1.json`, `packages/loop_interpolation_core/fixtures/mesh/fold_an_fold_p2.json`
   - Needs: T012
   - Wave: 2
@@ -323,6 +324,7 @@
     Story 3 scenario 1: gradient orthogonal to the axis at the sample points (centroids for P1): `|g . a| / |g| <= 1e-2` RMS. Scenario 2: `FixedValues { reference, scale: 2.0, region = x < 300, weight: 1e3 }`: nodes in the region have `values()[i]` = `2 * reference` within `1e-4 * range`. Scenario 3: `DirectionalRegularisation { directions: dir, weight: 1.0 }` lowers the RMS jump of the gradient along `dir` across shared faces versus no directional term.
     `GradientNorm` analytic: `v = 2 * g` (norm 2): the solved gradient has component `2 +- 1e-2` along `g` at the sample points. Dropped: a vector evaluator that returns NaN at 3 points gives `dropped` with `"gradient_orthogonal"` count 3 (PLI: points are element centres; make the NaN at 3 element centres).
     Closed shape: tests may use `fixture.method()` and then `add_support_constraint`. Rust: `///` docs on public items; `cargo fmt --check` and `cargo clippy --all-targets -- -D warnings` pass (run in `packages/loop_interpolation_core`).
+    ANSWER (replaces the formulas and file text above where they differ): the fields are a = (0,1,0), fold direction d = (cos t, 0, sin t), dip isogon g = (-sin t, 0, cos t), t = atan(A k cos kx), k = 2 pi / 500, A = 50 (the old signs were the mirrored fold). `misfit_python` is an object keyed by rule ("centroid" for P1; "centroid" and "gauss4" for P2): ONE RMS over both sets of cosines together, sqrt(mean of cos(grad,d)^2 and cos(grad,a)^2, 20000 values). Set `sample_rule` explicitly for the centroid run. Settings: regularisation 0.1, P2 steepness 0.01, support weights 1, tol and max_iter from the fixture. Evaluators are WORLD; observations and evaluate are LOCAL (no frame here).
 
 - [ ] T026 [P] [US3] [M] Write the support-constraint rows (D4, FR-004, FR-014).
   - Files: `packages/loop_interpolation_core/src/mesh_method/support.rs`
@@ -368,6 +370,7 @@
     Time `MeshMethod::solve` (row build, point location and solve; not the mesh build). 3 runs, median, all threads (`--features parallel`). Compare with 0.25 x the Python P1 median of `measurements.md`.
     Assert only that the solve converged; print the ratio. If the ratio is over 0.25, write the numbers in `measurements.md`, section "Native PLI", and a line "SC-004 target missed: change request" (OP6, C-005); do not fail the test.
     Rust: `///` docs on public items; `cargo fmt --check` and `cargo clippy --all-targets -- -D warnings` pass (run in `packages/loop_interpolation_core`).
+    ANSWER: use `cargo test --release --features parallel` for the timed run.
 
 - [ ] T030 [P] [US1] [M] Test: PLI on a split-grid mesh and on a TetGen mesh needs no more iterations on the TetGen mesh (SC-005).
   - Files: `packages/loop_interpolation_core/tests/mesh_conditioning.rs`
@@ -432,6 +435,7 @@
   - Done when: `grep -n "## Mesh methods" packages/loop_interpolation_core/README.md` finds the heading.
   - Context: Add a section `## Mesh methods` with: one paragraph (PLI on P1 meshes, P2 on P2 meshes, both implement `Interpolator`, mesh from spec 014); a table of the settings (`tol`, `max_iter`, `ridge_factor`, `regularisation` default 0.1; P2 only `steepness_weight` default 0.01, `sample_rule` `centroid`|`gauss4` default `gauss4`); a list of the unsupported settings (`precision`, `constant_norm`, `constant_norm_iterations`); one example `StandardFactory.create("pli", &SupportSpec::Tetra(mesh))` then `add_observation`, `solve`, `evaluate`.
     All points and direction vectors are world values. A point outside the mesh gives NaN.
+    ANSWER: observations, evaluation points, results and observation direction vectors are in the LOCAL frame of the support (not world). Only the support-constraint evaluators are WORLD. Write the README so.
 
 - [ ] T036 [P] [Finish] [S] Add the mesh-method entry to `ROADMAP.md`.
   - Files: `ROADMAP.md`

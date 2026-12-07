@@ -1,7 +1,8 @@
 """Make the mesh fixtures ``mesh/*.json`` for the native PLI and P2 methods.
 
 Use:
-    python -I make_mesh_fixtures.py      write all files in ``mesh/``
+    python -I make_mesh_fixtures.py           write all files in ``mesh/``
+    python -I make_mesh_fixtures.py NAME ...  write only these fixtures
 
 ``tests/native/test_mesh_fixtures.py`` makes each fixture again and compares it
 with the file.
@@ -33,6 +34,22 @@ The Python rows that make the expected values:
 * Regularisation: edge jumps with weight 0.1 (order 2: weight 0.1 / 6 at each of
   3 face points). Order 2 also has 6 second-derivative rows with weight 0.01 for
   each element that has 4 neighbours.
+
+The fold fixtures (``fold_an_fold_p1`` and ``_p2``, SC-003) are the cylindrical
+fold ``z = z0 + A sin(k x)``, ``k = 2 pi / L``. The vector fields are, with
+``t = atan(A k cos(k x))``:
+
+* fold axis ``a = (0, 1, 0)``;
+* fold direction ``d = (cos t, 0, sin t)``, tangent to the folded surface;
+* dip isogon ``g = (-sin t, 0, cos t)``, the upward normal of the surface.
+
+``DiscreteFoldInterpolator`` (order 1) and ``P2FoldInterpolator`` (order 2)
+solve them with weight 1 for ``d``, ``a`` and the norm (target 1 along ``g``)
+and with no fold regularisation. Extra keys: ``fold`` (``rule``: the sample
+rules, ``weights``) and ``misfit_python`` (one value for each rule): the RMS of
+the cosine of the angle between the field gradient and ``d`` and ``a``, both in
+one mean, at ``eval_points``. The order 1 sample point is the element centre
+(``centroid``). The ``expected_*`` keys are the solution with the last rule.
 """
 
 from __future__ import annotations
@@ -63,7 +80,11 @@ from LoopStructural.common.supports._3d_structured_tetra import TetMesh
 from LoopStructural.common.supports._3d_unstructured_tetra import (
     UnStructuredTetMesh,
 )
-from LoopStructural.interpolators import P1Interpolator, P2Interpolator
+from LoopStructural.interpolators import (
+    DiscreteFoldInterpolator,
+    P1Interpolator,
+    P2Interpolator,
+)
 
 SETTINGS = {
     "regularisation": 0.1,
@@ -83,6 +104,14 @@ CASES = {
     "box_split_long": ("split", (-2, 1, 3), (15, 7.2, 3.2), (10, 6, 4), 3, tuple(COUNTS)),
 }
 NAMES = [f"{case}_p{order}" for case in CASES for order in (1, 2)]
+
+# The fold fixtures: split-grid box, amplitude and wave number of the fold.
+FOLD_NAMES = ["fold_an_fold_p1", "fold_an_fold_p2"]
+FOLD_SIZE = np.array([1000.0, 1000.0, 500.0])
+FOLD_CELLS = np.array([10, 10, 5])
+FOLD_A = 50.0
+FOLD_K = 2.0 * np.pi / 500.0
+FOLD_WEIGHTS = {"orientation": 1.0, "axis": 1.0, "normalisation": 1.0, "norm": 1.0}
 
 
 def _field(u: np.ndarray) -> np.ndarray:
@@ -212,30 +241,84 @@ def _observations(case: str) -> list[dict]:
     return out
 
 
-def build(name: str) -> dict:
-    """Solve one fixture with Python.
+class _AnalyticFold:
+    """The fold geometry that the Python fold interpolators ask for."""
+
+    def get_deformed_orientation(
+        self, points: np.ndarray
+    ) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+        """Return the fold direction, fold axis and dip isogon.
+
+        Parameters
+        ----------
+        points : np.ndarray
+            Points (n, 3).
+
+        Returns
+        -------
+        tuple of np.ndarray
+            ``d``, ``a`` and ``g`` of the module text, each (n, 3).
+        """
+        t = np.arctan(FOLD_A * FOLD_K * np.cos(FOLD_K * points[:, 0]))
+        zero = np.zeros_like(t)
+        direction = np.column_stack([np.cos(t), zero, np.sin(t)])
+        axis = np.column_stack([zero, zero + 1.0, zero])
+        isogon = np.column_stack([-np.sin(t), zero, np.cos(t)])
+        return direction, axis, isogon
+
+
+def _fold_observations() -> list[dict]:
+    """Make the data of the ``an_fold`` case of spec 008.
+
+    Returns
+    -------
+    list of dict
+        Values on 3 horizons and normals on the middle horizon.
+    """
+    xy = np.array([[x, y] for x in range(100, 1000, 100) for y in range(100, 1000, 200)])
+    x = xy[:, 0]
+    height = FOLD_A * np.sin(FOLD_K * x)
+    levels = (150.0, 250.0, 350.0)
+    points = np.vstack([np.column_stack([xy, z0 + height]) for z0 in levels])
+    values = np.repeat([z0 - 250.0 for z0 in levels], len(xy))
+    slope = FOLD_A * FOLD_K * np.cos(FOLD_K * x)
+    normals = np.column_stack([-slope, np.zeros(len(xy)), np.ones(len(xy))])
+    normals /= np.linalg.norm(normals, axis=1)[:, None]
+    return [
+        {"kind": "value", "points": points, "values": values, "weights": np.ones(len(points))},
+        {
+            "kind": "normal",
+            "points": np.column_stack([xy, 250.0 + height]),
+            "vectors": normals,
+            "weights": np.ones(len(xy)),
+        },
+    ]
+
+
+def _solve(
+    name: str,
+    interpolator: P1Interpolator | P2Interpolator,
+    observations: list[dict],
+    **kwargs: object,
+) -> None:
+    """Add the data to a Python interpolator and solve it.
 
     Parameters
     ----------
     name : str
-        Fixture name, one of ``NAMES``.
-
-    Returns
-    -------
-    dict
-        The content of the JSON file. Arrays are numpy arrays.
+        Fixture name, for the error message.
+    interpolator : P1Interpolator or P2Interpolator
+        Empty interpolator.
+    observations : list of dict
+        Data items, one for each kind.
+    **kwargs
+        More arguments of ``setup_interpolator``.
 
     Raises
     ------
     RuntimeError
         The cg solve did not converge.
     """
-    case, order = name.rsplit("_p", 1)
-    order = int(order)
-    _, origin, size, _, _, _ = CASES[case]
-    support = _support(case, order)
-    interpolator = (P1Interpolator if order == 1 else P2Interpolator)(support)
-    observations = _observations(case)
     setters = {
         "value": interpolator.set_value_constraints,
         "gradient": interpolator.set_gradient_constraints,
@@ -246,20 +329,64 @@ def build(name: str) -> dict:
         data = item["values" if item["kind"] == "value" else "vectors"]
         setters[item["kind"]](np.column_stack([item["points"], data, item["weights"]]))
     interpolator.setup_interpolator(
-        cgw=SETTINGS["regularisation"], steepness_weight=SETTINGS["steepness_weight"]
+        cgw=SETTINGS["regularisation"], steepness_weight=SETTINGS["steepness_weight"], **kwargs
     )
     solver_kwargs = {"rtol": SETTINGS["tol"], "atol": 0.0, "maxiter": SETTINGS["max_iter"]}
     if not interpolator.solve_system("cg", solver_kwargs=solver_kwargs):
         raise RuntimeError(f"{name}: the Python cg solve did not converge")
+
+
+def _eval_points(origin: np.ndarray, size: np.ndarray) -> np.ndarray:
+    """Return ``N_EVAL`` random points in the box (seed 0).
+
+    Parameters
+    ----------
+    origin : np.ndarray
+        Minimum corner of the box.
+    size : np.ndarray
+        Size of the box on each axis.
+
+    Returns
+    -------
+    np.ndarray
+        Points (N_EVAL, 3).
+    """
     # Random points: they are not on a shared face, where the element is not unique.
     rng = np.random.default_rng(0)
     points = np.array(origin) + np.array(size) * rng.uniform(0.001, 0.999, size=(N_EVAL, 3))
-    points = np.round(points, 6)
+    return np.round(points, 6)
+
+
+def _result(
+    name: str,
+    interpolator: P1Interpolator | P2Interpolator,
+    observations: list[dict],
+    points: np.ndarray,
+) -> dict:
+    """Collect the content of a fixture from a solved interpolator.
+
+    Parameters
+    ----------
+    name : str
+        Fixture name. It ends with the element order.
+    interpolator : P1Interpolator or P2Interpolator
+        Solved interpolator.
+    observations : list of dict
+        Data items, one for each kind.
+    points : np.ndarray
+        Evaluation points (n, 3).
+
+    Returns
+    -------
+    dict
+        The content of the JSON file. Arrays are numpy arrays.
+    """
+    order = int(name[-1])
     out = {
         "name": name,
         "order": order,
-        "nodes": np.asarray(support.nodes),
-        "elements": np.asarray(support.elements),
+        "nodes": np.asarray(interpolator.support.nodes),
+        "elements": np.asarray(interpolator.support.elements),
         "observations": observations,
         "settings": dict(SETTINGS),
         "eval_points": points,
@@ -272,10 +399,86 @@ def build(name: str) -> dict:
     return out
 
 
+def _build_fold(name: str) -> dict:
+    """Solve one fold fixture with Python, for each sample rule.
+
+    Parameters
+    ----------
+    name : str
+        Fixture name, one of ``FOLD_NAMES``.
+
+    Returns
+    -------
+    dict
+        The content of the JSON file. Arrays are numpy arrays.
+    """
+    # Import here: ``loop_interpolation`` must load after ``LoopStructural`` (import
+    # cycle), and the import sort puts it first at module level.
+    from loop_interpolation import P2FoldInterpolator
+
+    order = int(name[-1])
+    support = (TetMesh if order == 1 else P2UnstructuredTetMesh)(
+        origin=np.zeros(3), step_vector=FOLD_SIZE / FOLD_CELLS, nsteps_cells=FOLD_CELLS
+    )
+    fold = _AnalyticFold()
+    observations = _fold_observations()
+    points = _eval_points(np.zeros(3), FOLD_SIZE)
+    direction, axis, _ = fold.get_deformed_orientation(points)
+    weights = {
+        "fold_orientation": FOLD_WEIGHTS["orientation"],
+        "fold_axis_w": FOLD_WEIGHTS["axis"],
+        "fold_normalisation": FOLD_WEIGHTS["normalisation"],
+        "fold_norm": FOLD_WEIGHTS["norm"],
+        "dgz_alignment": "none",
+    }
+    rules = ["centroid"] if order == 1 else ["centroid", "gauss4"]
+    misfit = {}
+    for rule in rules:
+        if order == 1:
+            interpolator = DiscreteFoldInterpolator(support, fold)
+            extra = {"fold_regularisation": None}
+        else:
+            interpolator = P2FoldInterpolator(support, fold)
+            extra = {"sample_rule": rule}
+        _solve(name, interpolator, observations, fold_weights={**weights, **extra})
+        gradient = interpolator.evaluate_gradient(points)
+        gradient /= np.linalg.norm(gradient, axis=1)[:, None]
+        cosines = np.concatenate([np.sum(gradient * v, axis=1) for v in (direction, axis)])
+        misfit[rule] = float(np.sqrt(np.mean(cosines**2)))
+    out = _result(name, interpolator, observations, points)
+    out["fold"] = {"rule": rules, "weights": dict(FOLD_WEIGHTS)}
+    out["misfit_python"] = misfit
+    return out
+
+
+def build(name: str) -> dict:
+    """Solve one fixture with Python.
+
+    Parameters
+    ----------
+    name : str
+        Fixture name, one of ``NAMES`` or ``FOLD_NAMES``.
+
+    Returns
+    -------
+    dict
+        The content of the JSON file. Arrays are numpy arrays.
+    """
+    if name in FOLD_NAMES:
+        return _build_fold(name)
+    case, order = name.rsplit("_p", 1)
+    order = int(order)
+    _, origin, size, _, _, _ = CASES[case]
+    interpolator = (P1Interpolator if order == 1 else P2Interpolator)(_support(case, order))
+    observations = _observations(case)
+    _solve(name, interpolator, observations)
+    return _result(name, interpolator, observations, _eval_points(origin, size))
+
+
 def main() -> None:
-    """Write all fixture files."""
+    """Write the fixtures of the command line, or all fixtures."""
     OUT.mkdir(exist_ok=True)
-    for name in NAMES:
+    for name in sys.argv[1:] or NAMES + FOLD_NAMES:
         path = OUT / f"{name}.json"
         # allow_nan=False: a point outside the mesh must stop the script
         text = json.dumps(

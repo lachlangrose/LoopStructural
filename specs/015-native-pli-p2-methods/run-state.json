@@ -8,7 +8,13 @@
   "waves": [
     {
       "wave": 1,
-      "base": "42862998a5fc4cd888152d0d3b0b0f6c9918d2ba"
+      "base": "42862998a5fc4cd888152d0d3b0b0f6c9918d2ba",
+      "commit": "d6ac78b5",
+      "review": "pass"
+    },
+    {
+      "wave": 2,
+      "base": "d6ac78b5"
     }
   ],
   "runs": {
@@ -38,10 +44,12 @@
     ]
   },
   "findings": {
-    "found": 0,
+    "found": 3,
     "rejected": 0,
     "dropped": 0,
-    "fixed": 0,
-    "open_minor": []
+    "fixed": 2,
+    "open_minor": [
+      "tests/native/test_mesh_fixtures.py: np.allclose keeps atol=1e-8, so the check is weaker than rtol 1e-12 (T012)"
+    ]
   }
 }

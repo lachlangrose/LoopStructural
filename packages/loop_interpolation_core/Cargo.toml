@@ -11,6 +11,9 @@ crate-type = ["rlib"]
 loop-common-core.workspace = true
 rayon = { workspace = true, optional = true }
 
+[dev-dependencies]
+serde_json = "1"
+
 [features]
 default = []
 parallel = ["dep:rayon", "loop-common-core/parallel"]

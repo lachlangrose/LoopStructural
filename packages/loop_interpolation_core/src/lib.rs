@@ -18,6 +18,7 @@ pub mod scalar;
 pub mod session;
 pub mod settings;
 pub mod sparse;
+mod sparse_admm;
 pub mod stencil;
 
 /// Rayon chunk-splitting floor shared by every parallel pass in the CG hot

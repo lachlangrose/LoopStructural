@@ -25,6 +25,11 @@ pub struct SparseProblem {
     coefs: Vec<f64>,
     rhs: Vec<f64>,
     weights: Vec<f64>,
+    bound_ptr: Vec<usize>,
+    bound_cols: Vec<u32>,
+    bound_coefs: Vec<f64>,
+    lower: Vec<f64>,
+    upper: Vec<f64>,
     ridge_factor: f64,
     start: Option<Vec<f64>>,
     warnings: Vec<String>,
@@ -165,6 +170,11 @@ impl SparseProblem {
             coefs: Vec::new(),
             rhs: Vec::new(),
             weights: Vec::new(),
+            bound_ptr: vec![0],
+            bound_cols: Vec::new(),
+            bound_coefs: Vec::new(),
+            lower: Vec::new(),
+            upper: Vec::new(),
             ridge_factor: 1e-8,
             start: None,
             warnings: Vec::new(),
@@ -241,6 +251,24 @@ impl SparseProblem {
         Ok(kept)
     }
 
+    /// Add bound rows `lower <= a . x <= upper` of `width` entries each.
+    /// Return the number of rows kept.
+    ///
+    /// This is a stub. It returns the error `Unsupported`.
+    pub fn add_bounds(
+        &mut self,
+        _name: &str,
+        _width: usize,
+        _cols: &[usize],
+        _coefs: &[f64],
+        _lower: &[f64],
+        _upper: &[f64],
+    ) -> Result<usize, CoreError> {
+        Err(CoreError::Unsupported {
+            setting: "bounds".into(),
+        })
+    }
+
     /// Set the ridge factor. It must be finite and not negative.
     pub fn set_ridge_factor(&mut self, factor: f64) -> Result<(), CoreError> {
         if !factor.is_finite() || factor < 0.0 {
@@ -265,6 +293,11 @@ impl SparseProblem {
     /// Return the number of rows.
     pub fn n_rows(&self) -> usize {
         self.rhs.len()
+    }
+
+    /// Return the number of bound rows.
+    pub fn n_bounds(&self) -> usize {
+        self.lower.len()
     }
 
     /// Return the warnings that `add_rows` made.

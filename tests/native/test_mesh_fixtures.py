@@ -49,7 +49,7 @@ def _compare(new: object, old: object, where: str) -> None:
         assert np.allclose(new, old, rtol=1e-12), where
 
 
-@pytest.mark.parametrize("name", fixtures.NAMES)
+@pytest.mark.parametrize("name", fixtures.NAMES + fixtures.FOLD_NAMES)
 def test_mesh_fixture_is_current(name: str) -> None:
     """The file equals a new solve of the same problem."""
     old = json.loads((fixtures.OUT / f"{name}.json").read_text())
