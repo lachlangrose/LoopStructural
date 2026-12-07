@@ -437,7 +437,7 @@
     ANSWER (from T031): `tests/golden_pli.rs` builds `MeshJob { support, extra, weights, fold }` and names `model::mesh_extra::MeshExtra`. If your change removes or moves these, you may edit only the mesh-job setup of that test. Do not change an assertion.
     ANSWER (maintainer, 2026-12-07): also in Files: `packages/loop_model_core_py/src/lib.rs`, `packages/loop_model_core/tests/fold_build.rs`, `tests/native_folds/test_fold_rows.py`, `tests/native_folds/test_profiles.py`. Delete `NativeModel.mesh_rows` and only the tests that read rows from it (`rows_*` in fold_build.rs).
 
-- [ ] T034 [P] [Finish] [S] Empty `ROW_EXCEPTIONS` in the layer check (013 D11).
+- [x] T034 [P] [Finish] [S] Empty `ROW_EXCEPTIONS` in the layer check (013 D11).
   - Files: `packages/loop_common_core/tools/check_layers.py`
   - Needs: T033
   - Wave: 14
@@ -457,7 +457,7 @@
     All points and direction vectors are world values. A point outside the mesh gives NaN.
     ANSWER: observations, evaluation points, results and observation direction vectors are in the LOCAL frame of the support (not world). Only the support-constraint evaluators are WORLD. Write the README so.
 
-- [ ] T036 [P] [Finish] [S] Add the mesh-method entry to `ROADMAP.md`.
+- [x] T036 [P] [Finish] [S] Add the mesh-method entry to `ROADMAP.md`.
   - Files: `ROADMAP.md`
   - Needs: T033
   - Wave: 14

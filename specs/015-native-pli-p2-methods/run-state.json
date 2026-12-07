@@ -80,7 +80,13 @@
     },
     {
       "wave": 13,
-      "base": "c0bc2d2b"
+      "base": "c0bc2d2b",
+      "commit": "121eacbc",
+      "review": "pass"
+    },
+    {
+      "wave": 14,
+      "base": "121eacbc"
     }
   ],
   "runs": {
@@ -307,10 +313,16 @@
         "model": "sonnet",
         "result": "pass"
       }
+    ],
+    "T033": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
     ]
   },
   "findings": {
-    "found": 44,
+    "found": 52,
     "rejected": 0,
     "dropped": 0,
     "fixed": 12,
@@ -347,7 +359,17 @@
       "README: for P2, regularisation = 0 also removes the steepness rows (T035)",
       "fold.rs: DipIsogon target 0 gives vectors that GradientNorm drops; the old code added grad.dgz = 0 rows (T032)",
       "fold.rs: no test that a non-unit constant axis is normalised in the evaluator (T032)",
-      "a constant fold axis is not normalised before the limb rotation, as in Python (T032)"
+      "a constant fold axis is not normalised before the limb rotation, as in Python (T032)",
+      "no test of the gpw/npw/cpw/tpw mapping and the zero-weight filter (T033)",
+      "non-finite data rows no longer give a report warning (T033)",
+      "a negative fold weight now removes the family; before it acted as positive (T033)",
+      "fold_norm = 0 now gives no normalisation rows (T033)",
+      "a bad steepness weight now fails a P2 job also when cgw = 0 (T033)",
+      "threads no longer limits row assembly for a Rust caller (T033)",
+      "COMPAT.md still lists NativeModel.mesh_rows; two READMEs still mention mesh rows (T033)",
+      "loop_model_core Cargo.toml: the optional solver feature gates no code (T033)",
+      "test_zero_normalisation_gives_gradient_rows now checks only the Python job data (T033)",
+      "P1 fold fields with fold_normalisation != 1 differ from the old native and Python results, as the task directs (T033)"
     ]
   }
 }

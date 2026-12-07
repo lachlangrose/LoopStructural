@@ -280,6 +280,8 @@ shim can keep are in the next section. The shim paths are removed in 3.0.
 
 Native tetrahedral mesh (`specs/014-native-tetmesh`): the mesh in the common crate, with the oriented-box lookup. State: built.
 
+native PLI and P2 methods (spec 015): mesh interpolation in loop_interpolation_core on the mesh of spec 014; the model crate builds no mesh rows.
+
 ### Removed in 2.0
 A call that no shim can keep goes here, with a major-version note.
 Today the list is: none.

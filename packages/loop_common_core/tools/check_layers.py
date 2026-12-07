@@ -20,7 +20,7 @@ SHARED = [
 ]
 ENGINE_CRATES = ["loop-common-core", "loop-interpolation-core", "loop-model-core"]
 FORBIDDEN_DEPS = ["pyo3", "numpy", "wasm-bindgen"]
-ROW_EXCEPTIONS = ["model/mesh_rows.rs", "model/fold.rs"]
+ROW_EXCEPTIONS = []
 ROW_WORDS = ["SparseProblem", "Problem::", "add_rows(", "loop_interpolation_core"]
 # `static` as a keyword: not a lifetime (`'static`) and not part of a longer word.
 STATIC_RE = re.compile(r"(?<![\w'])static\b|lazy_static|thread_local|\bOnceLock\b")
