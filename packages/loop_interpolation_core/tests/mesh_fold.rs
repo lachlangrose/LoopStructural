@@ -558,16 +558,17 @@ impl<T: VectorEvaluator> VectorEvaluator for InWorld<T> {
     }
 }
 
-/// The region `x < 350`. No node is on its limit, so round-off cannot move a node across it.
-struct BelowX350;
+/// The region `x < 325`. 325 is not a node coordinate of the P1 or P2 mesh, so round-off
+/// cannot move a node across the limit.
+struct BelowX325;
 
-impl RegionEvaluator for BelowX350 {
+impl RegionEvaluator for BelowX325 {
     fn contains(&self, points: &[f64]) -> Vec<bool> {
         points
             .as_chunks::<3>()
             .0
             .iter()
-            .map(|p| p[0] < 350.0)
+            .map(|p| p[0] < 325.0)
             .collect()
     }
 }
@@ -655,10 +656,10 @@ fn a_mesh_frame_converts_the_evaluator_points_and_vectors() {
     let cases = [
         (
             "fixed values",
-            fixed(Arc::new(FoldValue), Arc::new(BelowX350)),
+            fixed(Arc::new(FoldValue), Arc::new(BelowX325)),
             fixed(
                 Arc::new(InWorld(frame, FoldValue)),
-                Arc::new(InWorld(frame, BelowX350)),
+                Arc::new(InWorld(frame, BelowX325)),
             ),
         ),
         (
