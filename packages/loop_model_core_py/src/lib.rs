@@ -2,10 +2,7 @@
 //!
 //! The module `loop_model_core` has three classes: `FaultChain`, `GridField` and `NativeModel`.
 
-use numpy::{
-    PyArray1, PyArrayMethods, PyReadonlyArray1, PyReadonlyArray2, PyReadonlyArray3,
-    PyUntypedArrayMethods,
-};
+use numpy::{PyArray1, PyArrayMethods, PyReadonlyArray1, PyReadonlyArray2, PyUntypedArrayMethods};
 use pyo3::exceptions::{PyRuntimeError, PyValueError};
 use pyo3::prelude::*;
 use pyo3::types::{PyDict, PyList};
@@ -20,16 +17,13 @@ use ::loop_model_core::model::build::{
     Table, Target,
 };
 use ::loop_model_core::model::fold::{FoldAxis, FoldSpec, RotationProfile};
-use ::loop_model_core::model::mesh_extra::{FaceQuadrature, MeshExtra};
-use ::loop_model_core::model::mesh_rows::mesh_rows;
-use ::loop_model_core::model::restore_data::restore_data;
 use ::loop_model_core::model::{Feature, Group, Model, Unit};
 use loop_common_core::bbox::BoundingBox;
 use loop_common_core::grid::StructuredGrid3D;
 use loop_common_core::interpolator::SettingValue;
 use loop_common_core::mesh::{Order, Orientation, TetraSupport};
 use loop_common_core::transform::RigidTransform;
-use loop_interpolation_core::fdi_method::Factory;
+use loop_interpolation_core::StandardFactory;
 use std::sync::Arc;
 
 /// The thread pools of this module. The binding owns them, not the model crate.
@@ -683,7 +677,7 @@ fn parse_field(ctx: &str, v: &Bound<'_, PyAny>) -> PyResult<SupportField> {
     if !as_dict(ctx, v)?.contains("order")? {
         return Ok(SupportField::Grid(parse_grid(ctx, v)?));
     }
-    let (support, _, values) = parse_support(ctx, v, true)?;
+    let (support, values) = parse_support(ctx, v, true)?;
     let values = floats(ctx, "values", &need(ctx, "values", &values)?)?;
     if values.len() != support.nodes().len() {
         return Err(bad(
@@ -1179,7 +1173,7 @@ fn parse_support<'py>(
     ctx: &str,
     v: &Bound<'py, PyAny>,
     with_values: bool,
-) -> PyResult<(TetraSupport, MeshExtra, Option<Bound<'py, PyAny>>)> {
+) -> PyResult<(TetraSupport, Option<Bound<'py, PyAny>>)> {
     let keys = [
         "order",
         "nodes",
@@ -1208,60 +1202,14 @@ fn parse_support<'py>(
         .to_vec();
     let want = if order == Order::P1 { 4 } else { 10 };
     let (elements, _) = index_table(ctx, "elements", &k(2)?, &[want], nodes.len())?;
-    // The key 'search' stays in old recipes. The mesh makes its own table and faces.
+    // The keys 'search' and 'faces' stay in old recipes. The mesh makes its own search table
+    // and faces, and the mesh method makes its own face quadrature.
     let _ = k(3)?;
     let (lo, lr) = local_frame(ctx, &d[5], &d[6])?;
     let frame = RigidTransform::from_optional(lo, lr).map_err(|e| bad(ctx, e))?;
     let support = TetraSupport::new(order, nodes, elements, None, Orientation::Any, frame)
         .map_err(|e| bad(ctx, e))?;
-    let extra = match &d[4] {
-        Some(f) if !f.is_none() => parse_faces(
-            &format!("{ctx} key 'faces'"),
-            f,
-            support.faces().pairs.len(),
-        )?,
-        _ => MeshExtra::default(),
-    };
-    Ok((support, extra, d.into_iter().nth(7).flatten()))
-}
-
-/// Read the faces key of a support. The mesh makes the faces; the key gives the quadrature.
-fn parse_faces(ctx: &str, v: &Bound<'_, PyAny>, n_faces: usize) -> PyResult<MeshExtra> {
-    let d = fields(
-        ctx,
-        as_dict(ctx, v)?,
-        &["pairs", "nodes", "normals", "quadrature"],
-    )?;
-    let k = n_faces;
-    let quadrature = match &d[3] {
-        Some(q) if !q.is_none() => {
-            let qc = format!("{ctx} key 'quadrature'");
-            let f = fields(&qc, as_dict(&qc, q)?, &["points", "weights"])?;
-            let points = need(&qc, "points", &f[0])?
-                .extract::<PyReadonlyArray3<'_, f64>>()
-                .map_err(|_| bad(&qc, "'points' must be a float64 array (k, q, 3)"))?;
-            let weights = need(&qc, "weights", &f[1])?
-                .extract::<PyReadonlyArray2<'_, f64>>()
-                .map_err(|_| bad(&qc, "'weights' must be a float64 array (k, q)"))?;
-            let (ps, ws) = (points.shape().to_vec(), weights.shape().to_vec());
-            if ps[0] != k || ps[2] != 3 || ws != [k, ps[1]] {
-                return Err(bad(
-                    &qc,
-                    "'points' (k, q, 3) and 'weights' (k, q) must agree",
-                ));
-            }
-            Some(FaceQuadrature {
-                per_face: ps[1],
-                points: points.as_array().iter().copied().collect(),
-                weights: weights.as_array().iter().copied().collect(),
-            })
-        }
-        _ => None,
-    };
-    Ok(MeshExtra {
-        has_faces: true,
-        quadrature,
-    })
+    Ok((support, d.into_iter().nth(7).flatten()))
 }
 
 /// Read a rotation profile dict.
@@ -1425,14 +1373,13 @@ fn parse_fold(ctx: &str, v: &Bound<'_, PyAny>) -> PyResult<FoldJob> {
 /// Read the `mesh` key of a job.
 fn parse_mesh(ctx: &str, v: &Bound<'_, PyAny>) -> PyResult<MeshJob> {
     let d = fields(ctx, as_dict(ctx, v)?, &["support", "weights", "fold"])?;
-    let (support, extra, _) = parse_support(
+    let (support, _) = parse_support(
         &format!("{ctx} key 'support'"),
         &need(ctx, "support", &d[0])?,
         false,
     )?;
     Ok(MeshJob {
         support: Arc::new(support),
-        extra,
         weights: parse_mesh_weights(
             &format!("{ctx} key 'weights'"),
             &need(ctx, "weights", &d[1])?,
@@ -1538,9 +1485,7 @@ fn parse_job(i: usize, v: &Bound<'_, PyAny>, nfaults: usize) -> PyResult<Job> {
     let mesh = match &d[11] {
         Some(m) if !m.is_none() => {
             let mc = format!("{ctx} key 'mesh'");
-            let m = parse_mesh(&mc, m)?;
-            m.check().map_err(|e| bad(&mc, e))?;
-            Some(m)
+            Some(parse_mesh(&mc, m)?)
         }
         _ => None,
     };
@@ -1910,7 +1855,7 @@ impl PyNativeModel {
             .collect::<PyResult<Vec<_>>>()?;
         let (model, reports) = guarded_in(py, threads, || {
             self.inner
-                .build_features(jobs, shells, threads, Arc::new(Factory))
+                .build_features(jobs, shells, threads, Arc::new(StandardFactory))
         })?
         .map_err(build_error)?;
         let list = PyList::empty(py);
@@ -1918,70 +1863,6 @@ impl PyNativeModel {
             list.append(report_dict(py, r)?)?;
         }
         Ok((Self { inner: model }, list))
-    }
-
-    /// Return the rows of a mesh job after the normalisation of `SparseProblem::add_rows`.
-    ///
-    /// The result maps each block name to `{"width", "cols", "coefs", "rhs", "weights"}`.
-    fn mesh_rows<'py>(
-        &self,
-        py: Python<'py>,
-        job: &Bound<'py, PyAny>,
-        threads: usize,
-    ) -> PyResult<Bound<'py, PyDict>> {
-        let job = parse_job(0, job, self.inner.chain.faults.len())?;
-        let mesh = job
-            .mesh
-            .as_ref()
-            .ok_or_else(|| bad("job", "missing key 'mesh'"))?;
-        self.inner
-            .check_fold_frame(mesh, |_| false)
-            .map_err(|e| bad("job", e))?;
-        let blocks = guarded_in(py, threads, || {
-            let data = if job.data_restored {
-                job.data.clone()
-            } else {
-                restore_data(
-                    &self.inner.chain,
-                    &job.frame,
-                    &job.order,
-                    &job.vector_order,
-                    &job.data,
-                    threads,
-                )
-            };
-            mesh_rows(&self.inner, &job, mesh, &data, threads).0
-        })?;
-        let out = PyDict::new(py);
-        for b in blocks {
-            let w = b.width;
-            let keep: Vec<usize> = (0..b.rhs.len())
-                .filter(|&r| {
-                    b.rhs[r].is_finite()
-                        && b.weights[r].is_finite()
-                        && b.coefs[r * w..(r + 1) * w].iter().all(|c| c.is_finite())
-                })
-                .collect();
-            let (mut cols, mut coefs, mut rhs, mut weights) = (vec![], vec![], vec![], vec![]);
-            for r in keep {
-                let c = &b.coefs[r * w..(r + 1) * w];
-                let norm = c.iter().map(|v| v * v).sum::<f64>().sqrt();
-                let scale = if norm > 0.0 { 1.0 / norm } else { 1.0 };
-                cols.extend(b.cols[r * w..(r + 1) * w].iter().map(|&c| c as i64));
-                coefs.extend(c.iter().map(|v| v * scale));
-                rhs.push(b.rhs[r] * scale);
-                weights.push(b.weights[r]);
-            }
-            let n = rhs.len();
-            let d = PyDict::new(py);
-            d.set_item("width", w)?;
-            d.set_item("cols", PyArray1::from_vec(py, cols).reshape([n, w])?)?;
-            d.set_item("coefs", PyArray1::from_vec(py, coefs).reshape([n, w])?)?;
-            d.set_item("rhs", PyArray1::from_vec(py, rhs))?;
-            d.set_item("weights", PyArray1::from_vec(py, weights))?;
-            out.set_item(b.name, d)?;
-        }
-        Ok(out)
     }
 
     /// Return the unit id at each point, -1 if none. Return an (N,) int64 array.

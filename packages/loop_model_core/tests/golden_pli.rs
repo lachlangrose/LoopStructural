@@ -29,7 +29,6 @@ use loop_model_core::model::Model;
 use loop_model_core::model::build::{
     Data, FeatureShell, Inputs, Job, MeshJob, MeshWeights, Pairs, Rows, Table, Target,
 };
-use loop_model_core::model::mesh_extra::MeshExtra;
 use loop_model_core::recipe::{Feature, InterpolatorType};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
@@ -116,10 +115,6 @@ impl JobSource for CaseJobs {
                 support: Arc::new(
                     TetraSupport::from_grid(&grid, Order::P1, None).expect("P1 mesh"),
                 ),
-                extra: MeshExtra {
-                    has_faces: true,
-                    quadrature: None,
-                },
                 weights: MeshWeights {
                     cgw: 0.1,
                     cpw: 1.0,

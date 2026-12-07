@@ -1,10 +1,12 @@
-//! Tests of fold geometry (`geometry_*`), mesh rows (`rows_*`) and the build of mesh jobs.
+//! Tests of fold geometry (`geometry_*`) and the build of mesh jobs (`build_*`).
 
 use loop_common_core::bbox::BoundingBox;
 use loop_common_core::factory::MethodFactory;
 use loop_common_core::grid::StructuredGrid3D;
+use loop_common_core::interpolator::SettingValue;
 use loop_common_core::mesh::{Order, Orientation, TetraSupport};
-use loop_interpolation_core::fdi_method::Factory;
+use loop_common_core::transform::RigidTransform;
+use loop_interpolation_core::StandardFactory;
 use loop_model_core::fault::{BlockSettings, Extension, FaultChain, GridField};
 use loop_model_core::model::build::{
     Alignment, Data, FeatureShell, FoldJob, FoldWeights, Inputs, Job, MeshJob, MeshWeights, Pairs,
@@ -13,7 +15,6 @@ use loop_model_core::model::build::{
 use loop_model_core::model::fold::{
     FoldAxis, FoldSpec, RotationProfile, deformed_orientation, fold_norm_target,
 };
-use loop_model_core::model::mesh_rows::mesh_rows;
 use loop_model_core::model::{Feature, Model};
 use std::sync::Arc;
 
@@ -278,7 +279,7 @@ fn geometry_fold_norm_target_keeps_agreeing_normals() {
     assert_eq!((t, w.len()), (1.0, 0));
 }
 
-// ---- rows ----
+// ---- build ----
 
 fn weights(cgw: f64, cpw: f64, npw: f64) -> MeshWeights {
     MeshWeights {
@@ -298,7 +299,7 @@ fn grid() -> StructuredGrid3D {
 
 /// The method factory of the tests.
 fn factory() -> Arc<dyn MethodFactory> {
-    Arc::new(Factory)
+    Arc::new(StandardFactory)
 }
 
 fn inputs() -> Inputs {
@@ -345,81 +346,12 @@ fn mesh_job(
         }),
         mesh: Some(MeshJob {
             support: Arc::new(p1_support(cells)),
-            extra: Default::default(),
             weights: w,
             fold,
         }),
         data_restored,
     }
 }
-
-fn rows_data() -> Data {
-    Data {
-        // The last point is outside the mesh of 2 x 2 x 2 cells.
-        value: table(
-            5,
-            &[
-                &[0.3, 0.2, 0.1, 2.5, 2.0],
-                &[1.7, 0.4, 1.2, -1.0, 1.0],
-                &[2.5, 0.5, 0.5, 9.0, 1.0],
-            ],
-        ),
-        normal: table(7, &[&[0.3, 0.2, 0.1, 0.0, 0.6, 0.8, 2.0]]),
-        ..Data::default()
-    }
-}
-
-fn rows_of(data: Data) -> Vec<loop_model_core::model::mesh_rows::RowBlock> {
-    let job = mesh_job(0, "rows", 2, weights(0.0, 0.5, 0.5), data.clone(), None);
-    let m = job.mesh.as_ref().unwrap();
-    mesh_rows(&model(vec![None]), &job, m, &data, 1).0
-}
-
-/// Python: `TetMesh(origin=0, nsteps_cells=[2, 2, 2], step_vector=1).evaluate_shape` and
-/// `P1Interpolator.add_value_constraints(w=0.5)`: element 3 `[0, 1, 3, 9]` with `[0.4, 0.3, 0.2, 0.1]`,
-/// element 25 `[23, 11, 13, 19]` with `[0.15, 0.55, 0.25, 0.05]`; the outside point is dropped.
-#[test]
-fn rows_value_block_matches_python_and_drops_outside_points() {
-    let blocks = rows_of(rows_data());
-    let b = blocks
-        .iter()
-        .find(|b| b.name == "value")
-        .expect("value block");
-    assert_eq!(b.width, 4);
-    assert_eq!(b.cols, vec![0, 1, 3, 9, 23, 11, 13, 19]);
-    let want = [0.4, 0.3, 0.2, 0.1, 0.15, 0.55, 0.25, 0.05];
-    assert!(near(&b.coefs, &want, 1e-12), "{:?}", b.coefs);
-    assert!(near(&b.rhs, &[2.5, -1.0], 1e-12));
-    assert!(near(&b.weights, &[1.0, 0.5], 1e-12));
-}
-
-/// Python: `P1Interpolator.add_norm_constraints(w=0.5)` at `(0.3, 0.2, 0.1)` in element 3: one row for
-/// each axis, the coefficients are the element gradient `[[-1, 1, 0, 0], [-1, 0, 1, 0], [-1, 0, 0, 1]]`.
-#[test]
-fn rows_norm_block_has_one_row_for_each_axis() {
-    let blocks = rows_of(rows_data());
-    let b = blocks
-        .iter()
-        .find(|b| b.name == "norm")
-        .expect("norm block");
-    assert_eq!(b.width, 4);
-    assert_eq!(b.cols, vec![0, 1, 3, 9, 0, 1, 3, 9, 0, 1, 3, 9]);
-    let want = [
-        -1.0, 1.0, 0.0, 0.0, -1.0, 0.0, 1.0, 0.0, -1.0, 0.0, 0.0, 1.0,
-    ];
-    assert!(near(&b.coefs, &want, 1e-12), "{:?}", b.coefs);
-    assert!(near(&b.rhs, &[0.0, 0.6, 0.8], 1e-12));
-    assert!(near(&b.weights, &[1.0; 3], 1e-12));
-}
-
-/// The blocks come in the order of the Python setup: norm before value. A zero `cgw` gives no edge jumps.
-#[test]
-fn rows_blocks_are_in_python_order() {
-    let names: Vec<String> = rows_of(rows_data()).into_iter().map(|b| b.name).collect();
-    assert_eq!(names, vec!["norm".to_string(), "value".to_string()]);
-}
-
-// ---- build ----
 
 /// 20 value points inside a mesh of 3 x 3 x 3 cells.
 fn value_data(n: usize) -> Data {
@@ -506,4 +438,185 @@ fn build_warm_start_on_equal_digest() {
     assert!(!first[0].warm_start);
     let (_, second) = m.build_features(vec![job()], vec![], 1, factory()).unwrap();
     assert!(second[0].warm_start);
+}
+
+// ---- local and world frames ----
+
+/// A local frame with an origin that is not zero: a rotation about z and then about x.
+fn tilted() -> RigidTransform {
+    let (s, c) = 0.6f64.sin_cos();
+    let (t, d) = 2.6f64.sin_cos();
+    let r = [[c, -s, 0.0], [d * s, d * c, -t], [t * s, t * c, d]];
+    RigidTransform::new([10.0, -4.0, 3.0], r).unwrap()
+}
+
+/// A feature on the local grid [-5, 5]^3 of the frame `tilted`, with node values `f(local)`.
+fn tilted_feature(f: impl Fn(f64, f64, f64) -> f64) -> Option<Arc<Feature>> {
+    let mut field = grid_field(f);
+    field.frame = Some(tilted());
+    Some(Arc::new(Feature {
+        name: "frame".to_string(),
+        field: loop_model_core::mesh::field::SupportField::Grid(field),
+        order: vec![],
+        regions: vec![],
+    }))
+}
+
+/// The 8 local points near the corners of the mesh `[0, 3]^3`.
+fn corner_points() -> Vec<[f64; 3]> {
+    (0..8usize)
+        .map(|c| std::array::from_fn(|a| if c >> a & 1 == 0 { 0.1 } else { 2.9 }))
+        .collect()
+}
+
+/// A table with the rows `point, tail(point), 1.0`.
+fn point_table(points: &[[f64; 3]], tail: impl Fn([f64; 3]) -> Vec<f64>) -> Table {
+    let values: Vec<f64> = points
+        .iter()
+        .flat_map(|&p| [p.to_vec(), tail(p), vec![1.0]].concat())
+        .collect();
+    Table {
+        cols: values.len() / points.len(),
+        values,
+    }
+}
+
+/// Build one mesh job of `order` in the frame `tilted`. Check that the node values are
+/// `field(local node)`. Return the warnings.
+fn check_tilted_build(
+    order: Order,
+    features: Vec<Option<Arc<Feature>>>,
+    weights: MeshWeights,
+    data: Data,
+    fold: Option<FoldJob>,
+    field: impl Fn([f64; 3]) -> f64,
+) -> Vec<String> {
+    let target = features.len();
+    let support = TetraSupport::from_grid(
+        &StructuredGrid3D::new([0.0; 3], [4; 3], [1.0; 3]),
+        order,
+        Some(tilted()),
+    )
+    .expect("valid mesh");
+    let mut job = mesh_job(target, "tilted", 1, weights, data, fold);
+    job.frame = Some(tilted());
+    job.data_restored = false;
+    job.inputs.settings = vec![("tol".to_string(), SettingValue::Float(1e-12))];
+    job.mesh.as_mut().unwrap().support = Arc::new(support.clone());
+    let mut features = features;
+    features.push(None);
+    let (_, reports) = model(features)
+        .build_features(vec![job], vec![], 1, factory())
+        .unwrap();
+    assert!(reports[0].converged, "{order:?}: {:?}", reports[0].warnings);
+    assert_eq!(reports[0].values.len(), support.nodes().len());
+    let error = reports[0]
+        .values
+        .iter()
+        .zip(support.nodes())
+        .map(|(v, &p)| (v - field(p)).abs())
+        .fold(0.0, f64::max);
+    assert!(error < 1e-5, "{order:?}: the largest error is {error}");
+    reports[0].warnings.clone()
+}
+
+fn all_weights() -> MeshWeights {
+    MeshWeights {
+        gpw: 1.0,
+        tpw: 1.0,
+        steepness: 0.01,
+        ..weights(0.1, 1.0, 1.0)
+    }
+}
+
+/// The data of a mesh job are in the local frame: the field is the linear field of the data.
+#[test]
+fn build_data_in_a_tilted_frame_gives_the_local_field() {
+    const G: [f64; 3] = [2.0, -1.0, 0.5];
+    let field = |p: [f64; 3]| 1.0 + G[0] * p[0] + G[1] * p[1] + G[2] * p[2];
+    let points = corner_points();
+    let data = Data {
+        value: point_table(&points, |p| vec![field(p)]),
+        normal: point_table(&points[..2], |_| G.to_vec()),
+        gradient: point_table(&points[2..4], |_| G.to_vec()),
+        // The vector is orthogonal to `G`.
+        tangent: point_table(&points[4..6], |_| vec![1.0, 2.0, 0.0]),
+        ..Data::default()
+    };
+    for order in [Order::P1, Order::P2] {
+        check_tilted_build(order, vec![], all_weights(), data.clone(), None, field);
+    }
+}
+
+/// The fold vectors are world vectors and the normal data are local. The normal data have
+/// almost no weight: the fold constraints give the gradient. The fold has an inverted `dgz`,
+/// so the sign of the field is correct only if the alignment sees the world normals.
+#[test]
+fn build_fold_in_a_tilted_frame_gives_the_local_field() {
+    const TARGET: f64 = 2.0;
+    let frame_features = || {
+        vec![
+            tilted_feature(|x, y, _| x + 0.5 * y),
+            tilted_feature(|_, _, z| z),
+        ]
+    };
+    let geometry = FoldSpec {
+        frame: [Reference::Feature(0), Reference::Feature(1)],
+        scale: [1.0, 1.0],
+        axis: FoldAxis::Constant(tilted().vector_to_world([0.0, 1.0, 0.0])),
+        // A constant limb angle: the fold directions are the same at all points.
+        limb: RotationProfile::Fourier {
+            c0: 0.3,
+            c1: 0.0,
+            c2: 0.0,
+            w: 4.0,
+        },
+        invert_norm: true,
+    };
+    let at = tilted().to_world([1.0; 3]);
+    let (dir, _, _) = deformed_orientation(&model(frame_features()), &geometry, &[at], 1);
+    let dir = tilted().vector_to_local(dir[0]);
+    // The gradient is orthogonal to the fold axis (y) and to the fold direction.
+    let g = [-TARGET * dir[2] / dir[0], 0.0, TARGET];
+    let field = move |p: [f64; 3]| 1.0 + g[0] * p[0] + g[2] * p[2];
+    let points = corner_points();
+    let data = Data {
+        value: point_table(&points[..1], |p| vec![field(p)]),
+        normal: point_table(&points, |_| g.to_vec()),
+        ..Data::default()
+    };
+    let fold = FoldJob {
+        geometry,
+        weights: FoldWeights {
+            orientation: Some(1.0),
+            axis: Some(1.0),
+            normalisation: Some(1.0),
+            norm: TARGET,
+            regularisation: Some([0.1; 3]),
+            alignment: Alignment::Correct,
+            sample_rule: SampleRule::Gauss4,
+        },
+    };
+    let weights = MeshWeights {
+        npw: 1e-6,
+        ..all_weights()
+    };
+    for order in [Order::P1, Order::P2] {
+        let warnings = check_tilted_build(
+            order,
+            frame_features(),
+            weights.clone(),
+            data.clone(),
+            Some(fold.clone()),
+            field,
+        );
+        assert!(
+            warnings.iter().any(|w| w.starts_with("Auto-correcting")),
+            "{order:?}: {warnings:?}"
+        );
+        assert!(
+            !warnings.iter().any(|w| w.starts_with("Dropped")),
+            "{order:?}: {warnings:?}"
+        );
+    }
 }

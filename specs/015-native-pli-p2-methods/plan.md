@@ -92,6 +92,10 @@ lists.
 - 2026-12-07 (maintainer, T006): the ADMM penalty is scaled to the data:
   `rho = s.rho * mean(diag N) / mean(diag Q^T Q)`, both means over the
   unknowns that a bound row uses. This replaces `rho = s.rho` of D6.
+- 2026-12-07 (maintainer, T033): delete `NativeModel.mesh_rows` with
+  `mesh_rows.rs`, and the row tests that use it:
+  `tests/native_folds/test_fold_rows.py`, the row test in
+  `test_profiles.py` and the `rows_*` tests of `fold_build.rs`.
 
 ## Summary
 

@@ -74,7 +74,13 @@
     },
     {
       "wave": 12,
-      "base": "465033e5"
+      "base": "465033e5",
+      "commit": "c0bc2d2b",
+      "review": "pass"
+    },
+    {
+      "wave": 13,
+      "base": "c0bc2d2b"
     }
   ],
   "runs": {
@@ -295,10 +301,16 @@
         "model": "haiku",
         "result": "pass"
       }
+    ],
+    "T032": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
     ]
   },
   "findings": {
-    "found": 42,
+    "found": 44,
     "rejected": 0,
     "dropped": 0,
     "fixed": 12,
@@ -332,7 +344,10 @@
       "P2: with FixedValues weight 1e3 the relative CG stop leaves the solution round-off dependent at tol 1e-14 (T026)",
       "golden_pli.rs: the 90 % limit finds only large PLI errors (T031)",
       "golden_pli.rs: zero origin and identity rotation, so it cannot find a frame mix-up (T031)",
-      "README: for P2, regularisation = 0 also removes the steepness rows (T035)"
+      "README: for P2, regularisation = 0 also removes the steepness rows (T035)",
+      "fold.rs: DipIsogon target 0 gives vectors that GradientNorm drops; the old code added grad.dgz = 0 rows (T032)",
+      "fold.rs: no test that a non-unit constant axis is normalised in the evaluator (T032)",
+      "a constant fold axis is not normalised before the limb rotation, as in Python (T032)"
     ]
   }
 }

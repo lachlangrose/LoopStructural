@@ -420,7 +420,7 @@
     The evaluator owns its data (`Send + Sync`, no borrow of `Model`). The fold norm target `t` comes from `fold_norm_target` (stays in the model crate).
     No row maths here. Python P1 multiplies the target by the weight (OP10): the model does not copy it unless a test of spec 008 needs it.
 
-- [ ] T033 [US1] [M] Model crate: switch the mesh jobs to the `Interpolator`; delete `mesh_rows.rs` (D9, FR-009).
+- [x] T033 [US1] [M] Model crate: switch the mesh jobs to the `Interpolator`; delete `mesh_rows.rs` (D9, FR-009).
   - Files: `packages/loop_model_core/src/model/build.rs`, `packages/loop_model_core/src/model/constraints.rs`, `packages/loop_model_core/src/model/mod.rs`, `packages/loop_model_core/src/model/mesh_rows.rs`, `packages/loop_model_core/src/model/fold.rs`, `packages/loop_model_core/src/model/mesh_extra.rs`
   - Needs: T032
   - Wave: 13
@@ -435,6 +435,7 @@
     ANSWER (replaces the text above where it differs): observation points and vectors and the points and results of `evaluate*` are in the LOCAL frame of the support (`api-check.md`, OP2). Pass the `restore_data` output with no change.
     ANSWER (from T016): the method uses only the per-point weights and rejects weights <= 0, so multiply gpw/npw/cpw/tpw into the data weights, and do not add an observation whose family factor is 0 (or drop points with weight 0, as the old code did).
     ANSWER (from T031): `tests/golden_pli.rs` builds `MeshJob { support, extra, weights, fold }` and names `model::mesh_extra::MeshExtra`. If your change removes or moves these, you may edit only the mesh-job setup of that test. Do not change an assertion.
+    ANSWER (maintainer, 2026-12-07): also in Files: `packages/loop_model_core_py/src/lib.rs`, `packages/loop_model_core/tests/fold_build.rs`, `tests/native_folds/test_fold_rows.py`, `tests/native_folds/test_profiles.py`. Delete `NativeModel.mesh_rows` and only the tests that read rows from it (`rows_*` in fold_build.rs).
 
 - [ ] T034 [P] [Finish] [S] Empty `ROW_EXCEPTIONS` in the layer check (013 D11).
   - Files: `packages/loop_common_core/tools/check_layers.py`
