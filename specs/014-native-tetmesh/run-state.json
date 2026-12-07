@@ -59,6 +59,12 @@
       "wave": 9,
       "base": "089463a58d9b42be2b5394abc9465ffedceb349d",
       "commit": "2a72a05cad511ae08ad2b465a3f117519fe5358b",
+      "review": "pass"
+    },
+    {
+      "wave": 10,
+      "base": "2a72a05cad511ae08ad2b465a3f117519fe5358b",
+      "commit": null,
       "review": "pending"
     }
   ],
@@ -197,7 +203,7 @@
     ]
   },
   "findings": {
-    "found": 23,
+    "found": 24,
     "rejected": 0,
     "dropped": 0,
     "fixed": 4,
@@ -221,7 +227,8 @@
       "W8: lookup.rs starts/items are u32; pair total can pass 2^32 on pathological slivers (sum in u64, check)",
       "W8: lookup.rs nc product in usize overflows on 32-bit targets before the cap loop (use u64/checked_mul)",
       "W8: zero-extent best box gives one cell (linear scan); only coplanar meshes",
-      "W8: quality.rs degenerate threshold underflows below ~1e-100 edges (non-finite check still catches)"
+      "W8: quality.rs degenerate threshold underflows below ~1e-100 edges (non-finite check still catches)",
+      "W9: lookup_timing does not count found points (a miss could look fast); optional stderr count"
     ]
   },
   "notes": [
