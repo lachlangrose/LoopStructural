@@ -74,7 +74,7 @@
     **Answer 2 (user, T005 stop): option 2.** `packages/loop_model_core/src` also uses the removed 013 API (`support.frame`, `support.shape(e, q)`, `shape_derivatives`, `support.faces` as Option, `Faces.quadrature`, `p2::shape_d2`). The plan drops the face quadrature and the second derivative (OP8: spec 015 puts them in `loop_interpolation_core`). Do NOT add them to `TetraSupport`. Make a new local module `packages/loop_model_core/src/model/mesh_extra.rs` that holds the face quadrature (type and the value that the recipe carries) and a `shape_d2` function that uses only the new public accessors (`order()`, `nodes()`, `element()`, `faces()`, `bary_gradients()`). Move `loop_model_core/src` to the new accessors (`order()`, `frame()`, `faces()`, `nodes()`, `shape(bary)`, `shape_gradients(e, bary)`; for a world point use `locate`/barycentric coordinates as needed). Keep the recipe behaviour: the Python crate still parses `faces.quadrature` from the recipe and passes it to model-core through the local module. The files listed above may be edited; keep the changes minimal. Spec 015 later moves `mesh_extra.rs` to `loop_interpolation_core`.
     `tests/common/mod.rs`: `pub struct Rng(u64)` (xorshift64*, `next_f64() -> f64` in [0,1)), `pub fn rotate_xy(p: [f64;3], deg: f64) -> [f64;3]` (rotation about x then about y by `deg`), `pub fn load_reference() -> serde_json::Value` (reads `tests/data/split_reference.json` via `env!("CARGO_MANIFEST_DIR")`), `pub fn fixture_text(name: &str) -> String` (reads `tests/data/tetgen/<name>`).
 
-- [ ] T006 [P] [US2] [M] Test: construction, checks, neighbours, faces for P1 (FR-001, FR-005, FR-008; story 2 scenarios 2 to 4).
+- [x] T006 [P] [US2] [M] Test: construction, checks, neighbours, faces for P1 (FR-001, FR-005, FR-008; story 2 scenarios 2 to 4).
   - Files: `packages/loop_common_core/tests/mesh_core.rs`
   - Needs: T005
   - Wave: 3
@@ -91,7 +91,7 @@
     `new` calls `lookup::Lookup::build(...)` at step 6 (a stub that returns an empty table until T017). `digest`: FNV-1a 64 over the little-endian bytes of every node coordinate, then every element index.
     Implement `new`, `order`, `width`, `n_nodes`, `n_elements`, `nodes`, `element`, `neighbours`, `faces`, `frame`, `digest`, `volume` (`|V|`), `barycentre`, `bary_gradients`, and `shape` and `shape_gradients` for P1 only (for `Order::P2` call `p2::shape(bary)` and `p2::shape_gradients(&self, e, bary)`, still stubs). Do not touch the other files. The mesh module must not panic for bad data.
 
-- [ ] T008 [P] [US1] [M] Test: shape functions and gradients for P1 and P2 against the Python reference (FR-006, FR-012, SC-008).
+- [x] T008 [P] [US1] [M] Test: shape functions and gradients for P1 and P2 against the Python reference (FR-006, FR-012, SC-008).
   - Files: `packages/loop_common_core/tests/mesh_shape.rs`
   - Needs: T002, T005
   - Wave: 3
@@ -111,7 +111,7 @@
 
 ## Phase 3: Story 3, the split-grid mesh (priority P2) and story 2, TetGen files
 
-- [ ] T010 [P] [US3] [M] Test: the split-grid mesh equals the Python mesh (FR-010, SC-005; story 3).
+- [x] T010 [P] [US3] [M] Test: the split-grid mesh equals the Python mesh (FR-010, SC-005; story 3).
   - Files: `packages/loop_common_core/tests/mesh_split.rs`
   - Needs: T002, T005
   - Wave: 3
@@ -128,7 +128,7 @@
     `grid.nsteps` counts NODES; each must be `>= 2` and each step `> 0` (finite), else `MeshError::BadGrid { reason }`. Node `i + nx * (j + ny * k)` = `origin + step_vector * (i, j, k)`. Cells: `i` fastest, then `j`, then `k`; cell count `(nx-1)(ny-1)(nz-1)`. Corner `c` of cell `(i,j,k)`: `(i + dx[c]) + nx * ((j + dy[c]) + ny * (k + dz[c]))` with `dx = [0,1,0,1,0,1,0,1]`, `dy = [0,0,1,1,0,0,1,1]`, `dz = [0,0,0,0,1,1,1,1]`.
     Cell is even when `i + j + k` is even. Even masks: `[[7,1,2,4],[6,2,4,7],[5,1,4,7],[0,1,2,4],[3,1,2,7]]`; odd masks: `[[0,6,5,3],[7,3,5,6],[4,0,5,6],[2,0,3,6],[1,0,3,5]]`. Element `5 * cell + m` is `[corner[mask[m][0]], .., corner[mask[m][3]]]`. `Order::P2`: `p2::add_edge_nodes(&nodes, &elements, EdgeNumbering::FirstUse)`.
 
-- [ ] T012 [P] [US2] [M] Test: the TetGen reader (FR-007, FR-008; story 2).
+- [x] T012 [P] [US2] [M] Test: the TetGen reader (FR-007, FR-008; story 2).
   - Files: `packages/loop_common_core/tests/mesh_tetgen.rs`
   - Needs: T003, T005
   - Wave: 3
