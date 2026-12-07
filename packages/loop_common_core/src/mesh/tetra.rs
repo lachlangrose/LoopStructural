@@ -1,6 +1,9 @@
 //! The methods of `TetraSupport`.
 
-use super::{Faces, Located, Location, MeshError, Obb, Order, Orientation, TetraSupport};
+use super::lookup::Lookup;
+use super::{
+    Faces, Located, Location, MeshError, NO_NEIGHBOUR, Obb, Order, Orientation, TetraSupport,
+};
 use crate::transform::RigidTransform;
 
 impl TetraSupport {
@@ -10,14 +13,102 @@ impl TetraSupport {
     /// for each element, `NO_NEIGHBOUR` for a border). The nodes are in the local frame.
     /// `frame` maps world to local coordinates (`None` is the identity).
     pub fn new(
-        _order: Order,
-        _nodes: Vec<[f64; 3]>,
-        _elements: Vec<u32>,
-        _neighbours: Option<Vec<u32>>,
-        _orientation: Orientation,
-        _frame: Option<RigidTransform>,
+        order: Order,
+        nodes: Vec<[f64; 3]>,
+        elements: Vec<u32>,
+        neighbours: Option<Vec<u32>>,
+        orientation: Orientation,
+        frame: Option<RigidTransform>,
     ) -> Result<TetraSupport, MeshError> {
-        todo!()
+        let width = match order {
+            Order::P1 => 4,
+            Order::P2 => 10,
+        };
+        // Step 1: element length and finite coordinates.
+        if !elements.len().is_multiple_of(width) {
+            return Err(MeshError::BadElementLength {
+                len: elements.len(),
+                width,
+            });
+        }
+        if let Some(node) = nodes.iter().position(|p| p.iter().any(|c| !c.is_finite())) {
+            return Err(MeshError::NonFiniteNode { node });
+        }
+        // Step 2: node indices.
+        for (e, row) in elements.chunks_exact(width).enumerate() {
+            if let Some(&node) = row.iter().find(|&&n| n as usize >= nodes.len()) {
+                return Err(MeshError::NodeIndexOutOfRange { element: e, node });
+            }
+        }
+        // Step 3: volumes.
+        let n_elements = elements.len() / width;
+        let mut corners = Vec::with_capacity(n_elements);
+        for (e, row) in elements.chunks_exact(width).enumerate() {
+            let c: [u32; 4] = [row[0], row[1], row[2], row[3]];
+            let v = corner_points(&nodes, &c);
+            let det = determinant(&edge_matrix(&v));
+            let mut l = 0.0_f64;
+            for i in 0..4 {
+                for j in (i + 1)..4 {
+                    l = l.max(norm(sub(v[j], v[i])));
+                }
+            }
+            if !det.is_finite() || det.abs() <= 1e-14 * l * l * l {
+                return Err(MeshError::EmptyElement { element: e });
+            }
+            let volume = det / 6.0;
+            if orientation == Orientation::Positive && volume <= 0.0 {
+                return Err(MeshError::InvertedElement { element: e, volume });
+            }
+            corners.push(c);
+        }
+        // Step 4: unused nodes.
+        let mut used = vec![false; nodes.len()];
+        for &n in &elements {
+            used[n as usize] = true;
+        }
+        if let Some(node) = used.iter().position(|&u| !u) {
+            return Err(MeshError::UnusedNode { node });
+        }
+        // Step 5: neighbours.
+        let made = build_neighbours(&corners)?;
+        let neighbours = match neighbours {
+            None => made,
+            Some(given) => {
+                if given.len() != made.len() {
+                    return Err(MeshError::NeighboursMismatch {
+                        element: 0,
+                        slot: 0,
+                    });
+                }
+                if let Some(k) = given.iter().zip(&made).position(|(a, b)| a != b) {
+                    return Err(MeshError::NeighboursMismatch {
+                        element: k / 4,
+                        slot: k % 4,
+                    });
+                }
+                given
+            }
+        };
+        // Step 6: faces, inverse matrices, lookup, digest.
+        let faces = build_faces(&neighbours, &nodes, &corners);
+        let inv = corners
+            .iter()
+            .map(|c| invert(&edge_matrix(&corner_points(&nodes, c))))
+            .collect();
+        let lookup = Lookup::build(&nodes, &elements, width, &neighbours, n_elements);
+        let digest = fnv_digest(&nodes, &elements);
+        Ok(TetraSupport {
+            order,
+            nodes,
+            elements,
+            neighbours,
+            faces,
+            frame,
+            inv,
+            lookup,
+            digest,
+        })
     }
 
     /// Make a P2 mesh from P1 elements. The edge nodes use `EdgeNumbering::Sorted`.
@@ -29,6 +120,12 @@ impl TetraSupport {
         _frame: Option<RigidTransform>,
     ) -> Result<TetraSupport, MeshError> {
         todo!()
+    }
+
+    /// Return the 4 corner nodes of element `e`.
+    fn corners(&self, e: usize) -> [u32; 4] {
+        let r = self.element(e);
+        [r[0], r[1], r[2], r[3]]
     }
 
     /// Return the order of the elements.
@@ -86,13 +183,15 @@ impl TetraSupport {
     }
 
     /// Return the volume `|V|` of element `e`.
-    pub fn volume(&self, _e: usize) -> f64 {
-        todo!()
+    pub fn volume(&self, e: usize) -> f64 {
+        let v = corner_points(&self.nodes, &self.corners(e));
+        determinant(&edge_matrix(&v)).abs() / 6.0
     }
 
     /// Return the mean of the 4 corners of element `e`, local frame.
-    pub fn barycentre(&self, _e: usize) -> [f64; 3] {
-        todo!()
+    pub fn barycentre(&self, e: usize) -> [f64; 3] {
+        let v = corner_points(&self.nodes, &self.corners(e));
+        std::array::from_fn(|k| 0.25 * (v[0][k] + v[1][k] + v[2][k] + v[3][k]))
     }
 
     /// Return the oriented box of the mesh.
@@ -116,17 +215,168 @@ impl TetraSupport {
     }
 
     /// Return the gradients of the 4 barycentric coordinates of element `e`, local frame.
-    pub fn bary_gradients(&self, _e: usize) -> [[f64; 3]; 4] {
-        todo!()
+    pub fn bary_gradients(&self, e: usize) -> [[f64; 3]; 4] {
+        let m = &self.inv[e];
+        let g1 = [m[0], m[1], m[2]];
+        let g2 = [m[3], m[4], m[5]];
+        let g3 = [m[6], m[7], m[8]];
+        let g0 = std::array::from_fn(|k| -(g1[k] + g2[k] + g3[k]));
+        [g0, g1, g2, g3]
     }
 
     /// Return the shape function values. The first `width` entries are used.
-    pub fn shape(&self, _bary: [f64; 4]) -> [f64; 10] {
-        todo!()
+    pub fn shape(&self, bary: [f64; 4]) -> [f64; 10] {
+        match self.order {
+            Order::P1 => {
+                let mut n = [0.0; 10];
+                n[..4].copy_from_slice(&bary);
+                n
+            }
+            // The P2 functions are in p2.rs, which has no stub yet (task T009).
+            Order::P2 => todo!(),
+        }
     }
 
     /// Return the shape function gradients of element `e`, local frame.
-    pub fn shape_gradients(&self, _e: usize, _bary: [f64; 4]) -> [[f64; 3]; 10] {
-        todo!()
+    pub fn shape_gradients(&self, e: usize, _bary: [f64; 4]) -> [[f64; 3]; 10] {
+        match self.order {
+            Order::P1 => {
+                let mut n = [[0.0; 3]; 10];
+                n[..4].copy_from_slice(&self.bary_gradients(e));
+                n
+            }
+            Order::P2 => todo!(),
+        }
     }
+}
+
+fn sub(a: [f64; 3], b: [f64; 3]) -> [f64; 3] {
+    [a[0] - b[0], a[1] - b[1], a[2] - b[2]]
+}
+
+fn norm(a: [f64; 3]) -> f64 {
+    (a[0] * a[0] + a[1] * a[1] + a[2] * a[2]).sqrt()
+}
+
+fn cross(a: [f64; 3], b: [f64; 3]) -> [f64; 3] {
+    [
+        a[1] * b[2] - a[2] * b[1],
+        a[2] * b[0] - a[0] * b[2],
+        a[0] * b[1] - a[1] * b[0],
+    ]
+}
+
+fn corner_points(nodes: &[[f64; 3]], c: &[u32; 4]) -> [[f64; 3]; 4] {
+    std::array::from_fn(|i| nodes[c[i] as usize])
+}
+
+/// Return `E = [v1 - v0, v2 - v0, v3 - v0]` as columns, row-major.
+fn edge_matrix(v: &[[f64; 3]; 4]) -> [f64; 9] {
+    let a = sub(v[1], v[0]);
+    let b = sub(v[2], v[0]);
+    let c = sub(v[3], v[0]);
+    [a[0], b[0], c[0], a[1], b[1], c[1], a[2], b[2], c[2]]
+}
+
+fn determinant(m: &[f64; 9]) -> f64 {
+    m[0] * (m[4] * m[8] - m[5] * m[7]) - m[1] * (m[3] * m[8] - m[5] * m[6])
+        + m[2] * (m[3] * m[7] - m[4] * m[6])
+}
+
+/// Return the inverse of a row-major 3 by 3 matrix.
+fn invert(m: &[f64; 9]) -> [f64; 9] {
+    let d = determinant(m);
+    [
+        (m[4] * m[8] - m[5] * m[7]) / d,
+        (m[2] * m[7] - m[1] * m[8]) / d,
+        (m[1] * m[5] - m[2] * m[4]) / d,
+        (m[5] * m[6] - m[3] * m[8]) / d,
+        (m[0] * m[8] - m[2] * m[6]) / d,
+        (m[2] * m[3] - m[0] * m[5]) / d,
+        (m[3] * m[7] - m[4] * m[6]) / d,
+        (m[1] * m[6] - m[0] * m[7]) / d,
+        (m[0] * m[4] - m[1] * m[3]) / d,
+    ]
+}
+
+/// Return the sorted corner nodes of the face of element `c` that is opposite corner `i`.
+fn face_of(c: &[u32; 4], i: usize) -> [u32; 3] {
+    let mut f: Vec<u32> = (0..4).filter(|&k| k != i).map(|k| c[k]).collect();
+    f.sort_unstable();
+    [f[0], f[1], f[2]]
+}
+
+/// Make the neighbour table: 4 values for each element, slot `i` is across corner `i`.
+fn build_neighbours(corners: &[[u32; 4]]) -> Result<Vec<u32>, MeshError> {
+    let mut list: Vec<([u32; 3], usize, usize)> = Vec::with_capacity(4 * corners.len());
+    for (e, c) in corners.iter().enumerate() {
+        for i in 0..4 {
+            list.push((face_of(c, i), e, i));
+        }
+    }
+    list.sort_unstable();
+    let mut table = vec![NO_NEIGHBOUR; 4 * corners.len()];
+    let mut k = 0;
+    while k < list.len() {
+        let mut end = k + 1;
+        while end < list.len() && list[end].0 == list[k].0 {
+            end += 1;
+        }
+        match end - k {
+            1 => {}
+            2 => {
+                let (_, e0, i0) = list[k];
+                let (_, e1, i1) = list[k + 1];
+                table[4 * e0 + i0] = e1 as u32;
+                table[4 * e1 + i1] = e0 as u32;
+            }
+            _ => return Err(MeshError::NonManifoldFace { face: list[k].0 }),
+        }
+        k = end;
+    }
+    Ok(table)
+}
+
+/// Make the shared faces in the order of the Python face table.
+fn build_faces(neighbours: &[u32], nodes: &[[f64; 3]], corners: &[[u32; 4]]) -> Faces {
+    let mut faces = Faces {
+        pairs: Vec::new(),
+        nodes: Vec::new(),
+        normals: Vec::new(),
+    };
+    for (e, c) in corners.iter().enumerate() {
+        let mut found: Vec<(u32, usize)> = (0..4)
+            .map(|i| (neighbours[4 * e + i], i))
+            .filter(|&(n, _)| n != NO_NEIGHBOUR && (n as usize) < e)
+            .collect();
+        found.sort_unstable();
+        for (n, i) in found {
+            let f = face_of(c, i);
+            let p = |k: usize| nodes[f[k] as usize];
+            faces.pairs.push([e as u32, n]);
+            faces.nodes.push(f);
+            faces.normals.push(cross(sub(p(1), p(0)), sub(p(2), p(0))));
+        }
+    }
+    faces
+}
+
+/// Hash the node bits and the element indices with FNV-1a 64.
+fn fnv_digest(nodes: &[[f64; 3]], elements: &[u32]) -> u64 {
+    let mut h: u64 = 0xcbf2_9ce4_8422_2325;
+    let mut feed = |bytes: &[u8]| {
+        for &b in bytes {
+            h ^= u64::from(b);
+            h = h.wrapping_mul(0x0000_0100_0000_01b3);
+        }
+    };
+    for p in nodes {
+        for c in p {
+            feed(&c.to_le_bytes());
+        }
+    }
+    for n in elements {
+        feed(&n.to_le_bytes());
+    }
+    h
 }

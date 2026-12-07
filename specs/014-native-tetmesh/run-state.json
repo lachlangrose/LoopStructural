@@ -89,6 +89,12 @@
         "model": "sonnet",
         "result": "pass"
       }
+    ],
+    "T007": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
     ]
   },
   "findings": {
@@ -109,6 +115,7 @@
     "ruff and black not installed: python tool lint not run",
     "TETGEN_SIGN stays 1.0 (all 2582 fixture elements V>0)",
     "T005 widened by user to edit loop_model_core tests and loop_model_core_py",
-    "T005 also moved loop_model_core src to new API; FaceQuadrature and shape_d2 in model/mesh_extra.rs (move to loop_interpolation_core in spec 015). TetraSupport fields are private, not pub(super). shape_d2 re-derived, check against old once T007 done."
+    "T005 also moved loop_model_core src to new API; FaceQuadrature and shape_d2 in model/mesh_extra.rs (move to loop_interpolation_core in spec 015). TetraSupport fields are private, not pub(super). shape_d2 re-derived, check against old once T007 done.",
+    "T009 Files widened by orchestrator: tetra.rs added (T005 had no p2::shape stubs). Report to user."
   ]
 }
