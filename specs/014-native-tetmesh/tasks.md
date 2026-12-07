@@ -206,7 +206,7 @@
     Dihedral at the edge between the faces opposite corners `i` and `j`: `acos(-n_i . n_j)` (clamp the argument to [-1,1]) with `n_i`, `n_j` the OUTWARD unit normals; minimum of the 6 edges, in degrees. Outward normal of face `i`: cross product of two edges of the face, flipped if it points to the corner `i`.
     Radius ratio `3 * r_in / R`: `r_in = 3 |V| / (sum of the 4 face areas)`; circumsphere centre `c` solves `2 (v_i - v0) . (c - v0) = |v_i - v0|^2` for `i = 1..3` (3 x 3 solve by Cramer's rule); `R = |c - v0|`. A degenerate element (det 0) gives `radius_ratio = 0.0` and `min_dihedral_deg = 0.0`, no panic. P2: use the first 4 nodes of each element. Empty mesh: all numbers 0.0.
 
-- [ ] T020 [P] [US1] [M] Write the timing example for the lookup (SC-001, SC-002, SC-007).
+- [x] T020 [P] [US1] [M] Write the timing example for the lookup (SC-001, SC-002, SC-007).
   - Files: `packages/loop_common_core/examples/lookup_timing.rs`
   - Needs: T017, T004
   - Wave: 9
