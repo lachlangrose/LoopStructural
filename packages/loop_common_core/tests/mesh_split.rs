@@ -99,22 +99,22 @@ fn split_grid_equals_reference() {
                 "{label}: pair {i}"
             );
         }
+        // Python orders the nodes of a face by an unstable numpy tie-break.
+        // Compare the nodes as a set and the normal up to sign.
+        // The pairs stay an exact comparison.
         for (i, n) in fnodes.iter().enumerate() {
             let r = ints(n);
-            assert_eq!(
-                faces.nodes[i],
-                [r[0] as u32, r[1] as u32, r[2] as u32],
-                "{label}: face nodes {i}"
-            );
+            let mut want = [r[0] as u32, r[1] as u32, r[2] as u32];
+            let mut got = faces.nodes[i];
+            want.sort_unstable();
+            got.sort_unstable();
+            assert_eq!(got, want, "{label}: face nodes {i}");
         }
         for (i, n) in fnorm.iter().enumerate() {
             let r = vec3(n);
-            for (k, rk) in r.iter().enumerate() {
-                assert!(
-                    close(faces.normals[i][k], *rk),
-                    "{label}: normal {i} axis {k}"
-                );
-            }
+            let same = (0..3).all(|k| close(faces.normals[i][k], r[k]));
+            let flipped = (0..3).all(|k| close(faces.normals[i][k], -r[k]));
+            assert!(same || flipped, "{label}: normal {i}");
         }
 
         // P2 mesh.

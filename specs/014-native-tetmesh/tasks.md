@@ -118,9 +118,10 @@
   - Wave: 3
   - Done when: `cargo test -p loop-common-core --release --test mesh_split` fails first (stub `todo!`), then passes after T011.
   - Context: Read `common::load_reference()` (T002 JSON: `grids[]` with `name`, `origin`, `nsteps`, `step_vector`, `p1` and `p2` blocks). For each of the 5 grids and for `Order::P1` and `Order::P2`: `TetraSupport::from_grid(&StructuredGrid3D { origin, nsteps, step_vector }, order, None)`.
+    **Answer (user, T011 stop): option 1.** Python gives the node order inside a face by an unstable numpy tie-break, so it is not a rule. For P1, compare `faces().nodes` with the reference as SETS (sort each triple of both sides), and compare `faces().normals` UP TO SIGN: `|n_ours - n_ref| <= 1e-12 * max(1, |n_ref|)` OR `|n_ours + n_ref| <= ...` for each component set (test the whole vector, not each component). `pairs` stay exact. Our order stays ascending (plan D4, T006). Also: `mesh_shape` (T008) needs `locate`, so it passes after T017, not after T011 (the `Done when` of T008 and T011 name T011; T017 closes it).
     Checks: node count equal and each coordinate relative difference `<= 1e-12` (use `|a-b| <= 1e-12 * max(1, |b|)`); `element(e)` equals the reference row for every `e` (exact); P1 only: each `neighbours(e)` row, with `NO_NEIGHBOUR` for `-1`, sorted, equals the sorted reference row (OP4: the column order differs from Python); `faces().pairs`, `faces().nodes` equal the reference exactly; `faces().normals` relative `1e-12`. Also: `from_grid` with `nsteps = [1,3,3]` gives `MeshError::BadGrid`; a step of 0 gives `BadGrid`; the `thin` grid (step z 0.001) builds. Also `quality()` of the `unit` grid returns a report with `elements.len() == n_elements` (the numbers are recorded by T021).
 
-- [ ] T011 [US3] [M] Implement the split grid and `from_grid` (D9).
+- [x] T011 [US3] [M] Implement the split grid and `from_grid` (D9).
   - Files: `packages/loop_common_core/src/mesh/split.rs`
   - Needs: T010, T009
   - Wave: 6
@@ -137,7 +138,7 @@
   - Context: API: `read_tetgen(nodes: TetgenSource, elements: TetgenSource, neighbours: Option<TetgenSource>, order: Order, frame: Option<RigidTransform>)`, `TetgenSource { name: &str, text: &str }`, `read_tetgen_paths(&Path, &Path, Option<&Path>, Order, Option<RigidTransform>)`. Fixture: `common::fixture_text("box.node")`, `"box.ele"`, `"box.neigh"` (752 nodes, 2582 elements, 0-based).
     Cases: (1) fixture with neighbours reads; `n_nodes() == 752`, `n_elements() == 2582`; (2) without neighbours gives equal `neighbours(e)` for all `e`; (3) one changed number in `.neigh` gives `NeighboursMismatch`; (4) `.ele` cut after 100 lines gives `Read { file: "box.ele", line, .. }` and `to_string()` has the file name and a line number; (5) a header count that is too large gives `Read`; (6) an element node index 752 gives `NodeIndexOutOfRange`; (7) a node that no element uses (append a node line and raise the header count) gives `UnusedNode`; (8) 1-based files (add 1 to all indices in the text of `.node`, `.ele`, `.neigh` except `-1`) give the same mesh as 0-based; (9) comment lines (`# text`) and blank lines are skipped and counted in line numbers; (10) `.ele` header `2582 10 0` gives `UnsupportedNodeCount { found: 10 }`; (11) `Order::P2` gives `n_nodes() > 752` and `width() == 10`; (12) an element with negative signed volume (swap two nodes of one element of a small hand-made set) gives `InvertedElement`; (13) `read_tetgen_paths` with a missing file gives `Read { line: 0, .. }`; (14) a NaN or `abc` coordinate gives `Read`. Use `std::env::temp_dir()` plus a unique folder name for path tests.
 
-- [ ] T013 [US2] [M] Implement the TetGen reader (D8; OP3, OP6).
+- [x] T013 [US2] [M] Implement the TetGen reader (D8; OP3, OP6).
   - Files: `packages/loop_common_core/src/mesh/tetgen.rs`
   - Needs: T012, T009
   - Wave: 6
