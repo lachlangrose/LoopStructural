@@ -21,6 +21,7 @@ def validate_rigid_rotation(matrix: np.ndarray, dimensions: int, atol: float = 1
         Required matrix dimensions.
     atol : float, default=1e-10
         Absolute tolerance for orthonormality and determinant checks.
+        For 3 dimensions, the Rust tolerance of 1e-10 also applies. An atol value that is greater than 1e-10 does not make the check less strict.
 
     Returns
     -------

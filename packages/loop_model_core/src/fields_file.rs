@@ -44,18 +44,33 @@ fn bad(path: &Path, reason: impl Into<String>) -> ModelError {
     }
 }
 
-/// Read all bytes of one entry of the archive.
+/// The largest size of the metadata entry, in bytes.
+const METADATA_CAP: u64 = 1 << 20;
+/// The space that an array entry can use for its header, in bytes.
+const HEADER_SLACK: u64 = 4096;
+
+/// Read all bytes of one entry of the archive. The entry must not be larger than `cap`.
 fn entry_bytes(
     archive: &mut zip::ZipArchive<std::fs::File>,
     entry: &str,
+    cap: u64,
     path: &Path,
 ) -> Result<Vec<u8>, ModelError> {
-    let mut file = archive
+    let too_large = || bad(path, format!("entry {entry} is larger than {cap} bytes"));
+    let file = archive
         .by_name(entry)
         .map_err(|e| bad(path, format!("entry {entry} cannot be read: {e}")))?;
+    if file.size() > cap {
+        return Err(too_large());
+    }
     let mut bytes = Vec::new();
-    file.read_to_end(&mut bytes)
+    // The header can state a wrong size, so the read has its own bound.
+    file.take(cap.saturating_add(1))
+        .read_to_end(&mut bytes)
         .map_err(|e| bad(path, format!("entry {entry} cannot be read: {e}")))?;
+    if bytes.len() as u64 > cap {
+        return Err(too_large());
+    }
     Ok(bytes)
 }
 
@@ -75,13 +90,11 @@ fn metadata_text(npy: &[u8], path: &Path) -> Result<String, ModelError> {
     let data = npy
         .get(start.saturating_add(header_len)..)
         .ok_or_else(fail)?;
-    let (units, rest) = data.as_chunks::<4>();
-    if !rest.is_empty() {
+    if data.len() & 3 != 0 {
         return Err(fail());
     }
-    units
-        .iter()
-        .map(|c| char::from_u32(u32::from_le_bytes(*c)).ok_or_else(fail))
+    data.chunks(4)
+        .map(|c| char::from_u32(u32::from_le_bytes([c[0], c[1], c[2], c[3]])).ok_or_else(fail))
         .collect()
 }
 
@@ -135,7 +148,8 @@ pub fn load_solved_fields(path: &Path, recipe_digest: &str) -> Result<SolvedFiel
         .map_err(|e| bad(path, format!("the file cannot be opened: {e}")))?;
     let mut archive = zip::ZipArchive::new(file)
         .map_err(|e| bad(path, format!("the file is not a valid archive: {e}")))?;
-    let text = metadata_text(&entry_bytes(&mut archive, "__metadata__.npy", path)?, path)?;
+    let metadata_npy = entry_bytes(&mut archive, "__metadata__.npy", METADATA_CAP, path)?;
+    let text = metadata_text(&metadata_npy, path)?;
     let metadata: Value = serde_json::from_str(&text)
         .map_err(|e| bad(path, format!("the metadata is not valid JSON: {e}")))?;
     if metadata.get("schema").and_then(Value::as_str) != Some("LoopStructural.SolvedFields") {
@@ -164,7 +178,15 @@ pub fn load_solved_fields(path: &Path, recipe_digest: &str) -> Result<SolvedFiel
             ));
         }
         let grid = read_grid(info, path)?;
-        let bytes = entry_bytes(&mut archive, &format!("{name}.npy"), path)?;
+        let nodes = grid
+            .nsteps
+            .iter()
+            .try_fold(1u64, |a, &n| a.checked_mul(n as u64));
+        let cap = nodes
+            .and_then(|n| n.checked_mul(8))
+            .and_then(|n| n.checked_add(HEADER_SLACK))
+            .ok_or_else(|| bad(path, format!("the grid of {name} is too large")))?;
+        let bytes = entry_bytes(&mut archive, &format!("{name}.npy"), cap, path)?;
         let npy = npyz::NpyFile::new(bytes.as_slice())
             .map_err(|e| bad(path, format!("the array {name} is not valid: {e}")))?;
         let values: Vec<f64> = npy
@@ -172,11 +194,7 @@ pub fn load_solved_fields(path: &Path, recipe_digest: &str) -> Result<SolvedFiel
             .map_err(|e| bad(path, format!("the array {name} is not f64: {e}")))?
             .collect::<Result<_, _>>()
             .map_err(|e| bad(path, format!("the array {name} is not valid: {e}")))?;
-        let nodes = grid
-            .nsteps
-            .iter()
-            .try_fold(1usize, |a, &n| a.checked_mul(n));
-        if nodes != Some(values.len()) {
+        if nodes != Some(values.len() as u64) {
             return Err(bad(
                 path,
                 format!("the array {name} does not match the grid size"),

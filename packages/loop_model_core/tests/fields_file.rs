@@ -98,3 +98,169 @@ fn missing_file_is_an_error() {
     recipe_error_reason(load_solved_fields(&dir.join("none.fields.npz"), DIGEST));
     std::fs::remove_dir_all(&dir).unwrap();
 }
+
+/// Make a v1 npy file from a header dictionary and its data.
+fn npy(dict: &str, data: &[u8]) -> Vec<u8> {
+    let mut header = dict.as_bytes().to_vec();
+    while (10 + header.len() + 1) & 63 != 0 {
+        header.push(b' ');
+    }
+    header.push(b'\n');
+    let mut out = b"\x93NUMPY\x01\x00".to_vec();
+    out.extend((header.len() as u16).to_le_bytes());
+    out.extend(header);
+    out.extend(data);
+    out
+}
+
+/// Make the npy file of the metadata: a 0-d array of UTF-32 text.
+fn metadata_npy(text: &str) -> Vec<u8> {
+    let data: Vec<u8> = text
+        .chars()
+        .flat_map(|c| (c as u32).to_le_bytes())
+        .collect();
+    let dict = format!(
+        "{{'descr': '<U{}', 'fortran_order': False, 'shape': (), }}",
+        text.chars().count()
+    );
+    npy(&dict, &data)
+}
+
+/// Make the npy file of `n` f64 values.
+fn f64_npy(n: usize) -> Vec<u8> {
+    let data: Vec<u8> = (0..n).flat_map(|i| (i as f64).to_le_bytes()).collect();
+    npy(
+        &format!("{{'descr': '<f8', 'fortran_order': False, 'shape': ({n},), }}"),
+        &data,
+    )
+}
+
+/// The metadata JSON of one field `f` with the grid `nsteps`.
+fn metadata_json(version: u64, schema: &str, support: &str, nsteps: [usize; 3]) -> String {
+    format!(
+        r#"{{"schema": "{schema}", "version": {version}, "recipe_sha256": "{DIGEST}", "fields": {{"f": {{"support_type": "{support}", "origin": [0.0, 0.0, 0.0], "step_vector": [1.0, 1.0, 1.0], "nsteps": [{}, {}, {}], "rotation_xy": [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]]}}}}}}"#,
+        nsteps[0], nsteps[1], nsteps[2]
+    )
+}
+
+/// Write a deflated zip file with the given entries.
+fn write_zip(tag: &str, entries: &[(&str, Vec<u8>)]) -> (PathBuf, PathBuf) {
+    use std::io::Write;
+    let dir = temp_dir(tag);
+    let path = dir.join("x.fields.npz");
+    let mut zip = zip::ZipWriter::new(std::fs::File::create(&path).unwrap());
+    let options = zip::write::SimpleFileOptions::default()
+        .compression_method(zip::CompressionMethod::Deflated);
+    for (name, bytes) in entries {
+        zip.start_file(*name, options).unwrap();
+        zip.write_all(bytes).unwrap();
+    }
+    zip.finish().unwrap();
+    (dir, path)
+}
+
+/// Load a zip with the metadata and `n` array values; return the reason of the error.
+fn failure(tag: &str, metadata: &str, n: usize) -> String {
+    let (dir, path) = write_zip(
+        tag,
+        &[
+            ("__metadata__.npy", metadata_npy(metadata)),
+            ("f.npy", f64_npy(n)),
+        ],
+    );
+    let reason = recipe_error_reason(load_solved_fields(&path, DIGEST));
+    std::fs::remove_dir_all(&dir).unwrap();
+    reason
+}
+
+const SCHEMA: &str = "LoopStructural.SolvedFields";
+
+#[test]
+fn small_valid_file_loads() {
+    let (dir, path) = write_zip(
+        "valid",
+        &[
+            (
+                "__metadata__.npy",
+                metadata_npy(&metadata_json(1, SCHEMA, "StructuredGrid", [2, 2, 2])),
+            ),
+            ("f.npy", f64_npy(8)),
+        ],
+    );
+    let fields = load_solved_fields(&path, DIGEST).unwrap();
+    assert_eq!(fields.fields[0].values.len(), 8);
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
+#[test]
+fn wrong_version_is_an_error() {
+    let reason = failure(
+        "version",
+        &metadata_json(2, SCHEMA, "StructuredGrid", [2, 2, 2]),
+        8,
+    );
+    assert!(reason.contains("version"), "{reason}");
+}
+
+#[test]
+fn wrong_schema_is_an_error() {
+    let reason = failure(
+        "schema",
+        &metadata_json(1, "Other.Schema", "StructuredGrid", [2, 2, 2]),
+        8,
+    );
+    assert!(reason.contains("not a solved-field file"), "{reason}");
+}
+
+#[test]
+fn other_support_type_is_an_error() {
+    let reason = failure("support", &metadata_json(1, SCHEMA, "P2", [2, 2, 2]), 8);
+    assert!(reason.contains("only a structured grid"), "{reason}");
+}
+
+#[test]
+fn array_length_must_match_nsteps() {
+    let reason = failure(
+        "length",
+        &metadata_json(1, SCHEMA, "StructuredGrid", [2, 2, 2]),
+        7,
+    );
+    assert!(reason.contains("does not match the grid size"), "{reason}");
+}
+
+#[test]
+fn malformed_metadata_header_is_an_error() {
+    let (dir, path) = write_zip(
+        "badmeta",
+        &[("__metadata__.npy", b"\x93NUMPY\x01\x00\xff\xff".to_vec())],
+    );
+    let reason = recipe_error_reason(load_solved_fields(&path, DIGEST));
+    assert!(reason.contains("metadata array is not valid"), "{reason}");
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
+#[test]
+fn large_field_entry_is_an_error() {
+    // The grid has 1 node, so the cap is 4104 bytes. The entry has 1 MiB of zeros.
+    let (dir, path) = write_zip(
+        "bigfield",
+        &[
+            (
+                "__metadata__.npy",
+                metadata_npy(&metadata_json(1, SCHEMA, "StructuredGrid", [1, 1, 1])),
+            ),
+            ("f.npy", vec![0u8; 1 << 20]),
+        ],
+    );
+    let reason = recipe_error_reason(load_solved_fields(&path, DIGEST));
+    assert!(reason.contains("is larger than 4104 bytes"), "{reason}");
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
+#[test]
+fn large_metadata_entry_is_an_error() {
+    let (dir, path) = write_zip("bigmeta", &[("__metadata__.npy", vec![0u8; (1 << 20) + 1])]);
+    let reason = recipe_error_reason(load_solved_fields(&path, DIGEST));
+    assert!(reason.contains("is larger than 1048576 bytes"), "{reason}");
+    std::fs::remove_dir_all(&dir).unwrap();
+}
