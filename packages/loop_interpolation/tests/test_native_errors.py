@@ -128,8 +128,9 @@ def _fold_grid_data():
 
 
 def test_native_rejects_p1_interpolator():
-    from LoopStructural.common.supports import TetMesh
     from loop_interpolation import PiecewiseLinearInterpolator as P1
+
+    from LoopStructural.common.supports import TetMesh
 
     interp = P1(TetMesh())
     with pytest.raises(NotImplementedError, match="FiniteDifferenceInterpolator"):

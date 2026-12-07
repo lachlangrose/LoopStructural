@@ -10,6 +10,7 @@ import json
 from abc import ABCMeta, abstractmethod
 
 import numpy as np
+
 from LoopStructural.common.interfaces.representation import BaseRepresentation
 from LoopStructural.common.logging import get_logger as getLogger
 

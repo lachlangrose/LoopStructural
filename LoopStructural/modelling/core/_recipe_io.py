@@ -13,7 +13,6 @@ from typing import TYPE_CHECKING, Union
 if TYPE_CHECKING:
     from LoopStructural.common.supports import P2UnstructuredTetMesh
     from LoopStructural.common.supports._3d_base_structured import BaseStructuredSupport
-
     from LoopStructural.modelling.core.geological_model import GeologicalModel
     from LoopStructural.modelling.features.fold._fold import FoldEvent
     from LoopStructural.modelling.features.fold.fold_function._base_fold_rotation_angle import (

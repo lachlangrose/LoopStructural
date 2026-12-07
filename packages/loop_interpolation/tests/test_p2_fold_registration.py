@@ -1,5 +1,6 @@
 """Registration of the "P2Fold" interpolator type."""
-import numpy as np
+# Import LoopStructural first: loop_interpolation and LoopStructural import each other.
+import numpy as np  # noqa: I001
 import pytest
 from LoopStructural.common.geometry import BoundingBox
 from LoopStructural.common.supports import P2UnstructuredTetMesh

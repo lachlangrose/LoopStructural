@@ -6,7 +6,11 @@ import numpy as np
 from pydantic import model_validator
 
 from LoopStructural.common.base import LoopEntity, NumpyArray
-from LoopStructural.common.math import dipdipdirection2vector, plungeazimuth2vector, strikedip2vector
+from LoopStructural.common.math import (
+    dipdipdirection2vector,
+    plungeazimuth2vector,
+    strikedip2vector,
+)
 
 
 class OrientationType(str, Enum):

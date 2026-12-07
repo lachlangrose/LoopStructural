@@ -3,6 +3,7 @@ from __future__ import annotations
 from abc import ABCMeta, abstractmethod
 
 import numpy as np
+
 from LoopStructural.common._revision_counter import bump_owner
 
 from ....utils import getLogger
