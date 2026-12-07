@@ -38,7 +38,7 @@
   - Needs: none
   - Wave: 1
   - Done when: `api-check.md` has a table with one row for each name of the Context and no row marked "missing" without a listed fix; or the task stops and reports.
-  - Blocked by: spec 013, spec 014
+  - Blocked by: none
   - Context: Write a table: name | planned | built (file, signature) | change for this plan. Section "Changes for view.rs and rows.rs" lists each difference.
     014 names (plan 014 Handover): `TetraSupport::{new, from_grid, order, width, n_nodes, n_elements, nodes, element, neighbours, faces, frame, volume, barycentre, locate_batch, bary_gradients, shape, shape_gradients}`, `Located { element: Vec<u32>, bary: Vec<[f64;4]> }`, `NO_ELEMENT`, `NO_NEIGHBOUR`, `Faces { pairs, nodes, normals }`.
     013 names: `CoreError::{InvalidInput { constraint, reason }, NoConstraints, Infeasible { worst }, UnsupportedConstraint { kind, method }, UnsupportedSetting { setting, method }}`, `DroppedCount`, `SolveReport.dropped`, `Capabilities`, `SettingValue`, `setting::*`, `Observation`, `ObservationKind`, `SupportConstraint`, `SupportConstraintKind`, `ScalarEvaluator`, `VectorEvaluator`, `RegionEvaluator`, `Interpolator`, `MethodFactory`, `SupportSpec`, `support_rules::drop_report`, `RigidTransform::{to_world, vector_to_world, vector_to_local}`, `fdi_method::Factory`.
@@ -53,7 +53,7 @@
   - Needs: none
   - Wave: 1
   - Done when: `cargo test --release` in `packages/loop_interpolation_core` passes with no change to an existing test.
-  - Blocked by: spec 013
+  - Blocked by: none
   - Context: Pure refactor, no change of results. Private `struct NormalOperator` in `sparse.rs` with `from_problem(&SparseProblem) -> NormalOperator`, `apply(&self, x: &[f64], out: &mut [f64])` (`out = A^T W^2 A x + ridge^2 x`), `diag(&self) -> &[f64]`, `rhs(&self) -> &[f64]`.
     Move the CSC build, the `diag`, the `rhs` and the `apply` closure of `solve` into it. `solve` calls it. The plain solve gives bit-equal results (compare with the existing tests of `sparse`).
     `sparse.rs` comes from spec 011 (branch `feat/011-native-folds-and-meshes`, now on the base branch).
@@ -374,7 +374,7 @@
   - Needs: T028
   - Wave: 11
   - Done when: `cargo test --release -p loop-model-core --test golden_pli` (run in the repository root) FAILS now (the model crate builds mesh rows itself), then passes after T033.
-  - Blocked by: spec 008 golden suite, spec 013 move-list
+  - Blocked by: none
   - Context: Take one golden build case of spec 008 (`specs/008-model-golden-suite/plan.md` names the cases; choose a stratigraphic case with one feature). Run it twice through the `Engine` of 013 (`Engine::from_recipe_file(path, Arc::new(StandardFactory), opts)`): once with the recipe interpolator `fdi`, once with `pli` on a P1 mesh support (the recipe key of spec 012).
     Assert: both runs build, the evaluated unit ids agree on at least 90 % of 10 000 random points (the methods differ), and the model crate `src` is not changed by this task (SC-007: no model line changes between the two runs).
     Uses `loop-interpolation-core` as a `[dev-dependencies]` entry of `packages/loop_model_core/Cargo.toml` (edit it only if missing; the 013 example already needs it; OP8).
@@ -391,13 +391,14 @@
     No row maths here. Python P1 multiplies the target by the weight (OP10): the model does not copy it unless a test of spec 008 needs it.
 
 - [ ] T033 [US1] [M] Model crate: switch the mesh jobs to the `Interpolator`; delete `mesh_rows.rs` (D9, FR-009).
-  - Files: `packages/loop_model_core/src/model/build.rs`, `packages/loop_model_core/src/model/constraints.rs`, `packages/loop_model_core/src/model/mod.rs`, `packages/loop_model_core/src/model/mesh_rows.rs`, `packages/loop_model_core/src/model/fold.rs`
+  - Files: `packages/loop_model_core/src/model/build.rs`, `packages/loop_model_core/src/model/constraints.rs`, `packages/loop_model_core/src/model/mod.rs`, `packages/loop_model_core/src/model/mesh_rows.rs`, `packages/loop_model_core/src/model/fold.rs`, `packages/loop_model_core/src/model/mesh_extra.rs`
   - Needs: T032
   - Wave: 13
   - Done when: `cargo test --release -p loop-model-core` (run in the repository root) passes, and `cargo test --release -p loop-model-core --test golden_pli` passes.
-  - Blocked by: spec 013 move-list
+  - Blocked by: none
   - Context: Read `specs/013-native-common-core/move-list.md` and the `move-list` rows for `mesh_rows.rs` (target `exception: spec 015`). That list is the list of functions to change; a function that is not in it is a question to the maintainer: stop and write it in the report.
     A mesh job calls: `factory.create("pli"|"p2", &SupportSpec::Tetra(support))`; `add_observation` for the data tables (convert a table to `Observation::{Value, Gradient, Normal, Tangent}`; points and vectors in WORLD frame, OP2); fold: `add_support_constraint(GradientOrthogonal { vectors: Arc<FoldEvaluator::Orientation>, weight })` and the same for `Axis`; `GradientNorm` with `DipIsogon { target }` for the normalisation; each fold regularisation term (3 weights) -> `DirectionalRegularisation`; `set_setting("regularisation", cgw)`, `"steepness_weight"`, `"sample_rule"`; `set_start` (warm start; the digest check of the support stays); `solve`; `values`.
+    Also delete `mesh_extra.rs` (face quadrature and second derivative of spec 014; the solver crate has its own in `mesh_method/view.rs`) and its `mod` line.
     Delete `mesh_rows.rs` and its `mod` line. No `SparseProblem`, `add_rows(` or `loop_interpolation_core` name may remain in `loop_model_core/src` (013 D11 item 4).
     Weights `gpw`, `npw`, `cpw`, `tpw` multiply the per-point weights inside the `Observation` (the method has no such settings).
     Do not change a tolerance of spec 008. If a golden case changes by more than its tolerance, stop and report.

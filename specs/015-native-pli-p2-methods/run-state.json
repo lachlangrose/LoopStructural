@@ -1,0 +1,17 @@
+{
+  "spec": "015-native-pli-p2-methods",
+  "worktree": "/Users/lgrose/dev/LoopStructural-rs-015",
+  "branch": "feat/015-native-pli-p2-methods",
+  "base_branch": "feat/014-native-tetmesh",
+  "review_mode": "wave",
+  "start_commit": "a84968ac9c5b07439071bf457555f92e9b9c0ee1",
+  "waves": [],
+  "runs": {},
+  "findings": {
+    "found": 0,
+    "rejected": 0,
+    "dropped": 0,
+    "fixed": 0,
+    "open_minor": []
+  }
+}

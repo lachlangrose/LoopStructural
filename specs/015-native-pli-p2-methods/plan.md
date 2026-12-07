@@ -58,7 +58,16 @@ lists.
 
 ## Answers
 
-(empty)
+- 2026-12-07 (maintainer): build this spec on the branch of pull request 12
+  (`feat/014-native-tetmesh`, commit `ab61c266`). It holds specs 013 and 014,
+  not merged. This frees the blockers "spec 013", "spec 014", "spec 008 golden
+  suite" and "spec 013 move-list". OP7 stays open (T030).
+- 2026-12-07 (maintainer): the base fails before any change. Build anyway. The
+  gate is: no new test failure and no new ruff error. Baseline: 381 Rust tests
+  pass; 17 pytest tests fail (3767 pass); `ruff check LoopStructural packages`
+  reports 114 errors; `check_layers.py` fails on
+  `loop_model_core/src/model/mesh_extra.rs`. T033 also deletes
+  `mesh_extra.rs`.
 
 ## Summary
 
