@@ -98,3 +98,21 @@ fn contradictory_bounds_are_infeasible() -> Result<(), CoreError> {
     }
     Ok(())
 }
+
+/// `2 x0 <= 4`, `x1 >= 4` and `-10 <= x2 <= 10` (not active).
+#[test]
+fn lower_and_unscaled_bounds() -> Result<(), CoreError> {
+    let mut p = values([5.0, 1.0, 0.0])?;
+    p.add_bounds(
+        "mixed",
+        1,
+        &[0, 1, 2],
+        &[2.0, 1.0, 1.0],
+        &[-INF, 4.0, -10.0],
+        &[4.0, INF, 10.0],
+    )?;
+    let (x, report) = p.solve_bounded(&settings())?;
+    assert!(report.converged);
+    assert_close(&x, &[2.0, 4.0, 0.0], 1e-2);
+    Ok(())
+}
