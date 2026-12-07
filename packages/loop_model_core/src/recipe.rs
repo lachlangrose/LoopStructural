@@ -75,25 +75,50 @@ pub enum DataSource {
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum FunctionSpec {
     /// The function that is always one.
-    Ones,
+    Ones(OnesFunction),
     /// The function that is always zero.
-    Zeros,
+    Zeros(ZerosFunction),
     /// The smooth peak function.
-    SmoothPeak,
+    SmoothPeak(SmoothPeakFunction),
     /// A cubic function.
     Cubic(CubicFunction),
     /// Two functions, one for each side.
     Composite(Box<CompositeFunction>),
 }
 
+/// The `OnesFunction` definition of the schema. The `type` key is the tag.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct OnesFunction {}
+
+/// The `ZerosFunction` definition of the schema. The `type` key is the tag.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ZerosFunction {}
+
+/// The `SmoothPeakFunction` definition of the schema. The `type` key is the tag.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SmoothPeakFunction {}
+
+/// The `BaseFaultProfile` definition of the schema. The `type` key is the tag.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct BaseFaultProfile {}
+
+/// The `BaseFault3DProfile` definition of the schema. The `type` key is the tag.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct BaseFault3DProfile {}
+
 /// A fault displacement profile.
 #[derive(Debug, Clone, Deserialize)]
 #[serde(tag = "type")]
 pub enum Profile {
     /// The profile `BaseFault`.
-    BaseFault,
+    BaseFault(BaseFaultProfile),
     /// The profile `BaseFault3D`.
-    BaseFault3D,
+    BaseFault3D(BaseFault3DProfile),
     /// A profile from three functions.
     #[serde(rename = "displacement")]
     Displacement(Box<DisplacementProfile>),
@@ -225,6 +250,27 @@ pub enum CubicConstraintType {
     Gradient,
 }
 
+/// The side of a fault in an `AbutEntry`. The schema allows only 1 and -1.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Side {
+    /// The value 1.
+    Positive,
+    /// The value -1.
+    Negative,
+}
+
+impl<'de> Deserialize<'de> for Side {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        match i64::deserialize(deserializer)? {
+            1 => Ok(Side::Positive),
+            -1 => Ok(Side::Negative),
+            other => Err(serde::de::Error::custom(format!(
+                "side must be 1 or -1, found {other}"
+            ))),
+        }
+    }
+}
+
 /// The `AbutEntry` definition of the schema.
 #[derive(Debug, Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -232,7 +278,7 @@ pub struct AbutEntry {
     /// The `fault` key.
     pub fault: String,
     /// The `side` key.
-    pub side: i8,
+    pub side: Side,
 }
 
 /// The `BoundingBoxEntry` definition of the schema.
@@ -1200,10 +1246,10 @@ impl Recipe {
             build.push(b);
             all.push(a);
         }
-        for u in items(&self.model.unconformities) {
+        for (i, u) in items(&self.model.unconformities).iter().enumerate() {
             if !index.contains_key(u.feature.as_str()) {
                 return Err(recipe_error(
-                    "model.unconformities.feature",
+                    &format!("model.unconformities[{i}].feature"),
                     format!("'{}' is not a feature of the recipe", u.feature),
                 ));
             }
@@ -1225,5 +1271,116 @@ impl Recipe {
             .into_iter()
             .filter_map(|i| features.get(i).map(|f| f.name().to_string()))
             .collect())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The smallest valid recipe of the test data.
+    const BASE: &str =
+        include_str!("../../../tests/native/data/recipes/fault_3_default_displacement.yaml");
+
+    /// The base recipe with one text replaced. The text must exist.
+    fn with(from: &str, to: &str) -> String {
+        assert!(BASE.contains(from), "the base recipe has no '{from}'");
+        BASE.replacen(from, to, 1)
+    }
+
+    /// The reason of a recipe error, or a failure of the test.
+    fn reason(text: &str) -> String {
+        match parse(text, false) {
+            Err(ModelError::Recipe { path, reason }) => format!("{path}: {reason}"),
+            Err(e) => panic!("wrong error: {e}"),
+            Ok(_) => panic!("the recipe was accepted"),
+        }
+    }
+
+    /// A recipe with one abut entry of the given side.
+    fn abut(side: &str) -> String {
+        with(
+            "abuts: []",
+            &format!("abuts: [{{fault: fault, side: {side}}}]"),
+        )
+    }
+
+    /// A recipe with a displacement profile of the given function text.
+    fn displacement(gx: &str) -> String {
+        with(
+            "{type: BaseFault}",
+            &format!(
+                "{{type: displacement, scale: 1.0, gx: {gx}, gy: {{type: zeros}}, gz: {{type: smooth_peak}}}}"
+            ),
+        )
+    }
+
+    #[test]
+    fn base_recipe_is_valid() {
+        assert!(parse(BASE, false).is_ok());
+    }
+
+    #[test]
+    fn side_accepts_one_and_minus_one() {
+        for (text, want) in [("1", Side::Positive), ("-1", Side::Negative)] {
+            let recipe = parse(&abut(text), false).expect("valid side");
+            let Some(Feature::Fault(f)) = items(&recipe.model.features).first() else {
+                panic!("the first feature is not a fault");
+            };
+            assert_eq!(
+                f.abuts.as_deref().and_then(|a| a.first()).map(|a| a.side),
+                Some(want)
+            );
+        }
+    }
+
+    #[test]
+    fn side_rejects_other_values() {
+        for bad in ["5", "0", "2", "-2"] {
+            let r = reason(&abut(bad));
+            assert!(r.contains("1 or -1"), "{r}");
+        }
+    }
+
+    #[test]
+    fn profile_rejects_unknown_keys() {
+        for kind in ["BaseFault", "BaseFault3D"] {
+            let r = reason(&with(
+                "{type: BaseFault}",
+                &format!("{{type: {kind}, typo: 1}}"),
+            ));
+            assert!(r.contains("typo"), "{r}");
+        }
+    }
+
+    #[test]
+    fn function_rejects_unknown_keys() {
+        for kind in ["ones", "zeros", "smooth_peak"] {
+            let r = reason(&displacement(&format!("{{type: {kind}, foo: 2}}")));
+            assert!(r.contains("foo"), "{r}");
+        }
+    }
+
+    #[test]
+    fn valid_profiles_and_functions_are_accepted() {
+        assert!(parse(&with("{type: BaseFault}", "{type: BaseFault3D}"), false).is_ok());
+        for kind in ["ones", "zeros", "smooth_peak"] {
+            assert!(parse(&displacement(&format!("{{type: {kind}}}")), false).is_ok());
+        }
+    }
+
+    #[test]
+    fn unconformity_error_names_the_index() {
+        let text = with(
+            "unconformities: []",
+            "unconformities:\n  - {feature: strati, type: erosional, value: 0.0}\n  - {feature: missing, type: onlap, value: 1.0}",
+        );
+        let recipe = parse(&text, false).expect("the recipe parses");
+        match recipe.build_order() {
+            Err(ModelError::Recipe { path, .. }) => {
+                assert_eq!(path, "model.unconformities[1].feature");
+            }
+            other => panic!("wrong result: {other:?}"),
+        }
     }
 }

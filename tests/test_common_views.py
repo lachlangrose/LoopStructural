@@ -62,13 +62,19 @@ def test_bounding_box_matches_rust():
     box = BoundingBox(origin=np.array(origin), maximum=np.array(maximum))
     np.testing.assert_array_equal(box.origin, np.array(native.origin))
     np.testing.assert_array_equal(box.maximum, np.array(native.maximum))
-    # A bad box must give the text of the Rust error.
+    # A box with the maximum below the origin must give the text of the Rust error.
     bad_origin = [0.0, 0.0, 0.0]
-    bad_maximum = [0.0, 1.0, 1.0]
+    bad_maximum = [-1.0, 1.0, 1.0]
     rust_text = _rust_error_text(loop_common_core.BoundingBox, bad_origin, bad_maximum)
     with pytest.raises(ValueError) as info:
         BoundingBox(origin=np.array(bad_origin), maximum=np.array(bad_maximum))
     assert rust_text in str(info.value)
+
+
+def test_flat_box_still_valid():
+    """A flat box (maximum equal to origin on one axis) must stay valid before and after T041."""
+    box = BoundingBox(origin=np.zeros(3), maximum=np.array([0.0, 1.0, 1.0]))
+    np.testing.assert_array_equal(box.maximum, np.array([0.0, 1.0, 1.0]))
 
 
 def test_validate_rigid_rotation_matches_rust():
@@ -116,3 +122,16 @@ def test_public_names_unchanged():
     assert public(BoundingBox) == BOUNDING_BOX_NAMES
     assert public(BaseStructuredSupport) == BASE_STRUCTURED_SUPPORT_NAMES
     assert public(StructuredGrid) == STRUCTURED_GRID_NAMES
+
+
+def test_public_instance_attributes_exist():
+    """Instance attributes set in `__init__` must exist after T041 (not listed by `dir(cls)`)."""
+    box = BoundingBox(origin=np.zeros(3), maximum=np.ones(3))
+    for name in ['dimensions', 'nsteps', 'name_map']:
+        assert hasattr(box, name), name
+    grid = StructuredGrid(
+        origin=np.zeros(3), nsteps_cells=np.array([2, 2, 2]), step_vector=np.ones(3)
+    )
+    # The base class is abstract, so the grid stands for both support classes.
+    for name in ['type', 'supporttype', 'interpolator', 'regions']:
+        assert hasattr(grid, name), name
