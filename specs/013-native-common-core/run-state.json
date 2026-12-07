@@ -115,7 +115,14 @@
     },
     {
       "wave": 19,
-      "base": "94f3717c586f524c3480da9db2953025b7e13b1f"
+      "base": "94f3717c586f524c3480da9db2953025b7e13b1f",
+      "commit": "c4655c0814bf026b0e18d9c4748ecd642b823796",
+      "review": "changes needed: 1 major (empty reference passed) + 3 minor fixed in the wave 20 commit"
+    },
+    {
+      "wave": 20,
+      "base": "c4655c0814bf026b0e18d9c4748ecd642b823796",
+      "commit": null
     }
   ],
   "runs": {
@@ -382,10 +389,16 @@
         "model": "sonnet",
         "result": "pass (max diff 8.9e-16, tier same-field 1e-4; fail run exits 1)"
       }
+    ],
+    "T035": [
+      {
+        "model": "sonnet",
+        "result": "pass (JSON and YAML parse, 38 paths exist; no workflow could run locally)"
+      }
     ]
   },
   "findings": {
-    "found": 56,
+    "found": 60,
     "rejected": 0,
     "dropped": 0,
     "fixed": 12,
@@ -427,7 +440,8 @@
       "CORRECTION: the pickle failures test_transformation x2, test_observer, test_geological_model::test_save_with_default_arguments were caused by the shim test pollution of sys.modules (fixed by an autouse fixture in tests/test_loop_common_shim.py), not old failures. Still failing in tests/unit: test_native_fault_frame (old, tolerance) and test_frame_copy_and_lifecycle::test_fault_restoration_uses_current_frame[PLI] (NEW since the wave 16 full run: under investigation).",
       "Wave 18 minor left open: the digest differs from Python for an integer beyond u64 (serde_json reads it as f64), for `1e999`, and for YAML 1.1 words (yes/no/on/off, 1_000, << merge keys) because serde_yaml_ng reads YAML 1.2; no example recipe has such values. The new `guarded_in` helper in loop_model_core_py wraps 12 binding sites in the cached PoolSet.",
       "tests/unit/modelling/test_frame_copy_and_lifecycle.py::test_fault_restoration_uses_current_frame[PLI] ('DID NOT RAISE StaleFrameError') is PRE-EXISTING: it fails 3 of 3 at the branch base ce827d32, at 2e532fbf, at 3ca47d4a and at HEAD; [FDI] passes. Likely the PLI fault frame does not take the fast path that calls interpolator._check_frame (_fault_segment.py:423, _native_faults.py:113). The wave 16 full run did not list it; not explained. test_native_fault_frame (tolerance) is also old.",
-      "T031: tier is `same-field` (value_rel 1e-8 x box 10000 = 1e-4), not `re-solve`; a NaN on one side only is a failure (stricter than spec 008); reference has 2220 NaN of 8000 points (outside the model); the one-off script is tests/native/make_example_reference.py (kept in the repo)."
+      "T031: tier is `same-field` (value_rel 1e-8 x box 10000 = 1e-4), not `re-solve`; a NaN on one side only is a failure (stricter than spec 008); reference has 2220 NaN of 8000 points (outside the model); the one-off script is tests/native/make_example_reference.py (kept in the repo).",
+      "T035: CI cannot run locally; actionlint not installed. The workflows tester.yml, packages.yml (loopstructural-test and packages-test jobs), documentation.yml, model-golden.yml (Example gallery, Golden slow), qgis-compat.yml, pypi.yml (root sdist needs build_core and upload_core first) and conda.yml install or import the root package, which now needs the loop_common_core wheel (Rust toolchain plus maturin or a published wheel): NOT edited, user decision for the 2.0 branch (OP9). model-core-wheels.yml smoke script uses the old dict API and is not verified against the new binding. T035 widened to model-core-wheels.yml; the wave 19 example keeps its output line without the tier name (100 line limit)."
     ]
   }
 }

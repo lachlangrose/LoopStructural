@@ -387,7 +387,7 @@
     (`new(origin, nsteps, step_vector)`, `trilinear_coeffs(point) -> Optional[(list[int], list[float])]`), module name `loop_common_core`. Errors map to `ValueError` with the `CoreError` text. Both crates are already workspace members (T003): do not edit the root `Cargo.toml`. Runs in parallel with T032 and T033.
     Layer check (T022) note: `python.rs` names `loop_interpolation_core` (rule 4); moving it to `loop_model_core_py` clears this. The task is done only when `check_layers.py` exits 0 (T023 and T030 clear the other findings; if a line is left, stop and report it).
 
-- [ ] T035 [US2] [M] Release unit, wheels and CI for the binding crates (FR-011, OP4).
+- [x] T035 [US2] [M] Release unit, wheels and CI for the binding crates (FR-011, OP4).
   - Files: `.release-please-config.json`, `.release-please-manifest.json`, `.github/workflows/native.yml`, `.github/workflows/core-wheels.yml`, `.dev-tools/project.json`, `packages/loop_common_core/CHANGELOG.md`, `packages/loop_interpolation_core/CHANGELOG.md`
   - Needs: T004, T022, T031, T032, T033, T034
   - Wave: 20

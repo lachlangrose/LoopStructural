@@ -58,6 +58,9 @@ def main() -> None:
     values = np.asarray(
         model.evaluate_feature_value(name, cell_centres(origin, maximum, CELLS)), dtype=float
     )
+    # A reference must not hide an infinity.
+    if np.isinf(values).any():
+        raise ValueError("the reference has an infinite value; fix the model first")
     # NaN is not valid JSON: a point outside the model is written as null.
     out = {
         "feature": name,
@@ -67,7 +70,7 @@ def main() -> None:
             "maximum": maximum.tolist(),
             "points": "centres",
         },
-        "values": [None if not np.isfinite(v) else float(v) for v in values],
+        "values": [None if np.isnan(v) else float(v) for v in values],
         "tier": TIER,
     }
     OUT.write_text(json.dumps(out) + "\n")

@@ -1,7 +1,7 @@
 name: "Native solver"
 
-# This workflow checks the Rust crate loop_interpolation_core.
-# It runs only when the crate, the Python adapter or this file changes.
+# This workflow checks the Rust workspace: the engine crates and the binding crates.
+# It runs only when a crate, the Python adapter or this file changes.
 
 on:
   push:
@@ -11,6 +11,11 @@ on:
       - 'packages/loop_interpolation_core/**'
       - 'packages/loop_common_core/**'
       - 'packages/loop_model_core/**'
+      - 'packages/loop_interpolation_core_py/**'
+      - 'packages/loop_interpolation_core_wasm/**'
+      - 'packages/loop_model_core_py/**'
+      - 'packages/loop_common_core_py/**'
+      - 'tests/native/**'
       - 'Cargo.toml'
       - 'Cargo.lock'
       - 'packages/loop_interpolation/src/loop_interpolation/_native.py'
@@ -24,6 +29,11 @@ on:
       - 'packages/loop_interpolation_core/**'
       - 'packages/loop_common_core/**'
       - 'packages/loop_model_core/**'
+      - 'packages/loop_interpolation_core_py/**'
+      - 'packages/loop_interpolation_core_wasm/**'
+      - 'packages/loop_model_core_py/**'
+      - 'packages/loop_common_core_py/**'
+      - 'tests/native/**'
       - 'Cargo.toml'
       - 'Cargo.lock'
       - 'packages/loop_interpolation/src/loop_interpolation/_native.py'
@@ -59,15 +69,21 @@ jobs:
           key: rust-${{ runner.os }}-${{ hashFiles('Cargo.lock') }}
           restore-keys: rust-${{ runner.os }}-
       - name: Format
-        run: cargo fmt --manifest-path "$MANIFEST" --workspace --check
+        run: cargo fmt --manifest-path "$MANIFEST" --all --check
       - name: Clippy, no features
         run: cargo clippy --manifest-path "$MANIFEST" --workspace --all-targets -- -D warnings
       - name: Clippy, parallel
         run: cargo clippy --manifest-path "$MANIFEST" --workspace --all-targets --features parallel -- -D warnings
-      - name: Clippy, python
-        run: cargo clippy --manifest-path "$MANIFEST" -p loop-interpolation-core --all-targets --features python -- -D warnings
-      - name: Clippy, wasm
-        run: cargo clippy --manifest-path "$MANIFEST" -p loop-interpolation-core --all-targets --features wasm --target wasm32-unknown-unknown -- -D warnings
+      - name: Clippy, wasm binding
+        run: cargo clippy --manifest-path "$MANIFEST" -p loop-interpolation-core-wasm --target wasm32-unknown-unknown -- -D warnings
+      # The layer check reads the sources only. It needs Python and no build.
+      - name: Layer check
+        run: python3 packages/loop_common_core/tools/check_layers.py
+      # Run the example with only the cargo bin dir on the PATH. It must work with no Python.
+      - name: Example with no Python
+        run: |
+          env -i PATH="$HOME/.cargo/bin:/usr/bin:/bin" HOME="$HOME" \
+            cargo run -p loop-model-core --release --example evaluate_recipe -- tests/native/data/example.recipe.yaml
       # Use --release. Debug test runs take many minutes.
       - name: Test, no features
         run: cargo test --manifest-path "$MANIFEST" --workspace --release
@@ -105,9 +121,10 @@ jobs:
           python -m pip install --upgrade pip
           python -m pip install maturin numpy scipy pytest
           python -m pip install -e packages/loop_common -e packages/loop_interpolation
-          maturin develop --release -m packages/loop_interpolation_core/Cargo.toml
+          maturin develop --release -m packages/loop_common_core_py/Cargo.toml
+          maturin develop --release -m packages/loop_interpolation_core_py/Cargo.toml
           python -m pytest packages/loop_interpolation/tests -q
-          maturin develop --release -m packages/loop_model_core/Cargo.toml
+          maturin develop --release -m packages/loop_model_core_py/Cargo.toml
           python -m pip install -e .
           python -m pytest tests/fault_evaluation -q
           python -m pytest tests/native_model -q
@@ -156,16 +173,16 @@ jobs:
         if: steps.bindgen-cache.outputs.cache-hit != 'true'
         run: cargo install wasm-bindgen-cli --version "$WASM_BINDGEN_VERSION" --locked
       - name: Build the WebAssembly package
-        run: bash packages/loop_interpolation_core/scripts/build_wasm.sh
+        run: bash packages/loop_interpolation_core_wasm/scripts/build_wasm.sh
       - name: Check the size
-        run: python -I packages/loop_interpolation_core/scripts/check_wasm_size.py
+        run: python -I packages/loop_interpolation_core_wasm/scripts/check_wasm_size.py
       - name: Install the browser test packages
-        working-directory: packages/loop_interpolation_core/tests_web
+        working-directory: packages/loop_interpolation_core_wasm/tests_web
         run: |
           npm ci
           npx playwright install --with-deps chromium
       - name: Browser tests
-        working-directory: packages/loop_interpolation_core/tests_web
+        working-directory: packages/loop_interpolation_core_wasm/tests_web
         run: npm test
 
   # Slow reference runs. Start these by hand only.
@@ -212,9 +229,9 @@ jobs:
       - name: Write the reference field
         run: cargo test --manifest-path "$MANIFEST" --release --test reference_problems r1_write_field -- --ignored
       - name: Build the WebAssembly package
-        run: bash packages/loop_interpolation_core/scripts/build_wasm.sh
+        run: bash packages/loop_interpolation_core_wasm/scripts/build_wasm.sh
       - name: Browser reference spec
-        working-directory: packages/loop_interpolation_core/tests_web
+        working-directory: packages/loop_interpolation_core_wasm/tests_web
         env:
           RUN_REFERENCE: '1'
         run: |

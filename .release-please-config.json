@@ -10,10 +10,15 @@
         "packages/loop_common",
         "packages/loop_interpolation",
         "packages/loop_interpolation_core",
+        "packages/loop_common_core",
         "packages/loop_model_core",
         "packages/map2loop",
         "packages/loop_link",
-        "packages/loopstructural_visualisation"
+        "packages/loopstructural_visualisation",
+        "packages/loop_interpolation_core_py",
+        "packages/loop_model_core_py",
+        "packages/loop_common_core_py",
+        "packages/loop_interpolation_core_wasm"
       ]
     },
     "packages/loop_common": {
@@ -23,28 +28,6 @@
     "packages/loop_interpolation": {
       "release-type": "python",
       "component": "loop-interpolation"
-    },
-    "packages/loop_interpolation_core": {
-      "release-type": "python",
-      "component": "loop-interpolation-core",
-      "extra-files": [
-        {
-          "type": "toml",
-          "path": "Cargo.toml",
-          "jsonpath": "$.package.version"
-        }
-      ]
-    },
-    "packages/loop_model_core": {
-      "release-type": "python",
-      "component": "loop-model-core",
-      "extra-files": [
-        {
-          "type": "toml",
-          "path": "Cargo.toml",
-          "jsonpath": "$.package.version"
-        }
-      ]
     },
     "packages/map2loop": {
       "release-type": "python",
@@ -57,6 +40,17 @@
     "packages/loop_link": {
       "release-type": "python",
       "component": "loop-link"
+    },
+    "packages/loop_common_core": {
+      "release-type": "simple",
+      "component": "loopstructural-native",
+      "extra-files": [
+        {
+          "type": "toml",
+          "path": "/Cargo.toml",
+          "jsonpath": "$.workspace.package.version"
+        }
+      ]
     }
   }
 }

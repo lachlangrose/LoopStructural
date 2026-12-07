@@ -119,7 +119,7 @@ loop-interpolation-core = { path = "packages/loop_interpolation_core_py" }
 # The common core binding is built with maturin. It is a required dependency.
 loop-common-core = { path = "packages/loop_common_core_py" }
 # The fault kernel loop-model-core is also built with maturin. The extra native uses it.
-loop-model-core = { path = "packages/loop_model_core" }
+loop-model-core = { path = "packages/loop_model_core_py" }
 
 [tool.pytest.ini_options]
 addopts = "--import-mode=importlib -m \"not golden_slow and not example_gallery\""

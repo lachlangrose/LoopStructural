@@ -43,6 +43,26 @@
           "format": "cargo fmt --check",
           "lint": "cargo clippy --all-targets -- -D warnings"
         }
+      },
+      "packages/loop_interpolation_core_py": {
+        "commands": {
+          "check": "cargo check --all-targets"
+        }
+      },
+      "packages/loop_interpolation_core_wasm": {
+        "commands": {
+          "check": "cargo check --all-targets"
+        }
+      },
+      "packages/loop_model_core_py": {
+        "commands": {
+          "check": "cargo check --all-targets"
+        }
+      },
+      "packages/loop_common_core_py": {
+        "commands": {
+          "check": "cargo check --all-targets"
+        }
       }
     }
   }
