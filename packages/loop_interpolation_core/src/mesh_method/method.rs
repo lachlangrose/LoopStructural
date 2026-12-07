@@ -338,6 +338,9 @@ impl Interpolator for MeshMethod {
 
     fn set_start(&mut self, x0: &[f64]) -> Result<(), CoreError> {
         check_len("start", "x0", x0, self.mesh.n_nodes())?;
+        if !x0.iter().all(|v| v.is_finite()) {
+            return Err(invalid("start", "value is not finite"));
+        }
         self.start = Some(x0.to_vec());
         Ok(())
     }

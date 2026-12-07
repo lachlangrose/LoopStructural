@@ -180,6 +180,17 @@ fn set_start_checks_the_length() {
 }
 
 #[test]
+fn set_start_rejects_values_that_are_not_finite() {
+    for (mut m, order) in [(pli(), Order::P1), (p2(), Order::P2)] {
+        for bad in [f64::NAN, f64::INFINITY, f64::NEG_INFINITY] {
+            let mut x0 = vec![0.0; mesh(order).n_nodes()];
+            x0[1] = bad;
+            assert_invalid(m.set_start(&x0), "start");
+        }
+    }
+}
+
+#[test]
 fn values_are_empty_before_solve() {
     assert!(pli().values().is_empty());
     assert!(p2().values().is_empty());
