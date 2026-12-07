@@ -40,6 +40,12 @@
       "wave": 6,
       "base": "1e179a35f96f68200666bde652e7aa8dd0045ac5",
       "commit": "9b9b9d186340143553acd515665b73329cc8d0f4",
+      "review": "pass"
+    },
+    {
+      "wave": 7,
+      "base": "9b9b9d186340143553acd515665b73329cc8d0f4",
+      "commit": null,
       "review": "pending"
     }
   ],
@@ -132,7 +138,7 @@
     ]
   },
   "findings": {
-    "found": 9,
+    "found": 11,
     "rejected": 0,
     "dropped": 0,
     "fixed": 0,
@@ -145,7 +151,9 @@
       "W3: mesh_split quality test builds own 5x5x5 grid",
       "W4: e as u32 truncation above u32::MAX elements (unrealistic)",
       "W4: new accepts empty mesh; T017 Lookup::build must handle 0 elements",
-      "W4: duplicate elements give 4 duplicate face pairs"
+      "W4: duplicate elements give 4 duplicate face pairs",
+      "W6: tetgen.rs index arithmetic can overflow on bad data (debug panic); base not limited to 0/1 (use checked ops or reject)",
+      "W6: split.rs Vec::with_capacity for huge valid grid (1600^3) may abort"
     ]
   },
   "notes": [
