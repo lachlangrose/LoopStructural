@@ -1,0 +1,11 @@
+{
+  "spec": "014-native-tetmesh",
+  "worktree": "/Users/lgrose/dev/LoopStructural-rs-014",
+  "branch": "feat/014-native-tetmesh",
+  "base_branch": "feat/013-native-common-core",
+  "review_mode": "wave",
+  "start_commit": "b671450262dbdd3c1e3280d200bbafcdd8693d2f",
+  "waves": [],
+  "runs": {},
+  "findings": { "found": 0, "rejected": 0, "dropped": 0, "fixed": 0, "open_minor": [] }
+}
