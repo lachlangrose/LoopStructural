@@ -174,7 +174,7 @@
   - Done when: `cargo test -p loop-common-core --release --features parallel --test mesh_parallel` fails first, then passes after T017.
   - Context: The whole file is under `#![cfg(feature = "parallel")]`. Mesh: `from_grid` P1 with nodes `[41,41,41]` and the fixture (turned by 45 degrees as in `mesh_lookup`). 1 000 000 random points (100 000 in debug). Run `locate_batch` inside `rayon::ThreadPoolBuilder::new().num_threads(n).build().unwrap().install(|| mesh.locate_batch(&points))` for `n = 1` and `n = 8`. `Located` of the two runs must be equal bit for bit: compare `element` and the `to_bits()` of each `bary` value (NaN included). Also compare with a run without a pool (default global pool).
 
-- [ ] T017 [US1] [M] Implement the oriented box, the lookup table and the queries (D5; OP10).
+- [x] T017 [US1] [M] Implement the oriented box, the lookup table and the queries (D5; OP10).
   - Files: `packages/loop_common_core/src/mesh/lookup.rs`, `packages/loop_common_core/src/mesh/tetra.rs`
   - Needs: T014, T015, T016
   - Wave: 8
@@ -197,7 +197,7 @@
     Values: a regular tetrahedron `(1,1,1),(1,-1,-1),(-1,1,-1),(-1,-1,1)` gives `min_dihedral_deg = acos(1/3) in degrees = 70.52877937` (1e-6) and `radius_ratio = 1.0` (1e-12). A sliver (4 corners almost in one plane, height 1e-4) gives `min_dihedral_deg < 1` or a `radius_ratio < 0.01`. The report is the same for a P1 and a P2 mesh of the same corners. The mesh minimum is the minimum over the elements; the means are arithmetic means.
     Mesh checks: `from_grid` `unit` (P1) has `elements.len() == 320`; print (with `eprintln!`) the four numbers of the report for the `unit` and `aniso` grids and for the fixture, so that T021 can copy them. Fixture check: assert `min_radius_ratio > 0.0` and `min_dihedral_deg > 0.0` only. The numbers of SC-003 (15 degrees, 0.7) are NOT asserted here (OP2: the stand-in is not evidence).
 
-- [ ] T019 [US2] [M] Implement the quality functions (D10).
+- [x] T019 [US2] [M] Implement the quality functions (D10).
   - Files: `packages/loop_common_core/src/mesh/quality.rs`
   - Needs: T018
   - Wave: 8

@@ -147,6 +147,10 @@
       {
         "model": "sonnet",
         "result": "pass (fails on todo stub)"
+      },
+      {
+        "model": "sonnet",
+        "result": "fix: tiny element test geometry (corner, not slanted face)"
       }
     ],
     "T015": [
@@ -165,6 +169,18 @@
       {
         "model": "sonnet",
         "result": "pass (fails on todo stub)"
+      }
+    ],
+    "T017": [
+      {
+        "model": "sonnet",
+        "result": "pass (1 test geometry bug fixed in T014 test by orchestrator-sent worker)"
+      }
+    ],
+    "T019": [
+      {
+        "model": "sonnet",
+        "result": "pass"
       }
     ]
   },
@@ -200,6 +216,7 @@
     "T009 Files widened by orchestrator: tetra.rs added (T005 had no p2::shape stubs). Report to user.",
     "User decision: split-grid face nodes compared as sets, normals up to sign (Python tie-break is unstable)",
     "W7 incident: a T016 fix worker ran cargo fmt and git apply -R, which wiped the T014 and T018 fixes; both redone. Rule: workers format their own file only.",
-    "T017 Files widened by orchestrator: tetra.rs added (T005 left locate/obb stubs there). Report to user."
+    "T017 Files widened by orchestrator: tetra.rs added (T005 left locate/obb stubs there). Report to user.",
+    "Quality numbers (min dihedral/mean min dihedral/min ratio/mean ratio): unit 54.7356/57.8942/0.73205/0.78564; aniso 22.6199/23.4328/0.44126/0.46163; fixture 6.4916/41.5403/0.13923/0.71419"
   ]
 }

@@ -354,26 +354,32 @@ fn hole_gives_none() {
 
 #[test]
 fn tiny_element_is_found_at_its_barycentre() {
-    // A big tetrahedron and a tiny one on its slanted face.
+    // A big tetrahedron and a tiny one that fills a corner of it.
+    // The tiny one shares node 1 only and extends away from the big one.
+    // Its edge is 5e-5 times the size of the big one, so the volume ratio is 1e-13.
     let (a, b, c) = ([1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]);
-    let face_centre = [1.0 / 3.0; 3];
-    let big_volume = 1.0 / 6.0;
-    let face_area = 3.0_f64.sqrt() / 2.0;
-    let height = 3.0 * (1e-13 * big_volume) / face_area;
-    let s = height / 3.0_f64.sqrt();
-    let apex = [face_centre[0] + s, face_centre[1] + s, face_centre[2] + s];
-    let nodes = vec![[0.0; 3], a, b, c, apex];
+    let big_volume: f64 = 1.0 / 6.0;
+    let edge = (6.0 * 1e-13 * big_volume).cbrt();
+    let nodes = vec![
+        [0.0; 3],
+        a,
+        b,
+        c,
+        [a[0] + edge, a[1], a[2]],
+        [a[0], a[1] + edge, a[2]],
+        [a[0], a[1], a[2] + edge],
+    ];
     let mesh = TetraSupport::new(
         Order::P1,
         nodes,
-        vec![0, 1, 2, 3, 1, 2, 3, 4],
+        vec![0, 1, 2, 3, 1, 4, 5, 6],
         None,
         Orientation::Any,
         None,
     )
     .expect("two elements");
     let ratio = mesh.volume(1).abs() / (mesh.volume(0).abs() + mesh.volume(1).abs());
-    assert!(ratio < 2e-13, "ratio {ratio}");
+    assert!((5e-14..2e-13).contains(&ratio), "ratio {ratio}");
     for e in 0..2 {
         let p = mesh.barycentre(e);
         let loc = mesh.locate(p).expect("barycentre is inside");

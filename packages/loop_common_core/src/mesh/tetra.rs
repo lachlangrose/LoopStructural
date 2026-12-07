@@ -2,9 +2,7 @@
 
 use super::lookup::Lookup;
 use super::p2::{self, EdgeNumbering, add_edge_nodes};
-use super::{
-    Faces, Located, Location, MeshError, NO_NEIGHBOUR, Obb, Order, Orientation, TetraSupport,
-};
+use super::{Faces, MeshError, NO_NEIGHBOUR, Order, Orientation, TetraSupport};
 use crate::transform::RigidTransform;
 
 impl TetraSupport {
@@ -203,26 +201,6 @@ impl TetraSupport {
     pub fn barycentre(&self, e: usize) -> [f64; 3] {
         let v = corner_points(&self.nodes, &self.corners(e));
         std::array::from_fn(|k| 0.25 * (v[0][k] + v[1][k] + v[2][k] + v[3][k]))
-    }
-
-    /// Return the oriented box of the mesh.
-    pub fn obb(&self) -> &Obb {
-        &self.lookup.obb
-    }
-
-    /// Find the element of a point in world coordinates. `None`: the point is outside.
-    pub fn locate(&self, _p: [f64; 3]) -> Option<Location> {
-        todo!()
-    }
-
-    /// Find the elements of many points. `points` has 3 values for each point, world coordinates.
-    pub fn locate_batch(&self, _points: &[f64]) -> Located {
-        todo!()
-    }
-
-    /// Find the element of a point with the same test, but over all elements. For tests.
-    pub fn locate_brute_force(&self, _p: [f64; 3]) -> Option<Location> {
-        todo!()
     }
 
     /// Return the gradients of the 4 barycentric coordinates of element `e`, local frame.

@@ -89,7 +89,6 @@ pub struct TetraSupport {
     faces: Faces,
     frame: Option<RigidTransform>,
     // Fields are private; the sibling files of the module can read them.
-    #[allow(dead_code)]
     inv: Vec<[f64; 9]>,
     lookup: lookup::Lookup,
     digest: u64,
