@@ -291,7 +291,7 @@
     `recipe.rs`: `pub struct Recipe;` (empty), `pub fn parse(text: &str, json: bool) -> Result<Recipe, ModelError>` and `Recipe::build_order(&self) -> Result<Vec<String>, ModelError>` as `todo!()`. `fields_file.rs`: `pub struct SolvedFields;` and `pub fn load_solved_fields(path: &std::path::Path, recipe_digest: &str) -> Result<SolvedFields, ModelError>` as `todo!()`.
     `NativeBuildError` is the error type of spec 010 in `model/build.rs`.
 
-- [ ] T026 [P] [US2] [M] Test: read the recipe examples of spec 012 and compare the build order with Python (OP5, OP7).
+- [x] T026 [P] [US2] [M] Test: read the recipe examples of spec 012 and compare the build order with Python (OP5, OP7).
   - Files: `packages/loop_model_core/tests/recipe_read.rs`, `tests/native/make_build_orders.py`, `tests/native/data/build_orders.json`
   - Needs: T025
   - Wave: 14
@@ -375,7 +375,7 @@
     Update the paths inside `build_wasm.sh` (`NAME`, `-p loop-interpolation-core-wasm`, `cd` to the new folder), `tests_web/` (the harness paths to `pkg/`) and `web/README.md`. Do NOT edit the solver `Cargo.toml` and `lib.rs`: T032 removes the `wasm` feature and the `mod wasm` line (runs in parallel).
     The size check (`check_wasm_size.py`) keeps its limit. The package name and the JS API stay as they are.
 
-- [ ] T034 [P] [US2] [M] Create the binding crates `loop_model_core_py` and `loop_common_core_py` (FR-004, OP3).
+- [x] T034 [P] [US2] [M] Create the binding crates `loop_model_core_py` and `loop_common_core_py` (FR-004, OP3).
   - Files: `packages/loop_model_core/Cargo.toml`, `packages/loop_model_core/src/lib.rs`, `packages/loop_model_core/src/python.rs`, `packages/loop_model_core/pyproject.toml`, `packages/loop_model_core_py/`, `packages/loop_common_core_py/`
   - Needs: T003, T024, T025
   - Wave: 14

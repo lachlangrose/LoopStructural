@@ -29,5 +29,5 @@ Documentation = "https://Loop3d.org/LoopStructural/"
 "Source Code" = "https://github.com/loop3d/loopstructural"
 
 [tool.maturin]
-features = ["python", "parallel"]
+manifest-path = "Cargo.toml"
 module-name = "loop_model_core"

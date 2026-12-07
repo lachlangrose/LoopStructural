@@ -6,3 +6,7 @@ edition.workspace = true
 [lib]
 name = "loop_common_core_py"
 crate-type = ["cdylib"]
+
+[dependencies]
+loop-common-core.workspace = true
+pyo3.workspace = true

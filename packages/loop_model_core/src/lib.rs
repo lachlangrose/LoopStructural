@@ -16,6 +16,3 @@ pub use error::ModelError;
 pub use fields_file::{SolvedFields, load_solved_fields};
 #[cfg(feature = "recipe")]
 pub use recipe::Recipe;
-
-#[cfg(feature = "python")]
-mod python;

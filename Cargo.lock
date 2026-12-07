@@ -183,6 +183,10 @@ dependencies = [
 [[package]]
 name = "loop-common-core-py"
 version = "0.1.0"
+dependencies = [
+ "loop-common-core",
+ "pyo3",
+]
 
 [[package]]
 name = "loop-interpolation-core"
@@ -218,8 +222,6 @@ dependencies = [
  "loop-interpolation-core",
  "loop-model-core",
  "npyz",
- "numpy",
- "pyo3",
  "rayon",
  "serde",
  "serde_json",
@@ -230,6 +232,14 @@ dependencies = [
 [[package]]
 name = "loop-model-core-py"
 version = "0.1.0"
+dependencies = [
+ "loop-common-core",
+ "loop-interpolation-core",
+ "loop-model-core",
+ "numpy",
+ "pyo3",
+ "rayon",
+]
 
 [[package]]
 name = "matrixmultiply"

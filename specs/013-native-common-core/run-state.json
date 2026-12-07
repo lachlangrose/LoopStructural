@@ -80,7 +80,13 @@
     },
     {
       "wave": 13,
-      "base": "3fe574b1de71ea1ed1919cc942e9627643841105"
+      "base": "3fe574b1de71ea1ed1919cc942e9627643841105",
+      "commit": "58fcff53edbc6e664d15e069f40c65192388ab8b",
+      "review": "pass (1 minor, already logged)"
+    },
+    {
+      "wave": 14,
+      "base": "58fcff53edbc6e664d15e069f40c65192388ab8b"
     }
   ],
   "runs": {
@@ -293,10 +299,22 @@
         "model": "sonnet",
         "result": "pass"
       }
+    ],
+    "T026": [
+      {
+        "model": "sonnet",
+        "result": "pass (6 tests fail on todo!() as required)"
+      }
+    ],
+    "T034": [
+      {
+        "model": "sonnet",
+        "result": "pass (98 python tests; check_layers only pool.rs lines left, owner T030)"
+      }
     ]
   },
   "findings": {
-    "found": 22,
+    "found": 23,
     "rejected": 0,
     "dropped": 0,
     "fixed": 12,
@@ -319,7 +337,10 @@
       "T023: a mesh rotation passed to the model Python binding is now validated (orthonormal, det +1); the old code accepted any matrix (declared by the task).",
       "T024: edge tolerance of GridField is now the common 1e-9 cells (old: 32*EPS*extent in length units); points just outside an edge may differ; not in the test. parse_bounds now rejects max<=origin and non-finite boxes via BoundingBox::new (old code accepted them).",
       "T024 review: the native model rejects a FLAT bounds box (maximum == origin on an axis) that the Python BoundingBox accepts; model.bounds is only stored in Rust, so the check can only fail. Accepted: a 3D native model needs volume. Add to move-list Differences when convenient.",
-      "T025: ModelError::Build prints NativeBuildError with Debug ({e:?}) because NativeBuildError has no Display: add Display later (build.rs)."
+      "T025: ModelError::Build prints NativeBuildError with Debug ({e:?}) because NativeBuildError has no Display: add Display later (build.rs).",
+      "T025: the default feature `recipe` of loop-model-core brings zip(deflate)->zopfli->psm/stacker and npyz into the wasm32 path; `cargo check -p loop-model-core --target wasm32-unknown-unknown` passes today. A shipped wasm model build must turn `recipe` off or re-check.",
+      "T026: the repo has no static recipe examples (the Python test builds them from CASES), so make_build_orders.py also writes 25 recipe files to tests/native/data/recipes/ (14 MB, outside T026 Files). Accepted for now; ask the user whether to shrink. T027 must reject an unclosed flow sequence and a top-level unknown key with ModelError::Recipe naming the key.",
+      "T034: optional loop-interpolation-core dependency and its implicit feature stay in the model Cargo.toml (mesh_rows.rs and build.rs use them); the task text said remove. Default tree has no solver. Removal belongs to spec 015. T035 must repoint native.yml:110 and model-core-wheels.yml:18-26 to loop_model_core_py. `pytest tests -k 'native_model or fault'` was not run (native_model only: 98 passed)."
     ]
   }
 }
