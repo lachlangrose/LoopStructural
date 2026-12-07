@@ -237,7 +237,7 @@
     Rust: `///` docs on public items; `cargo fmt --check` and `cargo clippy --all-targets -- -D warnings` pass (run in `packages/loop_interpolation_core`). Mesh and 013 names: use `specs/015-native-pli-p2-methods/api-check.md` (T002); plan names are in `specs/015-native-pli-p2-methods/plan.md` D2.
     ANSWER (replaces the text above where it differs): observation points and vectors and the points and results of `evaluate*` are in the LOCAL frame of the support (`api-check.md`, OP2). Do not rotate the gradient or d2. The frame unit test: with a rotated frame, local evaluation points give the same results as with no frame. The second-derivative component order is `[xx, xy, xz, yy, yz, zz]` = axis pairs (0,0),(0,1),(0,2),(1,1),(1,2),(2,2) (not the order written above).
 
-- [ ] T018 [US1] [M] Implement `assemble`, `solve`, warm start, report and the part warning (D3, D6, FR-006).
+- [x] T018 [US1] [M] Implement `assemble`, `solve`, warm start, report and the part warning (D3, D6, FR-006).
   - Files: `packages/loop_interpolation_core/src/mesh_method/method.rs`
   - Needs: T011, T014, T015, T016, T017, T019, T006
   - Wave: 8
@@ -352,6 +352,7 @@
     Use `par_map`. Rust: `///` docs on public items; `cargo fmt --check` and `cargo clippy --all-targets -- -D warnings` pass (run in `packages/loop_interpolation_core`). Mesh and 013 names: use `specs/015-native-pli-p2-methods/api-check.md` (T002); plan names are in `specs/015-native-pli-p2-methods/plan.md` D2.
     ANSWER: evaluators stay WORLD in and WORLD out, as written. `MeshView::locate_batch` takes local points.
     ANSWER (review of wave 5): `edge_jumps_p1` and `edge_jumps_p2` make a row for each face or sample even for a non-finite direction. Remove those rows yourself (or give the functions only finite rows) and count them as `directional_regularisation`; no NaN row may reach `add_rows`. regularise.rs may be changed for this.
+    ANSWER (from T018): the part warning of `solve` treats every block that `support_rows` adds as data. `DirectionalRegularisation` is a regularisation, not data: keep its blocks out of that test (method.rs may be changed for this). Remove the `#[allow(dead_code)]` on `mesh_method` in lib.rs if possible; delete truly unused `MeshView` methods (view.rs and lib.rs may be changed for this).
 
 ## Phase 6: Stage S5, factories, model crate, speed (SC-004, SC-005, SC-007)
 

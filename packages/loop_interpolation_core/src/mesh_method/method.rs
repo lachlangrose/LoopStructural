@@ -6,11 +6,13 @@ use loop_common_core::error::CoreError;
 use loop_common_core::interpolator::{Capabilities, Interpolator, SettingValue, setting};
 use loop_common_core::mesh::{Order, TetraSupport};
 use loop_common_core::observation::{Observation, ObservationKind};
-use loop_common_core::report::SolveReport;
+use loop_common_core::report::{DroppedCount, SolveReport};
 use loop_common_core::support_constraint::{SupportConstraint, SupportConstraintKind};
 
-use super::rows::{MeshSettings, SampleRule};
+use super::rows::{Assembly, BoundBlock, MeshSettings, RowBlock, SampleRule};
 use super::view::MeshView;
+use super::{bounds, evaluate, points, regularise, support};
+use crate::sparse::SparseProblem;
 
 /// Name of the setting for the weight of the steepness rows (P2).
 pub const STEEPNESS_WEIGHT: &str = "steepness_weight";
@@ -160,6 +162,57 @@ fn check_observation(o: &Observation) -> Result<(), CoreError> {
     }
 }
 
+/// Add the counts of the entries with the same name. Keep the order of the first entries.
+fn merge_dropped(entries: Vec<DroppedCount>) -> Vec<DroppedCount> {
+    let mut merged: Vec<DroppedCount> = Vec::new();
+    for d in entries {
+        match merged.iter_mut().find(|x| x.constraint == d.constraint) {
+            Some(x) => x.count += d.count,
+            None => merged.push(d),
+        }
+    }
+    merged
+}
+
+/// Return the root of `i` in the union-find forest `parent`, and make the path shorter.
+fn root(parent: &mut [usize], mut i: usize) -> usize {
+    while parent[i] != i {
+        parent[i] = parent[parent[i]];
+        i = parent[i];
+    }
+    i
+}
+
+/// Return one warning for each part of the mesh that has no data row on any of its nodes.
+///
+/// A part is a set of elements that shared faces connect. The parts have the numbers
+/// 0, 1, ... in the order of their first element. `data` and `bounds` are the data rows.
+fn part_warnings(v: &MeshView, data: &[RowBlock], bounds: &[BoundBlock]) -> Vec<String> {
+    let mut has_data = vec![false; v.n_nodes()];
+    let cols = data.iter().map(|b| &b.cols);
+    for &c in cols.chain(bounds.iter().map(|b| &b.cols)).flatten() {
+        has_data[c] = true;
+    }
+    let mut parent: Vec<usize> = (0..v.n_elements()).collect();
+    for &[a, b] in &v.faces().pairs {
+        let (a, b) = (root(&mut parent, a as usize), root(&mut parent, b as usize));
+        // The root of a part is its first element.
+        parent[a.max(b)] = a.min(b);
+    }
+    let mut part_has_data = vec![false; v.n_elements()];
+    for e in 0..v.n_elements() {
+        if v.element(e).iter().any(|&n| has_data[n as usize]) {
+            part_has_data[root(&mut parent, e)] = true;
+        }
+    }
+    (0..v.n_elements())
+        .filter(|&e| root(&mut parent, e) == e)
+        .enumerate()
+        .filter(|&(_, e)| !part_has_data[e])
+        .map(|(k, e)| format!("mesh part {k} (first element {e}) has no constraint"))
+        .collect()
+}
+
 /// Interpolator on a tetrahedral mesh.
 pub struct MeshMethod {
     mesh: MeshView,
@@ -238,10 +291,51 @@ impl MeshMethod {
         })
     }
 
-    /// Second derivative at points: 3n values in, 6n values out.
-    pub fn evaluate_d2(&self, _points: &[f64]) -> Result<Vec<f64>, CoreError> {
+    /// Second derivative at points: 3n values in, 6n values out, in the order
+    /// `[xx, xy, xz, yy, yz, zz]`. The points and the results are in the local frame of the
+    /// support. A point outside the mesh gives NaN.
+    ///
+    /// Error `InvalidInput` before `solve` or for a bad length of `points`.
+    /// Error `UnsupportedSetting` for a P1 method.
+    pub fn evaluate_d2(&self, points: &[f64]) -> Result<Vec<f64>, CoreError> {
         self.check_solved()?;
-        todo!()
+        if self.mesh.order() != Order::P2 {
+            return Err(CoreError::UnsupportedSetting {
+                setting: "evaluate_d2".into(),
+                method: self.caps.method.into(),
+            });
+        }
+        count_points("points", points)?;
+        Ok(evaluate::second_derivatives(
+            &self.mesh,
+            &self.solution,
+            points,
+        ))
+    }
+
+    /// Make all rows: regularisation, observations, support constraints. Add the part
+    /// warnings.
+    fn assemble(&self) -> Assembly {
+        let mut asm = Assembly {
+            blocks: regularise::regularisation_rows(&self.mesh, &self.cfg),
+            ..Assembly::default()
+        };
+        let n_regularisation = asm.blocks.len();
+        for o in &self.observations {
+            match o.kind() {
+                ObservationKind::ValueBound | ObservationKind::PairBound => {
+                    bounds::bound_rows(&self.mesh, o, &mut asm);
+                }
+                _ => points::observation_rows(&self.mesh, o, &mut asm),
+            }
+        }
+        for c in &self.supports {
+            support::support_rows(&self.mesh, &self.cfg, c, &mut asm);
+        }
+        let data = &asm.blocks[n_regularisation..];
+        let parts = part_warnings(&self.mesh, data, &asm.bounds);
+        asm.warnings.extend(parts);
+        asm
     }
 
     /// Error `InvalidInput` for `solution` before `solve`.
@@ -345,25 +439,61 @@ impl Interpolator for MeshMethod {
         Ok(())
     }
 
+    /// Solve the least-squares problem of the rows, with the bounds if there are some.
+    ///
+    /// The start is the vector of `set_start`, or the last solution. A solve that does not
+    /// converge is not an error: the method keeps the last iterate and gives a warning.
     fn solve(&mut self) -> Result<SolveReport, CoreError> {
-        // Read each field, so that the stub gives no `dead_code` warning.
-        let _ = (&self.mesh, &self.cfg, &self.observations, &self.supports);
-        let _ = &self.start;
-        todo!()
+        let asm = self.assemble();
+        if asm.blocks.is_empty() && asm.bounds.is_empty() && self.cfg.regularisation <= 0.0 {
+            return Err(CoreError::NoConstraints);
+        }
+        let mut problem = SparseProblem::new(self.mesh.n_nodes())?;
+        for b in &asm.blocks {
+            problem.add_rows(&b.name, b.width, &b.cols, &b.coefs, &b.rhs, &b.weights)?;
+        }
+        for b in &asm.bounds {
+            problem.add_bounds(&b.name, b.width, &b.cols, &b.coefs, &b.lower, &b.upper)?;
+        }
+        if let Some(factor) = self.cfg.ridge_factor {
+            problem.set_ridge_factor(factor)?;
+        }
+        if let Some(x0) = &self.start {
+            problem.set_start(x0)?;
+        } else if !self.solution.is_empty() {
+            problem.set_start(&self.solution)?;
+        }
+        let bounded = problem.n_bounds() > 0;
+        // Without bounds, `solve_bounded` is `solve`.
+        let (solution, mut report) = problem.solve_bounded(&self.cfg.solver)?;
+        // `solve_bounded` makes its own warning.
+        if !report.converged && !bounded {
+            report.warnings.push(format!(
+                "cg did not converge: iterations={}, residual={:e}",
+                report.iterations, report.residual
+            ));
+        }
+        report.warnings.splice(0..0, asm.warnings);
+        report.dropped = merge_dropped(asm.dropped);
+        self.start = None;
+        self.solution = solution;
+        Ok(report)
     }
 
     fn values(&self) -> &[f64] {
         &self.solution
     }
 
-    fn evaluate(&self, _points: &[f64]) -> Result<Vec<f64>, CoreError> {
+    fn evaluate(&self, points: &[f64]) -> Result<Vec<f64>, CoreError> {
         self.check_solved()?;
-        todo!()
+        count_points("points", points)?;
+        Ok(evaluate::values(&self.mesh, &self.solution, points))
     }
 
-    fn evaluate_gradient(&self, _points: &[f64]) -> Result<Vec<f64>, CoreError> {
+    fn evaluate_gradient(&self, points: &[f64]) -> Result<Vec<f64>, CoreError> {
         self.check_solved()?;
-        todo!()
+        count_points("points", points)?;
+        Ok(evaluate::gradients(&self.mesh, &self.solution, points))
     }
 }
 

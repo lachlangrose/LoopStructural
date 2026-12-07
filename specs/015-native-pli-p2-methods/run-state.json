@@ -44,7 +44,13 @@
     },
     {
       "wave": 7,
-      "base": "528526de"
+      "base": "528526de",
+      "commit": "37a42367",
+      "review": "pass"
+    },
+    {
+      "wave": 8,
+      "base": "37a42367"
     }
   ],
   "runs": {
@@ -201,10 +207,16 @@
         "model": "sonnet",
         "result": "pass"
       }
+    ],
+    "T016": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
     ]
   },
   "findings": {
-    "found": 29,
+    "found": 31,
     "rejected": 0,
     "dropped": 0,
     "fixed": 12,
@@ -223,7 +235,10 @@
       "mesh_constraints.rs: no tests for negative or zero setting values, NaN bound, wrong array lengths, nothing stored on error (T010)",
       "method.rs: tol accepts NaN, negative and infinite values (T011)",
       "method.rs: observation and support kind name functions are copies of fdi_method.rs (T011)",
-      "mesh_constraints.rs: no bad-weight test for add_support_constraint (T019)"
+      "mesh_constraints.rs: no bad-weight test for add_support_constraint (T019)",
+      "points.rs: private volume() copies TetraSupport::volume (T016)",
+      "points.rs: unit tests use one element and a linear field (T016)",
+      "points.rs: zero-length vectors are not filtered, as in the base code (T016)"
     ]
   }
 }

@@ -11,7 +11,7 @@ pub mod fdi_method;
 pub mod field;
 pub mod interpolator;
 pub mod memory;
-// Many mesh method items have no user until T018. T018 removes this attribute.
+// Some `MeshView` methods have no user until the support rows (T026) exist.
 #[allow(dead_code)]
 pub mod mesh_method;
 pub(crate) mod par;
