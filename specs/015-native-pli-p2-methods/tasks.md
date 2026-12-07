@@ -136,7 +136,7 @@
     Rust: `///` docs on public items; `cargo fmt --check` and `cargo clippy --all-targets -- -D warnings` pass (run in `packages/loop_interpolation_core`). Mesh and 013 names: use `specs/015-native-pli-p2-methods/api-check.md` (T002); plan names are in `specs/015-native-pli-p2-methods/plan.md` D2.
     ANSWER: one known `dead_code` clippy error in `sparse.rs` exists until T006 (same wave).
 
-- [ ] T010 [P] [US1] [M] Test: settings, capabilities and input checks of the methods (FR-008, FR-012; story 1 scenario 4).
+- [x] T010 [P] [US1] [M] Test: settings, capabilities and input checks of the methods (FR-008, FR-012; story 1 scenario 4).
   - Files: `packages/loop_interpolation_core/tests/mesh_constraints.rs`
   - Needs: T009, T013
   - Wave: 5
@@ -149,6 +149,7 @@
     The error text of `UnsupportedSetting` names the setting and the method (`Display`).
     Kind check without a kind that is missing: also test the private `check_kind` of `method.rs` in a unit test with a `Capabilities` that lacks `Tangent` (story 1 scenario 4; both real methods list every kind).
     Rust: `///` docs on public items; `cargo fmt --check` and `cargo clippy --all-targets -- -D warnings` pass (run in `packages/loop_interpolation_core`). Mesh and 013 names: use `specs/015-native-pli-p2-methods/api-check.md` (T002); plan names are in `specs/015-native-pli-p2-methods/plan.md` D2.
+    ANSWER: do not write the `check_kind` unit test (it is in method.rs, not in your Files); T011 writes it.
 
 - [ ] T011 [P] [US1] [M] Implement capabilities checks, settings, `add_*` checks, `set_start` and `values` (D1, D3).
   - Files: `packages/loop_interpolation_core/src/mesh_method/method.rs`
@@ -160,6 +161,8 @@
     `set_setting(name, value)`: names and value types of D1 (`tol` Float, `max_iter` Int > 0, `ridge_factor` Float >= 0, `regularisation` Float >= 0, `steepness_weight` Float >= 0 (P2), `sample_rule` Text `centroid`|`gauss4` (P2)). `constant_norm` `Bool(false)` is `Ok` and does nothing; `Bool(true)` and every other name give `UnsupportedSetting { setting, method }`. Wrong type or value: `InvalidInput { constraint: name, reason }`.
     `set_start(x0)`: length must be `n_nodes`, else `InvalidInput { constraint: "start".into(), reason }`; store in `start`. `values()` returns `&self.solution`.
     Rust: `///` docs on public items; `cargo fmt --check` and `cargo clippy --all-targets -- -D warnings` pass (run in `packages/loop_interpolation_core`).
+    ANSWER: also add the unit test of `check_kind` in method.rs, with a `Capabilities` that lacks `Tangent` (story 1 scenario 4).
+    ANSWER: also add the before-solve error to `evaluate`, `evaluate_gradient` and `evaluate_d2` (`InvalidInput { constraint: "solution", reason: "solve has not run" }` when no solution exists; the rest of their bodies can stay `todo!()` for T018), so that all tests of `mesh_constraints.rs` pass.
 
 - [x] T012 [P] [US1] [M] Python fixtures: make the 3 equality fixtures for P1 and P2 and a test that they are current (D8).
   - Files: `packages/loop_interpolation_core/fixtures/make_mesh_fixtures.py`, `packages/loop_interpolation_core/fixtures/mesh/`, `tests/native/test_mesh_fixtures.py`
@@ -185,7 +188,7 @@
     ANSWER (fixtures): all JSON arrays are nested except `expected_nodes` and `expected_values` (flatten the others). Build the mesh with `Orientation::Any` (about half of the elements have negative volume); elements are in Python node order. Take `tol` and `max_iter` from the fixture (`tol` is 1e-14).
     ANSWER (correction): observation `values` and `weights` are also flat arrays, like `expected_nodes` and `expected_values`.
 
-- [ ] T014 [P] [US1] [M] Test: PLI parity with Python P1 on 3 fixtures (SC-001).
+- [x] T014 [P] [US1] [M] Test: PLI parity with Python P1 on 3 fixtures (SC-001).
   - Files: `packages/loop_interpolation_core/tests/mesh_pli_parity.rs`
   - Needs: T009, T013
   - Wave: 5
@@ -196,7 +199,7 @@
     Rust: `///` docs on public items; `cargo fmt --check` and `cargo clippy --all-targets -- -D warnings` pass (run in `packages/loop_interpolation_core`).
     ANSWER: use `tol` and `max_iter` of the fixture settings (`tol` 1e-14).
 
-- [ ] T015 [P] [US1] [M] Write the regularisation rows: P1 edge jumps, P2 edge jumps and steepness (D3 step 1, FR-005).
+- [x] T015 [P] [US1] [M] Write the regularisation rows: P1 edge jumps, P2 edge jumps and steepness (D3 step 1, FR-005).
   - Files: `packages/loop_interpolation_core/src/mesh_method/regularise.rs`
   - Needs: T008
   - Wave: 5
@@ -220,7 +223,7 @@
     ANSWER (replaces the text above where it differs): observation points and vectors and the points and results of `evaluate*` are in the LOCAL frame of the support (`api-check.md`, OP2). Do NOT call `vector_to_local` on observation vectors.
     ANSWER: on a P1 mesh the weight of a tangent row is data weight x element volume (as `tangent_rows` of the base branch; keep it). P2 has no volume factor.
 
-- [ ] T017 [P] [US1] [M] Write the evaluation functions (value, gradient, second derivative) (D5, FR-007).
+- [x] T017 [P] [US1] [M] Write the evaluation functions (value, gradient, second derivative) (D5, FR-007).
   - Files: `packages/loop_interpolation_core/src/mesh_method/evaluate.rs`
   - Needs: T008
   - Wave: 5
@@ -244,6 +247,7 @@
     `Interpolator::evaluate`, `evaluate_gradient`, `MeshMethod::evaluate_d2`: call `evaluate.rs` with `self.solution`; before the first solve: `InvalidInput { constraint: "solution".into(), reason: "solve has not run".into() }`.
     Rust: `///` docs on public items; `cargo fmt --check` and `cargo clippy --all-targets -- -D warnings` pass (run in `packages/loop_interpolation_core`). Mesh and 013 names: use `specs/015-native-pli-p2-methods/api-check.md` (T002); plan names are in `specs/015-native-pli-p2-methods/plan.md` D2.
     ANSWER (replaces the text above where it differs): observation points and vectors and the points and results of `evaluate*` are in the LOCAL frame of the support (`api-check.md`, OP2). 
+    ANSWER (from T017): `evaluate::{values, gradients, second_derivatives}(v: &MeshView, u: &[f64], points: &[f64]) -> Vec<f64>`. Before each call: check "solve has run" first, then that `points.len()` is a multiple of 3 (else `InvalidInput`; the lookup panics). `evaluate_d2` on a P1 method returns `UnsupportedSetting { setting: "evaluate_d2", method: "pli" }`. Remove the `#[allow(dead_code)]` on `mesh_method` in lib.rs only if no warning stays (bounds/support stubs may still need `#[allow(unused)]`); lib.rs may be changed for this.
 
 - [ ] T019 [P] [US1] [M] Test: story 1 scenarios and edge cases (outside points, dropped counts, warm start, ties, parts, non-convergence).
   - Files: `packages/loop_interpolation_core/tests/mesh_constraints.rs`
@@ -272,7 +276,7 @@
 
 ## Phase 4: Stage S3, P2 (user story 2)
 
-- [ ] T021 [P] [US2] [M] Test: P2 parity with Python P2 for both sample rules, and the second derivative (SC-002, story 2).
+- [x] T021 [P] [US2] [M] Test: P2 parity with Python P2 for both sample rules, and the second derivative (SC-002, story 2).
   - Files: `packages/loop_interpolation_core/tests/mesh_p2_parity.rs`
   - Needs: T009, T013
   - Wave: 5
@@ -285,7 +289,7 @@
 
 ## Phase 5: Stage S4, support constraints and folds (user story 3)
 
-- [ ] T022 [P] [US3] [M] Test: value and pair bounds with the mesh methods (FR-013).
+- [x] T022 [P] [US3] [M] Test: value and pair bounds with the mesh methods (FR-013).
   - Files: `packages/loop_interpolation_core/tests/mesh_bounds.rs`
   - Needs: T009, T013, T006
   - Wave: 5
@@ -319,7 +323,7 @@
     Extra keys: `fold` {`rule`, `weights`}, `misfit_python` (RMS of the cosine of the angle between the field gradient and the vector (orientation field `d` and axis `a`) at 10 000 `eval_points` inside the mesh), one value for each rule. Keys of T012 stay.
     Python: numpy docstrings, type hints, py39 syntax; `ruff check LoopStructural packages` and `black` pass.
 
-- [ ] T025 [P] [US3] [M] Test: support constraints and the fold misfit (SC-003, story 3).
+- [x] T025 [P] [US3] [M] Test: support constraints and the fold misfit (SC-003, story 3).
   - Files: `packages/loop_interpolation_core/tests/mesh_fold.rs`
   - Needs: T009, T013, T024
   - Wave: 5

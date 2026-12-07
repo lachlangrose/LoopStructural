@@ -26,7 +26,13 @@
     },
     {
       "wave": 4,
-      "base": "ab7ddfcc"
+      "base": "ab7ddfcc",
+      "commit": "162e6cf6",
+      "review": "pass after fix c4aa1d56"
+    },
+    {
+      "wave": 5,
+      "base": "c4aa1d56"
     }
   ],
   "runs": {
@@ -51,7 +57,7 @@
     "T001": [
       {
         "model": "sonnet",
-        "result": "deferred: machine not idle"
+        "result": "pass"
       }
     ],
     "T004": [
@@ -87,18 +93,51 @@
         "model": "sonnet",
         "result": "pass"
       }
+    ],
+    "T006": [
+      {
+        "model": "sonnet",
+        "result": "blocked: stop rule contradiction"
+      },
+      {
+        "model": "sonnet",
+        "result": "pass"
+      },
+      {
+        "model": "sonnet",
+        "result": "pass (review fix)"
+      }
+    ],
+    "T008": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T009": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
     ]
   },
   "findings": {
-    "found": 7,
+    "found": 15,
     "rejected": 0,
     "dropped": 0,
-    "fixed": 3,
+    "fixed": 4,
     "open_minor": [
       "tests/native/test_mesh_fixtures.py: np.allclose keeps atol=1e-8, so the check is weaker than rtol 1e-12 (T012)",
       "make_mesh_fixtures.py: fold.weights.norm is the target norm, not a weight (T024)",
       "sparse_bounds.rs: case 1 tolerance 2e-3 is close to the ADMM stop limit (T005)",
-      "rows.rs: strike_dip test uses only [0,0,1] (T007)"
+      "rows.rs: strike_dip test uses only [0,0,1] (T007)",
+      "sparse_admm.rs: no stall exit or total CG budget; contradictory bounds run max_iter outer iterations (T006)",
+      "sparse.rs add_bounds: lower=upper=+inf is kept and gives a NaN solution (T006)",
+      "sparse_admm.rs: violation limit has no floor for a constant solution (T006)",
+      "sparse_admm.rs: the pre-solve convergence flag is not read (T006)",
+      "view.rs: no test fixes the d2 component order with literal axis pairs (T008)",
+      "sparse_admm.rs: admm_abs_tol is not scaled with rho (T006)",
+      "sparse_admm.rs: one mean rho does not help very uneven data weights (T006)"
     ]
   }
 }
