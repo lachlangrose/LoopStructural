@@ -1,7 +1,8 @@
 //! Support constraints and the fold misfit on a mesh (SC-003, story 3).
 //!
 //! The fold is the cylindrical fold `z = z0 + A sin(k x)` of the fixtures `fold_an_fold_*`.
-//! The meshes have no frame, so local and world coordinates are the same.
+//! The fixture meshes have no frame, so local and world coordinates are the same. Only the
+//! frame test uses a mesh with a frame.
 
 mod common;
 
@@ -11,12 +12,13 @@ use std::sync::Arc;
 use common::mesh_fixture::{MeshFixture, load};
 use loop_common_core::evaluate::{RegionEvaluator, ScalarEvaluator, VectorEvaluator};
 use loop_common_core::interpolator::{Interpolator, SettingValue, setting};
-use loop_common_core::mesh::{Order, TetraSupport};
+use loop_common_core::mesh::{Order, Orientation, TetraSupport};
 use loop_common_core::observation::Observation;
 use loop_common_core::report::{DroppedCount, SolveReport};
 use loop_common_core::support_constraint::SupportConstraint;
+use loop_common_core::transform::RigidTransform;
 use loop_interpolation_core::mesh_method::MeshMethod;
-use loop_interpolation_core::mesh_method::method::SAMPLE_RULE;
+use loop_interpolation_core::mesh_method::method::{SAMPLE_RULE, STEEPNESS_WEIGHT};
 
 /// Amplitude of the fold.
 const A: f64 = 50.0;
@@ -130,6 +132,25 @@ impl ScalarEvaluator for FoldValue {
             .0
             .iter()
             .map(|&p| fold_value(p))
+            .collect()
+    }
+}
+
+/// [`FoldValue`], but with a large offset at `x >= 300`, outside the region [`LowX`].
+struct FoldValueFarOutside;
+
+/// Return the value of [`FoldValueFarOutside`] at `p`.
+fn far_outside_value(p: [f64; 3]) -> f64 {
+    fold_value(p) + if p[0] < 300.0 { 0.0 } else { 1000.0 }
+}
+
+impl ScalarEvaluator for FoldValueFarOutside {
+    fn values(&self, points: &[f64]) -> Vec<f64> {
+        points
+            .as_chunks::<3>()
+            .0
+            .iter()
+            .map(|&p| far_outside_value(p))
             .collect()
     }
 }
@@ -274,6 +295,13 @@ fn fold_misfit(name: &str, rule: &str) {
         misfit <= 1.1 * python,
         "{name} {rule}: misfit {misfit} > 1.1 * {python}"
     );
+    // A P2 method that always uses `gauss4` has a much lower misfit than with `centroid`.
+    if f.order == Order::P2 && rule == "centroid" {
+        assert!(
+            misfit >= 0.9 * python,
+            "{name} {rule}: misfit {misfit} < 0.9 * {python}, is the sample rule used?"
+        );
+    }
 }
 
 #[test]
@@ -322,7 +350,7 @@ fn fixed_values_give_the_scaled_reference_in_the_region() {
         add(
             &mut m,
             SupportConstraint::FixedValues {
-                reference: Arc::new(FoldValue),
+                reference: Arc::new(FoldValueFarOutside),
                 scale: 2.0,
                 region: Arc::new(LowX),
                 weight: 1e3,
@@ -347,6 +375,15 @@ fn fixed_values_give_the_scaled_reference_in_the_region() {
                 u[i]
             );
         }
+        // The nodes outside the region are free: they do not follow the reference.
+        let away = (0..f.nodes.len())
+            .filter(|&i| f.nodes[i][0] >= 300.0)
+            .map(|i| (u[i] - 2.0 * far_outside_value(f.nodes[i])).abs())
+            .fold(0.0, f64::max);
+        assert!(
+            away > 1000.0,
+            "{name}: the nodes outside the region follow the reference, maximum distance {away}"
+        );
     }
 }
 
@@ -386,26 +423,44 @@ fn directional_jump(f: &MeshFixture, u: &[f64]) -> f64 {
     rms(&jumps)
 }
 
+/// Check that two solutions are the same within the solver tolerance.
+fn assert_same_values(name: &str, u: &[f64], expected: &[f64]) {
+    assert_eq!(u.len(), expected.len());
+    let max = expected.iter().copied().fold(f64::NEG_INFINITY, f64::max);
+    let min = expected.iter().copied().fold(f64::INFINITY, f64::min);
+    let tol = 1e-6 * (max - min);
+    for (i, (a, b)) in u.iter().zip(expected).enumerate() {
+        assert!(
+            (a - b).abs() <= tol,
+            "{name}: node {i}: {a} and {b}, tolerance {tol}"
+        );
+    }
+}
+
 /// Story 3, scenario 3.
 #[test]
 fn directional_regularisation_lowers_the_jump_along_the_direction() {
     for name in ["fold_an_fold_p1", "fold_an_fold_p2"] {
         let f = load(name);
-        let jump = |directional: bool| {
+        let values = |directions: Option<Arc<dyn VectorEvaluator>>| {
             let mut m = f.method();
-            if directional {
+            if let Some(directions) = directions {
                 add(
                     &mut m,
                     SupportConstraint::DirectionalRegularisation {
-                        directions: Arc::new(FoldDir),
+                        directions,
                         weight: 1.0,
                     },
                 );
             }
             solve(&mut m);
-            directional_jump(&f, m.values())
+            m.values().to_vec()
         };
-        let (without, with) = (jump(false), jump(true));
+        let plain = values(None);
+        // A zero direction field gives rows with no effect.
+        assert_same_values(name, &values(Some(Arc::new(Constant([0.0; 3])))), &plain);
+        let without = directional_jump(&f, &plain);
+        let with = directional_jump(&f, &values(Some(Arc::new(FoldDir))));
         assert!(
             with < without,
             "{name}: jump with the term {with}, without {without}"
@@ -459,6 +514,182 @@ fn gradient_norm_gives_the_norm_of_the_vector() {
             assert!(
                 (component - 2.0).abs() <= 1e-2,
                 "{name}: component {component} at {p:?}"
+            );
+        }
+    }
+}
+
+/// A field of local coordinates, as an evaluator of world points and world vectors.
+struct InWorld<T>(RigidTransform, T);
+
+impl<T> InWorld<T> {
+    /// Return the local points of the world points `points`.
+    fn local(&self, points: &[f64]) -> Vec<f64> {
+        points
+            .as_chunks::<3>()
+            .0
+            .iter()
+            .flat_map(|&p| self.0.to_local(p))
+            .collect()
+    }
+}
+
+impl<T: ScalarEvaluator> ScalarEvaluator for InWorld<T> {
+    fn values(&self, points: &[f64]) -> Vec<f64> {
+        self.1.values(&self.local(points))
+    }
+}
+
+impl<T: RegionEvaluator> RegionEvaluator for InWorld<T> {
+    fn contains(&self, points: &[f64]) -> Vec<bool> {
+        self.1.contains(&self.local(points))
+    }
+}
+
+impl<T: VectorEvaluator> VectorEvaluator for InWorld<T> {
+    fn vectors(&self, points: &[f64]) -> Vec<f64> {
+        self.1
+            .vectors(&self.local(points))
+            .as_chunks::<3>()
+            .0
+            .iter()
+            .flat_map(|&v| self.0.vector_to_world(v))
+            .collect()
+    }
+}
+
+/// The region `x < 350`. No node is on its limit, so round-off cannot move a node across it.
+struct BelowX350;
+
+impl RegionEvaluator for BelowX350 {
+    fn contains(&self, points: &[f64]) -> Vec<bool> {
+        points
+            .as_chunks::<3>()
+            .0
+            .iter()
+            .map(|p| p[0] < 350.0)
+            .collect()
+    }
+}
+
+/// Return the method of [`MeshFixture::method`], on a mesh with the frame `frame`.
+/// The nodes and the observations are local, so they do not change.
+fn framed_method(f: &MeshFixture, frame: RigidTransform) -> MeshMethod {
+    let mesh = TetraSupport::new(
+        f.order,
+        f.nodes.clone(),
+        f.elements.clone(),
+        None,
+        Orientation::Any,
+        Some(frame),
+    )
+    .unwrap_or_else(|e| panic!("{}: {e:?}", f.name));
+    let new = match f.order {
+        Order::P1 => MeshMethod::new_pli,
+        Order::P2 => MeshMethod::new_p2,
+    };
+    let mut m = new(Arc::new(mesh)).unwrap_or_else(|e| panic!("{}: new: {e}", f.name));
+    for o in &f.observations {
+        m.add_observation(o.clone())
+            .unwrap_or_else(|e| panic!("{}: add_observation: {e}", f.name));
+    }
+    let s = &f.settings;
+    let mut settings = vec![
+        (
+            setting::REGULARISATION,
+            SettingValue::Float(s.regularisation),
+        ),
+        (setting::TOL, SettingValue::Float(s.tol)),
+        (setting::MAX_ITER, SettingValue::Int(s.max_iter as i64)),
+    ];
+    if f.order == Order::P2 {
+        settings.push((STEEPNESS_WEIGHT, SettingValue::Float(s.steepness_weight)));
+        settings.push((SAMPLE_RULE, SettingValue::Text(s.sample_rule.clone())));
+    }
+    for (name, value) in settings {
+        m.set_setting(name, value)
+            .unwrap_or_else(|e| panic!("{}: set_setting {name}: {e}", f.name));
+    }
+    m
+}
+
+/// Evaluators get world points and give world vectors. A mesh with a frame and world
+/// evaluators has the same solution as a mesh with no frame and the same local fields.
+#[test]
+fn a_mesh_frame_converts_the_evaluator_points_and_vectors() {
+    // A rotation about z and then about x, and a translation.
+    let (sz, cz) = 0.7_f64.sin_cos();
+    let (sx, cx) = 0.4_f64.sin_cos();
+    let frame = RigidTransform::new(
+        [1000.0, -2000.0, 300.0],
+        [
+            [cz, sz, 0.0],
+            [-cx * sz, cx * cz, sx],
+            [sx * sz, -sx * cz, cx],
+        ],
+    )
+    .unwrap_or_else(|e| panic!("frame: {e}"));
+
+    let fixed = |reference: Arc<dyn ScalarEvaluator>, region: Arc<dyn RegionEvaluator>| {
+        SupportConstraint::FixedValues {
+            reference,
+            scale: 2.0,
+            region,
+            weight: 1e3,
+        }
+    };
+    let orthogonal = |vectors: Arc<dyn VectorEvaluator>| SupportConstraint::GradientOrthogonal {
+        vectors,
+        weight: 1.0,
+    };
+    let norm = |vectors: Arc<dyn VectorEvaluator>| SupportConstraint::GradientNorm {
+        vectors,
+        weight: 1.0,
+    };
+    let directional =
+        |directions: Arc<dyn VectorEvaluator>| SupportConstraint::DirectionalRegularisation {
+            directions,
+            weight: 1.0,
+        };
+    // (name, constraint with the local field, constraint with the world evaluator).
+    let cases = [
+        (
+            "fixed values",
+            fixed(Arc::new(FoldValue), Arc::new(BelowX350)),
+            fixed(
+                Arc::new(InWorld(frame, FoldValue)),
+                Arc::new(InWorld(frame, BelowX350)),
+            ),
+        ),
+        (
+            "gradient orthogonal",
+            orthogonal(Arc::new(FoldDir)),
+            orthogonal(Arc::new(InWorld(frame, FoldDir))),
+        ),
+        (
+            "gradient norm",
+            norm(Arc::new(DipIsogon)),
+            norm(Arc::new(InWorld(frame, DipIsogon))),
+        ),
+        (
+            "directional regularisation",
+            directional(Arc::new(FoldDir)),
+            directional(Arc::new(InWorld(frame, FoldDir))),
+        ),
+    ];
+
+    for name in ["fold_an_fold_p1", "fold_an_fold_p2"] {
+        let f = load(name);
+        for (case, local, world) in &cases {
+            let values = |mut m: MeshMethod, c: &SupportConstraint| {
+                add(&mut m, c.clone());
+                solve(&mut m);
+                m.values().to_vec()
+            };
+            assert_same_values(
+                &format!("{name}, {case}"),
+                &values(framed_method(&f, frame), world),
+                &values(f.method(), local),
             );
         }
     }

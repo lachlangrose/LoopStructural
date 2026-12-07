@@ -263,6 +263,7 @@
     Stories: 1 (scenarios 2, 3, 5), edge cases 1 to 4 and 6.
     Rust: `///` docs on public items; `cargo fmt --check` and `cargo clippy --all-targets -- -D warnings` pass (run in `packages/loop_interpolation_core`).
     ANSWER: a split-grid P2 system is singular if no value point is in a box-corner element (an element with 1 neighbour). Keep this in mind for each P2 case on a split grid.
+    ANSWER (review of wave 5): also add tests that after `solve` a different `regularisation` gives different `values()` (P1), a different `steepness_weight` gives different `values()` (P2), and a large `ridge_factor` changes `values()`. These settings must have an effect (FR-005).
 
 - [ ] T020 [P] [US1] [M] Test: thread count does not change the result (SC-008, FR-015).
   - Files: `packages/loop_interpolation_core/tests/mesh_threads.rs`
@@ -347,6 +348,7 @@
     DirectionalRegularisation: PLI: vectors at `v.face_centres()` (to world, evaluate, to local), `edge_jumps_p1(v, weight, Some(&vectors), "directional regularisation")`. P2: vectors at `v.face_samples().local`, `edge_jumps_p2(v, &fs, weight, Some(&vectors), ..)`. A non-finite direction: that face (P2: that sample) gets no row, counted. The isotropic term stays (it is in `regularisation_rows`). Vectors are not normalised.
     Use `par_map`. Rust: `///` docs on public items; `cargo fmt --check` and `cargo clippy --all-targets -- -D warnings` pass (run in `packages/loop_interpolation_core`). Mesh and 013 names: use `specs/015-native-pli-p2-methods/api-check.md` (T002); plan names are in `specs/015-native-pli-p2-methods/plan.md` D2.
     ANSWER: evaluators stay WORLD in and WORLD out, as written. `MeshView::locate_batch` takes local points.
+    ANSWER (review of wave 5): `edge_jumps_p1` and `edge_jumps_p2` make a row for each face or sample even for a non-finite direction. Remove those rows yourself (or give the functions only finite rows) and count them as `directional_regularisation`; no NaN row may reach `add_rows`. regularise.rs may be changed for this.
 
 ## Phase 6: Stage S5, factories, model crate, speed (SC-004, SC-005, SC-007)
 

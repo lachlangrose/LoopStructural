@@ -1,9 +1,9 @@
 //! Value bounds and pair bounds with the mesh methods (FR-013).
 //!
 //! The field data are values of `f = x`. A constant gradient has no
-//! regularisation cost, so the solve without bounds gives `f = x`. Each bound
-//! in these tests can hold together with the regularisation: a constant field
-//! obeys all of them.
+//! regularisation cost, so the solve without bounds gives `f = x`. The bounds
+//! are active (they move the field away from `f = x`) or inactive (`f = x`
+//! obeys them, so the field does not change).
 
 use std::sync::Arc;
 
@@ -33,6 +33,15 @@ const BOUND_POINTS: [f64; 15] = [
     3.0, 2.2, 1.3, //
     3.0, 3.1, 3.4, //
     3.0, 2.6, 2.1,
+];
+
+/// Points where the field data want a value of 1.
+const LOWER_POINTS: [f64; 15] = [
+    1.0, 0.7, 0.6, //
+    1.0, 1.4, 2.7, //
+    1.0, 2.2, 1.3, //
+    1.0, 3.1, 3.4, //
+    1.0, 2.6, 2.1,
 ];
 
 /// Points of the pair bound. The field data want `f(a) = 1` and `f(b) = 0`.
@@ -90,24 +99,24 @@ fn add_values(m: &mut MeshMethod, points: Vec<f64>) {
     .expect("the field data");
 }
 
-/// A bound `f <= upper` at `points`.
-fn value_bound(points: &[f64], upper: f64, weight: f64) -> Observation {
+/// A bound `lower <= f <= upper` at `points`.
+fn value_bound(points: &[f64], lower: f64, upper: f64, weight: f64) -> Observation {
     let n = points.len() / 3;
     Observation::ValueBound {
         points: points.to_vec(),
-        lower: vec![f64::NEG_INFINITY; n],
+        lower: vec![lower; n],
         upper: vec![upper; n],
         weights: vec![weight; n],
     }
 }
 
-/// A bound `f(a) - f(b) <= upper` for each pair of points.
-fn pair_bound(a: &[f64], b: &[f64], upper: f64, weight: f64) -> Observation {
+/// A bound `lower <= f(a) - f(b) <= upper` for each pair of points.
+fn pair_bound(a: &[f64], b: &[f64], lower: f64, upper: f64, weight: f64) -> Observation {
     let n = a.len() / 3;
     Observation::PairBound {
         points_a: a.to_vec(),
         points_b: b.to_vec(),
-        lower: vec![f64::NEG_INFINITY; n],
+        lower: vec![lower; n],
         upper: vec![upper; n],
         weights: vec![weight; n],
     }
@@ -142,7 +151,7 @@ fn value_bound_holds_the_field_below_the_upper_bound() {
         }
 
         let mut m = method(order);
-        m.add_observation(value_bound(&BOUND_POINTS, 1.0, 1.0))
+        m.add_observation(value_bound(&BOUND_POINTS, f64::NEG_INFINITY, 1.0, 1.0))
             .expect("a value bound");
         solve(&mut m, order);
         for f in evaluate(&m, &BOUND_POINTS) {
@@ -167,11 +176,70 @@ fn pair_bound_holds_the_difference_below_the_upper_bound() {
         assert!((d - 1.0).abs() <= TOL, "{order:?}: free difference {d}");
 
         let mut m = with_pair_data();
-        m.add_observation(pair_bound(&A, &B, 0.0, 1.0))
+        m.add_observation(pair_bound(&A, &B, f64::NEG_INFINITY, 0.0, 1.0))
             .expect("a pair bound");
         solve(&mut m, order);
         let d = difference(&m);
         assert!(d <= TOL, "{order:?}: bounded difference {d}");
+    }
+}
+
+#[test]
+fn value_bound_holds_the_field_above_the_lower_bound() {
+    for order in ORDERS {
+        let mut free = method(order);
+        solve(&mut free, order);
+        for f in evaluate(&free, &LOWER_POINTS) {
+            assert!((f - 1.0).abs() <= TOL, "{order:?}: free value {f}");
+        }
+
+        let mut m = method(order);
+        m.add_observation(value_bound(&LOWER_POINTS, 2.0, f64::INFINITY, 1.0))
+            .expect("a value bound");
+        solve(&mut m, order);
+        for f in evaluate(&m, &LOWER_POINTS) {
+            assert!(f >= 2.0 - TOL, "{order:?}: bounded value {f}");
+        }
+    }
+}
+
+#[test]
+fn pair_bound_holds_the_difference_above_the_lower_bound() {
+    for order in ORDERS {
+        let mut m = method(order);
+        add_values(&mut m, [A, B].concat());
+        // The field data want a difference of 1.
+        m.add_observation(pair_bound(&A, &B, 2.0, f64::INFINITY, 1.0))
+            .expect("a pair bound");
+        solve(&mut m, order);
+        let d = evaluate(&m, &A)[0] - evaluate(&m, &B)[0];
+        assert!(d >= 2.0 - TOL, "{order:?}: bounded difference {d}");
+    }
+}
+
+#[test]
+fn inactive_bounds_do_not_change_the_field() {
+    let points = [BOUND_POINTS.as_slice(), &A, &B].concat();
+    for order in ORDERS {
+        let mut free = method(order);
+        solve(&mut free, order);
+        let expected = evaluate(&free, &points);
+
+        // A loose upper bound only, then loose bounds on the two sides.
+        for lower in [f64::NEG_INFINITY, -10.0] {
+            let mut m = method(order);
+            m.add_observation(value_bound(&BOUND_POINTS, lower, 10.0, 1.0))
+                .expect("a value bound");
+            m.add_observation(pair_bound(&A, &B, lower, 10.0, 1.0))
+                .expect("a pair bound");
+            solve(&mut m, order);
+            for (f, e) in evaluate(&m, &points).iter().zip(&expected) {
+                assert!(
+                    (f - e).abs() <= TOL,
+                    "{order:?}: lower {lower}: value {f}, without bounds {e}"
+                );
+            }
+        }
     }
 }
 
@@ -208,12 +276,12 @@ fn bounds_outside_the_mesh_are_dropped_and_counted() {
     for order in ORDERS {
         let mut m = method(order);
         let points = [A, OUTSIDE].concat();
-        m.add_observation(value_bound(&points, 10.0, 1.0))
+        m.add_observation(value_bound(&points, f64::NEG_INFINITY, 10.0, 1.0))
             .expect("a value bound");
         // Pair 1: `a` is outside. Pair 2: `b` is outside. Pair 3 is inside.
         let a = [OUTSIDE, A, A].concat();
         let b = [B, OUTSIDE, B].concat();
-        m.add_observation(pair_bound(&a, &b, 10.0, 1.0))
+        m.add_observation(pair_bound(&a, &b, f64::NEG_INFINITY, 10.0, 1.0))
             .expect("a pair bound");
         let report = solve(&mut m, order);
         assert_eq!(dropped(&report, "value_bound"), 1, "{order:?}");
@@ -227,8 +295,8 @@ fn bound_weights_are_checked() {
         let mut m = method(order);
         for weight in [0.0, -1.0, f64::NAN, f64::INFINITY] {
             for bad in [
-                value_bound(&A, 1.0, weight),
-                pair_bound(&A, &B, 0.0, weight),
+                value_bound(&A, f64::NEG_INFINITY, 1.0, weight),
+                pair_bound(&A, &B, f64::NEG_INFINITY, 0.0, weight),
             ] {
                 let result = m.add_observation(bad);
                 assert!(
@@ -245,9 +313,9 @@ fn bound_weights_are_not_used() {
     for order in ORDERS {
         let values = |weight: f64| {
             let mut m = method(order);
-            m.add_observation(value_bound(&BOUND_POINTS, 1.0, weight))
+            m.add_observation(value_bound(&BOUND_POINTS, f64::NEG_INFINITY, 1.0, weight))
                 .expect("a value bound");
-            m.add_observation(pair_bound(&A, &B, 0.0, weight))
+            m.add_observation(pair_bound(&A, &B, f64::NEG_INFINITY, 0.0, weight))
                 .expect("a pair bound");
             solve(&mut m, order);
             m.values().to_vec()
