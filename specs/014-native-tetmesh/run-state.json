@@ -212,6 +212,12 @@
         "model": "sonnet",
         "result": "pass (orchestrator ran tools on idle machine; worker wrote the document)"
       }
+    ],
+    "T022": [
+      {
+        "model": "haiku",
+        "result": "pass (diff read by orchestrator)"
+      }
     ]
   },
   "findings": {

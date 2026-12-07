@@ -223,7 +223,7 @@
   - Context: Read `specs/014-native-tetmesh/baseline.json` (T004) and run the example of T020 on the same computer. Ratios: SC-001 = `query_s_all_threads / unstructured.query_s` (target <= 0.05); SC-002 = `query_s_turned / query_s_all_threads` (target <= 1.2); SC-007 = `build_s` for 1 000 000 elements (target <= 2 s; the mesh has 992 250 elements, scale by 1 000 000 / 992 250 if needed). Quality: copy the `eprintln!` numbers of `cargo test -p loop-common-core --release --test mesh_quality -- --nocapture` for `unit`, `aniso` and the fixture. SC-003: the fixture is a STAND-IN (OP2); write `unconfirmed (stand-in fixture)` and the measured numbers; also write the split-grid numbers, which tell whether the maintainer's guess about poor conditioning is right (C-004).
     If a target is missed, do NOT change the code in this task. Write the numbers, the likely cause (build or query: SC-007 note of the spec) and a proposal for the change of `h` or the caps of D5 (OP10), and mark the line `fail`. A changed target needs the reason in "Decision on the targets" (C-007).
 
-- [ ] T022 [Finish] [S] Document the mesh in the crate README and `ROADMAP.md`.
+- [x] T022 [Finish] [S] Document the mesh in the crate README and `ROADMAP.md`.
   - Files: `packages/loop_common_core/README.md`, `ROADMAP.md`
   - Needs: T021
   - Wave: 11
