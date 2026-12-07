@@ -151,7 +151,7 @@
     Rust: `///` docs on public items; `cargo fmt --check` and `cargo clippy --all-targets -- -D warnings` pass (run in `packages/loop_interpolation_core`). Mesh and 013 names: use `specs/015-native-pli-p2-methods/api-check.md` (T002); plan names are in `specs/015-native-pli-p2-methods/plan.md` D2.
     ANSWER: do not write the `check_kind` unit test (it is in method.rs, not in your Files); T011 writes it.
 
-- [ ] T011 [P] [US1] [M] Implement capabilities checks, settings, `add_*` checks, `set_start` and `values` (D1, D3).
+- [x] T011 [P] [US1] [M] Implement capabilities checks, settings, `add_*` checks, `set_start` and `values` (D1, D3).
   - Files: `packages/loop_interpolation_core/src/mesh_method/method.rs`
   - Needs: T010
   - Wave: 6
@@ -163,6 +163,7 @@
     Rust: `///` docs on public items; `cargo fmt --check` and `cargo clippy --all-targets -- -D warnings` pass (run in `packages/loop_interpolation_core`).
     ANSWER: also add the unit test of `check_kind` in method.rs, with a `Capabilities` that lacks `Tangent` (story 1 scenario 4).
     ANSWER: also add the before-solve error to `evaluate`, `evaluate_gradient` and `evaluate_d2` (`InvalidInput { constraint: "solution", reason: "solve has not run" }` when no solution exists; the rest of their bodies can stay `todo!()` for T018), so that all tests of `mesh_constraints.rs` pass.
+    ANSWER: T019 runs at the same time and adds tests to `mesh_constraints.rs` that need `solve` (T016, T018). Your tests are the ones that do not need a solve; the others stay red until T018.
 
 - [x] T012 [P] [US1] [M] Python fixtures: make the 3 equality fixtures for P1 and P2 and a test that they are current (D8).
   - Files: `packages/loop_interpolation_core/fixtures/make_mesh_fixtures.py`, `packages/loop_interpolation_core/fixtures/mesh/`, `tests/native/test_mesh_fixtures.py`
@@ -222,6 +223,7 @@
     Rust: `///` docs on public items; `cargo fmt --check` and `cargo clippy --all-targets -- -D warnings` pass (run in `packages/loop_interpolation_core`). Mesh and 013 names: use `specs/015-native-pli-p2-methods/api-check.md` (T002); plan names are in `specs/015-native-pli-p2-methods/plan.md` D2.
     ANSWER (replaces the text above where it differs): observation points and vectors and the points and results of `evaluate*` are in the LOCAL frame of the support (`api-check.md`, OP2). Do NOT call `vector_to_local` on observation vectors.
     ANSWER: on a P1 mesh the weight of a tangent row is data weight x element volume (as `tangent_rows` of the base branch; keep it). P2 has no volume factor.
+    ANSWER: `--test mesh_constraints` needs `solve` (T018). Your check is `cargo test --release mesh_method::points` only (write unit tests first), plus clippy.
 
 - [x] T017 [P] [US1] [M] Write the evaluation functions (value, gradient, second derivative) (D5, FR-007).
   - Files: `packages/loop_interpolation_core/src/mesh_method/evaluate.rs`
@@ -249,7 +251,7 @@
     ANSWER (replaces the text above where it differs): observation points and vectors and the points and results of `evaluate*` are in the LOCAL frame of the support (`api-check.md`, OP2). 
     ANSWER (from T017): `evaluate::{values, gradients, second_derivatives}(v: &MeshView, u: &[f64], points: &[f64]) -> Vec<f64>`. Before each call: check "solve has run" first, then that `points.len()` is a multiple of 3 (else `InvalidInput`; the lookup panics). `evaluate_d2` on a P1 method returns `UnsupportedSetting { setting: "evaluate_d2", method: "pli" }`. Remove the `#[allow(dead_code)]` on `mesh_method` in lib.rs only if no warning stays (bounds/support stubs may still need `#[allow(unused)]`); lib.rs may be changed for this.
 
-- [ ] T019 [P] [US1] [M] Test: story 1 scenarios and edge cases (outside points, dropped counts, warm start, ties, parts, non-convergence).
+- [x] T019 [P] [US1] [M] Test: story 1 scenarios and edge cases (outside points, dropped counts, warm start, ties, parts, non-convergence).
   - Files: `packages/loop_interpolation_core/tests/mesh_constraints.rs`
   - Needs: T010, T013
   - Wave: 6

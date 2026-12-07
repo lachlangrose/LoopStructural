@@ -32,7 +32,13 @@
     },
     {
       "wave": 5,
-      "base": "c4aa1d56"
+      "base": "c4aa1d56",
+      "commit": "daadb0de",
+      "review": "pass after fixes 8bbd831a and the 325 limit (maintainer accepted, no third round)"
+    },
+    {
+      "wave": 6,
+      "base": "7d907be0"
     }
   ],
   "runs": {
@@ -119,13 +125,67 @@
         "model": "sonnet",
         "result": "pass"
       }
+    ],
+    "T010": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T014": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T015": [
+      {
+        "model": "sonnet",
+        "result": "pass (resumed after API 529)"
+      }
+    ],
+    "T017": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T021": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T022": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      },
+      {
+        "model": "sonnet",
+        "result": "pass (review fix)"
+      }
+    ],
+    "T025": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      },
+      {
+        "model": "sonnet",
+        "result": "pass (review fix)"
+      },
+      {
+        "model": "sonnet",
+        "result": "pass (recheck fix)"
+      }
     ]
   },
   "findings": {
-    "found": 15,
+    "found": 24,
     "rejected": 0,
     "dropped": 0,
-    "fixed": 4,
+    "fixed": 11,
     "open_minor": [
       "tests/native/test_mesh_fixtures.py: np.allclose keeps atol=1e-8, so the check is weaker than rtol 1e-12 (T012)",
       "make_mesh_fixtures.py: fold.weights.norm is the target norm, not a weight (T024)",
@@ -137,7 +197,8 @@
       "sparse_admm.rs: the pre-solve convergence flag is not read (T006)",
       "view.rs: no test fixes the d2 component order with literal axis pairs (T008)",
       "sparse_admm.rs: admm_abs_tol is not scaled with rho (T006)",
-      "sparse_admm.rs: one mean rho does not help very uneven data weights (T006)"
+      "sparse_admm.rs: one mean rho does not help very uneven data weights (T006)",
+      "mesh_constraints.rs: no tests for negative or zero setting values, NaN bound, wrong array lengths, nothing stored on error (T010)"
     ]
   }
 }
