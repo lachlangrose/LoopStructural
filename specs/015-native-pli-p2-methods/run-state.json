@@ -38,7 +38,13 @@
     },
     {
       "wave": 6,
-      "base": "7d907be0"
+      "base": "7d907be0",
+      "commit": "b7eb6e01",
+      "review": "pass after fix 528526de"
+    },
+    {
+      "wave": 7,
+      "base": "528526de"
     }
   ],
   "runs": {
@@ -179,13 +185,29 @@
         "model": "sonnet",
         "result": "pass (recheck fix)"
       }
+    ],
+    "T011": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      },
+      {
+        "model": "sonnet",
+        "result": "pass (review fix)"
+      }
+    ],
+    "T019": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
     ]
   },
   "findings": {
-    "found": 24,
+    "found": 29,
     "rejected": 0,
     "dropped": 0,
-    "fixed": 11,
+    "fixed": 12,
     "open_minor": [
       "tests/native/test_mesh_fixtures.py: np.allclose keeps atol=1e-8, so the check is weaker than rtol 1e-12 (T012)",
       "make_mesh_fixtures.py: fold.weights.norm is the target norm, not a weight (T024)",
@@ -198,7 +220,10 @@
       "view.rs: no test fixes the d2 component order with literal axis pairs (T008)",
       "sparse_admm.rs: admm_abs_tol is not scaled with rho (T006)",
       "sparse_admm.rs: one mean rho does not help very uneven data weights (T006)",
-      "mesh_constraints.rs: no tests for negative or zero setting values, NaN bound, wrong array lengths, nothing stored on error (T010)"
+      "mesh_constraints.rs: no tests for negative or zero setting values, NaN bound, wrong array lengths, nothing stored on error (T010)",
+      "method.rs: tol accepts NaN, negative and infinite values (T011)",
+      "method.rs: observation and support kind name functions are copies of fdi_method.rs (T011)",
+      "mesh_constraints.rs: no bad-weight test for add_support_constraint (T019)"
     ]
   }
 }

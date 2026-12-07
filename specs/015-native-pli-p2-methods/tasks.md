@@ -211,7 +211,7 @@
     Use `par_map` for the loops over faces. Unit tests: one P1 mesh of two tetrahedra: the jump row of a linear field is 0 (apply row to the node values); a P2 quadratic field has jump rows 0 and steepness row `xx` = 2 * coefficient.
     Rust: `///` docs on public items; `cargo fmt --check` and `cargo clippy --all-targets -- -D warnings` pass (run in `packages/loop_interpolation_core`). Mesh and 013 names: use `specs/015-native-pli-p2-methods/api-check.md` (T002); plan names are in `specs/015-native-pli-p2-methods/plan.md` D2.
 
-- [ ] T016 [US1] [M] Write the point-constraint rows: value, gradient, normal, tangent, interface (D3, FR-003).
+- [x] T016 [US1] [M] Write the point-constraint rows: value, gradient, normal, tangent, interface (D3, FR-003).
   - Files: `packages/loop_interpolation_core/src/mesh_method/points.rs`
   - Needs: T008, T019
   - Wave: 7
@@ -250,6 +250,7 @@
     Rust: `///` docs on public items; `cargo fmt --check` and `cargo clippy --all-targets -- -D warnings` pass (run in `packages/loop_interpolation_core`). Mesh and 013 names: use `specs/015-native-pli-p2-methods/api-check.md` (T002); plan names are in `specs/015-native-pli-p2-methods/plan.md` D2.
     ANSWER (replaces the text above where it differs): observation points and vectors and the points and results of `evaluate*` are in the LOCAL frame of the support (`api-check.md`, OP2). 
     ANSWER (from T017): `evaluate::{values, gradients, second_derivatives}(v: &MeshView, u: &[f64], points: &[f64]) -> Vec<f64>`. Before each call: check "solve has run" first, then that `points.len()` is a multiple of 3 (else `InvalidInput`; the lookup panics). `evaluate_d2` on a P1 method returns `UnsupportedSetting { setting: "evaluate_d2", method: "pli" }`. Remove the `#[allow(dead_code)]` on `mesh_method` in lib.rs only if no warning stays (bounds/support stubs may still need `#[allow(unused)]`); lib.rs may be changed for this.
+    ANSWER (from T016): `observation_rows` pushes one `dropped` entry per observation; add up the counts of entries with equal names in the report (as `FdiMethod::solve`).
 
 - [x] T019 [P] [US1] [M] Test: story 1 scenarios and edge cases (outside points, dropped counts, warm start, ties, parts, non-convergence).
   - Files: `packages/loop_interpolation_core/tests/mesh_constraints.rs`
@@ -431,6 +432,7 @@
     Weights `gpw`, `npw`, `cpw`, `tpw` multiply the per-point weights inside the `Observation` (the method has no such settings).
     Do not change a tolerance of spec 008. If a golden case changes by more than its tolerance, stop and report.
     ANSWER (replaces the text above where it differs): observation points and vectors and the points and results of `evaluate*` are in the LOCAL frame of the support (`api-check.md`, OP2). Pass the `restore_data` output with no change.
+    ANSWER (from T016): the method uses only the per-point weights and rejects weights <= 0, so multiply gpw/npw/cpw/tpw into the data weights, and do not add an observation whose family factor is 0 (or drop points with weight 0, as the old code did).
 
 - [ ] T034 [P] [Finish] [S] Empty `ROW_EXCEPTIONS` in the layer check (013 D11).
   - Files: `packages/loop_common_core/tools/check_layers.py`
