@@ -77,7 +77,8 @@
       "wave": 12,
       "base": "6e31a954fdf3126f50f2875e9b24b49507a1eefb",
       "commit": "745e7f2fd2d8651a0b45185027610cf58373e0fd",
-      "review": "end review: changes needed (1 major test gap), fixed; recheck pending"
+      "review": "pass (end review, 1 fix round, recheck pass)",
+      "fix_commit": "794c919a"
     }
   ],
   "runs": {
@@ -267,7 +268,8 @@
       "END: tetgen NodeIndexOutOfRange has no file/line (plan D8 chose this; spec edge case says it names file and line); element is 0-based position, value below base shows as 4294967295",
       "END: recipe faces.pairs accepted but not compared with support.faces().pairs (only count checked); future mesh sources could misalign quadrature rows",
       "END: new_p2_from_p1 builds the P1 mesh (lookup table too) only to validate, so P2 TetGen read builds the table twice (cost only)",
-      "END: SC-001 baseline compares 2582 vs 992250 elements (conservative); FR-011 and SC-006 have no automated test (wasm build and cargo tree checked by hand)"
+      "END: SC-001 baseline compares 2582 vs 992250 elements (conservative); FR-011 and SC-006 have no automated test (wasm build and cargo tree checked by hand)",
+      "END recheck: the .neigh checked_sub overflow path in tetgen.rs has no test"
     ]
   },
   "notes": [
