@@ -112,6 +112,10 @@
       "wave": 18,
       "commit": "9e7c6059fa82cf3977556e97c178e73d2700c2e4",
       "review": "pass (5 minor: 1,3,4,5 fixed in the next commit)"
+    },
+    {
+      "wave": 19,
+      "base": "94f3717c586f524c3480da9db2953025b7e13b1f"
     }
   ],
   "runs": {
@@ -372,6 +376,12 @@
         "model": "sonnet",
         "result": "pass (22 engine tests, 3 digest tests; check_layers exit 0)"
       }
+    ],
+    "T031": [
+      {
+        "model": "sonnet",
+        "result": "pass (max diff 8.9e-16, tier same-field 1e-4; fail run exits 1)"
+      }
     ]
   },
   "findings": {
@@ -415,7 +425,9 @@
       "Full pytest at wave 16 (tests): 11 failed, 3777 passed. Pre-existing at the real branch base ce827d32 (6c5e737f is NOT an ancestor of HEAD): tests/native_build test_solve_field_is_unchanged (hash e789.. vs aa32..), tests/native_folds ex_fold_3_p2_fold re-solve (surface distance 5244 > 10), 4 test_recipe_solved_fields, test_gradient_context. Caused by this work: tests/test_loop_common_shim.py `_clean_modules()` deletes LoopStructural.common* from sys.modules without restoring, so later tests see a second EuclideanTransformation class (test_transformation x2, probably the Surface/Observable pickle tests): fix in progress. map2loop EPSG:7850 failure is a PROJ environment problem. packages: loop_common 622 pass; loop_interpolation 1 fail (known), loop_link 3 fail (known: not installed in the venv).",
       "T030: left STALE after a load from the fields file: faults/foliations with cut_by, regions, faults, abuts, splays or fold; cubic profile constraints; domain faults; fold frames; Model.groups is empty so evaluate_ids gives -1. Untested: loaded foliations, JSON recipes with NaN/Infinity, a fields-file digest mismatch through the Engine, PoolSet with `parallel` in an engine test. Binding sites that build a pool per call (>=512 points): loop_model_core_py/src/lib.rs about lines 535, 566, 598, 653, 665, 1892, 1925, 1937, 1940, 1998, 2070, 2110, 2153, 2169.",
       "CORRECTION: the pickle failures test_transformation x2, test_observer, test_geological_model::test_save_with_default_arguments were caused by the shim test pollution of sys.modules (fixed by an autouse fixture in tests/test_loop_common_shim.py), not old failures. Still failing in tests/unit: test_native_fault_frame (old, tolerance) and test_frame_copy_and_lifecycle::test_fault_restoration_uses_current_frame[PLI] (NEW since the wave 16 full run: under investigation).",
-      "Wave 18 minor left open: the digest differs from Python for an integer beyond u64 (serde_json reads it as f64), for `1e999`, and for YAML 1.1 words (yes/no/on/off, 1_000, << merge keys) because serde_yaml_ng reads YAML 1.2; no example recipe has such values. The new `guarded_in` helper in loop_model_core_py wraps 12 binding sites in the cached PoolSet."
+      "Wave 18 minor left open: the digest differs from Python for an integer beyond u64 (serde_json reads it as f64), for `1e999`, and for YAML 1.1 words (yes/no/on/off, 1_000, << merge keys) because serde_yaml_ng reads YAML 1.2; no example recipe has such values. The new `guarded_in` helper in loop_model_core_py wraps 12 binding sites in the cached PoolSet.",
+      "tests/unit/modelling/test_frame_copy_and_lifecycle.py::test_fault_restoration_uses_current_frame[PLI] ('DID NOT RAISE StaleFrameError') is PRE-EXISTING: it fails 3 of 3 at the branch base ce827d32, at 2e532fbf, at 3ca47d4a and at HEAD; [FDI] passes. Likely the PLI fault frame does not take the fast path that calls interpolator._check_frame (_fault_segment.py:423, _native_faults.py:113). The wave 16 full run did not list it; not explained. test_native_fault_frame (tolerance) is also old.",
+      "T031: tier is `same-field` (value_rel 1e-8 x box 10000 = 1e-4), not `re-solve`; a NaN on one side only is a failure (stricter than spec 008); reference has 2220 NaN of 8000 points (outside the model); the one-off script is tests/native/make_example_reference.py (kept in the repo)."
     ]
   }
 }

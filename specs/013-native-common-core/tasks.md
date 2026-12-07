@@ -344,7 +344,7 @@
     `evaluate_feature` and `evaluate_ids` use `model::eval`; a Python-defined feature calls the callback and wraps its error in `ModelError::Callback`; unknown name gives `UnknownFeature`.
     Layer check (T022) addition (FR-020): `fault/pool.rs` holds `static POOLS: OnceLock<Mutex<HashMap<..>>>`, the only global state of the model crate. Remove it: the `Engine` owns its thread pools (one `Arc<rayon::ThreadPool>` for each thread count, in the engine value), and the callers get the pool from the engine or from a parameter. Two engines must not share a pool. `check_layers.py` rule 5 must find no `static`, `OnceLock`, `lazy_static` or `thread_local` in `loop_model_core/src` after this task.
 
-- [ ] T031 [US2] [M] Write the example program and run it in CI with no Python (FR-006, SC-003).
+- [x] T031 [US2] [M] Write the example program and run it in CI with no Python (FR-006, SC-003).
   - Files: `packages/loop_model_core/examples/evaluate_recipe.rs`, `tests/native/data/example.reference.json`
   - Needs: T030
   - Wave: 19
