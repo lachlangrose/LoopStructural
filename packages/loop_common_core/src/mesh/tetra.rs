@@ -1,6 +1,7 @@
 //! The methods of `TetraSupport`.
 
 use super::lookup::Lookup;
+use super::p2::{self, EdgeNumbering, add_edge_nodes};
 use super::{
     Faces, Located, Location, MeshError, NO_NEIGHBOUR, Obb, Order, Orientation, TetraSupport,
 };
@@ -113,13 +114,23 @@ impl TetraSupport {
 
     /// Make a P2 mesh from P1 elements. The edge nodes use `EdgeNumbering::Sorted`.
     pub fn new_p2_from_p1(
-        _nodes: Vec<[f64; 3]>,
-        _elements: Vec<u32>,
-        _neighbours: Option<Vec<u32>>,
-        _orientation: Orientation,
-        _frame: Option<RigidTransform>,
+        nodes: Vec<[f64; 3]>,
+        elements: Vec<u32>,
+        neighbours: Option<Vec<u32>>,
+        orientation: Orientation,
+        frame: Option<RigidTransform>,
     ) -> Result<TetraSupport, MeshError> {
-        todo!()
+        // Check the 4-node elements first, so an error names the P1 element.
+        TetraSupport::new(
+            Order::P1,
+            nodes.clone(),
+            elements.clone(),
+            neighbours.clone(),
+            orientation,
+            frame,
+        )?;
+        let (nodes, elements) = add_edge_nodes(&nodes, &elements, EdgeNumbering::Sorted);
+        TetraSupport::new(Order::P2, nodes, elements, neighbours, orientation, frame)
     }
 
     /// Return the 4 corner nodes of element `e`.
@@ -232,20 +243,19 @@ impl TetraSupport {
                 n[..4].copy_from_slice(&bary);
                 n
             }
-            // The P2 functions are in p2.rs, which has no stub yet (task T009).
-            Order::P2 => todo!(),
+            Order::P2 => p2::shape(bary),
         }
     }
 
     /// Return the shape function gradients of element `e`, local frame.
-    pub fn shape_gradients(&self, e: usize, _bary: [f64; 4]) -> [[f64; 3]; 10] {
+    pub fn shape_gradients(&self, e: usize, bary: [f64; 4]) -> [[f64; 3]; 10] {
         match self.order {
             Order::P1 => {
                 let mut n = [[0.0; 3]; 10];
                 n[..4].copy_from_slice(&self.bary_gradients(e));
                 n
             }
-            Order::P2 => todo!(),
+            Order::P2 => p2::shape_gradients(self, e, bary),
         }
     }
 }

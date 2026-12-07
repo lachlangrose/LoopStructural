@@ -101,6 +101,12 @@
         "model": "sonnet",
         "result": "pass"
       }
+    ],
+    "T009": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
     ]
   },
   "findings": {

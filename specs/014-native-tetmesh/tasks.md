@@ -99,7 +99,7 @@
   - Context: Mesh: `TetraSupport::from_grid(&StructuredGrid3D { origin: [10.0,-3.0,2.0], nsteps: [7,5,4], step_vector: [0.5,2.0,1.5] }, Order::P1 or P2, None)` (grid `aniso`). Read `tests/data/shape_p1.bin` and `shape_p2.bin` with `f64::from_le_bytes` (layout: first 8 bytes = kept count `n`; then `n` records of `3 + 4 + 1 + 10 + 30` float64: `x y z`, `bary[4]`, element index, `N[10]`, `dN[10 x 3]` row-major).
     For each record: `locate(p)` gives the same element index and `bary` to `1e-9`; `shape(bary)` equals `N` and `shape_gradients(e, bary)` equals `dN`; tolerances (OP9): values absolute `1e-10`, gradients absolute `1e-8`. Also: the sum of the shape values is 1 (1e-12); for nodal values `a . x + c` the interpolated value `sum N_i f_i` and gradient `sum dN_i f_i` are exact (1e-9) at 100 random points, for P1 and P2 (P2 node coordinates from `nodes()`).
 
-- [ ] T009 [Found] [M] Implement P2: edge nodes, `new_p2_from_p1`, P2 shape functions and gradients (D6, D7; OP5, OP6).
+- [x] T009 [Found] [M] Implement P2: edge nodes, `new_p2_from_p1`, P2 shape functions and gradients (D6, D7; OP5, OP6).
   - Files: `packages/loop_common_core/src/mesh/p2.rs`, `packages/loop_common_core/src/mesh/tetra.rs`
   - Needs: T007, T008
   - Wave: 5
