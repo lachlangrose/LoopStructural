@@ -382,3 +382,96 @@ fn tiny_element_is_found_at_its_barycentre() {
         assert_eq!(mesh.locate_batch(&p).element, vec![e as u32]);
     }
 }
+
+/// Centre and outward unit normal of boundary faces (faces that only one element has).
+fn boundary_faces(mesh: &TetraSupport) -> Vec<([f64; 3], [f64; 3])> {
+    let nodes = mesh.nodes();
+    let mut count: std::collections::HashMap<[u32; 3], usize> = std::collections::HashMap::new();
+    let mut owner: Vec<([u32; 3], u32)> = Vec::new();
+    for e in 0..mesh.n_elements() {
+        let c = &mesh.element(e)[..4];
+        for opp in 0..4 {
+            let mut f: Vec<u32> = (0..4).filter(|&k| k != opp).map(|k| c[k]).collect();
+            f.sort_unstable();
+            let key = [f[0], f[1], f[2]];
+            *count.entry(key).or_insert(0) += 1;
+            owner.push((key, c[opp]));
+        }
+    }
+    let mut out = Vec::new();
+    for (key, opposite) in owner {
+        if count[&key] != 1 {
+            continue;
+        }
+        let [a, b, c] = key.map(|i| nodes[i as usize]);
+        let o = nodes[opposite as usize];
+        let sub = |x: [f64; 3], y: [f64; 3]| [x[0] - y[0], x[1] - y[1], x[2] - y[2]];
+        let (u, v) = (sub(b, a), sub(c, a));
+        let mut n = [
+            u[1] * v[2] - u[2] * v[1],
+            u[2] * v[0] - u[0] * v[2],
+            u[0] * v[1] - u[1] * v[0],
+        ];
+        let len = (n[0] * n[0] + n[1] * n[1] + n[2] * n[2]).sqrt();
+        let towards = sub(o, a);
+        let sign = if n[0] * towards[0] + n[1] * towards[1] + n[2] * towards[2] > 0.0 {
+            -1.0
+        } else {
+            1.0
+        };
+        for x in &mut n {
+            *x *= sign / len;
+        }
+        out.push((std::array::from_fn(|k| (a[k] + b[k] + c[k]) / 3.0), n));
+    }
+    out
+}
+
+/// Check the points that are `dist` outside boundary faces. Return the number of points
+/// that the explicit check finds inside.
+fn check_outside_faces(mesh: &TetraSupport, dist: f64) -> usize {
+    let faces = boundary_faces(mesh);
+    assert!(!faces.is_empty());
+    let step = (faces.len() / 100).max(1);
+    let mut found_inside = 0;
+    for (centre, n) in faces.iter().step_by(step) {
+        let p: [f64; 3] = std::array::from_fn(|k| centre[k] + dist * n[k]);
+        let batch = mesh.locate_batch(&p);
+        let single = mesh.locate(p);
+        let brute = mesh.locate_brute_force(p);
+        if dist > BARY_TOL {
+            // Clearly outside: no element for all three.
+            assert!(
+                single.is_none() && brute.is_none(),
+                "point {p:?} is outside"
+            );
+            assert_eq!(batch.element[0], NO_ELEMENT, "point {p:?} is outside");
+            continue;
+        }
+        if let Some(expected) = explicit_first(mesh, p) {
+            found_inside += 1;
+            assert_eq!(single.map(|l| l.element), Some(expected), "locate {p:?}");
+            assert_eq!(brute.map(|l| l.element), Some(expected), "brute {p:?}");
+            assert_eq!(batch.element[0] as usize, expected, "batch {p:?}");
+        }
+    }
+    found_inside
+}
+
+#[test]
+fn point_just_outside_a_boundary_face_is_inside_by_tolerance() {
+    let meshes = [
+        unit(),
+        Raw::of(&unit()).turned().build(),
+        Raw::of(&fixture()).turned().build(),
+    ];
+    let mut total = 0;
+    for mesh in &meshes {
+        for dist in [3e-10, 9e-10] {
+            total += check_outside_faces(mesh, dist);
+        }
+        // A point 1e-7 outside is not inside.
+        check_outside_faces(mesh, 1e-7);
+    }
+    assert!(total >= 10, "only {total} points are inside");
+}

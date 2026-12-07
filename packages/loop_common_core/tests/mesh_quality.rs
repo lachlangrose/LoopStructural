@@ -65,17 +65,51 @@ fn degenerate_element_gives_zero() {
     assert_eq!(q.radius_ratio, 0.0);
 }
 
+/// Check that two reports have the same five numbers and the same element list.
+fn assert_reports_equal(a: &QualityReport, b: &QualityReport) {
+    assert_eq!(a.elements.len(), b.elements.len());
+    for (x, y) in a.elements.iter().zip(&b.elements) {
+        assert!((x.min_dihedral_deg - y.min_dihedral_deg).abs() < 1e-12);
+        assert!((x.radius_ratio - y.radius_ratio).abs() < 1e-12);
+    }
+    assert!((a.min_dihedral_deg - b.min_dihedral_deg).abs() < 1e-12);
+    assert!((a.mean_min_dihedral_deg - b.mean_min_dihedral_deg).abs() < 1e-12);
+    assert!((a.min_radius_ratio - b.min_radius_ratio).abs() < 1e-12);
+    assert!((a.mean_radius_ratio - b.mean_radius_ratio).abs() < 1e-12);
+}
+
 #[test]
 fn p1_and_p2_reports_agree() {
-    let p1 = grid_mesh([0.0; 3], [4, 4, 4], [1.0; 3], Order::P1).quality();
-    let p2 = grid_mesh([0.0; 3], [4, 4, 4], [1.0; 3], Order::P2).quality();
-    assert_eq!(p1.elements.len(), p2.elements.len());
-    for (a, b) in p1.elements.iter().zip(&p2.elements) {
-        assert!((a.min_dihedral_deg - b.min_dihedral_deg).abs() < 1e-9);
-        assert!((a.radius_ratio - b.radius_ratio).abs() < 1e-12);
+    let cases = [
+        ([0.0; 3], [4, 4, 4], [1.0; 3]),
+        ([10.0, -3.0, 2.0], [7, 5, 4], [0.5, 2.0, 1.5]),
+    ];
+    for (origin, nsteps, step) in cases {
+        let p1 = grid_mesh(origin, nsteps, step, Order::P1).quality();
+        let p2 = grid_mesh(origin, nsteps, step, Order::P2).quality();
+        assert_reports_equal(&p1, &p2);
     }
-    assert!((p1.min_dihedral_deg - p2.min_dihedral_deg).abs() < 1e-9);
-    assert!((p1.mean_radius_ratio - p2.mean_radius_ratio).abs() < 1e-12);
+}
+
+#[test]
+fn report_follows_element_quality_of_corners() {
+    for order in [Order::P1, Order::P2] {
+        let mesh = grid_mesh([10.0, -3.0, 2.0], [7, 5, 4], [0.5, 2.0, 1.5], order);
+        let r = mesh.quality();
+        assert_eq!(r.elements.len(), mesh.n_elements());
+        for (e, got) in r.elements.iter().enumerate() {
+            let ids = mesh.element(e);
+            let corners = [0, 1, 2, 3].map(|k| mesh.nodes()[ids[k] as usize]);
+            let want = element_quality(corners);
+            assert!((got.min_dihedral_deg - want.min_dihedral_deg).abs() < 1e-12);
+            assert!((got.radius_ratio - want.radius_ratio).abs() < 1e-12);
+            assert!(got.radius_ratio > 0.0 && got.radius_ratio <= 1.0, "{got:?}");
+            assert!(
+                got.min_dihedral_deg > 0.0 && got.min_dihedral_deg <= 70.5288 + 1e-6,
+                "{got:?}"
+            );
+        }
+    }
 }
 
 #[test]

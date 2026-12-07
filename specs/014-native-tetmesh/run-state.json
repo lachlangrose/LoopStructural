@@ -162,10 +162,10 @@
     ]
   },
   "findings": {
-    "found": 11,
+    "found": 19,
     "rejected": 0,
     "dropped": 0,
-    "fixed": 0,
+    "fixed": 4,
     "open_minor": [
       "W2: recipe faces.pairs no longer checked against support.faces().pairs (model_core_py lib.rs ~1235; quadrature order assumption)",
       "W2: mesh_extra locate_local does to_world then to_local round trip (~1e-16); recheck after T007",
@@ -178,7 +178,11 @@
       "W4: duplicate elements give 4 duplicate face pairs",
       "W6: tetgen.rs index arithmetic can overflow on bad data (debug panic); base not limited to 0/1 (use checked ops or reject)",
       "W6: split.rs Vec::with_capacity for huge valid grid (1600^3) may abort",
-      "W7: mesh_lookup compares brute force on a stride sample (budget 3e8 element tests per mesh), not every point; locate vs locate_batch compared for all points"
+      "W7: mesh_lookup compares brute force on a stride sample (budget 3e8 element tests per mesh), not every point; locate vs locate_batch compared for all points",
+      "W7: mesh_lookup check_special runs only on P1 meshes",
+      "W7: mesh_lookup tiny-element mesh is 2 elements, no table-cell effects",
+      "W7: mesh_frame tests only one far-outside point",
+      "W7: thin grid thickness is 2.5e-4 of length, task said 1e-3"
     ]
   },
   "notes": [
@@ -187,6 +191,7 @@
     "T005 widened by user to edit loop_model_core tests and loop_model_core_py",
     "T005 also moved loop_model_core src to new API; FaceQuadrature and shape_d2 in model/mesh_extra.rs (move to loop_interpolation_core in spec 015). TetraSupport fields are private, not pub(super). shape_d2 re-derived, check against old once T007 done.",
     "T009 Files widened by orchestrator: tetra.rs added (T005 had no p2::shape stubs). Report to user.",
-    "User decision: split-grid face nodes compared as sets, normals up to sign (Python tie-break is unstable)"
+    "User decision: split-grid face nodes compared as sets, normals up to sign (Python tie-break is unstable)",
+    "W7 incident: a T016 fix worker ran cargo fmt and git apply -R, which wiped the T014 and T018 fixes; both redone. Rule: workers format their own file only."
   ]
 }
