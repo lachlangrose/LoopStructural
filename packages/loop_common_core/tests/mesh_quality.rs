@@ -141,6 +141,11 @@ fn unit_grid_report() {
     let r = mesh.quality();
     assert_eq!(r.elements.len(), 320);
     print_report("unit", &r);
+    // Values measured with the current implementation (plan D12).
+    assert!((r.min_dihedral_deg - 54.735610317245346).abs() < 1e-9);
+    assert!((r.mean_min_dihedral_deg - 57.89424412689842).abs() < 1e-9);
+    assert!((r.min_radius_ratio - 0.7320508075688774).abs() < 1e-9);
+    assert!((r.mean_radius_ratio - 0.7856406460550989).abs() < 1e-9);
 }
 
 #[test]
@@ -149,6 +154,11 @@ fn aniso_grid_report() {
     let r = mesh.quality();
     assert_eq!(r.elements.len(), mesh.n_elements());
     print_report("aniso", &r);
+    // Values measured with the current implementation.
+    assert!((r.min_dihedral_deg - 22.61986494804042).abs() < 1e-9);
+    assert!((r.mean_min_dihedral_deg - 23.432837477267523).abs() < 1e-9);
+    assert!((r.min_radius_ratio - 0.44126130406091413).abs() < 1e-9);
+    assert!((r.mean_radius_ratio - 0.46162721040218574).abs() < 1e-9);
 }
 
 #[test]

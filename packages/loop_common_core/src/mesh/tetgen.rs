@@ -82,6 +82,14 @@ impl<'a> Lines<'a> {
     }
 }
 
+/// The index that line `k` must have: `base + k`. A value that overflows is a read error.
+fn next_index(lines: &Lines, line: usize, base: i64, k: usize) -> Result<i64, MeshError> {
+    i64::try_from(k)
+        .ok()
+        .and_then(|k| base.checked_add(k))
+        .ok_or_else(|| lines.err(line, "index is too large"))
+}
+
 /// Read the node file. Returns the nodes and the node base (0 or 1).
 fn read_nodes(src: TetgenSource) -> Result<(Vec<[f64; 3]>, i64), MeshError> {
     let mut lines = Lines::new(src);
@@ -97,7 +105,7 @@ fn read_nodes(src: TetgenSource) -> Result<(Vec<[f64; 3]>, i64), MeshError> {
         let index = lines.int(line, f[0])?;
         if k == 0 {
             base = index;
-        } else if index != base + k as i64 {
+        } else if index != next_index(&lines, line, base, k)? {
             return Err(lines.err(line, format!("node index {index} is out of order")));
         }
         let mut p = [0.0; 3];
@@ -135,12 +143,15 @@ fn read_elements(
         let index = lines.int(line, f[0])?;
         if k == 0 {
             base = index;
-        } else if index != base + k as i64 {
+        } else if index != next_index(&lines, line, base, k)? {
             return Err(lines.err(line, format!("element index {index} is out of order")));
         }
         let mut row = [0u32; 4];
         for (c, slot) in row.iter_mut().enumerate() {
-            let v = lines.int(line, f[c + 1])? - node_base;
+            let v = lines
+                .int(line, f[c + 1])?
+                .checked_sub(node_base)
+                .ok_or_else(|| lines.err(line, "index is too large"))?;
             if v < 0 || v >= n_nodes as i64 {
                 return Err(MeshError::NodeIndexOutOfRange {
                     element: k,
@@ -184,7 +195,9 @@ fn read_neighbours(
             if v == -1 {
                 continue;
             }
-            let e = v - element_base;
+            let e = v
+                .checked_sub(element_base)
+                .ok_or_else(|| lines.err(line, "index is too large"))?;
             if e < 0 || e >= n_elements as i64 {
                 return Err(lines.err(line, format!("neighbour {v} is out of range")));
             }

@@ -77,7 +77,7 @@
       "wave": 12,
       "base": "6e31a954fdf3126f50f2875e9b24b49507a1eefb",
       "commit": "745e7f2fd2d8651a0b45185027610cf58373e0fd",
-      "review": "pending"
+      "review": "end review: changes needed (1 major test gap), fixed; recheck pending"
     }
   ],
   "runs": {
@@ -237,10 +237,10 @@
     ]
   },
   "findings": {
-    "found": 24,
+    "found": 31,
     "rejected": 0,
     "dropped": 0,
-    "fixed": 4,
+    "fixed": 7,
     "open_minor": [
       "W2: recipe faces.pairs no longer checked against support.faces().pairs (model_core_py lib.rs ~1235; quadrature order assumption)",
       "W2: mesh_extra locate_local does to_world then to_local round trip (~1e-16); recheck after T007",
@@ -262,7 +262,12 @@
       "W8: lookup.rs nc product in usize overflows on 32-bit targets before the cap loop (use u64/checked_mul)",
       "W8: zero-extent best box gives one cell (linear scan); only coplanar meshes",
       "W8: quality.rs degenerate threshold underflows below ~1e-100 edges (non-finite check still catches)",
-      "W9: lookup_timing does not count found points (a miss could look fast); optional stderr count"
+      "W9: lookup_timing does not count found points (a miss could look fast); optional stderr count",
+      "END: TETGEN_SIGN=1.0 verified only on stand-in fixture (not real TetGen output); confirm with the real set and SC-003",
+      "END: tetgen NodeIndexOutOfRange has no file/line (plan D8 chose this; spec edge case says it names file and line); element is 0-based position, value below base shows as 4294967295",
+      "END: recipe faces.pairs accepted but not compared with support.faces().pairs (only count checked); future mesh sources could misalign quadrature rows",
+      "END: new_p2_from_p1 builds the P1 mesh (lookup table too) only to validate, so P2 TetGen read builds the table twice (cost only)",
+      "END: SC-001 baseline compares 2582 vs 992250 elements (conservative); FR-011 and SC-006 have no automated test (wasm build and cargo tree checked by hand)"
     ]
   },
   "notes": [

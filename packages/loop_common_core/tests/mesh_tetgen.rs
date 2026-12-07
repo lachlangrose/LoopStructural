@@ -303,3 +303,51 @@ fn bad_coordinates_give_read_error() {
         );
     }
 }
+
+#[test]
+fn p2_tetgen_uses_sorted_numbering() {
+    let (node, ele) = (
+        common::fixture_text("box.node"),
+        common::fixture_text("box.ele"),
+    );
+    let src = |name, text| TetgenSource { name, text };
+    let p1 = read_tetgen(src("n", &node), src("e", &ele), None, Order::P1, None).unwrap();
+    let p2 = read_tetgen(src("n", &node), src("e", &ele), None, Order::P2, None).unwrap();
+    let edges = [(0, 1), (0, 2), (0, 3), (1, 2), (1, 3), (2, 3)];
+    let slot = [6, 9, 5, 7, 8, 4];
+    let mut keys: Vec<(u32, u32)> = (0..p1.n_elements())
+        .flat_map(|e| {
+            let c = p1.element(e).to_vec();
+            edges.map(|(i, j)| (c[i].min(c[j]), c[i].max(c[j])))
+        })
+        .collect();
+    keys.sort_unstable();
+    keys.dedup();
+    let n1 = p1.n_nodes() as u32;
+    for e in 0..p2.n_elements() {
+        let r = p2.element(e);
+        assert_eq!(&r[..4], p1.element(e));
+        for (k, &(i, j)) in edges.iter().enumerate() {
+            let rank = keys
+                .binary_search(&(r[i].min(r[j]), r[i].max(r[j])))
+                .unwrap() as u32;
+            assert_eq!(r[slot[k]], n1 + rank, "element {e} edge {k}");
+        }
+    }
+}
+
+#[test]
+fn index_overflow_in_node_file_gives_read_error() {
+    let node = "2 3 0 0\n9223372036854775807 0 0 0\n0 1 0 0\n";
+    let ele = "1 4 0\n0 0 0 0 0\n";
+    let err = read(node, ele, None, Order::P1).expect_err("must fail");
+    assert!(matches!(err, MeshError::Read { .. }), "got {err:?}");
+}
+
+#[test]
+fn index_overflow_with_smallest_base_gives_read_error() {
+    let node = "1 3 0 0\n-9223372036854775808 0 0 0\n";
+    let ele = "1 4 0\n0 0 0 0 0\n";
+    let err = read(node, ele, None, Order::P1).expect_err("must fail");
+    assert!(matches!(err, MeshError::Read { .. }), "got {err:?}");
+}
