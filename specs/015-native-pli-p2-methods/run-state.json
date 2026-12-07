@@ -14,7 +14,13 @@
     },
     {
       "wave": 2,
-      "base": "d6ac78b5"
+      "base": "d6ac78b5",
+      "commit": "87ed4334",
+      "review": "pass"
+    },
+    {
+      "wave": 3,
+      "base": "87ed4334"
     }
   ],
   "runs": {
@@ -41,15 +47,34 @@
         "model": "sonnet",
         "result": "deferred: machine not idle"
       }
+    ],
+    "T004": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T013": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T024": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
     ]
   },
   "findings": {
-    "found": 3,
+    "found": 4,
     "rejected": 0,
     "dropped": 0,
     "fixed": 2,
     "open_minor": [
-      "tests/native/test_mesh_fixtures.py: np.allclose keeps atol=1e-8, so the check is weaker than rtol 1e-12 (T012)"
+      "tests/native/test_mesh_fixtures.py: np.allclose keeps atol=1e-8, so the check is weaker than rtol 1e-12 (T012)",
+      "make_mesh_fixtures.py: fold.weights.norm is the target norm, not a weight (T024)"
     ]
   }
 }

@@ -70,7 +70,7 @@
     `lib.rs`: add `mod sparse_admm;` next to `pub mod sparse;`.
     Rust: `///` docs on public items; `cargo fmt --check` and `cargo clippy --all-targets -- -D warnings` pass (run in `packages/loop_interpolation_core`).
 
-- [ ] T005 [P] [Found] [M] Test: bounded sparse solve on analytic cases (FR-013, OP4).
+- [x] T005 [P] [Found] [M] Test: bounded sparse solve on analytic cases (FR-013, OP4).
   - Files: `packages/loop_interpolation_core/tests/sparse_bounds.rs`
   - Needs: T004
   - Wave: 3
@@ -97,7 +97,7 @@
 
 ## Phase 3: Stage S2, mesh method foundation and PLI (user story 1)
 
-- [ ] T007 [P] [Found] [M] Make the `mesh_method` module tree with shared row types (D3).
+- [x] T007 [P] [Found] [M] Make the `mesh_method` module tree with shared row types (D3).
   - Files: `packages/loop_interpolation_core/src/mesh_method/mod.rs`, `packages/loop_interpolation_core/src/mesh_method/rows.rs`, `packages/loop_interpolation_core/src/mesh_method/view.rs`, `packages/loop_interpolation_core/src/mesh_method/regularise.rs`, `packages/loop_interpolation_core/src/mesh_method/points.rs`, `packages/loop_interpolation_core/src/mesh_method/support.rs`, `packages/loop_interpolation_core/src/mesh_method/bounds.rs`, `packages/loop_interpolation_core/src/mesh_method/method.rs`, `packages/loop_interpolation_core/src/mesh_method/evaluate.rs`, `packages/loop_interpolation_core/src/mesh_method/factory.rs`, `packages/loop_interpolation_core/src/lib.rs`, `packages/loop_interpolation_core/Cargo.toml`
   - Needs: T002, T004
   - Wave: 3
@@ -107,6 +107,7 @@
     Also in `rows.rs`: `pub enum SampleRule { Centroid, Gauss4 }` (derive Debug, Clone, Copy, PartialEq); `pub(crate) struct BoundBlock { name: String, width: usize, cols: Vec<usize>, coefs: Vec<f64>, lower: Vec<f64>, upper: Vec<f64> }`; `pub(crate) struct Assembly { blocks: Vec<RowBlock>, bounds: Vec<BoundBlock>, dropped: Vec<DroppedCount>, warnings: Vec<String> }` (Default); `pub(crate) struct MeshSettings { solver: Settings, ridge_factor: Option<f64>, regularisation: f64, steepness_weight: f64, sample_rule: SampleRule }` with `Default` = `Settings::default()`, `None`, 0.1, 0.01, `Gauss4`.
     Unit tests (write first): `block` returns `None` for no rows; `contract` of a gradient matrix with `v`; `strike_dip` of `[0,0,1]` gives two vectors orthogonal to it and to each other; `par_map` keeps the order.
     Rust: `///` docs on public items; `cargo fmt --check` and `cargo clippy --all-targets -- -D warnings` pass (run in `packages/loop_interpolation_core`). Mesh and 013 names: use `specs/015-native-pli-p2-methods/api-check.md` (T002); plan names are in `specs/015-native-pli-p2-methods/plan.md` D2.
+    ANSWER: `serde_json` is already in `[dev-dependencies]` (T013 added it). The stub fields of T004 give one known `dead_code` clippy error in `sparse.rs` until T006; ignore only that one.
 
 - [ ] T008 [P] [Found] [M] Write the mesh adapter `MeshView`, the P2 second derivatives and the face samples (D2).
   - Files: `packages/loop_interpolation_core/src/mesh_method/view.rs`
@@ -119,6 +120,7 @@
     Tests: `shape_d2` equals a central difference (step 1e-5, tolerance 1e-6) of `shape_gradients` along each axis on a unit corner tetrahedron P2; each node column sums to 0 over `shape`-partition (sum over nodes of `shape_d2` = 0); `face_samples` bary sums to 1 and `sum bary_a * corner = local`.
     Rust: `///` docs on public items; `cargo fmt --check` and `cargo clippy --all-targets -- -D warnings` pass (run in `packages/loop_interpolation_core`). Mesh and 013 names: use `specs/015-native-pli-p2-methods/api-check.md` (T002); plan names are in `specs/015-native-pli-p2-methods/plan.md` D2.
     ANSWER (replaces the text above where it differs): observation points and vectors and the points and results of `evaluate*` are in the LOCAL frame of the support (`api-check.md`, OP2). `MeshView::locate_batch` takes local points and applies `to_world` before `TetraSupport::locate_batch`. The second-derivative component order is `[xx, xy, xz, yy, yz, zz]` = axis pairs (0,0),(0,1),(0,2),(1,1),(1,2),(2,2) (not the order written above).
+    ANSWER: one known `dead_code` clippy error in `sparse.rs` exists until T006 (same wave).
 
 - [ ] T009 [P] [US1] [M] Write the stubs of `MeshMethod`: struct, constructors, `Interpolator` with `todo!()` (D1).
   - Files: `packages/loop_interpolation_core/src/mesh_method/method.rs`
@@ -130,6 +132,7 @@
     `impl Interpolator for MeshMethod`: every method has the signature of the trait (013 D2) and the body `todo!()`. `pub fn evaluate_d2(&self, points: &[f64]) -> Result<Vec<f64>, CoreError>` with `todo!()`. `capabilities()` returns `&self.caps` (real).
     Do not remove the stubs of the other files of `mesh_method/`.
     Rust: `///` docs on public items; `cargo fmt --check` and `cargo clippy --all-targets -- -D warnings` pass (run in `packages/loop_interpolation_core`). Mesh and 013 names: use `specs/015-native-pli-p2-methods/api-check.md` (T002); plan names are in `specs/015-native-pli-p2-methods/plan.md` D2.
+    ANSWER: one known `dead_code` clippy error in `sparse.rs` exists until T006 (same wave).
 
 - [ ] T010 [P] [US1] [M] Test: settings, capabilities and input checks of the methods (FR-008, FR-012; story 1 scenario 4).
   - Files: `packages/loop_interpolation_core/tests/mesh_constraints.rs`

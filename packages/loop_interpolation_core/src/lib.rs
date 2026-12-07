@@ -11,6 +11,9 @@ pub mod fdi_method;
 pub mod field;
 pub mod interpolator;
 pub mod memory;
+// Many mesh method items have no user until T018. T018 removes this attribute.
+#[allow(dead_code)]
+pub mod mesh_method;
 pub(crate) mod par;
 pub mod problem;
 pub mod report;
@@ -56,6 +59,7 @@ pub use interpolator::{
 pub use loop_common_core::{BoundKind, CoreError, StructuredGrid3D, ViolatedConstraint};
 pub use loop_common_core::{error, grid};
 pub use memory::{MemTracker, ProblemCounts, estimate, max_grid_for_budget};
+pub use mesh_method::{MeshMethod, P2Method, PliMethod, SampleRule};
 pub use problem::Problem;
 pub use report::{MemoryEstimate, Progress, SolveReport, Stage, Step};
 pub use session::SolveSession;
