@@ -2,7 +2,8 @@
 //!
 //! A `SparseProblem` holds weighted rows of a sparse matrix over `dof`
 //! unknowns. It minimises `sum_r (w_r (a_r . x - b_r))^2 + ridge^2 |x|^2`
-//! with preconditioned conjugate gradient.
+//! with preconditioned conjugate gradient. `solve_bounded` also holds the bound
+//! rows `lower <= q . x <= upper`.
 
 use crate::PAR_MIN_LEN;
 use crate::cg::conjugate_gradient_preconditioned;
@@ -36,7 +37,7 @@ pub struct SparseProblem {
 }
 
 /// Normal operator `A^T W^2 A + ridge^2 I` of a `SparseProblem`.
-struct NormalOperator<'a> {
+pub(crate) struct NormalOperator<'a> {
     problem: &'a SparseProblem,
     w2: Vec<f64>,
     ridge2: f64,
@@ -51,7 +52,7 @@ struct NormalOperator<'a> {
 
 impl<'a> NormalOperator<'a> {
     /// Build the column form, the diagonal and the right-hand side.
-    fn from_problem(problem: &'a SparseProblem) -> NormalOperator<'a> {
+    pub(crate) fn from_problem(problem: &'a SparseProblem) -> NormalOperator<'a> {
         let n_rows = problem.n_rows();
         let dof = problem.dof;
         let nnz = problem.cols.len();
@@ -103,45 +104,88 @@ impl<'a> NormalOperator<'a> {
     }
 
     /// Set `out = A^T W^2 A x + ridge^2 x`.
-    fn apply(&self, x: &[f64], out: &mut [f64]) {
+    pub(crate) fn apply(&self, x: &[f64], out: &mut [f64]) {
+        let ridge2 = self.ridge2;
+        let mut ax = self.ax.borrow_mut();
+        self.forward(x, &mut ax);
+        ax.par_iter_mut()
+            .zip(self.w2.par_iter())
+            .with_min_len(PAR_MIN_LEN)
+            .for_each(|(a, w)| *a *= w);
+        self.transpose(&ax, out);
+        out.par_iter_mut()
+            .zip(x.par_iter())
+            .with_min_len(PAR_MIN_LEN)
+            .for_each(|(o, v)| *o += ridge2 * v);
+    }
+
+    /// Set `out = A x` (no weights).
+    pub(crate) fn forward(&self, x: &[f64], out: &mut [f64]) {
         let (row_ptr, cols, coefs) = (
             &self.problem.row_ptr,
             &self.problem.cols,
             &self.problem.coefs,
         );
-        let (w2, col_ptr, row_idx, csc_vals) =
-            (&self.w2, &self.col_ptr, &self.row_idx, &self.csc_vals);
-        let ridge2 = self.ridge2;
-        let mut ax = self.ax.borrow_mut();
-        ax.par_iter_mut()
+        out.par_iter_mut()
             .enumerate()
             .with_min_len(PAR_MIN_LEN)
             .for_each(|(r, a)| {
                 let (lo, hi) = (row_ptr[r], row_ptr[r + 1]);
-                let dot: f64 = (lo..hi).map(|k| coefs[k] * x[cols[k] as usize]).sum();
-                *a = w2[r] * dot;
+                *a = (lo..hi).map(|k| coefs[k] * x[cols[k] as usize]).sum();
             });
-        let ax: &[f64] = &ax;
+    }
+
+    /// Set `out = A^T v` (no weights).
+    pub(crate) fn transpose(&self, v: &[f64], out: &mut [f64]) {
+        let (col_ptr, row_idx, csc_vals) = (&self.col_ptr, &self.row_idx, &self.csc_vals);
         out.par_iter_mut()
             .enumerate()
             .with_min_len(PAR_MIN_LEN)
             .for_each(|(c, o)| {
-                let sum: f64 = (col_ptr[c]..col_ptr[c + 1])
-                    .map(|k| csc_vals[k] * ax[row_idx[k] as usize])
+                *o = (col_ptr[c]..col_ptr[c + 1])
+                    .map(|k| csc_vals[k] * v[row_idx[k] as usize])
                     .sum();
-                *o = sum + ridge2 * x[c];
             });
     }
 
     /// Return the diagonal of the operator.
-    fn diag(&self) -> &[f64] {
+    pub(crate) fn diag(&self) -> &[f64] {
         &self.diag
     }
 
     /// Return `A^T W^2 b`.
-    fn rhs(&self) -> &[f64] {
+    pub(crate) fn rhs(&self) -> &[f64] {
         &self.rhs
     }
+}
+
+/// Jacobi preconditioner. A diagonal value of zero or less does not scale.
+pub(crate) fn jacobi(diag: &[f64], r: &[f64], out: &mut [f64]) {
+    for ((o, v), d) in out.iter_mut().zip(r).zip(diag) {
+        *o = if *d > 0.0 { v / d } else { *v };
+    }
+}
+
+/// Sort the entries of one row by column, add equal columns and append the row.
+fn push_row(
+    entries: &mut [(u32, f64)],
+    ptr: &mut Vec<usize>,
+    cols: &mut Vec<u32>,
+    coefs: &mut Vec<f64>,
+) {
+    entries.sort_by_key(|e| e.0);
+    let mut last: Option<u32> = None;
+    for &(c, v) in entries.iter() {
+        match coefs.last_mut() {
+            Some(sum) if last == Some(c) => *sum += v,
+            _ => {
+                cols.push(c);
+                coefs.push(v);
+                last = Some(c);
+            }
+        }
+    }
+    ptr.push(cols.len());
 }
 
 fn invalid(constraint: String, reason: &str) -> CoreError {
@@ -207,12 +251,7 @@ impl SparseProblem {
         for r in 0..n {
             let row_cols = &cols[r * width..(r + 1) * width];
             let row_coefs = &coefs[r * width..(r + 1) * width];
-            if let Some(&c) = row_cols.iter().find(|&&c| c >= self.dof) {
-                return Err(invalid(
-                    format!("{name}[{r}]"),
-                    &format!("column {c} is not less than {}", self.dof),
-                ));
-            }
+            self.check_cols(name, r, row_cols)?;
             if !(rhs[r].is_finite()
                 && weights[r].is_finite()
                 && row_coefs.iter().all(|v| v.is_finite()))
@@ -228,18 +267,12 @@ impl SparseProblem {
                     .zip(row_coefs)
                     .map(|(&c, &v)| (c as u32, v * scale)),
             );
-            entries.sort_by_key(|e| e.0);
-            let mut last: Option<u32> = None;
-            for &(c, v) in &entries {
-                if last == Some(c) {
-                    *self.coefs.last_mut().unwrap() += v;
-                } else {
-                    self.cols.push(c);
-                    self.coefs.push(v);
-                    last = Some(c);
-                }
-            }
-            self.row_ptr.push(self.cols.len());
+            push_row(
+                &mut entries,
+                &mut self.row_ptr,
+                &mut self.cols,
+                &mut self.coefs,
+            );
             self.rhs.push(rhs[r] * scale);
             self.weights.push(weights[r]);
             kept += 1;
@@ -254,19 +287,111 @@ impl SparseProblem {
     /// Add bound rows `lower <= a . x <= upper` of `width` entries each.
     /// Return the number of rows kept.
     ///
-    /// This is a stub. It returns the error `Unsupported`.
+    /// A row with a coefficient that is not finite, a NaN bound or
+    /// `lower > upper` is dropped, with one warning. A bound can be infinite.
+    /// The rows are not scaled and have no weight. Equal columns in one row add.
     pub fn add_bounds(
         &mut self,
-        _name: &str,
-        _width: usize,
-        _cols: &[usize],
-        _coefs: &[f64],
-        _lower: &[f64],
-        _upper: &[f64],
+        name: &str,
+        width: usize,
+        cols: &[usize],
+        coefs: &[f64],
+        lower: &[f64],
+        upper: &[f64],
     ) -> Result<usize, CoreError> {
-        Err(CoreError::Unsupported {
-            setting: "bounds".into(),
-        })
+        let n = lower.len();
+        if width == 0 || cols.len() != n * width || coefs.len() != n * width || upper.len() != n {
+            return Err(invalid(
+                name.into(),
+                "the lengths of the arrays do not agree",
+            ));
+        }
+        // Check all columns first, so that an error adds no row.
+        for (r, row_cols) in cols.chunks_exact(width).enumerate() {
+            self.check_cols(name, r, row_cols)?;
+        }
+        let mut kept = 0;
+        let mut entries: Vec<(u32, f64)> = Vec::with_capacity(width);
+        for r in 0..n {
+            let row_cols = &cols[r * width..(r + 1) * width];
+            let row_coefs = &coefs[r * width..(r + 1) * width];
+            // `<=` is false for a NaN bound.
+            let ordered = lower[r] <= upper[r];
+            if !(ordered && row_coefs.iter().all(|v| v.is_finite())) {
+                continue;
+            }
+            entries.clear();
+            entries.extend(row_cols.iter().zip(row_coefs).map(|(&c, &v)| (c as u32, v)));
+            push_row(
+                &mut entries,
+                &mut self.bound_ptr,
+                &mut self.bound_cols,
+                &mut self.bound_coefs,
+            );
+            self.lower.push(lower[r]);
+            self.upper.push(upper[r]);
+            kept += 1;
+        }
+        if kept < n {
+            self.warnings
+                .push(format!("{name}: {} bad bound rows were dropped", n - kept));
+        }
+        Ok(kept)
+    }
+
+    /// Check that all columns of one row are less than `dof`.
+    fn check_cols(&self, name: &str, row: usize, cols: &[usize]) -> Result<(), CoreError> {
+        match cols.iter().find(|&&c| c >= self.dof) {
+            Some(c) => Err(invalid(
+                format!("{name}[{row}]"),
+                &format!("column {c} is not less than {}", self.dof),
+            )),
+            None => Ok(()),
+        }
+    }
+
+    /// Return the bound rows `Q` as a problem of unit weight and no ridge, so
+    /// that its `NormalOperator` gives `Q^T Q`.
+    pub(crate) fn bound_problem(&self) -> SparseProblem {
+        let m = self.n_bounds();
+        SparseProblem {
+            dof: self.dof,
+            row_ptr: self.bound_ptr.clone(),
+            cols: self.bound_cols.clone(),
+            coefs: self.bound_coefs.clone(),
+            rhs: vec![0.0; m],
+            weights: vec![1.0; m],
+            bound_ptr: vec![0],
+            bound_cols: Vec::new(),
+            bound_coefs: Vec::new(),
+            lower: Vec::new(),
+            upper: Vec::new(),
+            ridge_factor: 0.0,
+            start: None,
+            warnings: Vec::new(),
+        }
+    }
+
+    /// Return the lower and the upper limits of the bound rows.
+    pub(crate) fn bound_limits(&self) -> (&[f64], &[f64]) {
+        (&self.lower, &self.upper)
+    }
+
+    /// Return the number of unknowns.
+    pub(crate) fn dof(&self) -> usize {
+        self.dof
+    }
+
+    /// Return the start vector of the solve.
+    pub(crate) fn start(&self) -> Option<&[f64]> {
+        self.start.as_deref()
+    }
+
+    /// Return the number of bytes of the data rows and the bound rows.
+    pub(crate) fn row_bytes(&self) -> usize {
+        (self.row_ptr.len() + self.bound_ptr.len()) * 8
+            + (self.cols.len() + self.bound_cols.len()) * 12
+            + (self.n_rows() + self.n_bounds()) * 16
     }
 
     /// Set the ridge factor. It must be finite and not negative.
@@ -300,7 +425,7 @@ impl SparseProblem {
         self.lower.len()
     }
 
-    /// Return the warnings that `add_rows` made.
+    /// Return the warnings that `add_rows` and `add_bounds` made.
     pub fn warnings(&self) -> &[String] {
         &self.warnings
     }
@@ -321,11 +446,7 @@ impl SparseProblem {
         let operator = NormalOperator::from_problem(&self);
         let diag = operator.diag();
         let apply = |x: &[f64], out: &mut [f64]| operator.apply(x, out);
-        let precondition = |r: &[f64], out: &mut [f64]| {
-            for ((o, v), d) in out.iter_mut().zip(r).zip(diag) {
-                *o = if *d > 0.0 { v / d } else { *v };
-            }
-        };
+        let precondition = |r: &[f64], out: &mut [f64]| jacobi(diag, r, out);
         let cg = conjugate_gradient_preconditioned(
             apply,
             precondition,

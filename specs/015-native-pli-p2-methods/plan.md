@@ -86,6 +86,9 @@ lists.
   is data weight x element volume (as `tangent_rows` of 011 and Python). A
   split-grid P2 system is singular if no value point is in a box-corner
   element.
+- 2026-12-07 (maintainer, T006): the bounded solve is converged only if the
+  Boyd residuals pass AND the largest bound violation is within
+  `VIOLATION_LIMIT * (max(x) - min(x))`, as `admm.rs` `end_outer`.
 
 ## Summary
 

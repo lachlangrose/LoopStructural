@@ -83,7 +83,7 @@
     Case 5: contradictory bounds `x0 >= 3` and `x0 <= 1` in two rows: `solve_bounded` returns `Err(CoreError::Infeasible { .. })`.
     Rust: `///` docs on public items; `cargo fmt --check` and `cargo clippy --all-targets -- -D warnings` pass (run in `packages/loop_interpolation_core`).
 
-- [ ] T006 [P] [Found] [M] Implement `add_bounds` and the ADMM `solve_bounded` (D6, OP4).
+- [x] T006 [P] [Found] [M] Implement `add_bounds` and the ADMM `solve_bounded` (D6, OP4).
   - Files: `packages/loop_interpolation_core/src/sparse.rs`, `packages/loop_interpolation_core/src/sparse_admm.rs`
   - Needs: T005
   - Wave: 4
@@ -94,6 +94,7 @@
     End check: if a bound is violated by more than `crate::admm::VIOLATION_LIMIT * (max(x) - min(x))`, return `Err(CoreError::Infeasible { worst })` with up to 20 `ViolatedConstraint { index, kind: BoundKind::Value, violation }`. If not converged add the warning `"admm did not converge: outer_iterations={n}"`.
     `par` shim: use `crate::par::*` as `sparse.rs` does. f64 only (`s.precision != F64` gives `Unsupported`, as `solve`).
     Rust: `///` docs on public items; `cargo fmt --check` and `cargo clippy --all-targets -- -D warnings` pass (run in `packages/loop_interpolation_core`).
+    ANSWER (maintainer, 2026-12-07; replaces the stop rule above): converged only if the Boyd residuals pass AND the largest bound violation is within `crate::admm::VIOLATION_LIMIT * (max(x) - min(x))` of the current iterate, as `admm.rs` `end_outer`.
 
 ## Phase 3: Stage S2, mesh method foundation and PLI (user story 1)
 
@@ -109,7 +110,7 @@
     Rust: `///` docs on public items; `cargo fmt --check` and `cargo clippy --all-targets -- -D warnings` pass (run in `packages/loop_interpolation_core`). Mesh and 013 names: use `specs/015-native-pli-p2-methods/api-check.md` (T002); plan names are in `specs/015-native-pli-p2-methods/plan.md` D2.
     ANSWER: `serde_json` is already in `[dev-dependencies]` (T013 added it). The stub fields of T004 give one known `dead_code` clippy error in `sparse.rs` until T006; ignore only that one.
 
-- [ ] T008 [P] [Found] [M] Write the mesh adapter `MeshView`, the P2 second derivatives and the face samples (D2).
+- [x] T008 [P] [Found] [M] Write the mesh adapter `MeshView`, the P2 second derivatives and the face samples (D2).
   - Files: `packages/loop_interpolation_core/src/mesh_method/view.rs`
   - Needs: T007
   - Wave: 4
@@ -122,7 +123,7 @@
     ANSWER (replaces the text above where it differs): observation points and vectors and the points and results of `evaluate*` are in the LOCAL frame of the support (`api-check.md`, OP2). `MeshView::locate_batch` takes local points and applies `to_world` before `TetraSupport::locate_batch`. The second-derivative component order is `[xx, xy, xz, yy, yz, zz]` = axis pairs (0,0),(0,1),(0,2),(1,1),(1,2),(2,2) (not the order written above).
     ANSWER: one known `dead_code` clippy error in `sparse.rs` exists until T006 (same wave).
 
-- [ ] T009 [P] [US1] [M] Write the stubs of `MeshMethod`: struct, constructors, `Interpolator` with `todo!()` (D1).
+- [x] T009 [P] [US1] [M] Write the stubs of `MeshMethod`: struct, constructors, `Interpolator` with `todo!()` (D1).
   - Files: `packages/loop_interpolation_core/src/mesh_method/method.rs`
   - Needs: T007
   - Wave: 4

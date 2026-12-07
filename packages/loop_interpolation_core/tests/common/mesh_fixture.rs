@@ -3,8 +3,11 @@
 
 use std::sync::Arc;
 
+use loop_common_core::interpolator::{Interpolator, SettingValue, setting};
 use loop_common_core::mesh::{Order, Orientation, TetraSupport};
 use loop_common_core::observation::Observation;
+use loop_interpolation_core::mesh_method::MeshMethod;
+use loop_interpolation_core::mesh_method::method::{SAMPLE_RULE, STEEPNESS_WEIGHT};
 use serde_json::Value;
 
 /// The solver settings of a fixture.
@@ -152,6 +155,37 @@ impl MeshFixture {
             None,
         );
         Arc::new(mesh.unwrap_or_else(|e| panic!("{}: {e:?}", self.name)))
+    }
+
+    /// Build the method with the observations and the settings of the fixture.
+    pub fn method(&self) -> MeshMethod {
+        let new = match self.order {
+            Order::P1 => MeshMethod::new_pli,
+            Order::P2 => MeshMethod::new_p2,
+        };
+        let mut m = new(self.mesh()).unwrap_or_else(|e| panic!("{}: new: {e}", self.name));
+        for o in &self.observations {
+            m.add_observation(o.clone())
+                .unwrap_or_else(|e| panic!("{}: add_observation: {e}", self.name));
+        }
+        let s = &self.settings;
+        let mut settings = vec![
+            (
+                setting::REGULARISATION,
+                SettingValue::Float(s.regularisation),
+            ),
+            (setting::TOL, SettingValue::Float(s.tol)),
+            (setting::MAX_ITER, SettingValue::Int(s.max_iter as i64)),
+        ];
+        if self.order == Order::P2 {
+            settings.push((STEEPNESS_WEIGHT, SettingValue::Float(s.steepness_weight)));
+            settings.push((SAMPLE_RULE, SettingValue::Text(s.sample_rule.clone())));
+        }
+        for (name, value) in settings {
+            m.set_setting(name, value)
+                .unwrap_or_else(|e| panic!("{}: set_setting {name}: {e}", self.name));
+        }
+        m
     }
 }
 

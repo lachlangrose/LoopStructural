@@ -20,7 +20,13 @@
     },
     {
       "wave": 3,
-      "base": "87ed4334"
+      "base": "87ed4334",
+      "commit": "95193797",
+      "review": "pass after fix ab7ddfcc"
+    },
+    {
+      "wave": 4,
+      "base": "ab7ddfcc"
     }
   ],
   "runs": {
@@ -65,16 +71,34 @@
         "model": "sonnet",
         "result": "pass"
       }
+    ],
+    "T005": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      },
+      {
+        "model": "sonnet",
+        "result": "pass (review fix)"
+      }
+    ],
+    "T007": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
     ]
   },
   "findings": {
-    "found": 4,
+    "found": 7,
     "rejected": 0,
     "dropped": 0,
-    "fixed": 2,
+    "fixed": 3,
     "open_minor": [
       "tests/native/test_mesh_fixtures.py: np.allclose keeps atol=1e-8, so the check is weaker than rtol 1e-12 (T012)",
-      "make_mesh_fixtures.py: fold.weights.norm is the target norm, not a weight (T024)"
+      "make_mesh_fixtures.py: fold.weights.norm is the target norm, not a weight (T024)",
+      "sparse_bounds.rs: case 1 tolerance 2e-3 is close to the ADMM stop limit (T005)",
+      "rows.rs: strike_dip test uses only [0,0,1] (T007)"
     ]
   }
 }
