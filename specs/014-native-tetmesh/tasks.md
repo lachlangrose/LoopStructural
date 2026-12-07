@@ -231,7 +231,7 @@
   - Context: README: add a section "Tetrahedral mesh" (max 25 lines) with: the three ways to make a mesh (`TetraSupport::new`, `read_tetgen` / `read_tetgen_paths`, `from_grid`), the lookup (oriented box and table, lowest index on a shared face, edge or node), `locate_batch` (world coordinates, `3n` values, parallel with the feature `parallel`), the shape functions (P2 node order: 4 corners, then edges (2,3), (0,3), (0,1), (1,2), (1,3), (0,2)), `quality()`. State that TetGen is not a dependency and that kiridashi is not used.
     ROADMAP: add one line under the stage list that names `specs/014-native-tetmesh` (native tetrahedral mesh in the common crate, with the oriented-box lookup) and its state "built". Do not change other lines.
 
-- [ ] T023 [Finish] [M] Run the full gate of the project and fix what fails.
+- [x] T023 [Finish] [M] Run the full gate of the project and fix what fails.
   - Files: `packages/loop_common_core/`
   - Needs: T022
   - Wave: 12

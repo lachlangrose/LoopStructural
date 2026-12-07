@@ -224,6 +224,16 @@
         "model": "haiku",
         "result": "pass (diff read by orchestrator)"
       }
+    ],
+    "T023": [
+      {
+        "model": "orchestrator",
+        "result": "ran the gate commands myself; Rust all pass; pytest and ruff not installed (not run)"
+      },
+      {
+        "model": "sonnet",
+        "result": "model-core mesh_eval tie-point expectations updated to lowest index (C-006)"
+      }
     ]
   },
   "findings": {
@@ -264,6 +274,7 @@
     "User decision: split-grid face nodes compared as sets, normals up to sign (Python tie-break is unstable)",
     "W7 incident: a T016 fix worker ran cargo fmt and git apply -R, which wiped the T014 and T018 fixes; both redone. Rule: workers format their own file only.",
     "T017 Files widened by orchestrator: tetra.rs added (T005 left locate/obb stubs there). Report to user.",
-    "Quality numbers (min dihedral/mean min dihedral/min ratio/mean ratio): unit 54.7356/57.8942/0.73205/0.78564; aniso 22.6199/23.4328/0.44126/0.46163; fixture 6.4916/41.5403/0.13923/0.71419"
+    "Quality numbers (min dihedral/mean min dihedral/min ratio/mean ratio): unit 54.7356/57.8942/0.73205/0.78564; aniso 22.6199/23.4328/0.44126/0.46163; fixture 6.4916/41.5403/0.13923/0.71419",
+    "T023: model-core test p1_locate_matches_python changed for 2 tie points (element 8->0, 39->0) because C-006 lowest index differs from Python last-match. Needs maintainer awareness: gradients at shared-face points can differ from Python goldens (spec 008)."
   ]
 }

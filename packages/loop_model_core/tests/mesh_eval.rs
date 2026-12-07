@@ -61,14 +61,18 @@ fn p1_support() -> TetraSupport {
 /// The values of `p1_support().locate` in Python: `TetMesh(origin=0, nsteps_cells=[2, 2, 2],
 /// step_vector=1).evaluate_shape(points)`, which gives the barycentric coordinates and the element.
 /// Run once with the venv python; the numbers are copied here.
+/// For points on a shared face, edge or node, the native lookup gives the lowest element index
+/// (C-006). Python gave the last matching element, so these cases use the native element.
 #[test]
 fn p1_locate_matches_python() {
     let s = p1_support();
     let cases: [([f64; 3], usize, [f64; 4]); 5] = [
         ([0.3, 0.2, 0.1], 3, [0.4, 0.3, 0.2, 0.1]),
-        // On the face x = 1 of two cells: the cell of the point is the upper one.
-        ([1.0, 0.5, 0.5], 8, [0.0, 0.5, 0.0, 0.5]),
-        // On the shared faces of the 5 tetrahedra of a cell: the last matching `j`.
+        // On the face x = 1 of two cells: the lowest element index (C-006).
+        // Python gave the last matching element (8).
+        ([1.0, 0.5, 0.5], 0, [0.5, 0.5, 0.0, 0.0]),
+        // On the shared faces of the 5 tetrahedra of a cell: the lowest element index (C-006).
+        // Python gave the last matching element of the cell.
         ([0.5, 0.5, 0.5], 0, [0.25, 0.25, 0.25, 0.25]),
         (
             [1.7, 0.4, 1.2],
@@ -80,7 +84,9 @@ fn p1_locate_matches_python() {
                 0.04999999999999999,
             ],
         ),
-        ([1.0, 1.0, 1.0], 39, [0.0, 1.0, 0.0, 0.0]),
+        // On a node shared by many elements: the lowest element index (C-006).
+        // Python gave the last matching element (39).
+        ([1.0, 1.0, 1.0], 0, [1.0, 0.0, 0.0, 0.0]),
     ];
     for (p, element, bary) in cases {
         let l = s.locate(p).unwrap_or_else(|| panic!("{p:?} is inside"));
