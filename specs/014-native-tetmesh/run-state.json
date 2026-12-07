@@ -28,6 +28,12 @@
       "wave": 4,
       "base": "19ad7253e13776f11edf7a9bcaf0a69075ff70ed",
       "commit": "5271c56c8dc4feba68fe2172ac4e3a1a1f057e3a",
+      "review": "pass"
+    },
+    {
+      "wave": 5,
+      "base": "5271c56c8dc4feba68fe2172ac4e3a1a1f057e3a",
+      "commit": null,
       "review": "pending"
     }
   ],
@@ -98,7 +104,7 @@
     ]
   },
   "findings": {
-    "found": 6,
+    "found": 9,
     "rejected": 0,
     "dropped": 0,
     "fixed": 0,
@@ -108,7 +114,10 @@
       "W2: serde_json dev-dep literal; check workspace.dependencies",
       "W3: mesh_core to_string check covers 6 of the error variants (add BadElementLength, NonManifoldFace; use distinct element number)",
       "W3: mesh_tetgen cut .ele line check is `line >= 1` (weak)",
-      "W3: mesh_split quality test builds own 5x5x5 grid"
+      "W3: mesh_split quality test builds own 5x5x5 grid",
+      "W4: e as u32 truncation above u32::MAX elements (unrealistic)",
+      "W4: new accepts empty mesh; T017 Lookup::build must handle 0 elements",
+      "W4: duplicate elements give 4 duplicate face pairs"
     ]
   },
   "notes": [
