@@ -80,3 +80,36 @@ A Rust test must use the same mesh and rows.
   `(S N S) y = S rhs` and stops when `|S r| / |S rhs| <= 1e-8`. This is not
   exactly the Rust rule, although the number is the same.
 - The script does not record the number of Python CG iterations.
+
+## Native PLI
+
+SC-004, test `packages/loop_interpolation_core/tests/mesh_speed.rs`.
+
+- Computer: the reference computer. rustc 1.99.0, release build, feature
+  `parallel`.
+- Commit: `c0cfcacf14a3ab086f26874883f5d54f2c121764`, with changes in
+  `packages/loop_interpolation_core` that were not yet committed.
+- Command (in `packages/loop_interpolation_core`):
+  `cargo test --release --features parallel --test mesh_speed -- --ignored --nocapture`
+- Other load: the unrelated process `geoviewer-headless` used up to about one
+  core. The 1-minute load average was 2.5 to 2.7.
+- Case: as above. Method defaults (`regularisation` 0.1, `tol` 1e-8,
+  `max_iter` 5000, Jacobi preconditioner). A new method for each run, so there
+  is no warm start. Timed: `MeshMethod::solve`.
+
+| Threads | Run 1 (s) | Run 2 (s) | Run 3 (s) | Median (s) | CG iterations | Converged | Ratio to Python P1 |
+|---------|-----------|-----------|-----------|------------|---------------|-----------|--------------------|
+| all (10 cores) | 1.447 | 1.447 | 1.472 | **1.447** | 934, 931, 935 | yes | **0.718** |
+| 1 (`RAYON_NUM_THREADS=1`) | 5.071 | 5.097 | 5.090 | 5.090 | 933 | yes | 2.525 |
+
+SC-004 target missed: change request
+
+- The target is 0.504 s (0.25 x 2.016 s). The median with all threads is 2.9
+  times the target.
+- CG takes most of the time. A solve with `max_iter = 1` (row build, point
+  location, problem setup and 1 iteration) has a median of 0.111 s with all
+  threads and 0.136 s with 1 thread. The other iterations take about 1.34 s
+  (all threads) and 4.95 s (1 thread).
+- The Python solve used 1 thread. The Python stop rule is not exactly the Rust
+  rule (see "Tolerance rule"), and the number of Python iterations is not known.
+  The fields of the two solutions were not compared.

@@ -11,8 +11,6 @@ pub mod fdi_method;
 pub mod field;
 pub mod interpolator;
 pub mod memory;
-// Some `MeshView` methods have no user until the support rows (T026) exist.
-#[allow(dead_code)]
 pub mod mesh_method;
 pub(crate) mod par;
 pub mod problem;

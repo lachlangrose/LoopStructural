@@ -268,7 +268,7 @@
     ANSWER: a split-grid P2 system is singular if no value point is in a box-corner element (an element with 1 neighbour). Keep this in mind for each P2 case on a split grid.
     ANSWER (review of wave 5): also add tests that after `solve` a different `regularisation` gives different `values()` (P1), a different `steepness_weight` gives different `values()` (P2), and a large `ridge_factor` changes `values()`. These settings must have an effect (FR-005).
 
-- [ ] T020 [P] [US1] [M] Test: thread count does not change the result (SC-008, FR-015).
+- [x] T020 [P] [US1] [M] Test: thread count does not change the result (SC-008, FR-015).
   - Files: `packages/loop_interpolation_core/tests/mesh_threads.rs`
   - Needs: T018, T014
   - Wave: 9
@@ -305,7 +305,7 @@
     Weights of bounds are checked (finite, > 0; else `InvalidInput`) and not used.
     Rust: `///` docs on public items; `cargo fmt --check` and `cargo clippy --all-targets -- -D warnings` pass (run in `packages/loop_interpolation_core`).
 
-- [ ] T023 [P] [US1] [M] Write the bound rows (D6, FR-013).
+- [x] T023 [P] [US1] [M] Write the bound rows (D6, FR-013).
   - Files: `packages/loop_interpolation_core/src/mesh_method/bounds.rs`
   - Needs: T022, T018
   - Wave: 9
@@ -339,7 +339,7 @@
     Closed shape: tests may use `fixture.method()` and then `add_support_constraint`. Rust: `///` docs on public items; `cargo fmt --check` and `cargo clippy --all-targets -- -D warnings` pass (run in `packages/loop_interpolation_core`).
     ANSWER (replaces the formulas and file text above where they differ): the fields are a = (0,1,0), fold direction d = (cos t, 0, sin t), dip isogon g = (-sin t, 0, cos t), t = atan(A k cos kx), k = 2 pi / 500, A = 50 (the old signs were the mirrored fold). `misfit_python` is an object keyed by rule ("centroid" for P1; "centroid" and "gauss4" for P2): ONE RMS over both sets of cosines together, sqrt(mean of cos(grad,d)^2 and cos(grad,a)^2, 20000 values). Set `sample_rule` explicitly for the centroid run. Settings: regularisation 0.1, P2 steepness 0.01, support weights 1, tol and max_iter from the fixture. Evaluators are WORLD; observations and evaluate are LOCAL (no frame here).
 
-- [ ] T026 [P] [US3] [M] Write the support-constraint rows (D4, FR-004, FR-014).
+- [x] T026 [P] [US3] [M] Write the support-constraint rows (D4, FR-004, FR-014).
   - Files: `packages/loop_interpolation_core/src/mesh_method/support.rs`
   - Needs: T025, T018
   - Wave: 9
@@ -356,7 +356,7 @@
 
 ## Phase 6: Stage S5, factories, model crate, speed (SC-004, SC-005, SC-007)
 
-- [ ] T027 [P] [US2] [M] Test: the standard factory (D7).
+- [x] T027 [P] [US2] [M] Test: the standard factory (D7).
   - Files: `packages/loop_interpolation_core/tests/standard_factory.rs`
   - Needs: T018, T002
   - Wave: 9
@@ -376,7 +376,7 @@
     `lib.rs`: `pub mod factory; pub use factory::StandardFactory;`. Mismatch of order and method gives the error from `new_pli` / `new_p2` (`InvalidInput`); the test of T027 expects `UnsupportedSetting` for it: make `Factory` check `m.order()` first and return `UnsupportedSetting { setting: "method", .. }`.
     Rust: `///` docs on public items; `cargo fmt --check` and `cargo clippy --all-targets -- -D warnings` pass (run in `packages/loop_interpolation_core`).
 
-- [ ] T029 [P] [US1] [M] Test: the PLI speed on the claudius volume (SC-004).
+- [x] T029 [P] [US1] [M] Test: the PLI speed on the claudius volume (SC-004).
   - Files: `packages/loop_interpolation_core/tests/mesh_speed.rs`, `specs/015-native-pli-p2-methods/measurements.md`
   - Needs: T018, T001
   - Wave: 9

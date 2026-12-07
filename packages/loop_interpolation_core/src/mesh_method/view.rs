@@ -202,11 +202,6 @@ impl MeshView {
         self.frame().to_world(q)
     }
 
-    /// Return a local vector in the world frame.
-    pub(crate) fn vector_to_world(&self, v: [f64; 3]) -> [f64; 3] {
-        self.frame().vector_to_world(v)
-    }
-
     /// Return a world vector in the local frame.
     pub(crate) fn vector_to_local(&self, v: [f64; 3]) -> [f64; 3] {
         self.frame().vector_to_local(v)

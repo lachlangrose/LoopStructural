@@ -187,9 +187,13 @@ fn root(parent: &mut [usize], mut i: usize) -> usize {
 ///
 /// A part is a set of elements that shared faces connect. The parts have the numbers
 /// 0, 1, ... in the order of their first element. `data` and `bounds` are the data rows.
+/// The blocks of the directional regularisation in `data` are not data.
 fn part_warnings(v: &MeshView, data: &[RowBlock], bounds: &[BoundBlock]) -> Vec<String> {
     let mut has_data = vec![false; v.n_nodes()];
-    let cols = data.iter().map(|b| &b.cols);
+    let cols = data
+        .iter()
+        .filter(|b| !b.name.starts_with(support::DIRECTIONAL_BLOCK))
+        .map(|b| &b.cols);
     for &c in cols.chain(bounds.iter().map(|b| &b.cols)).flatten() {
         has_data[c] = true;
     }

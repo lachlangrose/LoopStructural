@@ -50,7 +50,13 @@
     },
     {
       "wave": 8,
-      "base": "37a42367"
+      "base": "37a42367",
+      "commit": "c0cfcacf",
+      "review": "pass"
+    },
+    {
+      "wave": 9,
+      "base": "c0cfcacf"
     }
   ],
   "runs": {
@@ -213,10 +219,16 @@
         "model": "sonnet",
         "result": "pass"
       }
+    ],
+    "T018": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
     ]
   },
   "findings": {
-    "found": 31,
+    "found": 35,
     "rejected": 0,
     "dropped": 0,
     "fixed": 12,
@@ -238,7 +250,11 @@
       "mesh_constraints.rs: no bad-weight test for add_support_constraint (T019)",
       "points.rs: private volume() copies TetraSupport::volume (T016)",
       "points.rs: unit tests use one element and a linear field (T016)",
-      "points.rs: zero-length vectors are not filtered, as in the base code (T016)"
+      "points.rs: zero-length vectors are not filtered, as in the base code (T016)",
+      "method.rs: assembly blocks stay in memory during the solve, about 500 MB on the claudius P2 mesh (T018)",
+      "method.rs: report.residual is the absolute norm; FDI reports a relative one (T018)",
+      "method.rs: the part warning counts rows that add_rows later drops (T018)",
+      "mesh_constraints.rs: no test that solve uses and then clears set_start (T018)"
     ]
   }
 }

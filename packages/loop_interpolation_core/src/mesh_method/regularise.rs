@@ -25,8 +25,14 @@ fn jump_row(
     )
 }
 
+/// Return true if all components are finite.
+fn finite(v: [f64; 3]) -> bool {
+    v.iter().all(|x| x.is_finite())
+}
+
 /// Rows that make the gradient of a P1 field continuous across each shared face.
-/// `vectors` (one for each face) replace the face normals. None: no shared face.
+/// `vectors` (one for each face) replace the face normals. A face with a vector that is not
+/// finite has no row. None: no row.
 pub(crate) fn edge_jumps_p1(
     v: &MeshView,
     w: f64,
@@ -36,14 +42,15 @@ pub(crate) fn edge_jumps_p1(
     let f = v.faces();
     let rows = par_map(f.pairs.len(), |k| {
         let nv = vectors.map_or(f.normals[k], |x| x[k]);
-        jump_row(v, f.pairs[k], [0.25; 4], [0.25; 4], nv, w)
+        finite(nv).then(|| jump_row(v, f.pairs[k], [0.25; 4], [0.25; 4], nv, w))
     });
-    block(name, 2 * v.width(), rows)
+    block(name, 2 * v.width(), rows.into_iter().flatten())
 }
 
 /// Rows that make the gradient of a P2 field continuous at the sample points of each shared
 /// face. There is one block `"{name} cp{i}"` for each sample point `i`.
-/// `vectors` (one for each sample, in the order of `fs`) replace the face normals.
+/// `vectors` (one for each sample, in the order of `fs`) replace the face normals. A sample
+/// with a vector that is not finite has no row.
 pub(crate) fn edge_jumps_p2(
     v: &MeshView,
     fs: &FaceSamples,
@@ -58,9 +65,10 @@ pub(crate) fn edge_jumps_p2(
                 let p = k * fs.q + i;
                 let nv = vectors.map_or(f.normals[k], |x| x[p]);
                 let (a, b) = (fs.bary_a[p], fs.bary_b[p]);
-                jump_row(v, f.pairs[k], a, b, nv, w * fs.weight)
+                finite(nv).then(|| jump_row(v, f.pairs[k], a, b, nv, w * fs.weight))
             });
-            block(&format!("{name} cp{i}"), 2 * v.width(), rows)
+            let name = format!("{name} cp{i}");
+            block(&name, 2 * v.width(), rows.into_iter().flatten())
         })
         .collect()
 }

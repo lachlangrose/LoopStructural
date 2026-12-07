@@ -636,7 +636,8 @@ fn a_mesh_frame_converts_the_evaluator_points_and_vectors() {
             reference,
             scale: 2.0,
             region,
-            weight: 1e3,
+            // Not 1e3: the relative CG stop criterion then leaves round-off in the P2 solution.
+            weight: 1.0,
         }
     };
     let orthogonal = |vectors: Arc<dyn VectorEvaluator>| SupportConstraint::GradientOrthogonal {
