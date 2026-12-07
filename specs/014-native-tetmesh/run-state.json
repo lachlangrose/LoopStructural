@@ -16,6 +16,12 @@
       "wave": 2,
       "base": "ff3200164d07ff8bc01365add2bc457ca1112bfb",
       "commit": "2dcfb085f5d2576a6683417f85668d56f045bfc4",
+      "review": "pass"
+    },
+    {
+      "wave": 3,
+      "base": "2dcfb085f5d2576a6683417f85668d56f045bfc4",
+      "commit": null,
       "review": "pending"
     }
   ],
@@ -56,11 +62,15 @@
     ]
   },
   "findings": {
-    "found": 0,
+    "found": 3,
     "rejected": 0,
     "dropped": 0,
     "fixed": 0,
-    "open_minor": []
+    "open_minor": [
+      "W2: recipe faces.pairs no longer checked against support.faces().pairs (model_core_py lib.rs ~1235; quadrature order assumption)",
+      "W2: mesh_extra locate_local does to_world then to_local round trip (~1e-16); recheck after T007",
+      "W2: serde_json dev-dep literal; check workspace.dependencies"
+    ]
   },
   "notes": [
     "ruff and black not installed: python tool lint not run",
