@@ -399,7 +399,7 @@
     Observations must be in the world frame of both meshes (same frame, `frame: None`).
     ANSWER: same case numbers as T029 (see its ANSWER line).
 
-- [ ] T031 [P] [US1] [M] Test: a golden build case runs with FDI and with PLI and no model line changes (SC-007).
+- [x] T031 [P] [US1] [M] Test: a golden build case runs with FDI and with PLI and no model line changes (SC-007).
   - Files: `packages/loop_model_core/tests/golden_pli.rs`
   - Needs: T028
   - Wave: 11
@@ -434,6 +434,7 @@
     Do not change a tolerance of spec 008. If a golden case changes by more than its tolerance, stop and report.
     ANSWER (replaces the text above where it differs): observation points and vectors and the points and results of `evaluate*` are in the LOCAL frame of the support (`api-check.md`, OP2). Pass the `restore_data` output with no change.
     ANSWER (from T016): the method uses only the per-point weights and rejects weights <= 0, so multiply gpw/npw/cpw/tpw into the data weights, and do not add an observation whose family factor is 0 (or drop points with weight 0, as the old code did).
+    ANSWER (from T031): `tests/golden_pli.rs` builds `MeshJob { support, extra, weights, fold }` and names `model::mesh_extra::MeshExtra`. If your change removes or moves these, you may edit only the mesh-job setup of that test. Do not change an assertion.
 
 - [ ] T034 [P] [Finish] [S] Empty `ROW_EXCEPTIONS` in the layer check (013 D11).
   - Files: `packages/loop_common_core/tools/check_layers.py`
@@ -446,7 +447,7 @@
 
 ## Phase 7: Finish
 
-- [ ] T035 [P] [Finish] [S] Add the mesh-method section to the crate README.
+- [x] T035 [P] [Finish] [S] Add the mesh-method section to the crate README.
   - Files: `packages/loop_interpolation_core/README.md`
   - Needs: T028
   - Wave: 11

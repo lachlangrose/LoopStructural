@@ -62,7 +62,13 @@
     },
     {
       "wave": 10,
-      "base": "0c8e7f03"
+      "base": "0c8e7f03",
+      "commit": "effa6201",
+      "review": "pass"
+    },
+    {
+      "wave": 11,
+      "base": "effa6201"
     }
   ],
   "runs": {
@@ -264,6 +270,12 @@
       {
         "model": "sonnet",
         "result": "pass, SC-004 target missed"
+      }
+    ],
+    "T028": [
+      {
+        "model": "sonnet",
+        "result": "pass"
       }
     ]
   },
