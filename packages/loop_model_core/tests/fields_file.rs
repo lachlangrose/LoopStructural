@@ -264,3 +264,53 @@ fn large_metadata_entry_is_an_error() {
     assert!(reason.contains("is larger than 1048576 bytes"), "{reason}");
     std::fs::remove_dir_all(&dir).unwrap();
 }
+
+/// The size cap of the metadata entry: 1 MiB. The reader keeps it private.
+const METADATA_CAP: usize = 1 << 20;
+
+#[test]
+fn metadata_entry_of_exactly_the_cap_passes_the_size_check() {
+    // The entry has the npy magic and zeros, so the parse fails after the size check.
+    let mut entry = b"\x93NUMPY".to_vec();
+    entry.resize(METADATA_CAP, 0);
+    let (dir, path) = write_zip("capmeta", &[("__metadata__.npy", entry)]);
+    let reason = recipe_error_reason(load_solved_fields(&path, DIGEST));
+    assert!(!reason.contains("larger than"), "{reason}");
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
+#[test]
+fn metadata_entry_with_a_false_small_size_is_an_error() {
+    // Patch the size of the entry in the central directory: 10 bytes instead of 2 MiB.
+    let (dir, path) = write_zip("lie", &[("__metadata__.npy", vec![0u8; 2 * METADATA_CAP])]);
+    let mut bytes = std::fs::read(&path).unwrap();
+    let at = bytes
+        .windows(4)
+        .rposition(|w| w == b"PK\x01\x02")
+        .expect("central directory entry");
+    bytes[at + 24..at + 28].copy_from_slice(&10u32.to_le_bytes());
+    std::fs::write(&path, bytes).unwrap();
+    let reason = recipe_error_reason(load_solved_fields(&path, DIGEST));
+    assert!(reason.contains("larger than"), "{reason}");
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
+#[test]
+fn grid_above_the_node_cap_is_an_error_without_reading_the_array() {
+    // The zip has no array entry: a read of it would give "cannot be read".
+    let (dir, path) = write_zip(
+        "bignodes",
+        &[(
+            "__metadata__.npy",
+            metadata_npy(&metadata_json(
+                1,
+                SCHEMA,
+                "StructuredGrid",
+                [100_000, 100_000, 100_000],
+            )),
+        )],
+    );
+    let reason = recipe_error_reason(load_solved_fields(&path, DIGEST));
+    assert_eq!(reason, "the grid of f is too large");
+    std::fs::remove_dir_all(&dir).unwrap();
+}

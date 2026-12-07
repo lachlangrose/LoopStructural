@@ -46,6 +46,9 @@ fn bad(path: &Path, reason: impl Into<String>) -> ModelError {
 
 /// The largest size of the metadata entry, in bytes.
 const METADATA_CAP: u64 = 1 << 20;
+/// The largest number of nodes of one grid. A structured model grid has far fewer nodes
+/// (the largest grid of the recipes has about 50 000). 2^26 nodes are 512 MiB of f64.
+const MAX_NODES: u64 = 1 << 26;
 /// The space that an array entry can use for its header, in bytes.
 const HEADER_SLACK: u64 = 4096;
 
@@ -182,6 +185,8 @@ pub fn load_solved_fields(path: &Path, recipe_digest: &str) -> Result<SolvedFiel
             .nsteps
             .iter()
             .try_fold(1u64, |a, &n| a.checked_mul(n as u64));
+        // The grid comes from the same untrusted file as the array, so it needs its own bound.
+        let nodes = nodes.filter(|&n| n <= MAX_NODES);
         let cap = nodes
             .and_then(|n| n.checked_mul(8))
             .and_then(|n| n.checked_add(HEADER_SLACK))

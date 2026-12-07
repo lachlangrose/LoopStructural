@@ -104,7 +104,9 @@
     },
     {
       "wave": 17,
-      "base": "3ca47d4a46356e96d3dd6041c7f1e830b1f506b3"
+      "base": "3ca47d4a46356e96d3dd6041c7f1e830b1f506b3",
+      "commit": "4c3431035a62edc421fa681ccd49b826ce91cc7d",
+      "review": "changes needed: 2 major + 3 minor fixed in the next commit; 1 minor (example recipe) checked"
     }
   ],
   "runs": {
@@ -362,7 +364,7 @@
     ]
   },
   "findings": {
-    "found": 42,
+    "found": 48,
     "rejected": 0,
     "dropped": 0,
     "fixed": 12,
@@ -396,7 +398,8 @@
       "T027 task text says 'each unconformity directly after its base feature' but Python and spec 012 D4 leave unconformities out of the order; Rust matches Python. Task text is wrong; no code change.",
       "T041: validate_rigid_rotation in 3D now applies the Rust tolerance, so a caller passing a looser atol is still rejected. position_to_dof_coefs and position_to_cell_corners stay numpy (an override of position_to_dof_coefs turns off the fast lookup in _structured_grid_3d._has_uniform_lookup); the support's `_native` is the geometry object only. T028: FieldGrid/SolvedField are not re-exported at the crate root (lib.rs outside Files); reach them as loop_model_core::fields_file::*.",
       "Wave 16 minors left open: T041 removed the @abstractmethod onGeometryChange override from BaseStructuredSupport (BaseSupport still declares it, no effect); the new `_native` properties have no caller and no own test of the cache rule (groundwork). CI has no loop_common_core wheel job and no install step for the root package: T035 must add them (the root package imports loop_common_core at module top level).",
-      "A13 (user decision): Python-defined features are added by the caller with Engine::add_external_feature(name, depends_on); recipes have no kind:python (spec 012 forbids it, plan D5 was wrong). Stub added to api.rs by the T029 rework; T030 implements it. T029 recipes use foliation features only; a fault JobSource needs a FaultShell and frame jobs and is not covered by the engine tests."
+      "A13 (user decision): Python-defined features are added by the caller with Engine::add_external_feature(name, depends_on); recipes have no kind:python (spec 012 forbids it, plan D5 was wrong). Stub added to api.rs by the T029 rework; T030 implements it. T029 recipes use foliation features only; a fault JobSource needs a FaultShell and frame jobs and is not covered by the engine tests.",
+      "T029 tests do not cover descendants or Arc reuse over the faults, fold_frame, fold.fold_frame, abuts and splays edges (the mock cannot build fault or fold jobs); T030 must use ALL relation edges for the stale set (a region edge is not in build_order). The reader caps: metadata 1 MiB, array nodes*8+4096, grid at most 2^26 nodes; a lying size on an array entry and in the local header are not tested."
     ]
   }
 }

@@ -286,9 +286,9 @@ impl MethodFactory for TestFactory {
 /// One feature of a test recipe: its kind (always "foliation"), its name and the features that cut it.
 pub type Spec<'a> = (&'a str, &'a str, &'a [&'a str]);
 
-/// Make the JSON text of a recipe. The box is 1000 long on each axis.
+/// Make the JSON text of a recipe from feature specs. The box is 1000 long on each axis.
 pub fn recipe_text(features: &[Spec]) -> String {
-    let list: Vec<String> = features
+    let entries: Vec<String> = features
         .iter()
         .map(|(kind, name, cut_by)| {
             let cuts: Vec<String> = cut_by
@@ -301,13 +301,18 @@ pub fn recipe_text(features: &[Spec]) -> String {
             )
         })
         .collect();
+    recipe_text_raw(&entries)
+}
+
+/// Make the JSON text of a recipe from the JSON text of each feature entry.
+pub fn recipe_text_raw(entries: &[String]) -> String {
     format!(
         concat!(
             r#"{{"schema":"LoopStructural.GeologicalModelRecipe","version":2,"model":{{"#,
             r#""bounding_box":{{"origin":[0,0,0],"maximum":[1000,1000,1000],"nsteps":[5,5,5]}},"#,
             r#""stratigraphic_column":{{"elements":[],"group_mapping":{{}}}},"features":[{}]}}}}"#
         ),
-        list.join(",")
+        entries.join(",")
     )
 }
 
@@ -316,11 +321,11 @@ pub const PROBE: [f64; 9] = [
     300.0, 400.0, 500.0, 600.0, 450.0, 350.0, 520.0, 700.0, 640.0,
 ];
 
-/// Make an engine from the text of a recipe. It reads no fields file and uses one thread.
-pub fn make_engine(text: &str) -> Engine {
+/// Make an engine from the text of a recipe. It reads no fields file and uses `threads` threads.
+pub fn make_engine(text: &str, threads: usize) -> Engine {
     let opts = LoadOptions {
         solved_fields: false,
-        threads: 1,
+        threads,
     };
     Engine::from_recipe_str(text, true, None, Arc::new(TestFactory), opts).expect("engine")
 }

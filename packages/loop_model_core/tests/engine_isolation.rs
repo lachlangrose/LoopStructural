@@ -17,9 +17,12 @@ const RECIPE_B: [Spec; 3] = [
 const NAMES_A: [&str; 2] = ["base", "upper"];
 const NAMES_B: [&str; 3] = ["base", "mid", "top"];
 
+/// The thread count of both engines. More than one thread shows a shared pool or a shared state.
+const THREADS: usize = 2;
+
 /// Build an engine, change `base` with a new job source, update, and give the values of `base`.
 fn flow(text: &str, names: &[&str], first: f64, second: f64) -> Vec<f64> {
-    let mut engine = make_engine(text);
+    let mut engine = make_engine(text, THREADS);
     engine.set_job_source(FlatJobs::new(names, first));
     engine.update().expect("first update");
     engine.set_job_source(FlatJobs::new(names, second));
@@ -30,8 +33,8 @@ fn flow(text: &str, names: &[&str], first: f64, second: f64) -> Vec<f64> {
 
 #[test]
 fn an_update_of_one_engine_does_not_change_the_other() {
-    let mut a = make_engine(&recipe_text(&RECIPE_A));
-    let mut b = make_engine(&recipe_text(&RECIPE_B));
+    let mut a = make_engine(&recipe_text(&RECIPE_A), THREADS);
+    let mut b = make_engine(&recipe_text(&RECIPE_B), THREADS);
     let jobs_a = FlatJobs::new(&NAMES_A, 0.0);
     let jobs_b = FlatJobs::new(&NAMES_B, 50.0);
     a.set_job_source(jobs_a.clone());

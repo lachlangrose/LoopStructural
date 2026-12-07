@@ -39,7 +39,7 @@ fn names(list: &[&str]) -> Vec<String> {
 
 /// An engine with the job source, and `py` that depends on `base`.
 fn engine_with_py() -> (Engine, Arc<FlatJobs>) {
-    let mut engine = make_engine(&recipe_text(&FEATURES));
+    let mut engine = make_engine(&recipe_text(&FEATURES), 1);
     let jobs = FlatJobs::new(&BUILT, 0.0);
     engine.set_job_source(jobs.clone());
     engine
@@ -59,14 +59,14 @@ fn the_external_feature_is_stale_after_its_dependencies() {
 
 #[test]
 fn an_external_feature_with_no_dependency_is_stale() {
-    let mut engine = make_engine(&recipe_text(&FEATURES));
+    let mut engine = make_engine(&recipe_text(&FEATURES), 1);
     engine.add_external_feature("py", &[]).expect("add py");
     assert!(engine.stale().contains(&"py".to_string()));
 }
 
 #[test]
 fn a_duplicate_name_or_an_unknown_dependency_is_an_error() {
-    let mut engine = make_engine(&recipe_text(&FEATURES));
+    let mut engine = make_engine(&recipe_text(&FEATURES), 1);
     assert!(matches!(
         engine.add_external_feature("base", &[]),
         Err(ModelError::Recipe { .. })
@@ -98,7 +98,7 @@ fn no_callback_gives_no_callback() {
 
 #[test]
 fn no_callback_keeps_the_old_snapshot() {
-    let mut engine = make_engine(&recipe_text(&FEATURES));
+    let mut engine = make_engine(&recipe_text(&FEATURES), 1);
     engine.set_job_source(FlatJobs::new(&BUILT, 0.0));
     engine.update().expect("first update");
     let before: Vec<_> = engine.model().features.clone();
