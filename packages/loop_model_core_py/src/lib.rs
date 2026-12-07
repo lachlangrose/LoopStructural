@@ -31,6 +31,10 @@ use loop_common_core::transform::RigidTransform;
 use loop_interpolation_core::fdi_method::Factory;
 use std::sync::Arc;
 
+/// The thread pools of this module. The binding owns them, not the model crate.
+static POOLS: ::loop_model_core::fault::pool::PoolSet =
+    ::loop_model_core::fault::pool::PoolSet::new();
+
 // Fault kernel
 // ---------------------------------------------------------------------------
 
@@ -622,8 +626,9 @@ impl PyGridField {
         f: impl Fn(&GridField, [f64; 3]) -> T + Sync,
     ) -> Vec<T> {
         use rayon::prelude::*;
-        ::loop_model_core::fault::pool::pool(threads)
-            .install(|| points.par_iter().map(|&p| f(&self.inner, p)).collect())
+        POOLS.install(threads, || {
+            points.par_iter().map(|&p| f(&self.inner, p)).collect()
+        })
     }
 }
 
@@ -1796,8 +1801,7 @@ fn par_map<T: Send>(
 ) -> Vec<T> {
     if points.len() >= ::loop_model_core::model::PAR_MIN_POINTS {
         use rayon::prelude::*;
-        return ::loop_model_core::fault::pool::pool(threads)
-            .install(|| points.par_iter().map(|&p| f(p)).collect());
+        return POOLS.install(threads, || points.par_iter().map(|&p| f(p)).collect());
     }
     let _ = threads;
     points.iter().map(|&p| f(p)).collect()

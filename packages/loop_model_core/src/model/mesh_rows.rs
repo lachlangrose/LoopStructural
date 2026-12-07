@@ -107,8 +107,7 @@ fn par_map<T: Send>(n: usize, threads: usize, f: impl Fn(usize) -> T + Sync + Se
     #[cfg(feature = "parallel")]
     if n >= PAR_MIN_POINTS {
         use rayon::prelude::*;
-        return crate::fault::pool::pool(threads)
-            .install(|| (0..n).into_par_iter().map(&f).collect());
+        return crate::fault::pool::scoped(threads, || (0..n).into_par_iter().map(&f).collect());
     }
     let _ = (threads, PAR_MIN_POINTS);
     (0..n).map(f).collect()

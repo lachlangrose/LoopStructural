@@ -124,8 +124,9 @@ fn map<T: Sync, R: Send>(
     f: impl Fn(usize, &T) -> R + Sync + Send,
 ) -> Vec<R> {
     use rayon::prelude::*;
-    super::pool::pool(threads)
-        .install(|| items.par_iter().enumerate().map(|(i, t)| f(i, t)).collect())
+    super::pool::scoped(threads, || {
+        items.par_iter().enumerate().map(|(i, t)| f(i, t)).collect()
+    })
 }
 
 #[cfg(not(feature = "parallel"))]

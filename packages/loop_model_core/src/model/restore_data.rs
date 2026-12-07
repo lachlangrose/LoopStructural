@@ -104,7 +104,7 @@ fn restore_table(
         #[cfg(feature = "parallel")]
         if out.len() / cols >= PAR_MIN_POINTS {
             use rayon::prelude::*;
-            crate::fault::pool::pool(threads).install(|| {
+            crate::fault::pool::scoped(threads, || {
                 out.par_chunks_mut(cols)
                     .zip(table.values.par_chunks(cols))
                     .for_each(|(d, s)| row(s, d));

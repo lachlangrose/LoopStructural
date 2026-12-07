@@ -361,10 +361,16 @@
         "model": "sonnet",
         "result": "pass (17 of 18 tests fail on todo!() as required)"
       }
+    ],
+    "T030": [
+      {
+        "model": "sonnet",
+        "result": "pass (22 engine tests, 3 digest tests; check_layers exit 0)"
+      }
     ]
   },
   "findings": {
-    "found": 48,
+    "found": 51,
     "rejected": 0,
     "dropped": 0,
     "fixed": 12,
@@ -399,7 +405,11 @@
       "T041: validate_rigid_rotation in 3D now applies the Rust tolerance, so a caller passing a looser atol is still rejected. position_to_dof_coefs and position_to_cell_corners stay numpy (an override of position_to_dof_coefs turns off the fast lookup in _structured_grid_3d._has_uniform_lookup); the support's `_native` is the geometry object only. T028: FieldGrid/SolvedField are not re-exported at the crate root (lib.rs outside Files); reach them as loop_model_core::fields_file::*.",
       "Wave 16 minors left open: T041 removed the @abstractmethod onGeometryChange override from BaseStructuredSupport (BaseSupport still declares it, no effect); the new `_native` properties have no caller and no own test of the cache rule (groundwork). CI has no loop_common_core wheel job and no install step for the root package: T035 must add them (the root package imports loop_common_core at module top level).",
       "A13 (user decision): Python-defined features are added by the caller with Engine::add_external_feature(name, depends_on); recipes have no kind:python (spec 012 forbids it, plan D5 was wrong). Stub added to api.rs by the T029 rework; T030 implements it. T029 recipes use foliation features only; a fault JobSource needs a FaultShell and frame jobs and is not covered by the engine tests.",
-      "T029 tests do not cover descendants or Arc reuse over the faults, fold_frame, fold.fold_frame, abuts and splays edges (the mock cannot build fault or fold jobs); T030 must use ALL relation edges for the stale set (a region edge is not in build_order). The reader caps: metadata 1 MiB, array nodes*8+4096, grid at most 2^26 nodes; a lying size on an array entry and in the local header are not tested."
+      "T029 tests do not cover descendants or Arc reuse over the faults, fold_frame, fold.fold_frame, abuts and splays edges (the mock cannot build fault or fold jobs); T030 must use ALL relation edges for the stale set (a region edge is not in build_order). The reader caps: metadata 1 MiB, array nodes*8+4096, grid at most 2^26 nodes; a lying size on an array entry and in the local header are not tested.",
+      "T030 (partial, in progress): Engine implemented, static POOLS removed, check_layers exits 0. Perf note to check in review: `fault::pool::scoped` builds a pool per call outside an Engine when the batch has 512 or more points (the old code cached pools); the Python binding keeps a binding-local `static POOLS: PoolSet` at two sites only. A14: T030 widened for the digest and the Model-from-solved-fields code (new dependency sha2).",
+      "Full pytest at wave 16 (tests): 11 failed, 3777 passed. Pre-existing at the real branch base ce827d32 (6c5e737f is NOT an ancestor of HEAD): tests/native_build test_solve_field_is_unchanged (hash e789.. vs aa32..), tests/native_folds ex_fold_3_p2_fold re-solve (surface distance 5244 > 10), 4 test_recipe_solved_fields, test_gradient_context. Caused by this work: tests/test_loop_common_shim.py `_clean_modules()` deletes LoopStructural.common* from sys.modules without restoring, so later tests see a second EuclideanTransformation class (test_transformation x2, probably the Surface/Observable pickle tests): fix in progress. map2loop EPSG:7850 failure is a PROJ environment problem. packages: loop_common 622 pass; loop_interpolation 1 fail (known), loop_link 3 fail (known: not installed in the venv).",
+      "T030: left STALE after a load from the fields file: faults/foliations with cut_by, regions, faults, abuts, splays or fold; cubic profile constraints; domain faults; fold frames; Model.groups is empty so evaluate_ids gives -1. Untested: loaded foliations, JSON recipes with NaN/Infinity, a fields-file digest mismatch through the Engine, PoolSet with `parallel` in an engine test. Binding sites that build a pool per call (>=512 points): loop_model_core_py/src/lib.rs about lines 535, 566, 598, 653, 665, 1892, 1925, 1937, 1940, 1998, 2070, 2110, 2153, 2169.",
+      "CORRECTION: the pickle failures test_transformation x2, test_observer, test_geological_model::test_save_with_default_arguments were caused by the shim test pollution of sys.modules (fixed by an autouse fixture in tests/test_loop_common_shim.py), not old failures. Still failing in tests/unit: test_native_fault_frame (old, tolerance) and test_frame_copy_and_lifecycle::test_fault_restoration_uses_current_frame[PLI] (NEW since the wave 16 full run: under investigation)."
     ]
   }
 }

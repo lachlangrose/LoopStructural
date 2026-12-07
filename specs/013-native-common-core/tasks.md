@@ -331,8 +331,8 @@
     `engine_isolation`: two engines from two recipes in one process; `update()` of the first does not change `evaluate_feature` of the second (equal values before and after); both can run in two threads.
     `engine_callback`: a recipe with a Python-defined feature (kind of spec 012) and no callback gives `ModelError::NoCallback{feature}` from `update()` and the old snapshot stays (`evaluate_feature` of another feature gives the old values); a callback that returns `Err` gives `ModelError::Callback`; a working callback gives its values.
 
-- [ ] T030 [US2] [M] Implement `Engine` (FR-005, FR-007, FR-019, FR-020).
-  - Files: `packages/loop_model_core/src/api.rs`, `packages/loop_model_core/src/fault/pool.rs` (and the files that call `pool()`; list them in the report)
+- [x] T030 [US2] [M] Implement `Engine` (FR-005, FR-007, FR-019, FR-020).
+  - Files: `packages/loop_model_core/src/api.rs`, `packages/loop_model_core/src/fault/pool.rs` (and the files that call `pool()`; list them in the report), `packages/loop_model_core/src/load.rs`, `packages/loop_model_core/src/lib.rs`, `packages/loop_model_core/Cargo.toml`, `packages/loop_model_core/tests/recipe_digest.rs`, `tests/native/make_recipe_digests.py`, `tests/native/data/recipe_digests.json`
   - Needs: T029
   - Wave: 18
   - Done when: `cargo test -p loop-model-core --release --test engine_update --test engine_isolation --test engine_callback` passes.

@@ -1,0 +1,67 @@
+{
+  "digests": {
+    "recipes/advanced_1_map_foliation.yaml": "5495c5ce7b4a7206ac4afe0617eccc85bad0b647cdf099af9ac8a25e9025d0af",
+    "recipes/advanced_1_map_processor.yaml": "4a9754b9fc5152b3d08729c7c94f747a7ec704f555cefffad8a3c639e1acc5ea",
+    "recipes/advanced_1_map_with_faults.yaml": "6f2403a34ccefb98e09360d4b7f558aa79aa6f2b66c216dd765ce0256495ab94",
+    "recipes/advanced_3_local_weights_a.yaml": "9a5b8c3118df0e32c289e21440a051ccc50fbcb5e4641f8acb2af1dedbe2a26f",
+    "recipes/advanced_3_local_weights_b.yaml": "2895b1afa9109acf9fc49bba4545a3874a7d48ab204f1d57c4c8a1cd300d54aa",
+    "recipes/advanced_3_local_weights_c.yaml": "0b406121ff2e6ef5a2b6244f5404c6ff55e319200cd2b94714896abc73d41baa",
+    "recipes/basic_2_surface_modelling.yaml": "7e5d26ff628031379f35ec05fdb3f901efbaad57acb8ef79ce7ea6490a606bd6",
+    "recipes/basic_4_multiple_groups.yaml": "b33eca68bf5a683dc022c684a3b62ba4bfd377989a958c1ce1b07ee26585593e",
+    "recipes/basic_5_using_stratigraphic_column.yaml": "1a11480e9c2a2ff4d73c923e8739b1dfebb195588a2235f4ad3e97b731d2f813",
+    "recipes/basic_6_unconformities_and_faults.yaml": "4e50440e329e4ce5818c53fb56c1e3a88fcdd8966ad9ac932778eb195f6aefcb",
+    "recipes/basic_7_fault_parameters_a.yaml": "d7a241e865b1347a680729fbf5335659700570ef933b71208158b08aea071298",
+    "recipes/basic_7_fault_parameters_b.yaml": "ae7a9635f7da9e43a0b6986621c9a825d89fe9d3d762ecd0f7b2707147228487",
+    "recipes/basic_7_fault_parameters_c.yaml": "77cb480cfb262d4632df7809c7255540a715b1db39934cf71b18635195d2548e",
+    "recipes/basic_7_fault_parameters_d.yaml": "b2a744d8ef355b450e05995d38ae4a1bdb9fc560d94c76b415b47453ab778e91",
+    "recipes/fault_1_fault_only.yaml": "c25cdb71db1e2f57382d50e9ede0e23fbe88a380c66e533689604bac1eda717f",
+    "recipes/fault_1_faulted_intrusion.yaml": "d2026df4c6b091bcdcbaa6708c5e318bd8d4854809e5f8ed10e9290f77af5dc3",
+    "recipes/fault_2_fault_network.yaml": "745ff37c48732bf49a9a1d2a352998f80c0213ecab293f86fe0d879351b7658f",
+    "recipes/fault_3_default_displacement.yaml": "ac2ad7c0332eb61ce2f6adb351218f299e422b7b59f00d43d4b55968864a08eb",
+    "recipes/fault_3_drag_displacement.yaml": "38ca6279c2be2c30e1781da5bf07c678be4edea80123446a64fbcc913126230f",
+    "recipes/fault_4_minor_axis_3.yaml": "860468de6137ae35bb938067558f8327d108c6a92cbd4a3085498ad40fbfba57",
+    "recipes/fault_4_minor_axis_6.yaml": "5354464ea6ac365056b7a420e0fdd04e5eba4243a68683229add91a7fcc636fe",
+    "recipes/fold_1_folded_foliation.yaml": "53c37c293f2c71128f406412793fe7a4e1fcacc6826d13ddb939d5594ce6a37e",
+    "recipes/fold_1_foliation.yaml": "7ae1188fd70ea2b59888866edda1ef7d2ccb967fdc23387189b1c28aed989a1e",
+    "recipes/fold_2_refolded_folds.yaml": "c0568f552f633a138094b0dea9648b47603723a8e445feff69c51943f71f591a",
+    "recipes/fold_3_p2_fold.yaml": "863060fcd3dd8b667fd27e6418fddc7625118c1be49d0bb09bcb7391e7594dd8",
+    "example.recipe.yaml": "b788f32211a2c76ddcc2c739896c2fe9b75ffbadbb0e5076f14c96fa4ed8c252"
+  },
+  "example_values": {
+    "feature": "fault",
+    "points": [
+      [
+        3000.0,
+        5500.0,
+        -100.0
+      ],
+      [
+        5000.0,
+        5000.0,
+        -500.0
+      ],
+      [
+        6000.0,
+        2000.0,
+        0.0
+      ],
+      [
+        1500.0,
+        7000.0,
+        -300.0
+      ],
+      [
+        8000.0,
+        6000.0,
+        -50.0
+      ]
+    ],
+    "values": [
+      -0.09522784650464897,
+      0.09130134185781674,
+      3.972082826103721,
+      -1.9880045806939892,
+      -0.6150542608141008
+    ]
+  }
+}

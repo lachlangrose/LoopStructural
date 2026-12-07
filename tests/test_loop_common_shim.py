@@ -47,11 +47,40 @@ def _public(module) -> set:
     return set(names)
 
 
+def _is_common(name: str) -> bool:
+    """Return True if ``name`` is an old or new common module name."""
+    return name.split(".")[0] == "loop_common" or name == "LoopStructural.common" or name.startswith(
+        "LoopStructural.common."
+    )
+
+
 def _clean_modules() -> None:
     """Remove the old and new common modules from ``sys.modules``."""
     for name in list(sys.modules):
-        if name.split(".")[0] == "loop_common" or name.startswith("LoopStructural.common"):
+        if _is_common(name):
             del sys.modules[name]
+
+
+@pytest.fixture(autouse=True)
+def _restore_modules():
+    """Restore the common modules after each test.
+
+    A test removes the modules to get a clean import. Without a restore,
+    later tests import a second copy of each class, and the classes differ.
+    """
+    saved = {name: mod for name, mod in sys.modules.items() if _is_common(name)}
+    parent = sys.modules.get("LoopStructural")
+    had_attr = parent is not None and "common" in vars(parent)
+    attr = vars(parent).get("common") if had_attr else None
+    yield
+    for name in [n for n in sys.modules if _is_common(n)]:
+        del sys.modules[name]
+    sys.modules.update(saved)
+    if parent is not None:
+        if had_attr:
+            parent.common = attr
+        elif "common" in vars(parent):
+            del parent.common
 
 
 @pytest.mark.parametrize("old", _old_modules())
