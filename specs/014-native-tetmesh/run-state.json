@@ -70,6 +70,12 @@
     {
       "wave": 11,
       "base": "1b9a3c50fe21cacd0524306727c9c7e36577302c",
+      "commit": "6e31a954fdf3126f50f2875e9b24b49507a1eefb",
+      "review": "orchestrator read the diff ([S] task, doc only)"
+    },
+    {
+      "wave": 12,
+      "base": "6e31a954fdf3126f50f2875e9b24b49507a1eefb",
       "commit": null,
       "review": "pending"
     }
