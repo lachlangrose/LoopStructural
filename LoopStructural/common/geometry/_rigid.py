@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import loop_common_core
 import numpy as np
 
 
@@ -38,6 +39,13 @@ def validate_rigid_rotation(matrix: np.ndarray, dimensions: int, atol: float = 1
         raise RigidRotationError(f"matrix shape must be ({dimensions}, {dimensions}){suffix}")
     if not np.all(np.isfinite(rotation)):
         raise RigidRotationError(f"matrix entries must be finite{suffix}")
+
+    if dimensions == 3:
+        # The Rust transform checks the rotation. Its text is part of the message.
+        try:
+            loop_common_core.RigidTransform([0.0, 0.0, 0.0], rotation.tolist())
+        except ValueError as err:
+            raise RigidRotationError(f"{err}{suffix}") from err
 
     orthogonality_error = np.max(np.abs(rotation.T @ rotation - np.eye(dimensions)))
     if orthogonality_error > atol:

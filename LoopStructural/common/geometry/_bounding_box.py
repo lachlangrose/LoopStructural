@@ -3,6 +3,7 @@ from __future__ import annotations
 import copy
 from itertools import product
 
+import loop_common_core
 import numpy as np
 
 from LoopStructural.common._revision_counter import bump_owner
@@ -96,7 +97,14 @@ class BoundingBox:
             )
 
         if origin is not None and maximum is not None and np.any(maximum < origin):
-            raise LoopValueError("Maximum must be greater than or equal to origin")
+            message = "Maximum must be greater than or equal to origin"
+            if self.dimensions == 3:
+                # The Rust box gives the text of the error. A flat box is not an error here.
+                try:
+                    loop_common_core.BoundingBox(origin.tolist(), maximum.tolist())
+                except ValueError as err:
+                    message = f"{message}: {err}"
+            raise LoopValueError(message)
 
         self._origin = origin
         self._maximum = maximum
@@ -135,6 +143,33 @@ class BoundingBox:
             "maxy": (1, 1),
             "maxz": (1, 2),
         }
+
+    @property
+    def _native(self):
+        """Return the Rust box for the current bounds, or None.
+
+        The Rust box needs 3 dimensions and a positive extent on each axis. A flat
+        box (maximum equal to origin on an axis) has no Rust box, so None is returned.
+        The object is built again when the bounds change.
+        """
+        if self.dimensions != 3 or not self.valid:
+            return None
+        key = (tuple(self._origin.tolist()), tuple(self._maximum.tolist()))
+        cache = self.__dict__.get("_native_cache")
+        if cache is None or cache[0] != key:
+            try:
+                native = loop_common_core.BoundingBox(list(key[0]), list(key[1]))
+            except ValueError:
+                native = None
+            cache = (key, native)
+            self.__dict__["_native_cache"] = cache
+        return cache[1]
+
+    def __getstate__(self):
+        """Return the state without the Rust object (it cannot be pickled)."""
+        state = self.__dict__.copy()
+        state.pop("_native_cache", None)
+        return state
 
     def set_local_transform(
         self,

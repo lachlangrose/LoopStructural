@@ -35,6 +35,7 @@ classifiers = [
 dependencies = [
     "loop-common>=0.2.0,<0.3.0",
     "loop-interpolation>=0.3.0,<0.4.0",
+    "loop-common-core",
     "numpy>=1.18",
     "pandas",
     "scipy",
@@ -115,6 +116,8 @@ LoopStructural = { workspace = true }
 # extra loop-interpolation[native] needs a source so that uv can lock it.
 # uv reads its static metadata. It builds the core only when the extra is used.
 loop-interpolation-core = { path = "packages/loop_interpolation_core_py" }
+# The common core binding is built with maturin. It is a required dependency.
+loop-common-core = { path = "packages/loop_common_core_py" }
 # The fault kernel loop-model-core is also built with maturin. The extra native uses it.
 loop-model-core = { path = "packages/loop_model_core" }
 

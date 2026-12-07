@@ -311,7 +311,7 @@
     `build_order`: Kahn's algorithm on the build edges; smallest file index first among the ready entries; each unconformity directly after its base feature; a cycle gives `ModelError::Recipe` that names the features. Edge lists: see spec 012 plan D3 and D4 (`faults`, `fold_frame`, `fold.fold_frame`, `abuts`, `splays`, `unconformities[].feature`).
     Never panic on bad input. Wrap serde errors in `ModelError::Recipe{path, reason}` with the key path.
 
-- [ ] T028 [P] [US2] [M] Read the solved-field file; test it (FR-005).
+- [x] T028 [P] [US2] [M] Read the solved-field file; test it (FR-005).
   - Files: `packages/loop_model_core/src/fields_file.rs`, `packages/loop_model_core/tests/fields_file.rs`, `tests/native/make_fields_fixture.py`, `tests/native/data/example.recipe.fields.npz`
   - Needs: T027
   - Wave: 16
@@ -440,7 +440,7 @@
   - Context: Tests: (1) `BoundingBox` of `LoopStructural.common.geometry` has the same `origin` and `maximum` as `loop_common_core.BoundingBox` built from the same numbers, and a bad box raises the same error text as Rust; (2) `validate_rigid_rotation` accepts a rotation and rejects a reflection with the Rust `RigidTransform.new` error text;
     (3) the weights of `BaseStructuredSupport` `position_to_cell_corners` equal `loop_common_core.StructuredGrid3D.trilinear_coeffs` for 1000 random points of a grid (1e-12); (4) existing public attributes and methods of the three classes are unchanged (compare `dir()` with the list in the test).
 
-- [ ] T041 [P] [US3] [M] Make `BoundingBox`, the rigid-rotation check and the structured grid geometry views of the Rust objects (FR-009).
+- [x] T041 [P] [US3] [M] Make `BoundingBox`, the rigid-rotation check and the structured grid geometry views of the Rust objects (FR-009).
   - Files: `LoopStructural/common/geometry/_bounding_box.py`, `LoopStructural/common/geometry/_rigid.py`, `LoopStructural/common/supports/_3d_base_structured.py`, `LoopStructural/common/supports/_3d_structured_grid.py`, `pyproject.toml`
   - Needs: T038, T040
   - Wave: 16

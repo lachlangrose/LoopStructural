@@ -1,5 +1,6 @@
 from abc import abstractmethod
 
+import loop_common_core
 import numpy as np
 
 from LoopStructural.common.geometry import StructuredGrid3DGeometry
@@ -63,9 +64,28 @@ class BaseStructuredSupport(StructuredGrid3DGeometry, BaseSupport):
     def _on_geometry_change(self):
         self.onGeometryChange()
 
-    @abstractmethod
-    def onGeometryChange(self):
-        """Function to be called when the geometry of the support changes"""
+    @property
+    def _native(self):
+        """Return the Rust grid for the current geometry.
+
+        The object is built again when the origin, node counts or step vector change.
+        """
+        key = (
+            tuple(float(v) for v in self._origin),
+            tuple(int(v) for v in self._nsteps),
+            tuple(float(v) for v in self._step_vector),
+        )
+        cache = self.__dict__.get("_native_cache")
+        if cache is None or cache[0] != key:
+            cache = (key, loop_common_core.StructuredGrid3D(list(key[0]), list(key[1]), list(key[2])))
+            self.__dict__["_native_cache"] = cache
+        return cache[1]
+
+    def __getstate__(self):
+        """Return the state without the Rust object (it cannot be pickled)."""
+        state = self.__dict__.copy()
+        state.pop("_native_cache", None)
+        return state
 
     def associateInterpolator(self, interpolator):
         self.interpolator = interpolator
