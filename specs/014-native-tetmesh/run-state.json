@@ -135,6 +135,30 @@
         "model": "sonnet",
         "result": "pass"
       }
+    ],
+    "T014": [
+      {
+        "model": "sonnet",
+        "result": "pass (fails on todo stub)"
+      }
+    ],
+    "T015": [
+      {
+        "model": "sonnet",
+        "result": "pass (fails on todo stub)"
+      }
+    ],
+    "T016": [
+      {
+        "model": "sonnet",
+        "result": "pass (fails on todo stub)"
+      }
+    ],
+    "T018": [
+      {
+        "model": "sonnet",
+        "result": "pass (fails on todo stub)"
+      }
     ]
   },
   "findings": {
@@ -153,7 +177,8 @@
       "W4: new accepts empty mesh; T017 Lookup::build must handle 0 elements",
       "W4: duplicate elements give 4 duplicate face pairs",
       "W6: tetgen.rs index arithmetic can overflow on bad data (debug panic); base not limited to 0/1 (use checked ops or reject)",
-      "W6: split.rs Vec::with_capacity for huge valid grid (1600^3) may abort"
+      "W6: split.rs Vec::with_capacity for huge valid grid (1600^3) may abort",
+      "W7: mesh_lookup compares brute force on a stride sample (budget 3e8 element tests per mesh), not every point; locate vs locate_batch compared for all points"
     ]
   },
   "notes": [

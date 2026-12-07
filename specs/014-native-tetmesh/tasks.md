@@ -150,7 +150,7 @@
 
 ## Phase 4: Story 1, the lookup (priority P1)
 
-- [ ] T014 [P] [US1] [M] Test: the lookup agrees with the brute-force check (FR-002, FR-003; SC-004; edge cases).
+- [x] T014 [P] [US1] [M] Test: the lookup agrees with the brute-force check (FR-002, FR-003; SC-004; edge cases).
   - Files: `packages/loop_common_core/tests/mesh_lookup.rs`
   - Needs: T011, T013
   - Wave: 7
@@ -160,14 +160,14 @@
     Checks: for every point, `locate_batch` equals `locate_brute_force` (element equal, bary equal to 1e-12, `None` equal to `NO_ELEMENT`); every inside point has `bary` in `[-1e-9, 1 + 1e-9]`; a point outside has no element (not the near element).
     Also: points on a shared face, an edge, a node (use `nodes()` and the face nodes of `faces()`): the element is the lowest index among those that hold the point (compare with brute force and with an explicit loop); non-finite points (NaN, inf) give `None` with no panic; a mesh with a hole (remove the elements of one cell of a `[5,5,5]` grid, keep nodes used by others; use `new` with the rest) gives `None` for a point in the hole; the `thin` grid (thickness 1e-3 of the length) agrees; an element of volume 1e-13 of the mesh volume (hand-made: a tiny tetrahedron filling the corner of a larger set) is found at its barycentre.
 
-- [ ] T015 [P] [US1] [M] Test: a rigid transform of the mesh gives the same lookup (FR-013, SC-010).
+- [x] T015 [P] [US1] [M] Test: a rigid transform of the mesh gives the same lookup (FR-013, SC-010).
   - Files: `packages/loop_common_core/tests/mesh_frame.rs`
   - Needs: T011, T013
   - Wave: 7
   - Done when: `cargo test -p loop-common-core --release --test mesh_frame` fails first, then passes after T017.
   - Context: `RigidTransform::new(origin, rotation)` (`to_local`: `R (p - origin)`; `to_world`: `Rᵀ q + origin`). Take the fixture mesh and a split grid `aniso`. Mesh A: nodes as they are, `frame = Some(T)` (nodes are in the local frame; the world point is `T.to_world(q)`). Mesh B: every node moved to world with `T.to_world`, `frame = None`. For 10 000 random points inside the box (world coordinates made with `T.to_world` of random local points): `locate` of A and B give the same element, and `bary` equal to `1e-9`. A point outside gives `None` for both. Use `T` = rotation of 30 degrees about z then 20 about x, origin `[5.0, -2.0, 7.0]`. `bary_gradients` of A and B differ by `T` only: `vector_to_world(gradA) == gradB` to `1e-9`.
 
-- [ ] T016 [P] [US1] [M] Test: the same result for each thread count (FR-004, SC-009).
+- [x] T016 [P] [US1] [M] Test: the same result for each thread count (FR-004, SC-009).
   - Files: `packages/loop_common_core/tests/mesh_parallel.rs`
   - Needs: T011, T013
   - Wave: 7
@@ -187,7 +187,7 @@
 
 ## Phase 5: Quality, measurement and finish
 
-- [ ] T018 [P] [US2] [M] Test: element quality and the quality report (FR-009; SC-003; story 3 scenario 2).
+- [x] T018 [P] [US2] [M] Test: element quality and the quality report (FR-009; SC-003; story 3 scenario 2).
   - Files: `packages/loop_common_core/tests/mesh_quality.rs`
   - Needs: T011, T013
   - Wave: 7
