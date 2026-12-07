@@ -86,7 +86,13 @@
     },
     {
       "wave": 14,
-      "base": "58fcff53edbc6e664d15e069f40c65192388ab8b"
+      "base": "58fcff53edbc6e664d15e069f40c65192388ab8b",
+      "commit": "7e30f346ada73b34d7ef3e8880452c03de903ab0",
+      "review": "changes needed (2 major fixed in the next commit, 2 minor)"
+    },
+    {
+      "wave": 15,
+      "base": "7e30f346ada73b34d7ef3e8880452c03de903ab0"
     }
   ],
   "runs": {
@@ -314,7 +320,7 @@
     ]
   },
   "findings": {
-    "found": 23,
+    "found": 27,
     "rejected": 0,
     "dropped": 0,
     "fixed": 12,
@@ -340,7 +346,8 @@
       "T025: ModelError::Build prints NativeBuildError with Debug ({e:?}) because NativeBuildError has no Display: add Display later (build.rs).",
       "T025: the default feature `recipe` of loop-model-core brings zip(deflate)->zopfli->psm/stacker and npyz into the wasm32 path; `cargo check -p loop-model-core --target wasm32-unknown-unknown` passes today. A shipped wasm model build must turn `recipe` off or re-check.",
       "T026: the repo has no static recipe examples (the Python test builds them from CASES), so make_build_orders.py also writes 25 recipe files to tests/native/data/recipes/ (14 MB, outside T026 Files). Accepted for now; ask the user whether to shrink. T027 must reject an unclosed flow sequence and a top-level unknown key with ModelError::Recipe naming the key.",
-      "T034: optional loop-interpolation-core dependency and its implicit feature stay in the model Cargo.toml (mesh_rows.rs and build.rs use them); the task text said remove. Default tree has no solver. Removal belongs to spec 015. T035 must repoint native.yml:110 and model-core-wheels.yml:18-26 to loop_model_core_py. `pytest tests -k 'native_model or fault'` was not run (native_model only: 98 passed)."
+      "T034: optional loop-interpolation-core dependency and its implicit feature stay in the model Cargo.toml (mesh_rows.rs and build.rs use them); the task text said remove. Default tree has no solver. Removal belongs to spec 015. T035 must repoint native.yml:110 and model-core-wheels.yml:18-26 to loop_model_core_py. `pytest tests -k 'native_model or fault'` was not run (native_model only: 98 passed).",
+      "T034 review: StructuredGrid3D.new takes [usize;3], so a negative node count raises OverflowError, not ValueError (allowed by the task; document later)."
     ]
   }
 }
