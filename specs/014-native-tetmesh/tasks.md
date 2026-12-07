@@ -21,7 +21,7 @@
 
 ## Phase 1: Setup, references and baseline
 
-- [ ] T001 [P] [Setup] [M] Check the start condition (spec 013 shapes) and open `measurements.md`.
+- [x] T001 [P] [Setup] [M] Check the start condition (spec 013 shapes) and open `measurements.md`.
   - Files: `specs/014-native-tetmesh/measurements.md`
   - Needs: none
   - Wave: 1
@@ -30,7 +30,7 @@
     Also run `git grep -n -w Search -- '*.rs'` and list each use outside `packages/loop_common_core/src/mesh/` (the type `Search` goes away in T005). If a file outside the mesh module uses it, write it in "Start" and stop.
     If anything is missing, write nothing else and stop.
 
-- [ ] T002 [P] [Setup] [M] Write the reference export tool and the reference data (SC-005, SC-008).
+- [x] T002 [P] [Setup] [M] Write the reference export tool and the reference data (SC-005, SC-008).
   - Files: `packages/loop_common_core/tools/export_mesh_reference.py`, `packages/loop_common_core/tests/data/split_reference.json`, `packages/loop_common_core/tests/data/shape_p1.bin`, `packages/loop_common_core/tests/data/shape_p2.bin`
   - Needs: none
   - Wave: 1
@@ -40,7 +40,7 @@
     Five grids (nodes per axis): `unit` origin `[0,0,0]` nsteps `[5,5,5]` step `[1,1,1]`; `aniso` origin `[10,-3,2]` nsteps `[7,5,4]` step `[0.5,2,1.5]`; `small` origin 0 nsteps `[3,3,3]` step 1; `rect` origin `[-3,2,1]` nsteps `[7,5,4]` step `[2,0.7,1.3]`; `thin` origin 0 nsteps `[9,9,3]` step `[1,1,0.001]`.
     Binary files: little-endian float64, for grid `aniso` only, 10 000 points from `numpy.random.default_rng(14)` uniform in the box of the mesh. Skip a point whose smallest barycentric coordinate is below `1e-6`. Record for each kept point: `x y z`, `bary[4]`, element index as float64, `N[10]`, `dN[10 x 3]` (row-major). P1 file: `N` has 4 values then 6 zeros, `dN` the same. Use `evaluate_shape` and `evaluate_shape_derivatives` of the P1 and P2 meshes. Write the kept count as a float64 in the first 8 bytes of each file.
 
-- [ ] T003 [P] [Setup] [M] Make the stand-in TetGen fixture and its conversion tool (OP2, story 2).
+- [x] T003 [P] [Setup] [M] Make the stand-in TetGen fixture and its conversion tool (OP2, story 2).
   - Files: `packages/loop_common_core/tools/convert_text_mesh_to_tetgen.py`, `packages/loop_common_core/tests/data/tetgen/box.node`, `packages/loop_common_core/tests/data/tetgen/box.ele`, `packages/loop_common_core/tests/data/tetgen/box.neigh`, `packages/loop_common_core/tests/data/tetgen/README.md`
   - Needs: none
   - Wave: 1

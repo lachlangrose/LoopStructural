@@ -5,7 +5,44 @@
   "base_branch": "feat/013-native-common-core",
   "review_mode": "wave",
   "start_commit": "b671450262dbdd3c1e3280d200bbafcdd8693d2f",
-  "waves": [],
-  "runs": {},
-  "findings": { "found": 0, "rejected": 0, "dropped": 0, "fixed": 0, "open_minor": [] }
+  "waves": [
+    {
+      "wave": 1,
+      "base": "b671450262dbdd3c1e3280d200bbafcdd8693d2f",
+      "commit": "ff3200164d07ff8bc01365add2bc457ca1112bfb",
+      "review": "pending"
+    }
+  ],
+  "runs": {
+    "T001": [
+      {
+        "model": "sonnet",
+        "result": "blocked, resolved by user: T005 widened"
+      }
+    ],
+    "T002": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T003": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ]
+  },
+  "findings": {
+    "found": 0,
+    "rejected": 0,
+    "dropped": 0,
+    "fixed": 0,
+    "open_minor": []
+  },
+  "notes": [
+    "ruff and black not installed: python tool lint not run",
+    "TETGEN_SIGN stays 1.0 (all 2582 fixture elements V>0)",
+    "T005 widened by user to edit loop_model_core tests and loop_model_core_py"
+  ]
 }
