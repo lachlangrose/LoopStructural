@@ -321,7 +321,7 @@
     `make_fields_fixture.py` (Python 3.9): loads one example recipe of spec 012, builds it, and writes `tests/native/data/example.recipe.yaml` and `tests/native/data/example.recipe.fields.npz` with `save_solved_fields`. Run it once and commit both files.
     Test: the load, the digest error and a truncated file.
 
-- [ ] T029 [US2] [M] Test: `Engine` update, isolation and callback (FR-007, FR-019, FR-020).
+- [x] T029 [US2] [M] Test: `Engine` update, isolation and callback (FR-007, FR-019, FR-020).
   - Files: `packages/loop_model_core/tests/engine_update.rs`, `packages/loop_model_core/tests/engine_isolation.rs`, `packages/loop_model_core/tests/engine_callback.rs`, `packages/loop_model_core/tests/common/mod.rs`
   - Needs: T021, T028
   - Wave: 17
@@ -340,6 +340,7 @@
     `from_recipe_*`: parse (T027); if `opts.solved_fields` and the `<stem>.fields.npz` file exists, load it (T028) and make the snapshot with no solve; else the model is empty and every feature is stale.
     `mark_changed(name)`: unknown name gives `UnknownFeature`; bump the revision of the feature and mark its descendants stale by the relation edges of the recipe (rule of spec 009 `mark_stale`). `stale()` returns names in `build_order` order.
     `update()`: for each stale feature call `JobSource::job` (none: `NoJobSource`); a Python-defined feature with no callback: `NoCallback`; run `Model::build_features` once with all jobs and `threads`; swap the snapshot only when every step succeeded (last good state, C-008).
+    Python-defined features (plan Answer A13): a recipe has no such kind. Implement `add_external_feature(name, depends_on)` as the answer A13 says; the stub exists in `api.rs` from T029's rework and the tests in `engine_callback.rs` call it.
     `evaluate_feature` and `evaluate_ids` use `model::eval`; a Python-defined feature calls the callback and wraps its error in `ModelError::Callback`; unknown name gives `UnknownFeature`.
     Layer check (T022) addition (FR-020): `fault/pool.rs` holds `static POOLS: OnceLock<Mutex<HashMap<..>>>`, the only global state of the model crate. Remove it: the `Engine` owns its thread pools (one `Arc<rayon::ThreadPool>` for each thread count, in the engine value), and the callers get the pool from the engine or from a parameter. Two engines must not share a pool. `check_layers.py` rule 5 must find no `static`, `OnceLock`, `lazy_static` or `thread_local` in `loop_model_core/src` after this task.
 

@@ -98,7 +98,13 @@
     },
     {
       "wave": 16,
-      "base": "2e532fbf3fbb90deb530c0f218a2d36da8ac0181"
+      "base": "2e532fbf3fbb90deb530c0f218a2d36da8ac0181",
+      "commit": "3ca47d4a46356e96d3dd6041c7f1e830b1f506b3",
+      "review": "pass (6 minor; 1,3,4,5 being fixed)"
+    },
+    {
+      "wave": 17,
+      "base": "3ca47d4a46356e96d3dd6041c7f1e830b1f506b3"
     }
   ],
   "runs": {
@@ -347,10 +353,16 @@
         "model": "sonnet",
         "result": "pass (16 targeted tests; full suite run pending)"
       }
+    ],
+    "T029": [
+      {
+        "model": "sonnet",
+        "result": "pass (17 of 18 tests fail on todo!() as required)"
+      }
     ]
   },
   "findings": {
-    "found": 36,
+    "found": 42,
     "rejected": 0,
     "dropped": 0,
     "fixed": 12,
@@ -382,7 +394,9 @@
       "T027: ModelError::Recipe path is 'line L, column C' of the serde error, not the key path (serde_path_to_error not a dependency); relation errors use the key path. AbutEntry.side is an unrestricted i8. Unconformity position is not checked (Python does not either).",
       "Wave 15 review minors left open: (a) untagged enums ScalarOrVec3/Colour/ColumnElement give 'did not match any variant' without the key; (b) ModelError::Recipe path is 'line L, column C' for serde errors (serde_path_to_error would give key paths; a dependency decision); (c) cycle error lists every unreleased feature, not the cycle path as Python does; (d) negative or non-integer `version` gives Recipe{path:version}, not RecipeVersion; (e) `dataframe` is serde_json::Value, the schema says map of column -> list (BTreeMap<String, Vec<Value>> would keep the shape).",
       "T027 task text says 'each unconformity directly after its base feature' but Python and spec 012 D4 leave unconformities out of the order; Rust matches Python. Task text is wrong; no code change.",
-      "T041: validate_rigid_rotation in 3D now applies the Rust tolerance, so a caller passing a looser atol is still rejected. position_to_dof_coefs and position_to_cell_corners stay numpy (an override of position_to_dof_coefs turns off the fast lookup in _structured_grid_3d._has_uniform_lookup); the support's `_native` is the geometry object only. T028: FieldGrid/SolvedField are not re-exported at the crate root (lib.rs outside Files); reach them as loop_model_core::fields_file::*."
+      "T041: validate_rigid_rotation in 3D now applies the Rust tolerance, so a caller passing a looser atol is still rejected. position_to_dof_coefs and position_to_cell_corners stay numpy (an override of position_to_dof_coefs turns off the fast lookup in _structured_grid_3d._has_uniform_lookup); the support's `_native` is the geometry object only. T028: FieldGrid/SolvedField are not re-exported at the crate root (lib.rs outside Files); reach them as loop_model_core::fields_file::*.",
+      "Wave 16 minors left open: T041 removed the @abstractmethod onGeometryChange override from BaseStructuredSupport (BaseSupport still declares it, no effect); the new `_native` properties have no caller and no own test of the cache rule (groundwork). CI has no loop_common_core wheel job and no install step for the root package: T035 must add them (the root package imports loop_common_core at module top level).",
+      "A13 (user decision): Python-defined features are added by the caller with Engine::add_external_feature(name, depends_on); recipes have no kind:python (spec 012 forbids it, plan D5 was wrong). Stub added to api.rs by the T029 rework; T030 implements it. T029 recipes use foliation features only; a fault JobSource needs a FaultShell and frame jobs and is not covered by the engine tests."
     ]
   }
 }

@@ -86,6 +86,18 @@ impl Engine {
         todo!()
     }
 
+    /// Add a feature that the caller defines (for example in Python). It is not in the recipe.
+    /// It depends on the named features, joins the stale set, and the callback evaluates it.
+    /// A name that is in use gives `Recipe`. An unknown dependency gives `UnknownFeature`.
+    pub fn add_external_feature(
+        &mut self,
+        name: &str,
+        depends_on: &[&str],
+    ) -> Result<(), ModelError> {
+        let _ = (name, depends_on);
+        todo!()
+    }
+
     /// Return the current snapshot of the model.
     pub fn model(&self) -> &Model {
         let _ = &self._private;
