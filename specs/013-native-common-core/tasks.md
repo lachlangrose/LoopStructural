@@ -398,7 +398,7 @@
     `.dev-tools/project.json`: add the binding crates with cargo commands (`cargo check --all-targets`).
     Wave 9 review additions: `native.yml` still has clippy steps `-p loop-interpolation-core --features python` and `--features wasm` (lines about 68 to 70, 108, 159 to 168, 215 to 217): remove them. `core-wheels.yml` has `MANIFEST: packages/loop_interpolation_core/Cargo.toml` (line about 25): point it at the binding crates. Both workflows fail until this task runs.
 
-- [ ] T036 [P] [Finish] [M] Check SC-004: the solver benchmark after the split.
+- [x] T036 [P] [Finish] [M] Check SC-004: the solver benchmark after the split.
   - Files: `specs/013-native-common-core/measurements.md`
   - Needs: T001, T035
   - Wave: 21
@@ -465,7 +465,7 @@
   - Needs: T039, T042
   - Wave: 4
   - Done when: `pytest tests/test_retired_modules.py` passes (it checks that each removed module is gone and that no file imports it), and `pytest` (the golden suite included) passes.
-  - Blocked by: spec 010
+  - Blocked by: a migration that no task of this spec does (orchestrator analysis 2026-12-07, see run-state.json `t043_blockers`): kept modules import every 'gate passed' row: `_native_build.py`, `_native_model.py` (import `_native_faults`, `_discrete_interpolator`, `_solver_strategy`, `_solver_pipeline`, `_native`), `_recipe_loader.py`, `_recipe_writer.py`, `fault/__init__.py`, `_fault_segment.py` (import `_fault_function`, `_fault_function_feature`), `loop_interpolation/__init__.py`, `_geological_interpolator.py`, `_constant_norm.py`, `_p1interpolator.py`, `_p2interpolator.py`, `_fd_fold_interpolator.py`, `_discrete_fold_interpolator.py`, `loopsolver/admm_constant_norm.py`, `LoopStructural/interpolators/__init__.py`. The set that can go without a change of a kept module is empty.
   - Context: Remove only the modules of `retire.md` whose state is `gate passed` (the 010 and 011 native gates of spec 008 passed on the base branch; read the run state of `specs/010-native-model-build/` and `specs/011-native-folds-and-meshes/`). A module of another state stays.
     Python-defined features and the facade stay (the "Kept" table). Write `tests/test_retired_modules.py` first: it lists the removed paths and asserts `not Path(p).exists()` and that no `.py` file imports the module name.
     If a kept module imports a removed one, stop and report the pair.
@@ -479,7 +479,7 @@
     The test reads the JSON, and for each name checks that the attribute exists on `GeologicalModel` OR that the name appears in a section "Removed in 2.0" of `ROADMAP.md` (the section is written by T045). A name that exists but gives a `DeprecationWarning` is accepted.
     A call that works only through a shim must warn with `DeprecationWarning` that names the new path.
 
-- [ ] T045 [P] [Finish] [M] Update `ROADMAP.md`: Rust-only end state, common crate, 2.0 break list (FR-010, FR-024).
+- [x] T045 [P] [Finish] [M] Update `ROADMAP.md`: Rust-only end state, common crate, 2.0 break list (FR-010, FR-024).
   - Files: `ROADMAP.md`
   - Needs: T035, T042, T044
   - Wave: 21

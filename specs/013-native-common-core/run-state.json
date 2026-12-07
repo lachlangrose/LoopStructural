@@ -122,7 +122,12 @@
     {
       "wave": 20,
       "base": "c4655c0814bf026b0e18d9c4748ecd642b823796",
-      "commit": null
+      "commit": "5fbb292c3755f227b07e91e693c9552b1cd17cf0",
+      "review": "pass (3 minor; the example null-in-grid hole to fix after the benchmark)"
+    },
+    {
+      "wave": 21,
+      "base": "5fbb292c3755f227b07e91e693c9552b1cd17cf0"
     }
   ],
   "runs": {
@@ -395,10 +400,22 @@
         "model": "sonnet",
         "result": "pass (JSON and YAML parse, 38 paths exist; no workflow could run locally)"
       }
+    ],
+    "T045": [
+      {
+        "model": "sonnet",
+        "result": "written; pytest tests/test_api_compat.py pending until the benchmark ends"
+      }
+    ],
+    "T036": [
+      {
+        "model": "sonnet",
+        "result": "pass: ratio 1.000 (0.5264 s base, 0.5264 s head, M2 Pro, pooled median of 6)"
+      }
     ]
   },
   "findings": {
-    "found": 60,
+    "found": 63,
     "rejected": 0,
     "dropped": 0,
     "fixed": 12,
@@ -441,7 +458,71 @@
       "Wave 18 minor left open: the digest differs from Python for an integer beyond u64 (serde_json reads it as f64), for `1e999`, and for YAML 1.1 words (yes/no/on/off, 1_000, << merge keys) because serde_yaml_ng reads YAML 1.2; no example recipe has such values. The new `guarded_in` helper in loop_model_core_py wraps 12 binding sites in the cached PoolSet.",
       "tests/unit/modelling/test_frame_copy_and_lifecycle.py::test_fault_restoration_uses_current_frame[PLI] ('DID NOT RAISE StaleFrameError') is PRE-EXISTING: it fails 3 of 3 at the branch base ce827d32, at 2e532fbf, at 3ca47d4a and at HEAD; [FDI] passes. Likely the PLI fault frame does not take the fast path that calls interpolator._check_frame (_fault_segment.py:423, _native_faults.py:113). The wave 16 full run did not list it; not explained. test_native_fault_frame (tolerance) is also old.",
       "T031: tier is `same-field` (value_rel 1e-8 x box 10000 = 1e-4), not `re-solve`; a NaN on one side only is a failure (stricter than spec 008); reference has 2220 NaN of 8000 points (outside the model); the one-off script is tests/native/make_example_reference.py (kept in the repo).",
-      "T035: CI cannot run locally; actionlint not installed. The workflows tester.yml, packages.yml (loopstructural-test and packages-test jobs), documentation.yml, model-golden.yml (Example gallery, Golden slow), qgis-compat.yml, pypi.yml (root sdist needs build_core and upload_core first) and conda.yml install or import the root package, which now needs the loop_common_core wheel (Rust toolchain plus maturin or a published wheel): NOT edited, user decision for the 2.0 branch (OP9). model-core-wheels.yml smoke script uses the old dict API and is not verified against the new binding. T035 widened to model-core-wheels.yml; the wave 19 example keeps its output line without the tier name (100 line limit)."
+      "T035: CI cannot run locally; actionlint not installed. The workflows tester.yml, packages.yml (loopstructural-test and packages-test jobs), documentation.yml, model-golden.yml (Example gallery, Golden slow), qgis-compat.yml, pypi.yml (root sdist needs build_core and upload_core first) and conda.yml install or import the root package, which now needs the loop_common_core wheel (Rust toolchain plus maturin or a published wheel): NOT edited, user decision for the 2.0 branch (OP9). model-core-wheels.yml smoke script uses the old dict API and is not verified against the new binding. T035 widened to model-core-wheels.yml; the wave 19 example keeps its output line without the tier name (100 line limit).",
+      "T045 ROADMAP.md: 'Removed in 2.0' is `none` (all 53 names of the 1.x API are defined). Old text left unchanged, contradicting spec 013: (1) 'Native fault application (spec 007)' calls loop-model-core an optional kernel separate from loop_interpolation_core with its own wheels and release; (2) Stage 5 says 'The native core ships in 1.x, on by default' and 'API breaks wait for 2.0' while C-010 makes the Rust overhaul the 2.0 change; (3) status log entries 2026-12-02..06 describe the optional native path in 1.x. A 'Spec 013 note' bullet was added after the Stage 5 text.",
+      "Wave 20 minors: (a) evaluate_recipe.rs accepts null in the grid keys origin/maximum (only `values` may have null): a reference of all nulls and a null origin passes with NaN on both sides: TO FIX after the benchmark; (b) pypi.yml pattern `core-*` also uploads the loop-common-core wheels and sdist in the 'Upload loop-interpolation-core' job: the first release can fail unless pypi.yml is a trusted publisher of the PyPI project loop-common-core, no separate job exists; (c) release-please `simple` writes packages/loop_common_core/version.txt and tags loopstructural-native-v<version>.",
+      "T036: the first baseline in measurements.md named a wrong CPU (i7-12700H, 20 CPUs); this machine is an Apple M2 Pro (10 CPUs). Both sides were re-measured on this machine: base 0.5264 s, head 0.5264 s, ratio 1.000 (limit 1.05), noise 0.95%. Old numbers 0.510 0.427 0.409 s kept as 'machine not confirmed'.",
+      "T043 BLOCKED (not a failure of a worker): see `t043_blockers`. Dependants: T046 lists T043 in Needs; the final check is run with T043 recorded as not done. The retire list assumes a native-only build that does not exist; FR-008 is NOT met by this spec.",
+      "Wave 20 minor (a) is FIXED in the wave 21 commit: the example rejects null in origin/maximum/n and a reference with no finite value (exit 2). T045 pytest tests/test_api_compat.py: 55 passed."
     ]
+  },
+  "t043_blockers": {
+    "decision": "T043 stays open and blocked: the largest removable set R is empty; nothing was removed; tests/test_retired_modules.py was not written (it would list nothing).",
+    "rows_and_blocking_kept_importers": {
+      "LS/features/fault/_fault_function.py": [
+        "LS/core/_recipe_writer.py:14",
+        "LS/core/_recipe_loader.py:132,158 (lazy)",
+        "LS/features/fault/__init__.py:1",
+        "LS/features/fault/_fault_segment.py:6"
+      ],
+      "LS/features/fault/_fault_function_feature.py": [
+        "fault/__init__.py:2",
+        "fault/_fault_segment.py:12"
+      ],
+      "LS/features/_native_faults.py": [
+        "LS/core/_native_build.py:21",
+        "LS/core/_native_model.py:20"
+      ],
+      "LI/_finite_difference_interpolator.py": [
+        "LI/__init__.py:78,123",
+        "LI/_constant_norm.py:10 (base class)",
+        "LI/_fd_fold_interpolator.py:11 (base class)",
+        "LoopStructural/interpolators/__init__.py:46"
+      ],
+      "LI/_discrete_interpolator.py": [
+        "LS/core/_native_build.py:15",
+        "LI/__init__.py:76",
+        "LI/_constant_norm.py:9",
+        "LI/_p1interpolator.py:11",
+        "LI/_p2interpolator.py:12"
+      ],
+      "LI/_solver_strategy.py": [
+        "LS/core/_native_build.py:17"
+      ],
+      "LI/_solver_pipeline.py": [
+        "LS/core/_native_build.py:16"
+      ],
+      "LI/loopsolver/*": [
+        "LI/loopsolver/admm_constant_norm.py:9 (kept, waits for 015)"
+      ],
+      "LI/constraints.py": [
+        "LI/_geological_interpolator.py:27"
+      ],
+      "LI/_operator.py": [
+        "LoopStructural/interpolators/__init__.py:59"
+      ],
+      "LI/_regularisation.py": [
+        "LI/__init__.py:89",
+        "LI/_discrete_fold_interpolator.py:20",
+        "LI/_fd_fold_interpolator.py:19"
+      ],
+      "LI/_native.py": [
+        "LS/core/_native_build.py:363,401 (lazy)"
+      ]
+    },
+    "forced_removal_would_break": "import of LoopStructural/loop_interpolation (LI/__init__ imports FDI), the native build and model path, the recipe loader/writer, and these golden or parity references: LIT/test_native_parity.py, tests/fault_evaluation/golden.py, test_benchmark_run.py, test_models.py, tests/unit/interpolator/test_legacy_compat.py, tests/model_golden/analytic.py, benchmarks/fault_evaluation/instrumentation.py",
+    "total_lines_of_gate_passed_rows": 6706,
+    "retire_md_errors": "the 'Imported by' lists omit kept importers: interpolators/__init__ for FDI, _p1/_p2 for _discrete_interpolator, _fd_fold for _regularisation, admm_constant_norm for admm_method; and the 'Kept' table keeps the 012 recipe modules that import _fault_function",
+    "needs": "a separate work item (spec): migrate _native_build, _native_model, the recipe modules and LI/__init__ off these modules, then remove them; the P1/P2/fold subclasses wait for 011/015"
   }
 }

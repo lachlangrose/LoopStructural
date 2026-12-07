@@ -216,6 +216,72 @@ gives the native values and gradients. S4 builds the wheels.
 
 See `specs/007-native-fault-kernel/spec.md`.
 
+### Rust-only end state and the common crate (spec 013, C-010)
+Decision date: 2026-12-06 (spec 013, C-010, maintainer decision).
+
+The Rust overhaul is the 2.0 change. Until 2.0, 1.x does not change.
+Compatibility is weak: a shim is enough (FR-010).
+
+Crates. The workspace has one root `Cargo.toml`. The engine crates have no
+`pyo3`, `numpy` or `wasm-bindgen` dependency:
+
+- `loop_common_core`: the shared types (grid, bounding box, rigid transform,
+  observations, errors, solve report, the `Interpolator` trait).
+- `loop_interpolation_core`: the solver crate. It holds the methods.
+- `loop_model_core`: the model crate.
+
+The binding crates are `loop_interpolation_core_py`, `loop_model_core_py`,
+`loop_common_core_py` and `loop_interpolation_core_wasm`.
+
+Release unit. All Rust crates have one version (`version.workspace = true`)
+and one release. The release-please component is `loopstructural-native`.
+The entry is `packages/loop_common_core`. The Python packages keep their own
+entries.
+
+Boundary between model and interpolation. The model crate builds only
+through the `Interpolator` trait. It does not depend on the solver crate. The
+solver crate holds the methods. The script
+`packages/loop_common_core/tools/check_layers.py` checks the layers. It fails
+when a shared type is defined twice, when an engine crate depends on a
+binding library, when the model crate depends on the solver crate, or when
+the model crate uses solver rows outside the listed exceptions.
+
+The `loop_common` fold. The package `loop_common` folds into
+`LoopStructural.common` in 2.0. The package `packages/loop_common` stays as a
+shim wheel. Each old import path works and gives a `DeprecationWarning`. The
+text is:
+
+`{old} moved to {new}; the old path is removed in 3.0`
+
+Python classes that are views of Rust objects:
+
+- `BoundingBox` is a thin view of the Rust `BoundingBox`. It keeps the numpy
+  API.
+- The rigid rotation check (`validate_rigid_rotation`) calls the Rust
+  `RigidTransform`.
+- The structured grid geometry and the trilinear weights are a thin view of
+  `StructuredGrid3D`.
+
+The tetra supports belong to spec 014. The observation classes stay numpy
+data.
+
+`Engine` API of the model crate (spec 013, Answer A13). `Engine` reads a
+recipe and builds the model, or loads it from a solved-field file. It
+supports `update` and evaluation. A recipe has no entry for a feature that
+Python defines. The caller registers such a feature with
+`Engine::add_external_feature(name, depends_on)`. An external feature is not
+in the recipe. It is evaluated through the callback. A call to `update` with a
+stale external feature and no callback gives an error.
+
+2.0 plan. The Python modelling code is removed one stage after each gate
+(see Stage 5). `GeologicalModel` stays the entry point. A 1.x call still
+works, or works through a shim with a `DeprecationWarning`. The calls that no
+shim can keep are in the next section. The shim paths are removed in 3.0.
+
+### Removed in 2.0
+A call that no shim can keep goes here, with a major-version note.
+Today the list is: none.
+
 ## Stage sequence
 
 - [x] **Stage 0 — Planning infra.** This file, release/versioning/compat
@@ -662,6 +728,12 @@ See `specs/007-native-fault-kernel/spec.md`.
     breaks (for example read-only builders) wait for 2.0. The Python path
     of each stage is removed in the next stage. Features defined by Python
     functions stay in Python. PyPI only (no conda).
+  - **Spec 013 note (2026-12-06, C-010):** the Python modelling code is
+    removed one stage after each gate of the golden suite (spec 008). The
+    owner specs of the modules to remove are 009, 010 (fault restore and
+    build, solver files), 011 (fold files) and 015 (PLI, P2, constant norm).
+    The list is `specs/013-native-common-core/retire.md`. See the section
+    "Rust-only end state and the common crate".
 - [ ] **Stage 6 — Intrusion workflow (outcome 8).** Dedicated design
   discussion once the graph backend lands. `INTRUSIONS.md` (added
   2026-08-05) is the input for that discussion: a full review of the

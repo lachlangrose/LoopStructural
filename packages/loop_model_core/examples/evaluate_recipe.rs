@@ -5,8 +5,7 @@ use loop_model_core::api::{Engine, LoadOptions};
 use std::sync::Arc;
 
 const DEFAULT_REFERENCE: &str = "tests/native/data/example.reference.json";
-// Largest number of points that this tool accepts.
-const MAX_POINTS: usize = 1 << 26;
+const MAX_POINTS: usize = 1 << 26; // Most points that this tool accepts.
 // Tier "same-field" of spec 008: a value may differ by 1e-8 of the largest box side.
 const VALUE_REL: f64 = 1e-8;
 
@@ -15,12 +14,12 @@ fn fail(message: String) -> ! {
     std::process::exit(2)
 }
 
-// Read a list. A number is itself; null is NaN; any other entry is an error.
-fn numbers(v: &serde_json::Value, key: &str) -> Vec<f64> {
+// Read a list. A number is itself; null is NaN only if `nulls`; else error.
+fn numbers(v: &serde_json::Value, key: &str, nulls: bool) -> Vec<f64> {
     let list = v.get(key).and_then(|a| a.as_array());
-    let list = list.unwrap_or_else(|| fail(format!("the reference has no list '{key}'")));
+    let list = list.unwrap_or_else(|| fail(format!("no list '{key}'")));
     let bad = || fail(format!("'{key}' has an entry that is not a number"));
-    let item = |x: &serde_json::Value| x.as_f64().or(x.is_null().then_some(f64::NAN));
+    let item = |x: &serde_json::Value| x.as_f64().or((nulls && x.is_null()).then_some(f64::NAN));
     list.iter().map(|x| item(x).unwrap_or_else(bad)).collect()
 }
 
@@ -46,27 +45,28 @@ fn main() {
         .as_str()
         .unwrap_or_else(|| fail("no feature".into()));
     let grid = &r["grid"];
-    let n: Vec<usize> = numbers(grid, "n").into_iter().map(cells).collect();
-    let (origin, maximum) = (numbers(grid, "origin"), numbers(grid, "maximum"));
-    let expected = numbers(&r, "values");
+    let n: Vec<usize> = numbers(grid, "n", false).into_iter().map(cells).collect();
+    let (origin, maximum) = (
+        numbers(grid, "origin", false),
+        numbers(grid, "maximum", false),
+    );
+    let expected = numbers(&r, "values", true);
+    if expected.iter().all(|x| x.is_nan()) {
+        fail("the reference has no finite value".into());
+    }
     if n.len() != 3 || origin.len() != 3 || maximum.len() != 3 || grid["points"] != "centres" {
         fail("the grid must have 3 cells, an origin, a maximum and 'centres'".into());
     }
     let total = n.iter().try_fold(1_usize, |t, &c| t.checked_mul(c));
-    if total.is_none_or(|t| t > MAX_POINTS) {
-        fail("the grid has too many points".into());
-    }
-    if expected.len() != total.unwrap_or(0) {
-        fail("the number of values does not fit the grid".into());
+    if total.is_none_or(|t| t > MAX_POINTS || t != expected.len()) {
+        fail("the grid has too many points or does not fit the values".into());
     }
     // Cell centres of the box, x slowest, as flat x, y, z values.
-    let step: Vec<f64> = (0..3)
-        .map(|a| (maximum[a] - origin[a]) / n[a] as f64)
-        .collect();
+    let step = |a: usize| (maximum[a] - origin[a]) / n[a] as f64;
     let mut points = Vec::with_capacity(3 * expected.len());
     for q in 0..expected.len() {
         let c = [q / (n[1] * n[2]), q / n[2] % n[1], q % n[2]];
-        points.extend((0..3).map(|a| origin[a] + (c[a] as f64 + 0.5) * step[a]));
+        points.extend((0..3).map(|a| origin[a] + (c[a] as f64 + 0.5) * step(a)));
     }
     let factory = Arc::new(loop_interpolation_core::fdi_method::Factory);
     let path = std::path::Path::new(&args[1]);
@@ -91,8 +91,7 @@ fn main() {
             max_diff = max_diff.max(diff);
         }
     }
-    let verdict = if pass { "pass" } else { "FAIL" };
-    let count = values.len();
+    let (count, verdict) = (values.len(), if pass { "pass" } else { "FAIL" });
     println!(
         "feature {feature}: {count} points, max difference {max_diff:e}, tolerance {tolerance:e}: {verdict}"
     );
