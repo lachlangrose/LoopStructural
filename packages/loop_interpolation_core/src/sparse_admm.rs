@@ -3,7 +3,7 @@
 //! ADMM (Boyd et al., 2011) on `lower <= Q x <= upper`. The inner loop is
 //! Jacobi CG on `(N + rho Q^T Q) x = rhs + rho Q^T (z - u)`.
 
-use crate::admm::VIOLATION_LIMIT;
+use crate::admm::{STALL_OUTER, VIOLATION_LIMIT};
 use crate::cg::conjugate_gradient_preconditioned;
 use crate::error::{BoundKind, CoreError, ViolatedConstraint};
 use crate::report::SolveReport;
@@ -52,8 +52,11 @@ impl SparseProblem {
     /// Solve the problem with its bound rows. Return the solution and the report.
     ///
     /// With no bound rows this is `solve`. `iterations` of the report is the
-    /// sum of all CG iterations. A bound that the solution violates by more
-    /// than 1e-4 of the range of the solution gives the error `Infeasible`.
+    /// sum of all CG iterations. A solve that stops at `max_iter` outer
+    /// iterations returns the last iterate with `converged = false` and a
+    /// warning. The error `Infeasible` comes only from a stall: the primal
+    /// residual does not fall by 1 percent in 20 outer iterations, and a bound
+    /// is violated by more than 1e-4 of the range of the solution.
     pub fn solve_bounded(self, s: &Settings) -> Result<(Vec<f64>, SolveReport), CoreError> {
         if self.n_bounds() == 0 {
             return self.solve(s);
@@ -105,8 +108,11 @@ impl SparseProblem {
         let sqrt_m = (m as f64).sqrt();
         let mut outer = 0;
         let mut converged = false;
+        let mut best_primal = f64::INFINITY;
+        let mut stall = 0;
+        let mut stalled = false;
 
-        while !converged && outer < s.max_iter {
+        while !converged && !stalled && outer < s.max_iter {
             for ((w, z), u) in work.iter_mut().zip(&z).zip(&u) {
                 *w = z - u;
             }
@@ -147,14 +153,21 @@ impl SparseProblem {
             q.transpose(&u, &mut tmp);
             let eps_pri = sqrt_m * s.admm_abs_tol + s.admm_rel_tol * norm(&qx).max(norm(&z));
             let eps_dual = sqrt_m * s.admm_abs_tol + s.admm_rel_tol * rho * norm(&tmp);
+            let primal = primal2.sqrt();
+            let holds = violation <= violation_limit(&cg.x);
             // Converged only if the bounds also hold.
-            converged = primal2.sqrt() <= eps_pri
-                && dual <= eps_dual
-                && violation <= violation_limit(&cg.x);
+            converged = primal <= eps_pri && dual <= eps_dual && holds;
+            // Stall test, as `AdmmState::end_outer`.
+            if primal < best_primal * 0.99 {
+                best_primal = primal;
+                stall = 0;
+            } else {
+                stall += 1;
+            }
+            stalled = !converged && stall >= STALL_OUTER && !holds;
         }
 
         let x = cg.x;
-        let limit = violation_limit(&x);
         let mut worst: Vec<ViolatedConstraint> = qx
             .iter()
             .enumerate()
@@ -167,7 +180,8 @@ impl SparseProblem {
         // Largest first.
         worst.sort_by(|a, b| b.violation.total_cmp(&a.violation));
         let max_violation = worst.first().map_or(0.0, |v| v.violation);
-        if max_violation > limit {
+        if stalled {
+            let limit = violation_limit(&x);
             worst.retain(|v| v.violation > limit);
             worst.truncate(MAX_WORST);
             return Err(CoreError::Infeasible { worst });

@@ -9,7 +9,7 @@ use std::sync::Arc;
 
 use loop_common_core::error::CoreError;
 use loop_common_core::grid::StructuredGrid3D;
-use loop_common_core::interpolator::Interpolator;
+use loop_common_core::interpolator::{Interpolator, SettingValue, setting};
 use loop_common_core::mesh::{NO_NEIGHBOUR, Order, TetraSupport};
 use loop_common_core::observation::Observation;
 use loop_common_core::report::SolveReport;
@@ -321,5 +321,79 @@ fn bound_weights_are_not_used() {
             m.values().to_vec()
         };
         assert_eq!(values(1.0), values(100.0), "{order:?}");
+    }
+}
+
+#[test]
+fn solve_stopped_at_max_iter_keeps_the_last_iterate() {
+    for order in ORDERS {
+        let mut m = method(order);
+        m.add_observation(value_bound(&BOUND_POINTS, f64::NEG_INFINITY, 1.0, 1.0))
+            .expect("a value bound");
+        m.set_setting(setting::MAX_ITER, SettingValue::Int(3))
+            .expect("max_iter");
+        let report = solve(&mut m, order);
+        assert!(!report.converged, "{order:?}");
+        // The report is that of the last iterate, which is the stored field.
+        let violation = evaluate(&m, &BOUND_POINTS)
+            .iter()
+            .fold(0.0f64, |a, f| a.max(f - 1.0));
+        assert!(
+            (report.max_violation - violation).abs() <= 1e-9,
+            "{order:?}: report {}, field {violation}",
+            report.max_violation
+        );
+        assert!(
+            report
+                .warnings
+                .iter()
+                .any(|w| w == "admm did not converge: outer_iterations=3"),
+            "{order:?}: {:?}",
+            report.warnings
+        );
+        assert!(m.values().iter().all(|v| v.is_finite()), "{order:?}");
+    }
+}
+
+#[test]
+fn contradictory_bounds_are_infeasible() {
+    for order in ORDERS {
+        let mut m = method(order);
+        m.add_observation(value_bound(&BOUND_POINTS, f64::NEG_INFINITY, 1.0, 1.0))
+            .expect("an upper bound");
+        m.add_observation(value_bound(&BOUND_POINTS, 3.0, f64::INFINITY, 1.0))
+            .expect("a lower bound");
+        let result = m.solve();
+        assert!(
+            matches!(result, Err(CoreError::Infeasible { .. })),
+            "{order:?}: {result:?}"
+        );
+    }
+}
+
+/// The field data have a large weight and the bound is feasible.
+#[test]
+fn large_data_weight_is_not_infeasible() {
+    for order in ORDERS {
+        for weight in [1e2, 1e4] {
+            let mut m = method(order);
+            m.add_observation(Observation::Value {
+                points: BOUND_POINTS.to_vec(),
+                values: vec![3.0; 5],
+                weights: vec![weight; 5],
+            })
+            .expect("the heavy data");
+            m.add_observation(value_bound(&BOUND_POINTS, f64::NEG_INFINITY, 1.0, 1.0))
+                .expect("a value bound");
+            let report = solve(&mut m, order);
+            assert!(
+                report.converged,
+                "{order:?}: weight {weight}: {:?}",
+                report.warnings
+            );
+            for f in evaluate(&m, &BOUND_POINTS) {
+                assert!(f <= 1.0 + TOL, "{order:?}: weight {weight}: value {f}");
+            }
+        }
     }
 }

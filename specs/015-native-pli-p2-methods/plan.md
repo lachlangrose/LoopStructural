@@ -96,6 +96,10 @@ lists.
   `mesh_rows.rs`, and the row tests that use it:
   `tests/native_folds/test_fold_rows.py`, the row test in
   `test_profiles.py` and the `rows_*` tests of `fold_build.rs`.
+- 2026-12-07 (maintainer, end review): a bounded solve that stops at
+  `max_iter` returns the last iterate with `converged = false` and a
+  warning (spec edge case 6). `Infeasible` comes only from a stall test,
+  as `admm.rs` `end_outer`. This replaces the "at the end" rule of D6.
 
 ## Summary
 

@@ -86,7 +86,13 @@
     },
     {
       "wave": 14,
-      "base": "121eacbc"
+      "base": "121eacbc",
+      "commit": "910db6b8",
+      "review": "pass"
+    },
+    {
+      "wave": 15,
+      "base": "910db6b8"
     }
   ],
   "runs": {
@@ -319,10 +325,22 @@
         "model": "sonnet",
         "result": "pass"
       }
+    ],
+    "T034": [
+      {
+        "model": "haiku",
+        "result": "pass"
+      }
+    ],
+    "T036": [
+      {
+        "model": "haiku",
+        "result": "pass"
+      }
     ]
   },
   "findings": {
-    "found": 52,
+    "found": 53,
     "rejected": 0,
     "dropped": 0,
     "fixed": 12,
@@ -369,7 +387,8 @@
       "COMPAT.md still lists NativeModel.mesh_rows; two READMEs still mention mesh rows (T033)",
       "loop_model_core Cargo.toml: the optional solver feature gates no code (T033)",
       "test_zero_normalisation_gives_gradient_rows now checks only the Python job data (T033)",
-      "P1 fold fields with fold_normalisation != 1 differ from the old native and Python results, as the task directs (T033)"
+      "P1 fold fields with fold_normalisation != 1 differ from the old native and Python results, as the task directs (T033)",
+      "ROADMAP.md: the spec 015 entry has no state and a different style from the 014 entry (T036)"
     ]
   }
 }

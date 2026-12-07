@@ -135,3 +135,66 @@ fn lower_and_unscaled_bounds() -> Result<(), CoreError> {
     assert_close(&x, &[2.0, 4.0, 0.0], 1e-2);
     Ok(())
 }
+
+/// `x[i] = len - i` with the pair bounds `x[i] <= x[i + 1]`: the data decrease and
+/// the bounds increase. A constant `x` obeys all bounds. One more unknown has no
+/// bound and the value 0: it gives `x` a range, as the violation limit is a
+/// fraction of the range.
+fn monotone(len: usize, weight: f64) -> Result<SparseProblem, CoreError> {
+    let mut p = SparseProblem::new(len + 1)?;
+    let cols: Vec<usize> = (0..=len).collect();
+    let target: Vec<f64> = (0..=len).map(|i| (len - i) as f64).collect();
+    p.add_rows(
+        "value",
+        1,
+        &cols,
+        &vec![1.0; len + 1],
+        &target,
+        &vec![weight; len + 1],
+    )?;
+    let pairs: Vec<usize> = (1..len).flat_map(|i| [i - 1, i]).collect();
+    let coefs = [1.0, -1.0].repeat(len - 1);
+    p.add_bounds(
+        "pair",
+        2,
+        &pairs,
+        &coefs,
+        &vec![-INF; len - 1],
+        &vec![0.0; len - 1],
+    )?;
+    Ok(p)
+}
+
+/// A solve that stops at `max_iter` is not an infeasible problem.
+#[test]
+fn stop_at_max_iter_gives_the_last_iterate() -> Result<(), CoreError> {
+    for max_iter in [1, 2, 3, 5] {
+        let s = Settings {
+            max_iter,
+            ..settings()
+        };
+        let (x, report) = monotone(20, 1.0)?.solve_bounded(&s)?;
+        assert!(!report.converged, "max_iter = {max_iter}");
+        assert!(x.iter().all(|v| v.is_finite()), "max_iter = {max_iter}");
+        assert!(report.max_violation > 0.0, "max_iter = {max_iter}");
+        let warning = format!("admm did not converge: outer_iterations={max_iter}");
+        assert!(
+            report.warnings.contains(&warning),
+            "max_iter = {max_iter}: {:?}",
+            report.warnings
+        );
+    }
+    Ok(())
+}
+
+/// The stall test must not call a feasible problem with a large data weight
+/// infeasible. The bounded unknowns of `monotone` are equal to the mean of their data.
+#[test]
+fn large_data_weight_is_not_infeasible() -> Result<(), CoreError> {
+    for weight in [1.0, 100.0, 1e4] {
+        let (x, report) = monotone(20, weight)?.solve_bounded(&settings())?;
+        assert!(report.converged, "weight = {weight}: {:?}", report.warnings);
+        assert_close(&x[..20], &[10.5; 20], 2e-2);
+    }
+    Ok(())
+}
