@@ -46,6 +46,13 @@
       "wave": 7,
       "base": "9b9b9d186340143553acd515665b73329cc8d0f4",
       "commit": "4c2ea9fc6fffd29889f2b721c4417da538bd5331",
+      "review": "pass (after 1 fix round, recheck pass)",
+      "fix_commit": "b6824fa6"
+    },
+    {
+      "wave": 8,
+      "base": "b6824fa65f274b0fae1fd549d9ac5fd2741a65d3",
+      "commit": null,
       "review": "pending"
     }
   ],
@@ -192,6 +199,7 @@
     "T005 also moved loop_model_core src to new API; FaceQuadrature and shape_d2 in model/mesh_extra.rs (move to loop_interpolation_core in spec 015). TetraSupport fields are private, not pub(super). shape_d2 re-derived, check against old once T007 done.",
     "T009 Files widened by orchestrator: tetra.rs added (T005 had no p2::shape stubs). Report to user.",
     "User decision: split-grid face nodes compared as sets, normals up to sign (Python tie-break is unstable)",
-    "W7 incident: a T016 fix worker ran cargo fmt and git apply -R, which wiped the T014 and T018 fixes; both redone. Rule: workers format their own file only."
+    "W7 incident: a T016 fix worker ran cargo fmt and git apply -R, which wiped the T014 and T018 fixes; both redone. Rule: workers format their own file only.",
+    "T017 Files widened by orchestrator: tetra.rs added (T005 left locate/obb stubs there). Report to user."
   ]
 }
