@@ -166,3 +166,52 @@ fn mark_changed_makes_the_external_feature_stale() {
     engine.mark_changed("base").expect("mark base");
     assert_eq!(engine.stale(), names(&["base", "py"]));
 }
+
+/// A callback that returns one value too few.
+struct Short;
+
+impl FeatureCallback for Short {
+    fn evaluate(&self, _feature: &str, points: &[f64]) -> Result<Vec<f64>, String> {
+        Ok(vec![0.0; points.len() / 3 - 1])
+    }
+}
+
+#[test]
+fn a_callback_with_the_wrong_length_gives_a_callback_error() {
+    let (mut engine, _) = engine_with_py();
+    engine.set_callback(Arc::new(Short));
+    engine.update().expect("update");
+    match engine.evaluate_feature("py", &PROBE) {
+        Err(ModelError::Callback { feature, reason }) => {
+            assert_eq!(feature, "py");
+            assert_eq!(reason, "the callback returned 2 values for 3 points");
+        }
+        other => panic!("Callback expected, got {other:?}"),
+    }
+}
+
+#[test]
+fn a_bad_points_length_is_an_error_before_the_callback() {
+    let (mut engine, _) = engine_with_py();
+    // Broken fails if the engine calls it, so a Recipe error shows that it did not.
+    engine.set_callback(Arc::new(Broken));
+    engine.update().expect("update");
+    match engine.evaluate_feature("py", &PROBE[..4]) {
+        Err(ModelError::Recipe { path, .. }) => assert_eq!(path, "py"),
+        other => panic!("Recipe expected, got {other:?}"),
+    }
+}
+
+#[test]
+fn a_stale_built_feature_gives_the_last_good_values() {
+    let (mut engine, _) = engine_with_py();
+    engine.set_callback(Arc::new(Sum));
+    engine.update().expect("update");
+    let before = engine.evaluate_feature("base", &PROBE).expect("base");
+    engine.mark_changed("base").expect("mark base");
+    assert!(engine.stale().contains(&"base".to_string()));
+    assert_eq!(
+        engine.evaluate_feature("base", &PROBE).expect("base"),
+        before
+    );
+}

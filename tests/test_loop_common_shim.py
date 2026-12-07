@@ -76,6 +76,8 @@ def _restore_modules():
     for name in [n for n in sys.modules if _is_common(n)]:
         del sys.modules[name]
     sys.modules.update(saved)
+    # The test can import `LoopStructural` when it was absent at the start.
+    parent = sys.modules.get("LoopStructural", parent)
     if parent is not None:
         if had_attr:
             parent.common = attr

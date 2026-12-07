@@ -271,6 +271,8 @@ mod engine {
 
         /// Mark a feature as changed. The features that depend on it become stale.
         /// The dependents are found over all relation edges, also over the transitive ones.
+        ///
+        /// A stale feature that was built gives the values of the last good snapshot, until `update` succeeds.
         pub fn mark_changed(&mut self, feature: &str) -> Result<(), ModelError> {
             if !self.order.iter().any(|n| n == feature) {
                 return Err(ModelError::UnknownFeature {
@@ -374,6 +376,8 @@ mod engine {
         }
 
         /// Evaluate a feature at 3n world values. The result is NaN outside the feature.
+        ///
+        /// A stale feature that was built gives the values of the last good snapshot, until `update` succeeds.
         pub fn evaluate_feature(&self, name: &str, points: &[f64]) -> Result<Vec<f64>, ModelError> {
             if !self.order.iter().any(|n| n == name) {
                 return Err(ModelError::UnknownFeature {
@@ -387,12 +391,23 @@ mod engine {
                     .ok_or_else(|| ModelError::NoCallback {
                         feature: name.to_string(),
                     })?;
-                return cb
+                let n = to_points(points, name)?.len();
+                let values = cb
                     .evaluate(name, points)
                     .map_err(|reason| ModelError::Callback {
                         feature: name.to_string(),
                         reason,
+                    })?;
+                if values.len() != n {
+                    return Err(ModelError::Callback {
+                        feature: name.to_string(),
+                        reason: format!(
+                            "the callback returned {} values for {n} points",
+                            values.len()
+                        ),
                     });
+                }
+                return Ok(values);
             }
             let index = *self.indices.get(name).ok_or_else(|| not_built(name))?;
             let pts = to_points(points, name)?;

@@ -440,6 +440,16 @@ fn guarded<T: Send>(py: Python<'_>, work: impl FnOnce() -> T + Send) -> PyResult
         })
 }
 
+/// Run `work` like `guarded`, in the pool of this module for `threads` threads.
+/// A call of the model crate inside it finds a pool and makes no new pool.
+fn guarded_in<T: Send>(
+    py: Python<'_>,
+    threads: usize,
+    work: impl FnOnce() -> T + Send,
+) -> PyResult<T> {
+    guarded(py, || POOLS.install(threads, work))
+}
+
 fn rows_array<'py>(py: Python<'py>, rows: Vec<[f64; 3]>) -> PyResult<Bound<'py, PyAny>> {
     let n = rows.len();
     let flat: Vec<f64> = rows.into_iter().flatten().collect();
@@ -530,7 +540,7 @@ impl PyFaultChain {
         let sides = read_sides(&sides, n)?;
         let restored = read_restored(&restored, n)?;
         let order = read_order(&order, n)?;
-        let out = guarded(py, || {
+        let out = guarded_in(py, threads, || {
             self.inner
                 .restore_batch(&order, &pts, reverse, &sides, &restored, threads)
         })?;
@@ -561,7 +571,7 @@ impl PyFaultChain {
         let pts = read_points(&points)?;
         let sides = read_sides(&sides, n)?;
         let restored = read_restored(&restored, n)?;
-        let out = guarded(py, || {
+        let out = guarded_in(py, threads, || {
             self.inner
                 .frame_value_batch(fault, coordinate, &pts, &sides, &restored, threads)
         })?;
@@ -594,7 +604,7 @@ impl PyFaultChain {
         let jumping = jumping.as_array().to_vec();
         per_fault("jumping", &jumping, n)?;
         let field = field.get();
-        let (out, count) = guarded(py, || {
+        let (out, count) = guarded_in(py, threads, || {
             ::loop_model_core::fault::gradient::feature_gradient_threads(
                 &self.inner,
                 &field.inner,
@@ -1888,7 +1898,7 @@ impl PyNativeModel {
     ) -> PyResult<Bound<'py, PyArray1<f64>>> {
         let pts = read_points(&points)?;
         let state = self.state(sides, restored)?;
-        let out = guarded(py, || match &state {
+        let out = guarded_in(py, threads, || match &state {
             None => self.inner.feature_values(feature, &pts, threads),
             Some((sides, restored)) => {
                 let f = self.feature_of(feature)?;
@@ -1921,7 +1931,7 @@ impl PyNativeModel {
         }
         let pts = read_points(&points)?;
         let state = self.state(sides, restored)?;
-        let (out, count) = guarded(py, || match &state {
+        let (out, count) = guarded_in(py, threads, || match &state {
             None => self.inner.feature_gradients(feature, &pts, scale, threads),
             Some((sides, restored)) => {
                 let f = self.feature_of(feature)?;
@@ -1992,7 +2002,7 @@ impl PyNativeModel {
                 })
             })
             .collect::<PyResult<Vec<_>>>()?;
-        let out = guarded(py, || {
+        let out = guarded_in(py, threads, || {
             self.inner
                 .chain
                 .restore_batch(&order, &pts, reverse, &sides, &restored, threads)
@@ -2065,7 +2075,7 @@ impl PyNativeModel {
             .enumerate()
             .map(|(i, j)| parse_job(i, j, nfaults))
             .collect::<PyResult<Vec<_>>>()?;
-        let (model, reports) = guarded(py, || {
+        let (model, reports) = guarded_in(py, threads, || {
             self.inner
                 .build_features(jobs, shells, threads, Arc::new(Factory))
         })?
@@ -2094,7 +2104,7 @@ impl PyNativeModel {
         self.inner
             .check_fold_frame(mesh, |_| false)
             .map_err(|e| bad("job", e))?;
-        let blocks = guarded(py, || {
+        let blocks = guarded_in(py, threads, || {
             let data = if job.data_restored {
                 job.data.clone()
             } else {
@@ -2149,8 +2159,8 @@ impl PyNativeModel {
         threads: usize,
     ) -> PyResult<Bound<'py, PyArray1<i64>>> {
         let pts = read_points(&points)?;
-        let out =
-            guarded(py, || self.inner.model_ids(&pts, threads))?.map_err(PyValueError::new_err)?;
+        let out = guarded_in(py, threads, || self.inner.model_ids(&pts, threads))?
+            .map_err(PyValueError::new_err)?;
         Ok(PyArray1::from_vec(py, out))
     }
 
@@ -2166,8 +2176,10 @@ impl PyNativeModel {
             return Err(PyValueError::new_err("'scale' must be finite and > 0"));
         }
         let pts = read_points(&points)?;
-        let out = guarded(py, || self.inner.model_gradients(&pts, scale, threads))?
-            .map_err(PyValueError::new_err)?;
+        let out = guarded_in(py, threads, || {
+            self.inner.model_gradients(&pts, scale, threads)
+        })?
+        .map_err(PyValueError::new_err)?;
         rows_array(py, out)
     }
 }
