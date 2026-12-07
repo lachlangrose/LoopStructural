@@ -300,7 +300,7 @@
     Rust tests: (1) every example recipe file parses (`recipe::parse(text, json)`); (2) `build_order()` equals the list in `build_orders.json` for each file; (3) a recipe with `version: 3` gives `ModelError::RecipeVersion{found:3,supported:2}`; version 1 gives `RecipeVersion{found:1,supported:2}`;
     (4) an unknown key in a map gives `ModelError::Recipe` that names the key; (5) invalid YAML gives `ModelError::Recipe`, no panic.
 
-- [ ] T027 [P] [US2] [M] Implement the `Recipe` reader and `build_order` (FR-005, OP5).
+- [x] T027 [P] [US2] [M] Implement the `Recipe` reader and `build_order` (FR-005, OP5).
   - Files: `packages/loop_model_core/src/recipe.rs`
   - Needs: T026
   - Wave: 15
@@ -432,7 +432,7 @@
   - Context: Run `git grep -l "loop_common"` first and change each `loop_common.X` import to `LoopStructural.common.X` (same sub-path). Do not change `packages/loop_common/` and `tests/test_loop_common_shim.py`. Add `LoopStructural` to the dependencies of the packages that now import it, if their `pyproject.toml` lacks it.
     Watch for import cycles: `LoopStructural.common` must import nothing from `LoopStructural.modelling` or `LoopStructural.interpolators`. If a cycle appears, stop and report the two modules.
 
-- [ ] T040 [P] [US3] [M] Test: the Python objects are views of the Rust objects (FR-009, D10).
+- [x] T040 [P] [US3] [M] Test: the Python objects are views of the Rust objects (FR-009, D10).
   - Files: `tests/test_common_views.py`
   - Needs: T034, T039
   - Wave: 15
@@ -448,6 +448,7 @@
   - Context: Each class keeps its public API and numpy types; it holds a `_native` object (`loop_common_core.BoundingBox`, `RigidTransform`, `StructuredGrid3D`) and takes validation and the trilinear weights from it. Keep the numpy index helpers in Python.
     `validate_rigid_rotation(matrix, dimensions, atol)` calls `RigidTransform.new` for 3 dimensions and keeps the Python check for 2 dimensions. `loop_common_core` is a required dependency in the root `pyproject.toml` (2.0 branch only, OP9).
     Tetra supports and observations are NOT changed (plan D10).
+    Flat boxes (T040 finding): the Python `BoundingBox` accepts a box with maximum equal to origin on an axis (2D use); Rust `BoundingBox::new` rejects it. Keep the public behaviour: call `_native` only when every axis has positive extent, and keep the Python check for flat boxes. Name the attribute `_native` on all three classes (the T040 test reads it). `position_to_cell_corners` returns node indices only; the weights come from `position_to_dof_coefs`.
 
 - [x] T042 [P] [US3] [M] Write the retire list (FR-008, C-003).
   - Files: `specs/013-native-common-core/retire.md`

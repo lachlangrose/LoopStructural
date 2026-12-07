@@ -317,6 +317,18 @@
         "model": "sonnet",
         "result": "pass (98 python tests; check_layers only pool.rs lines left, owner T030)"
       }
+    ],
+    "T040": [
+      {
+        "model": "sonnet",
+        "result": "pass (3 fail, 1 pass before T041 as intended)"
+      }
+    ],
+    "T027": [
+      {
+        "model": "sonnet",
+        "result": "pass (6 recipe_read tests)"
+      }
     ]
   },
   "findings": {
@@ -347,7 +359,9 @@
       "T025: the default feature `recipe` of loop-model-core brings zip(deflate)->zopfli->psm/stacker and npyz into the wasm32 path; `cargo check -p loop-model-core --target wasm32-unknown-unknown` passes today. A shipped wasm model build must turn `recipe` off or re-check.",
       "T026: the repo has no static recipe examples (the Python test builds them from CASES), so make_build_orders.py also writes 25 recipe files to tests/native/data/recipes/ (14 MB, outside T026 Files). Accepted for now; ask the user whether to shrink. T027 must reject an unclosed flow sequence and a top-level unknown key with ModelError::Recipe naming the key.",
       "T034: optional loop-interpolation-core dependency and its implicit feature stay in the model Cargo.toml (mesh_rows.rs and build.rs use them); the task text said remove. Default tree has no solver. Removal belongs to spec 015. T035 must repoint native.yml:110 and model-core-wheels.yml:18-26 to loop_model_core_py. `pytest tests -k 'native_model or fault'` was not run (native_model only: 98 passed).",
-      "T034 review: StructuredGrid3D.new takes [usize;3], so a negative node count raises OverflowError, not ValueError (allowed by the task; document later)."
+      "T034 review: StructuredGrid3D.new takes [usize;3], so a negative node count raises OverflowError, not ValueError (allowed by the task; document later).",
+      "T040: the weights test cannot fail on numbers before T041 (Python code is already equal to 1e-12); it fails on the `_native` attribute check only. T041 Context now says: name the attribute `_native`, keep flat boxes valid in Python.",
+      "T027: ModelError::Recipe path is 'line L, column C' of the serde error, not the key path (serde_path_to_error not a dependency); relation errors use the key path. AbutEntry.side is an unrestricted i8. Unconformity position is not checked (Python does not either)."
     ]
   }
 }
