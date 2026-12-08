@@ -65,8 +65,8 @@
 
 ## Phase 2: Foundation (types, serde and stubs)
 
-- [ ] T003 [Found] [M] Add the data types with stubs, the error variants and the `csv` dependency (plan D2, D3).
-  - Files: `packages/loop_model_core/Cargo.toml`, `packages/loop_model_core/src/data.rs`, `packages/loop_model_core/src/error.rs`, `packages/loop_model_core/src/lib.rs`
+- [x] T003 [Found] [M] Add the data types with stubs, the error variants and the `csv` dependency (plan D2, D3).
+  - Files: `packages/loop_model_core/Cargo.toml`, `packages/loop_model_core/src/data.rs`, `packages/loop_model_core/src/error.rs`, `packages/loop_model_core/src/lib.rs`, `Cargo.lock`
   - Needs: T002
   - Wave: 2
   - Done when: `cargo test --release` in `packages/loop_model_core` passes.
@@ -114,7 +114,7 @@
     Stubs: lists are empty, other bodies return `Err(ModelError::Edit { reason: "not implemented".into() })`.
     All modules are behind the feature `recipe`; re-export the public types in `lib.rs`. Rules: `///` docs; clippy and fmt clean.
 
-- [ ] T007 [P] [Found] [M] Write the reference fixtures from Python, with the test that they are current (SC-001, SC-005).
+- [x] T007 [P] [Found] [M] Write the reference fixtures from Python, with the test that they are current (SC-001, SC-005).
   - Files: `tests/native/make_recipe_model_fixtures.py`, `tests/native/test_recipe_model_fixtures.py`, `packages/loop_model_core/tests/data/recipe_model/`
   - Needs: T002
   - Wave: 2

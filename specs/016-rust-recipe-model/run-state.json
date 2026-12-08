@@ -9,6 +9,11 @@
       "wave": 1,
       "base": "7b5ed8e1",
       "review": "skipped (documents only)"
+    },
+    {
+      "wave": 2,
+      "base": "acea1f53",
+      "review": "pending"
     }
   ],
   "user_rule": "Take the recommended answer for each question.",
@@ -20,6 +25,18 @@
       }
     ],
     "T002": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T003": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T007": [
       {
         "model": "sonnet",
         "result": "pass"
