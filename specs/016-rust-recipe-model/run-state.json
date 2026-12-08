@@ -58,12 +58,12 @@
     {
       "wave": 11,
       "base": "8c4e213f",
-      "review": "pending"
+      "review": "pass (second round)"
     },
     {
       "wave": 12,
       "base": "93fad6cc",
-      "review": "pending"
+      "review": "changes needed; fix re-reviewed with wave 13"
     }
   ],
   "user_rule": "Take the recommended answer for each question.",
@@ -190,10 +190,10 @@
     ]
   },
   "findings": {
-    "found": 30,
+    "found": 33,
     "rejected": 0,
     "dropped": 0,
-    "fixed": 10,
+    "fixed": 11,
     "open_minor": [
       "T004 recipe.rs: serde_yaml_ng can write strings like 2020-01-01 or 1_000 unquoted; Python reads a date or an integer (checked in T005).",
       "T015: no test that removal of a feature that an external feature uses gives InUse; InUse not tested for abut, splay, fold frame users.",
@@ -215,7 +215,10 @@
       "T018: RowEdit::Remove([]) or Add of zero rows on a feature table reports NewSolve.",
       "T018: no test that AddFeature with a reference to a loaded file shares its table.",
       "T018: AddRelationship(Region) accepts positive or negative with no feature; the Python loader fails.",
-      "Rust load accepts a foliation with both fold and frame; Python rejects it."
+      "Rust load accepts a foliation with both fold and frame; Python rejects it.",
+      "T019: no test removes or replaces a unit in a column with a group mapping (4 paths of remap).",
+      "T019: column_group_units drops an empty last group; Python get_groups keeps it (check in spec 017).",
+      "Rust load accepts a unit with no id; Python rejects it."
     ]
   }
 }

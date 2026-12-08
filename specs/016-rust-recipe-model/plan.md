@@ -59,6 +59,11 @@ later question.
   accepts a foliation with both blocks, and Python rejects it.
   `AddFeature` also rejects a `folded_fold_frame` with no data, although the
   Python load accepts it: the feature has nothing to solve.
+- D7 column edits: unit values are computed again as Python does for each
+  operation. A `group_mapping` key with no group is dropped. If the oldest unit
+  of a mapped group is removed, the foliation follows the oldest unit that
+  stays. A unit with no `id` gets one as Python does, because Python cannot
+  load a unit with no `id`.
 
 ## Summary
 

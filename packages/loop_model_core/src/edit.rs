@@ -1,6 +1,7 @@
 //! The edits of a model definition.
 
 use std::collections::{BTreeMap, HashSet};
+use std::hash::{BuildHasher, Hasher, RandomState};
 use std::sync::Arc;
 
 use serde::Serialize;
@@ -990,18 +991,65 @@ fn check_element(element: &ColumnElement) -> Result<(), ModelError> {
     check_finite(&unit.colour)
 }
 
+/// Return the uuid of an element.
+fn element_uuid(element: &ColumnElement) -> Option<&str> {
+    match element {
+        ColumnElement::Unit(unit) => unit.uuid.as_deref(),
+        ColumnElement::Unconformity(marker) => marker.uuid.as_deref(),
+    }
+}
+
 /// Return the index of the element with `uuid`.
 fn element_index(column: &ColumnEntry, uuid: &str) -> Result<usize, ModelError> {
     let mut elements = column.elements.iter();
     elements
-        .position(|e| {
-            let own = match e {
-                ColumnElement::Unit(unit) => &unit.uuid,
-                ColumnElement::Unconformity(marker) => &marker.uuid,
-            };
-            own.as_deref() == Some(uuid)
-        })
+        .position(|e| element_uuid(e) == Some(uuid))
         .ok_or_else(|| edit_error(format!("the column has no element {uuid}")))
+}
+
+/// Return the id of a new unit, as `get_new_id` of Python.
+fn new_id(column: &ColumnEntry) -> i64 {
+    if column.elements.is_empty() {
+        return 0;
+    }
+    let ids = column.elements.iter().filter_map(|e| as_unit(e)?.id);
+    ids.max().unwrap_or(0).saturating_add(1)
+}
+
+/// Return a new random uuid of version 4.
+///
+/// The random keys of `RandomState` give the bits. They are not safe for cryptography.
+fn new_uuid() -> String {
+    let part = || u128::from(RandomState::new().build_hasher().finish());
+    let bits = (part() << 64) | part();
+    format!(
+        "{:08x}-{:04x}-4{:03x}-{:04x}-{:012x}",
+        bits >> 96,
+        (bits >> 80) & 0xffff,
+        (bits >> 64) & 0x0fff,
+        ((bits >> 48) & 0x3fff) | 0x8000,
+        bits & 0xffff_ffff_ffff,
+    )
+}
+
+/// Give a new element the keys that it does not have. Python cannot load a unit with
+/// no id.
+///
+/// `replaced` is the element that the new one replaces. Its keys stay, as in
+/// `update_element` of Python. `column` is the column before the change.
+fn fill_keys(element: &mut ColumnElement, column: &ColumnEntry, replaced: Option<&ColumnElement>) {
+    let uuid = match element {
+        ColumnElement::Unit(unit) => {
+            let old_id = replaced.and_then(as_unit).and_then(|old| old.id);
+            unit.id = unit.id.or(old_id).or_else(|| Some(new_id(column)));
+            &mut unit.uuid
+        }
+        ColumnElement::Unconformity(marker) => &mut marker.uuid,
+    };
+    if uuid.is_none() {
+        let old_uuid = replaced.and_then(element_uuid).map(String::from);
+        *uuid = Some(old_uuid.unwrap_or_else(new_uuid));
+    }
 }
 
 /// Set or remove the foliation of the group that has the unit `unit_uuid`.
@@ -1033,11 +1081,12 @@ fn edit_column(def: &mut Definition, change: ColumnEdit) -> Result<Effects, Mode
     let old = column.clone();
     let mut origin: Vec<Option<usize>> = (0..old.elements.len()).map(Some).collect();
     match change {
-        ColumnEdit::Insert { index, element } => {
+        ColumnEdit::Insert { index, mut element } => {
             check_element(&element)?;
             if index > column.elements.len() {
                 return Err(edit_error(format!("the column has no position {index}")));
             }
+            fill_keys(&mut element, &old, None);
             let is_unit = as_unit(&element).is_some();
             column.elements.insert(index, element);
             origin.insert(index, None);
@@ -1050,9 +1099,10 @@ fn edit_column(def: &mut Definition, change: ColumnEdit) -> Result<Effects, Mode
             column.elements.remove(index);
             origin.remove(index);
         }
-        ColumnEdit::Replace { uuid, element } => {
+        ColumnEdit::Replace { uuid, mut element } => {
             check_element(&element)?;
             let index = element_index(column, &uuid)?;
+            fill_keys(&mut element, &old, old.elements.get(index));
             if let Some(slot) = column.elements.get_mut(index) {
                 *slot = element;
             }

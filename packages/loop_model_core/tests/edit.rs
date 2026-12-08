@@ -1280,3 +1280,89 @@ fn column_map_group_of_an_unknown_unit_or_name_is_rejected() {
     rejected_edit(&mut engine, map_group("nothing", Some("a")));
     rejected_edit(&mut engine, map_group("u1", Some("nothing")));
 }
+
+/// The `(id, uuid)` of the element at `index`. A marker has no id.
+fn id_and_uuid(engine: &Engine, index: usize) -> (Option<i64>, Option<&str>) {
+    match &engine.recipe().model.stratigraphic_column.elements[index] {
+        ColumnElement::Unit(u) => (u.id, u.uuid.as_deref()),
+        ColumnElement::Unconformity(m) => (None, m.uuid.as_deref()),
+    }
+}
+
+fn unit_with(uuid: Option<&str>, id: Option<i64>) -> ColumnElement {
+    let mut entry = unit_entry("new", 1.0, 0.0, 1.0);
+    (entry.uuid, entry.id) = (uuid.map(String::from), id);
+    ColumnElement::Unit(entry)
+}
+
+fn marker_with_no_uuid() -> ColumnElement {
+    ColumnElement::Unconformity(ColumnUnconformityEntry {
+        name: "new".into(),
+        unconformity_type: ColumnUnconformityType::Erode,
+        uuid: None,
+    })
+}
+
+/// Bottom to top: `u1 u2 |`, with the unit ids 7 and 3.
+fn id_engine() -> Engine {
+    column_engine_of(
+        &[
+            unit_with(Some("u1"), Some(7)),
+            unit_with(Some("u2"), Some(3)),
+            marker("m1"),
+        ],
+        json!({}),
+    )
+}
+
+#[test]
+fn column_insert_of_a_unit_with_no_id_uses_the_largest_id_plus_one() {
+    let mut engine = id_engine();
+    applied(&mut engine, insert(0, unit_with(Some("u0"), None)));
+    assert_eq!(id_and_uuid(&engine, 0), (Some(8), Some("u0")));
+    applied(&mut engine, insert(0, unit_with(Some("u9"), Some(2))));
+    assert_eq!(id_and_uuid(&engine, 0), (Some(2), Some("u9")));
+}
+
+#[test]
+fn column_insert_of_the_first_unit_follows_the_python_ids() {
+    // `get_new_id` gives 0 for an empty column, and 1 for a column with only markers.
+    for (elements, expected) in [(vec![], 0), (vec![marker("m1")], 1)] {
+        let mut engine = column_engine_of(&elements, json!({}));
+        applied(&mut engine, insert(0, unit_with(Some("u1"), None)));
+        assert_eq!(id_and_uuid(&engine, 0).0, Some(expected));
+    }
+}
+
+#[test]
+fn column_insert_with_no_uuid_makes_a_new_uuid() {
+    let mut engine = id_engine();
+    applied(&mut engine, insert(0, unit_with(None, None)));
+    applied(&mut engine, insert(0, marker_with_no_uuid()));
+    let first = id_and_uuid(&engine, 0).1.expect("uuid");
+    let second = id_and_uuid(&engine, 1).1.expect("uuid");
+    assert_ne!(first, second);
+    for uuid in [first, second] {
+        let lengths: Vec<usize> = uuid.split('-').map(str::len).collect();
+        assert_eq!(lengths, [8, 4, 4, 4, 12]);
+        assert_eq!(uuid.as_bytes()[14], b'4');
+    }
+}
+
+#[test]
+fn column_replace_with_no_id_and_no_uuid_keeps_the_old_ones() {
+    let mut engine = id_engine();
+    applied(&mut engine, replace("u2", unit_with(None, None)));
+    assert_eq!(id_and_uuid(&engine, 1), (Some(3), Some("u2")));
+    applied(&mut engine, replace("u2", unit_with(None, Some(5))));
+    assert_eq!(id_and_uuid(&engine, 1), (Some(5), Some("u2")));
+    applied(&mut engine, replace("m1", marker_with_no_uuid()));
+    assert_eq!(id_and_uuid(&engine, 2).1, Some("m1"));
+}
+
+#[test]
+fn column_replace_of_a_marker_by_a_unit_with_no_id_makes_a_new_id() {
+    let mut engine = id_engine();
+    applied(&mut engine, replace("m1", unit_with(None, None)));
+    assert_eq!(id_and_uuid(&engine, 2), (Some(8), Some("m1")));
+}
