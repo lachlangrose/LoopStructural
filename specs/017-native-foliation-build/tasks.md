@@ -41,12 +41,11 @@
 
 ## Phase 1: Setup and checks of the assumptions
 
-- [ ] T001 [Setup] [M] Record the test results of the base before the first change.
+- [x] T001 [Setup] [M] Record the test results of the base before the first change.
   - Files: `specs/017-native-foliation-build/baseline.md`
   - Needs: none
   - Wave: 1
   - Done when: `baseline.md` has the commit hash, the cargo test counts, the ruff error count, the layer check result and the names of the failed tests of `pytest` and `pytest -m golden_slow`.
-  - Blocked by: spec 016
   - Context: Run from the repository root: `cargo test --workspace --release`, `python3 packages/loop_common_core/tools/check_layers.py`, `ruff check LoopStructural packages`, `pytest`, `pytest -m golden_slow`.
     Compare with `specs/016-rust-recipe-model/verification.md`. Some golden values change from run to run: record names.
     If the Rust tests or the layer check fail, stop and report. Change no code.

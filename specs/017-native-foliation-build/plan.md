@@ -27,6 +27,12 @@ branch. This plan uses the "Handover" of the 016 plan.
 - OP3: accepted (FR-003).
 - OP4: accepted (FR-010).
 
+2026-12-08, maintainer, during the build: take the recommended answer for each
+later question.
+
+- T001: `pytest` and the golden runs were not repeated. The code equals the code
+  that spec 016 T026 tested; `baseline.md` takes those names.
+
 ## Summary
 
 `loop-model-core` makes the `Job` of each foliation from the `Definition` of
