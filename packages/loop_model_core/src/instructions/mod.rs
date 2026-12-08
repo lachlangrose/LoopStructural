@@ -216,6 +216,11 @@ pub(crate) fn make_job(
                 quadrature_points: None,
             };
             let mesh = mesh_job(&support, order, frame, weights).map_err(support_error)?;
+            // A P2 solve needs more iterations than the default of the solver. A P1 job
+            // has no `max_iter`, as in Python.
+            if order == Order::P2 {
+                max_iter = max_iter.or(Some(10 * mesh.support.nodes().len() as i64));
+            }
             // Python gives this grid to each mesh job. The mesh is the support.
             let placeholder = StructuredGrid3D::new([0.0; 3], [2; 3], [1.0; 3]);
             (placeholder, Some(mesh), inputs)

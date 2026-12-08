@@ -54,20 +54,23 @@ later question.
 - T016 also added tests to `tests/engine_update.rs`. A dependency of an external
   feature on a feature that an undo removes is dropped.
   `add_external_feature` refuses a name that a pending edit removed.
-- T021, P2 convergence: the job keeps no `max_iter` for mesh methods (D2). A P2
-  model of 8261 nodes stops at 5000 iterations and converges at 8577. The P2
-  save test uses `nelements` 100. OPEN for the maintainer: a P2 foliation with
-  the default `nelements` very probably gives `NoConvergence` unless the recipe
-  sets `solver_kwargs.maxiter` (not run). A default of `10 * n_nodes` for P2 is
-  the possible change.
+- T021 and the end review, P2 convergence: with the default `nelements` and no
+  `max_iter` a P2 solve stops at 5000 iterations, so a default P2 foliation did
+  not build. This replaces D2 for P2 only: when `solver_kwargs.maxiter` is not
+  set, a P2 job has `max_iter` = `10 * n_nodes`. PLI keeps no `max_iter`
+  (its reference job from Python has none). The default P2 case builds
+  (132022 nodes, 56153 iterations) but takes about 18 minutes on a busy
+  machine. OPEN for the maintainer: a smaller default `nelements` for P2 or a
+  better preconditioner.
 - T021, points on element faces: the bucket search of `src/mesh/search.rs` (a
   file that the plan does not list) takes an element within 1e-10 only when no
   element passes the strict test, so a loaded field has values on shared faces.
 - T022, manual check (not a test): Python loads a P2 model that Rust saved and
-  the values agree. OPEN for the maintainer: for the same `nelements` the Rust
-  P2 support has more degrees of freedom than the Python P2 interpolator would
-  make (1377 against 772 for `an_flat_layers`, `nelements` 50). The cause was
-  not examined. It can be related to the P2 convergence point.
+  the values agree. The Rust P2 support has more degrees of freedom than the
+  Python one (1377 against 772 for `an_flat_layers`, `nelements` 50). Closed by
+  the end review: Rust applies the domain growth of D4 to the P2 mesh; Python
+  changes only `origin` and `maximum` of its P2 mesh and does not make the mesh
+  again. The Rust support is as for PLI. No change.
 
 ## Summary
 

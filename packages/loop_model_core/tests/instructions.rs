@@ -345,7 +345,10 @@ fn rules_mesh_settings_and_weights() {
             job(settings, &point_rows())
         };
         let default = mesh_job(json!({}));
-        assert_eq!(setting(&default, "max_iter"), None, "{method}");
+        // Only P2 has a default: 10 iterations for each node.
+        let nodes = default.mesh.as_ref().expect("mesh").support.nodes().len();
+        let max_iter = (method == "P2").then_some(SettingValue::Int(10 * nodes as i64));
+        assert_eq!(setting(&default, "max_iter"), max_iter.as_ref(), "{method}");
         assert!(setting(&default, "tol").is_some(), "{method}");
         assert_eq!(default.inputs.ridge_factor, Some(1e-8));
         // The default of the Python builder for `regularisation` is 1.0, so `cgw` is 1.0.
@@ -1129,7 +1132,12 @@ fn golden_p2_job() {
     assert_eq!(i.border, [0.0; 3]);
     assert!(i.directional.is_empty());
     assert_eq!(i.ridge_factor, Some(1e-8));
-    assert_eq!(i.settings.len(), 1, "{:?}", i.settings);
+    assert_eq!(i.settings.len(), 2, "{:?}", i.settings);
+    let nodes = mesh.support.nodes().len();
+    assert_eq!(
+        setting(&job, "max_iter"),
+        Some(&SettingValue::Int(10 * nodes as i64))
+    );
     let Some(SettingValue::Float(tol)) = setting(&job, "tol") else {
         panic!("no tol");
     };
@@ -1170,4 +1178,30 @@ fn golden_p2_builds() {
         // 5 % of the side of the box.
         assert!((value - point[2]).abs() < 50.0, "{point:?}: {value}");
     }
+}
+
+/// A P2 foliation with the default `nelements` (10000) builds. The solver needs more than
+/// its default of 5000 iterations. The fast test of the `max_iter` setting is `golden_p2_job`.
+#[test]
+#[ignore = "slow: about 18 minutes in release"]
+fn golden_p2_builds_with_the_default_size() {
+    let case =
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/model_golden/cases/an_flat_layers");
+    let text = std::fs::read_to_string(case.join("recipe.yaml")).expect("recipe");
+    assert!(text.contains("interpolatortype: FDI"));
+    let text = text.replacen("interpolatortype: FDI", "interpolatortype: P2", 1);
+    let opts = LoadOptions {
+        solved_fields: false,
+        threads: 1,
+    };
+    let mut engine =
+        Engine::from_recipe_str(&text, false, Some(&case), Arc::new(StandardFactory), opts)
+            .expect("engine");
+    let job = engine.instructions("strati").expect("job");
+    let nodes = job.mesh.as_ref().expect("mesh").support.nodes().len();
+    let start = std::time::Instant::now();
+    let report = engine.update().expect("build");
+    println!("{nodes} nodes, {:?}, {:?}", start.elapsed(), report.reports);
+    assert_eq!(report.built, ["strati"]);
+    assert!(report.reports.iter().all(|r| r.converged));
 }

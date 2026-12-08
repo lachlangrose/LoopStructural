@@ -583,7 +583,7 @@ fn sample_points() -> Vec<f64> {
 fn check_save_and_load(method: &str) {
     let dir = folder(method);
     let path = dir.join("m.json");
-    // P2 does not converge with 500 elements: a mesh job has no `max_iter`.
+    // A small P2 mesh keeps the test fast.
     let mut feature = curved("a", method, "");
     if method == "P2" {
         feature = feature.replacen(r#""nelements":500"#, r#""nelements":100"#, 1);
