@@ -199,7 +199,7 @@
     SC-001: for each `tests/data/recipe_model/<case>.json` compare events and relationships as sets with 0 differences, and check that the build order puts each `FaultActs`, `Abut`, `Splay`, `Folds` source before its target.
     Use `mod common;` (`recipe_text_raw`, `make_engine`). First line `#![cfg(feature = "recipe")]`.
 
-- [ ] T014 [US1] [M] Record events and relationships and add the OP1 order edges (plan D4).
+- [x] T014 [US1] [M] Record events and relationships and add the OP1 order edges (plan D4).
   - Files: `packages/loop_model_core/src/relations.rs`, `packages/loop_model_core/src/recipe.rs`, `packages/loop_model_core/src/definition.rs`
   - Needs: T012, T013
   - Wave: 9

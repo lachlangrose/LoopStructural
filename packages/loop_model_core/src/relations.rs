@@ -2,7 +2,7 @@
 
 use crate::definition::Definition;
 use crate::error::ModelError;
-use crate::recipe::{AbutEntry, CutEntry, RegionEntry, UnconformityType};
+use crate::recipe::{AbutEntry, CutEntry, Feature, RegionEntry, UnconformityType};
 
 /// The kind of an event.
 #[derive(Debug, Clone, PartialEq)]
@@ -61,21 +61,104 @@ pub enum Relationship {
     },
 }
 
+/// Make the event of an unconformity.
+fn unconformity(feature: &str, value: f64, contact: Option<UnconformityType>) -> Event {
+    Event {
+        name: feature.to_string(),
+        kind: EventKind::Unconformity,
+        value: Some(value),
+        contact,
+        frame_block: false,
+    }
+}
+
 impl Definition {
     /// Return the events of the model.
+    ///
+    /// There is one event for each feature, then one for each distinct pair of
+    /// base feature and value of the `unconformities` list and of the cuts.
     pub fn events(&self) -> Vec<Event> {
-        Vec::new()
+        let features = || self.recipe.model.features.iter().flatten();
+        let mut events: Vec<Event> = features()
+            .map(|f| Event {
+                name: f.name().to_string(),
+                kind: match f {
+                    Feature::Foliation(_) => EventKind::Foliation,
+                    Feature::Fault(_) => EventKind::Fault,
+                    Feature::DomainFault(_) => EventKind::DomainFault,
+                    Feature::FoldFrame(_) => EventKind::FoldFrame,
+                    Feature::FoldedFoliation(_) => EventKind::FoldedFoliation,
+                    Feature::FoldedFoldFrame(_) => EventKind::FoldedFoldFrame,
+                },
+                value: None,
+                contact: None,
+                frame_block: matches!(f, Feature::Foliation(e) if e.frame.is_some()),
+            })
+            .collect();
+        // The list is first, so that a matched cut keeps the type of the list.
+        let listed = self.recipe.model.unconformities.iter().flatten();
+        let cuts = features().flat_map(|f| f.cuts_and_regions().0);
+        let contacts = listed
+            .map(|u| unconformity(&u.feature, u.value, Some(u.kind)))
+            .chain(cuts.map(|c| unconformity(&c.feature, c.value, None)));
+        for contact in contacts {
+            let known = events.iter().any(|e| {
+                e.kind == EventKind::Unconformity
+                    && e.name == contact.name
+                    && e.value == contact.value
+            });
+            if !known {
+                events.push(contact);
+            }
+        }
+        events
     }
 
-    /// Return the relationships of the model.
+    /// Return the relationships of the model. Only the recipe states them.
     pub fn relationships(&self) -> Vec<Relationship> {
-        Vec::new()
+        let mut out = Vec::new();
+        for feature in self.recipe.model.features.iter().flatten() {
+            let target = || feature.name().to_string();
+            let (faults, frame) = feature.faults_and_frame();
+            out.extend(faults.iter().map(|fault| Relationship::FaultActs {
+                target: target(),
+                fault: fault.clone(),
+            }));
+            if let Feature::Fault(e) = feature {
+                out.extend(e.abuts.iter().flatten().map(|entry| Relationship::Abut {
+                    target: target(),
+                    entry: entry.clone(),
+                }));
+                out.extend(e.splays.iter().flatten().map(|host| Relationship::Splay {
+                    target: target(),
+                    host: host.clone(),
+                }));
+            }
+            out.extend(frame.map(|frame| Relationship::Folds {
+                target: target(),
+                frame: frame.to_string(),
+            }));
+            let (cuts, regions) = feature.cuts_and_regions();
+            out.extend(cuts.iter().map(|entry| Relationship::Cut {
+                target: target(),
+                entry: entry.clone(),
+            }));
+            out.extend(regions.iter().map(|entry| Relationship::Region {
+                target: target(),
+                entry: entry.clone(),
+            }));
+        }
+        let listed = self.recipe.model.unconformities.iter().flatten();
+        out.extend(listed.map(|u| Relationship::UnconformityBase {
+            feature: u.feature.clone(),
+            value: u.value,
+            kind: u.kind,
+        }));
+        out
     }
 
     /// Return the feature names in the order of the build.
     pub fn build_order(&self) -> Result<Vec<String>, ModelError> {
-        Err(ModelError::Edit {
-            reason: "not implemented".into(),
-        })
+        self.recipe.build_order()
     }
 }

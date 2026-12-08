@@ -1318,12 +1318,9 @@ struct Need<'a> {
 }
 
 impl Feature {
-    /// Return the names that this feature needs to build, with their places.
-    fn build_needs(&self) -> Vec<Need<'_>> {
-        const FAULT: &[&str] = &["fault"];
-        const FRAME: &[&str] = &["fold_frame", "folded_fold_frame"];
-        let mut needs = Vec::new();
-        let (faults, own_frame): (&Option<Vec<String>>, Option<&String>) = match self {
+    /// Return the faults that displace this feature and the fold frame that folds it.
+    pub(crate) fn faults_and_frame(&self) -> (&[String], Option<&str>) {
+        let (faults, frame) = match self {
             Feature::Foliation(e) => (&e.faults, e.fold.as_ref().map(|f| &f.fold_frame)),
             Feature::Fault(e) => (&e.faults, None),
             Feature::DomainFault(e) => (&e.faults, None),
@@ -1331,7 +1328,29 @@ impl Feature {
             Feature::FoldedFoliation(e) => (&e.faults, Some(&e.fold_frame)),
             Feature::FoldedFoldFrame(e) => (&e.faults, Some(&e.fold_frame)),
         };
-        for (j, name) in items(faults).iter().enumerate() {
+        (items(faults), frame.map(String::as_str))
+    }
+
+    /// Return the cuts and the regions of this feature.
+    pub(crate) fn cuts_and_regions(&self) -> (&[CutEntry], &[RegionEntry]) {
+        let (cut_by, regions) = match self {
+            Feature::Foliation(e) => (&e.cut_by, &e.regions),
+            Feature::Fault(e) => (&e.cut_by, &e.regions),
+            Feature::DomainFault(e) => (&e.cut_by, &e.regions),
+            Feature::FoldFrame(e) => (&e.cut_by, &e.regions),
+            Feature::FoldedFoliation(e) => (&e.cut_by, &e.regions),
+            Feature::FoldedFoldFrame(e) => (&e.cut_by, &e.regions),
+        };
+        (items(cut_by), items(regions))
+    }
+
+    /// Return the names that this feature needs to build, with their places.
+    fn build_needs(&self) -> Vec<Need<'_>> {
+        const FAULT: &[&str] = &["fault"];
+        const FRAME: &[&str] = &["fold_frame", "folded_fold_frame"];
+        let mut needs = Vec::new();
+        let (faults, own_frame) = self.faults_and_frame();
+        for (j, name) in faults.iter().enumerate() {
             needs.push(Need {
                 place: format!("faults[{j}]"),
                 name,
@@ -1370,20 +1389,13 @@ impl Feature {
 
     /// Return the names that this feature uses in a region, with their places.
     fn region_needs(&self) -> Vec<Need<'_>> {
-        let (cut_by, regions) = match self {
-            Feature::Foliation(e) => (&e.cut_by, &e.regions),
-            Feature::Fault(e) => (&e.cut_by, &e.regions),
-            Feature::DomainFault(e) => (&e.cut_by, &e.regions),
-            Feature::FoldFrame(e) => (&e.cut_by, &e.regions),
-            Feature::FoldedFoliation(e) => (&e.cut_by, &e.regions),
-            Feature::FoldedFoldFrame(e) => (&e.cut_by, &e.regions),
-        };
-        let cuts = items(cut_by).iter().enumerate().map(|(j, c)| Need {
+        let (cut_by, regions) = self.cuts_and_regions();
+        let cuts = cut_by.iter().enumerate().map(|(j, c)| Need {
             place: format!("cut_by[{j}].feature"),
             name: &c.feature,
             allowed: &[],
         });
-        let regs = items(regions).iter().enumerate().filter_map(|(j, r)| {
+        let regs = regions.iter().enumerate().filter_map(|(j, r)| {
             r.feature.as_deref().map(|name| Need {
                 place: format!("regions[{j}].feature"),
                 name,
@@ -1427,8 +1439,39 @@ fn kahn(edges: &[Vec<usize>]) -> Vec<usize> {
     order
 }
 
+/// Add the build edges that come from the extent of a used feature.
+///
+/// A cut or region of a fault, fold frame or splay host `d` with the source `s`
+/// changes the result of each user `u` of `d`. Thus `s` builds before `u`.
+/// `build[u]` and `region[u]` hold the indices of the features that `u` uses and
+/// of the sources of its cuts and regions. The new edges also go into `all`,
+/// which the cycle check uses.
+fn add_extent_edges(build: &mut [Vec<usize>], all: &mut [Vec<usize>], region: &[Vec<usize>]) {
+    // Find all edges first: a new edge does not make `s` a feature that `u` uses.
+    let edges: Vec<(usize, usize)> = build
+        .iter()
+        .enumerate()
+        .flat_map(|(u, used)| {
+            used.iter()
+                .filter_map(|&d| region.get(d))
+                .flatten()
+                .filter_map(move |&s| (s != u).then_some((u, s)))
+        })
+        .collect();
+    for (u, s) in edges {
+        for list in [build.get_mut(u), all.get_mut(u)].into_iter().flatten() {
+            if !list.contains(&s) {
+                list.push(s);
+            }
+        }
+    }
+}
+
 impl Recipe {
     /// Return the feature names in build order.
+    ///
+    /// A feature builds after the features that it uses. It also builds after
+    /// the sources of the cuts and regions of those features.
     pub fn build_order(&self) -> Result<Vec<String>, ModelError> {
         let features = &self.model.features;
         let features: &[Feature] = features.as_deref().unwrap_or(&[]);
@@ -1443,9 +1486,11 @@ impl Recipe {
         }
         let mut build: Vec<Vec<usize>> = Vec::new();
         let mut all: Vec<Vec<usize>> = Vec::new();
+        let mut region: Vec<Vec<usize>> = Vec::new();
         for (i, f) in features.iter().enumerate() {
             let mut b: Vec<usize> = Vec::new();
             let mut a: Vec<usize> = Vec::new();
+            let mut r: Vec<usize> = Vec::new();
             for (is_build, needs) in [(true, f.build_needs()), (false, f.region_needs())] {
                 for need in needs {
                     let found = index.get(need.name).copied().and_then(|k| {
@@ -1463,8 +1508,9 @@ impl Recipe {
                             format!("'{}' is not a {what} of the recipe", need.name),
                         ));
                     };
-                    if is_build && !b.contains(&k) {
-                        b.push(k);
+                    let list = if is_build { &mut b } else { &mut r };
+                    if !list.contains(&k) {
+                        list.push(k);
                     }
                     if !a.contains(&k) {
                         a.push(k);
@@ -1473,7 +1519,9 @@ impl Recipe {
             }
             build.push(b);
             all.push(a);
+            region.push(r);
         }
+        add_extent_edges(&mut build, &mut all, &region);
         for (i, u) in items(&self.model.unconformities).iter().enumerate() {
             if !index.contains_key(u.feature.as_str()) {
                 return Err(recipe_error(

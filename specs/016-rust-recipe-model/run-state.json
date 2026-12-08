@@ -43,6 +43,11 @@
     {
       "wave": 8,
       "base": "9866aabc",
+      "review": "pass"
+    },
+    {
+      "wave": 9,
+      "base": "ff31355c",
       "review": "pending"
     }
   ],
@@ -143,10 +148,16 @@
         "model": "sonnet",
         "result": "pass"
       }
+    ],
+    "T014": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
     ]
   },
   "findings": {
-    "found": 20,
+    "found": 23,
     "rejected": 0,
     "dropped": 0,
     "fixed": 7,
@@ -163,7 +174,10 @@
       "T010 parse_number: a trailing space after a number is an error; pandas accepts it (cause: plan D2).",
       "T010 read_csv: an empty file loads as an empty table and a repeated header name is kept; pandas fails or renames.",
       "T011 prepare_data: a row index out of range is found only if the table has a numeric column.",
-      "T011: no test of the two error paths of prepare_data."
+      "T011: no test of the two error paths of prepare_data.",
+      "T012: an inline data error does not name the source (feature).",
+      "T012: the row count of RawTable is computed in two places.",
+      "T012: no test that feature_name has priority over type."
     ]
   }
 }
