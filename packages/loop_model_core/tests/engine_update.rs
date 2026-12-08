@@ -402,6 +402,23 @@ fn a_stale_mark_before_an_edit_stays_after_a_failed_update() {
 }
 
 #[test]
+fn a_mark_reaches_the_dependents_of_the_restored_graph() {
+    let mut engine = make_engine(&recipe_text(&FEATURES), 1);
+    engine.set_job_source(FlatJobs::new(&NAMES, 0.0));
+    engine.update().expect("first update");
+    // In the pending graph, `upper` does not depend on `base`.
+    engine.edit(remove("upper")).expect("remove upper");
+    engine.mark_changed("base").expect("mark base");
+    // With no callback, an external feature makes the update fail.
+    engine
+        .add_external_feature("outside", &[])
+        .expect("external");
+
+    assert!(engine.update().is_err());
+    assert_eq!(engine.stale(), names(&["base", "upper", "outside"]));
+}
+
+#[test]
 fn an_external_feature_stays_after_a_failed_update() {
     let mut engine = two_with_data();
     engine.set_callback(Arc::new(Zero));

@@ -110,6 +110,8 @@ mod engine {
         edited: BTreeSet<String>,
         /// The stale marks of the features that pending edits removed.
         removed_marks: BTreeSet<String>,
+        /// The names that `mark_changed` got after the last successful update.
+        marked: BTreeSet<String>,
         threads: usize,
         /// The thread pools of this engine. No other engine uses them.
         #[cfg(feature = "parallel")]
@@ -237,6 +239,7 @@ mod engine {
                 },
                 edited: BTreeSet::new(),
                 removed_marks: BTreeSet::new(),
+                marked: BTreeSet::new(),
                 revisions,
                 definition,
                 model,
@@ -493,30 +496,36 @@ mod engine {
                     *r += 1;
                 }
             }
-            let mut marked: HashSet<&str> = HashSet::from([feature]);
+            self.marked.insert(feature.to_string());
+            let names = self.with_dependents([feature]);
+            for name in &names {
+                self.edited.remove(name);
+            }
+            self.stale.extend(names);
+            Ok(())
+        }
+
+        /// Return the roots and all features that depend on them, over all relation edges.
+        fn with_dependents<'a>(&'a self, roots: impl IntoIterator<Item = &'a str>) -> Vec<String> {
+            let mut found: HashSet<&str> = roots.into_iter().collect();
             loop {
                 let more: Vec<&str> = self
                     .order
                     .iter()
-                    .filter(|n| !marked.contains(n.as_str()))
+                    .filter(|n| !found.contains(n.as_str()))
                     .filter(|n| {
                         self.needs
                             .get(*n)
-                            .is_some_and(|d| d.iter().any(|x| marked.contains(x.as_str())))
+                            .is_some_and(|d| d.iter().any(|x| found.contains(x.as_str())))
                     })
                     .map(String::as_str)
                     .collect();
                 if more.is_empty() {
                     break;
                 }
-                marked.extend(more);
+                found.extend(more);
             }
-            let names: Vec<String> = marked.into_iter().map(str::to_string).collect();
-            for name in &names {
-                self.edited.remove(name);
-            }
-            self.stale.extend(names);
-            Ok(())
+            found.into_iter().map(str::to_string).collect()
         }
 
         fn is_external(&self, name: &str) -> bool {
@@ -543,6 +552,7 @@ mod engine {
             };
             self.edited.clear();
             self.removed_marks.clear();
+            self.marked.clear();
         }
 
         /// Go back to the state of the last successful update. With no pending edit, this
@@ -566,6 +576,10 @@ mod engine {
             }
             self.stale.extend(std::mem::take(&mut self.removed_marks));
             self.stale.retain(|n| self.order.contains(n));
+            // `mark_changed` used the pending graph. The restored graph can have more dependents.
+            let roots = self.marked.iter().filter(|n| self.order.contains(n));
+            let names = self.with_dependents(roots.map(String::as_str));
+            self.stale.extend(names);
         }
 
         /// Run `f` in the thread pool of this engine, if the feature `parallel` is on.

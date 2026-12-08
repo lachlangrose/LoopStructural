@@ -59,7 +59,7 @@
     {
       "wave": 11,
       "base": "f07182fa",
-      "review": "pending"
+      "review": "changes needed; 1 major fixed, re-reviewed with the next wave"
     }
   ],
   "runs": {
@@ -185,10 +185,10 @@
     ]
   },
   "findings": {
-    "found": 31,
+    "found": 33,
     "rejected": 0,
     "dropped": 0,
-    "fixed": 12,
+    "fixed": 13,
     "open_minor": [
       "Pair row limit: the engine limit is a total (FR-003 text); Python applies 100000 to each id pair. No test has 3 ids that separate the rules.",
       "us1_a_unit_with_no_id_is_an_error accepts any error.",
@@ -206,7 +206,8 @@
       "No test has an external feature and no job source (it leaves stale on success).",
       "evaluate_feature and evaluate_gradients of a blocked feature that was built before give an error with an internal slot number.",
       "Test p2_elements_that_cover_the_mesh_need_little_memory does not check memory (the bound is tested in loop_common_core).",
-      "Test name a_stale_feature_with_no_job_source_is_an_error no longer states what it checks."
+      "Test name a_stale_feature_with_no_job_source_is_an_error no longer states what it checks.",
+      "The NaN-safe pending check can say 'pending' after a data edit with no change when the recipe has a NaN unit value and an inline source with no index; the next update clears it."
     ]
   }
 }
