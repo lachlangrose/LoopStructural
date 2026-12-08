@@ -298,7 +298,7 @@ model again.
 
 One spec for each step:
 
-1. Recipe model and relationships (`specs/016-rust-recipe-model`). Specified.
+1. Recipe model and relationships (`specs/016-rust-recipe-model`). Built on branch `feat/016-rust-recipe-model`. Recipe, data, events, relationships, edits, impact report and save are in `loop-model-core`. No solve.
 2. Foliation (`specs/017-native-foliation-build`). Specified.
 3. Unconformity: erode and onlap.
 4. Fault: one fault, its frame, its displacement and the features that it

@@ -87,6 +87,8 @@ jobs:
       # Use --release. Debug test runs take many minutes.
       - name: Test, no features
         run: cargo test --manifest-path "$MANIFEST" --workspace --release
+      - name: Large data test
+        run: cargo test --manifest-path "$MANIFEST" -p loop-model-core --release --test data_read -- --include-ignored million_rows_bad_last_row
       - name: Test, parallel
         run: cargo test --manifest-path "$MANIFEST" --workspace --release --features parallel
 
@@ -126,6 +128,7 @@ jobs:
           maturin develop --release -m packages/loop_model_core_py/Cargo.toml
           # The loop_interpolation test fixtures import LoopStructural.
           python -m pip install -e .
+          python -m pytest tests/native/test_recipe_model_fixtures.py -q
           python -m pytest packages/loop_interpolation/tests -q
           python -m pytest tests/fault_evaluation -q
           python -m pytest tests/native_model -q

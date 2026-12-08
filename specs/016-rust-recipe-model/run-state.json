@@ -74,6 +74,11 @@
       "wave": 14,
       "base": "06b73a19",
       "review": "pending"
+    },
+    {
+      "wave": 15,
+      "base": "a8902e72",
+      "review": "covered by the spec review"
     }
   ],
   "user_rule": "Take the recommended answer for each question.",
@@ -213,6 +218,18 @@
     "T023": [
       {
         "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T024": [
+      {
+        "model": "haiku",
+        "result": "pass"
+      }
+    ],
+    "T025": [
+      {
+        "model": "haiku",
         "result": "pass"
       }
     ]

@@ -344,7 +344,7 @@
 
 ## Phase 7: Finish
 
-- [ ] T024 [P] [Finish] [S] Run the new tests in CI.
+- [x] T024 [P] [Finish] [S] Run the new tests in CI.
   - Files: `.github/workflows/native.yml`
   - Needs: T023
   - Wave: 15
@@ -353,7 +353,7 @@
     Job `rust`: after "Test, no features" add a step "Large data test": `cargo test --manifest-path "$MANIFEST" -p loop-model-core --release --test data_read -- --include-ignored million_rows_bad_last_row`.
     Change nothing else.
 
-- [ ] T025 [P] [Finish] [S] Record the stage status in `ROADMAP.md`.
+- [x] T025 [P] [Finish] [S] Record the stage status in `ROADMAP.md`.
   - Files: `ROADMAP.md`
   - Needs: T001, T020, T023
   - Wave: 15
