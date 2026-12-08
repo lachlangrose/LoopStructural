@@ -34,6 +34,7 @@ __all__ = [
     "timed_stage",
 ]
 import tempfile
+from importlib import import_module
 from importlib.metadata import version
 from pathlib import Path
 
@@ -85,11 +86,6 @@ class LoopStructuralConfig:
     native_threads: int | None = None
 
 from .geometry import BoundingBox
-from .interpolators import InterpolatorBuilder
-from .interpolators._api import LoopInterpolator
-from .modelling.core.fault_topology import FaultTopology
-from .modelling.core.geological_model import GeologicalModel
-from .modelling.core.stratigraphic_column import StratigraphicColumn
 from .utils import (
     FileSink,
     LogSink,
@@ -108,6 +104,33 @@ from .utils import (
 
 logger = getLogger(__name__)
 logger.info("Imported LoopStructural")
+
+# These names load on first use. loop_interpolation imports LoopStructural.common,
+# which runs this file. An import of the interpolators here would import the
+# partly loaded loop_interpolation again.
+_LAZY = {
+    "InterpolatorBuilder": ".interpolators",
+    "LoopInterpolator": ".interpolators._api",
+    "FaultTopology": ".modelling.core.fault_topology",
+    "GeologicalModel": ".modelling.core.geological_model",
+    "StratigraphicColumn": ".modelling.core.stratigraphic_column",
+}
+
+
+def __getattr__(name):
+    """Import a lazy name or sub package on first use."""
+    if name in _LAZY:
+        value = getattr(import_module(_LAZY[name], __name__), name)
+        globals()[name] = value
+        return value
+    if name in ("interpolators", "modelling"):
+        return import_module(f".{name}", __name__)
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
+
+
+def __dir__():
+    """List the lazy names with the loaded ones."""
+    return sorted(set(globals()) | set(_LAZY))
 
 
 def setLogging(level="info", handler=None):
