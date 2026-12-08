@@ -10,8 +10,9 @@ import json
 from abc import ABCMeta, abstractmethod
 
 import numpy as np
-from loop_common.interfaces.representation import BaseRepresentation
-from loop_common.logging import get_logger as getLogger
+
+from LoopStructural.common.interfaces.representation import BaseRepresentation
+from LoopStructural.common.logging import get_logger as getLogger
 
 from ._diagnostics import (
     ConstraintDiagnosticsReport,

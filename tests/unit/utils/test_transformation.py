@@ -220,8 +220,8 @@ def test_too_few_columns_raises_value_error(method):
 
 def test_entry_points_are_one_class():
     """All four import paths give the same class object."""
-    import loop_common.math as common_math
-    import loop_common.math._transformation as new_module
+    import LoopStructural.common.math as common_math
+    import LoopStructural.common.math._transformation as new_module
 
     import LoopStructural.utils as utils
     import LoopStructural.utils._transformation as old_module
@@ -233,7 +233,7 @@ def test_entry_points_are_one_class():
 
 def _fitted_common_object():
     """Return a fitted object of the class in `loop_common.math`."""
-    from loop_common.math import EuclideanTransformation as CommonClass
+    from LoopStructural.common.math import EuclideanTransformation as CommonClass
 
     fitted = CommonClass(dimensions=2)
     fitted.fit(_line_points(angle_deg=30.0))
@@ -258,7 +258,7 @@ def test_pickle_with_the_old_module_path_loads(monkeypatch):
 
 def test_new_pickle_names_the_loop_common_path():
     data = pickle.dumps(_fitted_common_object())
-    assert b"loop_common.math._transformation" in data
+    assert b"LoopStructural.common.math._transformation" in data
 
 
 @pytest.mark.parametrize("slope_deg", [-30.0, -10.0])

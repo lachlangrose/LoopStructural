@@ -37,7 +37,7 @@
 
 ## Phase 1: Setup
 
-- [ ] T001 [P] [Setup] [M] Check the start condition and measure the FR-012 baselines (OP7, OP9).
+- [x] T001 [P] [Setup] [M] Check the start condition and measure the FR-012 baselines (OP7, OP9).
   - Files: `benchmarks/native_folds/__init__.py`, `benchmarks/native_folds/timing.py`, `specs/011-native-folds-and-meshes/measurements.md`
   - Needs: none
   - Wave: 1
@@ -60,7 +60,7 @@
     raises `SystemExit("T026")`. Record CPU, thread settings, commit.
     Targets (OP9): SC-002 = 0.25 x build; SC-003 = 0.15 x each feature.
 
-- [ ] T002 [P] [Setup] [S] Add the test package `tests/native_folds` with its fixtures.
+- [x] T002 [P] [Setup] [S] Add the test package `tests/native_folds` with its fixtures.
   - Files: `tests/native_folds/__init__.py`, `tests/native_folds/conftest.py`
   - Needs: none
   - Wave: 1
@@ -77,7 +77,7 @@
     `model._native_build_enabled = native`, and returns the model (not
     built).
 
-- [ ] T003 [P] [Found] [M] Solver crate: add the `SparseProblem` type with stub bodies (D1, OP1).
+- [x] T003 [P] [Found] [M] Solver crate: add the `SparseProblem` type with stub bodies (D1, OP1).
   - Files: `packages/loop_interpolation_core/src/sparse.rs`, `packages/loop_interpolation_core/src/lib.rs`
   - Needs: none
   - Wave: 1
@@ -97,8 +97,8 @@
     `Problem`); the other bodies return `Err(CoreError::Unsupported {
     setting: "not implemented".into() })` or `0`.
 
-- [ ] T004 [P] [Found] [M] Rust: add the mesh, fold and mesh-job types with stub functions (D2, D3, D4.1, D5).
-  - Files: `packages/loop_model_core/src/lib.rs`, `packages/loop_model_core/src/mesh/mod.rs`, `packages/loop_model_core/src/mesh/tetra.rs`, `packages/loop_model_core/src/mesh/p2.rs`, `packages/loop_model_core/src/mesh/field.rs`, `packages/loop_model_core/src/model/fold.rs`, `packages/loop_model_core/src/model/mesh_rows.rs`, `packages/loop_model_core/src/model/build.rs`
+- [x] T004 [P] [Found] [M] Rust: add the mesh, fold and mesh-job types with stub functions (D2, D3, D4.1, D5).
+  - Files: `packages/loop_model_core/src/lib.rs`, `packages/loop_model_core/src/mesh/mod.rs`, `packages/loop_model_core/src/mesh/tetra.rs`, `packages/loop_model_core/src/mesh/p2.rs`, `packages/loop_model_core/src/mesh/field.rs`, `packages/loop_model_core/src/model/fold.rs`, `packages/loop_model_core/src/model/mesh_rows.rs`, `packages/loop_model_core/src/model/build.rs`, `packages/loop_model_core/src/model/mod.rs`, `packages/loop_model_core/src/python.rs`, `packages/loop_model_core/tests/model_build.rs`
   - Needs: none
   - Wave: 1
   - Done when: `cargo test --manifest-path packages/loop_model_core/Cargo.toml --release --features parallel` passes (the 007 to 010 tests).
@@ -118,7 +118,7 @@
     `build_features` gives `NativeBuildError::Invalid` ("mesh jobs not
     implemented") for a job with `mesh: Some`.
 
-- [ ] T005 [P] [Found] [M] Python: revision bump points of folds and fold profiles (D9, FR-009).
+- [x] T005 [P] [Found] [M] Python: revision bump points of folds and fold profiles (D9, FR-009).
   - Files: `LoopStructural/modelling/features/fold/_fold.py`, `LoopStructural/modelling/features/fold/fold_function/_base_fold_rotation_angle.py`, `LoopStructural/modelling/core/_change_tracking.py`
   - Needs: none
   - Wave: 1
@@ -134,7 +134,7 @@
     builder has `fold`, add the fold, its two profiles (when not `None`)
     and `feature_objects()` of the members of `fold.foldframe`.
 
-- [ ] T006 [P] [US2] [S] Register the engines `python-fold-build` and `native-fold-build` and add the stage file `011.yaml` (D12, FR-010).
+- [x] T006 [P] [US2] [S] Register the engines `python-fold-build` and `native-fold-build` and add the stage file `011.yaml` (D12, FR-010).
   - Files: `tests/model_golden/engines.py`, `tests/model_golden/stages/011.yaml`
   - Needs: none
   - Wave: 1
@@ -152,7 +152,7 @@
 
 ## Phase 2: Foundation (sparse solver, meshes, fold geometry, mesh build)
 
-- [ ] T007 [Found] [M] Rust test: `SparseProblem` (D1).
+- [x] T007 [Found] [M] Rust test: `SparseProblem` (D1).
   - Files: `packages/loop_interpolation_core/tests/sparse.rs`
   - Needs: T003
   - Wave: 2
@@ -169,7 +169,7 @@
     `CoreError::Unsupported`, no rows gives `NoConstraints`, a column
     `>= dof` gives `InvalidInput`.
 
-- [ ] T008 [Found] [M] Rust tests: meshes, fields and the fold build (D4, D3, D6).
+- [x] T008 [Found] [M] Rust tests: meshes, fields and the fold build (D4, D3, D6).
   - Files: `packages/loop_model_core/tests/mesh_eval.rs`, `packages/loop_model_core/tests/fold_build.rs`
   - Needs: T004
   - Wave: 2
@@ -189,7 +189,7 @@
     points solves; a fold job comes after its frame job; warm start on an
     equal digest gives `warm_start: true`.
 
-- [ ] T009 [Found] [M] Rust: solve with `SparseProblem` (D1, OP1).
+- [x] T009 [Found] [M] Rust: solve with `SparseProblem` (D1, OP1).
   - Files: `packages/loop_interpolation_core/src/sparse.rs`
   - Needs: T007
   - Wave: 3
@@ -206,8 +206,8 @@
     `SolveReport { converged, iterations, residual: residual_norm,
     max_violation: 0.0, peak_bytes, warnings }`.
 
-- [ ] T010 [Found] [M] Rust: P1 search, tetrahedral fields and evaluation of any field (D4.2, D4.4, FR-001).
-  - Files: `packages/loop_model_core/src/mesh/tetra.rs`, `packages/loop_model_core/src/mesh/field.rs`, `packages/loop_model_core/src/fault/gradient.rs`, `packages/loop_model_core/src/model/mod.rs`, `packages/loop_model_core/src/model/eval.rs`, `packages/loop_model_core/src/model/constraints.rs`
+- [x] T010 [Found] [M] Rust: P1 search, tetrahedral fields and evaluation of any field (D4.2, D4.4, FR-001).
+  - Files: `packages/loop_model_core/src/mesh/tetra.rs`, `packages/loop_model_core/src/mesh/field.rs`, `packages/loop_model_core/src/fault/gradient.rs`, `packages/loop_model_core/src/model/mod.rs`, `packages/loop_model_core/src/model/eval.rs`, `packages/loop_model_core/src/model/constraints.rs`, `packages/loop_model_core/tests/fault_restore.rs`, `packages/loop_model_core/tests/model_eval.rs`, `packages/loop_model_core/tests/fault_grid_field.rs`, `packages/loop_model_core/tests/model_build.rs`, `packages/loop_model_core/tests/fold_build.rs`, `packages/loop_model_core/src/mesh/mod.rs`, `packages/loop_model_core/src/model/build.rs`, `packages/loop_model_core/src/python.rs`
   - Needs: T008
   - Wave: 3
   - Done when: `cargo test --manifest-path packages/loop_model_core/Cargo.toml --release --features parallel` passes for the 007 to 010 tests and `--test mesh_eval p1` passes.
@@ -225,7 +225,7 @@
     `&SupportField` or `F: FieldEval`. No rule changes. `Fault.frame`
     stays `[GridField; 3]`.
 
-- [ ] T011 [P] [Found] [M] Rust: P2 shape functions, bucket search and quadrature (D4.3, OP6).
+- [x] T011 [P] [Found] [M] Rust: P2 shape functions, bucket search and quadrature (D4.3, OP6).
   - Files: `packages/loop_model_core/src/mesh/p2.rs`
   - Needs: T008
   - Wave: 3
@@ -241,7 +241,7 @@
     (`packages/loop_interpolation/src/loop_interpolation/_quadrature.py`;
     `centroid` and `gauss4`, barycentric points, weights sum to 1).
 
-- [ ] T012 [P] [Found] [M] Rust: fold geometry and the fold-norm target (D3, FR-003, FR-004, FR-006, OP4, OP5).
+- [x] T012 [P] [Found] [M] Rust: fold geometry and the fold-norm target (D3, FR-003, FR-004, FR-006, OP4, OP5).
   - Files: `packages/loop_model_core/src/model/fold.rs`
   - Needs: T008
   - Wave: 3
@@ -259,7 +259,7 @@
     (`packages/loop_interpolation/src/loop_interpolation/_fold_norm_alignment.py`;
     valid rows, median of `dgz . n`, rule `< -0.2`, the two warning texts).
 
-- [ ] T013 [Found] [M] Rust: the rows of a mesh job (D5, FR-003, FR-005).
+- [x] T013 [Found] [M] Rust: the rows of a mesh job (D5, FR-003, FR-005).
   - Files: `packages/loop_model_core/src/model/mesh_rows.rs`
   - Needs: T010, T011, T012
   - Wave: 4
@@ -280,7 +280,7 @@
     (`add_fold_constraints`). Rows are before normalisation;
     `SparseProblem::add_rows` normalises. Points outside: dropped.
 
-- [ ] T014 [Found] [M] Rust: build mesh jobs and parse them from Python; version 3 (D6, D10, D11).
+- [x] T014 [Found] [M] Rust: build mesh jobs and parse them from Python; version 3 (D6, D10, D11).
   - Files: `packages/loop_model_core/src/model/build.rs`, `packages/loop_model_core/src/python.rs`
   - Needs: T009, T013
   - Wave: 5
@@ -299,7 +299,7 @@
     threads: int) -> dict` (D10, rows after normalisation). Errors:
     `ValueError` with the key name.
 
-- [ ] T015 [P] [Found] [M] Python: `_native.mesh_inputs` with a test (D8, OP2, OP12).
+- [x] T015 [P] [Found] [M] Python: `_native.mesh_inputs` with a test (D8, OP2, OP12).
   - Files: `packages/loop_interpolation/src/loop_interpolation/_native.py`, `tests/native_folds/test_mesh_inputs.py`
   - Needs: T002
   - Wave: 2
@@ -322,7 +322,7 @@
     `operators`, `region`, `inequality`, `interface`, `steepness_wtfunc`,
     `mask_fn`. Test: a spy on `add_fold_constraints` proves the weights.
 
-- [ ] T016 [P] [Found] [M] Python: solved-field file for `P2UnstructuredTetMesh`, with a test (D9, OP10, FR-011).
+- [x] T016 [P] [Found] [M] Python: solved-field file for `P2UnstructuredTetMesh`, with a test (D9, OP10, FR-011).
   - Files: `LoopStructural/modelling/core/_recipe_io.py`, `tests/native_folds/test_solved_fields_p2.py`
   - Needs: T002
   - Wave: 2
@@ -341,7 +341,7 @@
 
 ## Phase 3: Story 1, evaluate fields on tetrahedral meshes natively (priority: P1)
 
-- [ ] T017 [P] [US1] [M] Test: native evaluation of P1 and P2 fields (D13, FR-001, FR-011, OP6).
+- [x] T017 [P] [US1] [M] Test: native evaluation of P1 and P2 fields (D13, FR-001, FR-011, OP6).
   - Files: `tests/native_folds/test_mesh_eval.py`
   - Needs: T002
   - Wave: 2
@@ -357,7 +357,7 @@
     `support.get_element_for_location` gives in Python (`1e-10`), so the
     tie rule is the same.
 
-- [ ] T018 [US1] [M] Python: send tetrahedral fields to the native model (D9, FR-001).
+- [x] T018 [US1] [M] Python: send tetrahedral fields to the native model (D9, FR-001).
   - Files: `LoopStructural/modelling/core/_native_model.py`
   - Needs: T014, T017
   - Wave: 6
@@ -380,7 +380,7 @@
 
 ## Phase 4: Story 2, build folds natively (priority: P1)
 
-- [ ] T019 [P] [US2] [M] Tests: fold rows, fold build and `solver="lu"` (D13, FR-002, FR-003, FR-005, FR-008, OP2, OP11).
+- [x] T019 [P] [US2] [M] Tests: fold rows, fold build and `solver="lu"` (D13, FR-002, FR-003, FR-005, FR-008, OP2, OP11).
   - Files: `tests/native_folds/test_fold_rows.py`, `tests/native_folds/test_build_folds.py`, `tests/native_folds/test_lu_ridge.py`
   - Needs: T002
   - Wave: 2
@@ -402,7 +402,7 @@
     `1e-8` and passes the re-solve tier; `solver="lsmr"` logs "uses the
     Python build" with `solver`.
 
-- [ ] T020 [P] [US2] [M] Test: changes, warm start and failure of folded features (D13, FR-009).
+- [x] T020 [P] [US2] [M] Test: changes, warm start and failure of folded features (D13, FR-009).
   - Files: `tests/native_folds/test_update_folds.py`
   - Needs: T002
   - Wave: 2
@@ -419,7 +419,7 @@
     evaluates 10 000 points while another runs `update()`: no error and
     each result equals the old or the new state.
 
-- [ ] T021 [P] [US2] [M] Tests: the golden gate and the examples of stage 011 (D12, D13, SC-001, SC-004).
+- [x] T021 [P] [US2] [M] Tests: the golden gate and the examples of stage 011 (D12, D13, SC-001, SC-004).
   - Files: `tests/native_folds/test_golden_011.py`, `tests/native_folds/test_examples_011.py`
   - Needs: T002, T006
   - Wave: 2
@@ -435,8 +435,8 @@
     the `native-fold-build` engine under `caplog` (level WARNING) and
     assert that no record has the text "uses the Python build".
 
-- [ ] T022 [US2] [M] Python: fold, mesh and frame jobs, and the flush before a fold (D7, OP2, OP3, OP4, OP5, FR-002 to FR-005, FR-008).
-  - Files: `LoopStructural/modelling/core/_native_build.py`, `LoopStructural/modelling/features/builders/_folded_feature_builder.py`
+- [x] T022 [US2] [M] Python: fold, mesh and frame jobs, and the flush before a fold (D7, OP2, OP3, OP4, OP5, FR-002 to FR-005, FR-008).
+  - Files: `LoopStructural/modelling/core/_native_build.py`, `LoopStructural/modelling/features/builders/_folded_feature_builder.py`, `LoopStructural/modelling/core/_change_tracking.py`
   - Needs: T005, T015, T018, T019, T020
   - Wave: 7
   - Done when: `pytest tests/native_folds -q` passes (not the `golden_slow` files) and `pytest tests/native_build -q` passes.
@@ -457,11 +457,11 @@
     `build` before `super().build` (`constrained` rule,
     `add_data_to_interpolator(constrained=..., restore=True)`, frame check,
     `set_fold_axis`, `set_fold_limb_rotation`, `cgw` default 0), then the
-    010 base steps without setup.
+    010 base steps without setup. Also `_change_tracking._depends_on`: match a builder whose `fold` is the changed source (wave 1 review, finding 1).
 
 ## Phase 5: Story 3, fitted fold profiles (priority: P2)
 
-- [ ] T023 [P] [US3] [M] Test: built-in profiles and fitted parameters (D13, FR-006, FR-007, C-004).
+- [x] T023 [P] [US3] [M] Test: built-in profiles and fitted parameters (D13, FR-006, FR-007, C-004).
   - Files: `tests/native_folds/test_profiles.py`
   - Needs: T002
   - Wave: 2
@@ -478,7 +478,7 @@
 
 ## Phase 6: Gate
 
-- [ ] T024 [US2] [M] Run the golden gate and the example check of stage 011 (SC-001, SC-004).
+- [!] T024 [US2] [M] Run the golden gate and the example check of stage 011 (SC-001, SC-004). FAILED: re-solve 750 pass 1 fail (ex_basic_7_fault_parameters_b strati4@0.0, same failure at 010 head); same-field 1008 pass 19 fail (18 same as 010 head; new: ex_fold_1_folded_foliation gradient s1__2 1.2e-5 > 1e-6, rounding noise: |grad s1__2| 1.6e-78 to 3.9e-29, see measurements.md Gate).
   - Files: `specs/011-native-folds-and-meshes/measurements.md`
   - Needs: T001, T016, T021, T022, T023
   - Wave: 8
@@ -495,7 +495,7 @@
 
 ## Phase 7: Removal of the Python path of 010 (OP8)
 
-- [ ] T025 [Finish] [M] Remove the 010 engines, the 010 gate test, the 010 stage file and the replaced support checks (D14, OP8).
+- [!] T025 [Finish] [M] Remove the 010 engines, the 010 gate test, the 010 stage file and the replaced support checks (D14, OP8). BLOCKED by T024: removal is gated by a passing gate (009 C-003); the 010 Python path stays.
   - Files: `tests/model_golden/engines.py`, `tests/model_golden/stages/010.yaml`, `tests/native_build/test_golden_010.py`, `LoopStructural/modelling/core/_native_build.py`
   - Needs: T024
   - Wave: 9
@@ -513,10 +513,10 @@
 
 ## Phase 8: Finish
 
-- [ ] T026 [Finish] [M] Measure SC-002 and SC-003 (D15, OP9).
+- [x] T026 [Finish] [M] Measure SC-002 and SC-003 (D15, OP9). RESULT: SC-002 FAIL (native build 10.519 s, target 5.214 s = 0.25 x 20.857 s); SC-003 pass for s2[0], s2[1], s1[0], s1[1], s0; s2[2] and s1[2] not measurable (baseline 0.000 s).
   - Files: `benchmarks/native_folds/timing.py`, `specs/011-native-folds-and-meshes/measurements.md`
-  - Needs: T025
-  - Wave: 10
+  - Needs: T001, T022, T024
+  - Wave: 9
   - Done when: `python -m benchmarks.native_folds.timing --measure --write specs/011-native-folds-and-meshes/measurements.md` writes the section "Results" with each SC, its target from "Targets" and pass or fail.
   - Context: Replace the `--measure` stub of T001. Native fold build on.
     The refolded-fold build (SC-002: at most 0.25 x the build baseline);
@@ -530,7 +530,7 @@
 - [ ] T027 [Finish] [M] CI, docs, compatibility notes, and the gates with the native model on and off (D15).
   - Files: `.github/workflows/native.yml`, `packages/loop_model_core/README.md`, `packages/loop_interpolation_core/README.md`, `packages/loop_interpolation_core/CHANGELOG.md`, `COMPAT.md`, `ROADMAP.md`
   - Needs: T026
-  - Wave: 11
+  - Wave: 10
   - Done when: `ruff check LoopStructural packages && pytest` passes, `LOOPSTRUCTURAL_NATIVE_MODEL=off pytest -q` passes, `cargo test --manifest-path packages/loop_interpolation_core/Cargo.toml --release` passes, and the `qgis-compat.yml` job passes against the present plugin release.
   - Context: `native.yml`: add `python -m pytest tests/native_folds -q`
     and `cargo test --release` in `packages/loop_interpolation_core`.

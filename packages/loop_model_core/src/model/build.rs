@@ -1,15 +1,27 @@
 //! Native build of model features: the job types and the build entry point.
 
 use crate::fault::{Fault, GridField, Profile, Region};
-use crate::model::constraints::{GradientCache, orthogonal_rows_cached, splay_rows};
+use crate::mesh::field::{FieldEval, SupportField};
+use crate::model::constraints::{GradientCache, orthogonal_rows_cached, splay_constraint};
+use crate::model::fold::FoldSpec;
 use crate::model::restore_data::restore_data;
 use crate::model::{Feature, Model};
-use loop_interpolation_core::{
-    BorderRegularisationWeights, Problem, RegularisationWeights, Settings,
-};
+use loop_common_core::error::CoreError;
+use loop_common_core::evaluate::VectorEvaluator;
+use loop_common_core::factory::{MethodFactory, SupportSpec};
+use loop_common_core::grid::StructuredGrid3D;
+use loop_common_core::interpolator::{Interpolator, SettingValue, setting};
+use loop_common_core::mesh::Order;
+use loop_common_core::mesh::TetraSupport;
+use loop_common_core::observation::Observation;
+use loop_common_core::support_constraint::SupportConstraint;
+use loop_common_core::transform::RigidTransform;
 use std::collections::{BTreeSet, HashMap};
 use std::sync::Arc;
 use std::time::Instant;
+
+/// The name of the method that builds a structured-grid job.
+const GRID_METHOD: &str = "fdi";
 
 /// What a job builds.
 #[derive(Debug, Clone, PartialEq)]
@@ -74,22 +86,15 @@ pub struct Inputs {
     pub interface: Option<(Vec<usize>, f64)>,
     pub value_bound: Rows,
     pub pair_bound: Pairs,
-    pub regularisation: RegularisationWeights,
-    pub border: BorderRegularisationWeights,
+    /// Weights of the regulariser: dxx, dyy, dzz, dxy, dxz, dyz.
+    pub regularisation: [f64; 6],
+    /// Weights of the border regulariser: dx, dy, dz.
+    pub border: [f64; 3],
     /// Node directions (3 values for each node, local frame) and weight.
     pub directional: Vec<(Vec<f64>, f64)>,
     pub ridge_factor: Option<f64>,
-    pub settings: Settings,
-}
-
-/// The grid of a job. The local frame is the frame of the grid field (007).
-#[derive(Debug, Clone, PartialEq)]
-pub struct Grid {
-    pub origin: [f64; 3],
-    pub nsteps: [usize; 3],
-    pub step_vector: [f64; 3],
-    pub local_origin: Option<[f64; 3]>,
-    pub local_rotation: Option<[[f64; 3]; 3]>,
+    /// Settings of the method (name and value), set in this order.
+    pub settings: Vec<(String, SettingValue)>,
 }
 
 /// A field that a job reads: a fault member or a model feature.
@@ -125,7 +130,10 @@ pub struct Equality {
 pub struct Job {
     pub target: Target,
     pub name: String,
-    pub grid: Grid,
+    /// The grid of the job, in the local frame.
+    pub grid: StructuredGrid3D,
+    /// The local frame of the grid (007). `None`: the local frame is the world frame.
+    pub frame: Option<RigidTransform>,
     /// Faults that restore the points, in restore order.
     pub order: Vec<usize>,
     /// Faults that rotate the vectors, one by one.
@@ -138,6 +146,89 @@ pub struct Job {
     pub warm_start: bool,
     /// For `Target::Feature`: the feature without its field.
     pub feature: Option<FeatureShell>,
+    /// None: a structured-grid job. Some: a mesh job.
+    pub mesh: Option<MeshJob>,
+    /// True: `data` is already restored (fold jobs).
+    pub data_restored: bool,
+}
+
+/// A job on a tetrahedral mesh. `Job.frame` holds the local frame of the mesh.
+#[derive(Debug, Clone)]
+pub struct MeshJob {
+    pub support: Arc<TetraSupport>,
+    pub weights: MeshWeights,
+    pub fold: Option<FoldJob>,
+}
+
+/// Interpolation weights of a P1 or P2 interpolator.
+#[derive(Debug, Clone)]
+pub struct MeshWeights {
+    pub cgw: f64,
+    pub cpw: f64,
+    pub npw: f64,
+    pub gpw: f64,
+    pub tpw: f64,
+    /// P2 only: the steepness weight.
+    pub steepness: f64,
+    /// P2 only: quadrature points of the edge jumps (None: support default).
+    pub quadrature_points: Option<usize>,
+}
+
+/// How to treat a fold normalisation that disagrees with the data.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum Alignment {
+    None,
+    Warn,
+    Correct,
+}
+
+/// The sample points of the P2 fold rows.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum SampleRule {
+    Centroid,
+    Gauss4,
+}
+
+/// The fold weights. None: the family is not added.
+#[derive(Debug, Clone)]
+pub struct FoldWeights {
+    pub orientation: Option<f64>,
+    pub axis: Option<f64>,
+    pub normalisation: Option<f64>,
+    pub norm: f64,
+    /// P1 only (`fold_regularisation`).
+    pub regularisation: Option<[f64; 3]>,
+    pub alignment: Alignment,
+    /// P2 only.
+    pub sample_rule: SampleRule,
+}
+
+/// The fold of a mesh job and its weights.
+#[derive(Debug, Clone)]
+pub struct FoldJob {
+    pub geometry: FoldSpec,
+    pub weights: FoldWeights,
+}
+
+impl MeshJob {
+    /// Check that the job has what its rows need. Return the key name on error.
+    pub fn check(&self) -> Result<(), String> {
+        let faces = self.support.faces.as_ref();
+        if faces.is_none() && self.weights.cgw > 0.0 {
+            return Err("mesh.weights.cgw needs mesh.support.faces".into());
+        }
+        let reg = self.fold.as_ref().and_then(|f| f.weights.regularisation);
+        if faces.is_none() && reg.is_some_and(|r| r.iter().any(|&w| w > 0.0)) {
+            return Err("mesh.fold.weights.regularisation needs mesh.support.faces".into());
+        }
+        if self.support.order == Order::P2
+            && self.weights.cgw > 0.0
+            && faces.is_some_and(|f| f.quadrature.is_none())
+        {
+            return Err("mesh.weights.cgw needs mesh.support.faces.quadrature".into());
+        }
+        Ok(())
+    }
 }
 
 /// The parts of a `Feature` that are not the field.
@@ -201,13 +292,60 @@ fn gather(t: &Table, rows: &[usize], start: usize, n: usize) -> Result<Vec<f64>,
     Ok(out)
 }
 
-/// The grid of a field as a `Grid`, to compare with the grid of a job.
-fn same_grid(f: &GridField, g: &Grid) -> bool {
-    f.origin == g.origin
-        && f.nsteps == g.nsteps
-        && f.step_vector == g.step_vector
-        && f.local_origin == g.local_origin
-        && f.local_rotation == g.local_rotation
+/// Compare the grid and the local frame of a field with the grid and the frame of a job.
+fn same_grid(f: &GridField, g: &StructuredGrid3D, frame: &Option<RigidTransform>) -> bool {
+    f.grid.origin == g.origin
+        && f.grid.nsteps == g.nsteps
+        && f.grid.step_vector == g.step_vector
+        && f.frame == *frame
+}
+
+/// Set the regulariser weights, the ridge factor and the settings of a method.
+fn apply_settings(method: &mut dyn Interpolator, inp: &Inputs) -> Result<(), CoreError> {
+    const REGULARISATION: [&str; 6] = [
+        "regularisation_dxx",
+        "regularisation_dyy",
+        "regularisation_dzz",
+        "regularisation_dxy",
+        "regularisation_dxz",
+        "regularisation_dyz",
+    ];
+    const BORDER: [&str; 3] = ["border_dx", "border_dy", "border_dz"];
+    for (name, w) in REGULARISATION.iter().zip(inp.regularisation) {
+        method.set_setting(name, SettingValue::Float(w))?;
+    }
+    for (name, w) in BORDER.iter().zip(inp.border) {
+        method.set_setting(name, SettingValue::Float(w))?;
+    }
+    if let Some(r) = inp.ridge_factor {
+        method.set_setting(setting::RIDGE_FACTOR, SettingValue::Float(r))?;
+    }
+    for (name, value) in &inp.settings {
+        method.set_setting(name, value.clone())?;
+    }
+    Ok(())
+}
+
+/// Node directions from the local frame, as a `VectorEvaluator` in world vectors.
+///
+/// The method calls it at all of its nodes in node order: the vector of the point `i` is the
+/// direction `i`. The method turns each world vector back to the local frame.
+struct NodeDirections {
+    /// 3 values for each node, local frame.
+    local: Vec<f64>,
+    frame: Option<RigidTransform>,
+}
+
+impl VectorEvaluator for NodeDirections {
+    fn vectors(&self, _points: &[f64]) -> Vec<f64> {
+        let mut out = self.local.clone();
+        if let Some(f) = self.frame {
+            for v in out.as_chunks_mut::<3>().0 {
+                *v = f.vector_to_world(*v);
+            }
+        }
+        out
+    }
 }
 
 /// The jobs that job `j` reads (indices into `jobs`).
@@ -230,6 +368,14 @@ fn dependencies(jobs: &[Job], j: usize) -> BTreeSet<usize> {
         Target::FaultMember { fault, .. } => Some(fault),
         _ => None,
     };
+    // A fold job reads the fields of its frame.
+    if let Some(f) = job.mesh.as_ref().and_then(|m| m.fold.as_ref()) {
+        for r in &f.geometry.frame {
+            if let Reference::Feature(i) = r {
+                wanted.push(Target::Feature(*i));
+            }
+        }
+    }
     for o in &job.orthogonal {
         match o.reference {
             Reference::Feature(i) => wanted.push(Target::Feature(i)),
@@ -306,6 +452,14 @@ impl Model {
                 }
                 _ => {}
             }
+            if let Some(m) = &job.mesh {
+                if !matches!(job.target, Target::Feature(_)) {
+                    return Err(invalid(&job.name, "a mesh job builds a feature".into()));
+                }
+                m.check().map_err(|e| invalid(&job.name, e))?;
+                self.check_fold_frame(m, |i| jobs.iter().any(|o| o.target == Target::Feature(i)))
+                    .map_err(|e| invalid(&job.name, e))?;
+            }
             let bad_fault = job
                 .order
                 .iter()
@@ -344,6 +498,38 @@ impl Model {
         Ok(())
     }
 
+    /// Check that each feature of the fold frame is in the model or built by `in_batch`.
+    pub fn check_fold_frame(
+        &self,
+        mesh: &MeshJob,
+        in_batch: impl Fn(usize) -> bool,
+    ) -> Result<(), String> {
+        let Some(f) = &mesh.fold else { return Ok(()) };
+        for r in &f.geometry.frame {
+            if let Reference::Feature(i) = *r
+                && !(matches!(self.features.get(i), Some(Some(_))) || in_batch(i))
+            {
+                return Err(format!("mesh.fold.frame: feature {i} does not exist"));
+            }
+        }
+        Ok(())
+    }
+
+    /// Build one mesh job on the work copy. Without the solver feature, a mesh job is invalid.
+    #[cfg(not(feature = "loop-interpolation-core"))]
+    fn build_mesh_job(
+        &self,
+        _work: &mut Model,
+        job: &Job,
+        _mesh: &MeshJob,
+        _threads: usize,
+    ) -> Result<BuildReport, NativeBuildError> {
+        Err(NativeBuildError::Invalid {
+            job: job.name.clone(),
+            reason: "a mesh job needs the feature loop-interpolation-core".into(),
+        })
+    }
+
     /// The job indices in dependency order (D6 step 2).
     fn job_order(jobs: &[Job]) -> Result<Vec<usize>, NativeBuildError> {
         let deps: Vec<BTreeSet<usize>> = (0..jobs.len()).map(|j| dependencies(jobs, j)).collect();
@@ -367,11 +553,13 @@ impl Model {
     /// Build the jobs in dependency order. Return a new snapshot and one report for each job.
     ///
     /// `self` does not change. A job that fails gives an error and no snapshot.
+    /// A structured-grid job is built by the method "fdi" of `factory`.
     pub fn build_features(
         &self,
         jobs: Vec<Job>,
         faults: Vec<FaultShell>,
         threads: usize,
+        factory: Arc<dyn MethodFactory>,
     ) -> Result<(Model, Vec<BuildReport>), NativeBuildError> {
         self.check_jobs(&jobs, &faults)?;
         let mut work = self.clone();
@@ -400,45 +588,60 @@ impl Model {
                 job: job.name.clone(),
                 reason,
             };
+            if let Some(m) = &job.mesh {
+                reports.push(self.build_mesh_job(&mut work, job, m, threads)?);
+                continue;
+            }
             let start = Instant::now();
             let data = restore_data(
                 &work.chain,
-                &job.grid,
+                &job.frame,
                 &job.order,
                 &job.vector_order,
                 &job.data,
                 threads,
             );
             let g = &job.grid;
-            let mut problem = Problem::new(g.origin, g.nsteps, g.step_vector)
+            let mut method = factory
+                .create(
+                    GRID_METHOD,
+                    &SupportSpec::Grid {
+                        grid: *g,
+                        frame: job.frame,
+                    },
+                )
                 .map_err(|e| solve_err(e.to_string()))?;
             let inp = &job.inputs;
-            problem.set_regularisation(inp.regularisation);
-            problem.set_border_regularisation(inp.border);
-            if let Some(r) = inp.ridge_factor {
-                problem
-                    .set_ridge_factor(r)
-                    .map_err(|e| solve_err(e.to_string()))?;
-            }
+            apply_settings(method.as_mut(), inp).map_err(|e| solve_err(e.to_string()))?;
             for (d, w) in &inp.directional {
-                problem
-                    .add_directional_regularisation(d, *w)
+                let directions = Arc::new(NodeDirections {
+                    local: d.clone(),
+                    frame: job.frame,
+                });
+                method
+                    .add_support_constraint(SupportConstraint::DirectionalRegularisation {
+                        directions,
+                        weight: *w,
+                    })
                     .map_err(|e| solve_err(e.to_string()))?;
             }
             let mut warnings = Vec::new();
             let mut excluded = Vec::new();
             let rows =
-                |t: &Table, r: &[usize], s: usize, n: usize| gather(t, r, s, n).map_err(&invalid);
-            let add = |r: Result<(), loop_interpolation_core::CoreError>| {
-                r.map_err(|e| solve_err(e.to_string()))
+                |t: &Table, r: &[usize], s: usize, n: usize| gather(t, r, s, n).map_err(invalid);
+            let add = |m: &mut dyn Interpolator, o: Observation| {
+                m.add_observation(o).map_err(|e| solve_err(e.to_string()))
             };
             let v = &inp.value;
             if !v.rows.is_empty() {
-                add(problem.add_value(
-                    &rows(&data.value, &v.rows, 0, 3)?,
-                    &rows(&data.value, &v.rows, 3, 1)?,
-                    &v.weights,
-                ))?;
+                add(
+                    method.as_mut(),
+                    Observation::Value {
+                        points: rows(&data.value, &v.rows, 0, 3)?,
+                        values: rows(&data.value, &v.rows, 3, 1)?,
+                        weights: v.weights.clone(),
+                    },
+                )?;
             }
             for k in 0..3 {
                 let (t, r) = [
@@ -449,38 +652,63 @@ impl Model {
                 if r.rows.is_empty() {
                     continue;
                 }
-                let (p, v) = (rows(t, &r.rows, 0, 3)?, rows(t, &r.rows, 3, 3)?);
-                add(match k {
-                    0 => problem.add_gradient(&p, &v, &r.weights),
-                    1 => problem.add_normal(&p, &v, &r.weights),
-                    _ => problem.add_tangent(&p, &v, &r.weights),
-                })?;
+                let (points, vectors) = (rows(t, &r.rows, 0, 3)?, rows(t, &r.rows, 3, 3)?);
+                let weights = r.weights.clone();
+                add(
+                    method.as_mut(),
+                    match k {
+                        0 => Observation::Gradient {
+                            points,
+                            vectors,
+                            weights,
+                        },
+                        1 => Observation::Normal {
+                            points,
+                            vectors,
+                            weights,
+                        },
+                        _ => Observation::Tangent {
+                            points,
+                            vectors,
+                            weights,
+                        },
+                    },
+                )?;
             }
             if let Some((r, w)) = inp.interface.as_ref().filter(|(r, _)| !r.is_empty()) {
-                add(problem.add_interface(
-                    &rows(&data.interface, r, 0, 3)?,
-                    &rows(&data.interface, r, 3, 1)?,
-                    *w,
-                ))?;
+                add(
+                    method.as_mut(),
+                    Observation::Interface {
+                        points: rows(&data.interface, r, 0, 3)?,
+                        ids: rows(&data.interface, r, 3, 1)?,
+                        weight: *w,
+                    },
+                )?;
             }
             let b = &inp.value_bound;
             if !b.rows.is_empty() {
-                add(problem.add_value_bound(
-                    &rows(&data.inequality, &b.rows, 0, 3)?,
-                    &rows(&data.inequality, &b.rows, 3, 1)?,
-                    &rows(&data.inequality, &b.rows, 4, 1)?,
-                    &b.weights,
-                ))?;
+                add(
+                    method.as_mut(),
+                    Observation::ValueBound {
+                        points: rows(&data.inequality, &b.rows, 0, 3)?,
+                        lower: rows(&data.inequality, &b.rows, 3, 1)?,
+                        upper: rows(&data.inequality, &b.rows, 4, 1)?,
+                        weights: b.weights.clone(),
+                    },
+                )?;
             }
             let p = &inp.pair_bound;
             if !p.a.is_empty() {
-                add(problem.add_pair_bound(
-                    &rows(&data.inequality_pairs, &p.a, 0, 3)?,
-                    &rows(&data.inequality_pairs, &p.b, 0, 3)?,
-                    &p.lower,
-                    &p.upper,
-                    &p.weights,
-                ))?;
+                add(
+                    method.as_mut(),
+                    Observation::PairBound {
+                        points_a: rows(&data.inequality_pairs, &p.a, 0, 3)?,
+                        points_b: rows(&data.inequality_pairs, &p.b, 0, 3)?,
+                        lower: p.lower.clone(),
+                        upper: p.upper.clone(),
+                        weights: p.weights.clone(),
+                    },
+                )?;
             }
             // Rows that read other fields of the work copy.
             for o in &job.orthogonal {
@@ -502,73 +730,72 @@ impl Model {
                             .and_then(|m| m.get(c))
                             .and_then(|m| m.as_ref())
                             .zip(cutters)
+                            .map(|(f, c)| (f as &(dyn FieldEval + Sync), c))
                     }
                     _ => None,
                 };
-                let r = orthogonal_rows_cached(&work, g, o, own, &mut gradient_cache);
+                let r = orthogonal_rows_cached(&work, &job.frame, o, own, &mut gradient_cache);
                 if r.excluded > 0 {
                     excluded.push(("orthogonal".to_string(), r.excluded));
                 }
                 if !r.rows.is_empty() {
+                    // The sample points are not the nodes of the grid: the rows are
+                    // tangent observations (unit local gradient of the reference).
                     let t = Table {
                         cols: 7,
                         values: r.rows,
                     };
                     let all: Vec<usize> = (0..t.values.len() / 7).collect();
-                    add(problem.add_tangent(
-                        &rows(&t, &all, 0, 3)?,
-                        &rows(&t, &all, 3, 3)?,
-                        &rows(&t, &all, 6, 1)?,
-                    ))?;
+                    add(
+                        method.as_mut(),
+                        Observation::Tangent {
+                            points: rows(&t, &all, 0, 3)?,
+                            vectors: rows(&t, &all, 3, 3)?,
+                            weights: rows(&t, &all, 6, 1)?,
+                        },
+                    )?;
                 }
             }
             for e in &job.equality {
-                let r = splay_rows(&work, g, e);
-                if r.no_overlap {
-                    warnings.push(format!(
+                match splay_constraint(&work, e) {
+                    Some(c) => method
+                        .add_support_constraint(c)
+                        .map_err(|e| solve_err(e.to_string()))?,
+                    None => warnings.push(format!(
                         "Not adding splay, cannot identify splay overlap region for {}",
                         job.name
-                    ));
-                }
-                if r.excluded > 0 {
-                    excluded.push(("equality".to_string(), r.excluded));
-                }
-                if !r.rows.is_empty() {
-                    let t = Table {
-                        cols: 5,
-                        values: r.rows,
-                    };
-                    let all: Vec<usize> = (0..t.values.len() / 5).collect();
-                    add(problem.add_value(
-                        &rows(&t, &all, 0, 3)?,
-                        &rows(&t, &all, 3, 1)?,
-                        &rows(&t, &all, 4, 1)?,
-                    ))?;
+                    )),
                 }
             }
             // The previous field of the target, from the snapshot before this call.
             let previous: Option<&GridField> = match job.target {
-                Target::Feature(i) => self
-                    .features
-                    .get(i)
-                    .and_then(|f| f.as_ref())
-                    .map(|f| &f.field),
+                Target::Feature(i) => {
+                    self.features
+                        .get(i)
+                        .and_then(|f| f.as_ref())
+                        .and_then(|f| match &f.field {
+                            SupportField::Grid(g) => Some(g),
+                            SupportField::Tetra(_) => None,
+                        })
+                }
                 Target::FaultMember { fault, coordinate } => {
                     self.chain.faults.get(fault).map(|f| &f.frame[coordinate])
                 }
             }
-            .filter(|f| same_grid(f, g));
+            .filter(|f| same_grid(f, g, &job.frame));
             let finite = previous.filter(|f| f.values.iter().all(|v| v.is_finite()));
             let warm = job.warm_start && finite.is_some();
             if let (true, Some(f)) = (warm, finite) {
-                problem
+                method
                     .set_start(&f.values)
                     .map_err(|e| solve_err(e.to_string()))?;
             }
-            let (field, rep) = problem
-                .solve(inp.settings.clone())
-                .map_err(|e| solve_err(e.to_string()))?;
-            let mut values = field.values_f64();
+            let rep = method.solve().map_err(|e| solve_err(e.to_string()))?;
+            // The splay nodes with a reference value that is not finite.
+            if let Some(d) = rep.dropped.iter().find(|d| d.constraint == "fixed_values") {
+                excluded.push(("equality".to_string(), d.count));
+            }
+            let mut values = method.values().to_vec();
             if !rep.converged {
                 warnings.push(format!(
                     "The native solver did not converge: {} iterations, residual {}.",
@@ -579,11 +806,8 @@ impl Model {
                 }
             }
             let grid_field = GridField {
-                origin: g.origin,
-                nsteps: g.nsteps,
-                step_vector: g.step_vector,
-                local_origin: g.local_origin,
-                local_rotation: g.local_rotation,
+                grid: *g,
+                frame: job.frame,
                 values: values.clone(),
             };
             match job.target {
@@ -608,7 +832,7 @@ impl Model {
                         .collect();
                     work.features[i] = Some(Arc::new(Feature {
                         name: job.name.clone(),
-                        field: grid_field,
+                        field: SupportField::Grid(grid_field),
                         order: shell.order.clone(),
                         regions,
                     }));

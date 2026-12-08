@@ -9,7 +9,7 @@ from typing import Any
 import numpy as np
 import pytest
 
-geometry = pytest.importorskip("loop_common.geometry")
+geometry = pytest.importorskip("LoopStructural.common.geometry")
 
 from loop_link.adapters.loopstructural import from_loopstructural
 from loop_link.errors import InvalidInputError
@@ -141,14 +141,14 @@ def test_grid_node_property_is_sent_in_x_fastest_order(
     np.testing.assert_allclose(stored_array(stored, "f"), expected)
 
 
-def test_other_loop_common_class_is_refused() -> None:
+def test_other_common_class_is_refused() -> None:
     """A ValuePoints object is not accepted. The error names the accepted inputs."""
     points = geometry.ValuePoints(locations=np.zeros((2, 3)), values=np.zeros(2))
     with pytest.raises(InvalidInputError, match="Accepted inputs:"):
         from_loopstructural(points)
 
 
-def test_send_other_loop_common_class_is_refused(
+def test_send_other_common_class_is_refused(
     fake_viewer: Any, viewer_factory: Callable[..., Any]
 ) -> None:
     """Viewer.send gives the same error for a ValuePoints object."""

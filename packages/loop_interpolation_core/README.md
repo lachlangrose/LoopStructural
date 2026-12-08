@@ -30,10 +30,10 @@ The crate builds in three forms:
 | Feature | Effect |
 |---|---|
 | `parallel` | Uses rayon threads. Off for cargo by default. On for the Python wheel. |
-| `python` | Builds the PyO3 bindings. |
-| `wasm` | Builds the wasm-bindgen bindings. |
 
-With no feature, the code runs on one thread and has no dependency.
+With no feature, the code runs on one thread and has no dependency. The
+Python binding is in `packages/loop_interpolation_core_py`. The browser
+binding is in `packages/loop_interpolation_core_wasm`.
 
 ## Build commands
 
@@ -41,18 +41,15 @@ With no feature, the code runs on one thread and has no dependency.
 
 ```text
 pip install maturin
-maturin develop --release -m packages/loop_interpolation_core/Cargo.toml
+maturin develop --release -m packages/loop_interpolation_core_py/Cargo.toml
 ```
 
-The `pyproject.toml` sets the features `python` and `parallel`. If you pass
-`--features`, you must list both: `--features python,parallel`. The option
-`--features parallel` alone replaces the list. The build then fails with an
-"install cffi" message.
+The binding crate turns on the feature `parallel` of this crate.
 
 ### Browser module
 
 ```text
-bash packages/loop_interpolation_core/scripts/build_wasm.sh
+bash packages/loop_interpolation_core_wasm/scripts/build_wasm.sh
 ```
 
 You need these tools:
@@ -62,7 +59,7 @@ You need these tools:
   `Cargo.lock`. The script stops if the versions differ.
 - `wasm-opt` is optional. If it is missing, the script skips this step.
 
-The script writes the output to `packages/loop_interpolation_core/pkg/`.
+The script writes the output to `packages/loop_interpolation_core_wasm/pkg/`.
 
 ### Tests and lint
 
@@ -73,16 +70,34 @@ cargo test --release
 cargo test --release --features parallel
 
 cargo clippy --all-targets -- -D warnings
-cargo clippy --all-targets --features python -- -D warnings
-cargo clippy --features wasm --target wasm32-unknown-unknown -- -D warnings
 ```
 
 To run the browser tests:
 
 ```text
-npm --prefix packages/loop_interpolation_core/tests_web ci
-npm --prefix packages/loop_interpolation_core/tests_web test
+npm --prefix packages/loop_interpolation_core_wasm/tests_web ci
+npm --prefix packages/loop_interpolation_core_wasm/tests_web test
 ```
+
+## Sparse problem
+
+`SparseProblem` is a weighted linear least-squares problem with free
+sparse rows. It minimises `sum_r (w_r (a_r . x - b_r))^2 + ridge^2 |x|^2`.
+It is for supports that are not structured grids, for example a tetrahedral
+mesh. The crate has no mesh code. The caller makes the rows.
+
+```rust
+let mut p = SparseProblem::new(dof)?;
+p.add_rows("name", width, &cols, &coefs, &rhs, &weights)?;
+let (x, report) = p.solve(&settings)?;
+```
+
+- `add_rows` drops a row with a value that is not finite and adds a
+  warning. It divides a row by its norm. A column that is `dof` or more
+  gives an `InvalidInput` error that names the row.
+- `solve` uses the preconditioned CG solver with a Jacobi preconditioner.
+  `Precision::F32` is not supported.
+- `set_ridge_factor` and `set_start` change the ridge and the start vector.
 
 ## Contract
 

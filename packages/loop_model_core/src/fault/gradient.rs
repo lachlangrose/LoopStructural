@@ -1,7 +1,8 @@
 //! Gradient of a faulted field.
 
 use super::nearest::KdTree;
-use super::{FaultChain, GridField, Side};
+use super::{FaultChain, Side};
+use crate::mesh::field::FieldEval;
 
 type Tet = [[f64; 3]; 4];
 
@@ -10,7 +11,7 @@ type Tet = [[f64; 3]; 4];
 #[allow(clippy::too_many_arguments)]
 pub fn feature_gradient(
     chain: &FaultChain,
-    field: &GridField,
+    field: &(impl FieldEval + Sync + ?Sized),
     points: &[[f64; 3]],
     order: &[usize],
     sides: &[Side],
@@ -28,7 +29,7 @@ pub fn feature_gradient(
 #[allow(clippy::too_many_arguments)]
 pub fn feature_gradient_threads(
     chain: &FaultChain,
-    field: &GridField,
+    field: &(impl FieldEval + Sync + ?Sized),
     points: &[[f64; 3]],
     order: &[usize],
     sides: &[Side],
@@ -102,7 +103,7 @@ pub fn prepare_gradient(
 
 /// The gradient of `field` at the points of `prep`; NaN where the tetrahedron is bad.
 pub fn finish_gradient(
-    field: &GridField,
+    field: &(impl FieldEval + Sync + ?Sized),
     prep: &PreparedGradient,
     threads: usize,
 ) -> Vec<[f64; 3]> {
@@ -110,7 +111,7 @@ pub fn finish_gradient(
         if prep.bad[i] {
             return [f64::NAN; 3];
         }
-        let v: [f64; 4] = std::array::from_fn(|c| field.value(prep.restored[i][c]));
+        let v: [f64; 4] = std::array::from_fn(|c| FieldEval::value(field, prep.restored[i][c]));
         gradient_from_tetrahedron(t, &v)
     })
 }
@@ -123,8 +124,9 @@ fn map<T: Sync, R: Send>(
     f: impl Fn(usize, &T) -> R + Sync + Send,
 ) -> Vec<R> {
     use rayon::prelude::*;
-    super::pool::pool(threads)
-        .install(|| items.par_iter().enumerate().map(|(i, t)| f(i, t)).collect())
+    super::pool::scoped(threads, || {
+        items.par_iter().enumerate().map(|(i, t)| f(i, t)).collect()
+    })
 }
 
 #[cfg(not(feature = "parallel"))]

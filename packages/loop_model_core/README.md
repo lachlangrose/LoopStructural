@@ -122,3 +122,55 @@ LoopStructural uses `build_features` automatically when the native model
 is on. Python sets up each feature. A feature that the native build does
 not support uses the Python build. LoopStructural logs one warning for
 each feature and setting.
+
+## Meshes and folds
+
+`NATIVE_MODEL_VERSION` is 3. The native build also solves features on a
+tetrahedral mesh (P1 or P2) and folded features (fold frame, fold
+rotation angle profiles, fold axis). The solver for the mesh rows is
+`SparseProblem` of `loop-interpolation-core`.
+
+A field of a feature can be a grid dict or a support dict. A support dict
+has these keys:
+
+```json
+{
+  "order": 1,
+  "nodes": "<float64 (n, 3), local>",
+  "elements": "<int64 (m, 4 or 10)>",
+  "search": {"cells": {"origin": [0,0,0], "nsteps_cells": [20,20,10], "step_vector": [50,50,50]}},
+  "faces": {"pairs": "<int64 (k, 2)>", "nodes": "<int64 (k, 3)>",
+            "normals": "<float64 (k, 3)>", "quadrature": null},
+  "local_origin": null,
+  "local_rotation": null
+}
+```
+
+`order` is 1 or 2. `elements` has width 4 for P1 and 10 for P2. `search`
+has one key: `cells` (P1) or `buckets` (P2). A field dict for evaluation
+only has `"faces": null` and the key `values`, a `float64 (n_nodes,)`
+array of the solved field.
+
+A job dict has the new keys `data_restored` (default false) and `mesh`.
+`mesh` has `support` (the support dict), `weights` and, for a folded
+feature, `fold`. A fold dict is a closed dict:
+
+```json
+{
+  "frame": [{"feature": 4}, {"feature": 5}],
+  "scale": [2.5, 2.5],
+  "axis": {"constant": [0.0, 1.0, 0.0]},
+  "limb": {"type": "FOURIER_SERIES", "c0": 0.1, "c1": 0.2, "c2": 0.9, "w": 400.0},
+  "invert_norm": false,
+  "weights": {"orientation": 10.0, "axis": 10.0, "normalisation": 1.0,
+              "norm": -1.0, "regularisation": [0.1, 0.01, 0.01],
+              "alignment": "warn", "sample_rule": "gauss4"}
+}
+```
+
+`axis` is `{"constant": [...]}` or `{"rotation": <profile dict>}`. A key
+that is not known raises `ValueError` with the key name.
+
+A feature that the native build does not support uses the Python build.
+This includes regions, inequality data, interface data, a constant fold
+normal, a plain P2 interpolator and a fault frame on a mesh.

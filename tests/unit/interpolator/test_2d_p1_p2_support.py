@@ -1,6 +1,6 @@
 import numpy as np
 import pytest
-from loop_common.supports import P1Unstructured2d, P2Unstructured2d
+from LoopStructural.common.supports import P1Unstructured2d, P2Unstructured2d
 
 from LoopStructural.geometry import BoundingBox
 from LoopStructural.interpolators import (

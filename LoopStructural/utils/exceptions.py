@@ -1,6 +1,6 @@
-"""Compatibility re-export: LoopStructural's exception hierarchy now lives in loop_common."""
+"""Compatibility re-export: LoopStructural's exception hierarchy now lives in LoopStructural.common."""
 
-from loop_common.utils import (
+from LoopStructural.common.utils import (
     InterpolatorError,
     LoopException,
     LoopImportError,

@@ -4,9 +4,10 @@ import logging
 from typing import ClassVar
 
 import numpy as np
-from loop_common.base import NumpyArray
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 from pydantic import ValidationError as PydanticValidationError
+
+from LoopStructural.common.base import NumpyArray
 
 from ._validation import (
     DtypeError,

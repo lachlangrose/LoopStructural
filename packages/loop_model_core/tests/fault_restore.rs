@@ -4,6 +4,7 @@
 //! LoopStructural model are too big to copy into a test. T013 and the Python
 //! tests cover that comparison.
 
+use loop_common_core::grid::StructuredGrid3D;
 use loop_model_core::fault::profile::{Profile, Profile1};
 use loop_model_core::fault::{
     BlockSettings, Extension, Fault, FaultChain, GridField, Region, Side,
@@ -22,11 +23,8 @@ fn grid(f: impl Fn(f64, f64, f64) -> f64) -> GridField {
         }
     }
     GridField {
-        origin: [-5.0; 3],
-        nsteps: [N; 3],
-        step_vector: [1.0; 3],
-        local_origin: None,
-        local_rotation: None,
+        grid: StructuredGrid3D::new([-5.0; 3], [N; 3], [1.0; 3]),
+        frame: None,
         values,
     }
 }

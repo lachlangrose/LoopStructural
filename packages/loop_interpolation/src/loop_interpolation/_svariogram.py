@@ -2,7 +2,8 @@
 from __future__ import annotations
 
 import numpy as np
-from loop_common.logging import get_logger
+
+from LoopStructural.common.logging import get_logger
 
 logger = get_logger(__name__)
 

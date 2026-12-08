@@ -8,7 +8,8 @@ configuring setup options, and solving.
 from __future__ import annotations
 
 import numpy as np
-from loop_common.geometry import BoundingBox
+
+from LoopStructural.common.geometry import BoundingBox
 
 from ._geological_interpolator import GeologicalInterpolator
 from ._interpolator_factory import InterpolatorFactory

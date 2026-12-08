@@ -1,0 +1,18 @@
+//! Common types shared by the native core crates.
+
+pub mod bbox;
+pub mod error;
+pub mod evaluate;
+pub mod factory;
+pub mod grid;
+pub mod interpolator;
+pub mod mesh;
+pub mod observation;
+pub mod report;
+pub mod support_constraint;
+pub mod support_rules;
+pub mod transform;
+
+pub use error::{BoundKind, CoreError, ViolatedConstraint};
+pub use grid::StructuredGrid3D;
+pub use report::SolveReport;

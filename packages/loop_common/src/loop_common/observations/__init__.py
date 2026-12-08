@@ -1,3 +1,3 @@
-from .lineset import LineSet
-from .orientation import Orientation, OrientationType
-from .pointset import PointSet
+from loop_common._shim import deprecated_module
+
+deprecated_module(__name__, "LoopStructural.common.observations")

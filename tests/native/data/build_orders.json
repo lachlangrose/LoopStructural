@@ -1,0 +1,120 @@
+{
+  "recipes/advanced_1_map_foliation.yaml": [
+    "supergroup_0"
+  ],
+  "recipes/advanced_1_map_processor.yaml": [
+    "supergroup_0"
+  ],
+  "recipes/advanced_1_map_with_faults.yaml": [
+    "Fault_2997",
+    "Fault_3496",
+    "Fault_3498",
+    "Fault_7439",
+    "Fault_12647",
+    "Fault_12658",
+    "supergroup_0"
+  ],
+  "recipes/advanced_3_local_weights_a.yaml": [
+    "strati"
+  ],
+  "recipes/advanced_3_local_weights_b.yaml": [
+    "strati"
+  ],
+  "recipes/advanced_3_local_weights_c.yaml": [
+    "strati"
+  ],
+  "recipes/basic_2_surface_modelling.yaml": [
+    "strati"
+  ],
+  "recipes/basic_4_multiple_groups.yaml": [
+    "strati2",
+    "strati"
+  ],
+  "recipes/basic_5_using_stratigraphic_column.yaml": [
+    "strati2",
+    "strati"
+  ],
+  "recipes/basic_6_unconformities_and_faults.yaml": [
+    "strati2",
+    "fault",
+    "strati",
+    "strati3",
+    "nconf",
+    "strati4"
+  ],
+  "recipes/basic_7_fault_parameters_a.yaml": [
+    "strati2",
+    "fault",
+    "strati",
+    "strati3",
+    "nconf",
+    "strati4"
+  ],
+  "recipes/basic_7_fault_parameters_b.yaml": [
+    "strati2",
+    "fault",
+    "strati",
+    "strati3",
+    "nconf",
+    "strati4"
+  ],
+  "recipes/basic_7_fault_parameters_c.yaml": [
+    "strati2",
+    "fault",
+    "strati",
+    "strati3",
+    "nconf",
+    "strati4"
+  ],
+  "recipes/basic_7_fault_parameters_d.yaml": [
+    "strati2",
+    "fault",
+    "strati",
+    "strati3",
+    "nconf",
+    "strati4"
+  ],
+  "recipes/fault_1_fault_only.yaml": [
+    "fault"
+  ],
+  "recipes/fault_1_faulted_intrusion.yaml": [
+    "fault",
+    "strati"
+  ],
+  "recipes/fault_2_fault_network.yaml": [
+    "fault_2",
+    "fault_1"
+  ],
+  "recipes/fault_3_default_displacement.yaml": [
+    "fault",
+    "strati"
+  ],
+  "recipes/fault_3_drag_displacement.yaml": [
+    "fault",
+    "strati"
+  ],
+  "recipes/fault_4_minor_axis_3.yaml": [
+    "fault",
+    "strati"
+  ],
+  "recipes/fault_4_minor_axis_6.yaml": [
+    "fault",
+    "strati"
+  ],
+  "recipes/fold_1_folded_foliation.yaml": [
+    "s1",
+    "s0"
+  ],
+  "recipes/fold_1_foliation.yaml": [
+    "s0"
+  ],
+  "recipes/fold_2_refolded_folds.yaml": [
+    "s2",
+    "s1",
+    "s0"
+  ],
+  "recipes/fold_3_p2_fold.yaml": [
+    "s1",
+    "s0"
+  ]
+}

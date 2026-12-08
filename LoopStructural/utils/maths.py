@@ -1,6 +1,6 @@
-"""Compatibility re-export: the vector maths helpers now live in loop_common."""
+"""Compatibility re-export: the vector maths helpers now live in LoopStructural.common."""
 
-from loop_common.math._maths import (
+from LoopStructural.common.math._maths import (
     azimuthplunge2vector,
     dipdipdirection2vector,
     get_dip_vector,

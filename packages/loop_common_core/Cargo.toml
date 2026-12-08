@@ -1,0 +1,14 @@
+[package]
+name = "loop-common-core"
+version.workspace = true
+edition.workspace = true
+
+[lib]
+name = "loop_common_core"
+
+[dependencies]
+rayon = { workspace = true, optional = true }
+
+[features]
+default = []
+parallel = ["dep:rayon"]

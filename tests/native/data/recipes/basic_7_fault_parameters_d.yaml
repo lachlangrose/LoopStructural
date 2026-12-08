@@ -1,0 +1,160 @@
+model:
+  bounding_box:
+    local_origin: [0.0, 0.0, 0.0]
+    local_rotation:
+    - [1.0, 0.0, 0.0]
+    - [0.0, 1.0, 0.0]
+    - [0.0, 0.0, 1.0]
+    maximum: [1000.0, 1000.0, 200.0]
+    nsteps: [37, 37, 8]
+    origin: [0.0, 0.0, 0.0]
+  data_source:
+    dataframe:
+      columns: [X, Y, Z, nx, ny, nz, val, feature_name]
+      data:
+      - [100, 100, 150, 0.17, 0, 0.98, 0.0, strati]
+      - [100, 100, 170, 0.0, 0, 0.86, 0.0, strati3]
+      - [100, 100, 100, 0.0, 0, 1.0, 0.0, strati2]
+      - [100, 100, 50, 0.0, 0, 1.0, 0.0, nconf]
+      - [100, 100, 50, 0.0, 0, 1.0, 0.0, strati4]
+      - [700, 100, 190, 1.0, 0, 0.0, .nan, fault]
+      index: [0, 1, 2, 3, 4, 5]
+    kind: inline
+  features:
+  - cut_by: []
+    faults: []
+    kind: foliation
+    name: strati2
+    regions: []
+    settings:
+      buffer: 0.0
+      cpw: 1.0
+      interpolatortype: FDI
+      nelements: 10000
+      npw: 1.0
+      regularisation: 1.0
+      solver_kwargs: {rtol: 1e-12}
+      tol: 1e-10
+  - abuts: []
+    cut_by:
+    - {feature: strati2, keep: below, value: 0.0}
+    displacement: 50.0
+    faults: []
+    geometry_updates: []
+    kind: fault
+    name: fault
+    profile: {type: BaseFault}
+    regions: []
+    settings:
+      fault_buffer: 0.2
+      fault_center: [700, 500, 0]
+      fault_dip: 90
+      fault_dip_anisotropy: 0.0
+      fault_trace_anisotropy: 0.0
+      force_mesh_geometry: false
+      intermediate_axis: 300
+      interpolatortype: FDI
+      major_axis: 500
+      minor_axis: 500
+      points: false
+      solver_kwargs: {rtol: 1e-12}
+      tol: 1e-10
+    splays: []
+    steps: 10
+  - cut_by:
+    - {feature: strati2, keep: below, value: 0.0}
+    faults: [fault]
+    kind: foliation
+    name: strati
+    regions: []
+    settings:
+      buffer: 0.0
+      cpw: 1.0
+      interpolatortype: FDI
+      nelements: 10000
+      npw: 1.0
+      regularisation: 1.0
+      solver_kwargs: {rtol: 1e-12}
+      tol: 1e-10
+  - cut_by:
+    - {feature: strati, keep: below, value: 0.0}
+    - {feature: strati2, keep: below, value: 0.0}
+    - {feature: nconf, keep: above, value: 0.0}
+    faults: [fault]
+    kind: foliation
+    name: strati3
+    regions: []
+    settings:
+      buffer: 0.0
+      cpw: 1.0
+      interpolatortype: FDI
+      nelements: 10000
+      npw: 1.0
+      regularisation: 1.0
+      solver_kwargs: {rtol: 1e-12}
+      tol: 1e-10
+  - cut_by:
+    - {feature: strati, keep: below, value: 0.0}
+    - {feature: strati2, keep: below, value: 0.0}
+    faults: [fault]
+    kind: foliation
+    name: nconf
+    regions: []
+    settings:
+      buffer: 0.0
+      cpw: 1.0
+      interpolatortype: FDI
+      nelements: 10000
+      npw: 1.0
+      regularisation: 1.0
+      solver_kwargs: {rtol: 1e-12}
+      tol: 1e-10
+  - cut_by:
+    - {feature: nconf, keep: below, value: 0.0}
+    faults: [fault]
+    kind: foliation
+    name: strati4
+    regions: []
+    settings:
+      cpw: 1.0
+      interpolatortype: FDI
+      nelements: 10000
+      npw: 1.0
+      regularisation: 1.0
+      solver_kwargs: {rtol: 1e-12}
+      tol: 1e-10
+  position_tolerance: null
+  stratigraphic_column:
+    elements:
+    - {colour: grey, id: 0, max_value: 0, min_value: -.inf, name: Basement, 
+        thickness: .inf, uuid: 96b451a0-e4d4-46d7-ab75-78fff421eb85}
+    - {name: Base Unconformity, unconformity_type: erode, uuid: 
+        49d82c39-8489-4538-ac79-93983192b5fd}
+    - {colour: red, id: 0, max_value: 2.5, min_value: 0, name: series1, 
+        thickness: 2.5, uuid: 18b1e9fd-6ea2-403a-9aeb-d9b6e96107f4}
+    - {colour: red, id: 1, max_value: 5.5, min_value: 2.5, name: series2, 
+        thickness: 3.0, uuid: 4c5a1728-69c0-4795-9968-4ae0bccb14c9}
+    - {colour: red, id: 2, max_value: 10.5, min_value: 5.5, name: series3, 
+        thickness: 5.0, uuid: 6841c49d-0b80-4da0-ba04-463d038e6acb}
+    - {name: strati2_unconformity, unconformity_type: erode, uuid: 
+        2f1a13f5-3ff9-46c7-bff9-398a728f946c}
+    - {colour: blue, id: 3, max_value: 0, min_value: -.inf, name: series2, 
+        thickness: .inf, uuid: 043936d2-5460-470e-9bf7-c66ba33a4881}
+    - {colour: blue, id: 4, max_value: .inf, min_value: 0, name: series3, 
+        thickness: .inf, uuid: e1b318fc-de78-4985-8cac-88fce08225a9}
+    - {name: strati_unconformity, unconformity_type: erode, uuid: 
+        6d999a87-7fc6-442c-8707-73d5dca8299a}
+    - colour: [0.6702040493069333, 0.03179775725730971, 0.439136552734965]
+      id: 5
+      max_value: 0
+      min_value: -.inf
+      name: series4
+      thickness: .inf
+      uuid: b75daa50-19be-4cd6-a1f5-b724be8b19d9
+    group_mapping: {Group_0: strati4, Group_1: strati, Group_2: strati2}
+  unconformities:
+  - {feature: strati2, type: erosional, value: 0.0}
+  - {feature: strati, type: erosional, value: 0.0}
+  - {feature: nconf, type: onlap, value: 0.0}
+schema: LoopStructural.GeologicalModelRecipe
+version: 2

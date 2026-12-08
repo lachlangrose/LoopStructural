@@ -1,19 +1,33 @@
 [package]
 name = "loop-model-core"
-version = "0.0.0"
-edition = "2024"
+version.workspace = true
+edition.workspace = true
 
 [lib]
 name = "loop_model_core"
-crate-type = ["cdylib", "rlib"]
+crate-type = ["rlib"]
 
 [dependencies]
-loop-interpolation-core = { path = "../loop_interpolation_core" }
-rayon = { version = "1.10", optional = true }
-pyo3 = { version = "0.29", features = ["extension-module", "abi3-py39"], optional = true }
-numpy = { version = "0.29", optional = true }
+loop-common-core.workspace = true
+loop-interpolation-core = { workspace = true, optional = true }
+rayon = { workspace = true, optional = true }
+serde = { version = "1", features = ["derive"], optional = true }
+serde_json = { version = "1", optional = true }
+serde_yaml_ng = { version = "0.10", optional = true }
+zip = { version = "2", default-features = false, features = ["deflate"], optional = true }
+npyz = { version = "0.8", optional = true }
+sha2 = { version = "0.10", optional = true }
 
 [features]
-default = []
-parallel = ["dep:rayon", "loop-interpolation-core/parallel"]
-python = ["dep:pyo3", "dep:numpy"]
+default = ["recipe"]
+recipe = ["dep:serde", "dep:serde_json", "dep:serde_yaml_ng", "dep:zip", "dep:npyz", "dep:sha2"]
+parallel = ["dep:rayon", "loop-interpolation-core?/parallel", "loop-common-core/parallel"]
+
+[dev-dependencies]
+loop-interpolation-core.workspace = true
+# The tests build mesh jobs, which need the solver feature of this crate.
+loop-model-core = { workspace = true, features = ["loop-interpolation-core"] }
+
+[[example]]
+name = "evaluate_recipe"
+required-features = ["recipe"]

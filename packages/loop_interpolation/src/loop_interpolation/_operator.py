@@ -3,7 +3,8 @@ Finite difference masks
 """
 
 import numpy as np
-from loop_common.logging import get_logger as getLogger
+
+from LoopStructural.common.logging import get_logger as getLogger
 
 logger = getLogger(__name__)
 

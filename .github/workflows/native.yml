@@ -1,7 +1,7 @@
 name: "Native solver"
 
-# This workflow checks the Rust crate loop_interpolation_core.
-# It runs only when the crate, the Python adapter or this file changes.
+# This workflow checks the Rust workspace: the engine crates and the binding crates.
+# It runs only when a crate, the Python adapter or this file changes.
 
 on:
   push:
@@ -9,7 +9,15 @@ on:
       - master
     paths:
       - 'packages/loop_interpolation_core/**'
+      - 'packages/loop_common_core/**'
       - 'packages/loop_model_core/**'
+      - 'packages/loop_interpolation_core_py/**'
+      - 'packages/loop_interpolation_core_wasm/**'
+      - 'packages/loop_model_core_py/**'
+      - 'packages/loop_common_core_py/**'
+      - 'tests/native/**'
+      - 'Cargo.toml'
+      - 'Cargo.lock'
       - 'packages/loop_interpolation/src/loop_interpolation/_native.py'
       - 'LoopStructural/modelling/features/_native_faults.py'
       - 'LoopStructural/utils/_fault_block.py'
@@ -19,7 +27,15 @@ on:
       - master
     paths:
       - 'packages/loop_interpolation_core/**'
+      - 'packages/loop_common_core/**'
       - 'packages/loop_model_core/**'
+      - 'packages/loop_interpolation_core_py/**'
+      - 'packages/loop_interpolation_core_wasm/**'
+      - 'packages/loop_model_core_py/**'
+      - 'packages/loop_common_core_py/**'
+      - 'tests/native/**'
+      - 'Cargo.toml'
+      - 'Cargo.lock'
       - 'packages/loop_interpolation/src/loop_interpolation/_native.py'
       - 'LoopStructural/modelling/features/_native_faults.py'
       - 'LoopStructural/utils/_fault_block.py'
@@ -31,8 +47,7 @@ permissions:
 
 env:
   CARGO_TERM_COLOR: always
-  MANIFEST: packages/loop_interpolation_core/Cargo.toml
-  MODEL_MANIFEST: packages/loop_model_core/Cargo.toml
+  MANIFEST: Cargo.toml
 
 jobs:
   # Format, lint and test the crate with all feature sets.
@@ -50,37 +65,30 @@ jobs:
           path: |
             ~/.cargo/registry
             ~/.cargo/git
-            packages/loop_interpolation_core/target
-            packages/loop_model_core/target
-          key: rust-${{ runner.os }}-${{ hashFiles('packages/loop_interpolation_core/Cargo.lock', 'packages/loop_model_core/Cargo.lock') }}
+            target
+          key: rust-${{ runner.os }}-${{ hashFiles('Cargo.lock') }}
           restore-keys: rust-${{ runner.os }}-
       - name: Format
-        run: cargo fmt --manifest-path "$MANIFEST" --check
+        run: cargo fmt --manifest-path "$MANIFEST" --all --check
       - name: Clippy, no features
-        run: cargo clippy --manifest-path "$MANIFEST" --all-targets -- -D warnings
+        run: cargo clippy --manifest-path "$MANIFEST" --workspace --all-targets -- -D warnings
       - name: Clippy, parallel
-        run: cargo clippy --manifest-path "$MANIFEST" --all-targets --features parallel -- -D warnings
-      - name: Clippy, python
-        run: cargo clippy --manifest-path "$MANIFEST" --all-targets --features python -- -D warnings
-      - name: Clippy, wasm
-        run: cargo clippy --manifest-path "$MANIFEST" --all-targets --features wasm --target wasm32-unknown-unknown -- -D warnings
+        run: cargo clippy --manifest-path "$MANIFEST" --workspace --all-targets --features parallel -- -D warnings
+      - name: Clippy, wasm binding
+        run: cargo clippy --manifest-path "$MANIFEST" -p loop-interpolation-core-wasm --target wasm32-unknown-unknown -- -D warnings
+      # The layer check reads the sources only. It needs Python and no build.
+      - name: Layer check
+        run: python3 packages/loop_common_core/tools/check_layers.py
+      # Run the example with only the cargo bin dir on the PATH. It must work with no Python.
+      - name: Example with no Python
+        run: |
+          env -i PATH="$HOME/.cargo/bin:/usr/bin:/bin" HOME="$HOME" \
+            cargo run -p loop-model-core --release --example evaluate_recipe -- tests/native/data/example.recipe.yaml
       # Use --release. Debug test runs take many minutes.
       - name: Test, no features
-        run: cargo test --manifest-path "$MANIFEST" --release
+        run: cargo test --manifest-path "$MANIFEST" --workspace --release
       - name: Test, parallel
-        run: cargo test --manifest-path "$MANIFEST" --release --features parallel
-      - name: Model core format
-        run: cargo fmt --manifest-path "$MODEL_MANIFEST" --check
-      - name: Model core clippy, no features
-        run: cargo clippy --manifest-path "$MODEL_MANIFEST" --all-targets -- -D warnings
-      - name: Model core clippy, parallel
-        run: cargo clippy --manifest-path "$MODEL_MANIFEST" --all-targets --features parallel -- -D warnings
-      - name: Model core clippy, python
-        run: cargo clippy --manifest-path "$MODEL_MANIFEST" --all-targets --features python -- -D warnings
-      - name: Model core test, no features
-        run: cargo test --manifest-path "$MODEL_MANIFEST" --release
-      - name: Model core test, parallel
-        run: cargo test --manifest-path "$MODEL_MANIFEST" --release --features parallel
+        run: cargo test --manifest-path "$MANIFEST" --workspace --release --features parallel
 
   # Build the Python wheel and run the Python tests with the native core installed.
   wheel:
@@ -100,9 +108,8 @@ jobs:
           path: |
             ~/.cargo/registry
             ~/.cargo/git
-            packages/loop_interpolation_core/target
-            packages/loop_model_core/target
-          key: wheel-${{ runner.os }}-${{ hashFiles('packages/loop_interpolation_core/Cargo.lock', 'packages/loop_model_core/Cargo.lock') }}
+            target
+          key: wheel-${{ runner.os }}-${{ hashFiles('Cargo.lock') }}
           restore-keys: wheel-${{ runner.os }}-
       # maturin develop needs a virtual environment.
       # The Linux and macOS folder is bin. The Windows folder is Scripts.
@@ -112,16 +119,19 @@ jobs:
           python -m venv .venv
           if [ -f .venv/Scripts/activate ]; then source .venv/Scripts/activate; else source .venv/bin/activate; fi
           python -m pip install --upgrade pip
-          python -m pip install maturin numpy scipy pytest
+          python -m pip install maturin numpy scipy pytest dill
           python -m pip install -e packages/loop_common -e packages/loop_interpolation
-          maturin develop --release -m packages/loop_interpolation_core/Cargo.toml
-          python -m pytest packages/loop_interpolation/tests -q
-          maturin develop --release -m packages/loop_model_core/Cargo.toml
+          maturin develop --release -m packages/loop_common_core_py/Cargo.toml
+          maturin develop --release -m packages/loop_interpolation_core_py/Cargo.toml
+          maturin develop --release -m packages/loop_model_core_py/Cargo.toml
+          # The loop_interpolation test fixtures import LoopStructural.
           python -m pip install -e .
+          python -m pytest packages/loop_interpolation/tests -q
           python -m pytest tests/fault_evaluation -q
           python -m pytest tests/native_model -q
           python -m pytest tests/native_build -q
-          LOOPSTRUCTURAL_NATIVE_MODEL=off python -m pytest tests/fault_evaluation tests/native_model -q
+          python -m pytest tests/native_folds -q
+          LOOPSTRUCTURAL_NATIVE_MODEL=off python -m pytest tests/fault_evaluation tests/native_model tests/native_folds -q
 
   # Build the WebAssembly package, check its size and run the browser tests.
   wasm:
@@ -144,13 +154,13 @@ jobs:
           path: |
             ~/.cargo/registry
             ~/.cargo/git
-            packages/loop_interpolation_core/target
-          key: wasm-${{ runner.os }}-${{ hashFiles('packages/loop_interpolation_core/Cargo.lock') }}
+            target
+          key: wasm-${{ runner.os }}-${{ hashFiles('Cargo.lock') }}
           restore-keys: wasm-${{ runner.os }}-
       # The wasm-bindgen CLI version must equal the wasm-bindgen version in Cargo.lock.
       - name: Read the wasm-bindgen version
         run: |
-          V=$(grep -A1 '^name = "wasm-bindgen"$' packages/loop_interpolation_core/Cargo.lock | sed -n 's/^version = "\(.*\)"$/\1/p')
+          V=$(grep -A1 '^name = "wasm-bindgen"$' Cargo.lock | sed -n 's/^version = "\(.*\)"$/\1/p')
           echo "Version: $V"
           test -n "$V"
           echo "WASM_BINDGEN_VERSION=$V" >> "$GITHUB_ENV"
@@ -164,16 +174,16 @@ jobs:
         if: steps.bindgen-cache.outputs.cache-hit != 'true'
         run: cargo install wasm-bindgen-cli --version "$WASM_BINDGEN_VERSION" --locked
       - name: Build the WebAssembly package
-        run: bash packages/loop_interpolation_core/scripts/build_wasm.sh
+        run: bash packages/loop_interpolation_core_wasm/scripts/build_wasm.sh
       - name: Check the size
-        run: python -I packages/loop_interpolation_core/scripts/check_wasm_size.py
+        run: python -I packages/loop_interpolation_core_wasm/scripts/check_wasm_size.py
       - name: Install the browser test packages
-        working-directory: packages/loop_interpolation_core/tests_web
+        working-directory: packages/loop_interpolation_core_wasm/tests_web
         run: |
           npm ci
           npx playwright install --with-deps chromium
       - name: Browser tests
-        working-directory: packages/loop_interpolation_core/tests_web
+        working-directory: packages/loop_interpolation_core_wasm/tests_web
         run: npm test
 
   # Slow reference runs. Start these by hand only.
@@ -195,12 +205,12 @@ jobs:
           path: |
             ~/.cargo/registry
             ~/.cargo/git
-            packages/loop_interpolation_core/target
-          key: reference-${{ runner.os }}-${{ hashFiles('packages/loop_interpolation_core/Cargo.lock') }}
+            target
+          key: reference-${{ runner.os }}-${{ hashFiles('Cargo.lock') }}
           restore-keys: reference-${{ runner.os }}-
       - name: Read the wasm-bindgen version
         run: |
-          V=$(grep -A1 '^name = "wasm-bindgen"$' packages/loop_interpolation_core/Cargo.lock | sed -n 's/^version = "\(.*\)"$/\1/p')
+          V=$(grep -A1 '^name = "wasm-bindgen"$' Cargo.lock | sed -n 's/^version = "\(.*\)"$/\1/p')
           test -n "$V"
           echo "WASM_BINDGEN_VERSION=$V" >> "$GITHUB_ENV"
       - name: Cache the wasm-bindgen CLI
@@ -220,9 +230,9 @@ jobs:
       - name: Write the reference field
         run: cargo test --manifest-path "$MANIFEST" --release --test reference_problems r1_write_field -- --ignored
       - name: Build the WebAssembly package
-        run: bash packages/loop_interpolation_core/scripts/build_wasm.sh
+        run: bash packages/loop_interpolation_core_wasm/scripts/build_wasm.sh
       - name: Browser reference spec
-        working-directory: packages/loop_interpolation_core/tests_web
+        working-directory: packages/loop_interpolation_core_wasm/tests_web
         env:
           RUN_REFERENCE: '1'
         run: |

@@ -13,9 +13,10 @@ import warnings
 from typing import Any
 
 import numpy as np
-from loop_common.geometry import BoundingBox, RigidRotationError, validate_rigid_rotation
-from loop_common.geometry._bounding_box import LoopValueError
-from loop_common.utils import LoopValueError as UtilsLoopValueError
+
+from LoopStructural.common.geometry import BoundingBox, RigidRotationError, validate_rigid_rotation
+from LoopStructural.common.geometry._bounding_box import LoopValueError
+from LoopStructural.common.utils import LoopValueError as UtilsLoopValueError
 
 _PARSE_ERRORS = (
     RigidRotationError,

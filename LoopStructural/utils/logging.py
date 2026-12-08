@@ -3,7 +3,8 @@ from __future__ import annotations
 import logging
 import os
 
-from loop_common.logging import (
+import LoopStructural
+from LoopStructural.common.logging import (
     FileSink,
     LogSink,
     SqliteSink,
@@ -11,9 +12,7 @@ from loop_common.logging import (
     timed,
     timed_stage,
 )
-from loop_common.logging.sinks import LogCallable, _CallableHandler
-
-import LoopStructural
+from LoopStructural.common.logging.sinks import LogCallable, _CallableHandler
 
 from ._api_registry import public_api
 

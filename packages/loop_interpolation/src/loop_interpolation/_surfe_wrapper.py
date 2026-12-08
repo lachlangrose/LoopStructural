@@ -5,8 +5,9 @@ from __future__ import annotations
 
 import numpy as np
 import surfepy
-from loop_common.logging import get_logger as getLogger
-from loop_common.math import get_vectors
+
+from LoopStructural.common.logging import get_logger as getLogger
+from LoopStructural.common.math import get_vectors
 
 from ._geological_interpolator import GeologicalInterpolator
 

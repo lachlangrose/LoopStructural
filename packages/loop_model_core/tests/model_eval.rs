@@ -1,10 +1,12 @@
 //! Tests of the native model evaluation on hand-built models.
 
+use loop_common_core::bbox::BoundingBox;
+use loop_common_core::grid::StructuredGrid3D;
 use loop_model_core::fault::profile::{Profile, Profile1};
 use loop_model_core::fault::{
     BlockSettings, Extension, Fault, FaultChain, GridField, Region, Side,
 };
-use loop_model_core::model::{Bounds, Feature, Group, Model, Unit};
+use loop_model_core::model::{Feature, Group, Model, Unit};
 use std::sync::Arc;
 
 const N: usize = 11;
@@ -20,11 +22,8 @@ fn grid(f: impl Fn(f64, f64, f64) -> f64) -> GridField {
         }
     }
     GridField {
-        origin: [-5.0; 3],
-        nsteps: [N; 3],
-        step_vector: [1.0; 3],
-        local_origin: None,
-        local_rotation: None,
+        grid: StructuredGrid3D::new([-5.0; 3], [N; 3], [1.0; 3]),
+        frame: None,
         values,
     }
 }
@@ -61,7 +60,7 @@ fn chain(faults: Vec<Fault>) -> FaultChain {
 fn feature(field: GridField, order: Vec<usize>, regions: Vec<Region>) -> Arc<Feature> {
     Arc::new(Feature {
         name: "f".into(),
-        field,
+        field: loop_model_core::mesh::field::SupportField::Grid(field),
         order,
         regions,
     })
@@ -72,7 +71,7 @@ fn model(chain: FaultChain, features: Vec<Option<Arc<Feature>>>, groups: Vec<Gro
         chain,
         features,
         groups: Arc::new(groups),
-        bounds: Bounds {
+        bounds: BoundingBox {
             origin: [-5.0; 3],
             maximum: [5.0; 3],
         },

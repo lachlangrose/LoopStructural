@@ -1,0 +1,66 @@
+//! The error type of the model crate.
+
+use crate::model::build::NativeBuildError;
+use loop_common_core::error::CoreError;
+use std::fmt;
+
+/// An error of the model crate.
+#[derive(Debug, Clone)]
+pub enum ModelError {
+    /// The recipe is not valid. `path` names the key, `reason` tells why.
+    Recipe { path: String, reason: String },
+    /// The recipe version is not supported.
+    RecipeVersion { found: u32, supported: u32 },
+    /// A feature that Python defines has no callback.
+    NoCallback { feature: String },
+    /// The callback of a feature failed.
+    Callback { feature: String, reason: String },
+    /// A stale feature has no job source.
+    NoJobSource { feature: String },
+    /// The model has no feature of this name.
+    UnknownFeature { name: String },
+    /// An error of the core crate.
+    Core(CoreError),
+    /// An error of a native build.
+    Build(NativeBuildError),
+}
+
+impl fmt::Display for ModelError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            ModelError::Recipe { path, reason } => write!(f, "recipe error at {path}: {reason}"),
+            ModelError::RecipeVersion { found, supported } => {
+                write!(
+                    f,
+                    "recipe version {found} is not supported (supported: {supported})"
+                )
+            }
+            ModelError::NoCallback { feature } => {
+                write!(f, "feature {feature} needs a callback, and there is none")
+            }
+            ModelError::Callback { feature, reason } => {
+                write!(f, "the callback of feature {feature} failed: {reason}")
+            }
+            ModelError::NoJobSource { feature } => {
+                write!(f, "feature {feature} needs a job source, and there is none")
+            }
+            ModelError::UnknownFeature { name } => write!(f, "unknown feature {name}"),
+            ModelError::Core(e) => write!(f, "{e}"),
+            ModelError::Build(e) => write!(f, "build error: {e:?}"),
+        }
+    }
+}
+
+impl std::error::Error for ModelError {}
+
+impl From<CoreError> for ModelError {
+    fn from(e: CoreError) -> Self {
+        ModelError::Core(e)
+    }
+}
+
+impl From<NativeBuildError> for ModelError {
+    fn from(e: NativeBuildError) -> Self {
+        ModelError::Build(e)
+    }
+}

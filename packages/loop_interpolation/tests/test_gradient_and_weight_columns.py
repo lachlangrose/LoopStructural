@@ -1,10 +1,11 @@
 """Gradient constraints and the per-point weight column, for each discrete engine."""
 
-import logging
+# Import LoopStructural first: loop_interpolation and LoopStructural import each other.
+import logging  # noqa: I001
 
 import numpy as np
 import pytest
-from loop_common.supports import P2TetMesh
+from LoopStructural.common.supports import P2TetMesh
 from loop_interpolation import (
     FiniteDifferenceInterpolator,
     P1Interpolator,

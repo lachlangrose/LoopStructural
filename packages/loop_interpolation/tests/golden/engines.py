@@ -1,10 +1,11 @@
 """Build, set up and solve one interpolator for one case. Deterministic."""
-from __future__ import annotations
+# Import LoopStructural first: loop_interpolation and LoopStructural import each other.
+from __future__ import annotations  # noqa: I001
 
 import time
 
 import numpy as np
-from loop_common.math import rng as _package_rng
+from LoopStructural.common.math import rng as _package_rng
 from loop_interpolation import (
     DiscreteFoldInterpolator,
     FDFoldInterpolator,

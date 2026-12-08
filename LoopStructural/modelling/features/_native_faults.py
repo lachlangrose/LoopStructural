@@ -95,8 +95,9 @@ except NameError:
 
 def _grid(member: object, refs: list, grids: list) -> dict:
     """Return the grid dict of one frame member or unconformity field."""
-    from loop_common.supports import StructuredGrid
     from loop_interpolation import DiscreteInterpolator
+
+    from LoopStructural.common.supports import StructuredGrid
 
     if member.builder is not None:
         member.builder.up_to_date()

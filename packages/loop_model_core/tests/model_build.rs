@@ -1,21 +1,26 @@
 //! Tests of the native model build on hand-built models and jobs.
 
-use loop_interpolation_core::{BorderRegularisationWeights, RegularisationWeights, Settings};
+use loop_common_core::bbox::BoundingBox;
+use loop_common_core::factory::MethodFactory;
+use loop_common_core::grid::StructuredGrid3D;
+use loop_common_core::support_constraint::SupportConstraint;
+use loop_common_core::transform::RigidTransform;
+use loop_interpolation_core::fdi_method::Factory;
 use loop_model_core::fault::profile::{Profile, Profile1};
 use loop_model_core::fault::{
     BlockSettings, Extension, Fault, FaultChain, GridField, Region, Side,
 };
 use loop_model_core::model::build::{
-    BuildReport, Data, Equality, FaultShell, FeatureShell, Grid, Inputs, Job, NativeBuildError,
+    BuildReport, Data, Equality, FaultShell, FeatureShell, Inputs, Job, NativeBuildError,
     Orthogonal, Pairs, Reference, Rows, Table, Target,
 };
 use loop_model_core::model::constraints::{
-    GradientCache, orthogonal_rows, orthogonal_rows_cached, splay_rows,
+    GradientCache, orthogonal_rows, orthogonal_rows_cached, splay_constraint,
 };
 use loop_model_core::model::restore_data::{
     gradient_from_tetrahedron, regular_tetrahedron, restore_data,
 };
-use loop_model_core::model::{Bounds, Feature, Model};
+use loop_model_core::model::{Feature, Model};
 use std::sync::Arc;
 
 const N: usize = 11;
@@ -31,11 +36,8 @@ fn grid_field(f: impl Fn(f64, f64, f64) -> f64) -> GridField {
         }
     }
     GridField {
-        origin: [-5.0; 3],
-        nsteps: [N; 3],
-        step_vector: [1.0; 3],
-        local_origin: None,
-        local_rotation: None,
+        grid: StructuredGrid3D::new([-5.0; 3], [N; 3], [1.0; 3]),
+        frame: None,
         values,
     }
 }
@@ -78,7 +80,7 @@ fn model(chain: FaultChain, features: Vec<Option<Arc<Feature>>>) -> Model {
         chain,
         features,
         groups: Arc::new(vec![]),
-        bounds: Bounds {
+        bounds: BoundingBox {
             origin: [-5.0; 3],
             maximum: [5.0; 3],
         },
@@ -89,15 +91,9 @@ fn near(a: &[f64], b: &[f64], tol: f64) -> bool {
     a.len() == b.len() && a.iter().zip(b).all(|(x, y)| (x - y).abs() <= tol)
 }
 
-/// The grid of the field helpers, in the world frame.
-fn world_grid() -> Grid {
-    Grid {
-        origin: [-5.0; 3],
-        nsteps: [N; 3],
-        step_vector: [1.0; 3],
-        local_origin: None,
-        local_rotation: None,
-    }
+/// The method factory of the tests.
+fn factory() -> Arc<dyn MethodFactory> {
+    Arc::new(Factory)
 }
 
 fn table(cols: usize, rows: &[&[f64]]) -> Table {
@@ -108,14 +104,8 @@ fn table(cols: usize, rows: &[&[f64]]) -> Table {
 }
 
 /// A job-grid with `n` nodes on each axis from 0, step 1.
-fn small_grid(n: usize) -> Grid {
-    Grid {
-        origin: [0.0; 3],
-        nsteps: [n; 3],
-        step_vector: [1.0; 3],
-        local_origin: None,
-        local_rotation: None,
-    }
+fn small_grid(n: usize) -> StructuredGrid3D {
+    StructuredGrid3D::new([0.0; 3], [n; 3], [1.0; 3])
 }
 
 fn empty_rows() -> Rows {
@@ -124,7 +114,6 @@ fn empty_rows() -> Rows {
 
 /// The solver inputs for `n` value rows with weight 1.
 fn inputs(n: usize, regularisation: f64) -> Inputs {
-    let d = RegularisationWeights::default();
     Inputs {
         value: Rows {
             rows: (0..n).collect(),
@@ -136,18 +125,11 @@ fn inputs(n: usize, regularisation: f64) -> Inputs {
         interface: None,
         value_bound: empty_rows(),
         pair_bound: Pairs::default(),
-        regularisation: RegularisationWeights {
-            dxx: d.dxx * regularisation,
-            dyy: d.dyy * regularisation,
-            dzz: d.dzz * regularisation,
-            dxy: d.dxy * regularisation,
-            dxz: d.dxz * regularisation,
-            dyz: d.dyz * regularisation,
-        },
-        border: BorderRegularisationWeights::default(),
+        regularisation: [regularisation; 6],
+        border: [1.0; 3],
         directional: vec![],
         ridge_factor: None,
-        settings: Settings::default(),
+        settings: vec![],
     }
 }
 
@@ -169,11 +151,12 @@ fn value_data(n: usize) -> Data {
     }
 }
 
-fn job(target: Target, name: &str, grid: Grid, n: usize) -> Job {
+fn job(target: Target, name: &str, grid: StructuredGrid3D, n: usize) -> Job {
     Job {
         target,
         name: name.to_string(),
         grid,
+        frame: None,
         order: vec![],
         vector_order: vec![],
         data: value_data(n),
@@ -185,6 +168,8 @@ fn job(target: Target, name: &str, grid: Grid, n: usize) -> Job {
             order: vec![],
             regions: Vec::<Region>::new(),
         }),
+        mesh: None,
+        data_restored: false,
     }
 }
 
@@ -237,7 +222,7 @@ fn tables(d: &Data) -> [&Table; 5] {
 fn restore_data_with_empty_chain_gives_input() {
     let c = chain(vec![]);
     let d = mixed_data();
-    let r = restore_data(&c, &world_grid(), &[], &[], &d, 1);
+    let r = restore_data(&c, &None, &[], &[], &d, 1);
     for (a, b) in tables(&r).iter().zip(tables(&d)) {
         assert_eq!(a.cols, b.cols);
         assert!(near(&a.values, &b.values, 1e-12), "{:?}", a.values);
@@ -261,7 +246,7 @@ fn restore_data_one_fault_follows_restore_and_tetra_rule() {
         gradient: table(7, &[&[0.2, 0.5, 0.25, 0.3, 0.4, 0.5, 1.0]]),
         ..Data::default()
     };
-    let r = restore_data(&c, &world_grid(), &[0], &[0], &d, 1);
+    let r = restore_data(&c, &None, &[0], &[0], &d, 1);
     // Points: the same as `chain.restore`.
     for i in 0..2 {
         let p = [
@@ -309,7 +294,9 @@ fn jobs_run_in_dependency_order_and_a_cycle_is_an_error() {
     b.order = vec![0];
     // Input order: B first, then the 3 members of fault 0.
     let jobs = vec![b, fault_job(0), fault_job(1), fault_job(2)];
-    let (_, reports) = m.build_features(jobs, vec![fault_shell(0)], 1).unwrap();
+    let (_, reports) = m
+        .build_features(jobs, vec![fault_shell(0)], 1, factory())
+        .unwrap();
     let got: Vec<Target> = reports.iter().map(|r| r.target.clone()).collect();
     let want = vec![
         Target::FaultMember {
@@ -340,7 +327,7 @@ fn jobs_run_in_dependency_order_and_a_cycle_is_an_error() {
     a.orthogonal = vec![orth(1)];
     let mut b = job(Target::Feature(1), "B", small_grid(5), 6);
     b.orthogonal = vec![orth(0)];
-    match m.build_features(vec![a, b], vec![], 1) {
+    match m.build_features(vec![a, b], vec![], 1, factory()) {
         Err(NativeBuildError::Cycle(names)) => {
             assert!(names.contains(&"A".to_string()) && names.contains(&"B".to_string()));
         }
@@ -377,7 +364,9 @@ fn orthogonal_fault_reference_waits_for_all_members() {
     let plain = job(Target::Feature(0), "B", small_grid(5), 6);
     let run = |b: Job| {
         let jobs = vec![b, member(0), member(1), member(2)];
-        m.build_features(jobs, vec![fault_shell(0)], 1).unwrap().1
+        m.build_features(jobs, vec![fault_shell(0)], 1, factory())
+            .unwrap()
+            .1
     };
     let reports = run(b);
     let fault_member = |c| Target::FaultMember {
@@ -431,7 +420,9 @@ fn orthogonal_own_fault_reference_reads_the_built_member() {
             }];
         }
         let jobs = vec![m1, member(2), member(0)];
-        m.build_features(jobs, vec![fault_shell(0)], 1).unwrap().1
+        m.build_features(jobs, vec![fault_shell(0)], 1, factory())
+            .unwrap()
+            .1
     };
     let member1 = Target::FaultMember {
         fault: 0,
@@ -460,13 +451,19 @@ fn warm_start_needs_equal_grid_and_saves_iterations() {
     let m0 = model(chain(vec![]), vec![None]);
     let t = Target::Feature(0);
     let first = job(t.clone(), "f", small_grid(10), 20);
-    let (m1, r1) = m0.build_features(vec![first.clone()], vec![], 1).unwrap();
+    let (m1, r1) = m0
+        .build_features(vec![first.clone()], vec![], 1, factory())
+        .unwrap();
     assert!(!report(&r1, &t).warm_start);
 
     let mut again = first.clone();
     again.inputs = inputs(20, 1.1);
-    let (_, warm) = m1.build_features(vec![again.clone()], vec![], 1).unwrap();
-    let (_, fresh) = m0.build_features(vec![again.clone()], vec![], 1).unwrap();
+    let (_, warm) = m1
+        .build_features(vec![again.clone()], vec![], 1, factory())
+        .unwrap();
+    let (_, fresh) = m0
+        .build_features(vec![again.clone()], vec![], 1, factory())
+        .unwrap();
     let (w, f) = (report(&warm, &t), report(&fresh, &t));
     assert!(w.warm_start && !f.warm_start);
     assert!(
@@ -479,7 +476,9 @@ fn warm_start_needs_equal_grid_and_saves_iterations() {
     // A changed grid: no warm start even when the job asks for it.
     let mut other = again;
     other.grid = small_grid(11);
-    let (_, r) = m1.build_features(vec![other], vec![], 1).unwrap();
+    let (_, r) = m1
+        .build_features(vec![other], vec![], 1, factory())
+        .unwrap();
     assert!(!report(&r, &t).warm_start);
 }
 
@@ -489,7 +488,7 @@ fn orthogonal_rows_carry_the_unit_reference_gradient() {
     let field = grid_field(|x, y, _| x + 2.0 * y);
     let f = Arc::new(Feature {
         name: "plane".into(),
-        field,
+        field: loop_model_core::mesh::field::SupportField::Grid(field),
         order: vec![],
         regions: vec![],
     });
@@ -501,7 +500,7 @@ fn orthogonal_rows_carry_the_unit_reference_gradient() {
         scale: 1.0,
     };
     // Tangent table: x y z vx vy vz w.
-    let out = orthogonal_rows(&m, &world_grid(), &spec);
+    let out = orthogonal_rows(&m, &None, &spec);
     assert_eq!(out.excluded, 0);
     let rows = out.rows;
     assert_eq!(rows.len(), 3 * 7);
@@ -530,7 +529,7 @@ fn orthogonal_rows_without_cutters_use_the_analytic_gradient() {
     let expect = field.gradient(p);
     let feat = Arc::new(Feature {
         name: "rough".into(),
-        field,
+        field: loop_model_core::mesh::field::SupportField::Grid(field),
         order: vec![],
         regions: vec![],
     });
@@ -541,7 +540,7 @@ fn orthogonal_rows_without_cutters_use_the_analytic_gradient() {
         weight: 1.0,
         scale: 1.0,
     };
-    let out = orthogonal_rows(&m, &world_grid(), &spec);
+    let out = orthogonal_rows(&m, &None, &spec);
     assert_eq!(out.excluded, 0);
     let norm = expect.iter().map(|x| x * x).sum::<f64>().sqrt();
     let unit: Vec<f64> = expect.iter().map(|x| x / norm).collect();
@@ -553,7 +552,7 @@ fn orthogonal_rows_without_cutters_use_the_analytic_gradient() {
 }
 
 #[test]
-fn splay_rows_select_the_nodes_on_the_low_side() {
+fn splay_constraint_selects_the_nodes_on_the_low_side() {
     // Host fault 0 has frame[0] = x and frame[2] = z; fault 1 is a second fault.
     let c = chain(vec![
         fault(0.0, Profile1::Ones, 0.5, 1),
@@ -567,31 +566,47 @@ fn splay_rows_select_the_nodes_on_the_low_side() {
         weight: 0.5,
         surface_points: vec![[0.0, 0.0, 1.0], [0.1, 0.0, 3.0], [0.2, 0.0, 5.0]],
     };
-    // Value table: x y z v w, nodes with z < 1 (z = -5 .. 0), v = x * scale.
-    let out = splay_rows(&m, &world_grid(), &spec);
-    assert!(!out.no_overlap);
-    assert_eq!(out.excluded, 0);
-    let rows = out.rows;
-    assert_eq!(rows.len(), 6 * 121 * 5);
-    for r in rows.chunks(5) {
-        assert!(r[2] < 1.0);
-        assert!((r[3] - 2.0 * r[0]).abs() < 1e-12);
-        assert_eq!(r[4], 0.5);
+    // The nodes of the grid [-5, 5]^3: the nodes with z < 1 (z = -5 .. 0) are in the region.
+    let nodes: Vec<f64> = (0..N * N * N)
+        .flat_map(|f| {
+            [
+                (f % N) as f64 - 5.0,
+                ((f / N) % N) as f64 - 5.0,
+                (f / (N * N)) as f64 - 5.0,
+            ]
+        })
+        .collect();
+    let Some(SupportConstraint::FixedValues {
+        reference,
+        scale,
+        region,
+        weight,
+    }) = splay_constraint(&m, &spec)
+    else {
+        panic!("expected a fixed values constraint");
+    };
+    assert_eq!((scale, weight), (2.0, 0.5));
+    let inside = region.contains(&nodes);
+    assert_eq!(inside.iter().filter(|&&b| b).count(), 6 * 121);
+    let values = reference.values(&nodes);
+    for ((p, &i), v) in nodes.chunks(3).zip(&inside).zip(values) {
+        assert_eq!(i, p[2] < 1.0);
+        // The reference is the first frame coordinate of the host fault, here x.
+        assert!((v - p[0]).abs() < 1e-12);
     }
     // Median equal to iv: no splay region.
     let same = Equality {
         surface_points: vec![[0.0, 0.0, 1.0], [0.1, 0.0, 1.0], [0.2, 0.0, 1.0]],
         ..spec
     };
-    let out = splay_rows(&m, &world_grid(), &same);
-    assert!(out.no_overlap && out.rows.is_empty());
+    assert!(splay_constraint(&m, &same).is_none());
 }
 
 #[test]
 fn failed_solve_leaves_the_model_unchanged() {
     let f = Arc::new(Feature {
         name: "old".into(),
-        field: grid_field(|x, _, _| x),
+        field: loop_model_core::mesh::field::SupportField::Grid(grid_field(|x, _, _| x)),
         order: vec![],
         regions: vec![],
     });
@@ -600,7 +615,7 @@ fn failed_solve_leaves_the_model_unchanged() {
     // No constraint rows: the solver gives an error.
     let mut bad = job(Target::Feature(0), "bad", small_grid(5), 0);
     bad.data = Data::default();
-    match m.build_features(vec![ok, bad], vec![], 1) {
+    match m.build_features(vec![ok, bad], vec![], 1, factory()) {
         Err(NativeBuildError::Solve { job, .. }) => assert_eq!(job, "bad"),
         other => panic!("expected Solve, got {:?}", other.map(|x| x.1.len())),
     }
@@ -616,6 +631,7 @@ fn new_feature_indices_extend_the_state() {
             vec![job(Target::Feature(1), "new", small_grid(5), 6)],
             vec![],
             1,
+            factory(),
         )
         .unwrap();
     assert_eq!(built.features.len(), 2);
@@ -623,7 +639,7 @@ fn new_feature_indices_extend_the_state() {
     assert_eq!(m.features.len(), 1);
     let gap = job(Target::Feature(2), "gap", small_grid(5), 6);
     assert!(matches!(
-        m.build_features(vec![gap], vec![], 1),
+        m.build_features(vec![gap], vec![], 1, factory()),
         Err(NativeBuildError::Invalid { .. })
     ));
 }
@@ -646,15 +662,18 @@ fn own_unconformity_region_reads_the_new_field_and_others_stay() {
         order: vec![],
         regions: vec![own(vec![]), own(known.values.clone())],
     });
-    let (built, _) = m.build_features(vec![j], vec![], 1).unwrap();
+    let (built, _) = m.build_features(vec![j], vec![], 1, factory()).unwrap();
     let f = built.features[0].as_ref().unwrap();
     let field = |r: &Region| match r {
         Region::Unconformity { field, .. } => field.clone(),
         _ => unreachable!(),
     };
     let (a, b) = (field(&f.regions[0]), field(&f.regions[1]));
-    assert_eq!(a.values, f.field.values);
-    assert_eq!(a.nsteps, f.field.nsteps);
+    let loop_model_core::mesh::field::SupportField::Grid(fg) = &f.field else {
+        unreachable!()
+    };
+    assert_eq!(a.values, fg.values);
+    assert_eq!(a.grid.nsteps, fg.grid.nsteps);
     assert_eq!(b.values, known.values);
 }
 
@@ -665,7 +684,7 @@ fn orthogonal_rows_cache_gives_the_rows_without_cache() {
     let feat = |f: fn(f64, f64, f64) -> f64| {
         Some(Arc::new(Feature {
             name: "f".into(),
-            field: grid_field(f),
+            field: loop_model_core::mesh::field::SupportField::Grid(grid_field(f)),
             order: vec![0],
             regions: vec![],
         }))
@@ -686,8 +705,8 @@ fn orthogonal_rows_cache_gives_the_rows_without_cache() {
     };
     let mut cache = GradientCache::default();
     for i in 0..3 {
-        let cached = orthogonal_rows_cached(&m, &world_grid(), &spec(i), None, &mut cache);
-        assert_eq!(cached, orthogonal_rows(&m, &world_grid(), &spec(i)));
+        let cached = orthogonal_rows_cached(&m, &None, &spec(i), None, &mut cache);
+        assert_eq!(cached, orthogonal_rows(&m, &None, &spec(i)));
         assert!(!cached.rows.is_empty());
     }
 }
@@ -703,7 +722,9 @@ fn orthogonal_rows_cache_misses_recompute() {
     let feat = |order: Vec<usize>| {
         Some(Arc::new(Feature {
             name: "f".into(),
-            field: grid_field(|x, y, z| x * y + z),
+            field: loop_model_core::mesh::field::SupportField::Grid(grid_field(|x, y, z| {
+                x * y + z
+            })),
             order,
             regions: vec![],
         }))
@@ -725,8 +746,8 @@ fn orthogonal_rows_cache_misses_recompute() {
     ];
     let mut cache = GradientCache::default();
     let run = |s: &Orthogonal, cache: &mut GradientCache| {
-        let got = orthogonal_rows_cached(&m, &world_grid(), s, None, cache);
-        assert_eq!(got, orthogonal_rows(&m, &world_grid(), s));
+        let got = orthogonal_rows_cached(&m, &None, s, None, cache);
+        assert_eq!(got, orthogonal_rows(&m, &None, s));
         assert!(!got.rows.is_empty());
     };
     for other in &others {
@@ -734,4 +755,91 @@ fn orthogonal_rows_cache_misses_recompute() {
         run(other, &mut cache); // a miss
         run(&first, &mut cache); // the entry was replaced: a miss again
     }
+}
+
+/// A rotation of 90 degrees about z.
+fn quarter_turn() -> RigidTransform {
+    RigidTransform::new(
+        [0.0; 3],
+        [[0.0, -1.0, 0.0], [1.0, 0.0, 0.0], [0.0, 0.0, 1.0]],
+    )
+    .unwrap()
+}
+
+/// A job on the grid of 9 nodes on each axis. `data` and the node directions are in the local frame.
+fn frame_job(frame: Option<RigidTransform>) -> Job {
+    let n = 20;
+    let mut j = job(
+        Target::Feature(0),
+        "f",
+        StructuredGrid3D::new([-4.0; 3], [9; 3], [1.0; 3]),
+        n,
+    );
+    j.frame = frame;
+    j.warm_start = false;
+    let nodes = 9 * 9 * 9;
+    let dirs: Vec<f64> = (0..nodes)
+        .flat_map(|i| {
+            let t = i as f64 * 0.01;
+            [t.cos(), t.sin(), 0.0]
+        })
+        .collect();
+    j.inputs.directional = vec![(dirs, 0.5)];
+    j
+}
+
+#[test]
+fn rotated_frame_job_equals_local_job_and_splay_counts_nan_nodes() {
+    let rot = quarter_turn();
+    let m0 = model(chain(vec![]), vec![None]);
+    let t = Target::Feature(0);
+
+    // The local job: data and directions in the local frame, no frame.
+    let local = frame_job(None);
+    // The framed job: `Job.data` is in the local frame, so the data is the same.
+    // The directions go to world vectors and back to the local frame in the method.
+    let framed = frame_job(Some(rot));
+    let (_, a) = m0
+        .build_features(vec![local], vec![], 1, factory())
+        .unwrap();
+    let (_, b) = m0
+        .build_features(vec![framed], vec![], 1, factory())
+        .unwrap();
+    let (a, b) = (report(&a, &t), report(&b, &t));
+    let worst = a
+        .values
+        .iter()
+        .zip(&b.values)
+        .map(|(x, y)| (x - y).abs())
+        .fold(0.0, f64::max);
+    assert!(worst <= 1e-9, "{worst} {} {}", a.iterations, b.iterations);
+
+    // A splay host with NaN at two nodes of the splay region.
+    let mut host = fault(0.0, Profile1::Ones, 0.5, 1);
+    let nan_nodes = [[1, 1, -3], [-2, 0, -2]];
+    let mut values = host.frame[0].values.clone();
+    for p in nan_nodes {
+        let [i, j, k] = p.map(|c: i32| (c + 5) as usize);
+        values[i + N * (j + N * k)] = f64::NAN;
+    }
+    host.frame[0].values = values;
+    let m1 = model(chain(vec![host]), vec![None]);
+    let mut splay = frame_job(Some(rot));
+    splay.equality = vec![Equality {
+        host: 0,
+        scale: 1.0,
+        weight: 0.5,
+        surface_points: vec![[0.0, 0.0, 1.0], [0.1, 0.0, 3.0], [0.2, 0.0, 5.0]],
+    }];
+    let (_, r) = m1
+        .build_features(vec![splay], vec![], 1, factory())
+        .unwrap();
+    let dropped = report(&r, &t)
+        .excluded
+        .iter()
+        .find(|(name, _)| name == "equality")
+        .map(|(_, c)| *c);
+    // The host field is NaN at 8 job nodes around each NaN host node (the interpolation reads
+    // the NaN node with weight 0 at the neighbours), so the count is 8 for each NaN node.
+    assert_eq!(dropped, Some(8 * nan_nodes.len()));
 }

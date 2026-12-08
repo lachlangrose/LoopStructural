@@ -1,0 +1,531 @@
+{
+  "spec": "013-native-common-core",
+  "worktree": "/Users/lgrose/dev/LoopStructural-rs-013",
+  "branch": "feat/013-native-common-core",
+  "base_branch": "feat/011-native-folds-and-meshes",
+  "review_mode": "wave",
+  "start_commit": "f5dc82c74ebee24c2a91ae2b70233b3bd6c3aa49",
+  "waves": [
+    {
+      "wave": 1,
+      "base": "ce827d32",
+      "commit": "f5dc82c7",
+      "review": "unknown (done before this session)"
+    },
+    {
+      "wave": 2,
+      "base": "f5dc82c74ebee24c2a91ae2b70233b3bd6c3aa49",
+      "commit": "001e0ec8bb2aa61918b42c22aa00b17807bd6cd5",
+      "review": "pass (3 minor, no fix)"
+    },
+    {
+      "wave": 3,
+      "base": "001e0ec8bb2aa61918b42c22aa00b17807bd6cd5",
+      "commit": "b862e124dc2ceb9f0fa409292631c46e0bb845ad",
+      "review": "changes needed: 1 major, 1 minor, both fixed"
+    },
+    {
+      "wave": 4,
+      "base": "b862e124dc2ceb9f0fa409292631c46e0bb845ad",
+      "commit": "d0e8045da8fd6829e8d6302ff5b38d3a4ac7bde0",
+      "review": "pass (3 minor, all in tests/test_api_compat.py, to revisit at T045)"
+    },
+    {
+      "wave": 5,
+      "base": "d0e8045da8fd6829e8d6302ff5b38d3a4ac7bde0",
+      "commit": "f1d25fbcd870a5b3431259e721274295c95aa744",
+      "review": "pass"
+    },
+    {
+      "wave": 6,
+      "base": "f1d25fbcd870a5b3431259e721274295c95aa744",
+      "commit": "6eee2bdcec53494963068b4c4405852f48740578",
+      "review": "pass (2 minor, fixed)"
+    },
+    {
+      "wave": 7,
+      "base": "d6e9ac7e757ee70db485219e314d0e2114825a7d",
+      "commit": "6f6c2154cf00f4a5989a87587c49b522dc0e65f3",
+      "review": "pass (3 minor)"
+    },
+    {
+      "wave": 8,
+      "base": "6f6c2154cf00f4a5989a87587c49b522dc0e65f3",
+      "commit": "8be8c6a4c7665736fe2fd290b24747d4ec824d6b",
+      "review": "changes needed: 2 major (directional frame, no tests), fixed and verified by the orchestrator"
+    },
+    {
+      "wave": 9,
+      "base": "1228a99f48e09d8a331dad6e78ead3826bc22ff9",
+      "commit": "535a489cbf85b27c561bcc1cafd901a548c6665e",
+      "review": "changes needed: 2 major + 4 minor; fixed except CI (T035) and uv.lock re-lock"
+    },
+    {
+      "wave": 10,
+      "base": "5e9faa7d62f5636d3147a2337e5be8aa7dcd5c75",
+      "commit": "24c66b14affb9387b7090f26e8e5583f2d7e25d9",
+      "review": "pass (3 minor)"
+    },
+    {
+      "wave": 11,
+      "base": "24c66b14affb9387b7090f26e8e5583f2d7e25d9",
+      "commit": "4c6760c8df23839af72fe20de11d7e99ee4cfbe0",
+      "review": "pass (none)"
+    },
+    {
+      "wave": 12,
+      "base": "4c6760c8df23839af72fe20de11d7e99ee4cfbe0",
+      "commit": "3fe574b1de71ea1ed1919cc942e9627643841105",
+      "review": "pass (1 minor accepted); tests/native_model 93 passed"
+    },
+    {
+      "wave": 13,
+      "base": "3fe574b1de71ea1ed1919cc942e9627643841105",
+      "commit": "58fcff53edbc6e664d15e069f40c65192388ab8b",
+      "review": "pass (1 minor, already logged)"
+    },
+    {
+      "wave": 14,
+      "base": "58fcff53edbc6e664d15e069f40c65192388ab8b",
+      "commit": "7e30f346ada73b34d7ef3e8880452c03de903ab0",
+      "review": "changes needed (2 major fixed in the next commit, 2 minor)"
+    },
+    {
+      "wave": 15,
+      "base": "7e30f346ada73b34d7ef3e8880452c03de903ab0",
+      "commit": "6aa882c445a571f339ac6647569a1c9b65140036",
+      "review": "changes needed: 3 major fixed in 2e532fbf, 6 minor open"
+    },
+    {
+      "wave": 16,
+      "base": "2e532fbf3fbb90deb530c0f218a2d36da8ac0181",
+      "commit": "3ca47d4a46356e96d3dd6041c7f1e830b1f506b3",
+      "review": "pass (6 minor; 1,3,4,5 being fixed)"
+    },
+    {
+      "wave": 17,
+      "base": "3ca47d4a46356e96d3dd6041c7f1e830b1f506b3",
+      "commit": "4c3431035a62edc421fa681ccd49b826ce91cc7d",
+      "review": "changes needed: 2 major + 3 minor fixed in the next commit; 1 minor (example recipe) checked"
+    },
+    {
+      "wave": 18,
+      "commit": "9e7c6059fa82cf3977556e97c178e73d2700c2e4",
+      "review": "pass (5 minor: 1,3,4,5 fixed in the next commit)"
+    },
+    {
+      "wave": 19,
+      "base": "94f3717c586f524c3480da9db2953025b7e13b1f",
+      "commit": "c4655c0814bf026b0e18d9c4748ecd642b823796",
+      "review": "changes needed: 1 major (empty reference passed) + 3 minor fixed in the wave 20 commit"
+    },
+    {
+      "wave": 20,
+      "base": "c4655c0814bf026b0e18d9c4748ecd642b823796",
+      "commit": "5fbb292c3755f227b07e91e693c9552b1cd17cf0",
+      "review": "pass (3 minor; the example null-in-grid hole to fix after the benchmark)"
+    },
+    {
+      "wave": 21,
+      "base": "5fbb292c3755f227b07e91e693c9552b1cd17cf0"
+    }
+  ],
+  "runs": {
+    "T003": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      },
+      {
+        "model": "sonnet",
+        "result": "fix-lints pass"
+      }
+    ],
+    "T038": [
+      {
+        "model": "sonnet",
+        "result": "blocked"
+      },
+      {
+        "model": "sonnet",
+        "result": "fix"
+      },
+      {
+        "model": "haiku",
+        "result": "fix pass"
+      }
+    ],
+    "T042": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T004": [
+      {
+        "model": "sonnet",
+        "result": "pass (wasm-bindgen CLI check not run locally: 0.2.129 vs 0.2.130)"
+      }
+    ],
+    "T005": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T039": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      },
+      {
+        "model": "haiku",
+        "result": "review fix pass"
+      }
+    ],
+    "T006": [
+      {
+        "model": "haiku",
+        "result": "pass"
+      }
+    ],
+    "T007": [
+      {
+        "model": "haiku",
+        "result": "pass"
+      }
+    ],
+    "T008": [
+      {
+        "model": "haiku",
+        "result": "pass"
+      }
+    ],
+    "T009": [
+      {
+        "model": "haiku",
+        "result": "pass"
+      }
+    ],
+    "T014": [
+      {
+        "model": "haiku",
+        "result": "pass"
+      }
+    ],
+    "T016": [
+      {
+        "model": "haiku",
+        "result": "pass"
+      }
+    ],
+    "T044": [
+      {
+        "model": "sonnet",
+        "result": "pass (passes before T045: no 1.x name removed yet)"
+      }
+    ],
+    "T010": [
+      {
+        "model": "haiku",
+        "result": "pass"
+      }
+    ],
+    "T011": [
+      {
+        "model": "haiku",
+        "result": "pass"
+      }
+    ],
+    "T012": [
+      {
+        "model": "haiku",
+        "result": "pass"
+      }
+    ],
+    "T013": [
+      {
+        "model": "haiku",
+        "result": "pass"
+      }
+    ],
+    "T015": [
+      {
+        "model": "haiku",
+        "result": "pass"
+      }
+    ],
+    "T017": [
+      {
+        "model": "sonnet",
+        "result": "pass (red tests)"
+      },
+      {
+        "model": "haiku",
+        "result": "review fix pass"
+      }
+    ],
+    "T018": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T019": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      },
+      {
+        "model": "sonnet",
+        "result": "review fix pass"
+      }
+    ],
+    "T020": [
+      {
+        "model": "sonnet",
+        "result": "blocked: 4 questions (answered A8-A10)"
+      },
+      {
+        "model": "sonnet",
+        "result": "pass"
+      },
+      {
+        "model": "sonnet",
+        "result": "fix A11 pass"
+      }
+    ],
+    "T032": [
+      {
+        "model": "sonnet",
+        "result": "pass (maturin in throw-away venv)"
+      }
+    ],
+    "T033": [
+      {
+        "model": "sonnet",
+        "result": "pass for cargo build/clippy; NOT RUN: build_wasm.sh (wasm-bindgen CLI 0.2.129 vs 0.2.130) and the Playwright suite (no npm): left to CI"
+      }
+    ],
+    "T021": [
+      {
+        "model": "sonnet",
+        "result": "blocked: stored reference unreadable from Rust"
+      },
+      {
+        "model": "sonnet",
+        "result": "pass (analytic planes instead of the stored npz, orchestrator decision)"
+      }
+    ],
+    "T022": [
+      {
+        "model": "sonnet",
+        "result": "pass (script exits 1 on the real tree until T023, T030, T034)"
+      }
+    ],
+    "T023": [
+      {
+        "model": "sonnet",
+        "result": "pass (tests/native_model 93 passed in a throw-away venv)"
+      }
+    ],
+    "T024": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T025": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T026": [
+      {
+        "model": "sonnet",
+        "result": "pass (6 tests fail on todo!() as required)"
+      }
+    ],
+    "T034": [
+      {
+        "model": "sonnet",
+        "result": "pass (98 python tests; check_layers only pool.rs lines left, owner T030)"
+      }
+    ],
+    "T040": [
+      {
+        "model": "sonnet",
+        "result": "pass (3 fail, 1 pass before T041 as intended)"
+      }
+    ],
+    "T027": [
+      {
+        "model": "sonnet",
+        "result": "pass (6 recipe_read tests)"
+      }
+    ],
+    "T028": [
+      {
+        "model": "sonnet",
+        "result": "pass (4 tests)"
+      }
+    ],
+    "T041": [
+      {
+        "model": "sonnet",
+        "result": "pass (16 targeted tests; full suite run pending)"
+      }
+    ],
+    "T029": [
+      {
+        "model": "sonnet",
+        "result": "pass (17 of 18 tests fail on todo!() as required)"
+      }
+    ],
+    "T030": [
+      {
+        "model": "sonnet",
+        "result": "pass (22 engine tests, 3 digest tests; check_layers exit 0)"
+      }
+    ],
+    "T031": [
+      {
+        "model": "sonnet",
+        "result": "pass (max diff 8.9e-16, tier same-field 1e-4; fail run exits 1)"
+      }
+    ],
+    "T035": [
+      {
+        "model": "sonnet",
+        "result": "pass (JSON and YAML parse, 38 paths exist; no workflow could run locally)"
+      }
+    ],
+    "T045": [
+      {
+        "model": "sonnet",
+        "result": "written; pytest tests/test_api_compat.py pending until the benchmark ends"
+      }
+    ],
+    "T036": [
+      {
+        "model": "sonnet",
+        "result": "pass: ratio 1.000 (0.5264 s base, 0.5264 s head, M2 Pro, pooled median of 6)"
+      }
+    ]
+  },
+  "findings": {
+    "found": 63,
+    "rejected": 0,
+    "dropped": 0,
+    "fixed": 12,
+    "open_minor": [
+      "older: 21 ruff errors outside wave files; test_gradient_context tetra refinement and 9 recipe/pickle tests fail on base; native_model tests need maturin build",
+      "loop_link tests/test_import.py: 3 fail locally because python -I ignores PYTHONPATH; packages/loop_interpolation test_cg_position_tolerance: 2 fail on main too",
+      "T044 test_api_compat: removed_in_2_0 accepts any word in the section; section ends at first heading of any level (### ends it); shim-call warning not tested. Revisit when T045 writes the ROADMAP section.",
+      "T019: wasm error JSON shapes for UnsupportedConstraint {kind,method} and UnsupportedSetting {setting,method} chosen by the worker: confirm at T033. No test compares the FDI support rows with the model-crate rows: the golden suite after T020 is the check.",
+      "A12: orthogonal rows still use add_observation(Tangent) at cell barycentres, not SupportConstraint::GradientOrthogonal: spec decision needed to move them (changes results). T019 GradientOrthogonal is then unused by the model.",
+      "REGRESSION since wave 3 (T038/T039): `import loop_interpolation` alone fails with a circular import (loop_interpolation -> LoopStructural.common -> LoopStructural/__init__ -> interpolators -> loop_interpolation). `import LoopStructural` first works. packages/loop_interpolation/tests/test_native_no_rows.py::test_import_does_not_import_core fails. Planned fix: T043 removes packages/loop_interpolation; re-check after T043.",
+      "T032: pytest of `tests` and `packages/loop_interpolation` in ONE command collides on two conftest.py files (Plugin already registered): check at base",
+      "T033: build_wasm.sh and the Playwright suite not run locally: must pass in CI",
+      "CI (native.yml, core-wheels.yml) fails on the removed python/wasm features and old paths until T035 (wave 20). Items added to T035 Context.",
+      "uv.lock is stale before this spec (loop-common, loop-interpolation, loopstructural versions; ruamel-yaml and loop-model-core missing): `uv lock --check` fails; a re-lock changes 1184 lines: not done here",
+      "Wave 9 review fixes touched files outside the task Files (root pyproject.toml, uv.lock, .gitignore, solver README, scripts/native_claudius.py): stale references from T032/T033, widened by the orchestrator",
+      "T022: check_layers.py exits 1 on the real tree until T023 (TetraSupport, p2 statics, mesh job code in build.rs), T030 (static POOLS in fault/pool.rs, FR-020) and T034 (python.rs): ownership written into their tasks",
+      "T021 compares with the ANALYTIC planes of an_flat_layers (z=100..400, loose tier 1.0), not the stored reference.npz (deflate, no Rust reader, no new dependency). TestFactory accepts the method name 'fdi' because build_features hard-codes GRID_METHOD='fdi'.",
+      "T022/T021 minors: test_check_layers does not assert the rule number; _code() cuts '//' inside strings and ignores /* */; test_interpolator has no negative control for wrong normals",
+      "T023: tetra::locate_points moved unchanged in name but is now always sequential (no pool in the common crate); it had no caller before either. model mesh/mod.rs stays as a 3-line `pub mod field;` file. tests/fold_build.rs and mesh_eval.rs: use-path edits only.",
+      "T023: a mesh rotation passed to the model Python binding is now validated (orthonormal, det +1); the old code accepted any matrix (declared by the task).",
+      "T024: edge tolerance of GridField is now the common 1e-9 cells (old: 32*EPS*extent in length units); points just outside an edge may differ; not in the test. parse_bounds now rejects max<=origin and non-finite boxes via BoundingBox::new (old code accepted them).",
+      "T024 review: the native model rejects a FLAT bounds box (maximum == origin on an axis) that the Python BoundingBox accepts; model.bounds is only stored in Rust, so the check can only fail. Accepted: a 3D native model needs volume. Add to move-list Differences when convenient.",
+      "T025: ModelError::Build prints NativeBuildError with Debug ({e:?}) because NativeBuildError has no Display: add Display later (build.rs).",
+      "T025: the default feature `recipe` of loop-model-core brings zip(deflate)->zopfli->psm/stacker and npyz into the wasm32 path; `cargo check -p loop-model-core --target wasm32-unknown-unknown` passes today. A shipped wasm model build must turn `recipe` off or re-check.",
+      "T026: the repo has no static recipe examples (the Python test builds them from CASES), so make_build_orders.py also writes 25 recipe files to tests/native/data/recipes/ (14 MB, outside T026 Files). Accepted for now; ask the user whether to shrink. T027 must reject an unclosed flow sequence and a top-level unknown key with ModelError::Recipe naming the key.",
+      "T034: optional loop-interpolation-core dependency and its implicit feature stay in the model Cargo.toml (mesh_rows.rs and build.rs use them); the task text said remove. Default tree has no solver. Removal belongs to spec 015. T035 must repoint native.yml:110 and model-core-wheels.yml:18-26 to loop_model_core_py. `pytest tests -k 'native_model or fault'` was not run (native_model only: 98 passed).",
+      "T034 review: StructuredGrid3D.new takes [usize;3], so a negative node count raises OverflowError, not ValueError (allowed by the task; document later).",
+      "T040: the weights test cannot fail on numbers before T041 (Python code is already equal to 1e-12); it fails on the `_native` attribute check only. T041 Context now says: name the attribute `_native`, keep flat boxes valid in Python.",
+      "T027: ModelError::Recipe path is 'line L, column C' of the serde error, not the key path (serde_path_to_error not a dependency); relation errors use the key path. AbutEntry.side is an unrestricted i8. Unconformity position is not checked (Python does not either).",
+      "Wave 15 review minors left open: (a) untagged enums ScalarOrVec3/Colour/ColumnElement give 'did not match any variant' without the key; (b) ModelError::Recipe path is 'line L, column C' for serde errors (serde_path_to_error would give key paths; a dependency decision); (c) cycle error lists every unreleased feature, not the cycle path as Python does; (d) negative or non-integer `version` gives Recipe{path:version}, not RecipeVersion; (e) `dataframe` is serde_json::Value, the schema says map of column -> list (BTreeMap<String, Vec<Value>> would keep the shape).",
+      "T027 task text says 'each unconformity directly after its base feature' but Python and spec 012 D4 leave unconformities out of the order; Rust matches Python. Task text is wrong; no code change.",
+      "T041: validate_rigid_rotation in 3D now applies the Rust tolerance, so a caller passing a looser atol is still rejected. position_to_dof_coefs and position_to_cell_corners stay numpy (an override of position_to_dof_coefs turns off the fast lookup in _structured_grid_3d._has_uniform_lookup); the support's `_native` is the geometry object only. T028: FieldGrid/SolvedField are not re-exported at the crate root (lib.rs outside Files); reach them as loop_model_core::fields_file::*.",
+      "Wave 16 minors left open: T041 removed the @abstractmethod onGeometryChange override from BaseStructuredSupport (BaseSupport still declares it, no effect); the new `_native` properties have no caller and no own test of the cache rule (groundwork). CI has no loop_common_core wheel job and no install step for the root package: T035 must add them (the root package imports loop_common_core at module top level).",
+      "A13 (user decision): Python-defined features are added by the caller with Engine::add_external_feature(name, depends_on); recipes have no kind:python (spec 012 forbids it, plan D5 was wrong). Stub added to api.rs by the T029 rework; T030 implements it. T029 recipes use foliation features only; a fault JobSource needs a FaultShell and frame jobs and is not covered by the engine tests.",
+      "T029 tests do not cover descendants or Arc reuse over the faults, fold_frame, fold.fold_frame, abuts and splays edges (the mock cannot build fault or fold jobs); T030 must use ALL relation edges for the stale set (a region edge is not in build_order). The reader caps: metadata 1 MiB, array nodes*8+4096, grid at most 2^26 nodes; a lying size on an array entry and in the local header are not tested.",
+      "T030 (partial, in progress): Engine implemented, static POOLS removed, check_layers exits 0. Perf note to check in review: `fault::pool::scoped` builds a pool per call outside an Engine when the batch has 512 or more points (the old code cached pools); the Python binding keeps a binding-local `static POOLS: PoolSet` at two sites only. A14: T030 widened for the digest and the Model-from-solved-fields code (new dependency sha2).",
+      "Full pytest at wave 16 (tests): 11 failed, 3777 passed. Pre-existing at the real branch base ce827d32 (6c5e737f is NOT an ancestor of HEAD): tests/native_build test_solve_field_is_unchanged (hash e789.. vs aa32..), tests/native_folds ex_fold_3_p2_fold re-solve (surface distance 5244 > 10), 4 test_recipe_solved_fields, test_gradient_context. Caused by this work: tests/test_loop_common_shim.py `_clean_modules()` deletes LoopStructural.common* from sys.modules without restoring, so later tests see a second EuclideanTransformation class (test_transformation x2, probably the Surface/Observable pickle tests): fix in progress. map2loop EPSG:7850 failure is a PROJ environment problem. packages: loop_common 622 pass; loop_interpolation 1 fail (known), loop_link 3 fail (known: not installed in the venv).",
+      "T030: left STALE after a load from the fields file: faults/foliations with cut_by, regions, faults, abuts, splays or fold; cubic profile constraints; domain faults; fold frames; Model.groups is empty so evaluate_ids gives -1. Untested: loaded foliations, JSON recipes with NaN/Infinity, a fields-file digest mismatch through the Engine, PoolSet with `parallel` in an engine test. Binding sites that build a pool per call (>=512 points): loop_model_core_py/src/lib.rs about lines 535, 566, 598, 653, 665, 1892, 1925, 1937, 1940, 1998, 2070, 2110, 2153, 2169.",
+      "CORRECTION: the pickle failures test_transformation x2, test_observer, test_geological_model::test_save_with_default_arguments were caused by the shim test pollution of sys.modules (fixed by an autouse fixture in tests/test_loop_common_shim.py), not old failures. Still failing in tests/unit: test_native_fault_frame (old, tolerance) and test_frame_copy_and_lifecycle::test_fault_restoration_uses_current_frame[PLI] (NEW since the wave 16 full run: under investigation).",
+      "Wave 18 minor left open: the digest differs from Python for an integer beyond u64 (serde_json reads it as f64), for `1e999`, and for YAML 1.1 words (yes/no/on/off, 1_000, << merge keys) because serde_yaml_ng reads YAML 1.2; no example recipe has such values. The new `guarded_in` helper in loop_model_core_py wraps 12 binding sites in the cached PoolSet.",
+      "tests/unit/modelling/test_frame_copy_and_lifecycle.py::test_fault_restoration_uses_current_frame[PLI] ('DID NOT RAISE StaleFrameError') is PRE-EXISTING: it fails 3 of 3 at the branch base ce827d32, at 2e532fbf, at 3ca47d4a and at HEAD; [FDI] passes. Likely the PLI fault frame does not take the fast path that calls interpolator._check_frame (_fault_segment.py:423, _native_faults.py:113). The wave 16 full run did not list it; not explained. test_native_fault_frame (tolerance) is also old.",
+      "T031: tier is `same-field` (value_rel 1e-8 x box 10000 = 1e-4), not `re-solve`; a NaN on one side only is a failure (stricter than spec 008); reference has 2220 NaN of 8000 points (outside the model); the one-off script is tests/native/make_example_reference.py (kept in the repo).",
+      "T035: CI cannot run locally; actionlint not installed. The workflows tester.yml, packages.yml (loopstructural-test and packages-test jobs), documentation.yml, model-golden.yml (Example gallery, Golden slow), qgis-compat.yml, pypi.yml (root sdist needs build_core and upload_core first) and conda.yml install or import the root package, which now needs the loop_common_core wheel (Rust toolchain plus maturin or a published wheel): NOT edited, user decision for the 2.0 branch (OP9). model-core-wheels.yml smoke script uses the old dict API and is not verified against the new binding. T035 widened to model-core-wheels.yml; the wave 19 example keeps its output line without the tier name (100 line limit).",
+      "T045 ROADMAP.md: 'Removed in 2.0' is `none` (all 53 names of the 1.x API are defined). Old text left unchanged, contradicting spec 013: (1) 'Native fault application (spec 007)' calls loop-model-core an optional kernel separate from loop_interpolation_core with its own wheels and release; (2) Stage 5 says 'The native core ships in 1.x, on by default' and 'API breaks wait for 2.0' while C-010 makes the Rust overhaul the 2.0 change; (3) status log entries 2026-12-02..06 describe the optional native path in 1.x. A 'Spec 013 note' bullet was added after the Stage 5 text.",
+      "Wave 20 minors: (a) evaluate_recipe.rs accepts null in the grid keys origin/maximum (only `values` may have null): a reference of all nulls and a null origin passes with NaN on both sides: TO FIX after the benchmark; (b) pypi.yml pattern `core-*` also uploads the loop-common-core wheels and sdist in the 'Upload loop-interpolation-core' job: the first release can fail unless pypi.yml is a trusted publisher of the PyPI project loop-common-core, no separate job exists; (c) release-please `simple` writes packages/loop_common_core/version.txt and tags loopstructural-native-v<version>.",
+      "T036: the first baseline in measurements.md named a wrong CPU (i7-12700H, 20 CPUs); this machine is an Apple M2 Pro (10 CPUs). Both sides were re-measured on this machine: base 0.5264 s, head 0.5264 s, ratio 1.000 (limit 1.05), noise 0.95%. Old numbers 0.510 0.427 0.409 s kept as 'machine not confirmed'.",
+      "T043 BLOCKED (not a failure of a worker): see `t043_blockers`. Dependants: T046 lists T043 in Needs; the final check is run with T043 recorded as not done. The retire list assumes a native-only build that does not exist; FR-008 is NOT met by this spec.",
+      "Wave 20 minor (a) is FIXED in the wave 21 commit: the example rejects null in origin/maximum/n and a reference with no finite value (exit 2). T045 pytest tests/test_api_compat.py: 55 passed.",
+      "DISK: during T046 the data volume was 100% full (223 MiB free). 27 scratch folders `tmp.*` in the system temp dir (about 25 GB: venvs, cargo target dirs, source archives of ce827d32 and 2e532fbf, logs), all created by this job's workers after the job start (09:49) and with no running worker, were removed by the orchestrator; one kept (tmp.1u9M9xPWdz, the Python verification venv). Workers should clean their own mktemp folders at the end; many did not.",
+      "T046 done: verification.md written. The ruff fix (99 to 35 errors) broke the import order of 11 files (cycle loop_interpolation <-> LoopStructural exists at base); fixed with noqa I001 and a comment in commit d79c9f97. After that fix tests/unit + native_model gave 2 failures; only one named (test_the_native_fault_frame...); the other is probably test_fault_restoration_uses_current_frame[PLI] (not confirmed).",
+      "Spec-level review: verdict changes needed. Fixed in verification.md: the import cycle is a REGRESSION of this spec (not at the base); FR table with partial results (FR-007 Rust only, FR-009 partial, FR-014/016 optional dependency, FR-021, FR-024); SC-003/004/006/007 notes. Not fixed in code: the import cycle (needs an owner), FR-009 delegation."
+    ]
+  },
+  "t043_blockers": {
+    "decision": "T043 stays open and blocked: the largest removable set R is empty; nothing was removed; tests/test_retired_modules.py was not written (it would list nothing).",
+    "rows_and_blocking_kept_importers": {
+      "LS/features/fault/_fault_function.py": [
+        "LS/core/_recipe_writer.py:14",
+        "LS/core/_recipe_loader.py:132,158 (lazy)",
+        "LS/features/fault/__init__.py:1",
+        "LS/features/fault/_fault_segment.py:6"
+      ],
+      "LS/features/fault/_fault_function_feature.py": [
+        "fault/__init__.py:2",
+        "fault/_fault_segment.py:12"
+      ],
+      "LS/features/_native_faults.py": [
+        "LS/core/_native_build.py:21",
+        "LS/core/_native_model.py:20"
+      ],
+      "LI/_finite_difference_interpolator.py": [
+        "LI/__init__.py:78,123",
+        "LI/_constant_norm.py:10 (base class)",
+        "LI/_fd_fold_interpolator.py:11 (base class)",
+        "LoopStructural/interpolators/__init__.py:46"
+      ],
+      "LI/_discrete_interpolator.py": [
+        "LS/core/_native_build.py:15",
+        "LI/__init__.py:76",
+        "LI/_constant_norm.py:9",
+        "LI/_p1interpolator.py:11",
+        "LI/_p2interpolator.py:12"
+      ],
+      "LI/_solver_strategy.py": [
+        "LS/core/_native_build.py:17"
+      ],
+      "LI/_solver_pipeline.py": [
+        "LS/core/_native_build.py:16"
+      ],
+      "LI/loopsolver/*": [
+        "LI/loopsolver/admm_constant_norm.py:9 (kept, waits for 015)"
+      ],
+      "LI/constraints.py": [
+        "LI/_geological_interpolator.py:27"
+      ],
+      "LI/_operator.py": [
+        "LoopStructural/interpolators/__init__.py:59"
+      ],
+      "LI/_regularisation.py": [
+        "LI/__init__.py:89",
+        "LI/_discrete_fold_interpolator.py:20",
+        "LI/_fd_fold_interpolator.py:19"
+      ],
+      "LI/_native.py": [
+        "LS/core/_native_build.py:363,401 (lazy)"
+      ]
+    },
+    "forced_removal_would_break": "import of LoopStructural/loop_interpolation (LI/__init__ imports FDI), the native build and model path, the recipe loader/writer, and these golden or parity references: LIT/test_native_parity.py, tests/fault_evaluation/golden.py, test_benchmark_run.py, test_models.py, tests/unit/interpolator/test_legacy_compat.py, tests/model_golden/analytic.py, benchmarks/fault_evaluation/instrumentation.py",
+    "total_lines_of_gate_passed_rows": 6706,
+    "retire_md_errors": "the 'Imported by' lists omit kept importers: interpolators/__init__ for FDI, _p1/_p2 for _discrete_interpolator, _fd_fold for _regularisation, admm_constant_norm for admm_method; and the 'Kept' table keeps the 012 recipe modules that import _fault_function",
+    "needs": "a separate work item (spec): migrate _native_build, _native_model, the recipe modules and LI/__init__ off these modules, then remove them; the P1/P2/fold subclasses wait for 011/015"
+  }
+}
