@@ -13,6 +13,7 @@ import warnings
 from typing import Any
 
 import numpy as np
+
 from LoopStructural.common.geometry import BoundingBox, RigidRotationError, validate_rigid_rotation
 from LoopStructural.common.geometry._bounding_box import LoopValueError
 from LoopStructural.common.utils import LoopValueError as UtilsLoopValueError

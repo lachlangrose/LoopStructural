@@ -30,11 +30,14 @@ jobs:
           packages: libosmesa6-dev libgl1-mesa-dev
           version: 3.0
       - name: Install PyVista and dependencies
-        run: pip install -e .[docs,tests]
+        # pip does not read tool.uv.sources. loop-common-core is not on PyPI, and the
+        # published loop-common and loop-interpolation are older than this repository.
+        run: pip install ./packages/loop_common_core_py -e ./packages/loop_common -e ./packages/loop_interpolation -e .[docs,tests]
       - name: Install custom OSMesa VTK variant
         run: |
           pip uninstall vtk -y
-          pip install vtk-osmesa==9.3.0 --index-url https://gitlab.kitware.com/api/v4/projects/13/packages/pypi/simple
+          # pyvista needs VTK 9.3.1 or newer.
+          pip install vtk-osmesa==9.3.1 --index-url https://gitlab.kitware.com/api/v4/projects/13/packages/pypi/simple
       - name: Run example gallery
         run: pytest -m example_gallery tests/examples -v
 
@@ -74,7 +77,9 @@ jobs:
           python-version: "3.12"
           cache: "pip"
       - name: Install dependencies
-        run: pip install -e .[all,tests]
+        # pip does not read tool.uv.sources. loop-common-core is not on PyPI, and the
+        # published loop-common and loop-interpolation are older than this repository.
+        run: pip install ./packages/loop_common_core_py -e ./packages/loop_common -e ./packages/loop_interpolation -e .[all,tests]
       - name: Run golden slow tests
         run: pytest -m golden_slow ${{ matrix.paths }} -k "${{ matrix.select }}" -v
         # The select values are fixed text in this file, not user input.

@@ -119,13 +119,14 @@ jobs:
           python -m venv .venv
           if [ -f .venv/Scripts/activate ]; then source .venv/Scripts/activate; else source .venv/bin/activate; fi
           python -m pip install --upgrade pip
-          python -m pip install maturin numpy scipy pytest
+          python -m pip install maturin numpy scipy pytest dill
           python -m pip install -e packages/loop_common -e packages/loop_interpolation
           maturin develop --release -m packages/loop_common_core_py/Cargo.toml
           maturin develop --release -m packages/loop_interpolation_core_py/Cargo.toml
-          python -m pytest packages/loop_interpolation/tests -q
           maturin develop --release -m packages/loop_model_core_py/Cargo.toml
+          # The loop_interpolation test fixtures import LoopStructural.
           python -m pip install -e .
+          python -m pytest packages/loop_interpolation/tests -q
           python -m pytest tests/fault_evaluation -q
           python -m pytest tests/native_model -q
           python -m pytest tests/native_build -q

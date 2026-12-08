@@ -11,7 +11,6 @@ import re
 import subprocess
 import sys
 from pathlib import Path
-from typing import List, Optional
 
 SHARED = [
     "StructuredGrid3D", "BoundingBox", "RigidTransform", "TetraSupport",
@@ -24,10 +23,10 @@ ROW_EXCEPTIONS = ["model/mesh_rows.rs", "model/fold.rs"]
 ROW_WORDS = ["SparseProblem", "Problem::", "add_rows(", "loop_interpolation_core"]
 # `static` as a keyword: not a lifetime (`'static`) and not part of a longer word.
 STATIC_RE = re.compile(r"(?<![\w'])static\b|lazy_static|thread_local|\bOnceLock\b")
-DEF_RE = re.compile(r"\b(?:struct|enum|trait|type)\s+(%s)\b" % "|".join(SHARED))
+DEF_RE = re.compile(r"\b(?:struct|enum|trait|type)\s+({})\b".format("|".join(SHARED)))
 
 
-def _rs_files(src: Path) -> List[Path]:
+def _rs_files(src: Path) -> list[Path]:
     return sorted(src.rglob("*.rs")) if src.is_dir() else []
 
 
@@ -36,23 +35,23 @@ def _code(line: str) -> str:
     return line.split("//", 1)[0]
 
 
-def check_shared_definitions(root: Path) -> List[str]:
+def check_shared_definitions(root: Path) -> list[str]:
     """Rule 1: a shared name defined in the solver or model crate."""
-    out: List[str] = []
+    out: list[str] = []
     for crate in ("loop_interpolation_core", "loop_model_core"):
         for f in _rs_files(root / "packages" / crate / "src"):
             for n, line in enumerate(f.read_text(errors="replace").splitlines(), 1):
                 m = DEF_RE.search(_code(line))
                 if m:
-                    out.append("rule 1: %s:%d defines shared name %s" % (f.relative_to(root), n, m.group(1)))
+                    out.append(f"rule 1: {f.relative_to(root)}:{n} defines shared name {m.group(1)}")
     return out
 
 
-def _cargo_tree(root: Path, crate: str) -> "tuple[Optional[List[str]], str]":
+def _cargo_tree(root: Path, crate: str) -> tuple[list[str] | None, str]:
     try:
         r = subprocess.run(
             ["cargo", "tree", "-p", crate, "-e", "normal", "--prefix", "none"],
-            cwd=str(root), capture_output=True, text=True,
+            cwd=str(root), capture_output=True, text=True, check=False,
         )
     except OSError as exc:
         return None, str(exc)
@@ -61,25 +60,25 @@ def _cargo_tree(root: Path, crate: str) -> "tuple[Optional[List[str]], str]":
     return [ln.split()[0] for ln in r.stdout.splitlines() if ln.strip()], ""
 
 
-def check_dependencies(root: Path) -> List[str]:
+def check_dependencies(root: Path) -> list[str]:
     """Rules 2 and 3: forbidden crates in the dependency trees."""
-    out: List[str] = []
+    out: list[str] = []
     for crate in ENGINE_CRATES:
         names, err = _cargo_tree(root, crate)
         if names is None:
-            out.append("rule 2: cargo tree -p %s failed: %s" % (crate, err))
+            out.append(f"rule 2: cargo tree -p {crate} failed: {err}")
             continue
         for bad in FORBIDDEN_DEPS:
             if bad in names:
-                out.append("rule 2: %s depends on %s" % (crate, bad))
+                out.append(f"rule 2: {crate} depends on {bad}")
         if crate == "loop-model-core" and "loop-interpolation-core" in names:
             out.append("rule 3: loop-model-core depends on loop-interpolation-core")
     return out
 
 
-def check_rows_and_statics(root: Path) -> List[str]:
+def check_rows_and_statics(root: Path) -> list[str]:
     """Rules 4 and 5: row code and global state in the model crate."""
-    out: List[str] = []
+    out: list[str] = []
     src = root / "packages" / "loop_model_core" / "src"
     for f in _rs_files(src):
         rel = f.relative_to(src).as_posix()
@@ -87,14 +86,14 @@ def check_rows_and_statics(root: Path) -> List[str]:
             if rel not in ROW_EXCEPTIONS:
                 for w in ROW_WORDS:
                     if w in line:
-                        out.append("rule 4: %s:%d contains %s" % (f.relative_to(root), n, w))
+                        out.append(f"rule 4: {f.relative_to(root)}:{n} contains {w}")
             m = STATIC_RE.search(_code(line))
             if m:
-                out.append("rule 5: %s:%d contains %s" % (f.relative_to(root), n, m.group(0)))
+                out.append(f"rule 5: {f.relative_to(root)}:{n} contains {m.group(0)}")
     return out
 
 
-def main(argv: Optional[List[str]] = None) -> int:
+def main(argv: list[str] | None = None) -> int:
     """Run all checks. Returns the exit code."""
     default = Path(__file__).resolve().parents[3]
     ap = argparse.ArgumentParser(description=__doc__)

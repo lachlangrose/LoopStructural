@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import numpy as np
 import surfepy
+
 from LoopStructural.common.logging import get_logger as getLogger
 from LoopStructural.common.math import get_vectors
 

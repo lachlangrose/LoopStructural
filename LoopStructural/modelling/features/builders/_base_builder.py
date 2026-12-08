@@ -1,7 +1,6 @@
 from contextvars import ContextVar
 
 from LoopStructural.common._revision_counter import bump_owner
-
 from LoopStructural.utils import getLogger
 
 logger = getLogger(__name__)

@@ -9,11 +9,12 @@ from time import perf_counter
 from typing import Callable
 
 import numpy as np
+from scipy import sparse  # import sparse.coo_matrix, sparse.bmat, sparse.eye
+from scipy.sparse.linalg import LinearOperator
+
 from LoopStructural.common._revision_counter import bump_owner
 from LoopStructural.common.logging import get_logger as getLogger
 from LoopStructural.common.math import get_vectors
-from scipy import sparse  # import sparse.coo_matrix, sparse.bmat, sparse.eye
-from scipy.sparse.linalg import LinearOperator
 
 from . import _solver_pipeline, _solver_strategy
 from ._diagnostics import ConstraintDiagnosticsReport, ConstraintFamilyDiagnostics

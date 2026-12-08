@@ -1,4 +1,5 @@
-from __future__ import annotations
+# Import LoopStructural first: loop_interpolation and LoopStructural import each other.
+from __future__ import annotations  # noqa: I001
 
 import numpy as np
 import pytest
