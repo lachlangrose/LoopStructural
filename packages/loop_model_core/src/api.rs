@@ -42,6 +42,12 @@ pub struct UpdateReport {
     pub built: Vec<String>,
     /// The solve reports of the built features.
     pub reports: Vec<SolveReport>,
+    /// The events of the recipe that the update cannot build.
+    pub not_built_events: Vec<String>,
+    /// The features that the update did not build because a relationship blocks them.
+    pub blocked: Vec<String>,
+    /// For each feature with excluded data rows, its name and the number of these rows.
+    pub excluded_rows: Vec<(String, usize)>,
 }
 
 #[cfg(feature = "recipe")]
@@ -54,6 +60,7 @@ mod engine {
     use crate::edit::Edit;
     use crate::error::ModelError;
     use crate::impact::Impact;
+    use crate::instructions::{make_job, not_implemented};
     use crate::load::{empty_model, model_from_fields, recipe_digest};
     use crate::model::Model;
     use crate::model::build::{Job, Target};
@@ -315,6 +322,34 @@ mod engine {
             crate::save::save(&self.definition, path)
         }
 
+        /// Save the recipe, its data and the solved fields. `path` is the new recipe file.
+        ///
+        /// Not implemented: it returns `Instructions`.
+        pub fn save_with_fields(&self, path: &std::path::Path) -> Result<(), ModelError> {
+            crate::groups::column_groups(self.recipe(), &self.indices)?;
+            Err(not_implemented(&path.display().to_string()))
+        }
+
+        /// Return the build job of a feature. It solves nothing.
+        ///
+        /// Not implemented: it returns `Instructions`.
+        pub fn instructions(&self, feature: &str) -> Result<Job, ModelError> {
+            let slot = self.indices.get(feature).copied();
+            let slot = slot.unwrap_or(self.model.features.len());
+            make_job(&self.definition, feature, slot).map(|(job, _)| job)
+        }
+
+        /// Return the gradient of a feature at each world point.
+        ///
+        /// Not implemented: it returns `Instructions`.
+        pub fn evaluate_gradients(
+            &self,
+            feature: &str,
+            _points: &[[f64; 3]],
+        ) -> Result<Vec<[f64; 3]>, ModelError> {
+            Err(not_implemented(feature))
+        }
+
         /// Return the revision of a feature. It grows with each `mark_changed` of the feature.
         pub fn revision(&self, feature: &str) -> Option<u64> {
             self.revisions.get(feature).copied()
@@ -437,7 +472,13 @@ mod engine {
             self.model = snapshot;
             self.indices = indices;
             self.stale.clear();
-            Ok(UpdateReport { built, reports })
+            Ok(UpdateReport {
+                built,
+                reports,
+                not_built_events: Vec::new(),
+                blocked: Vec::new(),
+                excluded_rows: Vec::new(),
+            })
         }
 
         /// Evaluate a feature at 3n world values. The result is NaN outside the feature.

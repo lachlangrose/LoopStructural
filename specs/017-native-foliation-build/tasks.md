@@ -96,7 +96,7 @@
 
 ## Phase 2: Foundation
 
-- [ ] T006 [Found] [M] Add the error variants, modules and failing stubs (plan D4 to D7).
+- [x] T006 [Found] [M] Add the error variants, modules and failing stubs (plan D4 to D7).
   - Files: `packages/loop_model_core/src/error.rs`, `packages/loop_model_core/src/instructions/`, `packages/loop_model_core/src/groups.rs`, `packages/loop_model_core/src/api.rs`, `packages/loop_model_core/src/lib.rs`
   - Needs: T004, T005
   - Wave: 5

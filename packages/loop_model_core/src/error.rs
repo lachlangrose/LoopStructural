@@ -30,6 +30,16 @@ pub enum ModelError {
     Edit { reason: String },
     /// `users` need the item `name`.
     InUse { name: String, users: Vec<String> },
+    /// The engine cannot make the build instructions of a feature.
+    Instructions { feature: String, reason: String },
+    /// The model has events that the engine cannot build.
+    UnsupportedEvents { events: Vec<String> },
+    /// The solve of a feature did not converge.
+    NoConvergence { feature: String },
+    /// The model has edits that no update has applied.
+    PendingEdits,
+    /// The engine cannot build these features.
+    Blocked { features: Vec<String> },
     /// An error of the core crate.
     Core(CoreError),
     /// An error of a native build.
@@ -68,6 +78,19 @@ impl fmt::Display for ModelError {
             ModelError::Edit { reason } => write!(f, "edit error: {reason}"),
             ModelError::InUse { name, users } => {
                 write!(f, "{name} is in use by: {}", users.join(", "))
+            }
+            ModelError::Instructions { feature, reason } => {
+                write!(f, "instruction error for feature {feature}: {reason}")
+            }
+            ModelError::UnsupportedEvents { events } => {
+                write!(f, "unsupported events: {}", events.join(", "))
+            }
+            ModelError::NoConvergence { feature } => {
+                write!(f, "the solve of feature {feature} did not converge")
+            }
+            ModelError::PendingEdits => write!(f, "there are pending edits, update first"),
+            ModelError::Blocked { features } => {
+                write!(f, "blocked features: {}", features.join(", "))
             }
             ModelError::Core(e) => write!(f, "{e}"),
             ModelError::Build(e) => write!(f, "build error: {e:?}"),

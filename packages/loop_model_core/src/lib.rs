@@ -12,7 +12,11 @@ pub mod fault;
 #[cfg(feature = "recipe")]
 pub mod fields_file;
 #[cfg(feature = "recipe")]
+mod groups;
+#[cfg(feature = "recipe")]
 pub mod impact;
+#[cfg(feature = "recipe")]
+mod instructions;
 #[cfg(feature = "recipe")]
 pub mod load;
 pub mod mesh;
