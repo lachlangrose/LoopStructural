@@ -322,7 +322,7 @@
   - Done when: `git diff ROADMAP.md` shows only the 017 status of the Rust-only workflow sequence as "built".
   - Context: In the sequence of specs 016, 017 and later, change the status of 017: foliation instructions (FDI, PLI, P2), build, unit ids, partial update, undo and solved fields are in `loop-model-core`; faults, folds and unconformities are later specs. Simplified Technical English.
 
-- [ ] T025 [Finish] [M] Run the final checks and write `verification.md`.
+- [x] T025 [Finish] [M] Run the final checks and write `verification.md`.
   - Files: `specs/017-native-foliation-build/verification.md`
   - Needs: T023, T024
   - Wave: 15

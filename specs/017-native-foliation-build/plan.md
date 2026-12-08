@@ -61,7 +61,10 @@ later question.
   (its reference job from Python has none). The default P2 case builds
   (132022 nodes, 56153 iterations) but takes about 18 minutes on a busy
   machine. OPEN for the maintainer: a smaller default `nelements` for P2 or a
-  better preconditioner.
+  better preconditioner. A P2 job that cannot converge now runs up to
+  `10 * n_nodes` iterations (hours at the default size) before the error.
+- T025: `test_fault_model_recipe_round_trip[f2_u2]` is not in `baseline.md`. It
+  is accepted as unstable: 2 failures in 20 runs here and on the start commit.
 - T021, points on element faces: the bucket search of `src/mesh/search.rs` (a
   file that the plan does not list) takes an element within 1e-10 only when no
   element passes the strict test, so a loaded field has values on shared faces.
@@ -141,7 +144,7 @@ and `P1_CN` give an error.
 | `ipw` | yes | error | 1.0 |
 | `cgw` | error | yes | from `regularisation`; an explicit value wins |
 | `solver` | `cg` or `native` | same | `cg` |
-| `solver_kwargs.maxiter` | yes | yes | FDI: `10 * n_nodes`; mesh: not set |
+| `solver_kwargs.maxiter` | yes | yes | FDI and P2: `10 * n_nodes`; PLI: not set |
 | `solver_kwargs.rtol`, `.atol` | error | error | |
 | `position_tolerance` (setting) | error | error | |
 

@@ -75,6 +75,11 @@
       "wave": 14,
       "base": "16d81f2d",
       "review": "pass"
+    },
+    {
+      "wave": 15,
+      "base": "e3432161",
+      "review": "documents only; code covered by the spec review"
     }
   ],
   "runs": {
@@ -225,13 +230,19 @@
         "model": "haiku",
         "result": "pass"
       }
+    ],
+    "T025": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
     ]
   },
   "findings": {
-    "found": 42,
+    "found": 44,
     "rejected": 0,
     "dropped": 0,
-    "fixed": 14,
+    "fixed": 15,
     "open_minor": [
       "Pair row limit: the engine limit is a total (FR-003 text); Python applies 100000 to each id pair. No test has 3 ids that separate the rules.",
       "us1_a_unit_with_no_id_is_an_error accepts any error.",
@@ -258,8 +269,9 @@
       "native.yml path filters do not include LoopStructural/modelling/core/** or tests/model_golden/cases/**.",
       "The Python load test needs only one finite point (isfinite(...).any()).",
       "The docstring of the Python load test does not say that it also skips without loop_model_core.",
-      "Default P2 build takes about 18 minutes (132022 nodes, 56153 iterations)."
+      "Default P2 build takes about 18 minutes (132022 nodes, 56153 iterations).",
+      "A P2 job that cannot converge runs up to 10 * n_nodes iterations (hours at the default size) before NoConvergence."
     ]
   },
-  "spec_review": "changes needed (opus); 1 major fixed"
+  "spec_review": "changes needed (opus); 1 major fixed, second review pass"
 }
