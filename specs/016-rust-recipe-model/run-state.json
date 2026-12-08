@@ -13,6 +13,11 @@
     {
       "wave": 2,
       "base": "acea1f53",
+      "review": "pass"
+    },
+    {
+      "wave": 3,
+      "base": "2df00a20",
       "review": "pending"
     }
   ],
@@ -37,6 +42,12 @@
       }
     ],
     "T007": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T004": [
       {
         "model": "sonnet",
         "result": "pass"

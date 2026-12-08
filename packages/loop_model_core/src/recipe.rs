@@ -8,9 +8,10 @@
 use std::cmp::Reverse;
 use std::collections::{BTreeMap, BinaryHeap};
 
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
+use crate::data::InlineFrame;
 use crate::error::ModelError;
 
 /// The schema name of a recipe.
@@ -19,7 +20,7 @@ const SCHEMA_NAME: &str = "LoopStructural.GeologicalModelRecipe";
 const SUPPORTED_VERSION: u32 = 2;
 
 /// A parsed recipe.
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Recipe {
     /// The `model` key.
@@ -31,7 +32,7 @@ pub struct Recipe {
 }
 
 /// A number or a list of three numbers.
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(untagged)]
 pub enum ScalarOrVec3 {
     /// One number.
@@ -41,7 +42,7 @@ pub enum ScalarOrVec3 {
 }
 
 /// A colour: a name or a list of numbers.
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(untagged)]
 pub enum Colour {
     /// A colour name or a hex string.
@@ -51,7 +52,7 @@ pub enum Colour {
 }
 
 /// An element of a column: a unit or an unconformity.
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(untagged)]
 pub enum ColumnElement {
     /// A unit.
@@ -61,7 +62,7 @@ pub enum ColumnElement {
 }
 
 /// A source of data: inline or a file reference.
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum DataSource {
     /// Data in the recipe.
@@ -71,7 +72,7 @@ pub enum DataSource {
 }
 
 /// A function of a fault profile.
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum FunctionSpec {
     /// The function that is always one.
@@ -87,32 +88,32 @@ pub enum FunctionSpec {
 }
 
 /// The `OnesFunction` definition of the schema. The `type` key is the tag.
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct OnesFunction {}
 
 /// The `ZerosFunction` definition of the schema. The `type` key is the tag.
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct ZerosFunction {}
 
 /// The `SmoothPeakFunction` definition of the schema. The `type` key is the tag.
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct SmoothPeakFunction {}
 
 /// The `BaseFaultProfile` definition of the schema. The `type` key is the tag.
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct BaseFaultProfile {}
 
 /// The `BaseFault3DProfile` definition of the schema. The `type` key is the tag.
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct BaseFault3DProfile {}
 
 /// A fault displacement profile.
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "type")]
 pub enum Profile {
     /// The profile `BaseFault`.
@@ -125,7 +126,7 @@ pub enum Profile {
 }
 
 /// A feature of the model.
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum Feature {
     /// A foliation.
@@ -143,7 +144,7 @@ pub enum Feature {
 }
 
 /// The list of interpolator types.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum InterpolatorType {
     /// Finite difference interpolation.
     FDI,
@@ -166,7 +167,7 @@ pub enum InterpolatorType {
 }
 
 /// The rule that samples a constraint in an element.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum SampleRule {
     /// The centre of the element.
@@ -176,7 +177,7 @@ pub enum SampleRule {
 }
 
 /// The type of a fold profile.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum ProfileType {
     /// A Fourier series.
     #[serde(rename = "FOURIER_SERIES")]
@@ -187,7 +188,7 @@ pub enum ProfileType {
 }
 
 /// The action for the alignment of the fold gradient.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum DgzAlignment {
     /// Do nothing.
@@ -199,7 +200,7 @@ pub enum DgzAlignment {
 }
 
 /// The side of a cut that the model keeps.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Keep {
     /// Keep the part below the value.
@@ -209,7 +210,7 @@ pub enum Keep {
 }
 
 /// The type of an unconformity in a column.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum ColumnUnconformityType {
     /// An erosion surface.
@@ -219,7 +220,7 @@ pub enum ColumnUnconformityType {
 }
 
 /// The type of an unconformity.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum UnconformityType {
     /// An erosional unconformity.
@@ -229,7 +230,7 @@ pub enum UnconformityType {
 }
 
 /// The kind of a region.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum RegionKind {
     /// The whole model.
@@ -241,7 +242,7 @@ pub enum RegionKind {
 }
 
 /// The kind of a cubic constraint.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum CubicConstraintType {
     /// A value constraint.
@@ -259,6 +260,15 @@ pub enum Side {
     Negative,
 }
 
+impl Serialize for Side {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        serializer.serialize_i64(match self {
+            Side::Positive => 1,
+            Side::Negative => -1,
+        })
+    }
+}
+
 impl<'de> Deserialize<'de> for Side {
     fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
         match i64::deserialize(deserializer)? {
@@ -272,7 +282,7 @@ impl<'de> Deserialize<'de> for Side {
 }
 
 /// The `AbutEntry` definition of the schema.
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct AbutEntry {
     /// The `fault` key.
@@ -282,12 +292,14 @@ pub struct AbutEntry {
 }
 
 /// The `BoundingBoxEntry` definition of the schema.
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct BoundingBoxEntry {
     /// The `local_origin` key.
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub local_origin: Option<[f64; 3]>,
     /// The `local_rotation` key.
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub local_rotation: Option<[[f64; 3]; 3]>,
     /// The `maximum` key.
     pub maximum: [f64; 3],
@@ -298,7 +310,7 @@ pub struct BoundingBoxEntry {
 }
 
 /// The `ColumnEntry` definition of the schema.
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct ColumnEntry {
     /// The `elements` key.
@@ -308,7 +320,7 @@ pub struct ColumnEntry {
 }
 
 /// The `ColumnUnconformityEntry` definition of the schema.
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct ColumnUnconformityEntry {
     /// The `name` key.
@@ -316,11 +328,12 @@ pub struct ColumnUnconformityEntry {
     /// The `unconformity_type` key.
     pub unconformity_type: ColumnUnconformityType,
     /// The `uuid` key.
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub uuid: Option<String>,
 }
 
 /// The `CompositeFunction` definition of the schema.
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct CompositeFunction {
     /// The `negative` key.
@@ -330,7 +343,7 @@ pub struct CompositeFunction {
 }
 
 /// The `CubicConstraint` definition of the schema.
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct CubicConstraint {
     /// The `type` key.
@@ -343,21 +356,24 @@ pub struct CubicConstraint {
 }
 
 /// The `CubicFunction` definition of the schema.
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct CubicFunction {
     /// The `constraints` key.
     pub constraints: Vec<CubicConstraint>,
     /// The `lim` key.
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub lim: Option<[f64; 2]>,
     /// The `max` key.
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub max: Option<f64>,
     /// The `min` key.
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub min: Option<f64>,
 }
 
 /// The `CutEntry` definition of the schema.
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct CutEntry {
     /// The `feature` key.
@@ -369,7 +385,7 @@ pub struct CutEntry {
 }
 
 /// The `DisplacementProfile` definition of the schema.
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct DisplacementProfile {
     /// The `gx` key.
@@ -383,513 +399,699 @@ pub struct DisplacementProfile {
 }
 
 /// The `DomainFaultEntry` definition of the schema.
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct DomainFaultEntry {
     /// The `cut_by` key.
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub cut_by: Option<Vec<CutEntry>>,
     /// The `faults` key.
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub faults: Option<Vec<String>>,
     /// The `name` key.
     pub name: String,
     /// The `regions` key.
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub regions: Option<Vec<RegionEntry>>,
     /// The `settings` key.
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub settings: Option<ScalarSettings>,
 }
 
 /// The `FaultEntry` definition of the schema.
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct FaultEntry {
     /// The `abuts` key.
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub abuts: Option<Vec<AbutEntry>>,
     /// The `cut_by` key.
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub cut_by: Option<Vec<CutEntry>>,
     /// The `data_source` key.
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub data_source: Option<DataSource>,
     /// The `displacement` key.
     pub displacement: f64,
     /// The `faults` key.
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub faults: Option<Vec<String>>,
     /// The `geometry_updates` key.
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub geometry_updates: Option<Vec<GeometryUpdate>>,
     /// The `name` key.
     pub name: String,
     /// The `profile` key.
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub profile: Option<Profile>,
     /// The `regions` key.
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub regions: Option<Vec<RegionEntry>>,
     /// The `settings` key.
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub settings: Option<FaultSettings>,
     /// The `splays` key.
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub splays: Option<Vec<String>>,
     /// The `steps` key.
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub steps: Option<i64>,
 }
 
 /// The `FaultSettings` definition of the schema.
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct FaultSettings {
     /// The `buffer` key.
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub buffer: Option<f64>,
     /// The `cpw` key.
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub cpw: Option<f64>,
     /// The `fault_bounding_box_buffer` key.
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub fault_bounding_box_buffer: Option<f64>,
     /// The `fault_buffer` key.
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub fault_buffer: Option<f64>,
     /// The `fault_center` key.
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub fault_center: Option<[f64; 3]>,
     /// The `fault_dip` key.
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub fault_dip: Option<f64>,
     /// The `fault_dip_anisotropy` key.
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub fault_dip_anisotropy: Option<f64>,
     /// The `fault_normal_vector` key.
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub fault_normal_vector: Option<[f64; 3]>,
     /// The `fault_pitch` key.
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub fault_pitch: Option<f64>,
     /// The `fault_slip_vector` key.
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub fault_slip_vector: Option<[f64; 3]>,
     /// The `fault_trace_anisotropy` key.
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub fault_trace_anisotropy: Option<f64>,
     /// The `force_mesh_geometry` key.
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub force_mesh_geometry: Option<bool>,
     /// The `gpw` key.
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub gpw: Option<f64>,
     /// The `intermediate_axis` key.
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub intermediate_axis: Option<f64>,
     /// The `interpolatortype` key.
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub interpolatortype: Option<InterpolatorType>,
     /// The `ipw` key.
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub ipw: Option<f64>,
     /// The `major_axis` key.
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub major_axis: Option<f64>,
     /// The `minor_axis` key.
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub minor_axis: Option<f64>,
     /// The `nelements` key.
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub nelements: Option<f64>,
     /// The `npw` key.
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub npw: Option<f64>,
     /// The `orthogonal_sample_rule` key.
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub orthogonal_sample_rule: Option<SampleRule>,
     /// The `points` key.
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub points: Option<bool>,
     /// The `position_tolerance` key.
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub position_tolerance: Option<f64>,
     /// The `regularisation` key.
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub regularisation: Option<ScalarOrVec3>,
     /// The `solver` key.
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub solver: Option<String>,
     /// The `solver_kwargs` key.
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub solver_kwargs: Option<SolverKwargs>,
     /// The `step` key.
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub step: Option<i64>,
     /// The `tol` key.
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub tol: Option<f64>,
     /// The `tpw` key.
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub tpw: Option<f64>,
     /// The `w1` key.
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub w1: Option<f64>,
     /// The `w2` key.
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub w2: Option<f64>,
     /// The `w3` key.
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub w3: Option<f64>,
 }
 
 /// The `FoldBlock` definition of the schema.
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct FoldBlock {
     /// The `fold_frame` key.
     pub fold_frame: String,
     /// The `settings` key.
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub settings: Option<FoldSettings>,
 }
 
 /// The `FoldFrameEntry` definition of the schema.
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct FoldFrameEntry {
     /// The `cut_by` key.
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub cut_by: Option<Vec<CutEntry>>,
     /// The `data_source` key.
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub data_source: Option<DataSource>,
     /// The `faults` key.
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub faults: Option<Vec<String>>,
     /// The `name` key.
     pub name: String,
     /// The `regions` key.
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub regions: Option<Vec<RegionEntry>>,
     /// The `settings` key.
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub settings: Option<FrameSettings>,
 }
 
 /// The `FoldSettings` definition of the schema.
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct FoldSettings {
     /// The `av_fold_axis` key.
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub av_fold_axis: Option<bool>,
     /// The `axis_calculate_wavelength` key.
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub axis_calculate_wavelength: Option<bool>,
     /// The `axis_profile_type` key.
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub axis_profile_type: Option<ProfileType>,
     /// The `axis_wl` key.
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub axis_wl: Option<f64>,
     /// The `fold_axis` key.
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub fold_axis: Option<[f64; 3]>,
     /// The `fold_axis_w` key.
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub fold_axis_w: Option<f64>,
     /// The `fold_norm` key.
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub fold_norm: Option<f64>,
     /// The `fold_normalisation` key.
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub fold_normalisation: Option<f64>,
     /// The `fold_orientation` key.
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub fold_orientation: Option<f64>,
     /// The `fold_regularisation` key.
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub fold_regularisation: Option<[f64; 3]>,
     /// The `fold_weights` key.
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub fold_weights: Option<FoldWeights>,
     /// The `invert_fold_norm` key.
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub invert_fold_norm: Option<bool>,
     /// The `limb_calculate_wavelength` key.
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub limb_calculate_wavelength: Option<bool>,
     /// The `limb_profile_type` key.
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub limb_profile_type: Option<ProfileType>,
     /// The `limb_wl` key.
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub limb_wl: Option<f64>,
     /// The `svario` key.
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub svario: Option<bool>,
 }
 
 /// The `FoldWeights` definition of the schema.
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct FoldWeights {
     /// The `dgz_alignment` key.
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub dgz_alignment: Option<DgzAlignment>,
     /// The `fold_axis_w` key.
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub fold_axis_w: Option<f64>,
     /// The `fold_norm` key.
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub fold_norm: Option<f64>,
     /// The `fold_normalisation` key.
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub fold_normalisation: Option<f64>,
     /// The `fold_orientation` key.
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub fold_orientation: Option<f64>,
     /// The `fold_regularisation` key.
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub fold_regularisation: Option<[f64; 3]>,
     /// The `sample_rule` key.
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub sample_rule: Option<SampleRule>,
 }
 
 /// The `FoldedFoldFrameEntry` definition of the schema.
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct FoldedFoldFrameEntry {
     /// The `cut_by` key.
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub cut_by: Option<Vec<CutEntry>>,
     /// The `data_source` key.
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub data_source: Option<DataSource>,
     /// The `faults` key.
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub faults: Option<Vec<String>>,
     /// The `fold_frame` key.
     pub fold_frame: String,
     /// The `name` key.
     pub name: String,
     /// The `regions` key.
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub regions: Option<Vec<RegionEntry>>,
     /// The `settings` key.
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub settings: Option<FoldedFoldFrameSettings>,
 }
 
 /// The `FoldedFoldFrameSettings` definition of the schema.
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct FoldedFoldFrameSettings {
     /// The `av_fold_axis` key.
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub av_fold_axis: Option<bool>,
     /// The `axis_calculate_wavelength` key.
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub axis_calculate_wavelength: Option<bool>,
     /// The `axis_profile_type` key.
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub axis_profile_type: Option<ProfileType>,
     /// The `axis_wl` key.
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub axis_wl: Option<f64>,
     /// The `buffer` key.
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub buffer: Option<f64>,
     /// The `cpw` key.
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub cpw: Option<f64>,
     /// The `fold_axis` key.
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub fold_axis: Option<[f64; 3]>,
     /// The `fold_axis_w` key.
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub fold_axis_w: Option<f64>,
     /// The `fold_norm` key.
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub fold_norm: Option<f64>,
     /// The `fold_normalisation` key.
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub fold_normalisation: Option<f64>,
     /// The `fold_orientation` key.
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub fold_orientation: Option<f64>,
     /// The `fold_regularisation` key.
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub fold_regularisation: Option<[f64; 3]>,
     /// The `fold_weights` key.
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub fold_weights: Option<FoldWeights>,
     /// The `gpw` key.
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub gpw: Option<f64>,
     /// The `interpolatortype` key.
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub interpolatortype: Option<InterpolatorType>,
     /// The `ipw` key.
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub ipw: Option<f64>,
     /// The `limb_calculate_wavelength` key.
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub limb_calculate_wavelength: Option<bool>,
     /// The `limb_profile_type` key.
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub limb_profile_type: Option<ProfileType>,
     /// The `limb_wl` key.
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub limb_wl: Option<f64>,
     /// The `nelements` key.
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub nelements: Option<f64>,
     /// The `npw` key.
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub npw: Option<f64>,
     /// The `orthogonal_sample_rule` key.
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub orthogonal_sample_rule: Option<SampleRule>,
     /// The `position_tolerance` key.
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub position_tolerance: Option<f64>,
     /// The `regularisation` key.
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub regularisation: Option<ScalarOrVec3>,
     /// The `solver` key.
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub solver: Option<String>,
     /// The `solver_kwargs` key.
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub solver_kwargs: Option<SolverKwargs>,
     /// The `step` key.
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub step: Option<i64>,
     /// The `svario` key.
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub svario: Option<bool>,
     /// The `tol` key.
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub tol: Option<f64>,
     /// The `tpw` key.
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub tpw: Option<f64>,
     /// The `w1` key.
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub w1: Option<f64>,
     /// The `w2` key.
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub w2: Option<f64>,
     /// The `w3` key.
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub w3: Option<f64>,
 }
 
 /// The `FoldedFoliationEntry` definition of the schema.
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct FoldedFoliationEntry {
     /// The `cut_by` key.
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub cut_by: Option<Vec<CutEntry>>,
     /// The `data_source` key.
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub data_source: Option<DataSource>,
     /// The `faults` key.
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub faults: Option<Vec<String>>,
     /// The `fold_frame` key.
     pub fold_frame: String,
     /// The `name` key.
     pub name: String,
     /// The `regions` key.
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub regions: Option<Vec<RegionEntry>>,
     /// The `settings` key.
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub settings: Option<FoldedFoliationSettings>,
 }
 
 /// The `FoldedFoliationSettings` definition of the schema.
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct FoldedFoliationSettings {
     /// The `av_fold_axis` key.
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub av_fold_axis: Option<bool>,
     /// The `axis_calculate_wavelength` key.
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub axis_calculate_wavelength: Option<bool>,
     /// The `axis_profile_type` key.
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub axis_profile_type: Option<ProfileType>,
     /// The `axis_wl` key.
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub axis_wl: Option<f64>,
     /// The `buffer` key.
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub buffer: Option<f64>,
     /// The `cgw` key.
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub cgw: Option<f64>,
     /// The `cpw` key.
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub cpw: Option<f64>,
     /// The `fold_axis` key.
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub fold_axis: Option<[f64; 3]>,
     /// The `fold_axis_w` key.
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub fold_axis_w: Option<f64>,
     /// The `fold_norm` key.
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub fold_norm: Option<f64>,
     /// The `fold_normalisation` key.
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub fold_normalisation: Option<f64>,
     /// The `fold_orientation` key.
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub fold_orientation: Option<f64>,
     /// The `fold_regularisation` key.
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub fold_regularisation: Option<[f64; 3]>,
     /// The `fold_weights` key.
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub fold_weights: Option<FoldWeights>,
     /// The `gpw` key.
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub gpw: Option<f64>,
     /// The `interpolatortype` key.
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub interpolatortype: Option<InterpolatorType>,
     /// The `invert_fold_norm` key.
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub invert_fold_norm: Option<bool>,
     /// The `ipw` key.
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub ipw: Option<f64>,
     /// The `limb_calculate_wavelength` key.
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub limb_calculate_wavelength: Option<bool>,
     /// The `limb_profile_type` key.
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub limb_profile_type: Option<ProfileType>,
     /// The `limb_wl` key.
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub limb_wl: Option<f64>,
     /// The `nelements` key.
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub nelements: Option<f64>,
     /// The `npw` key.
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub npw: Option<f64>,
     /// The `position_tolerance` key.
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub position_tolerance: Option<f64>,
     /// The `regularisation` key.
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub regularisation: Option<f64>,
     /// The `solver` key.
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub solver: Option<String>,
     /// The `solver_kwargs` key.
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub solver_kwargs: Option<SolverKwargs>,
     /// The `svario` key.
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub svario: Option<bool>,
     /// The `tol` key.
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub tol: Option<f64>,
     /// The `tpw` key.
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub tpw: Option<f64>,
 }
 
 /// The `FoliationEntry` definition of the schema.
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct FoliationEntry {
     /// The `cut_by` key.
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub cut_by: Option<Vec<CutEntry>>,
     /// The `data_source` key.
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub data_source: Option<DataSource>,
     /// The `faults` key.
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub faults: Option<Vec<String>>,
     /// The `fold` key.
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub fold: Option<FoldBlock>,
     /// The `frame` key.
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub frame: Option<FrameBlock>,
     /// The `name` key.
     pub name: String,
     /// The `regions` key.
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub regions: Option<Vec<RegionEntry>>,
     /// The `settings` key.
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub settings: Option<ScalarSettings>,
 }
 
 /// The `FrameBlock` definition of the schema.
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct FrameBlock {
     /// The `settings` key.
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub settings: Option<FrameBlockSettings>,
 }
 
 /// The `FrameBlockSettings` definition of the schema.
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct FrameBlockSettings {
     /// The `buffer` key.
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub buffer: Option<f64>,
 }
 
 /// The `FrameSettings` definition of the schema.
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct FrameSettings {
     /// The `buffer` key.
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub buffer: Option<f64>,
     /// The `cpw` key.
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub cpw: Option<f64>,
     /// The `gpw` key.
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub gpw: Option<f64>,
     /// The `interpolatortype` key.
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub interpolatortype: Option<InterpolatorType>,
     /// The `ipw` key.
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub ipw: Option<f64>,
     /// The `nelements` key.
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub nelements: Option<f64>,
     /// The `npw` key.
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub npw: Option<f64>,
     /// The `orthogonal_sample_rule` key.
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub orthogonal_sample_rule: Option<SampleRule>,
     /// The `position_tolerance` key.
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub position_tolerance: Option<f64>,
     /// The `regularisation` key.
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub regularisation: Option<ScalarOrVec3>,
     /// The `solver` key.
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub solver: Option<String>,
     /// The `solver_kwargs` key.
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub solver_kwargs: Option<SolverKwargs>,
     /// The `step` key.
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub step: Option<i64>,
     /// The `tol` key.
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub tol: Option<f64>,
     /// The `tpw` key.
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub tpw: Option<f64>,
     /// The `w1` key.
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub w1: Option<f64>,
     /// The `w2` key.
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub w2: Option<f64>,
     /// The `w3` key.
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub w3: Option<f64>,
 }
 
 /// The `GeometryUpdate` definition of the schema.
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct GeometryUpdate {
     /// The `fault_centre` key.
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub fault_centre: Option<[f64; 3]>,
     /// The `fault_intermediate_axis` key.
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub fault_intermediate_axis: Option<f64>,
     /// The `fault_major_axis` key.
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub fault_major_axis: Option<f64>,
     /// The `fault_minor_axis` key.
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub fault_minor_axis: Option<f64>,
     /// The `fault_normal_vector` key.
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub fault_normal_vector: Option<[f64; 3]>,
     /// The `fault_slip_vector` key.
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub fault_slip_vector: Option<[f64; 3]>,
     /// The `fault_strike_vector` key.
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub fault_strike_vector: Option<[f64; 3]>,
 }
 
 /// The `InlineDataSource` definition of the schema.
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct InlineDataSource {
     /// The `dataframe` key.
-    pub dataframe: Value,
+    pub dataframe: InlineFrame,
 }
 
 /// The `ModelSection` definition of the schema.
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct ModelSection {
     /// The `bounding_box` key.
     pub bounding_box: BoundingBoxEntry,
     /// The `data_source` key.
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub data_source: Option<DataSource>,
     /// The `features` key.
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub features: Option<Vec<Feature>>,
     /// The `position_tolerance` key.
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub position_tolerance: Option<f64>,
     /// The `stratigraphic_column` key.
     pub stratigraphic_column: ColumnEntry,
     /// The `unconformities` key.
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub unconformities: Option<Vec<UnconformityEntry>>,
 }
 
 /// The `ReferenceDataSource` definition of the schema.
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct ReferenceDataSource {
     /// The `path` key.
@@ -897,67 +1099,87 @@ pub struct ReferenceDataSource {
 }
 
 /// The `RegionEntry` definition of the schema.
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct RegionEntry {
     /// The `feature` key.
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub feature: Option<String>,
     /// The `kind` key.
     pub kind: RegionKind,
     /// The `point` key.
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub point: Option<[f64; 3]>,
     /// The `vector` key.
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub vector: Option<[f64; 3]>,
 }
 
 /// The `ScalarSettings` definition of the schema.
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct ScalarSettings {
     /// The `buffer` key.
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub buffer: Option<f64>,
     /// The `cgw` key.
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub cgw: Option<f64>,
     /// The `cpw` key.
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub cpw: Option<f64>,
     /// The `gpw` key.
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub gpw: Option<f64>,
     /// The `interpolatortype` key.
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub interpolatortype: Option<InterpolatorType>,
     /// The `ipw` key.
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub ipw: Option<f64>,
     /// The `nelements` key.
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub nelements: Option<f64>,
     /// The `npw` key.
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub npw: Option<f64>,
     /// The `position_tolerance` key.
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub position_tolerance: Option<f64>,
     /// The `regularisation` key.
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub regularisation: Option<f64>,
     /// The `solver` key.
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub solver: Option<String>,
     /// The `solver_kwargs` key.
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub solver_kwargs: Option<SolverKwargs>,
     /// The `tol` key.
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub tol: Option<f64>,
     /// The `tpw` key.
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub tpw: Option<f64>,
 }
 
 /// The `SolverKwargs` definition of the schema.
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct SolverKwargs {
     /// The `atol` key.
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub atol: Option<f64>,
     /// The `maxiter` key.
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub maxiter: Option<i64>,
     /// The `rtol` key.
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub rtol: Option<f64>,
 }
 
 /// The `UnconformityEntry` definition of the schema.
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct UnconformityEntry {
     /// The `feature` key.
@@ -970,22 +1192,28 @@ pub struct UnconformityEntry {
 }
 
 /// The `UnitEntry` definition of the schema.
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct UnitEntry {
     /// The `colour` key.
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub colour: Option<Colour>,
     /// The `id` key.
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub id: Option<i64>,
     /// The `max_value` key.
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub max_value: Option<f64>,
     /// The `min_value` key.
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub min_value: Option<f64>,
     /// The `name` key.
     pub name: String,
     /// The `thickness` key.
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub thickness: Option<f64>,
     /// The `uuid` key.
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub uuid: Option<String>,
 }
 
@@ -1382,5 +1610,78 @@ mod tests {
             }
             other => panic!("wrong result: {other:?}"),
         }
+    }
+}
+
+#[cfg(test)]
+mod round_trip_tests {
+    use super::*;
+    use crate::data::CellValue;
+
+    /// Parse the text, serialise the recipe and parse the output. The two
+    /// recipes must be equal. Return the first one.
+    fn round_trip(text: &str, name: &str) -> Recipe {
+        let first = parse(text, false).unwrap_or_else(|e| panic!("{name}: {e}"));
+        let out = serde_yaml_ng::to_string(&first).unwrap_or_else(|e| panic!("{name}: {e}"));
+        let second = parse(&out, false).unwrap_or_else(|e| panic!("{name}: {e}\n{out}"));
+        assert_eq!(first, second, "{name}");
+        first
+    }
+
+    #[test]
+    fn each_recipe_file_survives_serialisation() {
+        let folder = concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../tests/native/data/recipes"
+        );
+        let mut count = 0;
+        for entry in std::fs::read_dir(folder).expect("the recipe folder") {
+            let path = entry.expect("a folder entry").path();
+            if path.extension().is_some_and(|e| e == "yaml") {
+                let text = std::fs::read_to_string(&path).expect("a readable file");
+                round_trip(&text, &path.display().to_string());
+                count += 1;
+            }
+        }
+        assert!(count > 0, "no recipe file in {folder}");
+    }
+
+    #[test]
+    fn inline_data_keeps_nan_infinity_and_text() {
+        let text = r#"
+schema: LoopStructural.GeologicalModelRecipe
+version: 2
+model:
+  bounding_box: {origin: [0, 0, 0], maximum: [1, 1, 1], nsteps: [2, 2, 2]}
+  stratigraphic_column: {elements: [], group_mapping: {}}
+  data_source:
+    kind: inline
+    dataframe:
+      columns: [a, b, c, d, e]
+      data:
+        - [.nan, .inf, -.inf, null, "null"]
+        - [1, 1.0, true, ".nan", "1"]
+"#;
+        let recipe = round_trip(text, "inline data");
+        let Some(DataSource::Inline(source)) = &recipe.model.data_source else {
+            panic!("the data source is not inline");
+        };
+        let rows = [
+            vec![
+                CellValue::Float(f64::NAN),
+                CellValue::Float(f64::INFINITY),
+                CellValue::Float(f64::NEG_INFINITY),
+                CellValue::Null,
+                CellValue::Text("null".into()),
+            ],
+            vec![
+                CellValue::Int(1),
+                CellValue::Float(1.0),
+                CellValue::Bool(true),
+                CellValue::Text(".nan".into()),
+                CellValue::Text("1".into()),
+            ],
+        ];
+        assert_eq!(source.dataframe.data, rows);
     }
 }

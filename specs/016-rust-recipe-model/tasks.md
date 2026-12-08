@@ -79,7 +79,7 @@
     `ModelError` gets `Data { file: String, line: u64, column: String, reason: String }`, `Edit { reason: String }`, `InUse { name: String, users: Vec<String> }`, with `Display` text that names every field.
     Rules: `///` docs on public items; no `static`, `thread_local` or `OnceLock` in `src/` (layer check).
 
-- [ ] T004 [Found] [M] Make the recipe types serialisable and comparable, with `InlineFrame` for inline data (plan D2, D5).
+- [x] T004 [Found] [M] Make the recipe types serialisable and comparable, with `InlineFrame` for inline data (plan D2, D5).
   - Files: `packages/loop_model_core/src/recipe.rs`
   - Needs: T003
   - Wave: 3
