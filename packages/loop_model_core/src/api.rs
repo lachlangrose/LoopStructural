@@ -50,20 +50,23 @@ pub use engine::Engine;
 #[cfg(feature = "recipe")]
 mod engine {
     use super::{FeatureCallback, JobSource, LoadOptions, UpdateReport};
+    use crate::definition::Definition;
+    use crate::edit::Edit;
     use crate::error::ModelError;
+    use crate::impact::Impact;
     use crate::load::{empty_model, model_from_fields, recipe_digest};
     use crate::model::Model;
     use crate::model::build::{Job, Target};
     use crate::recipe::{self, Feature, Recipe};
     use loop_common_core::factory::MethodFactory;
     use loop_common_core::report::SolveReport;
-    use std::collections::{HashMap, HashSet};
+    use std::collections::{BTreeMap, HashMap, HashSet};
     use std::sync::Arc;
 
     /// A model with its recipe. It owns all its data and shares nothing with other engines.
     pub struct Engine {
-        /// The recipe.
-        recipe: Recipe,
+        /// The recipe and its data.
+        definition: Definition,
         /// The last good snapshot.
         model: Arc<Model>,
         /// The revision of each feature. `mark_changed` increases it.
@@ -162,7 +165,7 @@ mod engine {
             if opts.solved_fields && fields_path.exists() {
                 let digest = recipe_digest(&text, json)?;
                 let fields = crate::fields_file::load_solved_fields(&fields_path, &digest)?;
-                let loaded = model_from_fields(&engine.recipe, &engine.order, &fields)?;
+                let loaded = model_from_fields(engine.recipe(), &engine.order, &fields)?;
                 engine.stale.retain(|n| !loaded.indices.contains_key(n));
                 engine.model = Arc::new(loaded.model);
                 engine.indices = loaded.indices;
@@ -178,7 +181,6 @@ mod engine {
             factory: Arc<dyn MethodFactory>,
             opts: LoadOptions,
         ) -> Result<Engine, ModelError> {
-            let _ = base;
             let recipe = recipe::parse(text, json)?;
             let order = recipe.build_order()?;
             let mut needs = HashMap::new();
@@ -189,7 +191,11 @@ mod engine {
             Ok(Engine {
                 stale: order.iter().cloned().collect(),
                 revisions: order.iter().map(|n| (n.clone(), 0)).collect(),
-                recipe,
+                definition: Definition {
+                    recipe,
+                    tables: BTreeMap::new(),
+                    folder: base.map(std::path::Path::to_path_buf),
+                },
                 model,
                 factory,
                 callback: None,
@@ -247,7 +253,24 @@ mod engine {
 
         /// Return the recipe of the engine.
         pub fn recipe(&self) -> &Recipe {
-            &self.recipe
+            self.definition.recipe()
+        }
+
+        /// Return the definition of the model.
+        pub fn definition(&self) -> &Definition {
+            &self.definition
+        }
+
+        /// Apply an edit and report the features that it affects. It builds nothing.
+        pub fn edit(&mut self, edit: Edit) -> Result<Impact, ModelError> {
+            let mut next = self.definition.clone();
+            let direct = crate::edit::apply(&mut next, edit)?;
+            crate::impact::propagate(&next, direct)
+        }
+
+        /// Save the recipe and its data. `path` is the new recipe file.
+        pub fn save(&self, path: &std::path::Path) -> Result<(), ModelError> {
+            crate::save::save(&self.definition, path)
         }
 
         /// Return the revision of a feature. It grows with each `mark_changed` of the feature.

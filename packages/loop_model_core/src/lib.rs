@@ -3,26 +3,44 @@
 pub mod api;
 #[cfg(feature = "recipe")]
 pub mod data;
+#[cfg(feature = "recipe")]
+pub mod definition;
+#[cfg(feature = "recipe")]
+pub mod edit;
 pub mod error;
 pub mod fault;
 #[cfg(feature = "recipe")]
 pub mod fields_file;
+#[cfg(feature = "recipe")]
+pub mod impact;
 #[cfg(feature = "recipe")]
 pub mod load;
 pub mod mesh;
 pub mod model;
 #[cfg(feature = "recipe")]
 pub mod recipe;
+#[cfg(feature = "recipe")]
+pub mod relations;
+#[cfg(feature = "recipe")]
+mod save;
 
 #[cfg(feature = "recipe")]
 pub use api::Engine;
 pub use api::{FeatureCallback, JobSource, LoadOptions, UpdateReport};
 #[cfg(feature = "recipe")]
 pub use data::{CellValue, DataTarget, InlineFrame, PreparedData, RawColumn, RawTable};
+#[cfg(feature = "recipe")]
+pub use definition::Definition;
+#[cfg(feature = "recipe")]
+pub use edit::{ColumnEdit, Edit, RowEdit, SettingsBlock};
 pub use error::ModelError;
 #[cfg(feature = "recipe")]
 pub use fields_file::{SolvedFields, load_solved_fields};
 #[cfg(feature = "recipe")]
+pub use impact::{Effect, Impact};
+#[cfg(feature = "recipe")]
 pub use load::recipe_digest;
 #[cfg(feature = "recipe")]
 pub use recipe::Recipe;
+#[cfg(feature = "recipe")]
+pub use relations::{Event, EventKind, Relationship};

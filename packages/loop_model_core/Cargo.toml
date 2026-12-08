@@ -32,3 +32,7 @@ loop-model-core = { workspace = true, features = ["loop-interpolation-core"] }
 [[example]]
 name = "evaluate_recipe"
 required-features = ["recipe"]
+
+[[example]]
+name = "resave_recipe"
+required-features = ["recipe"]

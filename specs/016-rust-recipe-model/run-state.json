@@ -18,6 +18,11 @@
     {
       "wave": 3,
       "base": "2df00a20",
+      "review": "pass"
+    },
+    {
+      "wave": 4,
+      "base": "d1409ebe",
       "review": "pending"
     }
   ],
@@ -52,13 +57,27 @@
         "model": "sonnet",
         "result": "pass"
       }
+    ],
+    "T005": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T006": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
     ]
   },
   "findings": {
-    "found": 0,
+    "found": 1,
     "rejected": 0,
     "dropped": 0,
     "fixed": 0,
-    "open_minor": []
+    "open_minor": [
+      "T004 recipe.rs: serde_yaml_ng can write strings like 2020-01-01 or 1_000 unquoted; Python reads a date or an integer (checked in T005)."
+    ]
   }
 }

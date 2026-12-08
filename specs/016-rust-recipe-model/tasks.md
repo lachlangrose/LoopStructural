@@ -91,7 +91,7 @@
     The change of `Recipe::build_order` is NOT part of this task (T014).
     Rules: `///` docs; `cargo clippy --all-targets -- -D warnings`; `cargo fmt --check`.
 
-- [ ] T005 [P] [Found] [M] Check early that Python loads a recipe that Rust serialised (plan "Gaps and limits", not verified).
+- [x] T005 [P] [Found] [M] Check early that Python loads a recipe that Rust serialised (plan "Gaps and limits", not verified).
   - Files: `packages/loop_model_core/examples/resave_recipe.rs`, `packages/loop_model_core/Cargo.toml`
   - Needs: T004
   - Wave: 4
@@ -102,7 +102,7 @@
     Python: `from LoopStructural import GeologicalModel; GeologicalModel.load_recipe(path, solved_fields=False)`.
     This is a check script run by hand: keep no Python file in the repository.
 
-- [ ] T006 [P] [Found] [M] Add the public types and failing stubs of definition, relations, edit, impact and save (plan D4 to D8).
+- [x] T006 [P] [Found] [M] Add the public types and failing stubs of definition, relations, edit, impact and save (plan D4 to D8).
   - Files: `packages/loop_model_core/src/definition.rs`, `packages/loop_model_core/src/relations.rs`, `packages/loop_model_core/src/edit.rs`, `packages/loop_model_core/src/impact.rs`, `packages/loop_model_core/src/save.rs`, `packages/loop_model_core/src/api.rs`, `packages/loop_model_core/src/lib.rs`
   - Needs: T004
   - Wave: 4
@@ -323,6 +323,8 @@
     Order: write each file to a temporary file in its target folder and sync; copy each existing target to a backup; rename the CSV files, then the recipe; on error restore the backups; remove backups and temporary files.
     Last, remove `<stem>.fields.npz`; a failure is the result of the save.
     Inject the rename function by parameter. No `static`, `thread_local` or `OnceLock` (layer check).
+    Added during the build (answer in plan.md): a `.yaml` save MUST quote each string that the Python loader (ruamel safe) reads as another type or cannot read: dates and times, numbers with `_` (`1_000`, `0x_1F`, `1_0e3`), `<<`, `=`.
+    serde_yaml_ng does not quote them. A small writer of the YAML value that quotes every string value and key is acceptable; `.inf` and `.nan` must stay floats. Add a unit test in `save.rs` with these strings.
     Rules: `///` docs; clippy and fmt clean.
 
 - [ ] T023 [US4] [M] Check that Python loads each saved case (SC-002).
