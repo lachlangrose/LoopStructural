@@ -345,6 +345,12 @@ fn rules_mesh_settings_and_weights() {
         assert_eq!(setting(&default, "max_iter"), None, "{method}");
         assert!(setting(&default, "tol").is_some(), "{method}");
         assert_eq!(default.inputs.ridge_factor, Some(1e-8));
+        // The default of the Python builder for `regularisation` is 1.0, so `cgw` is 1.0.
+        let w = &default.mesh.as_ref().expect("mesh").weights;
+        close(
+            &[w.cgw, w.cpw, w.npw, w.gpw, w.tpw, w.steepness],
+            &[1.0, 1.0, 1.0, 1.0, 1.0, 0.01],
+        );
 
         let given = mesh_job(json!({
             "cpw": 2.0, "npw": 3.0, "gpw": 4.0, "tpw": 5.0, "regularisation": 6.0,
@@ -701,11 +707,13 @@ fn rules_a_blocked_foliation_gives_blocked() {
         with_key("faulted", "faults", json!(["f"])),
         with_key("region", "regions", region),
         with_key("framed", "frame", json!({})),
+        r#"{"kind":"fold_frame","name":"fold_frame"}"#.to_string(),
+        with_key("folded", "fold", json!({"fold_frame": "fold_frame"})),
         plain("free"),
     ]);
     let engine = engine(&text);
     // "base" is the base of an unconformity (a cut uses it).
-    for name in ["base", "cut", "faulted", "region", "framed"] {
+    for name in ["base", "cut", "faulted", "region", "framed", "folded"] {
         match engine.instructions(name) {
             Err(ModelError::Blocked { features }) => {
                 assert!(features.iter().any(|f| f == name), "{name}: {features:?}");

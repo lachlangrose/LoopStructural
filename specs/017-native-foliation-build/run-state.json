@@ -24,17 +24,17 @@
     {
       "wave": 4,
       "base": "21b5cb9f",
-      "review": "probe tests only; covered by the next wave review"
+      "review": "covered by the wave 6 review"
     },
     {
       "wave": 5,
       "base": "f2e1f754",
-      "review": "stubs only; covered by the next wave review"
+      "review": "covered by the wave 6 review"
     },
     {
       "wave": 6,
       "base": "7ed76cc2",
-      "review": "pending"
+      "review": "changes needed; 4 fixed, re-reviewed with the next wave"
     }
   ],
   "runs": {
@@ -94,10 +94,13 @@
     ]
   },
   "findings": {
-    "found": 3,
+    "found": 10,
     "rejected": 0,
     "dropped": 0,
-    "fixed": 3,
-    "open_minor": []
+    "fixed": 7,
+    "open_minor": [
+      "Pair row limit: the engine limit is a total (FR-003 text); Python applies 100000 to each id pair. No test has 3 ids that separate the rules.",
+      "us1_a_unit_with_no_id_is_an_error accepts any error."
+    ]
   }
 }

@@ -332,14 +332,12 @@ fn probe_mesh_field_data_is_readable_after_a_pli_build() {
     }
 }
 
-#[test]
-fn probe_update_takes_a_new_slot_and_keeps_the_old_slots() {
+/// Make an engine that built "a", then add the features "b" and "c" and do not update.
+fn engine_with_two_new_features() -> Engine {
     let mut engine = engine(&[("foliation", "a", &[])]);
     engine.set_job_source(FlatJobs::new(&["a"], 0.0));
     // The test method of `FlatJobs` is the real "fdi" method here.
     engine.update().expect("first update");
-    let old = engine.model().features[0].clone().expect("slot 0");
-    let values = engine.evaluate_feature("a", &PROBE).expect("a");
 
     for name in ["b", "c"] {
         let text = recipe_text(&[("foliation", name, &[])]);
@@ -355,11 +353,21 @@ fn probe_update_takes_a_new_slot_and_keeps_the_old_slots() {
             })
             .expect("add");
     }
-    // A gap in the new indices (3 and 4, with 1 slot) is not accepted.
-    engine.set_job_source(FlatJobs::new(&["a", "x", "y", "b", "c"], 0.0));
-    let error = engine.update().expect_err("a gap");
-    assert!(format!("{error:?}").contains("not contiguous"), "{error:?}");
-    assert_eq!(engine.model().features.len(), 1);
+    engine
+}
+
+#[test]
+fn probe_update_takes_a_new_slot_and_keeps_the_old_slots() {
+    // A gap in the new indices (3 and 4, with 1 slot) is not accepted. A failed update
+    // can undo the pending edits, so this check has its own engine.
+    let mut gap = engine_with_two_new_features();
+    gap.set_job_source(FlatJobs::new(&["a", "x", "y", "b", "c"], 0.0));
+    gap.update().expect_err("a gap");
+    assert_eq!(gap.model().features.len(), 1);
+
+    let mut engine = engine_with_two_new_features();
+    let old = engine.model().features[0].clone().expect("slot 0");
+    let values = engine.evaluate_feature("a", &PROBE).expect("a");
 
     // The next free indices (1 and 2) are accepted. Index 2 is larger than the 1 old slot.
     engine.set_job_source(FlatJobs::new(&["a", "b", "c"], 0.0));

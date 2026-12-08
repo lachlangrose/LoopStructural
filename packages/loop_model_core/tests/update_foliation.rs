@@ -13,6 +13,7 @@ use loop_interpolation_core::StandardFactory;
 use loop_model_core::api::{Engine, LoadOptions};
 use loop_model_core::error::ModelError;
 use loop_model_core::recipe::ColumnElement;
+use serde_json::{Value, json};
 
 /// The empty column of `recipe_text_raw`.
 const NO_COLUMN: &str = r#""stratigraphic_column":{"elements":[],"group_mapping":{}}"#;
@@ -123,6 +124,37 @@ fn us1_first_update_builds_each_foliation_and_second_update_builds_nothing() {
     let again = engine.update().expect("second update");
     assert!(again.built.is_empty(), "built again: {:?}", again.built);
     assert!(again.reports.is_empty());
+    assert_flat(&engine, "a", 0.0);
+}
+
+#[test]
+fn us1_the_report_counts_each_excluded_row_of_a_feature() {
+    let mut entry: Value = serde_json::from_str(&flat("a", 0.0, "", false)).expect("entry");
+    let frame = &mut entry["data_source"]["dataframe"];
+    let columns = frame["columns"].as_array_mut().expect("columns");
+    columns.extend(["w", "l", "u", "pair_id"].map(Value::from));
+    let data = frame["data"].as_array_mut().expect("data");
+    for row in data.iter_mut() {
+        let row = row.as_array_mut().expect("row");
+        row.resize(11, Value::Null);
+    }
+    // The columns are X, Y, Z, val, nx, ny, nz, w, l, u, pair_id.
+    data.extend([
+        // A value that is not finite.
+        json!([
+            500, 500, 500, "inf", null, null, null, null, null, null, null
+        ]),
+        // A zero vector.
+        json!([500, 500, 500, null, 0, 0, 0, null, null, null, null]),
+        // A weight of 0.
+        json!([500, 500, 500, 500, null, null, null, 0, null, null, null]),
+        // No lower bound and no pair id: the row is in no family. It is not counted.
+        json!([500, 500, 500, null, null, null, null, null, null, 1, null]),
+    ]);
+    let mut engine = engine(&recipe_text_raw(&[entry.to_string()]));
+
+    let report = engine.update().expect("update");
+    assert_eq!(report.excluded_rows, vec![("a".to_string(), 3)]);
     assert_flat(&engine, "a", 0.0);
 }
 
