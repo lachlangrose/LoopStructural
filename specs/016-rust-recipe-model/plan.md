@@ -48,6 +48,8 @@ later question.
   Answer: declare `pub mod common;`; no `#[allow]`.
 - T022 needs T020 for its tests. Answer: run T020 before T022.
 - `Cargo.lock` is in the Files of T003 (the `csv` dependency).
+- T018 also changes `definition.rs` (path rule). A reference added by an edit
+  shares the table of a loaded source with the same file.
 
 ## Summary
 

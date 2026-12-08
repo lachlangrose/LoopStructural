@@ -60,7 +60,7 @@ mod engine {
     use crate::recipe::{self, Feature, Recipe};
     use loop_common_core::factory::MethodFactory;
     use loop_common_core::report::SolveReport;
-    use std::collections::{BTreeMap, HashMap, HashSet};
+    use std::collections::{HashMap, HashSet};
     use std::sync::Arc;
 
     /// A model with its recipe. It owns all its data and shares nothing with other engines.
@@ -174,6 +174,8 @@ mod engine {
         }
 
         /// Make an engine from recipe text. `base` is the folder for relative paths.
+        ///
+        /// The engine reads all data. An absent or bad data file is an error.
         pub fn from_recipe_str(
             text: &str,
             json: bool,
@@ -188,14 +190,11 @@ mod engine {
                 needs.insert(f.name().to_string(), needs_of(f));
             }
             let model = Arc::new(empty_model(&recipe)?);
+            let definition = Definition::load(recipe, base)?;
             Ok(Engine {
                 stale: order.iter().cloned().collect(),
                 revisions: order.iter().map(|n| (n.clone(), 0)).collect(),
-                definition: Definition {
-                    recipe,
-                    tables: BTreeMap::new(),
-                    folder: base.map(std::path::Path::to_path_buf),
-                },
+                definition,
                 model,
                 factory,
                 callback: None,

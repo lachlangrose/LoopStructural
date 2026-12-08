@@ -174,7 +174,7 @@
     If the raw table has `strike` and `dip`: for each row where both are not NaN, `(gx,gy,gz)` = normalised `(sin d cos s, -sin d sin s, cos d)` (degrees; `common/math/_maths.py:33-40`) times `polarity`. `strike` and `dip` are dropped.
     Do not change the raw table. Rules: `///` docs; clippy and fmt clean.
 
-- [ ] T012 [US1] [M] Load the data into `Definition` and `Engine` (plan D2, D5).
+- [x] T012 [US1] [M] Load the data into `Definition` and `Engine` (plan D2, D5).
   - Files: `packages/loop_model_core/src/definition.rs`, `packages/loop_model_core/src/api.rs`, `packages/loop_model_core/tests/golden_pli.rs`
   - Needs: T011
   - Wave: 8
@@ -250,7 +250,7 @@
     Do not change `update`, `mark_changed` or the fields load. Rules: `///` docs; clippy and fmt clean.
 
 - [ ] T018 [US2] [M] Apply the data, setting, box, feature, relationship and unconformity edits (plan D7).
-  - Files: `packages/loop_model_core/src/edit.rs`, `packages/loop_model_core/src/impact.rs`
+  - Files: `packages/loop_model_core/src/edit.rs`, `packages/loop_model_core/src/impact.rs`, `packages/loop_model_core/src/definition.rs`
   - Needs: T015, T017
   - Wave: 11
   - Done when: `cargo test --release --test edit -- data_ setting_ bbox_ feature_ relationship_ unconformity_` in `packages/loop_model_core` passes.
@@ -263,6 +263,7 @@
     `AddRelationship(UnconformityBase)` adds a list entry; `SetUnconformity` changes the entry and each `cut_by` with the same feature and old value.
     Added during the build (answer in plan.md): `impact::propagate` is still an error stub, so no edit can succeed. First change the stub to return `Ok(Impact { features: direct })` (no propagation; T020 completes it). The tests of `tests/edit.rs` also fix choices that this text does not state (for example `Some(Value::Null)` in a setting is an `Edit` error): read them.
     Two sources of one file share one `Arc<RawTable>` (plan D2): after an edit both entries MUST point to the same new table, so do not use `Arc::make_mut` on one entry only. `tests/impact.rs` checks this.
+    A reference source in `AddFeature` uses the path rule of the load (`resolve` in `definition.rs`: make it `pub(crate)`). If a loaded source has the same resolved file, share its `Arc` and do not read the file again. `Definition::check_data()` is the data rule of the load.
     Errors: `ModelError::Edit { reason }`. Rules: `///` docs; clippy and fmt clean.
 
 - [ ] T019 [US2] [M] Apply the column edits and keep the group mapping (plan D7, OP2).
