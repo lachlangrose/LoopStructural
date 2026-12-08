@@ -59,12 +59,12 @@
     {
       "wave": 11,
       "base": "f07182fa",
-      "review": "changes needed; 1 major fixed, re-reviewed with the next wave"
+      "review": "changes needed; 1 major fixed, second review pass"
     },
     {
       "wave": 12,
       "base": "7cd8aa13",
-      "review": "pending"
+      "review": "pass"
     }
   ],
   "runs": {
@@ -200,7 +200,7 @@
     ]
   },
   "findings": {
-    "found": 33,
+    "found": 37,
     "rejected": 0,
     "dropped": 0,
     "fixed": 13,
@@ -222,7 +222,11 @@
       "evaluate_feature and evaluate_gradients of a blocked feature that was built before give an error with an internal slot number.",
       "Test p2_elements_that_cover_the_mesh_need_little_memory does not check memory (the bound is tested in loop_common_core).",
       "Test name a_stale_feature_with_no_job_source_is_an_error no longer states what it checks.",
-      "The NaN-safe pending check can say 'pending' after a data edit with no change when the recipe has a NaN unit value and an inline source with no index; the next update clears it."
+      "The NaN-safe pending check can say 'pending' after a data edit with no change when the recipe has a NaN unit value and an inline source with no index; the next update clears it.",
+      "save_with_fields: a P2 metadata over 128 MiB (or a PLI mesh over 2^22 nodes, at load) is found only after the recipe is replaced.",
+      "save_with_fields does not sync the temporary fields file before the rename.",
+      "No test reads the saved P2 support_json keys or the state after a failed fields write.",
+      "a_loaded_p2_field_has_values_on_shared_faces does not assert that the built values are finite."
     ]
   }
 }
