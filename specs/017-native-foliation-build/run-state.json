@@ -49,7 +49,7 @@
     {
       "wave": 9,
       "base": "70c7143c",
-      "review": "pending"
+      "review": "changes needed; 2 majors fixed, re-reviewed with the next wave"
     }
   ],
   "runs": {
@@ -163,10 +163,10 @@
     ]
   },
   "findings": {
-    "found": 24,
+    "found": 27,
     "rejected": 0,
     "dropped": 0,
-    "fixed": 10,
+    "fixed": 12,
     "open_minor": [
       "Pair row limit: the engine limit is a total (FR-003 text); Python applies 100000 to each id pair. No test has 3 ids that separate the rules.",
       "us1_a_unit_with_no_id_is_an_error accepts any error.",
@@ -179,7 +179,8 @@
       "fields_file.rs: no limit on the total of all field arrays.",
       "fields_file.rs: the JSON value of a large metadata text can use many times its size.",
       "write_solved_fields accepts nsteps 0, which the reader rejects.",
-      "No test loads a text metadata entry larger than 1 MiB."
+      "No test loads a text metadata entry larger than 1 MiB.",
+      "A negative solver_kwargs.maxiter passes instructions and fails only at the solve, with an error that does not name the recipe setting."
     ]
   }
 }

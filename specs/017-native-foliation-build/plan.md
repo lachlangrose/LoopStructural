@@ -42,6 +42,11 @@ later question.
   mesh has at most 2^22 nodes; a P2 mesh whose elements touch more than 256
   cells each on average is rejected; the bucket search has at most 64 entries
   for each element. A mesh with very stretched cells can be rejected.
+- Review of wave 9: the P2 cell limit of `load.rs` did not bound the real
+  lookup table. The fix is in `loop_common_core/src/mesh/lookup.rs`, a file that
+  the plan does not list: the lookup makes its cells larger until the table has
+  a bounded number of entries for each element. The `load.rs` limit is removed.
+  A mesh below the limit does not change.
 
 ## Summary
 

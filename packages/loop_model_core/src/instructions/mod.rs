@@ -155,6 +155,25 @@ pub(crate) fn make_job(
     {
         return Err(error(format!("the setting solver = {solver} is not valid")));
     }
+    // A weight that is not valid would remove data or become 0 with no message.
+    let mesh_without_cgw = order.is_some() && settings.cgw.is_none();
+    let weights = [
+        ("cpw", settings.cpw, false),
+        ("npw", settings.npw, false),
+        ("gpw", settings.gpw, false),
+        ("tpw", settings.tpw, false),
+        ("ipw", settings.ipw, false),
+        ("cgw", settings.cgw, true),
+        ("regularisation", settings.regularisation, mesh_without_cgw),
+        ("tol", settings.tol, false),
+    ];
+    for (name, value, not_negative) in weights {
+        if let Some(v) = value
+            && (!v.is_finite() || (not_negative && v < 0.0))
+        {
+            return Err(error(format!("the setting {name} = {v} is not valid")));
+        }
+    }
     let nelements = settings.nelements.unwrap_or(10_000.0);
     if !(nelements.is_finite() && nelements > 0.0) {
         let reason = format!("the setting nelements = {nelements} is not valid");
@@ -257,7 +276,8 @@ mod tests {
             "data_source":{{"kind":"inline","dataframe":{{
             "columns":["X","Y","Z","val"],"data":[[0.5,0.5,0.5,1.0]]}}}}}}]}}}}"#
         );
-        let recipe = crate::recipe::parse(&text, true).expect("recipe");
+        // YAML, because JSON has no value that is not finite.
+        let recipe = crate::recipe::parse(&text, false).expect("recipe");
         Definition::load(recipe, None).expect("definition")
     }
 
@@ -277,5 +297,46 @@ mod tests {
             }
         }
         assert!(make_job(&definition("{}"), "a", 0).is_ok());
+    }
+
+    #[test]
+    fn a_weight_setting_that_is_not_valid_gives_an_error_with_its_name() {
+        let mut cases = Vec::new();
+        for name in ["cpw", "npw", "gpw", "tpw", "ipw", "regularisation", "tol"] {
+            for value in [".nan", ".inf", "-.inf"] {
+                cases.push((format!(r#"{{"{name}":{value}}}"#), name));
+            }
+        }
+        for method in ["PLI", "P2"] {
+            for (setting, name) in [
+                (r#""cgw":.nan"#, "cgw"),
+                (r#""cgw":.inf"#, "cgw"),
+                (r#""cgw":-1"#, "cgw"),
+                (r#""regularisation":-1"#, "regularisation"),
+                (r#""regularisation":.nan,"cgw":1"#, "regularisation"),
+            ] {
+                let settings = format!(r#"{{"interpolatortype":"{method}",{setting}}}"#);
+                cases.push((settings, name));
+            }
+        }
+        for (settings, name) in cases {
+            match make_job(&definition(&settings), "a", 0) {
+                Err(ModelError::Instructions { reason, .. }) => {
+                    let start = format!("the setting {name} = ");
+                    assert!(reason.starts_with(&start), "{settings}: {reason}");
+                }
+                other => panic!("{settings}: {:?}", other.map(|(j, _)| j.name)),
+            }
+        }
+        // A negative regularisation does not set cgw here, so it stays valid.
+        for settings in [
+            r#"{"regularisation":-1}"#,
+            r#"{"interpolatortype":"PLI","regularisation":-1,"cgw":1}"#,
+        ] {
+            assert!(
+                make_job(&definition(settings), "a", 0).is_ok(),
+                "{settings}"
+            );
+        }
     }
 }

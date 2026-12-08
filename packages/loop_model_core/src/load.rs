@@ -326,10 +326,6 @@ fn grid_field(f: &SolvedField, frame: Option<RigidTransform>) -> Option<GridFiel
 /// The largest number of nodes of a mesh on a grid. The file is not trusted, and a mesh needs
 /// far more memory for each node than a grid.
 const MAX_MESH_NODES: usize = 1 << 22;
-/// The largest mean number of cells that one element of a P2 mesh can touch, on a grid with
-/// about one cell for each element. The lookup table of the mesh has such a grid, so elements
-/// that are large compared with the mesh need memory in proportion to the square of their count.
-const MAX_CELLS_PER_ELEMENT: usize = 256;
 /// The largest mean number of search buckets of one element.
 const MAX_BUCKETS_PER_ELEMENT: usize = 64;
 /// The largest number of cells of a regular grid on one axis.
@@ -522,17 +518,6 @@ fn p2_mesh(
             )
         })
         .collect();
-    // This check is before `TetraSupport::new`, which makes the lookup table.
-    let n = elements.len();
-    let step = (length.iter().product::<f64>() / n as f64).cbrt();
-    let lookup = Cells {
-        origin: mesh.0,
-        size: length,
-        count: length.map(|l| ((l / step).ceil() as usize).clamp(1, MAX_CELLS_AXIS)),
-    };
-    if lookup.entries(&boxes) > n.saturating_mul(MAX_CELLS_PER_ELEMENT) {
-        return Err("the elements are too large compared with the mesh".to_string());
-    }
     let support = TetraSupport::new(
         Order::P2,
         nodes,
@@ -803,15 +788,28 @@ model:
     }
 
     #[test]
-    fn p2_elements_that_cover_the_mesh_are_an_error() {
-        // Each element is as large as the mesh, thus the lookup table has n * n entries.
+    fn p2_elements_that_cover_the_mesh_need_little_memory() {
+        // Each element is as large as the mesh. The mesh checks refuse copies of one element.
+        let corners = [
+            [0.0, 0.0, 0.0],
+            [1.0, 0.0, 0.0],
+            [0.0, 1.0, 0.0],
+            [0.0, 0.0, 1.0],
+        ];
         let element = [0u32, 1, 2, 3, 0, 0, 0, 0, 0, 0];
-        let file = serde_json::json!({
-            "nodes": [[0.0, 0.0, 0.0], [1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]],
-            "elements": vec![element; 2000],
-        });
-        let error = p2_mesh(&file.to_string(), None).expect_err("large elements");
-        assert!(error.contains("too large compared"), "{error}");
+        let file = serde_json::json!({"nodes": corners, "elements": vec![element; 2000]});
+        p2_mesh(&file.to_string(), None).expect_err("copies of one element");
+        // Separate elements of the same size load. The lookup table of the mesh has a limit.
+        let n = 2000u32;
+        let nodes: Vec<[f64; 3]> = (0..n)
+            .flat_map(|e| corners.map(|c| c.map(|x| x + f64::from(e) * 1e-6)))
+            .collect();
+        let elements: Vec<[u32; 10]> = (0..n)
+            .map(|e| std::array::from_fn(|k| 4 * e + (k % 4) as u32))
+            .collect();
+        let file = serde_json::json!({"nodes": nodes, "elements": elements});
+        let (support, _) = p2_mesh(&file.to_string(), None).expect("load");
+        assert_eq!(support.n_elements(), 2000);
     }
 
     #[test]
