@@ -131,6 +131,7 @@
   - Context: All names start with `golden_`. For each JSON of `tests/data/instructions/` (6 cases): load `../../tests/model_golden/cases/<case>/recipe.yaml`, `instructions(feature)`, compare method, settings, support type, origin, step, cells, rotation, each data table, each selection and weight, in order, within `1e-12 * max(1, |x|)`; null equals NaN. Do not compare the slot or the evaluation shell. `Job` and `MeshJob` fields are public (`tests/golden_pli.rs`).
     `rotated_box.json`: the FDI grid for a rotated box.
     P2: a small case with stated expected values: placeholder `grid` (origin 0, 2 nodes, step 1), `mesh.support` of order P2, `Search::Cells`, faces with `quadrature` 3 points per face at barycentric (1/6,1/6), (2/3,1/6), (1/6,2/3), weight 1/6; weights `cgw cpw npw gpw tpw`, `steepness` 0.01. Also build it with `loop_interpolation_core::StandardFactory` after T014 (mark that part in a separate test `golden_p2_builds`).
+    Added during the build (review of wave 2): also compare `local_origin` (that is, `Job.frame`), `ridge_factor`, an empty `directional`, and the `data` of `rotated_box.json`.
 
 - [ ] T009 [P] [US1] [M] Make the support geometry and the mesh part of a job (plan D4).
   - Files: `packages/loop_model_core/src/instructions/support.rs`
@@ -152,6 +153,7 @@
     Local frame: `R (p - local_origin)`, `R v` (`RigidTransform`). Selections as `_native.py:384-533`: value `cpw*w`, gradient `gpw*w`, normal `(npw/3)*w`, tangent `tpw*w`; weight 0 or zero norm not selected; regularisation `dxy,dxz,dyz` divided by 4 (`:553-590`), border 1.0.
     More than 100 000 pair rows: `Instructions` error (no sample). Mesh method with interface or inequality: error that names the kind. FDI with no row in the grid, or no row at all: "no data".
     `try_reserve_exact`; failure = `CoreError::OutOfMemory`. Rules: `///` docs; clippy, fmt; layer check words of T006.
+    Added during the build: for a mesh method (PLI), the Python job has empty selections and zero regularisation and border (see `tests/data/instructions/ex_fold_1_foliation.json`).
 
 - [ ] T011 [US1] [M] Assemble the job and add `Engine::instructions` (plan D2, D4).
   - Files: `packages/loop_model_core/src/instructions/mod.rs`, `packages/loop_model_core/src/api.rs`
@@ -161,6 +163,7 @@
   - Context: Settings and defaults: `interpolatortype` FDI; `nelements` 10000; `buffer` 0.2; `tol` `1e-10 * max(maximum - origin)`; `regularisation`, `cpw`, `npw`, `gpw`, `tpw`, `ipw` 1.0; `cgw` (mesh only) from `regularisation`, an explicit value wins (`_native.py:257-340`); `solver` `cg` or `native`; FDI `max_iter` = `10 * n_nodes`, mesh not set; `solver_kwargs.maxiter` wins. Ridge factor 1e-8. Error list: see plan D2; each is `Instructions { feature, reason }` with the setting name.
     Job: `target` = slot of the feature (`indices`; for a new feature the next free index, plan "Corrections"); `order`, `vector_order`, `orthogonal`, `equality` empty; `frame` from `RigidTransform::from_optional`; `warm_start` false; `data_restored` false; `feature: Some(FeatureShell { order: [], regions: [] })`. PLI/P2: placeholder `grid` and `mesh: Some(MeshJob)` with `fold: None`.
     Blocked: a foliation with a fault, cut, region, `frame` block or `fold` block, base of an unconformity event, or with a source that is blocked: `Blocked`. Not a foliation: `UnsupportedEvents`. Put the blocked rule in one `pub(crate)` function.
+    Added during the build: for a mesh method (PLI), the Python job has empty selections and zero regularisation and border (see `tests/data/instructions/ex_fold_1_foliation.json`).
 
 - [ ] T012 [P] [US1] [M] Test: update, groups, unit ids, evaluation and blocked report (FR-005, FR-007, SC-002).
   - Files: `packages/loop_model_core/tests/update_foliation.rs`

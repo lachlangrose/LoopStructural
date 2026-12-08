@@ -3,19 +3,21 @@
 For each case of ``CASES`` this script loads the recipe with Python, makes the
 job of the foliation with ``make_job`` (no build before) and writes
 ``<case>.json`` in ``packages/loop_model_core/tests/data/instructions``.
-``rotated_box.json`` is the support grid of an FDI interpolator for a box with
-a rotation. It also holds the recipe of that model.
+``rotated_box.json`` is the support grid and the data tables of an FDI
+interpolator for a box with a rotation. It also holds the recipe of that model.
+Its keys are ``recipe``, ``feature``, the support keys and ``data``.
 
 The keys of a job file are:
 
 - ``feature``, ``method`` (``fdi`` or ``pli``) and ``settings``.
 - ``support`` (``grid`` or ``tetra_p1``), ``origin``, ``step``, ``cells``
-  (number of cells on each axis) and ``rotation``.
+  (number of cells on each axis), ``local_origin`` and ``rotation``.
 - ``data``: for each table ``cols`` and the row-major ``values``.
 - ``selections``: ``rows`` and ``weights`` of each family. ``interface`` is
   null or ``[rows, weight]``. ``pair_bound`` has ``a``, ``b``, ``lower``,
   ``upper`` and ``weights``.
 - ``regularisation``, ``border`` and ``mesh_weights`` (null for ``fdi``).
+- ``directional`` (list of terms) and ``ridge_factor``.
 
 A NaN value is null.
 
@@ -89,27 +91,47 @@ def _support(job: dict) -> dict:
     Returns
     -------
     dict
-        The support type, origin, step, cells and rotation.
+        The support type, origin, step, cells, local origin and rotation.
     """
     mesh = job["mesh"]
     if mesh is None:
         grid = job["grid"]
         kind, origin, step = "grid", grid["origin"], grid["step_vector"]
         cells = [n - 1 for n in grid["nsteps"]]  # nsteps is the node count
-        rotation = grid["local_rotation"]
+        local_origin, rotation = grid["local_origin"], grid["local_rotation"]
     else:
         support = mesh["support"]
         search = support["search"]["cells"]
         kind = f"tetra_p{support['order']}"
         origin, step = search["origin"], search["step_vector"]
         cells = search["nsteps_cells"]
-        rotation = support["local_rotation"]
+        local_origin, rotation = support["local_origin"], support["local_rotation"]
     return {
         "support": kind,
         "origin": origin,
         "step": step,
         "cells": cells,
+        "local_origin": local_origin,
         "rotation": rotation,
+    }
+
+
+def _tables(job: dict) -> dict:
+    """Return the data tables of a job.
+
+    Parameters
+    ----------
+    job : dict
+        The job of ``make_job``.
+
+    Returns
+    -------
+    dict
+        For each table the column count and the row-major values.
+    """
+    return {
+        family: {"cols": table.shape[1], "values": table.ravel()}
+        for family, table in job["data"].items()
     }
 
 
@@ -158,13 +180,12 @@ def build_case(name: str) -> dict:
             "method": "fdi" if mesh is None else "pli",
             "settings": inputs["settings"],
             **_support(job),
-            "data": {
-                family: {"cols": table.shape[1], "values": table.ravel()}
-                for family, table in job["data"].items()
-            },
+            "data": _tables(job),
             "selections": {key: inputs[key] for key in (*selections, "pair_bound")},
             "regularisation": inputs["regularisation"],
             "border": inputs["border"],
+            "directional": inputs["directional"],
+            "ridge_factor": inputs["ridge_factor"],
             "mesh_weights": None if mesh is None else mesh["weights"],
         }
     )
@@ -183,7 +204,7 @@ def _rotated_recipe() -> dict:
     rows = [
         [1100.0, 2100.0, 100.0, 0.0, None, None, None, "strati"],
         [1300.0, 2200.0, 300.0, 200.0, None, None, None, "strati"],
-        [1200.0, 2300.0, 200.0, None, 0.0, 0.0, 1.0, "strati"],
+        [1200.0, 2300.0, 200.0, None, 1.0, 0.0, 1.0, "strati"],
     ]
     return {
         "schema": "LoopStructural.GeologicalModelRecipe",
@@ -215,16 +236,16 @@ def _rotated_recipe() -> dict:
 
 
 def build_rotated_box() -> dict:
-    """Make the reference support grid of the rotated box.
+    """Make the reference grid and data tables of the rotated box.
 
     Returns
     -------
     dict
-        The recipe, the feature name and the support grid.
+        The recipe, the feature name, the support grid and the data tables.
     """
     recipe = _rotated_recipe()
     job = _job(model_from_recipe(GeologicalModel, recipe), "strati")
-    return _plain({"recipe": recipe, "feature": "strati", **_support(job)})
+    return _plain({"recipe": recipe, "feature": "strati", **_support(job), "data": _tables(job)})
 
 
 def build(name: str) -> dict:
