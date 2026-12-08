@@ -30,7 +30,7 @@ impl PartialEq for Definition {
 }
 
 /// The data source of a feature. A domain fault has none.
-fn source_of(feature: &Feature) -> Option<&DataSource> {
+pub(crate) fn source_of(feature: &Feature) -> Option<&DataSource> {
     match feature {
         Feature::Foliation(e) => e.data_source.as_ref(),
         Feature::Fault(e) => e.data_source.as_ref(),
@@ -52,7 +52,7 @@ fn source_error(file: String, column: &str, reason: &str) -> ModelError {
 }
 
 /// The file of a reference. A relative path starts at `folder`.
-fn resolve(path: &str, folder: Option<&Path>) -> Result<PathBuf, ModelError> {
+pub(crate) fn resolve(path: &str, folder: Option<&Path>) -> Result<PathBuf, ModelError> {
     match folder {
         Some(folder) => Ok(folder.join(path)),
         None if Path::new(path).is_absolute() => Ok(PathBuf::from(path)),
@@ -64,8 +64,23 @@ fn resolve(path: &str, folder: Option<&Path>) -> Result<PathBuf, ModelError> {
     }
 }
 
+/// The identity of a file, to find two references to one file.
+///
+/// An absent file has no canonical path. `read_csv` then gives the error.
+pub(crate) fn file_key(path: &Path) -> PathBuf {
+    std::fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf())
+}
+
+/// The number of rows of a table.
+pub(crate) fn row_count(table: &RawTable) -> usize {
+    table.columns.first().map_or(0, |column| match column {
+        RawColumn::Number(values) => values.len(),
+        RawColumn::Value(values) => values.len(),
+    })
+}
+
 /// The column of the model table that names the feature of each row.
-fn owners(table: &RawTable) -> Option<&[CellValue]> {
+pub(crate) fn owners(table: &RawTable) -> Option<&[CellValue]> {
     ["feature_name", "type"].iter().find_map(|wanted| {
         let i = table.names.iter().position(|n| n == wanted)?;
         match table.columns.get(i)? {
@@ -96,8 +111,7 @@ impl Definition {
                 DataSource::Inline(inline) => Arc::new(from_inline(&inline.dataframe)?),
                 DataSource::Reference(reference) => {
                     let path = resolve(&reference.path, folder)?;
-                    // An absent file has no canonical path. `read_csv` then gives the error.
-                    let key = std::fs::canonicalize(&path).unwrap_or_else(|_| path.clone());
+                    let key = file_key(&path);
                     match files.get(&key) {
                         Some(table) => table.clone(),
                         None => {
@@ -161,11 +175,7 @@ impl Definition {
             });
         }
         if let Some(table) = self.raw_data(&DataTarget::Feature(feature.to_string())) {
-            let count = table.columns.first().map_or(0, |column| match column {
-                RawColumn::Number(values) => values.len(),
-                RawColumn::Value(values) => values.len(),
-            });
-            return prepare_data(table, &(0..count).collect::<Vec<_>>());
+            return prepare_data(table, &(0..row_count(table)).collect::<Vec<_>>());
         }
         let Some(table) = self.raw_data(&DataTarget::Model) else {
             let empty = RawTable {

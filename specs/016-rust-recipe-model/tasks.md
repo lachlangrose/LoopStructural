@@ -249,7 +249,7 @@
     A feature that an external feature depends on cannot be removed: `ModelError::InUse`.
     Do not change `update`, `mark_changed` or the fields load. Rules: `///` docs; clippy and fmt clean.
 
-- [ ] T018 [US2] [M] Apply the data, setting, box, feature, relationship and unconformity edits (plan D7).
+- [x] T018 [US2] [M] Apply the data, setting, box, feature, relationship and unconformity edits (plan D7).
   - Files: `packages/loop_model_core/src/edit.rs`, `packages/loop_model_core/src/impact.rs`, `packages/loop_model_core/src/definition.rs`
   - Needs: T015, T017
   - Wave: 11
