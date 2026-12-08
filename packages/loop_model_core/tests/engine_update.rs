@@ -4,12 +4,22 @@
 mod common;
 
 use common::{FlatJobs, PROBE, Spec, TestFactory, make_engine, recipe_text, recipe_text_raw};
-use loop_model_core::api::{Engine, JobSource, LoadOptions};
+use loop_model_core::api::{Engine, FeatureCallback, JobSource, LoadOptions};
 use loop_model_core::error::ModelError;
 use loop_model_core::model::Model;
 use loop_model_core::model::build::Job;
 use loop_model_core::recipe;
+use loop_model_core::{Edit, SettingsBlock};
 use std::sync::Arc;
+
+/// A callback that gives 0 at each point.
+struct Zero;
+
+impl FeatureCallback for Zero {
+    fn evaluate(&self, _feature: &str, points: &[f64]) -> Result<Vec<f64>, String> {
+        Ok(vec![0.0; points.len() / 3])
+    }
+}
 
 /// `upper` is cut by `base`. `other` has no relation to them.
 const FEATURES: [Spec; 3] = [
@@ -328,4 +338,111 @@ fn the_example_recipe_loads_its_solved_fields_and_has_no_stale_feature() {
     assert!(report.built.is_empty(), "built: {:?}", report.built);
     assert_eq!(report.not_built_events, names(&["fault"]));
     assert_eq!(engine.stale(), names(&["fault"]));
+}
+
+/// A foliation with three value rows.
+fn with_data(name: &str) -> String {
+    format!(
+        r#"{{"kind":"foliation","name":"{name}","data_source":{{"kind":"inline","dataframe":{{"columns":["X","Y","Z","val"],"data":[[100,100,200,200],[900,100,500,500],[500,900,800,800]]}}}}}}"#
+    )
+}
+
+/// An engine with the standard methods and no job source.
+fn data_engine(text: &str, json: bool) -> Engine {
+    let options = LoadOptions {
+        solved_fields: false,
+        threads: 1,
+    };
+    let factory = Arc::new(loop_interpolation_core::StandardFactory);
+    Engine::from_recipe_str(text, json, None, factory, options).expect("engine")
+}
+
+fn two_with_data() -> Engine {
+    data_engine(&recipe_text_raw(&[with_data("a"), with_data("b")]), true)
+}
+
+/// Set the solver of a feature. `lu` is not valid.
+fn solver(feature: &str, value: &str) -> Edit {
+    Edit::Setting {
+        feature: feature.to_string(),
+        block: SettingsBlock::Main,
+        key: "solver".to_string(),
+        value: Some(value.into()),
+    }
+}
+
+fn remove(name: &str) -> Edit {
+    Edit::RemoveFeature {
+        name: name.to_string(),
+    }
+}
+
+#[test]
+fn a_mark_after_an_edit_stays_after_a_failed_update() {
+    let mut engine = two_with_data();
+    engine.update().expect("first update");
+    engine.edit(solver("a", "cg")).expect("edit a");
+    engine.edit(solver("b", "lu")).expect("edit b");
+    engine.mark_changed("a").expect("mark a");
+
+    assert!(engine.update().is_err());
+    assert_eq!(engine.stale(), names(&["a"]));
+    assert_eq!(engine.revision("a"), Some(1));
+}
+
+#[test]
+fn a_stale_mark_before_an_edit_stays_after_a_failed_update() {
+    // At load, each feature is stale. "a" is removed and "b" is edited.
+    let mut engine = two_with_data();
+    engine.edit(remove("a")).expect("remove a");
+    engine.edit(solver("b", "lu")).expect("edit b");
+
+    assert!(engine.update().is_err());
+    assert_eq!(engine.stale(), names(&["a", "b"]));
+}
+
+#[test]
+fn an_external_feature_stays_after_a_failed_update() {
+    let mut engine = two_with_data();
+    engine.set_callback(Arc::new(Zero));
+    engine.update().expect("first update");
+    let entry = serde_json::from_str(&with_data("new")).expect("entry");
+    let add = Edit::AddFeature {
+        entry: Box::new(entry),
+        data: None,
+    };
+    engine.edit(add).expect("add");
+    engine
+        .add_external_feature("outside", &["a", "new"])
+        .expect("external");
+    engine.edit(solver("b", "lu")).expect("edit b");
+
+    assert!(engine.update().is_err());
+    assert_eq!(engine.stale(), names(&["outside"]));
+    assert_eq!(engine.revision("outside"), Some(0));
+    engine.mark_changed("a").expect("mark a");
+    engine.edit(remove("b")).expect("remove b");
+    assert!(
+        engine.add_external_feature("b", &[]).is_err(),
+        "an undo can give back the feature b"
+    );
+    assert_eq!(engine.update().expect("update").built, names(&["a"]));
+    assert!(engine.evaluate_feature("outside", &PROBE).is_ok());
+}
+
+#[test]
+fn a_nan_value_in_the_recipe_is_not_a_pending_edit() {
+    // YAML, because JSON has no NaN.
+    let text = recipe_text_raw(&[with_data("a")]).replace(
+        r#""elements":[]"#,
+        r#""elements":[{"name":"u","id":1,"max_value":.nan}]"#,
+    );
+    let mut engine = data_engine(&text, false);
+    assert!(engine.definition() != &engine.definition().clone());
+    engine.update().expect("update");
+    let path = std::path::Path::new(env!("CARGO_TARGET_TMPDIR")).join("nan_pending.yaml");
+    let pending = |e: &Engine| matches!(e.save_with_fields(&path), Err(ModelError::PendingEdits));
+    assert!(!pending(&engine));
+    engine.edit(solver("a", "cg")).expect("edit");
+    assert!(pending(&engine));
 }

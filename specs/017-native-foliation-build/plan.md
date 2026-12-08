@@ -51,6 +51,9 @@ later question.
   from `stale` (as the job source path does).
 - T016: a solve that does not converge is an error only when the engine makes
   the jobs. The job source path does not change.
+- T016 also added tests to `tests/engine_update.rs`. A dependency of an external
+  feature on a feature that an undo removes is dropped.
+  `add_external_feature` refuses a name that a pending edit removed.
 
 ## Summary
 

@@ -218,7 +218,7 @@
     Failures, each undoes all pending edits and names the feature: bad setting, no data, `solver_kwargs.maxiter: 1` (`NoConvergence`). After the failure: `definition()` equals the clone of the last success, values equal, and a feature that a pending edit removed can be evaluated again.
     SC-004: `us2_unit_edit_is_fast`, `#[ignore]`, release: time `update` after a unit value edit, print it, assert < 10 ms. Reference computer: Apple M2 Pro. Also assert in a normal test that it solves 0 features.
 
-- [ ] T016 [US2] [M] Keep the committed definition and undo on failure (plan D6).
+- [x] T016 [US2] [M] Keep the committed definition and undo on failure (plan D6).
   - Files: `packages/loop_model_core/src/api.rs`
   - Needs: T014, T015
   - Wave: 11

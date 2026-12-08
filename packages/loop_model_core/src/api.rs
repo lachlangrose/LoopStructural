@@ -73,6 +73,16 @@ mod engine {
     use std::collections::{BTreeSet, HashMap, HashSet};
     use std::sync::Arc;
 
+    /// The state of the last successful update. A failed update goes back to it.
+    struct Committed {
+        definition: Definition,
+        /// The names of the recipe features, in build order.
+        order: Vec<String>,
+        indices: HashMap<String, usize>,
+        /// `mark_changed` and `add_external_feature` also write here, so an undo keeps them.
+        revisions: HashMap<String, u64>,
+    }
+
     /// A model with its recipe. It owns all its data and shares nothing with other engines.
     pub struct Engine {
         /// The recipe and its data.
@@ -94,6 +104,12 @@ mod engine {
         stale: HashSet<String>,
         /// The index in `Model::features` of each built feature.
         indices: HashMap<String, usize>,
+        /// The state of the last successful update. At load, the loaded state.
+        committed: Committed,
+        /// The names that pending edits newly put into `stale`.
+        edited: BTreeSet<String>,
+        /// The stale marks of the features that pending edits removed.
+        removed_marks: BTreeSet<String>,
         threads: usize,
         /// The thread pools of this engine. No other engine uses them.
         #[cfg(feature = "parallel")]
@@ -143,6 +159,17 @@ mod engine {
         matches!(model.features.get(slot), Some(Some(_)))
     }
 
+    /// Give a core error or a data error the name of its feature. Other errors do not change.
+    fn name_feature(error: ModelError, feature: &str) -> ModelError {
+        match error {
+            ModelError::Core(_) | ModelError::Data { .. } => ModelError::Instructions {
+                feature: feature.to_string(),
+                reason: error.to_string(),
+            },
+            other => other,
+        }
+    }
+
     /// Make the error for a feature that has no field in the snapshot.
     fn not_built(name: &str) -> ModelError {
         ModelError::Recipe {
@@ -178,6 +205,7 @@ mod engine {
                 let loaded = model_from_fields(engine.recipe(), &engine.order, &fields)?;
                 engine.stale.retain(|n| !loaded.indices.contains_key(n));
                 engine.model = Arc::new(loaded.model);
+                engine.committed.indices = loaded.indices.clone();
                 engine.indices = loaded.indices;
             }
             Ok(engine)
@@ -198,9 +226,18 @@ mod engine {
             let needs = recipe_needs(&recipe);
             let model = Arc::new(empty_model(&recipe)?);
             let definition = Definition::load(recipe, base)?;
+            let revisions: HashMap<String, u64> = order.iter().map(|n| (n.clone(), 0)).collect();
             Ok(Engine {
                 stale: order.iter().cloned().collect(),
-                revisions: order.iter().map(|n| (n.clone(), 0)).collect(),
+                committed: Committed {
+                    definition: definition.clone(),
+                    order: order.clone(),
+                    indices: HashMap::new(),
+                    revisions: revisions.clone(),
+                },
+                edited: BTreeSet::new(),
+                removed_marks: BTreeSet::new(),
+                revisions,
                 definition,
                 model,
                 factory,
@@ -228,13 +265,19 @@ mod engine {
 
         /// Add a feature that the caller defines (for example in Python). It is not in the recipe.
         /// It depends on the named features, joins the stale set, and the callback evaluates it.
-        /// A name that is in use gives `Recipe`. An unknown dependency gives `UnknownFeature`.
+        /// A name that is in use gives `Recipe`. A feature that a pending edit removed keeps
+        /// its name in use until `update` succeeds. An unknown dependency gives
+        /// `UnknownFeature`.
+        ///
+        /// A failed `update` keeps the external feature. It removes only the dependencies on
+        /// the features that the undo removes.
         pub fn add_external_feature(
             &mut self,
             name: &str,
             depends_on: &[&str],
         ) -> Result<(), ModelError> {
-            if self.order.iter().any(|n| n == name) {
+            let in_use = |order: &[String]| order.iter().any(|n| n == name);
+            if in_use(&self.order) || in_use(&self.committed.order) {
                 return Err(ModelError::Recipe {
                     path: name.to_string(),
                     reason: "the feature name is already in use".to_string(),
@@ -253,6 +296,7 @@ mod engine {
             self.externals.push((name.to_string(), deps));
             self.order.push(name.to_string());
             self.revisions.insert(name.to_string(), 0);
+            self.committed.revisions.insert(name.to_string(), 0);
             self.stale.insert(name.to_string());
             Ok(())
         }
@@ -314,7 +358,11 @@ mod engine {
 
             // No step after this line can fail.
             for name in &removed {
-                self.stale.remove(name);
+                // A mark that no pending edit made must come back after an undo.
+                let by_edit = self.edited.remove(name);
+                if self.stale.remove(name) && !by_edit {
+                    self.removed_marks.insert(name.clone());
+                }
                 self.indices.remove(name);
                 self.revisions.remove(name);
             }
@@ -341,7 +389,11 @@ mod engine {
                     }
                 }
             }
-            self.stale.extend(changed.into_iter().map(str::to_string));
+            for name in changed {
+                if self.stale.insert(name.to_string()) {
+                    self.edited.insert(name.to_string());
+                }
+            }
             self.definition = next;
             Ok(impact)
         }
@@ -353,8 +405,12 @@ mod engine {
 
         /// Save the recipe, its data and the solved fields. `path` is the new recipe file.
         ///
-        /// Not implemented: it returns `Instructions`.
+        /// With pending edits it returns `PendingEdits`. The write is not implemented: it
+        /// returns `Instructions`.
         pub fn save_with_fields(&self, path: &std::path::Path) -> Result<(), ModelError> {
+            if self.has_pending_edits() {
+                return Err(ModelError::PendingEdits);
+            }
             Err(not_implemented(&path.display().to_string()))
         }
 
@@ -425,14 +481,17 @@ mod engine {
         /// The dependents are found over all relation edges, also over the transitive ones.
         ///
         /// A stale feature that was built gives the values of the last good snapshot, until `update` succeeds.
+        /// A mark stays after a failed `update`.
         pub fn mark_changed(&mut self, feature: &str) -> Result<(), ModelError> {
             if !self.order.iter().any(|n| n == feature) {
                 return Err(ModelError::UnknownFeature {
                     name: feature.to_string(),
                 });
             }
-            if let Some(r) = self.revisions.get_mut(feature) {
-                *r += 1;
+            for revisions in [&mut self.revisions, &mut self.committed.revisions] {
+                if let Some(r) = revisions.get_mut(feature) {
+                    *r += 1;
+                }
             }
             let mut marked: HashSet<&str> = HashSet::from([feature]);
             loop {
@@ -453,12 +512,60 @@ mod engine {
                 marked.extend(more);
             }
             let names: Vec<String> = marked.into_iter().map(str::to_string).collect();
+            for name in &names {
+                self.edited.remove(name);
+            }
             self.stale.extend(names);
             Ok(())
         }
 
         fn is_external(&self, name: &str) -> bool {
             self.externals.iter().any(|(n, _)| n == name)
+        }
+
+        /// True if the definition is not the definition of the last successful update.
+        fn has_pending_edits(&self) -> bool {
+            let (now, last) = (&self.definition, &self.committed.definition);
+            // A NaN in the recipe is not equal to itself. Its debug text is equal.
+            now != last
+                && (now.tables != last.tables
+                    || format!("{:?}", now.recipe) != format!("{:?}", last.recipe))
+        }
+
+        /// Keep the present state as the state of the last successful update.
+        fn commit(&mut self) {
+            let recipe_features = self.order.len() - self.externals.len();
+            self.committed = Committed {
+                definition: self.definition.clone(),
+                order: self.order[..recipe_features].to_vec(),
+                indices: self.indices.clone(),
+                revisions: self.revisions.clone(),
+            };
+            self.edited.clear();
+            self.removed_marks.clear();
+        }
+
+        /// Go back to the state of the last successful update. With no pending edit, this
+        /// changes nothing. The snapshot, the marks of `mark_changed` and the external
+        /// features stay.
+        fn undo(&mut self) {
+            self.definition = self.committed.definition.clone();
+            self.indices = self.committed.indices.clone();
+            self.revisions = self.committed.revisions.clone();
+            self.order = self.committed.order.clone();
+            self.order
+                .extend(self.externals.iter().map(|(n, _)| n.clone()));
+            // An external feature can depend on a feature that only a pending edit added.
+            for (_, deps) in &mut self.externals {
+                deps.retain(|d| self.order.contains(d));
+            }
+            self.needs = recipe_needs(self.definition.recipe());
+            self.needs.extend(self.externals.iter().cloned());
+            for name in std::mem::take(&mut self.edited) {
+                self.stale.remove(&name);
+            }
+            self.stale.extend(std::mem::take(&mut self.removed_marks));
+            self.stale.retain(|n| self.order.contains(n));
         }
 
         /// Run `f` in the thread pool of this engine, if the feature `parallel` is on.
@@ -469,15 +576,29 @@ mod engine {
             f()
         }
 
-        /// Build the features that need a build. On an error, the last good snapshot stays.
+        /// Build the features that need a build.
+        ///
+        /// On an error, the last good snapshot stays and all pending edits are undone: the
+        /// definition is again the definition of the last successful update.
         ///
         /// With a job source, the engine builds the stale features with its jobs.
         ///
         /// With no job source, the engine makes the jobs from the definition. It builds each
         /// foliation that is not blocked and that is stale or has no field. It removes the
         /// field of each blocked or removed feature, and makes the bounds and the
-        /// stratigraphic groups again. Other recipe features stay stale.
+        /// stratigraphic groups again. Other recipe features stay stale. A solve that does
+        /// not converge gives `NoConvergence`.
         pub fn update(&mut self) -> Result<UpdateReport, ModelError> {
+            let result = self.build();
+            match result {
+                Ok(_) => self.commit(),
+                Err(_) => self.undo(),
+            }
+            result
+        }
+
+        /// The build of `update`. It changes the engine only if it succeeds.
+        fn build(&mut self) -> Result<UpdateReport, ModelError> {
             let stale = self.stale();
             if let Some(name) = stale.iter().find(|n| self.is_external(n))
                 && self.callback.is_none()
@@ -499,7 +620,9 @@ mod engine {
             let mut blocked = BTreeSet::new();
             if let Some(js) = &self.job_source {
                 for name in stale.iter().filter(|n| !self.is_external(n)) {
-                    let job = js.job(name, &self.model)?;
+                    let job = js
+                        .job(name, &self.model)
+                        .map_err(|e| name_feature(e, name))?;
                     if let Target::Feature(i) = job.target {
                         indices.insert(name.clone(), i);
                     }
@@ -532,7 +655,8 @@ mod engine {
                         next += 1;
                         next - 1
                     });
-                    let (job, excluded) = make_job(&self.definition, name, slot)?;
+                    let (job, excluded) = make_job(&self.definition, name, slot)
+                        .map_err(|e| name_feature(e, name))?;
                     if excluded > 0 {
                         report.excluded_rows.push((name.clone(), excluded));
                     }
@@ -549,6 +673,14 @@ mod engine {
                 let threads = self.threads;
                 let (model, build) =
                     self.run(move || old.build_features(jobs, Vec::new(), threads, factory))?;
+                // `build_features` only warns. The jobs of a job source keep that rule.
+                if self.job_source.is_none()
+                    && let Some(r) = build.iter().find(|r| !r.converged)
+                {
+                    return Err(ModelError::NoConvergence {
+                        feature: r.name.clone(),
+                    });
+                }
                 report.reports = build
                     .into_iter()
                     .map(|r| SolveReport {
