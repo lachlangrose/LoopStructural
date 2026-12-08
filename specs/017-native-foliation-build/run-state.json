@@ -15,6 +15,11 @@
       "wave": 2,
       "base": "1e20c703",
       "review": "changes needed; fix re-reviewed with wave 3"
+    },
+    {
+      "wave": 3,
+      "base": "e87c0589",
+      "review": "pending"
     }
   ],
   "runs": {
@@ -31,6 +36,12 @@
       }
     ],
     "T004": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T003": [
       {
         "model": "sonnet",
         "result": "pass"

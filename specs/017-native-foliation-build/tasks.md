@@ -62,7 +62,7 @@
     The native Python packages may be necessary (`maturin develop --release -m packages/loop_*_core_py/Cargo.toml`, see `.github/workflows/native.yml`). The test skips only if they are not importable, and must run here.
     The test makes the files again and compares (1e-12). Rules: numpy docstrings, type hints, py39, `black`.
 
-- [ ] T003 [P] [Setup] [M] Check the Python assumptions of the plan: zero vectors, support geometry, rotation, P2 `support_json`.
+- [x] T003 [P] [Setup] [M] Check the Python assumptions of the plan: zero vectors, support geometry, rotation, P2 `support_json`.
   - Files: `specs/017-native-foliation-build/probes.md`, `packages/loop_model_core/tests/data/instructions/p2_support.json`
   - Needs: T002
   - Wave: 3
@@ -122,6 +122,7 @@
     Weights: value `cpw*w`, gradient `gpw*w`, normal `(npw/3)*w`, tangent `tpw*w`.
     One `#[ignore]` test `rules_million_rows`: 1 000 000 rows; the job holds all rows (spec edge case).
     `mod common;` gives helpers.
+    Added during the build, priority over the text above: D3 step 3 (from T003): a weight that is not finite (NaN or infinity) is 1.0. A value, gradient, normal, tangent or interface row that is not finite is excluded. An inequality or pair row with NaN is excluded; with infinity it gives an `Instructions` error. A vector with norm below 1e-14 (world frame) is excluded.
 
 - [ ] T008 [US1] [M] Test: support geometry, the 6 golden jobs and the P2 job (FR-001, SC-001).
   - Files: `packages/loop_model_core/tests/instructions.rs`
@@ -154,6 +155,7 @@
     More than 100 000 pair rows: `Instructions` error (no sample). Mesh method with interface or inequality: error that names the kind. FDI with no row in the grid, or no row at all: "no data".
     `try_reserve_exact`; failure = `CoreError::OutOfMemory`. Rules: `///` docs; clippy, fmt; layer check words of T006.
     Added during the build: for a mesh method (PLI), the Python job has empty selections and zero regularisation and border (see `tests/data/instructions/ex_fold_1_foliation.json`).
+    Added during the build, priority over the text above: D3 step 3 (from T003): a weight that is not finite (NaN or infinity) is 1.0. A value, gradient, normal, tangent or interface row that is not finite is excluded. An inequality or pair row with NaN is excluded; with infinity it gives an `Instructions` error. A vector with norm below 1e-14 (world frame) is excluded.
 
 - [ ] T011 [US1] [M] Assemble the job and add `Engine::instructions` (plan D2, D4).
   - Files: `packages/loop_model_core/src/instructions/mod.rs`, `packages/loop_model_core/src/api.rs`

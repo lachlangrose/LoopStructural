@@ -308,6 +308,7 @@ These need no maintainer decision. They have priority over D4 to D6.
 - The example-recipe test of `tests/engine_update.rs` (near line 323) has only
   a fault: it expects `Ok` with nothing built, not an error.
 - The 016 function `column_group_units` (016 task T019) is the one group rule.
+- D3 step 3 (from T003): a weight that is not finite (NaN or infinity) is 1.0. A value, gradient, normal, tangent or interface row that is not finite is excluded. An inequality or pair row with NaN is excluded; with infinity it gives an `Instructions` error. A vector with norm below 1e-14 (world frame) is excluded.
 
 Not verified, in addition to the list below: `build_features` accepts a new
 slot index, and the node values and geometry of a mesh feature are readable
