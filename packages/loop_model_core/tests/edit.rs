@@ -4,7 +4,7 @@
 pub mod common;
 
 use common::{FlatJobs, PROBE, Spec, make_engine, recipe_text};
-use loop_model_core::api::Engine;
+use loop_model_core::api::{Engine, FeatureCallback};
 use loop_model_core::error::ModelError;
 use loop_model_core::recipe::{
     AbutEntry, BoundingBoxEntry, ColumnElement, ColumnUnconformityEntry, ColumnUnconformityType,
@@ -16,6 +16,7 @@ use loop_model_core::{
     SettingsBlock,
 };
 use serde_json::{Value, json};
+use std::sync::Arc;
 
 // ---------------------------------------------------------------- helpers
 
@@ -433,6 +434,35 @@ fn setting_edit_marks_the_features_of_the_report_stale() {
         engine.evaluate_feature("base", &PROBE).expect("base"),
         values
     );
+}
+
+/// A callback for the external features. The update does not call it.
+struct Unused;
+
+impl FeatureCallback for Unused {
+    fn evaluate(&self, _feature: &str, _points: &[f64]) -> Result<Vec<f64>, String> {
+        Err("not used".to_string())
+    }
+}
+
+#[test]
+fn setting_edit_makes_external_dependents_stale() {
+    const FEATURES: [Spec; 2] = [("foliation", "base", &[]), ("foliation", "other", &[])];
+    let mut engine = make_engine(&recipe_text(&FEATURES), 1);
+    engine.set_job_source(FlatJobs::new(&["base", "other"], 0.0));
+    engine.set_callback(Arc::new(Unused));
+    engine
+        .add_external_feature("py", &["base"])
+        .expect("add py");
+    engine
+        .add_external_feature("py2", &["py"])
+        .expect("add py2");
+    engine.update().expect("update");
+    applied(
+        &mut engine,
+        setting("base", SettingsBlock::Main, "nelements", Some(json!(500.0))),
+    );
+    assert_eq!(engine.stale(), ["base", "py", "py2"]);
 }
 
 // ---------------------------------------------------------------- bounding box

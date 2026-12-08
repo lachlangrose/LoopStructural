@@ -243,8 +243,9 @@ mod engine {
 
         /// Apply an edit and report the features that it affects. It builds nothing.
         ///
-        /// The features of the report become stale. The snapshot does not change. A removed
-        /// feature keeps its slot in the snapshot. On an error, the engine does not change.
+        /// The features of the report, and the external features that depend on them, become
+        /// stale. The snapshot does not change. A removed feature keeps its slot in the
+        /// snapshot. On an error, the engine does not change.
         ///
         /// The edited definition must pass the checks of the load. The removal of a feature
         /// that an external feature depends on gives `InUse`. A new feature with the name of
@@ -296,8 +297,15 @@ mod engine {
             self.needs.extend(self.externals.iter().cloned());
             order.extend(self.externals.iter().map(|(n, _)| n.clone()));
             self.order = order;
-            self.stale
-                .extend(impact.features.iter().map(|(n, _)| n.clone()));
+            let mut changed: HashSet<&str> =
+                impact.features.iter().map(|(n, _)| n.as_str()).collect();
+            // An external feature depends only on earlier names, so one pass is sufficient.
+            for (name, deps) in &self.externals {
+                if deps.iter().any(|d| changed.contains(d.as_str())) {
+                    changed.insert(name);
+                }
+            }
+            self.stale.extend(changed.into_iter().map(str::to_string));
             self.definition = next;
             Ok(impact)
         }

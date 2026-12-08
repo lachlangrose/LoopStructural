@@ -50,6 +50,9 @@ later question.
 - `Cargo.lock` is in the Files of T003 (the `csv` dependency).
 - T018 also changes `definition.rs` (path rule). A reference added by an edit
   shares the table of a loaded source with the same file.
+- D5: after an edit, an external feature that depends (directly or through
+  other externals) on a feature of the report also becomes stale, as with
+  `mark_changed`. The `Impact` value does not name it.
 
 ## Summary
 
