@@ -129,7 +129,7 @@
 
 ## Phase 3: User story 1, load and ask about relationships (P1)
 
-- [ ] T008 [P] [US1] [M] Test: read CSV and inline data (FR-004, edge cases of the spec).
+- [x] T008 [P] [US1] [M] Test: read CSV and inline data (FR-004, edge cases of the spec).
   - Files: `packages/loop_model_core/tests/data_read.rs`
   - Needs: T006
   - Wave: 5
@@ -142,7 +142,7 @@
     One test `#[ignore]` named `million_rows_bad_last_row`: 1 000 000 rows, bad last row, the error names that line.
     Known numeric columns: `X Y Z nx ny nz tx ty tz gx gy gz w val coord interface polarity l u pair_id strike dip`.
 
-- [ ] T009 [P] [US1] [M] Test: prepared data equals Python (FR-011, SC-005).
+- [x] T009 [P] [US1] [M] Test: prepared data equals Python (FR-011, SC-005).
   - Files: `packages/loop_model_core/tests/data_prepare.rs`
   - Needs: T006, T007
   - Wave: 5
@@ -186,7 +186,7 @@
     `golden_pli.rs` writes a PLI copy of the recipe into `CARGO_TARGET_TMPDIR`: copy `data.csv` of the case next to it.
     Check that `loop_model_core_py` still passes `cargo check --all-targets`. If another test recipe has an absent data file, stop and report it.
 
-- [ ] T013 [P] [US1] [M] Test: events, relationships and build order (FR-001 to FR-003, SC-001).
+- [x] T013 [P] [US1] [M] Test: events, relationships and build order (FR-001 to FR-003, SC-001).
   - Files: `packages/loop_model_core/tests/relations.rs`
   - Needs: T006, T007
   - Wave: 5
@@ -214,7 +214,7 @@
 
 ## Phase 4: User story 2, edit the definition (P1)
 
-- [ ] T015 [P] [US2] [M] Test: each edit kind, valid and invalid (FR-005, FR-006, SC-004).
+- [x] T015 [P] [US2] [M] Test: each edit kind, valid and invalid (FR-005, FR-006, SC-004).
   - Files: `packages/loop_model_core/tests/edit.rs`
   - Needs: T006
   - Wave: 5
@@ -227,7 +227,7 @@
     A vector setting (`fault_center`) and a nested one (`solver_kwargs`) can be set.
     One test sets a `JobSource` (`common::FlatJobs`), updates, edits, and checks `engine.stale()` has the report features. Keep the `JobSource`: spec 017 changes the rule without one.
 
-- [ ] T016 [P] [US3] [M] Test: the impact report for each relationship kind (FR-007, FR-008, SC-003).
+- [x] T016 [P] [US3] [M] Test: the impact report for each relationship kind (FR-007, FR-008, SC-003).
   - Files: `packages/loop_model_core/tests/impact.rs`
   - Needs: T006
   - Wave: 5
@@ -250,7 +250,7 @@
     Do not change `update`, `mark_changed` or the fields load. Rules: `///` docs; clippy and fmt clean.
 
 - [ ] T018 [US2] [M] Apply the data, setting, box, feature, relationship and unconformity edits (plan D7).
-  - Files: `packages/loop_model_core/src/edit.rs`
+  - Files: `packages/loop_model_core/src/edit.rs`, `packages/loop_model_core/src/impact.rs`
   - Needs: T015, T017
   - Wave: 11
   - Done when: `cargo test --release --test edit -- data_ setting_ bbox_ feature_ relationship_ unconformity_` in `packages/loop_model_core` passes.
@@ -261,6 +261,7 @@
     `AddFeature { entry, data }`: `data` becomes the inline source of the new feature; `data` with an entry that has a `data_source` is an `Edit` error; a reference source in the entry is read as at load.
     `RemoveFeature`: fails with `InUse` while a relationship of another event uses it; remove its `unconformities` entries and its own table; keep `group_mapping`.
     `AddRelationship(UnconformityBase)` adds a list entry; `SetUnconformity` changes the entry and each `cut_by` with the same feature and old value.
+    Added during the build (answer in plan.md): `impact::propagate` is still an error stub, so no edit can succeed. First change the stub to return `Ok(Impact { features: direct })` (no propagation; T020 completes it). The tests of `tests/edit.rs` also fix choices that this text does not state (for example `Some(Value::Null)` in a setting is an `Edit` error): read them.
     Errors: `ModelError::Edit { reason }`. Rules: `///` docs; clippy and fmt clean.
 
 - [ ] T019 [US2] [M] Apply the column edits and keep the group mapping (plan D7, OP2).
@@ -297,7 +298,7 @@
 
 ## Phase 6: User story 4, save the definition (P2)
 
-- [ ] T021 [P] [US4] [M] Test: save, load and compare (FR-009, SC-002, story 4).
+- [x] T021 [P] [US4] [M] Test: save, load and compare (FR-009, SC-002, story 4).
   - Files: `packages/loop_model_core/tests/save.rs`
   - Needs: T006
   - Wave: 5

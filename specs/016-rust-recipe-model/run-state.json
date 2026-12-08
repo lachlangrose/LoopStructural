@@ -23,6 +23,11 @@
     {
       "wave": 4,
       "base": "d1409ebe",
+      "review": "pass"
+    },
+    {
+      "wave": 5,
+      "base": "f3e470b8",
       "review": "pending"
     }
   ],
@@ -65,6 +70,42 @@
       }
     ],
     "T006": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T008": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T009": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T013": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T015": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T016": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T021": [
       {
         "model": "sonnet",
         "result": "pass"
