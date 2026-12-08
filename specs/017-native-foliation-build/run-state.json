@@ -39,12 +39,12 @@
     {
       "wave": 7,
       "base": "c47c3aa2",
-      "review": "changes needed; 2 blockers and 1 major fixed, re-reviewed with the next wave"
+      "review": "changes needed; 2 blockers and 1 major fixed, second review pass"
     },
     {
       "wave": 8,
       "base": "65747aba",
-      "review": "pending"
+      "review": "pass"
     }
   ],
   "runs": {
@@ -146,7 +146,7 @@
     ]
   },
   "findings": {
-    "found": 16,
+    "found": 24,
     "rejected": 0,
     "dropped": 0,
     "fixed": 10,
@@ -155,7 +155,14 @@
       "us1_a_unit_with_no_id_is_an_error accepts any error.",
       "us2_unit_edit_is_fast times a model with 1 foliation; SC-004 names the model of SC-003 (2 foliations).",
       "probe_update_takes_a_new_slot accepts any error for the slot gap.",
-      "No test covers the mapping of a build or core error to the feature name in update."
+      "No test covers the mapping of a build or core error to the feature name in update.",
+      "Excluded row count uses the row weight only: a family weight of 0 (cpw: 0) is not counted (rows.rs).",
+      "The 'no data in the grid' check counts inequality pair rows; Python does not (rows.rs).",
+      "fields_file.rs: npyz trusts the header of a field array (a hostile file can panic or allocate).",
+      "fields_file.rs: no limit on the total of all field arrays.",
+      "fields_file.rs: the JSON value of a large metadata text can use many times its size.",
+      "write_solved_fields accepts nsteps 0, which the reader rejects.",
+      "No test loads a text metadata entry larger than 1 MiB."
     ]
   }
 }

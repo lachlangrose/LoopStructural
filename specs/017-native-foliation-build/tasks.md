@@ -285,6 +285,7 @@
     The node values and geometry come from `model.features[indices[name]]`. If they are not readable without a change of `src/mesh/` or `src/model/`, stop and report.
     Rules: `///` docs; clippy, fmt.
     Added during the build (probes of T005): A P2 field that has `Search::Buckets` is written with no `origin`, `step_vector` or `nsteps_cells` (the bucket grid is not the mesh grid); with `Search::Cells` write them. The grid keys are optional for the reader.
+    Added during the build (review of wave 8): `write_solved_fields` copies `support_json` unchanged, so this task makes its content: the `to_dict` keys of the Python P2 support with `type` 11 (`probes.md` section 4), `nodes`, `elements`, `neighbours` (-1 for none), and the grid keys only with `Search::Cells`. Python rejects a dict with no `type`.
 
 - [ ] T022 [US3] [M] Check that Python loads the saved FDI and PLI models (SC-005).
   - Files: `packages/loop_model_core/examples/build_recipe.rs`, `packages/loop_model_core/Cargo.toml`, `tests/native/test_instruction_fixtures.py`
