@@ -79,6 +79,11 @@
       "wave": 15,
       "base": "a8902e72",
       "review": "covered by the spec review"
+    },
+    {
+      "wave": 16,
+      "base": "95108d51",
+      "review": "final checks"
     }
   ],
   "user_rule": "Take the recommended answer for each question.",
@@ -232,10 +237,16 @@
         "model": "haiku",
         "result": "pass"
       }
+    ],
+    "T026": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
     ]
   },
   "findings": {
-    "found": 42,
+    "found": 43,
     "rejected": 0,
     "dropped": 0,
     "fixed": 15,
@@ -269,7 +280,9 @@
       "T022 save: CSV cannot keep a non-text value in a column that is not a number column (reads back as text).",
       "T022 save: a failed save can leave new empty folders.",
       "T022: source_of_mut repeats source_slot of edit.rs.",
-      "T022 save: if an inline w, strike, dip or polarity column is all empty, JSON to YAML to reload to JSON fails."
+      "T022 save: if an inline w, strike, dip or polarity column is all empty, JSON to YAML to reload to JSON fails.",
+      "T018 SetUnconformity needs a listed entry: a cut with no match (type none) cannot be changed by one edit (FR-005; cause: plan D7)."
     ]
-  }
+  },
+  "spec_review": "pass (opus), range 7b5ed8e1..95108d51"
 }

@@ -66,6 +66,12 @@ later question.
   load a unit with no `id`.
 - D8: `serde_json` has the feature `float_roundtrip`, so that a `.json` save and
   load keeps each float bit.
+- T026: three test names fail that are not in `baseline.md`
+  (`test_fault_model_recipe_round_trip[f0_u2]`,
+  `test_example_round_trip[basic_7_fault_parameters_a]` and `_b`). All three
+  also fail with a `loop_model_core` built from the base. Answer: accept them as
+  unstable results of the base. `_b` is the weakest case (3 of 3 runs on the
+  branch, 1 of 3 on the base).
 
 ## Summary
 

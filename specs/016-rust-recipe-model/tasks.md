@@ -360,7 +360,7 @@
   - Done when: `git diff ROADMAP.md` shows that the 016 line of the Rust-only workflow sequence says "built", with the branch `feat/016-rust-recipe-model`.
   - Context: Find the lines that T001 added (the sequence of specs 016, 017 and later). Change only the status of 016: recipe, data, events, relationships, edits, impact report and save are in `loop-model-core`; no solve. Write in Simplified Technical English.
 
-- [ ] T026 [Finish] [M] Run the final checks and write `verification.md`.
+- [x] T026 [Finish] [M] Run the final checks and write `verification.md`.
   - Files: `specs/016-rust-recipe-model/verification.md`
   - Needs: T024, T025
   - Wave: 16
