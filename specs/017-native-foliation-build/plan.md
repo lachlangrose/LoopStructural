@@ -63,6 +63,11 @@ later question.
 - T021, points on element faces: the bucket search of `src/mesh/search.rs` (a
   file that the plan does not list) takes an element within 1e-10 only when no
   element passes the strict test, so a loaded field has values on shared faces.
+- T022, manual check (not a test): Python loads a P2 model that Rust saved and
+  the values agree. OPEN for the maintainer: for the same `nelements` the Rust
+  P2 support has more degrees of freedom than the Python P2 interpolator would
+  make (1377 against 772 for `an_flat_layers`, `nelements` 50). The cause was
+  not examined. It can be related to the P2 convergence point.
 
 ## Summary
 

@@ -36,3 +36,7 @@ required-features = ["recipe"]
 [[example]]
 name = "resave_recipe"
 required-features = ["recipe"]
+
+[[example]]
+name = "build_recipe"
+required-features = ["recipe"]

@@ -65,6 +65,11 @@
       "wave": 12,
       "base": "7cd8aa13",
       "review": "pass"
+    },
+    {
+      "wave": 13,
+      "base": "9fe1e7d9",
+      "review": "pending"
     }
   ],
   "runs": {
@@ -193,6 +198,12 @@
         "model": "sonnet",
         "result": "blocked-decision"
       },
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T022": [
       {
         "model": "sonnet",
         "result": "pass"
