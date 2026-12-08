@@ -266,7 +266,7 @@
     A reference source in `AddFeature` uses the path rule of the load (`resolve` in `definition.rs`: make it `pub(crate)`). If a loaded source has the same resolved file, share its `Arc` and do not read the file again. `Definition::check_data()` is the data rule of the load.
     Errors: `ModelError::Edit { reason }`. Rules: `///` docs; clippy and fmt clean.
 
-- [ ] T019 [US2] [M] Apply the column edits and keep the group mapping (plan D7, OP2).
+- [x] T019 [US2] [M] Apply the column edits and keep the group mapping (plan D7, OP2).
   - Files: `packages/loop_model_core/src/edit.rs`
   - Needs: T018
   - Wave: 12

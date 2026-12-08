@@ -59,6 +59,11 @@
       "wave": 11,
       "base": "8c4e213f",
       "review": "pending"
+    },
+    {
+      "wave": 12,
+      "base": "93fad6cc",
+      "review": "pending"
     }
   ],
   "user_rule": "Take the recommended answer for each question.",
@@ -172,6 +177,12 @@
       }
     ],
     "T018": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T019": [
       {
         "model": "sonnet",
         "result": "pass"

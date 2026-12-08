@@ -1189,6 +1189,82 @@ fn column_replace_that_is_not_valid_is_rejected() {
     rejected_edit(&mut engine, replace("u1", nan_value));
 }
 
+/// The column of `column_engine` with unit values that do not agree with the thicknesses.
+fn stale_engine() -> Engine {
+    column_engine_of(
+        &[
+            ColumnElement::Unit(unit_entry("u1", 10.0, 1.0, 2.0)),
+            ColumnElement::Unit(unit_entry("u2", 20.0, 3.0, 4.0)),
+            marker("m1"),
+            ColumnElement::Unit(unit_entry("u3", 5.0, 5.0, 6.0)),
+            ColumnElement::Unit(unit_entry("u4", 7.0, 7.0, 8.0)),
+        ],
+        json!({}),
+    )
+}
+
+const STALE: [(f64, f64); 4] = [(1.0, 2.0), (3.0, 4.0), (5.0, 6.0), (7.0, 8.0)];
+const COMPUTED: [(f64, f64); 4] = [(0.0, 10.0), (10.0, 30.0), (0.0, 5.0), (5.0, 12.0)];
+
+#[test]
+fn column_insert_of_a_unit_computes_the_values_again() {
+    let mut engine = stale_engine();
+    applied(&mut engine, insert(5, unit("u5", 1.0)));
+    let found: Vec<(f64, f64)> = ranges(&engine).iter().map(|r| (r.1, r.2)).collect();
+    assert_eq!(found[..4], COMPUTED);
+    assert_eq!(found[4..], [(12.0, 13.0)]);
+}
+
+#[test]
+fn column_insert_of_a_marker_keeps_the_values() {
+    let mut engine = stale_engine();
+    applied(&mut engine, insert(1, marker("m2")));
+    assert_ranges(&engine, STALE);
+}
+
+#[test]
+fn column_remove_of_an_element_keeps_the_values() {
+    let mut engine = stale_engine();
+    applied(&mut engine, column_remove("m1"));
+    assert_ranges(&engine, STALE);
+    applied(&mut engine, column_remove("u1"));
+    let found: Vec<(f64, f64)> = ranges(&engine).iter().map(|r| (r.1, r.2)).collect();
+    assert_eq!(found, STALE[1..]);
+}
+
+#[test]
+fn column_replace_with_no_thickness_change_computes_the_values_again() {
+    // A new name of a unit.
+    let mut engine = stale_engine();
+    let mut new = unit_entry("u1", 10.0, 1.0, 2.0);
+    new.name = "renamed".into();
+    applied(&mut engine, replace("u1", ColumnElement::Unit(new)));
+    assert_ranges(&engine, COMPUTED);
+    // A marker.
+    let mut engine = stale_engine();
+    applied(&mut engine, replace("m1", marker("m1")));
+    assert_ranges(&engine, COMPUTED);
+}
+
+#[test]
+fn column_replace_keeps_a_direct_change_with_a_thickness_change() {
+    let mut engine = stale_engine();
+    let new = ColumnElement::Unit(unit_entry("u1", 15.0, -1.0, 2.0));
+    applied(&mut engine, replace("u1", new));
+    assert_ranges(
+        &engine,
+        [(-1.0, 15.0), (15.0, 35.0), (0.0, 5.0), (5.0, 12.0)],
+    );
+}
+
+#[test]
+fn column_replace_of_only_the_values_keeps_the_other_values() {
+    let mut engine = stale_engine();
+    let new = ColumnElement::Unit(unit_entry("u2", 20.0, 11.0, 4.0));
+    applied(&mut engine, replace("u2", new));
+    assert_ranges(&engine, [STALE[0], (11.0, 4.0), STALE[2], STALE[3]]);
+}
+
 #[test]
 fn column_map_group_sets_and_removes_the_foliation_of_a_group() {
     let mut engine = column_engine();

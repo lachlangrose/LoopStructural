@@ -1,6 +1,6 @@
 //! The edits of a model definition.
 
-use std::collections::HashSet;
+use std::collections::{BTreeMap, HashSet};
 use std::sync::Arc;
 
 use serde::Serialize;
@@ -12,8 +12,8 @@ use crate::definition::{Definition, file_key, owners, resolve, row_count, source
 use crate::error::ModelError;
 use crate::impact::Effect;
 use crate::recipe::{
-    BoundingBoxEntry, ColumnElement, CutEntry, DataSource, Feature, FoldBlock, InlineDataSource,
-    Recipe, RegionEntry, UnconformityEntry, UnconformityType,
+    BoundingBoxEntry, ColumnElement, ColumnEntry, CutEntry, DataSource, Feature, FoldBlock,
+    InlineDataSource, Recipe, RegionEntry, UnconformityEntry, UnconformityType, UnitEntry,
 };
 use crate::relations::Relationship;
 
@@ -134,7 +134,7 @@ pub(crate) fn apply(def: &mut Definition, edit: Edit) -> Result<Effects, ModelEr
             new_value,
             kind,
         } => set_unconformity(def, &feature, value, new_value, kind),
-        Edit::Column(_) => Err(edit_error("not implemented")),
+        Edit::Column(change) => edit_column(def, change),
     }
 }
 
@@ -231,7 +231,7 @@ fn set_cell(
 }
 
 /// Add the rows of `added` to `table`. Both must have the same column names.
-fn add_rows(table: &mut RawTable, added: &RawTable) -> Result<(), ModelError> {
+fn append_rows(table: &mut RawTable, added: &RawTable) -> Result<(), ModelError> {
     let added = typed(added)?;
     let differ = || edit_error("the new rows do not have the columns of the table");
     if added.names.len() != table.names.len() {
@@ -302,7 +302,7 @@ fn edit_data(
             (vec![row], vec![row])
         }
         RowEdit::Add(added) => {
-            add_rows(&mut table, &added)?;
+            append_rows(&mut table, &added)?;
             (Vec::new(), (count..row_count(&table)).collect())
         }
         RowEdit::Remove(rows) => {
@@ -846,4 +846,224 @@ fn set_unconformity(
         }
     }
     Ok(effects)
+}
+
+// ---------------------------------------------------------------- column
+
+/// Return the groups of a column, with the rule of `get_groups` of Python.
+///
+/// The key of a group is `Group_<i>`. The groups and their units are in the order from
+/// the top. A marker closes a group that has units.
+pub(crate) fn column_group_units(column: &ColumnEntry) -> Vec<(String, Vec<&UnitEntry>)> {
+    let parts = column
+        .elements
+        .split(|e| matches!(e, ColumnElement::Unconformity(_)));
+    parts
+        .rev()
+        .map(|part| part.iter().rev().filter_map(as_unit).collect::<Vec<_>>())
+        .filter(|units| !units.is_empty())
+        .enumerate()
+        .map(|(i, units)| (format!("Group_{i}"), units))
+        .collect()
+}
+
+/// Return the unit of an element. A marker has none.
+fn as_unit(element: &ColumnElement) -> Option<&UnitEntry> {
+    match element {
+        ColumnElement::Unit(unit) => Some(unit),
+        ColumnElement::Unconformity(_) => None,
+    }
+}
+
+/// Return the groups of a column with the element index of each unit, from the top.
+fn group_rows(column: &ColumnEntry) -> Vec<(String, Vec<usize>)> {
+    let row = |unit: &UnitEntry| {
+        let mut elements = column.elements.iter();
+        elements.position(|e| as_unit(e).is_some_and(|other| std::ptr::eq(other, unit)))
+    };
+    column_group_units(column)
+        .into_iter()
+        .map(|(key, units)| (key, units.into_iter().filter_map(row).collect()))
+        .collect()
+}
+
+/// Return the group mapping of `new`, a changed copy of `old`.
+///
+/// `origin` gives the index in `old` of each element of `new`. A new element has none.
+/// The foliation of a group goes with its oldest unit that stays. A new group takes the
+/// foliation that goes with its oldest unit that was in `old`. Thus, after a split the
+/// oldest part keeps the foliation, and after a join the older group wins.
+fn remap(
+    old: &ColumnEntry,
+    new: &ColumnEntry,
+    origin: &[Option<usize>],
+) -> BTreeMap<String, String> {
+    let is_unit = |column: &ColumnEntry, row: usize| {
+        let element = column.elements.get(row);
+        element.and_then(as_unit).is_some()
+    };
+    let new_row = |old_row: usize| {
+        let row = origin.iter().position(|&o| o == Some(old_row))?;
+        is_unit(new, row).then_some(row)
+    };
+    let carried: Vec<(usize, &String)> = group_rows(old)
+        .into_iter()
+        .filter_map(|(key, rows)| {
+            let feature = old.group_mapping.get(&key)?;
+            let row = rows.into_iter().rev().find_map(new_row)?;
+            Some((row, feature))
+        })
+        .collect();
+    let was_unit = |row: &usize| {
+        let old_row = origin.get(*row).copied().flatten();
+        old_row.is_some_and(|i| is_unit(old, i))
+    };
+    group_rows(new)
+        .into_iter()
+        .filter_map(|(key, rows)| {
+            let oldest = rows.into_iter().rev().find(was_unit)?;
+            let (_, feature) = carried.iter().find(|(row, _)| *row == oldest)?;
+            Some((key, (*feature).clone()))
+        })
+        .collect()
+}
+
+/// Compute `min_value` and `max_value` of each unit, as `update_unit_values` of Python.
+///
+/// The thickness adds up from the base and starts again at each marker. An infinite unit
+/// at the base of a group lies below the value 0.
+fn update_unit_values(elements: &mut [ColumnElement]) {
+    let mut total = 0.0;
+    let mut basal = true;
+    for element in elements {
+        let ColumnElement::Unit(unit) = element else {
+            (total, basal) = (0.0, true);
+            continue;
+        };
+        let (min, max) = if basal && unit.thickness == Some(f64::INFINITY) {
+            (f64::NEG_INFINITY, 0.0)
+        } else {
+            let min = total;
+            total += unit.thickness.unwrap_or(0.0);
+            (min, total)
+        };
+        (unit.min_value, unit.max_value) = (Some(min), Some(max));
+        basal = false;
+    }
+}
+
+/// Compute the unit values after the element at `index` replaced `old`, as
+/// `update_element` of Python does.
+///
+/// A value of the new unit that differs from the old one is a direct change, and it is
+/// kept. A direct change with the same thickness computes no value.
+fn update_replaced_values(elements: &mut [ColumnElement], index: usize, old: Option<&UnitEntry>) {
+    let new = elements.get(index).and_then(as_unit);
+    let (mut min, mut max, mut same_thickness) = (None, None, false);
+    if let (Some(old), Some(new)) = (old, new) {
+        min = new.min_value.filter(|&v| Some(v) != old.min_value);
+        max = new.max_value.filter(|&v| Some(v) != old.max_value);
+        same_thickness = new.thickness == old.thickness;
+    }
+    if same_thickness && (min.is_some() || max.is_some()) {
+        return;
+    }
+    update_unit_values(elements);
+    if let Some(ColumnElement::Unit(unit)) = elements.get_mut(index) {
+        unit.min_value = min.or(unit.min_value);
+        unit.max_value = max.or(unit.max_value);
+    }
+}
+
+/// The thickness and the values of a unit can be infinite, but not NaN.
+fn check_element(element: &ColumnElement) -> Result<(), ModelError> {
+    let Some(unit) = as_unit(element) else {
+        return Ok(());
+    };
+    let values = [unit.thickness, unit.min_value, unit.max_value];
+    if values.into_iter().flatten().any(f64::is_nan) {
+        return Err(edit_error(format!(
+            "a value of the unit {} is NaN",
+            unit.name
+        )));
+    }
+    check_finite(&unit.colour)
+}
+
+/// Return the index of the element with `uuid`.
+fn element_index(column: &ColumnEntry, uuid: &str) -> Result<usize, ModelError> {
+    let mut elements = column.elements.iter();
+    elements
+        .position(|e| {
+            let own = match e {
+                ColumnElement::Unit(unit) => &unit.uuid,
+                ColumnElement::Unconformity(marker) => &marker.uuid,
+            };
+            own.as_deref() == Some(uuid)
+        })
+        .ok_or_else(|| edit_error(format!("the column has no element {uuid}")))
+}
+
+/// Set or remove the foliation of the group that has the unit `unit_uuid`.
+fn map_group(def: &mut Definition, uuid: &str, feature: Option<String>) -> Result<(), ModelError> {
+    if let Some(name) = &feature
+        && !has_feature(&def.recipe, name)
+    {
+        return Err(edit_error(format!("unknown feature {name}")));
+    }
+    let column = &mut def.recipe.model.stratigraphic_column;
+    let index = element_index(column, uuid)?;
+    let key = group_rows(column)
+        .into_iter()
+        .find_map(|(key, rows)| rows.contains(&index).then_some(key))
+        .ok_or_else(|| edit_error(format!("the element {uuid} is not a unit")))?;
+    match feature {
+        Some(name) => column.group_mapping.insert(key, name),
+        None => column.group_mapping.remove(&key),
+    };
+    Ok(())
+}
+
+/// Change the column. A column edit has no direct effect.
+///
+/// The unit values change as in Python: an added unit and a replaced element compute
+/// them again. An added marker and a removed element keep them.
+fn edit_column(def: &mut Definition, change: ColumnEdit) -> Result<Effects, ModelError> {
+    let column = &mut def.recipe.model.stratigraphic_column;
+    let old = column.clone();
+    let mut origin: Vec<Option<usize>> = (0..old.elements.len()).map(Some).collect();
+    match change {
+        ColumnEdit::Insert { index, element } => {
+            check_element(&element)?;
+            if index > column.elements.len() {
+                return Err(edit_error(format!("the column has no position {index}")));
+            }
+            let is_unit = as_unit(&element).is_some();
+            column.elements.insert(index, element);
+            origin.insert(index, None);
+            if is_unit {
+                update_unit_values(&mut column.elements);
+            }
+        }
+        ColumnEdit::Remove { uuid } => {
+            let index = element_index(column, &uuid)?;
+            column.elements.remove(index);
+            origin.remove(index);
+        }
+        ColumnEdit::Replace { uuid, element } => {
+            check_element(&element)?;
+            let index = element_index(column, &uuid)?;
+            if let Some(slot) = column.elements.get_mut(index) {
+                *slot = element;
+            }
+            let replaced = old.elements.get(index).and_then(as_unit);
+            update_replaced_values(&mut column.elements, index, replaced);
+        }
+        ColumnEdit::MapGroup { unit_uuid, feature } => {
+            map_group(def, &unit_uuid, feature)?;
+            return Ok(Effects::new());
+        }
+    }
+    column.group_mapping = remap(&old, column, &origin);
+    Ok(Effects::new())
 }
