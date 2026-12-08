@@ -308,14 +308,14 @@
 
 ## Phase 6: Finish
 
-- [ ] T023 [P] [Finish] [S] Run the new pytest file in CI.
+- [x] T023 [P] [Finish] [S] Run the new pytest file in CI.
   - Files: `.github/workflows/native.yml`
   - Needs: T022
   - Wave: 14
   - Done when: `python -I -c "import yaml; yaml.safe_load(open('.github/workflows/native.yml'))"` exits 0 and the file has the new command.
   - Context: Job `wheel`, step "Install, build and test", after the 016 line `python -m pytest tests/native/test_recipe_model_fixtures.py -q`, add `python -m pytest tests/native/test_instruction_fixtures.py -q`. Change nothing else.
 
-- [ ] T024 [P] [Finish] [S] Record the stage status in `ROADMAP.md`.
+- [x] T024 [P] [Finish] [S] Record the stage status in `ROADMAP.md`.
   - Files: `ROADMAP.md`
   - Needs: T022
   - Wave: 14
