@@ -145,3 +145,7 @@ no origin / no step_vector / no nsteps_cells: loads from the arrays, has origin=
 renumbered arrays kept: True
 renumbered, no neighbours: arrays kept: False
 ```
+
+## Correction after the review of wave 3
+
+This replaces what section 1 says about inequality and pair rows. A row is in the inequality family only if `l` and `u` are not NaN, and in the pair family only if `pair_id` is not NaN; a row that is not a member is not an excluded row. A member row with a position that is not finite, or an infinite `l`, `u` or `pair_id`, or `l >= u`, gives an `Instructions` error. The builder removes rows on the family columns only (`_geological_feature_builder.py:349-357`), not on the position; `constraints.py` then raises for a position that is not finite.

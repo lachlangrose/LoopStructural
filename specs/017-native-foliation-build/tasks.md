@@ -122,7 +122,7 @@
     Weights: value `cpw*w`, gradient `gpw*w`, normal `(npw/3)*w`, tangent `tpw*w`.
     One `#[ignore]` test `rules_million_rows`: 1 000 000 rows; the job holds all rows (spec edge case).
     `mod common;` gives helpers.
-    Added during the build, priority over the text above: D3 step 3 (from T003): a weight that is not finite (NaN or infinity) is 1.0. A value, gradient, normal, tangent or interface row that is not finite is excluded. An inequality or pair row with NaN is excluded; with infinity it gives an `Instructions` error. A vector with norm below 1e-14 (world frame) is excluded.
+    Added during the build, priority over the text above: D3 step 3 (from T003): a weight that is not finite (NaN or infinity) is 1.0. A value, gradient, normal, tangent or interface row that is not finite is excluded. A row is in the inequality family only if `l` and `u` are not NaN, and in the pair family only if `pair_id` is not NaN; a row that is not a member is not an excluded row. A member row with a position that is not finite, or an infinite `l`, `u` or `pair_id`, or `l >= u`, gives an `Instructions` error. A vector with norm below 1e-14 (world frame) is excluded.
 
 - [ ] T008 [US1] [M] Test: support geometry, the 6 golden jobs and the P2 job (FR-001, SC-001).
   - Files: `packages/loop_model_core/tests/instructions.rs`
@@ -155,7 +155,7 @@
     More than 100 000 pair rows: `Instructions` error (no sample). Mesh method with interface or inequality: error that names the kind. FDI with no row in the grid, or no row at all: "no data".
     `try_reserve_exact`; failure = `CoreError::OutOfMemory`. Rules: `///` docs; clippy, fmt; layer check words of T006.
     Added during the build: for a mesh method (PLI), the Python job has empty selections and zero regularisation and border (see `tests/data/instructions/ex_fold_1_foliation.json`).
-    Added during the build, priority over the text above: D3 step 3 (from T003): a weight that is not finite (NaN or infinity) is 1.0. A value, gradient, normal, tangent or interface row that is not finite is excluded. An inequality or pair row with NaN is excluded; with infinity it gives an `Instructions` error. A vector with norm below 1e-14 (world frame) is excluded.
+    Added during the build, priority over the text above: D3 step 3 (from T003): a weight that is not finite (NaN or infinity) is 1.0. A value, gradient, normal, tangent or interface row that is not finite is excluded. A row is in the inequality family only if `l` and `u` are not NaN, and in the pair family only if `pair_id` is not NaN; a row that is not a member is not an excluded row. A member row with a position that is not finite, or an infinite `l`, `u` or `pair_id`, or `l >= u`, gives an `Instructions` error. A vector with norm below 1e-14 (world frame) is excluded.
 
 - [ ] T011 [US1] [M] Assemble the job and add `Engine::instructions` (plan D2, D4).
   - Files: `packages/loop_model_core/src/instructions/mod.rs`, `packages/loop_model_core/src/api.rs`

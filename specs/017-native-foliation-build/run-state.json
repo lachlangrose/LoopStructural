@@ -14,12 +14,12 @@
     {
       "wave": 2,
       "base": "1e20c703",
-      "review": "changes needed; fix re-reviewed with wave 3"
+      "review": "pass (second round)"
     },
     {
       "wave": 3,
       "base": "e87c0589",
-      "review": "pending"
+      "review": "changes needed; rule corrected and checked in the source"
     }
   ],
   "runs": {
@@ -49,10 +49,10 @@
     ]
   },
   "findings": {
-    "found": 2,
+    "found": 3,
     "rejected": 0,
     "dropped": 0,
-    "fixed": 2,
+    "fixed": 3,
     "open_minor": []
   }
 }
