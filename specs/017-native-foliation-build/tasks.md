@@ -50,7 +50,7 @@
     Compare with `specs/016-rust-recipe-model/verification.md`. Some golden values change from run to run: record names.
     If the Rust tests or the layer check fail, stop and report. Change no code.
 
-- [ ] T002 [P] [Setup] [M] Write the reference jobs from Python and check `make_job` on a never-built model (SC-001).
+- [x] T002 [P] [Setup] [M] Write the reference jobs from Python and check `make_job` on a never-built model (SC-001).
   - Files: `tests/native/make_instruction_fixtures.py`, `tests/native/test_instruction_fixtures.py`, `packages/loop_model_core/tests/data/instructions/`
   - Needs: T001
   - Wave: 2
@@ -73,7 +73,7 @@
     4. `to_dict` of the Python P2 support (`_3d_p2_tetra.py`): the `type` number and which of `type, nodes, elements, neighbours, origin, step_vector, nsteps_cells` are optional. Save the dict of a small support (2 x 2 x 2 cells) as `p2_support.json`.
     Keep no probe script in the repository.
 
-- [ ] T004 [P] [Setup] [M] Check that `Search::Cells` locates P2 elements correctly (plan D4).
+- [x] T004 [P] [Setup] [M] Check that `Search::Cells` locates P2 elements correctly (plan D4).
   - Files: `packages/loop_model_core/tests/instructions.rs`
   - Needs: T001
   - Wave: 2

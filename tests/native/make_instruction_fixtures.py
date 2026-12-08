@@ -1,0 +1,268 @@
+"""Write the reference jobs of the foliation build for the Rust tests.
+
+For each case of ``CASES`` this script loads the recipe with Python, makes the
+job of the foliation with ``make_job`` (no build before) and writes
+``<case>.json`` in ``packages/loop_model_core/tests/data/instructions``.
+``rotated_box.json`` is the support grid of an FDI interpolator for a box with
+a rotation. It also holds the recipe of that model.
+
+The keys of a job file are:
+
+- ``feature``, ``method`` (``fdi`` or ``pli``) and ``settings``.
+- ``support`` (``grid`` or ``tetra_p1``), ``origin``, ``step``, ``cells``
+  (number of cells on each axis) and ``rotation``.
+- ``data``: for each table ``cols`` and the row-major ``values``.
+- ``selections``: ``rows`` and ``weights`` of each family. ``interface`` is
+  null or ``[rows, weight]``. ``pair_bound`` has ``a``, ``b``, ``lower``,
+  ``upper`` and ``weights``.
+- ``regularisation``, ``border`` and ``mesh_weights`` (null for ``fdi``).
+
+A NaN value is null.
+
+Run it from the repository root:
+``python tests/native/make_instruction_fixtures.py``
+"""
+
+from __future__ import annotations
+
+import json
+import math
+import pathlib
+import sys
+
+import numpy as np
+
+from LoopStructural.modelling.core import _native_build
+from LoopStructural.modelling.core._recipe_io import read_recipe_file
+from LoopStructural.modelling.core._recipe_loader import model_from_recipe
+from LoopStructural.modelling.core.geological_model import GeologicalModel
+
+ROOT = pathlib.Path(__file__).resolve().parents[2]
+CASE_FOLDER = ROOT / "tests" / "model_golden" / "cases"
+OUT = ROOT / "packages" / "loop_model_core" / "tests" / "data" / "instructions"
+# Name of the case folder -> name of the foliation.
+CASES = {
+    "an_dipping_plane": "strati",
+    "an_flat_layers": "strati",
+    "ex_advanced_1_map_foliation": "supergroup_0",
+    "ex_advanced_3_local_weights_a": "strati",
+    "ex_basic_2_surface_modelling": "strati",
+    "ex_fold_1_foliation": "s0",
+}
+NAMES = sorted([*CASES, "rotated_box"])
+
+
+def _plain(value: object) -> object:
+    """Change a value to its JSON form.
+
+    Parameters
+    ----------
+    value : object
+        A number, a string, None, or a dict, list or array of these.
+
+    Returns
+    -------
+    object
+        The value with lists for arrays and None for NaN.
+    """
+    if isinstance(value, dict):
+        return {key: _plain(item) for key, item in value.items()}
+    if isinstance(value, np.ndarray):
+        value = value.tolist()
+    elif isinstance(value, np.generic):
+        value = value.item()
+    if isinstance(value, (list, tuple)):
+        return [_plain(item) for item in value]
+    if isinstance(value, float) and math.isnan(value):
+        return None
+    return value
+
+
+def _support(job: dict) -> dict:
+    """Return the support of a job.
+
+    Parameters
+    ----------
+    job : dict
+        The job of ``make_job``.
+
+    Returns
+    -------
+    dict
+        The support type, origin, step, cells and rotation.
+    """
+    mesh = job["mesh"]
+    if mesh is None:
+        grid = job["grid"]
+        kind, origin, step = "grid", grid["origin"], grid["step_vector"]
+        cells = [n - 1 for n in grid["nsteps"]]  # nsteps is the node count
+        rotation = grid["local_rotation"]
+    else:
+        support = mesh["support"]
+        search = support["search"]["cells"]
+        kind = f"tetra_p{support['order']}"
+        origin, step = search["origin"], search["step_vector"]
+        cells = search["nsteps_cells"]
+        rotation = support["local_rotation"]
+    return {
+        "support": kind,
+        "origin": origin,
+        "step": step,
+        "cells": cells,
+        "rotation": rotation,
+    }
+
+
+def _job(model: GeologicalModel, feature: str) -> dict:
+    """Make the job of one foliation of a model that is not built.
+
+    Parameters
+    ----------
+    model : GeologicalModel
+        The model.
+    feature : str
+        Name of the foliation.
+
+    Returns
+    -------
+    dict
+        The job.
+    """
+    return _native_build.make_job(model[feature], None, model.feature_name_index[feature])
+
+
+def build_case(name: str) -> dict:
+    """Make the reference job of one case.
+
+    Parameters
+    ----------
+    name : str
+        Name of the case folder.
+
+    Returns
+    -------
+    dict
+        The content of the JSON file.
+    """
+    folder = CASE_FOLDER / name
+    model = model_from_recipe(
+        GeologicalModel, read_recipe_file(folder / "recipe.yaml"), base_path=folder
+    )
+    feature = CASES[name]
+    job = _job(model, feature)
+    inputs, mesh = job["inputs"], job["mesh"]
+    selections = ("value", "gradient", "normal", "tangent", "interface", "value_bound")
+    return _plain(
+        {
+            "feature": feature,
+            "method": "fdi" if mesh is None else "pli",
+            "settings": inputs["settings"],
+            **_support(job),
+            "data": {
+                family: {"cols": table.shape[1], "values": table.ravel()}
+                for family, table in job["data"].items()
+            },
+            "selections": {key: inputs[key] for key in (*selections, "pair_bound")},
+            "regularisation": inputs["regularisation"],
+            "border": inputs["border"],
+            "mesh_weights": None if mesh is None else mesh["weights"],
+        }
+    )
+
+
+def _rotated_recipe() -> dict:
+    """Return a small FDI recipe whose box has a rotation of 30 degrees about z.
+
+    Returns
+    -------
+    dict
+        The recipe.
+    """
+    c, s = math.cos(math.pi / 6), math.sin(math.pi / 6)
+    columns = ["X", "Y", "Z", "val", "nx", "ny", "nz", "feature_name"]
+    rows = [
+        [1100.0, 2100.0, 100.0, 0.0, None, None, None, "strati"],
+        [1300.0, 2200.0, 300.0, 200.0, None, None, None, "strati"],
+        [1200.0, 2300.0, 200.0, None, 0.0, 0.0, 1.0, "strati"],
+    ]
+    return {
+        "schema": "LoopStructural.GeologicalModelRecipe",
+        "version": 2,
+        "model": {
+            "bounding_box": {
+                "origin": [1000.0, 2000.0, 0.0],
+                "maximum": [1900.0, 2600.0, 400.0],
+                "nsteps": [10, 10, 10],
+                "local_origin": [1000.0, 2000.0, 0.0],
+                "local_rotation": [[c, s, 0.0], [-s, c, 0.0], [0.0, 0.0, 1.0]],
+            },
+            "data_source": {"kind": "inline", "dataframe": {"columns": columns, "data": rows}},
+            "features": [
+                {
+                    "kind": "foliation",
+                    "name": "strati",
+                    "settings": {"interpolatortype": "FDI", "nelements": 2000, "buffer": 0.3},
+                    "cut_by": [],
+                    "faults": [],
+                    "regions": [],
+                }
+            ],
+            "position_tolerance": None,
+            "stratigraphic_column": {"elements": [], "group_mapping": {}},
+            "unconformities": [],
+        },
+    }
+
+
+def build_rotated_box() -> dict:
+    """Make the reference support grid of the rotated box.
+
+    Returns
+    -------
+    dict
+        The recipe, the feature name and the support grid.
+    """
+    recipe = _rotated_recipe()
+    job = _job(model_from_recipe(GeologicalModel, recipe), "strati")
+    return _plain({"recipe": recipe, "feature": "strati", **_support(job)})
+
+
+def build(name: str) -> dict:
+    """Make the content of one file.
+
+    Parameters
+    ----------
+    name : str
+        A name of ``NAMES``.
+
+    Returns
+    -------
+    dict
+        The content of the JSON file.
+    """
+    return build_rotated_box() if name == "rotated_box" else build_case(name)
+
+
+def main(out: pathlib.Path = OUT) -> int:
+    """Write one JSON file for each name of ``NAMES``.
+
+    Parameters
+    ----------
+    out : pathlib.Path, optional
+        The output folder.
+
+    Returns
+    -------
+    int
+        0 when the files are written.
+    """
+    out.mkdir(parents=True, exist_ok=True)
+    for name in NAMES:
+        text = json.dumps(build(name), allow_nan=False, separators=(",", ":"))
+        (out / f"{name}.json").write_text(text + "\n", encoding="utf-8")
+    print(f"wrote {len(NAMES)} files")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -10,10 +10,27 @@
       "wave": 1,
       "base": "7cc786c9",
       "review": "skipped (documents only)"
+    },
+    {
+      "wave": 2,
+      "base": "1e20c703",
+      "review": "pending"
     }
   ],
   "runs": {
     "T001": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T002": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T004": [
       {
         "model": "sonnet",
         "result": "pass"
