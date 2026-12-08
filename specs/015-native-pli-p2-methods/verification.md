@@ -122,13 +122,38 @@ The open minor review findings are in `run-state.json` (`findings.open_minor`).
 - Open: the stall test can give a false `Infeasible` for a feasible
   problem (about 100 chained pair bounds, or one much heavier row).
 
-## The base branch moved
+## After the merge of the new base (2026-12-08)
 
-- This branch starts at `ab61c266`. Pull request 12 is now at `907c53c5`
-  (2 more commits). All comparisons above are with `ab61c266`.
-- `907c53c5` keeps the Python element choice for points on a shared face in
-  the model crate. The mesh methods of this spec use the element choice of
-  the common mesh (lowest index). A merge without a design change can bring
-  back the difference that `907c53c5` removed.
-- A trial merge has conflicts in `build.rs`, `mesh_extra.rs`, `mesh_rows.rs`,
-  `tests/fold_build.rs` and `loop_model_core_py/src/lib.rs`.
+The branch now includes `feat/014-native-tetmesh` at `e810508d` (merge
+`1cef56c2`). The results above are from before the merge, on the old base
+`ab61c266`. The results in this section replace them.
+
+The model keeps the Python element search and recipe faces. The mesh methods
+accept them (`SupportSpec::TetraWith`). Review: 1 major finding (no test of
+this connection), fixed in `558f47c7`, recheck passed.
+
+| Check at `558f47c7`, compared with `e810508d` | Result |
+|---|---|
+| Rust tests, default and `parallel` | 509 passed, 0 failed, 14 ignored |
+| fmt, clippy, wasm build, layer check | pass |
+| ruff | 50 errors, as the base |
+| `pytest` | 4 failed (the base has 5); no new failure |
+| `pytest -m golden_slow` | 32 failed (the base has 31). The extra one, the `basic_7_fault_parameters_c` round trip, also fails now and then on the base |
+| Mesh node values against the base | largest difference 2.8e-7 of the field range, equal iteration counts |
+
+- The row tests of `tests/native_folds/test_fold_rows.py` that this spec
+  removed pass on the new base (7 passed, 4 skipped).
+- A bounded solve is sensitive to rounding: a change of the rows at rounding
+  level moved one bounded solution by 3e-3.
+- SC-004 was not measured again after the merge.
+
+## CI (pull request 14)
+
+- Only the golden workflow and one Python job run, because the pull request is
+  not in the stack on `master`. The Rust and wheel jobs did not run.
+- Golden shard 1: 11 passed, 1 failed (`fold_3_p2_fold` round trip). The base
+  fails it in the same way on this computer.
+- Golden shard 4: 39 passed, 2 failed. Pull request 12 has the same 2.
+- The wheel failures of pull requests 11 and 12 come from solver sums whose
+  order changes from run to run, and test points on a fault plane. The fix is
+  not in this branch.
