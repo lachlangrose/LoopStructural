@@ -152,7 +152,7 @@
     Fixture test: for each `tests/data/recipe_model/<case>.json`, load `../../tests/model_golden/cases/<case>/recipe.yaml`; same row count; each number within `1e-12 * max(1, |x|)`; null equals NaN; `"inf"`/`"-inf"` are infinity.
     `mod common;` gives `TestFactory`. First line `#![cfg(feature = "recipe")]`.
 
-- [ ] T010 [US1] [M] Read CSV and inline data (plan D2).
+- [x] T010 [US1] [M] Read CSV and inline data (plan D2).
   - Files: `packages/loop_model_core/src/data.rs`
   - Needs: T008
   - Wave: 6
@@ -262,6 +262,7 @@
     `RemoveFeature`: fails with `InUse` while a relationship of another event uses it; remove its `unconformities` entries and its own table; keep `group_mapping`.
     `AddRelationship(UnconformityBase)` adds a list entry; `SetUnconformity` changes the entry and each `cut_by` with the same feature and old value.
     Added during the build (answer in plan.md): `impact::propagate` is still an error stub, so no edit can succeed. First change the stub to return `Ok(Impact { features: direct })` (no propagation; T020 completes it). The tests of `tests/edit.rs` also fix choices that this text does not state (for example `Some(Value::Null)` in a setting is an `Edit` error): read them.
+    Two sources of one file share one `Arc<RawTable>` (plan D2): after an edit both entries MUST point to the same new table, so do not use `Arc::make_mut` on one entry only. `tests/impact.rs` checks this.
     Errors: `ModelError::Edit { reason }`. Rules: `///` docs; clippy and fmt clean.
 
 - [ ] T019 [US2] [M] Apply the column edits and keep the group mapping (plan D7, OP2).

@@ -1,5 +1,7 @@
 //! The data tables of a model: raw values, inline frames and prepared columns.
 
+use std::fs::File;
+use std::io::{BufReader, Read, Seek, SeekFrom};
 use std::path::Path;
 
 use serde::{Deserialize, Serialize};
@@ -125,24 +127,179 @@ pub fn prepare_data(raw: &RawTable, rows: &[usize]) -> Result<PreparedData, Mode
     Err(not_implemented(String::new()))
 }
 
+/// The columns that are read as numbers.
+const NUMERIC: [&str; 22] = [
+    "X",
+    "Y",
+    "Z",
+    "nx",
+    "ny",
+    "nz",
+    "tx",
+    "ty",
+    "tz",
+    "gx",
+    "gy",
+    "gz",
+    "w",
+    "val",
+    "coord",
+    "interface",
+    "polarity",
+    "l",
+    "u",
+    "pair_id",
+    "strike",
+    "dip",
+];
+
+/// The texts that mean "no value" in a numeric column (as `pandas.read_csv`).
+const MISSING: [&str; 19] = [
+    "", "#N/A", "#N/A N/A", "#NA", "-1.#IND", "-1.#QNAN", "-NaN", "-nan", "1.#IND", "1.#QNAN",
+    "<NA>", "N/A", "NA", "NULL", "NaN", "None", "n/a", "nan", "null",
+];
+
+/// The number that a text gives. A missing token gives NaN.
+fn parse_number(text: &str) -> Option<f64> {
+    if MISSING.contains(&text) {
+        Some(f64::NAN)
+    } else {
+        text.parse().ok()
+    }
+}
+
+/// An empty column of the type that the name `name` needs.
+fn empty_column(name: &str) -> RawColumn {
+    if NUMERIC.contains(&name) {
+        RawColumn::Number(Vec::new())
+    } else {
+        RawColumn::Value(Vec::new())
+    }
+}
+
+/// The line of the file on which the record at `position` starts.
+///
+/// The position of the `csv` crate is before the line ends that remain from the record before
+/// (the LF of a CRLF, and blank lines). This function counts them. Only an error calls it.
+fn line_of(path: &Path, position: &csv::Position) -> u64 {
+    let mut line = position.line();
+    let Ok(mut file) = File::open(path) else {
+        return line;
+    };
+    if file.seek(SeekFrom::Start(position.byte())).is_err() {
+        return line;
+    }
+    for byte in BufReader::new(file).bytes() {
+        match byte {
+            Ok(b'\n') => line += 1,
+            Ok(b'\r') => {}
+            _ => break,
+        }
+    }
+    line
+}
+
 /// Reads a CSV file into a raw table.
+///
+/// The function reads one record at a time. The `line` of an error is the line in the file.
+/// The header is line 1.
 pub(crate) fn read_csv(path: &Path) -> Result<RawTable, ModelError> {
-    Err(not_implemented(path.display().to_string()))
+    let error = |line: u64, column: &str, reason: String| ModelError::Data {
+        file: path.display().to_string(),
+        line,
+        column: column.to_string(),
+        reason,
+    };
+    let csv_error = |e: csv::Error| {
+        let line = e.position().map_or(0, |p| line_of(path, p));
+        error(line, "", e.to_string())
+    };
+    let mut reader = csv::Reader::from_path(path).map_err(csv_error)?;
+    let names: Vec<String> = reader
+        .headers()
+        .map_err(csv_error)?
+        .iter()
+        .map(String::from)
+        .collect();
+    let mut columns: Vec<RawColumn> = names.iter().map(|n| empty_column(n)).collect();
+    let mut record = csv::StringRecord::new();
+    // The reader gives an error for a record with a wrong number of cells.
+    while reader.read_record(&mut record).map_err(csv_error)? {
+        for ((cell, column), name) in record.iter().zip(&mut columns).zip(&names) {
+            match column {
+                RawColumn::Number(values) => values.push(parse_number(cell).ok_or_else(|| {
+                    let line = record.position().map_or(0, |p| line_of(path, p));
+                    error(line, name, format!("{cell:?} is not a number"))
+                })?),
+                RawColumn::Value(values) => values.push(CellValue::Text(cell.to_string())),
+            }
+        }
+    }
+    Ok(RawTable { names, columns })
 }
 
 /// Changes an inline frame into a raw table.
+///
+/// The file of an error is "inline data". Its `line` is the line that the row has in a CSV
+/// file: the first row is line 2.
 pub(crate) fn from_inline(frame: &InlineFrame) -> Result<RawTable, ModelError> {
-    let _ = frame;
-    Err(not_implemented(String::new()))
+    let error = |row: usize, column: &str, reason: String| ModelError::Data {
+        file: "inline data".into(),
+        line: row as u64 + 2,
+        column: column.to_string(),
+        reason,
+    };
+    let names = frame.columns.clone();
+    let mut columns: Vec<RawColumn> = names.iter().map(|n| empty_column(n)).collect();
+    for (row, cells) in frame.data.iter().enumerate() {
+        if cells.len() != names.len() {
+            let reason = format!("{} cells, but {} columns", cells.len(), names.len());
+            return Err(error(row, "", reason));
+        }
+        for ((cell, column), name) in cells.iter().zip(&mut columns).zip(&names) {
+            match column {
+                RawColumn::Number(values) => {
+                    let number = match cell {
+                        CellValue::Null => Some(f64::NAN),
+                        CellValue::Int(v) => Some(*v as f64),
+                        CellValue::Float(v) => Some(*v),
+                        CellValue::Text(v) => parse_number(v),
+                        CellValue::Bool(_) => None,
+                    };
+                    values
+                        .push(number.ok_or_else(|| {
+                            error(row, name, format!("{cell:?} is not a number"))
+                        })?);
+                }
+                RawColumn::Value(values) => values.push(cell.clone()),
+            }
+        }
+    }
+    Ok(RawTable { names, columns })
 }
 
-/// Changes a raw table into an inline frame.
+/// Changes a raw table into an inline frame. The row labels are `0..n-1`.
 pub(crate) fn to_inline(table: &RawTable) -> InlineFrame {
-    let _ = table;
+    let rows = table.columns.first().map_or(0, |column| match column {
+        RawColumn::Number(values) => values.len(),
+        RawColumn::Value(values) => values.len(),
+    });
+    let data = (0..rows)
+        .map(|row| {
+            table
+                .columns
+                .iter()
+                .map(|column| match column {
+                    RawColumn::Number(values) => CellValue::Float(values[row]),
+                    RawColumn::Value(values) => values[row].clone(),
+                })
+                .collect()
+        })
+        .collect();
     InlineFrame {
-        columns: Vec::new(),
-        data: Vec::new(),
-        index: None,
+        columns: table.names.clone(),
+        data,
+        index: Some((0..rows).map(|i| CellValue::Int(i as i64)).collect()),
     }
 }
 
@@ -169,5 +326,140 @@ mod tests {
             index,
         };
         assert_eq!(frame(None), frame(Some(vec![CellValue::Int(7)])));
+    }
+
+    /// The missing tokens of `pandas.read_csv`.
+    const TOKENS: [&str; 19] = [
+        "", "#N/A", "#N/A N/A", "#NA", "-1.#IND", "-1.#QNAN", "-NaN", "-nan", "1.#IND", "1.#QNAN",
+        "<NA>", "N/A", "NA", "NULL", "NaN", "None", "n/a", "nan", "null",
+    ];
+
+    /// Writes `text` to a temporary CSV file, reads it and removes it.
+    fn read(name: &str, text: &str) -> Result<RawTable, ModelError> {
+        let path =
+            std::env::temp_dir().join(format!("loop_data_{}_{name}.csv", std::process::id()));
+        std::fs::write(&path, text).expect("write CSV");
+        let table = read_csv(&path);
+        let _ = std::fs::remove_file(&path);
+        table
+    }
+
+    /// The line and the column of a data error.
+    fn place(result: Result<RawTable, ModelError>) -> (u64, String) {
+        match result {
+            Err(ModelError::Data { line, column, .. }) => (line, column),
+            other => panic!("not a data error: {other:?}"),
+        }
+    }
+
+    fn text(value: &str) -> CellValue {
+        CellValue::Text(value.into())
+    }
+
+    #[test]
+    fn read_csv_each_missing_token() {
+        let rows: String = TOKENS.iter().map(|t| format!("{t},{t}\n")).collect();
+        let table = read("tokens", &format!("val,note\n{rows}")).expect("read");
+        assert_eq!(
+            table.columns,
+            [
+                RawColumn::Number(vec![f64::NAN; TOKENS.len()]),
+                RawColumn::Value(TOKENS.iter().map(|t| text(t)).collect()),
+            ]
+        );
+    }
+
+    #[test]
+    fn read_csv_types_the_columns() {
+        let csv = "X,feature_name,type\n-3e2,007,\" a,b \"\ninf,,t\n";
+        let table = read("types", csv).expect("read");
+        assert_eq!(table.names, ["X", "feature_name", "type"]);
+        assert_eq!(
+            table.columns,
+            [
+                RawColumn::Number(vec![-300.0, f64::INFINITY]),
+                RawColumn::Value(vec![text("007"), text("")]),
+                RawColumn::Value(vec![text(" a,b "), text("t")]),
+            ]
+        );
+    }
+
+    #[test]
+    fn read_csv_errors_name_the_line() {
+        for (name, end) in [("lf", "\n"), ("crlf", "\r\n")] {
+            let csv = |last: &str| ["X,Y", "1,2", last, ""].join(end);
+            let bad = read(&format!("bad_{name}"), &csv("3,north"));
+            assert_eq!(place(bad), (3, "Y".into()), "{name}");
+            let short = read(&format!("short_{name}"), &csv("3"));
+            assert_eq!(place(short).0, 3, "{name}");
+            let long = read(&format!("long_{name}"), &csv("3,4,5"));
+            assert_eq!(place(long).0, 3, "{name}");
+        }
+        // Blank lines count as lines of the file. A byte order mark changes nothing.
+        let blank = read("blank", "X,Y\n1,2\n\n\n3,north\n");
+        assert_eq!(place(blank), (5, "Y".into()));
+        let mark = read("mark", "\u{feff}X,Y\r\n1,2\r\n\r\n3,north\r\n");
+        assert_eq!(place(mark), (4, "Y".into()));
+        assert_eq!(place(read_csv(Path::new("no_folder/absent.csv"))).0, 0);
+    }
+
+    #[test]
+    fn from_inline_types_the_columns() {
+        let mut data: Vec<Vec<CellValue>> = TOKENS.iter().map(|t| vec![text(t); 2]).collect();
+        data.push(vec![CellValue::Null; 2]);
+        data.push(vec![CellValue::Int(7); 2]);
+        data.push(vec![text("2.5"), CellValue::Bool(true)]);
+        let frame = InlineFrame {
+            columns: vec!["val".into(), "note".into()],
+            data,
+            index: None,
+        };
+        let table = from_inline(&frame).expect("table");
+        let mut numbers = vec![f64::NAN; TOKENS.len() + 1];
+        numbers.extend([7.0, 2.5]);
+        let mut values: Vec<CellValue> = TOKENS.iter().map(|t| text(t)).collect();
+        values.extend([CellValue::Null, CellValue::Int(7), CellValue::Bool(true)]);
+        assert_eq!(
+            table.columns,
+            [RawColumn::Number(numbers), RawColumn::Value(values)]
+        );
+    }
+
+    #[test]
+    fn from_inline_errors_name_the_line() {
+        let frame = |last: Vec<CellValue>| InlineFrame {
+            columns: vec!["X".into()],
+            data: vec![vec![CellValue::Int(1)], last],
+            index: None,
+        };
+        for bad in [text("north"), CellValue::Bool(true)] {
+            assert_eq!(place(from_inline(&frame(vec![bad]))), (3, "X".into()));
+        }
+        assert_eq!(place(from_inline(&frame(vec![]))).0, 3);
+    }
+
+    #[test]
+    fn to_inline_writes_the_index() {
+        let table = RawTable {
+            names: vec!["X".into(), "note".into()],
+            columns: vec![
+                RawColumn::Number(vec![f64::NAN, 2.0]),
+                RawColumn::Value(vec![text("a"), CellValue::Null]),
+            ],
+        };
+        let frame = to_inline(&table);
+        assert_eq!(frame.columns, table.names);
+        assert_eq!(
+            frame.data,
+            [
+                [CellValue::Float(f64::NAN), text("a")],
+                [CellValue::Float(2.0), CellValue::Null],
+            ]
+        );
+        assert_eq!(
+            frame.index,
+            Some(vec![CellValue::Int(0), CellValue::Int(1)])
+        );
+        assert_eq!(from_inline(&frame).expect("table"), table);
     }
 }

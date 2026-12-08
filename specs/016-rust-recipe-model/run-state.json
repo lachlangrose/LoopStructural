@@ -28,6 +28,11 @@
     {
       "wave": 5,
       "base": "f3e470b8",
+      "review": "pass (second round)"
+    },
+    {
+      "wave": 6,
+      "base": "db9adbc2",
       "review": "pending"
     }
   ],
@@ -110,10 +115,16 @@
         "model": "sonnet",
         "result": "pass"
       }
+    ],
+    "T010": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
     ]
   },
   "findings": {
-    "found": 13,
+    "found": 15,
     "rejected": 0,
     "dropped": 0,
     "fixed": 7,
@@ -123,7 +134,9 @@
       "T015: inline write-back asserted only for Set on the model source.",
       "T016: no case for a Cut user of a fault with ExtentOnly.",
       "T008: only 5 of 19 missing tokens tested (check the T010 unit tests).",
-      "T021: no check that a successful save leaves no backup or temporary file."
+      "T021: no check that a successful save leaves no backup or temporary file.",
+      "T015: the stale assertion of rejected() is weak (a new engine has all features stale).",
+      "T013: the cut order test has no region case."
     ]
   }
 }
