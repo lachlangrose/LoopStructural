@@ -83,7 +83,7 @@
     For 10 000 points inside the box (fixed generator), the element of the search must be the element of `support.locate_batch`, or contain the point (all barycentric values >= -1e-9). Also compare P1 and P2 corner elements: same order. `tests/golden_pli.rs` shows the P1 use.
     First line `#![cfg(feature = "recipe")]`.
 
-- [ ] T005 [Setup] [M] Check the Rust assumptions of the save and the update: P2 support from arrays, mesh field access, new model slot.
+- [x] T005 [Setup] [M] Check the Rust assumptions of the save and the update: P2 support from arrays, mesh field access, new model slot.
   - Files: `packages/loop_model_core/tests/solved_fields.rs`
   - Needs: T003
   - Wave: 4
@@ -166,6 +166,7 @@
     Job: `target` = slot of the feature (`indices`; for a new feature the next free index, plan "Corrections"); `order`, `vector_order`, `orthogonal`, `equality` empty; `frame` from `RigidTransform::from_optional`; `warm_start` false; `data_restored` false; `feature: Some(FeatureShell { order: [], regions: [] })`. PLI/P2: placeholder `grid` and `mesh: Some(MeshJob)` with `fold: None`.
     Blocked: a foliation with a fault, cut, region, `frame` block or `fold` block, base of an unconformity event, or with a source that is blocked: `Blocked`. Not a foliation: `UnsupportedEvents`. Put the blocked rule in one `pub(crate)` function.
     Added during the build: for a mesh method (PLI), the Python job has empty selections and zero regularisation and border (see `tests/data/instructions/ex_fold_1_foliation.json`).
+    Added during the build (probes of T005): `update` accepts new slot indices only if they are contiguous from `model().features.len()`: in one update give new features consecutive indices from that length, give no index to a blocked or unbuilt feature, and do not reuse the slot of a removed feature.
 
 - [ ] T012 [P] [US1] [M] Test: update, groups, unit ids, evaluation and blocked report (FR-005, FR-007, SC-002).
   - Files: `packages/loop_model_core/tests/update_foliation.rs`
@@ -197,6 +198,7 @@
     `evaluate_ids`: `UnsupportedEvents` when the definition has events that are not `Foliation` and there is no `JobSource`. `evaluate_gradients`: `Model::feature_gradients`, `scale` = largest box side.
     `UpdateReport.not_built_events`, `blocked`, `excluded_rows`. Remove `NoJobSource`; keep the `NoCallback` check before any build.
     `engine_update.rs`: `a_stale_feature_with_no_job_source_is_an_error` now expects `Instructions` for `other` ("no data"), snapshot and stale unchanged. The example recipe test now expects `Ok`, nothing built, `not_built_events` has the fault event, and `stale()` still `["fault"]`.
+    Added during the build (probes of T005): `update` accepts new slot indices only if they are contiguous from `model().features.len()`: in one update give new features consecutive indices from that length, give no index to a blocked or unbuilt feature, and do not reuse the slot of a removed feature.
 
 **Checkpoint US1**: `cargo test --release --test instructions --test update_foliation us1_` and `golden_` pass.
 
@@ -258,6 +260,7 @@
     Write the metadata npy by hand (short header + UTF-32LE); `npyz` for numbers. No new dependency. Keep the size limits of the reader (`METADATA_CAP`, `MAX_NODES`) for the new types: the file is not trusted.
     Rules: `///` docs; clippy, fmt.
     The round-trip tests of T018 start with `file_`.
+    Added during the build (probes of T005): A P2 field that has `Search::Buckets` is written with no `origin`, `step_vector` or `nsteps_cells` (the bucket grid is not the mesh grid); with `Search::Cells` write them. The grid keys are optional for the reader.
 
 - [ ] T020 [US3] [M] Load mesh fields and make the groups on load (plan D7).
   - Files: `packages/loop_model_core/src/load.rs`
@@ -267,6 +270,7 @@
   - Context: `model_from_fields`: accept `FieldSupport::Tet` (support from `TetraSupport::from_grid`, P1, `Search::Cells`) and `P2` (support from the explicit arrays of `support_json`, as the probe `tests/solved_fields.rs` `probe_` does). Set `model.groups = Arc::new(column_groups(recipe, &indices)?)`.
     A loaded field is not stale; a foliation with no field is stale. Blocked foliations and non-foliations stay as before.
     A bad `support_json` is `ModelError::Recipe`, never a panic. Rules: `///` docs; clippy, fmt; layer check.
+    Added during the build (probes of T005): For a P2 field, make the support from `nodes` and `elements` with neighbours `None` (the Python neighbour order differs and is rejected), and always search with `Search::Buckets` made in `load.rs` (the grid keys are optional; see `python_buckets` in `tests/solved_fields.rs`). A `-1` neighbour is `NO_NEIGHBOUR`.
 
 - [ ] T021 [US3] [M] Add `Engine::save_with_fields` (plan D7, OP4).
   - Files: `packages/loop_model_core/src/api.rs`
@@ -277,6 +281,7 @@
     Then the 016 `save(path)` (it removes the old fields file), then the digest of the recipe text that was written (`recipe_digest(text, json)`), then write `<stem>.fields.npz` to a temporary file and rename it. If the fields write fails, the definition stays saved with no fields file.
     The node values and geometry come from `model.features[indices[name]]`. If they are not readable without a change of `src/mesh/` or `src/model/`, stop and report.
     Rules: `///` docs; clippy, fmt.
+    Added during the build (probes of T005): A P2 field that has `Search::Buckets` is written with no `origin`, `step_vector` or `nsteps_cells` (the bucket grid is not the mesh grid); with `Search::Cells` write them. The grid keys are optional for the reader.
 
 - [ ] T022 [US3] [M] Check that Python loads the saved FDI and PLI models (SC-005).
   - Files: `packages/loop_model_core/examples/build_recipe.rs`, `packages/loop_model_core/Cargo.toml`, `tests/native/test_instruction_fixtures.py`

@@ -20,6 +20,11 @@
       "wave": 3,
       "base": "e87c0589",
       "review": "changes needed; rule corrected and checked in the source"
+    },
+    {
+      "wave": 4,
+      "base": "21b5cb9f",
+      "review": "probe tests only; covered by the next wave review"
     }
   ],
   "runs": {
@@ -42,6 +47,12 @@
       }
     ],
     "T003": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T005": [
       {
         "model": "sonnet",
         "result": "pass"

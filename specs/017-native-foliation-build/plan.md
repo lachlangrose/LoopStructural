@@ -314,6 +314,12 @@ Not verified, in addition to the list below: `build_features` accepts a new
 slot index, and the node values and geometry of a mesh feature are readable
 without a change in `src/mesh/` or `src/model/` (task T005).
 
+From the probes of T005:
+
+- `update` accepts new slot indices only if they are contiguous from `model().features.len()`: in one update give new features consecutive indices from that length, give no index to a blocked or unbuilt feature, and do not reuse the slot of a removed feature.
+- For a P2 field, make the support from `nodes` and `elements` with neighbours `None` (the Python neighbour order differs and is rejected), and always search with `Search::Buckets` made in `load.rs` (the grid keys are optional; see `python_buckets` in `tests/solved_fields.rs`). A `-1` neighbour is `NO_NEIGHBOUR`.
+- A P2 field that has `Search::Buckets` is written with no `origin`, `step_vector` or `nsteps_cells` (the bucket grid is not the mesh grid); with `Search::Cells` write them. The grid keys are optional for the reader.
+
 ## Components and files
 
 All Rust paths are under `packages/loop_model_core/`.
