@@ -40,6 +40,7 @@ fn engine(features: Value, extra: Value) -> Engine {
 /// The edit must fail and the definition must not change. Return the error.
 fn rejected(engine: &mut Engine, edit: Edit) -> ModelError {
     let before = engine.definition().clone();
+    let stale = engine.stale();
     let error = engine.edit(edit).expect_err("the edit must fail");
     assert!(
         !matches!(&error, ModelError::Edit { reason } if reason == "not implemented"),
@@ -48,6 +49,11 @@ fn rejected(engine: &mut Engine, edit: Edit) -> ModelError {
     assert!(
         *engine.definition() == before,
         "a failed edit changed the definition"
+    );
+    assert_eq!(
+        engine.stale(),
+        stale,
+        "a failed edit changed the stale features"
     );
     error
 }
@@ -584,15 +590,6 @@ fn feature_remove_keeps_the_group_mapping() {
     applied(&mut engine, remove("young"));
     assert!(feature(&engine, "young").is_none());
     assert_mapping(&engine, &[("Group_0", "young"), ("Group_1", "old")]);
-    // A later column edit also keeps the mapping.
-    applied(
-        &mut engine,
-        Edit::Column(ColumnEdit::Insert {
-            index: 5,
-            element: unit("u5", 1.0),
-        }),
-    );
-    assert_mapping(&engine, &[("Group_0", "young"), ("Group_1", "old")]);
 }
 
 #[test]
@@ -765,6 +762,14 @@ fn relationship_remove_of_an_unknown_feature_is_rejected() {
     rejected_edit(&mut engine, Edit::RemoveRelationship(acts("nothing", "f")));
 }
 
+#[test]
+fn relationship_remove_of_an_absent_relationship_is_rejected() {
+    let mut engine = relationship_engine();
+    for relationship in each_relationship() {
+        rejected_edit(&mut engine, Edit::RemoveRelationship(relationship));
+    }
+}
+
 // ---------------------------------------------------------------- unconformity
 
 /// `base` has an unconformity at 0. `upper` and `side` cut with it, `deep` cuts at 5.
@@ -867,6 +872,11 @@ fn column_engine_of(elements: &[ColumnElement], mapping: Value) -> Engine {
 
 /// Bottom to top: `u1 u2 | u3 u4`. The top group is `Group_0`.
 fn column_engine() -> Engine {
+    column_engine_mapped(json!({"Group_0": "young", "Group_1": "old"}))
+}
+
+/// The column of `column_engine` with a different group mapping.
+fn column_engine_mapped(mapping: Value) -> Engine {
     column_engine_of(
         &[
             ColumnElement::Unit(unit_entry("u1", 10.0, 0.0, 10.0)),
@@ -875,7 +885,7 @@ fn column_engine() -> Engine {
             ColumnElement::Unit(unit_entry("u3", 5.0, 0.0, 5.0)),
             ColumnElement::Unit(unit_entry("u4", 7.0, 5.0, 12.0)),
         ],
-        json!({"Group_0": "young", "Group_1": "old"}),
+        mapping,
     )
 }
 
@@ -998,6 +1008,22 @@ fn column_remove_of_a_marker_joins_the_groups_and_the_older_one_wins() {
 }
 
 #[test]
+fn column_remove_of_a_marker_drops_the_foliation_of_the_newer_group() {
+    // The older group has no foliation, so the joined group has none (plan OP2).
+    let mut engine = column_engine_mapped(json!({"Group_0": "young"}));
+    applied(&mut engine, column_remove("m1"));
+    assert_mapping(&engine, &[]);
+}
+
+#[test]
+fn column_insert_after_a_removed_foliation_keeps_the_mapping() {
+    let mut engine = column_engine();
+    applied(&mut engine, remove("young"));
+    applied(&mut engine, insert(5, unit("u5", 1.0)));
+    assert_mapping(&engine, &[("Group_0", "young"), ("Group_1", "old")]);
+}
+
+#[test]
 fn column_remove_of_a_marker_keeps_the_foliation_of_each_other_group() {
     let mut engine = three_groups();
     applied(&mut engine, column_remove("m1"));
@@ -1068,7 +1094,7 @@ fn column_map_group_sets_and_removes_the_foliation_of_a_group() {
 }
 
 #[test]
-fn column_map_group_of_an_unknown_unit_or_feature_is_rejected() {
+fn column_map_group_of_an_unknown_unit_or_name_is_rejected() {
     let mut engine = column_engine();
     rejected_edit(&mut engine, map_group("nothing", Some("a")));
     rejected_edit(&mut engine, map_group("u1", Some("nothing")));

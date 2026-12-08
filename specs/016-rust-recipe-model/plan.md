@@ -36,6 +36,19 @@ conflicts. To get the documents of 016 and 017 to the build branch:
 - OP3: accepted.
 - OP4: accepted. Story 4, scenario 4 of the spec now covers a returned error only.
 
+2026-12-08, maintainer, during the build: take the recommended answer for each
+later question.
+
+- T005 found that `serde_yaml_ng` writes strings such as `1_000`, `2020-01-01`
+  and `<<` unquoted, and Python then fails to load the recipe. Answer: the save
+  quotes these strings (T022, D8).
+- T018 and T019 cannot pass while `impact::propagate` is a stub. Answer: T018
+  makes the stub return the direct effects; T020 adds the propagation.
+- Test files that use only a part of `tests/common` get dead-code warnings.
+  Answer: declare `pub mod common;`; no `#[allow]`.
+- T022 needs T020 for its tests. Answer: run T020 before T022.
+- `Cargo.lock` is in the Files of T003 (the `csv` dependency).
+
 ## Summary
 
 Extend `loop-model-core` (feature `recipe`). The engine gets a `Definition`:

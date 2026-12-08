@@ -323,6 +323,35 @@ fn two_sources_of_one_file_give_the_same_table() {
 }
 
 #[test]
+fn prepared_data_uses_the_rows_of_the_feature() {
+    let dir = folder("rows");
+    std::fs::write(dir.join("data.csv"), "X,type\n1,a\n2,other\n").expect("write CSV");
+    std::fs::write(dir.join("own.csv"), "X,feature_name\n3,x\n4,y\n").expect("write CSV");
+    let own = reference("own.csv");
+    let text = recipe(
+        &reference("data.csv"),
+        &[foliation("a", None), foliation("b", Some(&own))],
+    );
+    let engine = load_str(&text, true, Some(&dir)).expect("load");
+
+    // "a" uses its rows of the model table. "b" uses all rows of its own source.
+    for (feature, expected) in [("a", vec![1.0]), ("b", vec![3.0, 4.0])] {
+        let data = engine
+            .definition()
+            .prepared_data(feature)
+            .expect("prepared data");
+        assert_eq!(data.rows, expected.len(), "{feature}");
+        let x = data.columns.iter().find(|(name, _)| *name == "X");
+        assert_eq!(x.expect("column X").1, expected, "{feature}");
+    }
+
+    match engine.definition().prepared_data("missing") {
+        Err(ModelError::UnknownFeature { name }) => assert_eq!(name, "missing"),
+        other => panic!("not an unknown feature error: {other:?}"),
+    }
+}
+
+#[test]
 #[ignore = "writes and reads 1 000 000 rows"]
 fn million_rows_bad_last_row() {
     let dir = folder("million");

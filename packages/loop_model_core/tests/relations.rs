@@ -439,6 +439,16 @@ fn load_error_names_a_cycle() {
     }
 }
 
+/// FR-003: a cut or region does not order the feature that has it.
+#[test]
+fn a_cut_does_not_order_its_feature() {
+    let engine = engine(&[
+        r#"{"kind":"foliation","name":"upper","cut_by":[{"feature":"base","keep":"below","value":0.0}]}"#,
+        r#"{"kind":"foliation","name":"base"}"#,
+    ]);
+    assert_eq!(order(engine.definition()), ["upper", "base"]);
+}
+
 /// The extent of `d` depends on `s`, which is last in the file. Each user of `d`
 /// must build after `s`.
 #[track_caller]

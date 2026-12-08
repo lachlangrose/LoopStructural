@@ -662,16 +662,19 @@ fn impact_two_features_that_share_one_file_are_both_named() {
     );
     // The load reads all data, so the folder is not necessary after it.
     std::fs::remove_dir_all(&folder).expect("remove folder");
+    let mut e = e.expect("engine");
+    let a = DataTarget::Feature("a".into());
     check(
-        &mut e.expect("engine"),
-        set_cell(
-            DataTarget::Feature("a".into()),
-            0,
-            "val",
-            CellValue::Float(3.0),
-        ),
+        &mut e,
+        set_cell(a.clone(), 0, "val", CellValue::Float(3.0)),
         &[("a", NewSolve), ("b", NewSolve)],
     );
+    // An edit of the shared table changes the table of both features (plan D2).
+    let b = DataTarget::Feature("b".into());
+    let b = e.definition().raw_data(&b).expect("the table of b");
+    assert_eq!(e.definition().raw_data(&a), Some(b));
+    let val = b.names.iter().position(|n| n == "val").expect("val");
+    assert_eq!(b.columns[val], RawColumn::Number(vec![3.0, 1.0]));
 }
 
 #[test]
