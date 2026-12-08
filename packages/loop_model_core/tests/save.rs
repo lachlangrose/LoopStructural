@@ -627,6 +627,33 @@ fn json_to_yaml_to_json_keeps_null() {
 }
 
 #[test]
+fn yaml_save_writes_nan_for_a_column_that_python_needs_as_numbers() {
+    let entry: Feature =
+        serde_json::from_value(json!({"kind": "foliation", "name": "extra"})).expect("feature");
+    let names = ["X", "Y", "Z", "val", "w", "strike", "dip", "polarity"];
+    let data = RawTable {
+        names: names.map(String::from).to_vec(),
+        columns: (0..names.len())
+            .map(|i| RawColumn::Number(vec![if i < 4 { 1.0 } else { f64::NAN }; 2]))
+            .collect(),
+    };
+    let dir = folder("all_nan_columns");
+    let mut engine = load(&model_in(&dir.join("in")));
+    engine
+        .edit(Edit::AddFeature {
+            entry: Box::new(entry),
+            data: Some(data),
+        })
+        .expect("edit");
+    let out = dir.join("out/recipe.yaml");
+    round_trip(&engine, &out);
+    let saved = fs::read_to_string(&out).expect("saved recipe");
+    assert!(!saved.contains("null"), "{saved}");
+    let row = "[1.0, 1.0, 1.0, 1.0, .nan, .nan, .nan, .nan]";
+    assert_eq!(saved.matches(row).count(), 2, "{saved}");
+}
+
+#[test]
 fn removed_feature_does_not_keep_its_written_nan() {
     let dir = folder("removed_nan");
     let recipe = dir.join("in/r.yaml");

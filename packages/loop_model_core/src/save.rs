@@ -258,12 +258,13 @@ fn write_csv(file: File, table: &RawTable) -> io::Result<File> {
 
 /// Make the recipe text in the format of the extension of `path`.
 fn recipe_text(def: &Definition, path: &Path) -> Result<String, ModelError> {
-    let value = || serde_yaml_ng::to_value(with_null_cells(def)).map_err(|e| save_error(path, e));
+    let value =
+        |yaml| serde_yaml_ng::to_value(with_null_cells(def, yaml)).map_err(|e| save_error(path, e));
     let mut out = String::new();
     match path.extension().and_then(|e| e.to_str()) {
-        Some("yaml" | "yml") => write_yaml(&mut out, &value()?, 0),
+        Some("yaml" | "yml") => write_yaml(&mut out, &value(true)?, 0),
         Some("json") => {
-            let json = from_yaml(&value()?)?;
+            let json = from_yaml(&value(false)?)?;
             if !is_finite(&json) {
                 return Err(save_error(path, "JSON cannot hold NaN or infinity"));
             }
@@ -274,11 +275,14 @@ fn recipe_text(def: &Definition, path: &Path) -> Result<String, ModelError> {
     Ok(out)
 }
 
+/// The columns that Python must read as numbers. A column with only null is not one there.
+const NUMERIC: [&str; 4] = ["w", "strike", "dip", "polarity"];
+
 /// Return the recipe with null for each missing number of an inline table.
 ///
 /// A load and an edit hold a missing number as NaN, and JSON has no NaN. A source that wrote
-/// NaN in its file keeps it.
-fn with_null_cells(def: &Definition) -> Recipe {
+/// NaN in its file keeps it. For `yaml`, a column of `NUMERIC` with no number keeps NaN.
+fn with_null_cells(def: &Definition, yaml: bool) -> Recipe {
     let mut recipe = def.recipe.clone();
     let model = recipe.model.data_source.as_mut();
     let features = recipe.model.features.iter_mut().flatten();
@@ -299,9 +303,19 @@ fn with_null_cells(def: &Definition) -> Recipe {
         if def.written_nan.contains(&target) {
             continue;
         }
+        let keep: Vec<bool> = table
+            .names
+            .iter()
+            .zip(&table.columns)
+            .map(|(name, column)| {
+                yaml && NUMERIC.contains(&name.as_str())
+                    && matches!(column, RawColumn::Number(v) if v.iter().all(|v| v.is_nan()))
+            })
+            .collect();
         for row in &mut inline.dataframe.data {
-            for (cell, column) in row.iter_mut().zip(&table.columns) {
-                if matches!(column, RawColumn::Number(_))
+            for ((cell, column), keep) in row.iter_mut().zip(&table.columns).zip(&keep) {
+                if !keep
+                    && matches!(column, RawColumn::Number(_))
                     && matches!(cell, CellValue::Float(v) if v.is_nan())
                 {
                     *cell = CellValue::Null;

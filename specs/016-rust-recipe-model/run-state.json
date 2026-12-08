@@ -68,7 +68,7 @@
     {
       "wave": 13,
       "base": "b33a5f09",
-      "review": "changes needed"
+      "review": "second round found 1 major; fixed; spec review covers it"
     }
   ],
   "user_rule": "Take the recommended answer for each question.",
@@ -207,10 +207,10 @@
     ]
   },
   "findings": {
-    "found": 41,
+    "found": 42,
     "rejected": 0,
     "dropped": 0,
-    "fixed": 14,
+    "fixed": 15,
     "open_minor": [
       "T004 recipe.rs: serde_yaml_ng can write strings like 2020-01-01 or 1_000 unquoted; Python reads a date or an integer (checked in T005).",
       "T015: no test that removal of a feature that an external feature uses gives InUse; InUse not tested for abut, splay, fold frame users.",
@@ -240,7 +240,8 @@
       "T022 save: a dangling symbolic link is replaced by a regular file.",
       "T022 save: CSV cannot keep a non-text value in a column that is not a number column (reads back as text).",
       "T022 save: a failed save can leave new empty folders.",
-      "T022: source_of_mut repeats source_slot of edit.rs."
+      "T022: source_of_mut repeats source_slot of edit.rs.",
+      "T022 save: if an inline w, strike, dip or polarity column is all empty, JSON to YAML to reload to JSON fails."
     ]
   }
 }
