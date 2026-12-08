@@ -679,3 +679,85 @@ fn build_fold_in_a_tilted_frame_gives_the_local_field() {
         );
     }
 }
+
+// ---- recipe data of the mesh job ----
+
+/// The recipe search finds the elements of the data. This search finds no point, so the job
+/// has no rows. The search of the mesh would find all points.
+#[test]
+fn build_mesh_job_uses_the_recipe_search() {
+    let mut job = mesh_job(0, "mesh", 3, weights(0.0, 1.0, 1.0), value_data(20), None);
+    job.mesh.as_mut().unwrap().extra.search = Arc::new(Search::Cells {
+        origin: [100.0; 3],
+        nsteps_cells: [3; 3],
+        step_vector: [1.0; 3],
+    });
+    let error = model(vec![None])
+        .build_features(vec![job], vec![], 1, factory())
+        .err()
+        .map(|e| format!("{e:?}"));
+    assert!(
+        error.as_ref().is_some_and(|e| e.contains("no constraints")),
+        "{error:?}"
+    );
+}
+
+/// A mesh of 3 x 3 x 3 cells of `order` and its recipe data.
+fn grid_mesh(order: Order) -> (TetraSupport, MeshExtra) {
+    let grid = StructuredGrid3D::new([0.0; 3], [4; 3], [1.0; 3]);
+    let support = TetraSupport::from_grid(&grid, order, None).expect("valid mesh");
+    let extra = grid_extra(&support);
+    (support, extra)
+}
+
+/// The node values of a job with `cgw > 0` and data of a field that is not linear. A linear
+/// field has no edge jump, so the faces would have no effect.
+fn solve_curved(support: &TetraSupport, extra: MeshExtra) -> Vec<f64> {
+    let mut data = value_data(20);
+    for r in data.value.values.as_chunks_mut::<5>().0 {
+        r[3] = r[0] * r[1] + r[2] * r[2];
+    }
+    let mut job = mesh_job(0, "mesh", 3, weights(0.1, 1.0, 1.0), data, None);
+    job.inputs.settings = vec![("tol".to_string(), SettingValue::Float(1e-12))];
+    let mesh = job.mesh.as_mut().unwrap();
+    mesh.support = Arc::new(support.clone());
+    mesh.extra = extra;
+    let (_, mut reports) = model(vec![None])
+        .build_features(vec![job], vec![], 1, factory())
+        .unwrap();
+    assert!(reports[0].converged, "{:?}", reports[0].warnings);
+    reports.remove(0).values
+}
+
+/// The edge-jump rows are on the recipe faces: half of the faces of the mesh gives another
+/// solution.
+#[test]
+fn build_mesh_job_uses_the_recipe_faces() {
+    let (support, mut extra) = grid_mesh(Order::P1);
+    extra.faces.as_mut().unwrap().quadrature = None;
+    let all = solve_curved(&support, extra.clone());
+    let faces = extra.faces.as_mut().unwrap();
+    let half = faces.pairs.len() / 2;
+    faces.pairs.truncate(half);
+    faces.nodes.truncate(half);
+    faces.normals.truncate(half);
+    let some = solve_curved(&support, extra);
+    assert!(!near(&all, &some, 1e-3));
+}
+
+/// The P2 edge-jump rows use the recipe quadrature: other weights give another solution. The
+/// first solve has the weights that the mesh method uses without a recipe quadrature.
+#[test]
+fn build_mesh_job_uses_the_recipe_quadrature() {
+    let (support, mut extra) = grid_mesh(Order::P2);
+    let same = solve_curved(&support, extra.clone());
+    let faces = extra.faces.as_mut().unwrap();
+    let weights = &mut faces.quadrature.as_mut().unwrap().weights;
+    // 10 times the weight on the first half of the points.
+    let half = weights.len() / 2;
+    for w in &mut weights[..half] {
+        *w *= 10.0;
+    }
+    let other = solve_curved(&support, extra);
+    assert!(!near(&same, &other, 1e-3));
+}
