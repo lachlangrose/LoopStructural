@@ -285,7 +285,7 @@
 
 ## Phase 5: User story 3, ask what an edit affects (P1)
 
-- [ ] T020 [US3] [M] Follow the effects along the relationships (plan D6).
+- [x] T020 [US3] [M] Follow the effects along the relationships (plan D6).
   - Files: `packages/loop_model_core/src/impact.rs`
   - Needs: T016, T019
   - Wave: 13
@@ -315,7 +315,7 @@
     A `.json` save of a value that is not finite fails and changes no file.
     A save into a place that cannot be written fails and the earlier files have the same bytes.
 
-- [ ] T022 [US4] [M] Write the save with temporary files and restore on error (plan D8, OP3, OP4).
+- [x] T022 [US4] [M] Write the save with temporary files and restore on error (plan D8, OP3, OP4).
   - Files: `packages/loop_model_core/src/save.rs`, `packages/loop_model_core/src/load.rs`, `packages/loop_model_core/src/definition.rs`
   - Needs: T005, T019, T021
   - Wave: 13

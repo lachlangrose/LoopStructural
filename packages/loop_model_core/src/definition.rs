@@ -1,11 +1,12 @@
 //! The definition of a model: the recipe and its raw data.
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use crate::data::{
-    CellValue, DataTarget, PreparedData, RawColumn, RawTable, from_inline, prepare_data, read_csv,
+    CellValue, DataTarget, InlineFrame, PreparedData, RawColumn, RawTable, from_inline,
+    prepare_data, read_csv,
 };
 use crate::error::ModelError;
 use crate::recipe::{DataSource, Feature, Recipe};
@@ -21,6 +22,10 @@ pub struct Definition {
     pub(crate) tables: BTreeMap<DataTarget, Arc<RawTable>>,
     /// The folder for relative paths.
     pub(crate) folder: Option<PathBuf>,
+    /// The table that the load read from each data file. A save uses it to find a change.
+    pub(crate) read: HashMap<PathBuf, Arc<RawTable>>,
+    /// The inline sources that write NaN for a number. A JSON save must reject them.
+    pub(crate) written_nan: BTreeSet<DataTarget>,
 }
 
 impl PartialEq for Definition {
@@ -39,6 +44,37 @@ pub(crate) fn source_of(feature: &Feature) -> Option<&DataSource> {
         Feature::FoldedFoliation(e) => e.data_source.as_ref(),
         Feature::FoldedFoldFrame(e) => e.data_source.as_ref(),
     }
+}
+
+/// The data source of a feature, to change it. A domain fault has none.
+pub(crate) fn source_of_mut(feature: &mut Feature) -> Option<&mut DataSource> {
+    match feature {
+        Feature::Foliation(e) => e.data_source.as_mut(),
+        Feature::Fault(e) => e.data_source.as_mut(),
+        Feature::DomainFault(_) => None,
+        Feature::FoldFrame(e) => e.data_source.as_mut(),
+        Feature::FoldedFoliation(e) => e.data_source.as_mut(),
+        Feature::FoldedFoldFrame(e) => e.data_source.as_mut(),
+    }
+}
+
+/// Give each null cell of a column of numbers the value NaN, as an edit does.
+///
+/// Return `true` if the frame already had NaN in a column of numbers.
+fn fill_missing(frame: &mut InlineFrame, table: &RawTable) -> bool {
+    let mut written = false;
+    for row in &mut frame.data {
+        for (cell, column) in row.iter_mut().zip(&table.columns) {
+            if matches!(column, RawColumn::Number(_)) {
+                match cell {
+                    CellValue::Null => *cell = CellValue::Float(f64::NAN),
+                    CellValue::Float(v) => written |= v.is_nan(),
+                    _ => {}
+                }
+            }
+        }
+    }
+    written
 }
 
 /// An error about a data source as a whole.
@@ -94,21 +130,28 @@ impl Definition {
     /// Make the definition of `recipe` and read all its data.
     ///
     /// Two references to one file share one table.
-    pub(crate) fn load(recipe: Recipe, folder: Option<&Path>) -> Result<Self, ModelError> {
-        let model = recipe.model.data_source.as_ref();
-        let features = recipe.model.features.iter().flatten();
-        let sources =
-            model
-                .map(|s| (DataTarget::Model, s))
-                .into_iter()
-                .chain(features.filter_map(|f| {
-                    source_of(f).map(|s| (DataTarget::Feature(f.name().to_string()), s))
-                }));
+    pub(crate) fn load(mut recipe: Recipe, folder: Option<&Path>) -> Result<Self, ModelError> {
+        let model = recipe.model.data_source.as_mut();
+        let features = recipe.model.features.iter_mut().flatten();
+        let sources = model
+            .map(|s| (DataTarget::Model, s))
+            .into_iter()
+            .chain(features.filter_map(|f| {
+                let target = DataTarget::Feature(f.name().to_string());
+                source_of_mut(f).map(|s| (target, s))
+            }));
+        let mut written_nan = BTreeSet::new();
         let mut files: HashMap<PathBuf, Arc<RawTable>> = HashMap::new();
         let mut tables = BTreeMap::new();
         for (target, source) in sources {
             let table = match source {
-                DataSource::Inline(inline) => Arc::new(from_inline(&inline.dataframe)?),
+                DataSource::Inline(inline) => {
+                    let table = from_inline(&inline.dataframe)?;
+                    if fill_missing(&mut inline.dataframe, &table) {
+                        written_nan.insert(target.clone());
+                    }
+                    Arc::new(table)
+                }
                 DataSource::Reference(reference) => {
                     let path = resolve(&reference.path, folder)?;
                     let key = file_key(&path);
@@ -128,6 +171,8 @@ impl Definition {
             recipe,
             tables,
             folder: folder.map(Path::to_path_buf),
+            read: files,
+            written_nan,
         };
         definition.check_data()?;
         Ok(definition)
