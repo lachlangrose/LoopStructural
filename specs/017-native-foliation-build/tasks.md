@@ -134,7 +134,7 @@
     P2: a small case with stated expected values: placeholder `grid` (origin 0, 2 nodes, step 1), `mesh.support` of order P2, `Search::Cells`, faces with `quadrature` 3 points per face at barycentric (1/6,1/6), (2/3,1/6), (1/6,2/3), weight 1/6; weights `cgw cpw npw gpw tpw`, `steepness` 0.01. Also build it with `loop_interpolation_core::StandardFactory` after T014 (mark that part in a separate test `golden_p2_builds`).
     Added during the build (review of wave 2): also compare `local_origin` (that is, `Job.frame`), `ridge_factor`, an empty `directional`, and the `data` of `rotated_box.json`.
 
-- [ ] T009 [P] [US1] [M] Make the support geometry and the mesh part of a job (plan D4).
+- [x] T009 [P] [US1] [M] Make the support geometry and the mesh part of a job (plan D4).
   - Files: `packages/loop_model_core/src/instructions/support.rs`
   - Needs: T008
   - Wave: 8
@@ -144,7 +144,7 @@
     Mesh: `TetraSupport::from_grid(&grid, Order::P1|P2, frame)`; `Search::Cells { origin, nsteps_cells, step_vector }`; faces from `support.faces()`; P2 only: `quadrature` = 3 points per face at barycentric (1/6,1/6), (2/3,1/6), (1/6,2/3), weight 1/6 (private function).
     `specs/017-native-foliation-build/probes.md` has priority if it differs. Rules: `///` docs; clippy, fmt.
 
-- [ ] T010 [P] [US1] [M] Make the data rows and weights (plan D3, OP2, OP3).
+- [x] T010 [P] [US1] [M] Make the data rows and weights (plan D3, OP2, OP3).
   - Files: `packages/loop_model_core/src/instructions/rows.rs`
   - Needs: T008
   - Wave: 8
@@ -167,6 +167,7 @@
     Blocked: a foliation with a fault, cut, region, `frame` block or `fold` block, base of an unconformity event, or with a source that is blocked: `Blocked`. Not a foliation: `UnsupportedEvents`. Put the blocked rule in one `pub(crate)` function.
     Added during the build: for a mesh method (PLI), the Python job has empty selections and zero regularisation and border (see `tests/data/instructions/ex_fold_1_foliation.json`).
     Added during the build (probes of T005): `update` accepts new slot indices only if they are contiguous from `model().features.len()`: in one update give new features consecutive indices from that length, give no index to a blocked or unbuilt feature, and do not reuse the slot of a removed feature.
+    Added during the build (T009): `support_geometry` and `mesh_job` give `ModelError::Core`; map each to `Instructions { feature, reason }` that names the setting. Also reject a `buffer` or `nelements` that is not finite, a negative `buffer` and `nelements <= 0` as `Instructions` errors.
 
 - [x] T012 [P] [US1] [M] Test: update, groups, unit ids, evaluation and blocked report (FR-005, FR-007, SC-002).
   - Files: `packages/loop_model_core/tests/update_foliation.rs`
@@ -252,7 +253,7 @@
     Refusals before any file changes: pending edits or a stale foliation that is not blocked = `PendingEdits` (text says to update first); a blocked foliation = `Blocked { features }`; an unsupported event with no blocked foliation = `UnsupportedEvents`. `engine.save` of the definition still succeeds.
     In `fields_file.rs`, `other_support_type_is_an_error` keeps an unknown type as an error; change only the expected text.
 
-- [ ] T019 [US3] [M] Write and read solved fields of the three supports (plan D7).
+- [x] T019 [US3] [M] Write and read solved fields of the three supports (plan D7).
   - Files: `packages/loop_model_core/src/fields_file.rs`
   - Needs: T018
   - Wave: 8

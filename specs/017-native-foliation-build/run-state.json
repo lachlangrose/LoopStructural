@@ -40,6 +40,11 @@
       "wave": 7,
       "base": "c47c3aa2",
       "review": "changes needed; 2 blockers and 1 major fixed, re-reviewed with the next wave"
+    },
+    {
+      "wave": 8,
+      "base": "65747aba",
+      "review": "pending"
     }
   ],
   "runs": {
@@ -116,6 +121,24 @@
       }
     ],
     "T018": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T009": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T010": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T019": [
       {
         "model": "sonnet",
         "result": "pass"

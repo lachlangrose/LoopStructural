@@ -32,6 +32,12 @@ later question.
 
 - T001: `pytest` and the golden runs were not repeated. The code equals the code
   that spec 016 T026 tested; `baseline.md` takes those names.
+- T019: the P2 `support_json` is UTF-32 text inside `__metadata__`, so a real
+  mesh does not fit 1 MiB. A metadata entry that is a text array has a limit of
+  128 MiB (`METADATA_TEXT_CAP`); other entries keep 1 MiB.
+- T010: the 100 000 pair row limit is a total over all id pairs (the text of
+  FR-003). Python applies it to each id pair, so with 3 or more ids Rust refuses
+  some data that Python builds. A maintainer can change this in `select_pairs`.
 
 ## Summary
 
