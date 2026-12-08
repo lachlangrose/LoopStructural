@@ -59,18 +59,23 @@ mod engine {
     use crate::definition::Definition;
     use crate::edit::Edit;
     use crate::error::ModelError;
+    use crate::fields_file::{FieldGrid, FieldSupport, SolvedField, write_solved_fields};
     use crate::groups::column_groups;
     use crate::impact::{Effect, Impact};
-    use crate::instructions::{blocked_foliations, make_job, not_implemented};
+    use crate::instructions::{blocked_foliations, make_job};
     use crate::load::{empty_model, model_from_fields, recipe_digest};
+    use crate::mesh::field::SupportField;
+    use crate::mesh::search::Search;
     use crate::model::Model;
     use crate::model::build::{Job, Target};
     use crate::recipe::{self, Feature, Recipe};
     use crate::relations::EventKind;
     use loop_common_core::bbox::BoundingBox;
     use loop_common_core::factory::MethodFactory;
+    use loop_common_core::mesh::{NO_NEIGHBOUR, Order, TetraSupport};
     use loop_common_core::report::SolveReport;
     use std::collections::{BTreeSet, HashMap, HashSet};
+    use std::hash::{BuildHasher, RandomState};
     use std::sync::Arc;
 
     /// The state of the last successful update. A failed update goes back to it.
@@ -154,6 +159,99 @@ mod engine {
             }
         }
         names
+    }
+
+    /// Return the names of the foliations of the definition.
+    fn foliations(def: &Definition) -> HashSet<String> {
+        def.events()
+            .into_iter()
+            .filter(|e| e.kind == EventKind::Foliation)
+            .map(|e| e.name)
+            .collect()
+    }
+
+    /// Return the JSON text of a P2 support, with the keys of the Python `to_dict`.
+    ///
+    /// The 3 grid keys are there only for a cell search. The grid of a bucket search is not
+    /// the grid of the mesh.
+    fn p2_json(support: &TetraSupport, search: &Search) -> String {
+        let n = support.n_elements();
+        let elements: Vec<&[u32]> = (0..n).map(|e| support.element(e)).collect();
+        // Python uses -1 for no neighbour.
+        let neighbour = |x| {
+            if x == NO_NEIGHBOUR { -1 } else { i64::from(x) }
+        };
+        let neighbours: Vec<[i64; 4]> = (0..n)
+            .map(|e| support.neighbours(e).map(neighbour))
+            .collect();
+        let mut out = serde_json::json!({
+            // `SupportType.P2UnstructuredTetMesh` of Python.
+            "type": 11,
+            "nodes": support.nodes(),
+            "elements": elements,
+            "neighbours": neighbours,
+        });
+        if let Search::Cells {
+            origin,
+            nsteps_cells,
+            step_vector,
+        } = search
+        {
+            out["origin"] = serde_json::json!(origin);
+            out["step_vector"] = serde_json::json!(step_vector);
+            out["nsteps_cells"] = serde_json::json!(nsteps_cells);
+        }
+        out.to_string()
+    }
+
+    /// Return a field of the snapshot as the fields file holds it.
+    ///
+    /// A linear mesh with no cell search has no grid, so the file cannot hold it.
+    fn solved_field(name: &str, field: &SupportField) -> Result<SolvedField, ModelError> {
+        // The recipe has the local frame, so the rotation of the file is the identity.
+        let grid = |origin, step_vector, nsteps| FieldGrid {
+            origin,
+            step_vector,
+            nsteps,
+            rotation_xy: [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]],
+        };
+        let (support, values) = match field {
+            SupportField::Grid(f) => {
+                let g = &f.grid;
+                let support = FieldSupport::Grid(grid(g.origin, g.step_vector, g.nsteps));
+                (support, &f.values)
+            }
+            SupportField::Tetra(f) => {
+                let support = match (f.support.order(), f.search.as_ref()) {
+                    (Order::P2, search) => FieldSupport::P2 {
+                        support_json: p2_json(&f.support, search),
+                    },
+                    (
+                        Order::P1,
+                        Search::Cells {
+                            origin,
+                            nsteps_cells,
+                            step_vector,
+                        },
+                    ) => {
+                        let nodes = nsteps_cells.map(|n| n + 1);
+                        FieldSupport::Tet(grid(*origin, *step_vector, nodes))
+                    }
+                    (Order::P1, Search::Buckets { .. }) => {
+                        return Err(ModelError::Recipe {
+                            path: name.to_string(),
+                            reason: "a linear mesh with no grid cannot be saved".to_string(),
+                        });
+                    }
+                };
+                (support, &f.values)
+            }
+        };
+        Ok(SolvedField {
+            name: name.to_string(),
+            support,
+            values: values.clone(),
+        })
     }
 
     /// True if the snapshot has a field in the slot.
@@ -408,13 +506,75 @@ mod engine {
 
         /// Save the recipe, its data and the solved fields. `path` is the new recipe file.
         ///
-        /// With pending edits it returns `PendingEdits`. The write is not implemented: it
-        /// returns `Instructions`.
+        /// The solved fields file is `<stem>.fields.npz`, next to `path`. Its format is the
+        /// format of the Python package.
+        ///
+        /// All checks run before any file changes. Pending edits, or a stale foliation that is
+        /// not blocked, give `PendingEdits`. A blocked foliation gives `Blocked`. An event that
+        /// is not a foliation gives `UnsupportedEvents`.
+        ///
+        /// Then the engine does `save`, which removes the old fields file, and writes the new
+        /// one. If the write of the fields fails, the definition stays saved with no fields
+        /// file.
         pub fn save_with_fields(&self, path: &std::path::Path) -> Result<(), ModelError> {
-            if self.has_pending_edits() {
+            let fields = self.solved_fields()?;
+            self.save(path)?;
+            let fail = |reason: String| ModelError::Recipe {
+                path: path.display().to_string(),
+                reason,
+            };
+            // The digest is of the text that the save wrote.
+            let text = std::fs::read_to_string(path)
+                .map_err(|e| fail(format!("the file cannot be read: {e}")))?;
+            let json = path.extension().and_then(|e| e.to_str()) == Some("json");
+            let digest = recipe_digest(&text, json)?;
+            let stem = path.file_stem().and_then(|s| s.to_str()).unwrap_or("");
+            let target = path.with_file_name(format!("{stem}.fields.npz"));
+            // A reader must not see an incomplete file. Each save has its own name.
+            let tag = RandomState::new().hash_one(std::process::id());
+            let temp = path.with_file_name(format!(".{stem}.fields.npz.{tag:016x}.tmp"));
+            let written = write_solved_fields(&temp, &digest, &fields).and_then(|()| {
+                std::fs::rename(&temp, &target)
+                    .map_err(|e| fail(format!("the fields file cannot be written: {e}")))
+            });
+            if written.is_err() {
+                // A temporary file that is not there is not an error.
+                let _ = std::fs::remove_file(&temp);
+            }
+            written
+        }
+
+        /// Return the solved field of each foliation, in build order. The errors are the
+        /// refusals of `save_with_fields`.
+        fn solved_fields(&self) -> Result<Vec<SolvedField>, ModelError> {
+            let foliations = foliations(&self.definition);
+            let blocked = blocked_foliations(&self.definition);
+            let stale = |n: &String| self.stale.contains(n) && !blocked.contains(n);
+            if self.has_pending_edits() || foliations.iter().any(stale) {
                 return Err(ModelError::PendingEdits);
             }
-            Err(not_implemented(&path.display().to_string()))
+            if !blocked.is_empty() {
+                let features = self.order.iter().filter(|n| blocked.contains(*n));
+                return Err(ModelError::Blocked {
+                    features: features.cloned().collect(),
+                });
+            }
+            let events = unsupported_events(&self.definition);
+            if !events.is_empty() {
+                return Err(ModelError::UnsupportedEvents { events });
+            }
+            self.order
+                .iter()
+                .filter(|n| foliations.contains(*n))
+                .map(|name| {
+                    let slot = self.indices.get(name);
+                    let feature = slot
+                        .and_then(|&i| self.model.features.get(i))
+                        .and_then(Option::as_ref)
+                        .ok_or_else(|| not_built(name))?;
+                    solved_field(name, &feature.field)
+                })
+                .collect()
         }
 
         /// Return the build job of a feature. It solves nothing.
@@ -646,13 +806,7 @@ mod engine {
             } else {
                 report.not_built_events = unsupported_events(&self.definition);
                 blocked = blocked_foliations(&self.definition);
-                let foliations: HashSet<String> = self
-                    .definition
-                    .events()
-                    .into_iter()
-                    .filter(|e| e.kind == EventKind::Foliation)
-                    .map(|e| e.name)
-                    .collect();
+                let foliations = foliations(&self.definition);
                 // The build accepts new slots only in sequence from the end of the list.
                 let mut next = self.model.features.len();
                 for name in self.order.iter().filter(|n| foliations.contains(*n)) {

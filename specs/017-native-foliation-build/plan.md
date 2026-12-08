@@ -54,6 +54,15 @@ later question.
 - T016 also added tests to `tests/engine_update.rs`. A dependency of an external
   feature on a feature that an undo removes is dropped.
   `add_external_feature` refuses a name that a pending edit removed.
+- T021, P2 convergence: the job keeps no `max_iter` for mesh methods (D2). A P2
+  model of 8261 nodes stops at 5000 iterations and converges at 8577. The P2
+  save test uses `nelements` 100. OPEN for the maintainer: a P2 foliation with
+  the default `nelements` very probably gives `NoConvergence` unless the recipe
+  sets `solver_kwargs.maxiter` (not run). A default of `10 * n_nodes` for P2 is
+  the possible change.
+- T021, points on element faces: the bucket search of `src/mesh/search.rs` (a
+  file that the plan does not list) takes an element within 1e-10 only when no
+  element passes the strict test, so a loaded field has values on shared faces.
 
 ## Summary
 

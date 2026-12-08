@@ -283,7 +283,7 @@
     A bad `support_json` is `ModelError::Recipe`, never a panic. Rules: `///` docs; clippy, fmt; layer check.
     Added during the build (probes of T005): For a P2 field, make the support from `nodes` and `elements` with neighbours `None` (the Python neighbour order differs and is rejected), and always search with `Search::Buckets` made in `load.rs` (the grid keys are optional; see `python_buckets` in `tests/solved_fields.rs`). A `-1` neighbour is `NO_NEIGHBOUR`.
 
-- [ ] T021 [US3] [M] Add `Engine::save_with_fields` (plan D7, OP4).
+- [x] T021 [US3] [M] Add `Engine::save_with_fields` (plan D7, OP4).
   - Files: `packages/loop_model_core/src/api.rs`
   - Needs: T016, T020
   - Wave: 12

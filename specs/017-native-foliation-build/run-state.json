@@ -60,6 +60,11 @@
       "wave": 11,
       "base": "f07182fa",
       "review": "changes needed; 1 major fixed, re-reviewed with the next wave"
+    },
+    {
+      "wave": 12,
+      "base": "7cd8aa13",
+      "review": "pending"
     }
   ],
   "runs": {
@@ -178,6 +183,16 @@
       }
     ],
     "T016": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T021": [
+      {
+        "model": "sonnet",
+        "result": "blocked-decision"
+      },
       {
         "model": "sonnet",
         "result": "pass"

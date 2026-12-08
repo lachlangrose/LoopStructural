@@ -34,14 +34,6 @@ const NO_SETTINGS: ScalarSettings = ScalarSettings {
     tpw: None,
 };
 
-/// Return the error of a function that is not implemented.
-pub(crate) fn not_implemented(feature: &str) -> ModelError {
-    ModelError::Instructions {
-        feature: feature.to_string(),
-        reason: "not implemented".to_string(),
-    }
-}
-
 /// Return the names of the blocked foliations. The engine cannot build them.
 ///
 /// A foliation is blocked if it has a fault, a cut, a region, a `frame` block or a `fold`

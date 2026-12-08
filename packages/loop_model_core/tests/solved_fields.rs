@@ -583,7 +583,12 @@ fn sample_points() -> Vec<f64> {
 fn check_save_and_load(method: &str) {
     let dir = folder(method);
     let path = dir.join("m.json");
-    let mut built = real_engine(&with_units(&[curved("a", method, "")]));
+    // P2 does not converge with 500 elements: a mesh job has no `max_iter`.
+    let mut feature = curved("a", method, "");
+    if method == "P2" {
+        feature = feature.replacen(r#""nelements":500"#, r#""nelements":100"#, 1);
+    }
+    let mut built = real_engine(&with_units(&[feature]));
     built.update().expect("update");
     let points = sample_points();
     let values = built.evaluate_feature("a", &points).expect("values");
@@ -627,6 +632,67 @@ fn save_and_load_of_a_pli_model_needs_no_solve() {
 #[test]
 fn save_and_load_of_a_p2_model_needs_no_solve() {
     check_save_and_load("P2");
+}
+
+/// Return the nodes of the P2 mesh of feature 0 and points on its shared faces and their
+/// edges, as 3n values. The box origin is 0, so local values are world values.
+fn p2_mesh_points(engine: &Engine) -> Vec<f64> {
+    let feature = engine.model().features[0].as_ref().expect("slot 0");
+    let SupportField::Tetra(field) = &feature.field else {
+        panic!("a mesh field is expected");
+    };
+    let support = &field.support;
+    assert_eq!(support.order(), Order::P2);
+    let mut points = support.nodes().as_flattened().to_vec();
+    // The face centre, more points in the face and points on one edge of the face.
+    let weights = [
+        [1.0 / 3.0, 1.0 / 3.0],
+        [0.1, 0.2],
+        [0.13, 0.71],
+        [0.45, 0.45],
+        [0.31, 0.37],
+        [0.1, 0.0],
+        [0.3, 0.0],
+        [0.7, 0.0],
+    ];
+    for face in &support.faces().nodes {
+        let v = face.map(|n| support.nodes()[n as usize]);
+        for [a, b] in weights {
+            points.extend((0..3).map(|k| (1.0 - a - b) * v[0][k] + a * v[1][k] + b * v[2][k]));
+        }
+    }
+    points
+}
+
+/// The built field and the loaded field do not use the same search. A point on a shared
+/// face that has a value before the save has that value after the load.
+#[test]
+fn a_loaded_p2_field_has_values_on_shared_faces() {
+    let dir = folder("p2_faces");
+    let path = dir.join("m.json");
+    let feature = curved("a", "P2", "").replacen(r#""nelements":500"#, r#""nelements":20"#, 1);
+    let mut built = real_engine(&with_units(&[feature]));
+    built.update().expect("update");
+    let points = p2_mesh_points(&built);
+    let values = built.evaluate_feature("a", &points).expect("values");
+    built.save_with_fields(&path).expect("save");
+
+    let loaded = Engine::from_recipe_file(&path, Arc::new(PanicFactory), LoadOptions::default())
+        .expect("load");
+    let found = loaded.evaluate_feature("a", &points).expect("values");
+    // The largest side of the box is 1000.
+    let lost: Vec<usize> = (0..values.len())
+        .filter(|&i| values[i].is_finite())
+        .filter(|&i| !found[i].is_finite() || (found[i] - values[i]).abs() > 1e-8 * 1000.0)
+        .collect();
+    assert!(
+        lost.is_empty(),
+        "{} of {} mesh points differ, first {:?}",
+        lost.len(),
+        values.len(),
+        lost.first()
+    );
+    std::fs::remove_dir_all(&dir).expect("remove");
 }
 
 /// Return the name and the bytes of each file in `dir`.
