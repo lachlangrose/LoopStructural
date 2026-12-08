@@ -14,7 +14,7 @@ use loop_interpolation_core::StandardFactory;
 use loop_model_core::api::{Engine, LoadOptions};
 use loop_model_core::error::ModelError;
 use loop_model_core::recipe::{
-    BoundingBoxEntry, ColumnElement, CutEntry, Feature, Keep, UnitEntry,
+    BoundingBoxEntry, ColumnElement, CutEntry, Feature, Keep, RegionEntry, RegionKind, UnitEntry,
 };
 use loop_model_core::{
     CellValue, ColumnEdit, DataTarget, Edit, Relationship, RowEdit, SettingsBlock,
@@ -619,46 +619,105 @@ fn us2_a_box_edit_builds_each_foliation() {
     assert_flat(&engine, "B", 500.0);
 }
 
+/// Check that each foliation has no values.
+fn assert_no_values(engine: &Engine, features: &[&str]) {
+    for feature in features {
+        assert!(
+            engine
+                .evaluate_feature(feature, &column_points(&[500.0]))
+                .is_err(),
+            "{feature} is blocked: it has no values"
+        );
+    }
+}
+
+/// The foliations "A" (level 0), "B" (level 500) and "C" (level 250). `extra` is for "A".
+fn three_foliations(extra: &str) -> [String; 3] {
+    [
+        flat("A", 0.0, extra, false),
+        flat("B", 500.0, "", false),
+        flat("C", 250.0, "", false),
+    ]
+}
+
 #[test]
 fn us2_a_blocked_foliation_has_no_values_and_the_removal_of_its_cut_builds_it() {
-    let mut engine = built(&two_foliations());
-    let (a, b) = (bits(&engine, "A"), bits(&engine, "B"));
-    let point = column_points(&[500.0]);
+    // "C" has no relationship.
+    let mut engine = built(&recipe_text_raw(&three_foliations("")));
+    let (a, c) = (bits(&engine, "A"), bits(&engine, "C"));
 
-    // "A" was built before. It is now blocked. This is not a failure.
+    // "A" and "B" were built before. They are now blocked: "A" has a cut and "B" is the
+    // base of an unconformity. This is not a failure.
     apply(&mut engine, [Edit::AddRelationship(cut_of_a())]);
     let edited = engine.definition().clone();
     for _ in 0..2 {
         let report = engine.update().expect("a blocked foliation is no failure");
         assert!(report.built.is_empty(), "built: {:?}", report.built);
-        assert_eq!(report.blocked, names(&["A"]));
-        assert!(engine.evaluate_feature("A", &point).is_err());
-        assert_eq!(bits(&engine, "B"), b);
+        assert_eq!(sorted(report.blocked), names(&["A", "B"]));
+        assert_no_values(&engine, &["A", "B"]);
+        assert_eq!(bits(&engine, "C"), c);
         assert!(*engine.definition() == edited, "the edit stays");
     }
 
     apply(&mut engine, [Edit::RemoveRelationship(cut_of_a())]);
     let report = engine.update().expect("update");
-    assert_eq!(report.built, names(&["A"]));
+    assert_eq!(sorted(report.built), names(&["A", "B"]));
     assert!(report.blocked.is_empty());
     assert_eq!(bits(&engine, "A"), a);
+    assert_eq!(bits(&engine, "C"), c);
 }
 
 #[test]
 fn us2_the_removal_of_the_last_cut_of_a_new_engine_builds_the_foliation() {
     let cut = r#","cut_by":[{"feature":"B","keep":"below","value":0.0}]"#;
-    let features = [flat("A", 0.0, cut, false), flat("B", 500.0, "", false)];
-    let mut engine = engine(&recipe_text_raw(&features));
+    let mut engine = engine(&recipe_text_raw(&three_foliations(cut)));
     let report = engine.update().expect("first update");
-    assert_eq!(report.built, names(&["B"]));
-    assert_eq!(report.blocked, names(&["A"]));
-    let b = bits(&engine, "B");
+    assert_eq!(report.built, names(&["C"]));
+    assert_eq!(sorted(report.blocked), names(&["A", "B"]));
+    assert_no_values(&engine, &["A", "B"]);
+    let c = bits(&engine, "C");
 
     apply(&mut engine, [Edit::RemoveRelationship(cut_of_a())]);
     let report = engine.update().expect("update");
-    assert_eq!(report.built, names(&["A"]));
+    assert_eq!(sorted(report.built), names(&["A", "B"]));
     assert_flat(&engine, "A", 0.0);
+    assert_flat(&engine, "B", 500.0);
+    assert_eq!(bits(&engine, "C"), c);
+}
+
+#[test]
+fn us2_the_points_of_a_blocked_foliation_of_a_group_have_no_id() {
+    // "A" is the older group. The unit of "B" starts at z = 500. "C" is in no group.
+    let elements = [
+        unit("old", r#","id":1"#),
+        MARKER.to_string(),
+        unit("young", r#","id":10"#),
+    ];
+    let mapping = r#""Group_0":"B","Group_1":"A""#;
+    let mut engine = built(&with_column(&three_foliations(""), &elements, mapping));
+    let points = column_points(&[150.0, 730.0]);
+    assert_eq!(engine.evaluate_ids(&points).expect("ids"), vec![1, 10]);
+    let (b, c) = (bits(&engine, "B"), bits(&engine, "C"));
+
+    // A region blocks only its target. It makes no unconformity.
+    let region = Relationship::Region {
+        target: "A".to_string(),
+        entry: RegionEntry {
+            feature: Some("C".to_string()),
+            kind: RegionKind::Positive,
+            point: None,
+            vector: None,
+        },
+    };
+    apply(&mut engine, [Edit::AddRelationship(region)]);
+    let report = engine.update().expect("update");
+    assert!(report.built.is_empty(), "built: {:?}", report.built);
+    assert_eq!(report.blocked, names(&["A"]));
+    assert!(report.not_built_events.is_empty());
+    assert_eq!(engine.evaluate_ids(&points).expect("ids"), vec![-1, 10]);
+    assert_no_values(&engine, &["A"]);
     assert_eq!(bits(&engine, "B"), b);
+    assert_eq!(bits(&engine, "C"), c);
 }
 
 /// Make three built foliations. Then apply good edits and the edits `bad` of "B". The

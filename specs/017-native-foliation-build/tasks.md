@@ -200,6 +200,7 @@
     `engine_update.rs`: `a_stale_feature_with_no_job_source_is_an_error` now expects `Instructions` for `other` ("no data"), snapshot and stale unchanged. The example recipe test now expects `Ok`, nothing built, `not_built_events` has the fault event, and `stale()` still `["fault"]`.
     Added during the build (probes of T005): `update` accepts new slot indices only if they are contiguous from `model().features.len()`: in one update give new features consecutive indices from that length, give no index to a blocked or unbuilt feature, and do not reuse the slot of a removed feature.
     Added during the build, priority over the build set above (plan D6): the build set also has each foliation that is not blocked and whose slot in `model().features` is None (a foliation that was blocked and is not blocked now can keep its `indices` entry); it is built in that slot.
+    Added during the build (review of wave 7): give `column_groups` only the `indices` entries of features that have a field in the model. A group whose foliation is blocked or not built then has no feature (id -1); `evaluate_ids` must not fail for it.
 
 **Checkpoint US1**: `cargo test --release --test instructions --test update_foliation us1_` and `golden_` pass.
 

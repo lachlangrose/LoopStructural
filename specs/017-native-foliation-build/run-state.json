@@ -39,7 +39,7 @@
     {
       "wave": 7,
       "base": "c47c3aa2",
-      "review": "pending"
+      "review": "changes needed; 2 blockers and 1 major fixed, re-reviewed with the next wave"
     }
   ],
   "runs": {
@@ -123,13 +123,16 @@
     ]
   },
   "findings": {
-    "found": 10,
+    "found": 16,
     "rejected": 0,
     "dropped": 0,
-    "fixed": 7,
+    "fixed": 10,
     "open_minor": [
       "Pair row limit: the engine limit is a total (FR-003 text); Python applies 100000 to each id pair. No test has 3 ids that separate the rules.",
-      "us1_a_unit_with_no_id_is_an_error accepts any error."
+      "us1_a_unit_with_no_id_is_an_error accepts any error.",
+      "us2_unit_edit_is_fast times a model with 1 foliation; SC-004 names the model of SC-003 (2 foliations).",
+      "probe_update_takes_a_new_slot accepts any error for the slot gap.",
+      "No test covers the mapping of a build or core error to the feature name in update."
     ]
   }
 }

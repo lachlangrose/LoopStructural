@@ -602,7 +602,8 @@ fn check_save_and_load(method: &str) {
     assert_eq!(groups.len(), 1);
     assert!(groups[0].feature.is_some());
     let units: Vec<i64> = groups[0].units.iter().map(|u| u.id).collect();
-    assert_eq!(units, [1, 2]);
+    // The units of a group are from the top.
+    assert_eq!(units, [2, 1]);
     assert_eq!(loaded.evaluate_ids(&points).expect("ids"), ids);
     let found = loaded.evaluate_feature("a", &points).expect("values");
     assert_eq!(found.len(), values.len());
