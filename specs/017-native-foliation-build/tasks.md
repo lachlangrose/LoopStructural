@@ -110,7 +110,7 @@
 
 ## Phase 3: User story 1, instructions and build (P1)
 
-- [ ] T007 [US1] [M] Test: methods, settings and data rows (FR-002, FR-003, FR-004, FR-006).
+- [x] T007 [US1] [M] Test: methods, settings and data rows (FR-002, FR-003, FR-004, FR-006).
   - Files: `packages/loop_model_core/tests/instructions.rs`
   - Needs: T006
   - Wave: 6
@@ -168,7 +168,7 @@
     Added during the build: for a mesh method (PLI), the Python job has empty selections and zero regularisation and border (see `tests/data/instructions/ex_fold_1_foliation.json`).
     Added during the build (probes of T005): `update` accepts new slot indices only if they are contiguous from `model().features.len()`: in one update give new features consecutive indices from that length, give no index to a blocked or unbuilt feature, and do not reuse the slot of a removed feature.
 
-- [ ] T012 [P] [US1] [M] Test: update, groups, unit ids, evaluation and blocked report (FR-005, FR-007, SC-002).
+- [x] T012 [P] [US1] [M] Test: update, groups, unit ids, evaluation and blocked report (FR-005, FR-007, SC-002).
   - Files: `packages/loop_model_core/tests/update_foliation.rs`
   - Needs: T006
   - Wave: 6
@@ -230,7 +230,7 @@
 
 ## Phase 5: User story 3, save the built model (P2)
 
-- [ ] T017 [P] [US3] [M] Add `FieldSupport` and a writer stub (plan D7).
+- [x] T017 [P] [US3] [M] Add `FieldSupport` and a writer stub (plan D7).
   - Files: `packages/loop_model_core/src/fields_file.rs`, `packages/loop_model_core/src/load.rs`, `packages/loop_model_core/src/lib.rs`, `packages/loop_model_core/tests/fields_file.rs`
   - Needs: T006
   - Wave: 6

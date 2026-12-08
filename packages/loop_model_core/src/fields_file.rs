@@ -18,13 +18,27 @@ pub struct FieldGrid {
     pub rotation_xy: [[f64; 3]; 3],
 }
 
-/// The node values of one feature and the grid that they belong to.
+/// The support that the node values of one solved field belong to.
+#[derive(Debug, Clone, PartialEq)]
+pub enum FieldSupport {
+    /// A structured grid (`StructuredGrid` in the file).
+    Grid(FieldGrid),
+    /// A tetrahedral mesh on a grid (`TetMesh` in the file).
+    Tet(FieldGrid),
+    /// A quadratic tetrahedral mesh (`P2UnstructuredTetMesh` in the file).
+    P2 {
+        /// The JSON text of the support, as the file stores it.
+        support_json: String,
+    },
+}
+
+/// The node values of one feature and the support that they belong to.
 #[derive(Debug, Clone)]
 pub struct SolvedField {
     /// The name of the feature.
     pub name: String,
-    /// The grid of the feature.
-    pub grid: FieldGrid,
+    /// The support of the feature.
+    pub support: FieldSupport,
     /// The value at each node.
     pub values: Vec<f64>,
 }
@@ -145,6 +159,18 @@ fn read_grid(info: &Value, path: &Path) -> Result<FieldGrid, ModelError> {
     })
 }
 
+/// Write a fields file. `digest` is the digest of the recipe of the fields.
+///
+/// This function is a stub: it always returns an error and writes no file.
+pub fn write_solved_fields(
+    path: &Path,
+    digest: &str,
+    fields: &[SolvedField],
+) -> Result<(), ModelError> {
+    let _ = (digest, fields);
+    Err(bad(path, "the write of solved fields is not available"))
+}
+
 /// Read a fields file. `recipe_digest` must equal the digest in the file.
 pub fn load_solved_fields(path: &Path, recipe_digest: &str) -> Result<SolvedFields, ModelError> {
     let file = std::fs::File::open(path)
@@ -207,7 +233,7 @@ pub fn load_solved_fields(path: &Path, recipe_digest: &str) -> Result<SolvedFiel
         }
         fields.push(SolvedField {
             name: name.clone(),
-            grid,
+            support: FieldSupport::Grid(grid),
             values,
         });
     }

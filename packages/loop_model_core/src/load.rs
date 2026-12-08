@@ -3,7 +3,7 @@
 use crate::error::ModelError;
 use crate::fault::profile::{Profile, Profile1};
 use crate::fault::{BlockSettings, Extension, Fault, FaultChain, GridField};
-use crate::fields_file::{SolvedField, SolvedFields};
+use crate::fields_file::{FieldSupport, SolvedField, SolvedFields};
 use crate::mesh::field::SupportField;
 use crate::model::{Feature, Model};
 use crate::recipe::{self, FaultEntry, FunctionSpec, Recipe};
@@ -306,11 +306,14 @@ fn profile_of(entry: &FaultEntry) -> Option<Profile> {
 
 /// Make a field on a grid from the values of a solved field.
 fn grid_field(f: &SolvedField, frame: Option<RigidTransform>) -> Option<GridField> {
-    if f.grid.nsteps.iter().any(|&n| n < 2) {
+    let FieldSupport::Grid(grid) = &f.support else {
+        return None;
+    };
+    if grid.nsteps.iter().any(|&n| n < 2) {
         return None;
     }
     Some(GridField {
-        grid: StructuredGrid3D::new(f.grid.origin, f.grid.nsteps, f.grid.step_vector),
+        grid: StructuredGrid3D::new(grid.origin, grid.nsteps, grid.step_vector),
         frame,
         values: f.values.clone(),
     })

@@ -39,7 +39,9 @@ pub use definition::Definition;
 pub use edit::{ColumnEdit, Edit, RowEdit, SettingsBlock};
 pub use error::ModelError;
 #[cfg(feature = "recipe")]
-pub use fields_file::{SolvedFields, load_solved_fields};
+pub use fields_file::{
+    FieldGrid, FieldSupport, SolvedField, SolvedFields, load_solved_fields, write_solved_fields,
+};
 #[cfg(feature = "recipe")]
 pub use impact::{Effect, Impact};
 #[cfg(feature = "recipe")]
