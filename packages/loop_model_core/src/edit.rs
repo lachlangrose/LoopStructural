@@ -492,6 +492,9 @@ fn read_source(def: &Definition, source: &DataSource) -> Result<Arc<RawTable>, M
 }
 
 /// Add a feature. `data` becomes its inline data source.
+///
+/// The feature must have data rows: in its own table, or in the model table. A domain
+/// fault only needs a model table. These are the rules of the Python loader.
 fn add_feature(
     def: &mut Definition,
     mut entry: Feature,
@@ -511,12 +514,15 @@ fn add_feature(
     if !is_finite(&settings) {
         return Err(edit_error("a number is not finite"));
     }
+    if let Feature::Foliation(e) = &entry
+        && e.fold.is_some()
+        && e.frame.is_some()
+    {
+        return Err(edit_error("fold and frame are not allowed together"));
+    }
     let table = match data {
         Some(data) => {
             let table = typed(&data)?;
-            if row_count(&table) == 0 {
-                return Err(edit_error("the data has no rows"));
-            }
             let slot = source_slot(&mut entry)
                 .ok_or_else(|| edit_error("this kind of feature has no data"))?;
             if slot.is_some() {
@@ -531,6 +537,16 @@ fn add_feature(
             .map(|source| read_source(def, source))
             .transpose()?,
     };
+    let has_data = match &table {
+        Some(table) => row_count(table) > 0,
+        None => def.tables.get(&DataTarget::Model).is_some_and(|model| {
+            matches!(entry, Feature::DomainFault(_))
+                || owner_names(model, 0..row_count(model)).contains(name.as_str())
+        }),
+    };
+    if !has_data {
+        return Err(edit_error(format!("the feature {name} has no data")));
+    }
     if let Some(table) = table {
         def.tables.insert(DataTarget::Feature(name.clone()), table);
     }
@@ -696,7 +712,8 @@ fn add_relationship(
             let Feature::Foliation(e) = feature_mut(recipe, &target)? else {
                 return Err(wrong_kind());
             };
-            if e.fold.is_some() {
+            // A foliation cannot have a fold and a frame together.
+            if e.fold.is_some() || e.frame.is_some() {
                 return Err(wrong_kind());
             }
             e.fold = Some(FoldBlock {

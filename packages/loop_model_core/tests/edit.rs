@@ -576,12 +576,69 @@ fn feature_add_with_a_name_in_use_or_an_unknown_fault_is_rejected() {
     }
     // The check of the load can give a recipe error.
     for entry in [duplicate, foliation(json!({"faults": ["nothing"]}))] {
-        let error = rejected(&mut engine, Edit::AddFeature { entry, data: None });
+        let data = Some(table(&[(9.0, "new")]));
+        let error = rejected(&mut engine, Edit::AddFeature { entry, data });
         assert!(
             matches!(error, ModelError::Edit { .. } | ModelError::Recipe { .. }),
             "got {error:?}"
         );
     }
+}
+
+#[test]
+fn feature_add_with_fold_and_frame_is_rejected() {
+    let mut engine = relationship_engine();
+    rejected_edit(
+        &mut engine,
+        Edit::AddFeature {
+            entry: foliation(json!({"fold": {"fold_frame": "frame"}, "frame": {}})),
+            data: Some(table(&[(9.0, "new")])),
+        },
+    );
+}
+
+fn add(entry: Box<Feature>) -> Edit {
+    Edit::AddFeature { entry, data: None }
+}
+
+fn domain_fault() -> Box<Feature> {
+    let value = json!({"kind": "domain_fault", "name": "new"});
+    Box::new(serde_json::from_value(value).expect("a feature"))
+}
+
+#[test]
+fn feature_add_with_no_data_rows_is_rejected() {
+    // The model table has no row for `new`.
+    let mut engine = data_engine();
+    rejected_edit(&mut engine, add(foliation(json!({}))));
+    rejected_edit(
+        &mut engine,
+        add(foliation(json!({"data_source": inline(&[])}))),
+    );
+    rejected_edit(
+        &mut engine,
+        Edit::AddFeature {
+            entry: foliation(json!({})),
+            data: Some(table(&[])),
+        },
+    );
+    let path = std::path::Path::new(env!("CARGO_TARGET_TMPDIR")).join("edit_header_only.csv");
+    std::fs::write(&path, "X,Y,Z,val,feature_name\n").expect("a CSV file");
+    let source = json!({"data_source": {"kind": "reference", "path": path}});
+    rejected_edit(&mut engine, add(foliation(source)));
+    // There is no model table.
+    let mut engine = relationship_engine();
+    rejected_edit(&mut engine, add(foliation(json!({}))));
+    rejected_edit(&mut engine, add(domain_fault()));
+}
+
+#[test]
+fn feature_add_that_uses_the_model_table_is_accepted() {
+    let source = json!({"data_source": inline(&[(1.0, "new")])});
+    let mut with_rows = engine(json!([]), source);
+    applied(&mut with_rows, add(foliation(json!({}))));
+    // A domain fault needs no row of its own in the model table.
+    applied(&mut data_engine(), add(domain_fault()));
 }
 
 fn remove(name: &str) -> Edit {
@@ -759,6 +816,24 @@ fn relationship_add_of_an_unknown_feature_is_rejected() {
     for relationship in [acts("nothing", "f"), acts("layer", "nothing")] {
         rejected_edit(&mut engine, Edit::AddRelationship(relationship));
     }
+}
+
+#[test]
+fn relationship_add_of_a_fold_to_a_foliation_with_a_frame_is_rejected() {
+    let mut engine = engine(
+        json!([
+            {"kind": "fold_frame", "name": "frame"},
+            {"kind": "foliation", "name": "layer", "frame": {}},
+        ]),
+        json!({}),
+    );
+    rejected_edit(
+        &mut engine,
+        Edit::AddRelationship(Relationship::Folds {
+            target: "layer".into(),
+            frame: "frame".into(),
+        }),
+    );
 }
 
 #[test]

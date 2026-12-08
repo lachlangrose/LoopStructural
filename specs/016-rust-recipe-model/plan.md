@@ -53,6 +53,12 @@ later question.
 - D5: after an edit, an external feature that depends (directly or through
   other externals) on a feature of the report also becomes stale, as with
   `mark_changed`. The `Impact` value does not name it.
+- D7: `AddFeature` fails when the new feature would have no data rows, and an
+  edit cannot make a foliation with both `fold` and `frame`, because Python
+  cannot load such a recipe. Open for the maintainer: the Rust load still
+  accepts a foliation with both blocks, and Python rejects it.
+  `AddFeature` also rejects a `folded_fold_frame` with no data, although the
+  Python load accepts it: the feature has nothing to solve.
 
 ## Summary
 

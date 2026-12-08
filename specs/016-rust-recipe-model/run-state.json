@@ -179,10 +179,10 @@
     ]
   },
   "findings": {
-    "found": 24,
+    "found": 30,
     "rejected": 0,
     "dropped": 0,
-    "fixed": 7,
+    "fixed": 10,
     "open_minor": [
       "T004 recipe.rs: serde_yaml_ng can write strings like 2020-01-01 or 1_000 unquoted; Python reads a date or an integer (checked in T005).",
       "T015: no test that removal of a feature that an external feature uses gives InUse; InUse not tested for abut, splay, fold frame users.",
@@ -200,7 +200,11 @@
       "T012: an inline data error does not name the source (feature).",
       "T012: the row count of RawTable is computed in two places.",
       "T012: no test that feature_name has priority over type.",
-      "T014: needs_of in api.rs repeats the accessors faults_and_frame and cuts_and_regions (offered to T017)."
+      "T014: needs_of in api.rs repeats the accessors faults_and_frame and cuts_and_regions (offered to T017).",
+      "T018: RowEdit::Remove([]) or Add of zero rows on a feature table reports NewSolve.",
+      "T018: no test that AddFeature with a reference to a loaded file shares its table.",
+      "T018: AddRelationship(Region) accepts positive or negative with no feature; the Python loader fails.",
+      "Rust load accepts a foliation with both fold and frame; Python rejects it."
     ]
   }
 }
