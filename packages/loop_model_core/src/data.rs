@@ -111,22 +111,6 @@ pub struct PreparedData {
     pub columns: Vec<(&'static str, Vec<f64>)>,
 }
 
-/// The error of a function that is not written.
-fn not_implemented(file: String) -> ModelError {
-    ModelError::Data {
-        file,
-        line: 0,
-        column: String::new(),
-        reason: "not implemented".into(),
-    }
-}
-
-/// Prepares the rows `rows` of the table `raw` for a build.
-pub fn prepare_data(raw: &RawTable, rows: &[usize]) -> Result<PreparedData, ModelError> {
-    let _ = (raw, rows);
-    Err(not_implemented(String::new()))
-}
-
 /// The columns that are read as numbers.
 const NUMERIC: [&str; 22] = [
     "X",
@@ -301,6 +285,88 @@ pub(crate) fn to_inline(table: &RawTable) -> InlineFrame {
         data,
         index: Some((0..rows).map(|i| CellValue::Int(i as i64)).collect()),
     }
+}
+
+/// The number of names at the start of `NUMERIC` that are in the prepared data.
+const PREPARED: usize = 20;
+
+/// The values of the rows `rows` of the column `name`. `None` if the table has no such column.
+fn numbers(raw: &RawTable, name: &str, rows: &[usize]) -> Result<Option<Vec<f64>>, ModelError> {
+    let Some((_, column)) = raw.names.iter().zip(&raw.columns).find(|(n, _)| *n == name) else {
+        return Ok(None);
+    };
+    let error = |row: usize, reason: &str| ModelError::Data {
+        file: "data table".into(),
+        // As in `from_inline`: the first row is line 2.
+        line: row as u64 + 2,
+        column: name.to_string(),
+        reason: reason.into(),
+    };
+    let RawColumn::Number(values) = column else {
+        return Err(error(0, "the column is not a column of numbers"));
+    };
+    rows.iter()
+        .map(|&row| {
+            values
+                .get(row)
+                .copied()
+                .ok_or_else(|| error(row, "the column has no such row"))
+        })
+        .collect::<Result<_, _>>()
+        .map(Some)
+}
+
+/// Prepares the rows `rows` of the table `raw` for a build.
+///
+/// The result is that of `GeologicalModel.prepare_data` of Python, without the text columns.
+/// The columns are `X Y Z nx ny nz tx ty tz gx gy gz w val coord interface polarity l u pair_id`.
+/// An absent column is NaN, but `w` and `polarity` are 1 and `coord` is 0. A `polarity` of 0
+/// becomes -1 and a NaN `w` becomes 1. A row with a `strike` and a `dip` (in degrees) gets its
+/// gradient from them. The function does not change `raw`.
+///
+/// A column that is not a column of numbers, or a row that is not in a column, is an error.
+pub fn prepare_data(raw: &RawTable, rows: &[usize]) -> Result<PreparedData, ModelError> {
+    let mut columns = Vec::with_capacity(PREPARED);
+    for name in &NUMERIC[..PREPARED] {
+        let default = match *name {
+            "w" | "polarity" => 1.0,
+            "coord" => 0.0,
+            _ => f64::NAN,
+        };
+        let mut values = numbers(raw, name, rows)?.unwrap_or_else(|| vec![default; rows.len()]);
+        match *name {
+            "polarity" => values
+                .iter_mut()
+                .filter(|v| **v == 0.0)
+                .for_each(|v| *v = -1.0),
+            "w" => values
+                .iter_mut()
+                .filter(|v| v.is_nan())
+                .for_each(|v| *v = 1.0),
+            _ => {}
+        }
+        columns.push((*name, values));
+    }
+    if let (Some(strike), Some(dip)) = (numbers(raw, "strike", rows)?, numbers(raw, "dip", rows)?) {
+        let at = |name: &str| NUMERIC.iter().position(|n| *n == name).unwrap_or_default();
+        let (gradient, polarity) = ([at("gx"), at("gy"), at("gz")], at("polarity"));
+        for (row, (&s, &d)) in strike.iter().zip(&dip).enumerate() {
+            if s.is_nan() || d.is_nan() {
+                continue;
+            }
+            let (s, d) = (s.to_radians(), d.to_radians());
+            let vector = [d.sin() * s.cos(), -d.sin() * s.sin(), d.cos()];
+            let length = vector.iter().map(|c| c * c).sum::<f64>().sqrt();
+            let sign = columns[polarity].1[row];
+            for (column, component) in gradient.into_iter().zip(vector) {
+                columns[column].1[row] = component / length * sign;
+            }
+        }
+    }
+    Ok(PreparedData {
+        rows: rows.len(),
+        columns,
+    })
 }
 
 #[cfg(test)]

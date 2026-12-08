@@ -163,7 +163,7 @@
     `from_inline` does the same typing; `to_inline` writes index `0..n-1`.
     Rules: `///` docs; clippy and fmt clean; no `static`.
 
-- [ ] T011 [US1] [M] Port `prepare_data` (plan D3, FR-011).
+- [x] T011 [US1] [M] Port `prepare_data` (plan D3, FR-011).
   - Files: `packages/loop_model_core/src/data.rs`
   - Needs: T009, T010
   - Wave: 7

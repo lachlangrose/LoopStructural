@@ -33,6 +33,11 @@
     {
       "wave": 6,
       "base": "db9adbc2",
+      "review": "pass"
+    },
+    {
+      "wave": 7,
+      "base": "04aed5c3",
       "review": "pending"
     }
   ],
@@ -121,10 +126,16 @@
         "model": "sonnet",
         "result": "pass"
       }
+    ],
+    "T011": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
     ]
   },
   "findings": {
-    "found": 15,
+    "found": 18,
     "rejected": 0,
     "dropped": 0,
     "fixed": 7,
@@ -136,7 +147,10 @@
       "T008: only 5 of 19 missing tokens tested (check the T010 unit tests).",
       "T021: no check that a successful save leaves no backup or temporary file.",
       "T015: the stale assertion of rejected() is weak (a new engine has all features stale).",
-      "T013: the cut order test has no region case."
+      "T013: the cut order test has no region case.",
+      "T010 read_csv: an unclosed quote in the last column loads fewer rows with no error (pandas fails).",
+      "T010 parse_number: a trailing space after a number is an error; pandas accepts it (cause: plan D2).",
+      "T010 read_csv: an empty file loads as an empty table and a repeated header name is kept; pandas fails or renames."
     ]
   }
 }
