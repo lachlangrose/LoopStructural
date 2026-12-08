@@ -38,6 +38,10 @@ later question.
 - T010: the 100 000 pair row limit is a total over all id pairs (the text of
   FR-003). Python applies it to each id pair, so with 3 or more ids Rust refuses
   some data that Python builds. A maintainer can change this in `select_pairs`.
+- T020: limits for a fields file that is not trusted, in `load.rs`: a linear
+  mesh has at most 2^22 nodes; a P2 mesh whose elements touch more than 256
+  cells each on average is rejected; the bucket search has at most 64 entries
+  for each element. A mesh with very stretched cells can be rejected.
 
 ## Summary
 

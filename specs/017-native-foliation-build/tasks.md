@@ -157,7 +157,7 @@
     Added during the build: for a mesh method (PLI), the Python job has empty selections and zero regularisation and border (see `tests/data/instructions/ex_fold_1_foliation.json`).
     Added during the build, priority over the text above: D3 step 3 (from T003): a weight that is not finite (NaN or infinity) is 1.0. A value, gradient, normal, tangent or interface row that is not finite is excluded. A row is in the inequality family only if `l` and `u` are not NaN, and in the pair family only if `pair_id` is not NaN; a row that is not a member is not an excluded row. A member row with a position that is not finite, or an infinite `l`, `u` or `pair_id`, or `l >= u`, gives an `Instructions` error. A vector with norm below 1e-14 (world frame) is excluded.
 
-- [ ] T011 [US1] [M] Assemble the job and add `Engine::instructions` (plan D2, D4).
+- [x] T011 [US1] [M] Assemble the job and add `Engine::instructions` (plan D2, D4).
   - Files: `packages/loop_model_core/src/instructions/mod.rs`, `packages/loop_model_core/src/api.rs`
   - Needs: T009, T010
   - Wave: 9
@@ -265,7 +265,7 @@
     The round-trip tests of T018 start with `file_`.
     Added during the build (probes of T005): A P2 field that has `Search::Buckets` is written with no `origin`, `step_vector` or `nsteps_cells` (the bucket grid is not the mesh grid); with `Search::Cells` write them. The grid keys are optional for the reader.
 
-- [ ] T020 [US3] [M] Load mesh fields and make the groups on load (plan D7).
+- [x] T020 [US3] [M] Load mesh fields and make the groups on load (plan D7).
   - Files: `packages/loop_model_core/src/load.rs`
   - Needs: T013, T019
   - Wave: 9

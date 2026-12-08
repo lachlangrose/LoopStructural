@@ -332,7 +332,10 @@ mod engine {
 
         /// Return the build job of a feature. It solves nothing.
         ///
-        /// Not implemented: it returns `Instructions`.
+        /// The target is the model slot of the feature. A feature with no slot gets the next
+        /// free index. A name that the recipe does not have gives `UnknownFeature`. A feature
+        /// that is not a foliation gives `UnsupportedEvents`. A blocked foliation gives
+        /// `Blocked`. A setting or data that the engine cannot use gives `Instructions`.
         pub fn instructions(&self, feature: &str) -> Result<Job, ModelError> {
             let slot = self.indices.get(feature).copied();
             let slot = slot.unwrap_or(self.model.features.len());

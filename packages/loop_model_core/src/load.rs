@@ -3,13 +3,17 @@
 use crate::error::ModelError;
 use crate::fault::profile::{Profile, Profile1};
 use crate::fault::{BlockSettings, Extension, Fault, FaultChain, GridField};
-use crate::fields_file::{FieldSupport, SolvedField, SolvedFields};
-use crate::mesh::field::SupportField;
+use crate::fields_file::{FieldGrid, FieldSupport, SolvedField, SolvedFields};
+use crate::groups::column_groups;
+use crate::mesh::field::{SupportField, TetraField};
+use crate::mesh::search::Search;
 use crate::model::{Feature, Model};
 use crate::recipe::{self, FaultEntry, FunctionSpec, Recipe};
 use loop_common_core::bbox::BoundingBox;
 use loop_common_core::grid::StructuredGrid3D;
+use loop_common_core::mesh::{Order, Orientation, TetraSupport};
 use loop_common_core::transform::RigidTransform;
+use serde::Deserialize;
 use sha2::{Digest, Sha256};
 use std::collections::HashMap;
 use std::fmt::Write;
@@ -319,6 +323,256 @@ fn grid_field(f: &SolvedField, frame: Option<RigidTransform>) -> Option<GridFiel
     })
 }
 
+/// The largest number of nodes of a mesh on a grid. The file is not trusted, and a mesh needs
+/// far more memory for each node than a grid.
+const MAX_MESH_NODES: usize = 1 << 22;
+/// The largest mean number of cells that one element of a P2 mesh can touch, on a grid with
+/// about one cell for each element. The lookup table of the mesh has such a grid, so elements
+/// that are large compared with the mesh need memory in proportion to the square of their count.
+const MAX_CELLS_PER_ELEMENT: usize = 256;
+/// The largest mean number of search buckets of one element.
+const MAX_BUCKETS_PER_ELEMENT: usize = 64;
+/// The largest number of cells of a regular grid on one axis.
+const MAX_CELLS_AXIS: usize = 2048;
+
+/// The low and the high corner of a box.
+type Bounds = ([f64; 3], [f64; 3]);
+
+/// Return the box that holds the points.
+fn bounds(points: impl Iterator<Item = [f64; 3]>) -> Bounds {
+    points.fold(([f64::MAX; 3], [f64::MIN; 3]), |(lo, hi), p| {
+        (
+            std::array::from_fn(|k| lo[k].min(p[k])),
+            std::array::from_fn(|k| hi[k].max(p[k])),
+        )
+    })
+}
+
+/// A regular grid of cells that holds element boxes.
+struct Cells {
+    origin: [f64; 3],
+    size: [f64; 3],
+    count: [usize; 3],
+}
+
+impl Cells {
+    /// Return the size of one cell on each axis.
+    fn step(&self) -> [f64; 3] {
+        std::array::from_fn(|k| self.size[k] / self.count[k] as f64)
+    }
+
+    /// Return the first and the last cell of a box on each axis.
+    fn range(&self, b: &Bounds) -> [[usize; 2]; 3] {
+        let step = self.step();
+        std::array::from_fn(|k| {
+            [b.0[k], b.1[k]].map(|x| {
+                // `as` maps NaN and a negative number to 0.
+                (((x - self.origin[k]) / step[k]).floor() as usize).min(self.count[k] - 1)
+            })
+        })
+    }
+
+    /// Return the number of (cell, box) pairs.
+    fn entries(&self, boxes: &[Bounds]) -> usize {
+        boxes.iter().fold(0, |sum, b| {
+            let n = self.range(b).iter().map(|r| r[1] - r[0] + 1).product();
+            sum.saturating_add(n)
+        })
+    }
+
+    /// Call `f` with the index of each cell of a box. The x index changes first.
+    fn each(&self, b: &Bounds, mut f: impl FnMut(usize)) {
+        let [x, y, z] = self.range(b);
+        for k in z[0]..=z[1] {
+            for j in y[0]..=y[1] {
+                for i in x[0]..=x[1] {
+                    f(i + self.count[0] * (j + self.count[1] * k));
+                }
+            }
+        }
+    }
+}
+
+/// Make the bucket search of the Python class `UnStructuredTetMesh`. `boxes` has the box of
+/// each element and `mesh` is the box of all nodes.
+///
+/// The buckets are made larger if they need too much memory. The element that the search finds
+/// does not change, because each bucket keeps its elements in the order of their index.
+fn buckets(boxes: &[Bounds], mesh: Bounds) -> Search {
+    let (lo, hi) = mesh;
+    let length: [f64; 3] = std::array::from_fn(|k| hi[k] - lo[k]);
+    let origin: [f64; 3] = std::array::from_fn(|k| lo[k] - 0.1 * length[k]);
+    let size: [f64; 3] = std::array::from_fn(|k| hi[k] + 0.1 * length[k] - origin[k]);
+    let longest = length.into_iter().fold(0.0, f64::max);
+    // The step is half of the median element size on each axis.
+    let count = std::array::from_fn(|k| {
+        let mut extent: Vec<f64> = boxes.iter().map(|b| b.1[k] - b.0[k]).collect();
+        extent.sort_by(f64::total_cmp);
+        let n = extent.len();
+        let median = 0.5 * (extent[(n - 1) / 2] + extent[n / 2]);
+        // Python counts nodes: 2 or more, thus 1 cell or more.
+        let nodes = (size[k] / (0.5 * median.max(longest * 1e-6))).ceil() as usize;
+        nodes.clamp(2, MAX_CELLS_AXIS + 1) - 1
+    });
+    let mut grid = Cells {
+        origin,
+        size,
+        count,
+    };
+    let n = boxes.len();
+    // With 1 cell on each axis, both limits are true. Thus the loop stops.
+    while grid.count.iter().product::<usize>() > n.saturating_mul(8).max(64)
+        || grid.entries(boxes) > n.saturating_mul(MAX_BUCKETS_PER_ELEMENT)
+    {
+        grid.count = grid.count.map(|c| c.div_ceil(2));
+    }
+    let mut starts = vec![0u32; grid.count.iter().product::<usize>() + 1];
+    for b in boxes {
+        grid.each(b, |c| starts[c + 1] += 1);
+    }
+    for c in 1..starts.len() {
+        starts[c] += starts[c - 1];
+    }
+    let mut next = starts.clone();
+    let mut items = vec![0u32; starts[starts.len() - 1] as usize];
+    for (e, b) in boxes.iter().enumerate() {
+        grid.each(b, |c| {
+            items[next[c] as usize] = e as u32;
+            next[c] += 1;
+        });
+    }
+    Search::Buckets {
+        origin,
+        nsteps: grid.count.map(|c| c + 1),
+        step_vector: grid.step(),
+        starts,
+        items,
+    }
+}
+
+/// Make the P1 mesh of a grid and its cell search.
+fn tet_mesh(
+    grid: &FieldGrid,
+    frame: Option<RigidTransform>,
+) -> Result<(TetraSupport, Search), String> {
+    let nodes = grid
+        .nsteps
+        .iter()
+        .try_fold(1usize, |a, &n| a.checked_mul(n));
+    if nodes.is_none_or(|n| n > MAX_MESH_NODES) {
+        return Err(format!("the mesh has more than {MAX_MESH_NODES} nodes"));
+    }
+    let support = TetraSupport::from_grid(
+        &StructuredGrid3D::new(grid.origin, grid.nsteps, grid.step_vector),
+        Order::P1,
+        frame,
+    )
+    .map_err(|e| e.to_string())?;
+    // `from_grid` accepts only 2 or more nodes on each axis.
+    let search = Search::Cells {
+        origin: grid.origin,
+        nsteps_cells: grid.nsteps.map(|n| n - 1),
+        step_vector: grid.step_vector,
+    };
+    Ok((support, search))
+}
+
+/// The keys of the JSON text of a P2 support that the load uses.
+#[derive(Deserialize)]
+struct P2Arrays {
+    nodes: Vec<[f64; 3]>,
+    elements: Vec<[u32; 10]>,
+}
+
+/// Make the P2 mesh of the arrays of `support_json` and its bucket search.
+///
+/// The load does not use the key `neighbours`, because Python has a different order, nor the
+/// grid keys.
+fn p2_mesh(
+    support_json: &str,
+    frame: Option<RigidTransform>,
+) -> Result<(TetraSupport, Search), String> {
+    let P2Arrays { nodes, elements } =
+        serde_json::from_str(support_json).map_err(|e| format!("support_json: {e}"))?;
+    if elements.is_empty() {
+        return Err("the mesh has no element".to_string());
+    }
+    if nodes.iter().flatten().any(|c| !c.is_finite()) {
+        return Err("a node of the mesh is not finite".to_string());
+    }
+    if elements
+        .iter()
+        .flatten()
+        .any(|&i| i as usize >= nodes.len())
+    {
+        return Err("an element has a node index that is out of range".to_string());
+    }
+    let mesh = bounds(nodes.iter().copied());
+    let length: [f64; 3] = std::array::from_fn(|k| mesh.1[k] - mesh.0[k]);
+    if length.iter().any(|l| !l.is_finite()) {
+        return Err("the mesh is too large".to_string());
+    }
+    let boxes: Vec<Bounds> = elements
+        .iter()
+        .map(|e| {
+            bounds(
+                [e[0], e[1], e[2], e[3]]
+                    .into_iter()
+                    .map(|n| nodes[n as usize]),
+            )
+        })
+        .collect();
+    // This check is before `TetraSupport::new`, which makes the lookup table.
+    let n = elements.len();
+    let step = (length.iter().product::<f64>() / n as f64).cbrt();
+    let lookup = Cells {
+        origin: mesh.0,
+        size: length,
+        count: length.map(|l| ((l / step).ceil() as usize).clamp(1, MAX_CELLS_AXIS)),
+    };
+    if lookup.entries(&boxes) > n.saturating_mul(MAX_CELLS_PER_ELEMENT) {
+        return Err("the elements are too large compared with the mesh".to_string());
+    }
+    let support = TetraSupport::new(
+        Order::P2,
+        nodes,
+        elements.as_flattened().to_vec(),
+        None,
+        Orientation::Any,
+        frame,
+    )
+    .map_err(|e| e.to_string())?;
+    Ok((support, buckets(&boxes, mesh)))
+}
+
+/// Make the field of a foliation from its solved field.
+///
+/// `None`: a structured grid that has fewer than 2 nodes on an axis. A bad mesh is an error,
+/// because the file is not trusted.
+fn support_field(
+    f: &SolvedField,
+    frame: Option<RigidTransform>,
+) -> Result<Option<SupportField>, ModelError> {
+    let mesh = match &f.support {
+        FieldSupport::Grid(_) => return Ok(grid_field(f, frame).map(SupportField::Grid)),
+        FieldSupport::Tet(grid) => tet_mesh(grid, frame),
+        FieldSupport::P2 { support_json } => p2_mesh(support_json, frame),
+    };
+    let fail = |reason: String| ModelError::Recipe {
+        path: f.name.clone(),
+        reason,
+    };
+    let (support, search) = mesh.map_err(fail)?;
+    if f.values.len() != support.n_nodes() {
+        return Err(fail("the values do not match the mesh".to_string()));
+    }
+    Ok(Some(SupportField::Tetra(TetraField {
+        support: Arc::new(support),
+        search: Arc::new(search),
+        values: f.values.clone(),
+    })))
+}
+
 /// True if the list has no entry.
 fn none<T>(list: &Option<Vec<T>>) -> bool {
     list.as_ref().is_none_or(Vec::is_empty)
@@ -327,8 +581,10 @@ fn none<T>(list: &Option<Vec<T>>) -> bool {
 /// Make the model of the solved fields. `order` is the build order of the recipe.
 ///
 /// The load makes a fault that has no cutter, region, abut or splay, with a profile that it
-/// can make, and a foliation that has no fault, cut, region or fold. Any other feature is not
-/// in the model: the caller keeps it stale. The load makes no stratigraphic group.
+/// can make, and a foliation that has no fault, cut, region or fold. A fault needs structured
+/// grids. A foliation can have a structured grid or a tetrahedral mesh. Any other feature is
+/// not in the model: the caller keeps it stale. The stratigraphic groups come from the recipe
+/// column; a group whose feature is not in the model has no unit.
 pub(crate) fn model_from_fields(
     recipe: &Recipe,
     order: &[String],
@@ -394,10 +650,12 @@ pub(crate) fn model_from_fields(
                 if none(&e.cut_by) && none(&e.regions) && none(&e.faults) && e.fold.is_none() =>
             {
                 field(name)
-                    .and_then(|f| grid_field(f, frame))
-                    .map(|g| Feature {
+                    .map(|f| support_field(f, frame))
+                    .transpose()?
+                    .flatten()
+                    .map(|field| Feature {
                         name: name.clone(),
-                        field: SupportField::Grid(g),
+                        field,
                         order: Vec::new(),
                         regions: Vec::new(),
                     })
@@ -409,12 +667,169 @@ pub(crate) fn model_from_fields(
             indices.insert(name.clone(), index);
         }
     }
+    // `indices` has only the features that have a field.
+    model.groups = Arc::new(column_groups(recipe, &indices)?);
     Ok(Loaded { model, indices })
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::mesh::field::FieldEval;
+
+    /// Load the field of the foliation `a`. The foliation `b` has no field. Each of them is
+    /// the feature of one group of the column.
+    fn load(support: FieldSupport, values: Vec<f64>) -> Result<Loaded, ModelError> {
+        let text = r#"
+schema: LoopStructural.GeologicalModelRecipe
+version: 2
+model:
+  bounding_box: {origin: [0, 10, 20], maximum: [2, 14, 26], nsteps: [3, 3, 3]}
+  features:
+    - {kind: foliation, name: a, data_source: {kind: inline, dataframe: {columns: [X], data: []}}}
+    - {kind: foliation, name: b, data_source: {kind: inline, dataframe: {columns: [X], data: []}}}
+  stratigraphic_column:
+    elements:
+      - {name: low, id: 1}
+      - {name: u, unconformity_type: erode}
+      - {name: high, id: 2}
+    group_mapping: {Group_0: b, Group_1: a}
+"#;
+        let recipe = recipe::parse(text, false).expect("recipe");
+        let fields = SolvedFields {
+            fields: vec![SolvedField {
+                name: "a".to_string(),
+                support,
+                values,
+            }],
+        };
+        model_from_fields(&recipe, &["a".to_string(), "b".to_string()], &fields)
+    }
+
+    /// The Python `to_dict` of a P2 support of 2 x 2 x 2 cells.
+    fn p2_json() -> serde_json::Value {
+        serde_json::from_str(include_str!("../tests/data/instructions/p2_support.json"))
+            .expect("JSON")
+    }
+
+    /// Check a loaded field that has the value `z` at each node, and check the groups.
+    fn check_z(loaded: &Loaded) {
+        assert_eq!(loaded.indices, HashMap::from([("a".to_string(), 0)]));
+        assert!(loaded.model.features[1].is_none());
+        let feature = loaded.model.features[0].as_ref().expect("a");
+        assert!(matches!(feature.field, SupportField::Tetra(_)));
+        for x in [0.1, 0.7, 1.3, 1.9] {
+            for y in [10.3, 11.9, 13.1] {
+                for z in [20.2, 22.9, 25.7] {
+                    let v = feature.field.value([x, y, z]);
+                    assert!((v - z).abs() < 1e-9, "{x} {y} {z}: {v}");
+                }
+            }
+        }
+        assert!(feature.field.value([-5.0, 12.0, 23.0]).is_nan());
+        let groups: Vec<(Option<usize>, usize)> = loaded
+            .model
+            .groups
+            .iter()
+            .map(|g| (g.feature, g.units.len()))
+            .collect();
+        // The order is from the bottom. The group of `b` has no feature.
+        assert_eq!(groups, [(Some(0), 1), (None, 0)]);
+    }
+
+    fn tet_grid(nsteps: [usize; 3]) -> FieldGrid {
+        FieldGrid {
+            origin: [0.0, 10.0, 20.0],
+            step_vector: [1.0, 2.0, 3.0],
+            nsteps,
+            rotation_xy: [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]],
+        }
+    }
+
+    #[test]
+    fn a_tet_field_of_a_foliation_is_loaded() {
+        let values = (0..27).map(|i| 20.0 + 3.0 * (i / 9) as f64).collect();
+        let loaded = load(FieldSupport::Tet(tet_grid([3, 3, 3])), values).expect("load");
+        check_z(&loaded);
+    }
+
+    #[test]
+    fn a_p2_field_of_a_foliation_is_loaded() {
+        let file = p2_json();
+        let nodes: Vec<[f64; 3]> = serde_json::from_value(file["nodes"].clone()).expect("nodes");
+        let support_json = file.to_string();
+        let values = nodes.iter().map(|p| p[2]).collect();
+        let loaded = load(FieldSupport::P2 { support_json }, values).expect("load");
+        check_z(&loaded);
+    }
+
+    /// Check that the load of a bad field is a recipe error.
+    fn rejected(support: FieldSupport, values: usize) {
+        let result = load(support, vec![0.0; values]);
+        assert!(matches!(result, Err(ModelError::Recipe { .. })));
+    }
+
+    #[test]
+    fn a_bad_mesh_is_an_error() {
+        rejected(FieldSupport::Tet(tet_grid([1, 3, 3])), 9);
+        rejected(FieldSupport::Tet(tet_grid([1 << 30; 3])), 1);
+        rejected(FieldSupport::Tet(tet_grid([3, 3, 3])), 26);
+        let flat = FieldGrid {
+            step_vector: [1.0, 0.0, 3.0],
+            ..tet_grid([3, 3, 3])
+        };
+        rejected(FieldSupport::Tet(flat), 27);
+
+        let p2 = |support_json: String| rejected(FieldSupport::P2 { support_json }, 117);
+        p2("not JSON".to_string());
+        p2(r#"{"nodes": [], "elements": []}"#.to_string());
+        type Change = fn(&mut serde_json::Value);
+        let changes: [Change; 6] = [
+            |f| f["nodes"][0] = serde_json::json!([0.0, 1.0]),
+            |f| f["nodes"][0][0] = serde_json::json!(1e308),
+            |f| f["elements"][0][9] = serde_json::json!(117),
+            |f| f["elements"][0][0] = serde_json::json!(-1),
+            |f| f["elements"][0] = serde_json::json!([0, 1, 2, 3]),
+            |f| f["elements"][0] = serde_json::json!([0, 0, 0, 0, 0, 0, 0, 0, 0, 0]),
+        ];
+        for change in changes {
+            let mut file = p2_json();
+            change(&mut file);
+            p2(file.to_string());
+        }
+        // The count of values is not the count of nodes.
+        let support_json = p2_json().to_string();
+        rejected(FieldSupport::P2 { support_json }, 116);
+    }
+
+    #[test]
+    fn p2_elements_that_cover_the_mesh_are_an_error() {
+        // Each element is as large as the mesh, thus the lookup table has n * n entries.
+        let element = [0u32, 1, 2, 3, 0, 0, 0, 0, 0, 0];
+        let file = serde_json::json!({
+            "nodes": [[0.0, 0.0, 0.0], [1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]],
+            "elements": vec![element; 2000],
+        });
+        let error = p2_mesh(&file.to_string(), None).expect_err("large elements");
+        assert!(error.contains("too large compared"), "{error}");
+    }
+
+    #[test]
+    fn buckets_stay_small_with_a_wide_range_of_element_sizes() {
+        // Many small boxes and one large box: the median step gives too many buckets.
+        let mut boxes: Vec<Bounds> = (0..100)
+            .map(|i| {
+                let x = f64::from(i) * 1e-3;
+                ([x; 3], [x + 1e-3; 3])
+            })
+            .collect();
+        boxes.push(([0.0; 3], [1000.0; 3]));
+        let Search::Buckets { starts, items, .. } = buckets(&boxes, ([0.0; 3], [1000.0; 3])) else {
+            panic!("a bucket search is expected");
+        };
+        assert!(starts.len() <= 8 * boxes.len() + 1);
+        assert!(items.len() <= MAX_BUCKETS_PER_ELEMENT * boxes.len());
+    }
 
     #[test]
     fn float_repr_matches_python() {

@@ -45,6 +45,11 @@
       "wave": 8,
       "base": "65747aba",
       "review": "pass"
+    },
+    {
+      "wave": 9,
+      "base": "70c7143c",
+      "review": "pending"
     }
   ],
   "runs": {
@@ -139,6 +144,18 @@
       }
     ],
     "T019": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T011": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T020": [
       {
         "model": "sonnet",
         "result": "pass"
