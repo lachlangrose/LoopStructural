@@ -47,6 +47,10 @@ later question.
   the plan does not list: the lookup makes its cells larger until the table has
   a bounded number of entries for each element. The `load.rs` limit is removed.
   A mesh below the limit does not change.
+- T014: with no job source, a successful update also removes external features
+  from `stale` (as the job source path does).
+- T016: a solve that does not converge is an error only when the engine makes
+  the jobs. The job source path does not change.
 
 ## Summary
 

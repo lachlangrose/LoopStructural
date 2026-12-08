@@ -49,12 +49,12 @@
     {
       "wave": 9,
       "base": "70c7143c",
-      "review": "changes needed; 2 majors fixed, re-reviewed with the next wave"
+      "review": "changes needed; 2 majors fixed, second review pass"
     },
     {
       "wave": 10,
       "base": "ce6629f3",
-      "review": "pending"
+      "review": "pass"
     }
   ],
   "runs": {
@@ -174,7 +174,7 @@
     ]
   },
   "findings": {
-    "found": 27,
+    "found": 31,
     "rejected": 0,
     "dropped": 0,
     "fixed": 12,
@@ -191,7 +191,11 @@
       "fields_file.rs: the JSON value of a large metadata text can use many times its size.",
       "write_solved_fields accepts nsteps 0, which the reader rejects.",
       "No test loads a text metadata entry larger than 1 MiB.",
-      "A negative solver_kwargs.maxiter passes instructions and fails only at the solve, with an error that does not name the recipe setting."
+      "A negative solver_kwargs.maxiter passes instructions and fails only at the solve, with an error that does not name the recipe setting.",
+      "No test has an external feature and no job source (it leaves stale on success).",
+      "evaluate_feature and evaluate_gradients of a blocked feature that was built before give an error with an internal slot number.",
+      "Test p2_elements_that_cover_the_mesh_need_little_memory does not check memory (the bound is tested in loop_common_core).",
+      "Test name a_stale_feature_with_no_job_source_is_an_error no longer states what it checks."
     ]
   }
 }

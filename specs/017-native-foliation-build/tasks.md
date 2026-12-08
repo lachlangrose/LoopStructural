@@ -228,6 +228,14 @@
     On any error of `update`, if edits are pending: `definition = committed.clone()`, remove `edited` from `stale`, restore `indices` and `revisions`, compute `order` and `needs` again. The snapshot does not change. A mark of `mark_changed` stays.
     On success: `committed = definition.clone()`, clear `edited`, save the copies. `built` names each solved feature.
     An error of `update` names the feature (map a build or core error to it). Rules: `///` docs; clippy, fmt.
+    Added during the build (review of wave 10), priority over the text above:
+    - `mark_changed` removes the marked names from `edited`, so the mark stays after an undo.
+    - `edited` has only the names that `edit` newly put into `stale`. A foliation that was stale before (at load, or marked) stays stale.
+    - `edit` also removes a removed feature from `stale`: the undo gives back a stale mark that it had before.
+    - Keep external features that `add_external_feature` added after the last success (their revisions, order and needs). If one depends on a feature that the undo removes, no later call may panic or fail because of it; report what you did.
+    - Each error exit of `update` undoes (also `NoCallback`, the job source, `make_job`, `build_features`, `BoundingBox::new`, `column_groups`) and names the feature where one is known. Do all checks before any change of `self`.
+    - `NoConvergence` applies only when the engine makes the jobs (no `JobSource`); take the name from `BuildReport.name`.
+    - "Pending edits" is `definition != committed`: make sure that a recipe with a NaN value does not look pending for ever (T021 refuses to save then). Test it.
 
 **Checkpoint US2**: `cargo test --release --test update_foliation` passes.
 
