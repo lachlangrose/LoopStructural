@@ -9,6 +9,9 @@ name = "loop_common_core"
 [dependencies]
 rayon = { workspace = true, optional = true }
 
+[dev-dependencies]
+serde_json = "1"
+
 [features]
 default = []
 parallel = ["dep:rayon"]

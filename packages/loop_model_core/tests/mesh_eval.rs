@@ -1,8 +1,9 @@
 //! Tests of tetrahedral meshes: element search, shape functions and fields.
 //! `p1_*` tests use a P1 mesh of 2 x 2 x 2 cells. `p2_*` tests use P2 meshes.
 
-use loop_common_core::mesh::{Order, Search, TetraSupport};
+use loop_common_core::mesh::{Order, Orientation, TetraSupport};
 use loop_model_core::mesh::field::{FieldEval, TetraField};
+use loop_model_core::mesh::search::Search;
 use std::collections::HashMap;
 use std::sync::Arc;
 
@@ -54,18 +55,16 @@ fn p1_support() -> TetraSupport {
             }
         }
     }
-    TetraSupport {
-        order: Order::P1,
-        nodes,
-        elements,
-        search: Search::Cells {
-            origin: [0.0; 3],
-            nsteps_cells: [2; 3],
-            step_vector: [1.0; 3],
-        },
-        faces: None,
-        frame: None,
-        digest: 0,
+    TetraSupport::new(Order::P1, nodes, elements, None, Orientation::Any, None)
+        .expect("valid P1 mesh")
+}
+
+/// The Python search of `p1_support()`: 2 x 2 x 2 cells of size 1.
+fn p1_search() -> Search {
+    Search::Cells {
+        origin: [0.0; 3],
+        nsteps_cells: [2; 3],
+        step_vector: [1.0; 3],
     }
 }
 
@@ -74,7 +73,7 @@ fn p1_support() -> TetraSupport {
 /// Run once with the venv python; the numbers are copied here.
 #[test]
 fn p1_locate_matches_python() {
-    let s = p1_support();
+    let (s, search) = (p1_support(), p1_search());
     let cases: [([f64; 3], usize, [f64; 4]); 5] = [
         ([0.3, 0.2, 0.1], 3, [0.4, 0.3, 0.2, 0.1]),
         // On the face x = 1 of two cells: the cell of the point is the upper one.
@@ -94,7 +93,9 @@ fn p1_locate_matches_python() {
         ([1.0, 1.0, 1.0], 39, [0.0, 1.0, 0.0, 0.0]),
     ];
     for (p, element, bary) in cases {
-        let l = s.locate(p).unwrap_or_else(|| panic!("{p:?} is inside"));
+        let l = search
+            .locate(&s, p)
+            .unwrap_or_else(|| panic!("{p:?} is inside"));
         assert_eq!(l.element, element, "{p:?}");
         assert!(near(&l.bary, &bary, 1e-12), "{p:?} {:?}", l.bary);
     }
@@ -102,9 +103,9 @@ fn p1_locate_matches_python() {
 
 #[test]
 fn p1_locate_outside_is_none() {
-    let s = p1_support();
-    assert!(s.locate([2.5, 0.5, 0.5]).is_none());
-    assert!(s.locate([-0.1, 0.5, 0.5]).is_none());
+    let (s, search) = (p1_support(), p1_search());
+    assert!(search.locate(&s, [2.5, 0.5, 0.5]).is_none());
+    assert!(search.locate(&s, [-0.1, 0.5, 0.5]).is_none());
 }
 
 /// Python gives `elements[3] = [0, 1, 3, 9]`, `elements[25] = [23, 11, 13, 19]`.
@@ -124,8 +125,12 @@ fn linear(p: [f64; 3]) -> f64 {
 #[test]
 fn p1_linear_field_is_exact() {
     let s = Arc::new(p1_support());
-    let values = s.nodes.iter().map(|&p| linear(p)).collect();
-    let f = TetraField { support: s, values };
+    let values = s.nodes().iter().map(|&p| linear(p)).collect();
+    let f = TetraField {
+        support: s,
+        search: Arc::new(p1_search()),
+        values,
+    };
     for p in [
         [0.3, 0.2, 0.1],
         [1.0, 0.5, 0.5],
@@ -140,8 +145,12 @@ fn p1_linear_field_is_exact() {
 #[test]
 fn p1_field_outside_is_nan() {
     let s = Arc::new(p1_support());
-    let values = s.nodes.iter().map(|&p| linear(p)).collect();
-    let f = TetraField { support: s, values };
+    let values = s.nodes().iter().map(|&p| linear(p)).collect();
+    let f = TetraField {
+        support: s,
+        search: Arc::new(p1_search()),
+        values,
+    };
     assert!(f.value([2.5, 0.5, 0.5]).is_nan());
     assert!(f.gradient([2.5, 0.5, 0.5]).iter().all(|g| g.is_nan()));
 }
@@ -152,7 +161,11 @@ fn p1_field_outside_is_nan() {
 const EDGES: [[usize; 2]; 6] = [[2, 3], [0, 3], [0, 1], [1, 2], [1, 3], [0, 2]];
 
 /// A P2 mesh from corner points and tetrahedra (corner indices). Edge nodes are shared.
-fn p2_support(corners: &[[f64; 3]], tets: &[[usize; 4]], nsteps: [usize; 3]) -> TetraSupport {
+fn p2_support(
+    corners: &[[f64; 3]],
+    tets: &[[usize; 4]],
+    nsteps: [usize; 3],
+) -> (TetraSupport, Search) {
     let mut nodes = corners.to_vec();
     let mut edge_ids: HashMap<(usize, usize), u32> = HashMap::new();
     let mut elements = Vec::new();
@@ -198,21 +211,16 @@ fn p2_support(corners: &[[f64; 3]], tets: &[[usize; 4]], nsteps: [usize; 3]) -> 
             }
         }
     }
-    TetraSupport {
-        order: Order::P2,
-        nodes,
-        elements,
-        search: Search::Buckets {
-            origin: lo,
-            nsteps,
-            step_vector: step,
-            starts,
-            items,
-        },
-        faces: None,
-        frame: None,
-        digest: 0,
-    }
+    let support = TetraSupport::new(Order::P2, nodes, elements, None, Orientation::Any, None)
+        .expect("valid P2 mesh");
+    let search = Search::Buckets {
+        origin: lo,
+        nsteps,
+        step_vector: step,
+        starts,
+        items,
+    };
+    (support, search)
 }
 
 fn quadratic(p: [f64; 3]) -> f64 {
@@ -240,9 +248,14 @@ fn p2_quadratic_field_is_exact_on_one_element() {
         [0.5, 1.5, 0.0],
         [0.3, 0.4, 1.2],
     ];
-    let s = Arc::new(p2_support(&corners, &[[0, 1, 2, 3]], [2, 2, 2]));
-    let values = s.nodes.iter().map(|&p| quadratic(p)).collect();
-    let f = TetraField { support: s, values };
+    let (s, search) = p2_support(&corners, &[[0, 1, 2, 3]], [2, 2, 2]);
+    let s = Arc::new(s);
+    let values = s.nodes().iter().map(|&p| quadratic(p)).collect();
+    let f = TetraField {
+        support: s,
+        search: Arc::new(search),
+        values,
+    };
     for w in [
         [0.25, 0.25, 0.25, 0.25],
         [0.1, 0.2, 0.3, 0.4],
@@ -276,7 +289,7 @@ fn p2_bucket_search_matches_full_scan() {
     let corners: Vec<[f64; 3]> = (0..8)
         .map(|c| [(c & 1) as f64, ((c >> 1) & 1) as f64, (c >> 2) as f64])
         .collect();
-    let s = p2_support(&corners, &MASK_EVEN, [4, 4, 4]);
+    let (s, search) = p2_support(&corners, &MASK_EVEN, [4, 4, 4]);
     let mut seed = 12345u64;
     let mut next = || {
         seed = seed
@@ -297,7 +310,9 @@ fn p2_bucket_search_matches_full_scan() {
         if scan.len() != 1 || scan[0].1.iter().any(|&c| c < 1e-9) {
             continue;
         }
-        let l = s.locate(p).unwrap_or_else(|| panic!("{p:?} is inside"));
+        let l = search
+            .locate(&s, p)
+            .unwrap_or_else(|| panic!("{p:?} is inside"));
         assert_eq!(l.element, scan[0].0, "{p:?}");
         assert!(near(&l.bary, &scan[0].1, 1e-12), "{p:?}");
         checked += 1;
@@ -313,7 +328,7 @@ fn p2_locate_outside_is_none() {
         [0.5, 1.5, 0.0],
         [0.3, 0.4, 1.2],
     ];
-    let s = p2_support(&corners, &[[0, 1, 2, 3]], [2, 2, 2]);
-    assert!(s.locate([5.0, 5.0, 5.0]).is_none());
-    assert!(s.locate([1.9, 1.4, 1.1]).is_none());
+    let (s, search) = p2_support(&corners, &[[0, 1, 2, 3]], [2, 2, 2]);
+    assert!(search.locate(&s, [5.0, 5.0, 5.0]).is_none());
+    assert!(search.locate(&s, [1.9, 1.4, 1.1]).is_none());
 }

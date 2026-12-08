@@ -278,6 +278,8 @@ stale external feature and no callback gives an error.
 works, or works through a shim with a `DeprecationWarning`. The calls that no
 shim can keep are in the next section. The shim paths are removed in 3.0.
 
+Native tetrahedral mesh (`specs/014-native-tetmesh`): the mesh in the common crate, with the oriented-box lookup. State: built.
+
 ### Removed in 2.0
 A call that no shim can keep goes here, with a major-version note.
 Today the list is: none.
