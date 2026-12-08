@@ -59,15 +59,18 @@ mod engine {
     use crate::definition::Definition;
     use crate::edit::Edit;
     use crate::error::ModelError;
-    use crate::impact::Impact;
-    use crate::instructions::{make_job, not_implemented};
+    use crate::groups::column_groups;
+    use crate::impact::{Effect, Impact};
+    use crate::instructions::{blocked_foliations, make_job, not_implemented};
     use crate::load::{empty_model, model_from_fields, recipe_digest};
     use crate::model::Model;
     use crate::model::build::{Job, Target};
     use crate::recipe::{self, Feature, Recipe};
+    use crate::relations::EventKind;
+    use loop_common_core::bbox::BoundingBox;
     use loop_common_core::factory::MethodFactory;
     use loop_common_core::report::SolveReport;
-    use std::collections::{HashMap, HashSet};
+    use std::collections::{BTreeSet, HashMap, HashSet};
     use std::sync::Arc;
 
     /// A model with its recipe. It owns all its data and shares nothing with other engines.
@@ -122,6 +125,22 @@ mod engine {
             .flatten()
             .map(|f| (f.name().to_string(), needs_of(f)))
             .collect()
+    }
+
+    /// Return the names of the events that are not foliations. The engine cannot build them.
+    fn unsupported_events(def: &Definition) -> Vec<String> {
+        let mut names: Vec<String> = Vec::new();
+        for event in def.events() {
+            if event.kind != EventKind::Foliation && !names.contains(&event.name) {
+                names.push(event.name);
+            }
+        }
+        names
+    }
+
+    /// True if the snapshot has a field in the slot.
+    fn has_field(model: &Model, slot: usize) -> bool {
+        matches!(model.features.get(slot), Some(Some(_)))
     }
 
     /// Make the error for a feature that has no field in the snapshot.
@@ -250,9 +269,11 @@ mod engine {
 
         /// Apply an edit and report the features that it affects. It builds nothing.
         ///
-        /// The features of the report, and the external features that depend on them, become
-        /// stale. The snapshot does not change. A removed feature keeps its slot in the
-        /// snapshot. On an error, the engine does not change.
+        /// With a job source, all features of the report become stale. With none, only the
+        /// features of the report that need a new solve become stale. In the two cases, the
+        /// external features that depend on a feature of the report become stale.
+        /// The snapshot does not change. A removed feature keeps its slot in the snapshot.
+        /// On an error, the engine does not change.
         ///
         /// The edited definition must pass the checks of the load. The removal of a feature
         /// that an external feature depends on gives `InUse`. A new feature with the name of
@@ -312,6 +333,14 @@ mod engine {
                     changed.insert(name);
                 }
             }
+            // With no job source, `update` builds only for a new solve.
+            if self.job_source.is_none() {
+                for (name, effect) in &impact.features {
+                    if *effect != Effect::NewSolve {
+                        changed.remove(name.as_str());
+                    }
+                }
+            }
             self.stale.extend(changed.into_iter().map(str::to_string));
             self.definition = next;
             Ok(impact)
@@ -326,7 +355,6 @@ mod engine {
         ///
         /// Not implemented: it returns `Instructions`.
         pub fn save_with_fields(&self, path: &std::path::Path) -> Result<(), ModelError> {
-            crate::groups::column_groups(self.recipe(), &self.indices)?;
             Err(not_implemented(&path.display().to_string()))
         }
 
@@ -342,15 +370,36 @@ mod engine {
             make_job(&self.definition, feature, slot).map(|(job, _)| job)
         }
 
-        /// Return the gradient of a feature at each world point.
+        /// Return the gradient of a feature at each world point. The result is NaN outside
+        /// the feature.
         ///
-        /// Not implemented: it returns `Instructions`.
+        /// A name that the engine does not have gives `UnknownFeature`. A feature with no
+        /// field in the snapshot, and an external feature, give `Recipe`.
         pub fn evaluate_gradients(
             &self,
             feature: &str,
-            _points: &[[f64; 3]],
+            points: &[[f64; 3]],
         ) -> Result<Vec<[f64; 3]>, ModelError> {
-            Err(not_implemented(feature))
+            if !self.order.iter().any(|n| n == feature) {
+                return Err(ModelError::UnknownFeature {
+                    name: feature.to_string(),
+                });
+            }
+            let index = *self
+                .indices
+                .get(feature)
+                .ok_or_else(|| not_built(feature))?;
+            let model = &self.model;
+            let threads = self.threads;
+            // The largest side of the box. Only a feature with faults uses this scale.
+            let (low, high) = (model.bounds.origin, model.bounds.maximum);
+            let scale = (0..3).fold(0.0, |s: f64, k| s.max(high[k] - low[k]));
+            self.run(|| model.feature_gradients(index, points, scale, threads))
+                .map(|(gradients, _)| gradients)
+                .map_err(|reason| ModelError::Recipe {
+                    path: feature.to_string(),
+                    reason,
+                })
         }
 
         /// Return the revision of a feature. It grows with each `mark_changed` of the feature.
@@ -420,45 +469,87 @@ mod engine {
             f()
         }
 
-        /// Build only the stale features. On an error, the last good snapshot stays.
+        /// Build the features that need a build. On an error, the last good snapshot stays.
+        ///
+        /// With a job source, the engine builds the stale features with its jobs.
+        ///
+        /// With no job source, the engine makes the jobs from the definition. It builds each
+        /// foliation that is not blocked and that is stale or has no field. It removes the
+        /// field of each blocked or removed feature, and makes the bounds and the
+        /// stratigraphic groups again. Other recipe features stay stale.
         pub fn update(&mut self) -> Result<UpdateReport, ModelError> {
             let stale = self.stale();
-            for name in &stale {
-                if self.is_external(name) {
-                    if self.callback.is_none() {
-                        return Err(ModelError::NoCallback {
-                            feature: name.clone(),
-                        });
-                    }
-                } else if self.job_source.is_none() {
-                    return Err(ModelError::NoJobSource {
-                        feature: name.clone(),
-                    });
-                }
+            if let Some(name) = stale.iter().find(|n| self.is_external(n))
+                && self.callback.is_none()
+            {
+                return Err(ModelError::NoCallback {
+                    feature: name.clone(),
+                });
             }
+            let mut report = UpdateReport {
+                built: Vec::new(),
+                reports: Vec::new(),
+                not_built_events: Vec::new(),
+                blocked: Vec::new(),
+                excluded_rows: Vec::new(),
+            };
             let mut jobs: Vec<Job> = Vec::new();
-            let mut built: Vec<String> = Vec::new();
+            let mut indices = self.indices.clone();
+            // The blocked foliations. With a job source, the engine does not use this rule.
+            let mut blocked = BTreeSet::new();
             if let Some(js) = &self.job_source {
                 for name in stale.iter().filter(|n| !self.is_external(n)) {
-                    jobs.push(js.job(name, &self.model)?);
-                    built.push(name.clone());
+                    let job = js.job(name, &self.model)?;
+                    if let Target::Feature(i) = job.target {
+                        indices.insert(name.clone(), i);
+                    }
+                    jobs.push(job);
+                    report.built.push(name.clone());
+                }
+            } else {
+                report.not_built_events = unsupported_events(&self.definition);
+                blocked = blocked_foliations(&self.definition);
+                let foliations: HashSet<String> = self
+                    .definition
+                    .events()
+                    .into_iter()
+                    .filter(|e| e.kind == EventKind::Foliation)
+                    .map(|e| e.name)
+                    .collect();
+                // The build accepts new slots only in sequence from the end of the list.
+                let mut next = self.model.features.len();
+                for name in self.order.iter().filter(|n| foliations.contains(*n)) {
+                    if blocked.contains(name) {
+                        report.blocked.push(name.clone());
+                        continue;
+                    }
+                    let slot = indices.get(name).copied();
+                    let built = slot.is_some_and(|i| has_field(&self.model, i));
+                    if built && !self.stale.contains(name) {
+                        continue;
+                    }
+                    let slot = slot.unwrap_or_else(|| {
+                        next += 1;
+                        next - 1
+                    });
+                    let (job, excluded) = make_job(&self.definition, name, slot)?;
+                    if excluded > 0 {
+                        report.excluded_rows.push((name.clone(), excluded));
+                    }
+                    indices.insert(name.clone(), slot);
+                    jobs.push(job);
+                    report.built.push(name.clone());
                 }
             }
-            let mut indices = self.indices.clone();
-            for (name, job) in built.iter().zip(&jobs) {
-                if let Target::Feature(i) = job.target {
-                    indices.insert(name.clone(), i);
-                }
-            }
-            let mut reports = Vec::new();
-            let mut snapshot = self.model.clone();
-            if !jobs.is_empty() {
+            let mut model = if jobs.is_empty() {
+                Model::clone(&self.model)
+            } else {
                 let old = self.model.clone();
                 let factory = self.factory.clone();
                 let threads = self.threads;
                 let (model, build) =
                     self.run(move || old.build_features(jobs, Vec::new(), threads, factory))?;
-                reports = build
+                report.reports = build
                     .into_iter()
                     .map(|r| SolveReport {
                         converged: r.converged,
@@ -470,18 +561,42 @@ mod engine {
                         dropped: Vec::new(),
                     })
                     .collect();
-                snapshot = Arc::new(model);
+                model
+            };
+            if self.job_source.is_none() {
+                // A blocked or removed feature has no field.
+                let used: HashSet<usize> = indices
+                    .iter()
+                    .filter(|(name, _)| !blocked.contains(*name))
+                    .map(|(_, &i)| i)
+                    .collect();
+                for (i, slot) in model.features.iter_mut().enumerate() {
+                    if !used.contains(&i) {
+                        *slot = None;
+                    }
+                }
+                let bbox = &self.recipe().model.bounding_box;
+                model.bounds = BoundingBox::new(bbox.origin, bbox.maximum)?;
+                // A group takes only a feature that has a field.
+                let mut fields = indices.clone();
+                fields.retain(|_, i| has_field(&model, *i));
+                model.groups = Arc::new(column_groups(self.recipe(), &fields)?);
             }
-            self.model = snapshot;
+            // No step after this line can fail.
+            if self.job_source.is_some() {
+                self.stale.clear();
+            } else {
+                for name in &report.built {
+                    self.stale.remove(name);
+                }
+                // The callback evaluates an external feature. It needs no build.
+                for (name, _) in &self.externals {
+                    self.stale.remove(name);
+                }
+            }
+            self.model = Arc::new(model);
             self.indices = indices;
-            self.stale.clear();
-            Ok(UpdateReport {
-                built,
-                reports,
-                not_built_events: Vec::new(),
-                blocked: Vec::new(),
-                excluded_rows: Vec::new(),
-            })
+            Ok(report)
         }
 
         /// Evaluate a feature at 3n world values. The result is NaN outside the feature.
@@ -530,7 +645,16 @@ mod engine {
         }
 
         /// Return the unit id for each of 3n world values.
+        ///
+        /// With no job source, a definition that has events that are not foliations gives
+        /// `UnsupportedEvents`.
         pub fn evaluate_ids(&self, points: &[f64]) -> Result<Vec<i64>, ModelError> {
+            if self.job_source.is_none() {
+                let events = unsupported_events(&self.definition);
+                if !events.is_empty() {
+                    return Err(ModelError::UnsupportedEvents { events });
+                }
+            }
             let pts = to_points(points, "points")?;
             let model = &self.model;
             let threads = self.threads;

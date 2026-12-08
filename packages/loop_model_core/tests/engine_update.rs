@@ -244,9 +244,13 @@ fn mark_changed_of_an_unknown_feature_is_an_error() {
 #[test]
 fn a_stale_feature_with_no_job_source_is_an_error() {
     let mut engine = make_engine(&recipe_text(&FEATURES), 1);
+    // `base` and `upper` are blocked. The engine makes the job of `other`, which has no data.
     match engine.update() {
-        Err(ModelError::NoJobSource { feature }) => assert_eq!(feature, "base"),
-        other => panic!("NoJobSource expected, got {other:?}"),
+        Err(ModelError::Instructions { feature, reason }) => {
+            assert_eq!(feature, "other");
+            assert!(reason.contains("no data"), "{reason}");
+        }
+        other => panic!("Instructions expected, got {other:?}"),
     }
     assert!(engine.model().features.iter().all(Option::is_none));
     assert_eq!(engine.stale(), names(&NAMES));
@@ -319,9 +323,9 @@ fn the_example_recipe_loads_its_solved_fields_and_has_no_stale_feature() {
     // The example recipe has one feature, `fault`, so it has no descendant.
     engine.mark_changed("fault").expect("mark fault");
     assert_eq!(engine.stale(), names(&["fault"]));
-    match engine.update() {
-        Err(ModelError::NoJobSource { feature }) => assert_eq!(feature, "fault"),
-        other => panic!("NoJobSource expected, got {other:?}"),
-    }
+    // The engine cannot build a fault: it stays stale.
+    let report = engine.update().expect("update");
+    assert!(report.built.is_empty(), "built: {:?}", report.built);
+    assert_eq!(report.not_built_events, names(&["fault"]));
     assert_eq!(engine.stale(), names(&["fault"]));
 }

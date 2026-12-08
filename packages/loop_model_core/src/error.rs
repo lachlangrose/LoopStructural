@@ -15,8 +15,6 @@ pub enum ModelError {
     NoCallback { feature: String },
     /// The callback of a feature failed.
     Callback { feature: String, reason: String },
-    /// A stale feature has no job source.
-    NoJobSource { feature: String },
     /// The model has no feature of this name.
     UnknownFeature { name: String },
     /// A data table is not valid. `line` is the line in `file`.
@@ -61,9 +59,6 @@ impl fmt::Display for ModelError {
             }
             ModelError::Callback { feature, reason } => {
                 write!(f, "the callback of feature {feature} failed: {reason}")
-            }
-            ModelError::NoJobSource { feature } => {
-                write!(f, "feature {feature} needs a job source, and there is none")
             }
             ModelError::UnknownFeature { name } => write!(f, "unknown feature {name}"),
             ModelError::Data {

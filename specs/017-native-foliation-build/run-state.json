@@ -50,6 +50,11 @@
       "wave": 9,
       "base": "70c7143c",
       "review": "changes needed; 2 majors fixed, re-reviewed with the next wave"
+    },
+    {
+      "wave": 10,
+      "base": "ce6629f3",
+      "review": "pending"
     }
   ],
   "runs": {
@@ -156,6 +161,12 @@
       }
     ],
     "T020": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T014": [
       {
         "model": "sonnet",
         "result": "pass"

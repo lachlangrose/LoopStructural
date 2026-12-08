@@ -189,7 +189,7 @@
     Return the groups in reverse order (`_native_model.py:824-839`). Feature = `group_mapping["Group_<i>"]`, else the feature named `Group_<i>`; missing: `feature: None`, no units. Unit `min` = `min_value` or 0, `max` = `max_value` or infinity; no `id` is an error. `Group` and its unit type are in `src/model/`.
     Rules: `///` docs; clippy, fmt.
 
-- [ ] T014 [US1] [M] Build with the engine's own instructions in `update` (plan D5, D6).
+- [x] T014 [US1] [M] Build with the engine's own instructions in `update` (plan D5, D6).
   - Files: `packages/loop_model_core/src/api.rs`, `packages/loop_model_core/src/error.rs`, `packages/loop_model_core/tests/engine_update.rs`
   - Needs: T011, T013
   - Wave: 10
