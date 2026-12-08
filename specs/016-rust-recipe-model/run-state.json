@@ -69,6 +69,11 @@
       "wave": 13,
       "base": "b33a5f09",
       "review": "second round found 1 major; fixed; spec review covers it"
+    },
+    {
+      "wave": 14,
+      "base": "06b73a19",
+      "review": "pending"
     }
   ],
   "user_rule": "Take the recommended answer for each question.",
@@ -200,6 +205,12 @@
       }
     ],
     "T022": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T023": [
       {
         "model": "sonnet",
         "result": "pass"

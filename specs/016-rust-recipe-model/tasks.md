@@ -330,7 +330,7 @@
     serde_yaml_ng does not quote them. A small writer of the YAML value that quotes every string value and key is acceptable; `.inf` and `.nan` must stay floats. Add a unit test in `save.rs` with these strings.
     Rules: `///` docs; clippy and fmt clean.
 
-- [ ] T023 [US4] [M] Check that Python loads each saved case (SC-002).
+- [x] T023 [US4] [M] Check that Python loads each saved case (SC-002).
   - Files: `packages/loop_model_core/examples/resave_recipe.rs`, `tests/native/test_recipe_model_fixtures.py`
   - Needs: T007, T022
   - Wave: 14
