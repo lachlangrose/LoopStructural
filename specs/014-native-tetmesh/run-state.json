@@ -282,6 +282,7 @@
     "W7 incident: a T016 fix worker ran cargo fmt and git apply -R, which wiped the T014 and T018 fixes; both redone. Rule: workers format their own file only.",
     "T017 Files widened by orchestrator: tetra.rs added (T005 left locate/obb stubs there). Report to user.",
     "Quality numbers (min dihedral/mean min dihedral/min ratio/mean ratio): unit 54.7356/57.8942/0.73205/0.78564; aniso 22.6199/23.4328/0.44126/0.46163; fixture 6.4916/41.5403/0.13923/0.71419",
-    "T023: model-core test p1_locate_matches_python changed for 2 tie points (element 8->0, 39->0) because C-006 lowest index differs from Python last-match. Needs maintainer awareness: gradients at shared-face points can differ from Python goldens (spec 008)."
+    "T023: model-core test p1_locate_matches_python changed for 2 tie points (element 8->0, 39->0) because C-006 lowest index differs from Python last-match. Needs maintainer awareness: gradients at shared-face points can differ from Python goldens (spec 008).",
+    "After PR 12: 10 native_folds parity tests failed (C-006 element choice, face node order). Fixed per user decision: model-core keeps the Python search and recipe faces. spec.md/plan.md need an update (spec-cascade or spec-planner); branch 015 is built on ab61c266 and needs this commit."
   ]
 }

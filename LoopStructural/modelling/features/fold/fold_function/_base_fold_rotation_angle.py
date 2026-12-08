@@ -5,8 +5,9 @@ from ast import List
 
 import numpy as np
 import numpy.typing as npt
-from LoopStructural.common._revision_counter import bump_revision
 from scipy.optimize import curve_fit
+
+from LoopStructural.common._revision_counter import bump_revision
 
 from .....utils import getLogger
 from .._svariogram import SVariogram

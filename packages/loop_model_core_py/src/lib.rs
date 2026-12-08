@@ -2,7 +2,10 @@
 //!
 //! The module `loop_model_core` has three classes: `FaultChain`, `GridField` and `NativeModel`.
 
-use numpy::{PyArray1, PyArrayMethods, PyReadonlyArray1, PyReadonlyArray2, PyUntypedArrayMethods};
+use numpy::{
+    PyArray1, PyArrayMethods, PyReadonlyArray1, PyReadonlyArray2, PyReadonlyArray3,
+    PyUntypedArrayMethods,
+};
 use pyo3::exceptions::{PyRuntimeError, PyValueError};
 use pyo3::prelude::*;
 use pyo3::types::{PyDict, PyList};
@@ -11,12 +14,14 @@ use ::loop_model_core::fault::{
     BlockSettings, Extension, Fault, FaultChain, GridField, Profile, Profile1, Region, Side,
 };
 use ::loop_model_core::mesh::field::{FieldEval, SupportField, TetraField};
+use ::loop_model_core::mesh::search::Search;
 use ::loop_model_core::model::build::{
     Alignment, BuildReport, Data, Equality, FaultShell, FeatureShell, FoldJob, FoldWeights, Inputs,
     Job, MeshJob, MeshWeights, NativeBuildError, Orthogonal, Pairs, Reference, Rows, SampleRule,
     Table, Target,
 };
 use ::loop_model_core::model::fold::{FoldAxis, FoldSpec, RotationProfile};
+use ::loop_model_core::model::mesh_extra::{FaceQuadrature, MeshExtra, RecipeFaces};
 use ::loop_model_core::model::{Feature, Group, Model, Unit};
 use loop_common_core::bbox::BoundingBox;
 use loop_common_core::grid::StructuredGrid3D;
@@ -677,7 +682,7 @@ fn parse_field(ctx: &str, v: &Bound<'_, PyAny>) -> PyResult<SupportField> {
     if !as_dict(ctx, v)?.contains("order")? {
         return Ok(SupportField::Grid(parse_grid(ctx, v)?));
     }
-    let (support, values) = parse_support(ctx, v, true)?;
+    let (support, extra, values) = parse_support(ctx, v, true)?;
     let values = floats(ctx, "values", &need(ctx, "values", &values)?)?;
     if values.len() != support.nodes().len() {
         return Err(bad(
@@ -691,6 +696,7 @@ fn parse_field(ctx: &str, v: &Bound<'_, PyAny>) -> PyResult<SupportField> {
     }
     Ok(SupportField::Tetra(TetraField {
         support: Arc::new(support),
+        search: extra.search,
         values,
     }))
 }
@@ -1168,12 +1174,69 @@ fn index_table(
     Ok((out, width))
 }
 
+fn count3(ctx: &str, key: &str, v: &Bound<'_, PyAny>, min: usize) -> PyResult<[usize; 3]> {
+    v.extract::<Vec<usize>>()
+        .ok()
+        .and_then(|v| <[usize; 3]>::try_from(v).ok())
+        .filter(|n| n.iter().all(|&c| c >= min))
+        .ok_or_else(|| {
+            bad(
+                ctx,
+                format!("'{key}' must have 3 integers of {min} or more"),
+            )
+        })
+}
+
+/// Make the bucket lists of a P2 mesh: an element is in each bucket that its corner box touches.
+fn make_buckets(
+    s: &TetraSupport,
+    origin: [f64; 3],
+    nsteps: [usize; 3],
+    step: [f64; 3],
+) -> (Vec<u32>, Vec<u32>) {
+    let cells: [usize; 3] = std::array::from_fn(|k| nsteps[k] - 1);
+    let mut lists: Vec<Vec<u32>> = vec![Vec::new(); cells.iter().product()];
+    for e in 0..s.n_elements() {
+        let corners = &s.element(e)[..4];
+        let ranges: [Vec<usize>; 3] = std::array::from_fn(|k| {
+            let lo = corners
+                .iter()
+                .map(|&c| s.nodes()[c as usize][k])
+                .fold(f64::MAX, f64::min);
+            let hi = corners
+                .iter()
+                .map(|&c| s.nodes()[c as usize][k])
+                .fold(f64::MIN, f64::max);
+            (0..cells[k])
+                .filter(|&b| {
+                    hi >= origin[k] + step[k] * b as f64
+                        && lo <= origin[k] + step[k] * (b + 1) as f64
+                })
+                .collect()
+        });
+        for &bz in &ranges[2] {
+            for &by in &ranges[1] {
+                for &bx in &ranges[0] {
+                    lists[bx + cells[0] * (by + cells[1] * bz)].push(e as u32);
+                }
+            }
+        }
+    }
+    let mut starts = vec![0u32];
+    let mut items = Vec::new();
+    for l in lists {
+        items.extend(l);
+        starts.push(items.len() as u32);
+    }
+    (starts, items)
+}
+
 /// Read a support dict (D7). With `with_values`, the key `values` is allowed and returned.
 fn parse_support<'py>(
     ctx: &str,
     v: &Bound<'py, PyAny>,
     with_values: bool,
-) -> PyResult<(TetraSupport, Option<Bound<'py, PyAny>>)> {
+) -> PyResult<(TetraSupport, MeshExtra, Option<Bound<'py, PyAny>>)> {
     let keys = [
         "order",
         "nodes",
@@ -1202,14 +1265,130 @@ fn parse_support<'py>(
         .to_vec();
     let want = if order == Order::P1 { 4 } else { 10 };
     let (elements, _) = index_table(ctx, "elements", &k(2)?, &[want], nodes.len())?;
-    // The keys 'search' and 'faces' stay in old recipes. The mesh makes its own search table
-    // and faces, and the mesh method makes its own face quadrature.
-    let _ = k(3)?;
+    let sc = format!("{ctx} key 'search'");
+    let sd = as_dict(&sc, &k(3)?)?.clone();
     let (lo, lr) = local_frame(ctx, &d[5], &d[6])?;
     let frame = RigidTransform::from_optional(lo, lr).map_err(|e| bad(ctx, e))?;
+    let (kind, body) = match (sd.len(), sd.get_item("cells")?, sd.get_item("buckets")?) {
+        (1, Some(b), None) => ("cells", b),
+        (1, None, Some(b)) => ("buckets", b),
+        _ => return Err(bad(&sc, "use one key: 'cells' or 'buckets'")),
+    };
+    let bc = format!("{sc} key '{kind}'");
+    let count_key = if kind == "cells" {
+        "nsteps_cells"
+    } else {
+        "nsteps"
+    };
+    let b = fields(
+        &bc,
+        as_dict(&bc, &body)?,
+        &["origin", "step_vector", count_key],
+    )?;
+    let origin = fixed::<3>(&bc, "origin", &need(&bc, "origin", &b[0])?)?;
+    let step_vector = fixed::<3>(&bc, "step_vector", &need(&bc, "step_vector", &b[1])?)?;
+    if !step_vector.iter().all(|&s| s > 0.0) {
+        return Err(bad(&bc, "'step_vector' must be more than 0"));
+    }
+    let n = count3(
+        &bc,
+        count_key,
+        &need(&bc, count_key, &b[2])?,
+        if kind == "cells" { 1 } else { 2 },
+    )?;
     let support = TetraSupport::new(order, nodes, elements, None, Orientation::Any, frame)
         .map_err(|e| bad(ctx, e))?;
-    Ok((support, d.into_iter().nth(7).flatten()))
+    let search = match (order, kind) {
+        (Order::P1, "cells") => {
+            if support.n_elements() < 5 * n.iter().product::<usize>() {
+                return Err(bad(&bc, "'nsteps_cells' needs 5 elements for each cell"));
+            }
+            Search::Cells {
+                origin,
+                nsteps_cells: n,
+                step_vector,
+            }
+        }
+        (Order::P2, "buckets") => {
+            let (starts, items) = make_buckets(&support, origin, n, step_vector);
+            Search::Buckets {
+                origin,
+                nsteps: n,
+                step_vector,
+                starts,
+                items,
+            }
+        }
+        _ => return Err(bad(&sc, "order 1 uses 'cells'; order 2 uses 'buckets'")),
+    };
+    let mut extra = MeshExtra {
+        search: Arc::new(search),
+        faces: None,
+    };
+    if let Some(f) = d[4].as_ref().filter(|f| !f.is_none()) {
+        extra.faces = Some(parse_faces(
+            &format!("{ctx} key 'faces'"),
+            f,
+            support.nodes().len(),
+            support.n_elements(),
+        )?);
+    }
+    Ok((support, extra, d.into_iter().nth(7).flatten()))
+}
+
+/// Read the faces of a support.
+fn parse_faces(
+    ctx: &str,
+    v: &Bound<'_, PyAny>,
+    n_nodes: usize,
+    n_elements: usize,
+) -> PyResult<RecipeFaces> {
+    let d = fields(
+        ctx,
+        as_dict(ctx, v)?,
+        &["pairs", "nodes", "normals", "quadrature"],
+    )?;
+    let (pairs, _) = index_table(ctx, "pairs", &need(ctx, "pairs", &d[0])?, &[2], n_elements)?;
+    let (nodes, _) = index_table(ctx, "nodes", &need(ctx, "nodes", &d[1])?, &[3], n_nodes)?;
+    let normals = table(ctx, "normals", &need(ctx, "normals", &d[2])?, 3)?.values;
+    let k = pairs.len() / 2;
+    if nodes.len() != 3 * k || normals.len() != 3 * k {
+        return Err(bad(
+            ctx,
+            "'pairs', 'nodes' and 'normals' need the same rows",
+        ));
+    }
+    let quadrature = match &d[3] {
+        Some(q) if !q.is_none() => {
+            let qc = format!("{ctx} key 'quadrature'");
+            let f = fields(&qc, as_dict(&qc, q)?, &["points", "weights"])?;
+            let points = need(&qc, "points", &f[0])?
+                .extract::<PyReadonlyArray3<'_, f64>>()
+                .map_err(|_| bad(&qc, "'points' must be a float64 array (k, q, 3)"))?;
+            let weights = need(&qc, "weights", &f[1])?
+                .extract::<PyReadonlyArray2<'_, f64>>()
+                .map_err(|_| bad(&qc, "'weights' must be a float64 array (k, q)"))?;
+            let (ps, ws) = (points.shape().to_vec(), weights.shape().to_vec());
+            if ps[0] != k || ps[2] != 3 || ws != [k, ps[1]] {
+                return Err(bad(
+                    &qc,
+                    "'points' (k, q, 3) and 'weights' (k, q) must agree",
+                ));
+            }
+            Some(FaceQuadrature {
+                per_face: ps[1],
+                points: points.as_array().iter().copied().collect(),
+                weights: weights.as_array().iter().copied().collect(),
+            })
+        }
+        _ => None,
+    };
+    Ok(RecipeFaces {
+        pairs: pairs.as_chunks::<2>().0.to_vec(),
+        nodes: nodes.as_chunks::<3>().0.to_vec(),
+        normals: normals.as_chunks::<3>().0.to_vec(),
+        quadrature,
+    })
 }
 
 /// Read a rotation profile dict.
@@ -1373,13 +1552,14 @@ fn parse_fold(ctx: &str, v: &Bound<'_, PyAny>) -> PyResult<FoldJob> {
 /// Read the `mesh` key of a job.
 fn parse_mesh(ctx: &str, v: &Bound<'_, PyAny>) -> PyResult<MeshJob> {
     let d = fields(ctx, as_dict(ctx, v)?, &["support", "weights", "fold"])?;
-    let (support, _) = parse_support(
+    let (support, extra, _) = parse_support(
         &format!("{ctx} key 'support'"),
         &need(ctx, "support", &d[0])?,
         false,
     )?;
     Ok(MeshJob {
         support: Arc::new(support),
+        extra,
         weights: parse_mesh_weights(
             &format!("{ctx} key 'weights'"),
             &need(ctx, "weights", &d[1])?,
@@ -1485,7 +1665,9 @@ fn parse_job(i: usize, v: &Bound<'_, PyAny>, nfaults: usize) -> PyResult<Job> {
     let mesh = match &d[11] {
         Some(m) if !m.is_none() => {
             let mc = format!("{ctx} key 'mesh'");
-            Some(parse_mesh(&mc, m)?)
+            let m = parse_mesh(&mc, m)?;
+            m.check().map_err(|e| bad(&mc, e))?;
+            Some(m)
         }
         _ => None,
     };

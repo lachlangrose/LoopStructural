@@ -25,10 +25,12 @@ use loop_common_core::mesh::{Order, TetraSupport};
 use loop_interpolation_core::StandardFactory;
 use loop_model_core::api::{Engine, JobSource, LoadOptions};
 use loop_model_core::error::ModelError;
+use loop_model_core::mesh::search::Search;
 use loop_model_core::model::Model;
 use loop_model_core::model::build::{
     Data, FeatureShell, Inputs, Job, MeshJob, MeshWeights, Pairs, Rows, Table, Target,
 };
+use loop_model_core::model::mesh_extra::{MeshExtra, RecipeFaces};
 use loop_model_core::recipe::{Feature, InterpolatorType};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
@@ -55,7 +57,7 @@ impl MethodFactory for Recording {
     ) -> Result<Box<dyn Interpolator>, CoreError> {
         let kind = match support {
             SupportSpec::Grid { .. } => "grid",
-            SupportSpec::Tetra(_) => "tetra",
+            SupportSpec::Tetra(_) | SupportSpec::TetraWith { .. } => "tetra",
         };
         self.requests
             .lock()
@@ -111,21 +113,38 @@ impl JobSource for CaseJobs {
         let grid = StructuredGrid3D::new([0.0; 3], NSTEPS, step);
         let mesh = match self.interpolator {
             InterpolatorType::FDI => None,
-            InterpolatorType::PLI => Some(MeshJob {
-                support: Arc::new(
-                    TetraSupport::from_grid(&grid, Order::P1, None).expect("P1 mesh"),
-                ),
-                weights: MeshWeights {
-                    cgw: 0.1,
-                    cpw: 1.0,
-                    npw: 1.0,
-                    gpw: 1.0,
-                    tpw: 1.0,
-                    steepness: 0.0,
-                    quadrature_points: None,
-                },
-                fold: None,
-            }),
+            InterpolatorType::PLI => {
+                let support = TetraSupport::from_grid(&grid, Order::P1, None).expect("P1 mesh");
+                let f = support.faces();
+                // The recipe data of the mesh: the Python search of the cells and the faces.
+                let extra = MeshExtra {
+                    search: Arc::new(Search::Cells {
+                        origin: grid.origin,
+                        nsteps_cells: NSTEPS.map(|n| n - 1),
+                        step_vector: grid.step_vector,
+                    }),
+                    faces: Some(RecipeFaces {
+                        pairs: f.pairs.clone(),
+                        nodes: f.nodes.clone(),
+                        normals: f.normals.clone(),
+                        quadrature: None,
+                    }),
+                };
+                Some(MeshJob {
+                    support: Arc::new(support),
+                    extra,
+                    weights: MeshWeights {
+                        cgw: 0.1,
+                        cpw: 1.0,
+                        npw: 1.0,
+                        gpw: 1.0,
+                        tpw: 1.0,
+                        steepness: 0.0,
+                        quadrature_points: None,
+                    },
+                    fold: None,
+                })
+            }
             other => panic!("the case has no job for {other:?}"),
         };
         let (value, normal) = data_tables();

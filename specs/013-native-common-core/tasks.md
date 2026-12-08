@@ -488,7 +488,7 @@
     Add the section "Removed in 2.0": one line for each name of `tests/data/geological_model_api_1x.json` that has no shim, with a major-version note. If there is none, write `none`.
     Mark Stage 5 text: the Python modelling code is removed one stage after each gate; list the owner specs of `retire.md`. Do not change other sections.
 
-- [ ] T046 [Finish] [M] Final check: merge gates and the coverage note.
+- [x] T046 [Finish] [M] Final check: merge gates and the coverage note.
   - Files: `specs/013-native-common-core/verification.md`
   - Needs: T007, T009, T011, T013, T014, T015, T022, T031, T036, T041, T043, T045
   - Wave: 22

@@ -313,8 +313,9 @@ class FaultSegment(StructuralFrame):
         list or None
             the three members, or None if the legacy calls are needed
         """
-        from LoopStructural.common.supports import StructuredGrid
         from loop_interpolation import DiscreteInterpolator
+
+        from LoopStructural.common.supports import StructuredGrid
 
         from .._geological_feature import GeologicalFeature
 

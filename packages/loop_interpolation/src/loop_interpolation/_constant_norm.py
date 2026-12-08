@@ -3,8 +3,9 @@ from __future__ import annotations
 from typing import Callable
 
 import numpy as np
-from LoopStructural.common.math import rng
 from scipy import sparse
+
+from LoopStructural.common.math import rng
 
 from ._discrete_interpolator import DiscreteInterpolator
 from ._finite_difference_interpolator import (

@@ -3,6 +3,7 @@ from __future__ import annotations
 import logging
 import os
 
+import LoopStructural
 from LoopStructural.common.logging import (
     FileSink,
     LogSink,
@@ -12,8 +13,6 @@ from LoopStructural.common.logging import (
     timed_stage,
 )
 from LoopStructural.common.logging.sinks import LogCallable, _CallableHandler
-
-import LoopStructural
 
 from ._api_registry import public_api
 

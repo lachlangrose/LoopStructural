@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import numpy as np
 import numpy.typing as npt
+
 from LoopStructural.common.logging import get_logger
 
 from ._base_fold_rotation_angle import BaseFoldRotationAngleProfile

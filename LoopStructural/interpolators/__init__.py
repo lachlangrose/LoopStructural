@@ -28,7 +28,8 @@ __all__ = [
     "TetMesh",
     "UnStructuredTetMesh",
 ]
-from LoopStructural.common.supports import (
+# Import LoopStructural first: loop_interpolation and LoopStructural import each other.
+from LoopStructural.common.supports import (  # noqa: I001
     P1Unstructured2d,
     P2Unstructured2d,
     P2UnstructuredTetMesh,

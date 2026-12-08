@@ -1,6 +1,7 @@
 """Tests for DiscreteFoldInterpolator."""
 
-import numpy as np
+# Import LoopStructural first: loop_interpolation and LoopStructural import each other.
+import numpy as np  # noqa: I001
 import pytest
 from LoopStructural.common.supports._3d_structured_tetra import TetMesh
 from loop_interpolation._discrete_fold_interpolator import DiscreteFoldInterpolator

@@ -8,6 +8,7 @@ use loop_common_core::mesh::{Order, Orientation, TetraSupport};
 use loop_common_core::transform::RigidTransform;
 use loop_interpolation_core::StandardFactory;
 use loop_model_core::fault::{BlockSettings, Extension, FaultChain, GridField};
+use loop_model_core::mesh::search::Search;
 use loop_model_core::model::build::{
     Alignment, Data, FeatureShell, FoldJob, FoldWeights, Inputs, Job, MeshJob, MeshWeights, Pairs,
     Reference, Rows, SampleRule, Table, Target,
@@ -15,6 +16,7 @@ use loop_model_core::model::build::{
 use loop_model_core::model::fold::{
     FoldAxis, FoldSpec, RotationProfile, deformed_orientation, fold_norm_target,
 };
+use loop_model_core::model::mesh_extra::{FaceQuadrature, MeshExtra, RecipeFaces};
 use loop_model_core::model::{Feature, Model};
 use std::sync::Arc;
 
@@ -67,6 +69,15 @@ fn p1_support(c: usize) -> TetraSupport {
     }
     TetraSupport::new(Order::P1, nodes, elements, None, Orientation::Any, None)
         .expect("valid P1 mesh")
+}
+
+/// The Python search of `p1_support(c)`: `c` x `c` x `c` cells of size 1.
+fn p1_search(c: usize) -> Search {
+    Search::Cells {
+        origin: [0.0; 3],
+        nsteps_cells: [c; 3],
+        step_vector: [1.0; 3],
+    }
 }
 
 fn empty_chain() -> FaultChain {
@@ -346,6 +357,10 @@ fn mesh_job(
         }),
         mesh: Some(MeshJob {
             support: Arc::new(p1_support(cells)),
+            extra: MeshExtra {
+                search: Arc::new(p1_search(cells)),
+                faces: None,
+            },
             weights: w,
             fold,
         }),
@@ -481,6 +496,48 @@ fn point_table(points: &[[f64; 3]], tail: impl Fn([f64; 3]) -> Vec<f64>) -> Tabl
     }
 }
 
+/// The recipe data of a split grid of 3 x 3 x 3 cells of size 1: the Python search and the
+/// faces of the mesh, with 3 quadrature points of weight 1/6 on each face.
+fn grid_extra(s: &TetraSupport) -> MeshExtra {
+    let search = match s.order() {
+        Order::P1 => p1_search(3),
+        // One bucket that holds all elements.
+        Order::P2 => Search::Buckets {
+            origin: [0.0; 3],
+            nsteps: [2; 3],
+            step_vector: [3.0; 3],
+            starts: vec![0, s.n_elements() as u32],
+            items: (0..s.n_elements() as u32).collect(),
+        },
+    };
+    let f = s.faces();
+    let points: Vec<f64> = f
+        .nodes
+        .iter()
+        .flat_map(|t| {
+            let x = t.map(|n| s.nodes()[n as usize]);
+            [[4.0, 1.0, 1.0], [1.0, 4.0, 1.0], [1.0, 1.0, 4.0]]
+                .into_iter()
+                .flat_map(move |w| {
+                    (0..3).map(move |k| (w[0] * x[0][k] + w[1] * x[1][k] + w[2] * x[2][k]) / 6.0)
+                })
+        })
+        .collect();
+    MeshExtra {
+        search: Arc::new(search),
+        faces: Some(RecipeFaces {
+            pairs: f.pairs.clone(),
+            nodes: f.nodes.clone(),
+            normals: f.normals.clone(),
+            quadrature: Some(FaceQuadrature {
+                per_face: 3,
+                weights: vec![1.0 / 6.0; points.len() / 3],
+                points,
+            }),
+        }),
+    }
+}
+
 /// Build one mesh job of `order` in the frame `tilted`. Check that the node values are
 /// `field(local node)`. Return the warnings.
 fn check_tilted_build(
@@ -502,7 +559,9 @@ fn check_tilted_build(
     job.frame = Some(tilted());
     job.data_restored = false;
     job.inputs.settings = vec![("tol".to_string(), SettingValue::Float(1e-12))];
-    job.mesh.as_mut().unwrap().support = Arc::new(support.clone());
+    let mesh = job.mesh.as_mut().unwrap();
+    mesh.extra = grid_extra(&support);
+    mesh.support = Arc::new(support.clone());
     let mut features = features;
     features.push(None);
     let (_, reports) = model(features)
