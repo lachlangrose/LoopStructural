@@ -218,7 +218,7 @@ fn wrong_schema_is_an_error() {
 #[test]
 fn other_support_type_is_an_error() {
     let reason = failure("support", &metadata_json(1, SCHEMA, "P2", [2, 2, 2]), 8);
-    assert!(reason.contains("only a structured grid"), "{reason}");
+    assert!(reason.contains("the support of f is P2"), "{reason}");
 }
 
 #[test]

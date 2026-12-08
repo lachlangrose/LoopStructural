@@ -10,11 +10,14 @@ use loop_common_core::factory::{MethodFactory, SupportSpec};
 use loop_common_core::grid::StructuredGrid3D;
 use loop_common_core::interpolator::{Interpolator, SettingValue};
 use loop_common_core::mesh::{BARY_TOL, Order, TetraSupport};
+use loop_common_core::transform::RigidTransform;
+use loop_interpolation_core::StandardFactory;
 use loop_model_core::api::{Engine, LoadOptions};
 use loop_model_core::error::ModelError;
 use loop_model_core::mesh::search::Search;
 use loop_model_core::model::build::{Job, Table};
 use serde_json::{Value, json};
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 /// Return `n` points in the box (a fixed linear congruential generator), 3 values for each.
@@ -756,4 +759,415 @@ fn rules_million_rows() {
     assert_eq!(fdi.data.value.values.len(), 5 * N);
     assert_eq!(fdi.inputs.value.rows.len(), N);
     assert_eq!(fdi.inputs.value.weights.len(), N);
+}
+
+/// Read a reference file of `tests/data/instructions` (made by
+/// `tests/native/make_instruction_fixtures.py`).
+fn reference(name: &str) -> Value {
+    let path = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("tests/data/instructions")
+        .join(format!("{name}.json"));
+    let text = std::fs::read_to_string(path).expect("reference file");
+    serde_json::from_str(&text).expect("reference JSON")
+}
+
+/// Return a number of a reference file. A null is NaN.
+fn number(v: &Value) -> f64 {
+    if v.is_null() {
+        f64::NAN
+    } else {
+        v.as_f64().expect("number")
+    }
+}
+
+/// Return the items of a list of a reference file.
+fn list(v: &Value) -> &[Value] {
+    v.as_array().expect("list")
+}
+
+/// Compare numbers within `1e-12 * max(1, |x|)`. NaN equals NaN. The message gives only
+/// the first difference, because the tables are large.
+#[track_caller]
+fn same_numbers(label: &str, actual: &[f64], expected: &[f64]) {
+    assert_eq!(actual.len(), expected.len(), "{label}: length");
+    for (i, (&a, &e)) in actual.iter().zip(expected).enumerate() {
+        let equal = a == e || (a.is_nan() && e.is_nan());
+        assert!(
+            equal || (a - e).abs() <= 1e-12 * e.abs().max(1.0),
+            "{label}[{i}]: {a} is not {e}"
+        );
+    }
+}
+
+/// Compare numbers with a list of a reference file.
+#[track_caller]
+fn same_list(label: &str, actual: &[f64], expected: &Value) {
+    let expected: Vec<f64> = list(expected).iter().map(number).collect();
+    same_numbers(label, actual, &expected);
+}
+
+/// Compare row indices with a list of a reference file.
+#[track_caller]
+fn same_rows(label: &str, actual: &[usize], expected: &Value) {
+    let expected: Vec<usize> = list(expected)
+        .iter()
+        .map(|v| v.as_u64().expect("row index") as usize)
+        .collect();
+    assert_eq!(actual.len(), expected.len(), "{label}: number of rows");
+    for (i, (a, e)) in actual.iter().zip(&expected).enumerate() {
+        assert_eq!(a, e, "{label}[{i}]");
+    }
+}
+
+/// Compare the local frame of a job. No frame is the identity frame.
+fn same_frame(frame: Option<&RigidTransform>, local_origin: &Value, rotation: &Value) {
+    let frame = frame.copied().unwrap_or(RigidTransform::IDENTITY);
+    same_list("local_origin", &frame.to_world([0.0; 3]), local_origin);
+    for (i, row) in list(rotation).iter().enumerate() {
+        let unit = std::array::from_fn(|k| if k == i { 1.0 } else { 0.0 });
+        // `Rᵀ e_i` is the row `i` of the rotation.
+        same_list("rotation", &frame.vector_to_world(unit), row);
+    }
+}
+
+/// Check that a mesh job has the placeholder grid of Python, the tetrahedra of the grid
+/// `(origin, step, cells)`, the cell search and the faces of the mesh.
+fn check_mesh(job: &Job, order: Order, origin: [f64; 3], step: [f64; 3], cells: [usize; 3]) {
+    assert_eq!(job.grid.origin, [0.0; 3]);
+    assert_eq!(job.grid.nsteps, [2; 3]);
+    assert_eq!(job.grid.step_vector, [1.0; 3]);
+    let mesh = job.mesh.as_ref().expect("mesh job");
+    assert!(mesh.fold.is_none());
+    assert_eq!(mesh.support.order(), order);
+    assert_eq!(mesh.support.frame(), job.frame.as_ref());
+
+    let Search::Cells {
+        origin: search_origin,
+        nsteps_cells,
+        step_vector,
+    } = &*mesh.extra.search
+    else {
+        panic!("the search is not `Search::Cells`");
+    };
+    same_numbers("search origin", search_origin, &origin);
+    same_numbers("search step", step_vector, &step);
+    assert_eq!(*nsteps_cells, cells);
+
+    let grid = StructuredGrid3D::new(origin, cells.map(|c| c + 1), step);
+    let expected = TetraSupport::from_grid(&grid, order, job.frame).expect("expected mesh");
+    assert_eq!(mesh.support.n_nodes(), expected.n_nodes());
+    assert_eq!(mesh.support.n_elements(), expected.n_elements());
+    for e in 0..expected.n_elements() {
+        assert_eq!(mesh.support.element(e), expected.element(e), "element {e}");
+    }
+    same_numbers(
+        "mesh nodes",
+        mesh.support.nodes().as_flattened(),
+        expected.nodes().as_flattened(),
+    );
+
+    let faces = mesh.extra.faces.as_ref().expect("faces");
+    let own = mesh.support.faces();
+    assert_eq!(faces.pairs, own.pairs);
+    assert_eq!(faces.nodes, own.nodes);
+    assert_eq!(faces.normals, own.normals);
+    assert_eq!(mesh.check(), Ok(()));
+}
+
+/// Compare the support of a job with a reference file.
+fn same_support(job: &Job, expected: &Value) {
+    let three = |key: &str| -> [f64; 3] { std::array::from_fn(|k| number(&expected[key][k])) };
+    let (origin, step) = (three("origin"), three("step"));
+    let cells: [usize; 3] =
+        std::array::from_fn(|k| expected["cells"][k].as_u64().expect("cells") as usize);
+    match expected["support"].as_str().expect("support") {
+        "grid" => {
+            assert!(job.mesh.is_none(), "not a grid job");
+            same_numbers("origin", &job.grid.origin, &origin);
+            same_numbers("step", &job.grid.step_vector, &step);
+            assert_eq!(job.grid.nsteps, cells.map(|c| c + 1));
+        }
+        "tetra_p1" => {
+            check_mesh(job, Order::P1, origin, step, cells);
+            let faces = job.mesh.as_ref().and_then(|m| m.extra.faces.as_ref());
+            assert!(faces.is_some_and(|f| f.quadrature.is_none()));
+        }
+        other => panic!("unknown support {other}"),
+    }
+    same_frame(
+        job.frame.as_ref(),
+        &expected["local_origin"],
+        &expected["rotation"],
+    );
+}
+
+/// Compare each data table of a job with a reference file.
+fn same_data(job: &Job, expected: &Value) {
+    let d = &job.data;
+    let tables = [
+        ("value", &d.value),
+        ("gradient", &d.gradient),
+        ("normal", &d.normal),
+        ("tangent", &d.tangent),
+        ("interface", &d.interface),
+        ("inequality", &d.inequality),
+        ("inequality_pairs", &d.inequality_pairs),
+    ];
+    let expected = expected.as_object().expect("data");
+    assert_eq!(expected.len(), tables.len());
+    for (name, t) in tables {
+        let e = &expected[name];
+        // An empty table can have any number of columns.
+        if !list(&e["values"]).is_empty() {
+            assert_eq!(t.cols as u64, e["cols"].as_u64().expect("cols"), "{name}");
+        }
+        same_list(name, &t.values, &e["values"]);
+    }
+}
+
+/// Compare the selections, the regulariser, the settings and the mesh weights of a job.
+fn same_inputs(job: &Job, expected: &Value) {
+    let i = &job.inputs;
+    let selections = &expected["selections"];
+    for (name, rows) in [
+        ("value", &i.value),
+        ("gradient", &i.gradient),
+        ("normal", &i.normal),
+        ("tangent", &i.tangent),
+        ("value_bound", &i.value_bound),
+    ] {
+        same_rows(name, &rows.rows, &selections[name]["rows"]);
+        same_list(name, &rows.weights, &selections[name]["weights"]);
+    }
+    match &i.interface {
+        None => assert!(selections["interface"].is_null(), "no interface rows"),
+        Some((rows, weight)) => {
+            same_rows("interface", rows, &selections["interface"][0]);
+            same_numbers(
+                "interface weight",
+                &[*weight],
+                &[number(&selections["interface"][1])],
+            );
+        }
+    }
+    let (p, e) = (&i.pair_bound, &selections["pair_bound"]);
+    same_rows("pair a", &p.a, &e["a"]);
+    same_rows("pair b", &p.b, &e["b"]);
+    same_list("pair lower", &p.lower, &e["lower"]);
+    same_list("pair upper", &p.upper, &e["upper"]);
+    same_list("pair weights", &p.weights, &e["weights"]);
+
+    let regularisation =
+        ["dxx", "dyy", "dzz", "dxy", "dxz", "dyz"].map(|k| number(&expected["regularisation"][k]));
+    same_numbers("regularisation", &i.regularisation, &regularisation);
+    let border = ["dx", "dy", "dz"].map(|k| number(&expected["border"][k]));
+    same_numbers("border", &i.border, &border);
+    assert!(list(&expected["directional"]).is_empty());
+    assert!(i.directional.is_empty());
+    same_numbers(
+        "ridge_factor",
+        &[i.ridge_factor.expect("ridge_factor")],
+        &[number(&expected["ridge_factor"])],
+    );
+
+    let settings = expected["settings"].as_object().expect("settings");
+    assert_eq!(i.settings.len(), settings.len(), "{:?}", i.settings);
+    for (name, e) in settings {
+        match setting(job, name) {
+            Some(SettingValue::Int(a)) => assert_eq!(Some(*a), e.as_i64(), "{name}"),
+            Some(SettingValue::Float(a)) => same_numbers(name, &[*a], &[number(e)]),
+            other => panic!("setting {name}: {other:?}"),
+        }
+    }
+
+    let weights = &expected["mesh_weights"];
+    match &job.mesh {
+        None => assert!(weights.is_null()),
+        Some(mesh) => {
+            let w = &mesh.weights;
+            same_numbers(
+                "mesh_weights",
+                &[w.cgw, w.cpw, w.npw, w.gpw, w.tpw, w.steepness],
+                &["cgw", "cpw", "npw", "gpw", "tpw", "steepness"].map(|k| number(&weights[k])),
+            );
+            assert_eq!(
+                w.quadrature_points.map(|n| n as u64),
+                weights["quadrature_points"].as_u64()
+            );
+        }
+    }
+}
+
+/// Compare the instructions of the golden case `case` with the Python job (SC-001).
+fn golden(case: &str) {
+    let expected = reference(case);
+    let recipe: PathBuf = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../tests/model_golden/cases")
+        .join(case)
+        .join("recipe.yaml");
+    let opts = LoadOptions {
+        solved_fields: false,
+        threads: 1,
+    };
+    let engine = Engine::from_recipe_file(&recipe, Arc::new(PanicFactory), opts).expect("engine");
+    let feature = expected["feature"].as_str().expect("feature");
+    let job = engine
+        .instructions(feature)
+        .unwrap_or_else(|e| panic!("{case}: {e}"));
+    assert_eq!(job.name, feature);
+    let method = if job.mesh.is_none() { "fdi" } else { "pli" };
+    assert_eq!(Some(method), expected["method"].as_str());
+    same_support(&job, &expected);
+    same_data(&job, &expected["data"]);
+    same_inputs(&job, &expected);
+}
+
+#[test]
+fn golden_an_dipping_plane() {
+    golden("an_dipping_plane");
+}
+
+#[test]
+fn golden_an_flat_layers() {
+    golden("an_flat_layers");
+}
+
+#[test]
+fn golden_ex_advanced_1_map_foliation() {
+    golden("ex_advanced_1_map_foliation");
+}
+
+#[test]
+fn golden_ex_advanced_3_local_weights_a() {
+    golden("ex_advanced_3_local_weights_a");
+}
+
+#[test]
+fn golden_ex_basic_2_surface_modelling() {
+    golden("ex_basic_2_surface_modelling");
+}
+
+#[test]
+fn golden_ex_fold_1_foliation() {
+    golden("ex_fold_1_foliation");
+}
+
+#[test]
+fn golden_rotated_box() {
+    let expected = reference("rotated_box");
+    let engine = engine(&expected["recipe"].to_string());
+    let feature = expected["feature"].as_str().expect("feature");
+    let job = engine
+        .instructions(feature)
+        .unwrap_or_else(|e| panic!("rotated box: {e}"));
+    same_support(&job, &expected);
+    same_data(&job, &expected["data"]);
+    assert!(job.inputs.directional.is_empty());
+    assert_eq!(job.inputs.ridge_factor, Some(1e-8));
+}
+
+/// The settings of the small P2 case.
+fn p2_settings() -> Value {
+    // The buffer is 0.3, so the domain growth changes nothing.
+    json!({
+        "interpolatortype": "P2", "nelements": 20, "buffer": 0.3,
+        "regularisation": 6.0, "cpw": 2.0, "npw": 3.0, "gpw": 4.0, "tpw": 5.0,
+    })
+}
+
+/// Python makes no job for plain P2, so this test states the expected job.
+#[test]
+fn golden_p2_job() {
+    let job = job(p2_settings(), &point_rows());
+    // The box of side 1000 grows by 0.3 * 1000 on each side. Its side is 1600.
+    // `step = (1600^3 / 20)^(1/3)`, so there are `ceil(20^(1/3)) = 3` cells on each axis.
+    check_mesh(&job, Order::P2, [-300.0; 3], [1600.0 / 3.0; 3], [3; 3]);
+    let frame = job.frame.unwrap_or(RigidTransform::IDENTITY);
+    assert_eq!(frame, RigidTransform::IDENTITY);
+
+    let mesh = job.mesh.as_ref().expect("mesh");
+    let faces = mesh.extra.faces.as_ref().expect("faces");
+    let q = faces.quadrature.as_ref().expect("quadrature");
+    assert_eq!(q.per_face, 3);
+    assert!(!faces.nodes.is_empty());
+    let mut points = vec![];
+    for face in &faces.nodes {
+        let v = face.map(|n| mesh.support.nodes()[n as usize]);
+        for (s, t) in [
+            (1.0 / 6.0, 1.0 / 6.0),
+            (2.0 / 3.0, 1.0 / 6.0),
+            (1.0 / 6.0, 2.0 / 3.0),
+        ] {
+            points.extend((0..3).map(|k| (1.0 - s - t) * v[0][k] + s * v[1][k] + t * v[2][k]));
+        }
+    }
+    same_numbers("quadrature points", &q.points, &points);
+    same_numbers(
+        "quadrature weights",
+        &q.weights,
+        &vec![1.0 / 6.0; 3 * faces.nodes.len()],
+    );
+
+    let w = &mesh.weights;
+    // `cgw` comes from `regularisation`.
+    close(
+        &[w.cgw, w.cpw, w.npw, w.gpw, w.tpw, w.steepness],
+        &[6.0, 2.0, 3.0, 4.0, 5.0, 0.01],
+    );
+    assert_eq!(w.quadrature_points, None);
+
+    assert_eq!(table(&job.data.value, 5), [[100.0, 200.0, 300.0, 5.0, 2.0]]);
+    assert_eq!(table(&job.data.normal, 7).len(), 2);
+    assert_eq!(table(&job.data.tangent, 7).len(), 1);
+    assert!(table(&job.data.gradient, 7).is_empty());
+    let i = &job.inputs;
+    for rows in [&i.value, &i.gradient, &i.normal, &i.tangent, &i.value_bound] {
+        assert!(rows.rows.is_empty() && rows.weights.is_empty());
+    }
+    assert!(i.interface.is_none() && i.pair_bound.a.is_empty());
+    assert_eq!(i.regularisation, [0.0; 6]);
+    assert_eq!(i.border, [0.0; 3]);
+    assert!(i.directional.is_empty());
+    assert_eq!(i.ridge_factor, Some(1e-8));
+    assert_eq!(i.settings.len(), 1, "{:?}", i.settings);
+    let Some(SettingValue::Float(tol)) = setting(&job, "tol") else {
+        panic!("no tol");
+    };
+    // `1e-10 * max(maximum - origin)`.
+    close(&[*tol], &[1e-7]);
+}
+
+/// The P2 job builds with the real method. The data are the flat field `v = z`.
+#[test]
+fn golden_p2_builds() {
+    let mut rows = vec![];
+    for x in [250.0, 500.0, 750.0] {
+        for y in [250.0, 500.0, 750.0] {
+            for z in [250.0, 750.0] {
+                rows.push(json!({"X": x, "Y": y, "Z": z, "val": z}));
+            }
+            rows.push(json!({"X": x, "Y": y, "Z": 500.0, "nx": 0.0, "ny": 0.0, "nz": 1.0}));
+        }
+    }
+    let settings = json!({"interpolatortype": "P2", "nelements": 20, "buffer": 0.3});
+    let opts = LoadOptions {
+        solved_fields: false,
+        threads: 1,
+    };
+    let text = recipe_text_raw(&[foliation("a", settings, &rows)]);
+    let mut engine = Engine::from_recipe_str(&text, true, None, Arc::new(StandardFactory), opts)
+        .expect("engine");
+    let report = engine.update().expect("build");
+    assert_eq!(report.built, ["a"]);
+    assert!(report.reports.iter().all(|r| r.converged));
+
+    let points = [
+        300.0, 400.0, 300.0, 600.0, 450.0, 500.0, 520.0, 700.0, 700.0,
+    ];
+    let values = engine.evaluate_feature("a", &points).expect("values");
+    assert_eq!(values.len(), 3);
+    for (value, point) in values.iter().zip(points.as_chunks::<3>().0) {
+        // 5 % of the side of the box.
+        assert!((value - point[2]).abs() < 50.0, "{point:?}: {value}");
+    }
 }

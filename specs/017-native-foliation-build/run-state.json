@@ -35,6 +35,11 @@
       "wave": 6,
       "base": "7ed76cc2",
       "review": "changes needed; 4 fixed, re-reviewed with the next wave"
+    },
+    {
+      "wave": 7,
+      "base": "c47c3aa2",
+      "review": "pending"
     }
   ],
   "runs": {
@@ -87,6 +92,30 @@
       }
     ],
     "T017": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T008": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T013": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T015": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T018": [
       {
         "model": "sonnet",
         "result": "pass"

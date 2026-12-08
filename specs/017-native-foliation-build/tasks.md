@@ -124,7 +124,7 @@
     `mod common;` gives helpers.
     Added during the build, priority over the text above: D3 step 3 (from T003): a weight that is not finite (NaN or infinity) is 1.0. A value, gradient, normal, tangent or interface row that is not finite is excluded. A row is in the inequality family only if `l` and `u` are not NaN, and in the pair family only if `pair_id` is not NaN; a row that is not a member is not an excluded row. A member row with a position that is not finite, or an infinite `l`, `u` or `pair_id`, or `l >= u`, gives an `Instructions` error. A vector with norm below 1e-14 (world frame) is excluded.
 
-- [ ] T008 [US1] [M] Test: support geometry, the 6 golden jobs and the P2 job (FR-001, SC-001).
+- [x] T008 [US1] [M] Test: support geometry, the 6 golden jobs and the P2 job (FR-001, SC-001).
   - Files: `packages/loop_model_core/tests/instructions.rs`
   - Needs: T002, T007
   - Wave: 7
@@ -179,7 +179,7 @@
     `evaluate_feature` and `evaluate_gradients(feature, &points)`. With an unsupported event, `evaluate_ids` gives `UnsupportedEvents` with the names.
     SC-002: build `../../tests/model_golden/cases/an_flat_layers/recipe.yaml`; compare ids with the array `ids` of `reference.npz` (the grid and point order are in `tests/model_golden/measures.py`), for points farther than 1e-3 x largest box side from z = a unit boundary (from the column of the recipe). 100 % must agree. Read the npz with `zip` and `npyz`.
 
-- [ ] T013 [US1] [M] Make the stratigraphic groups from the recipe column (plan D5).
+- [x] T013 [US1] [M] Make the stratigraphic groups from the recipe column (plan D5).
   - Files: `packages/loop_model_core/src/groups.rs`
   - Needs: T012
   - Wave: 7
@@ -199,12 +199,13 @@
     `UpdateReport.not_built_events`, `blocked`, `excluded_rows`. Remove `NoJobSource`; keep the `NoCallback` check before any build.
     `engine_update.rs`: `a_stale_feature_with_no_job_source_is_an_error` now expects `Instructions` for `other` ("no data"), snapshot and stale unchanged. The example recipe test now expects `Ok`, nothing built, `not_built_events` has the fault event, and `stale()` still `["fault"]`.
     Added during the build (probes of T005): `update` accepts new slot indices only if they are contiguous from `model().features.len()`: in one update give new features consecutive indices from that length, give no index to a blocked or unbuilt feature, and do not reuse the slot of a removed feature.
+    Added during the build, priority over the build set above (plan D6): the build set also has each foliation that is not blocked and whose slot in `model().features` is None (a foliation that was blocked and is not blocked now can keep its `indices` entry); it is built in that slot.
 
 **Checkpoint US1**: `cargo test --release --test instructions --test update_foliation us1_` and `golden_` pass.
 
 ## Phase 4: User story 2, edit and partial update (P1)
 
-- [ ] T015 [US2] [M] Test: partial update and undo (FR-008, FR-009, SC-003, SC-004).
+- [x] T015 [US2] [M] Test: partial update and undo (FR-008, FR-009, SC-003, SC-004).
   - Files: `packages/loop_model_core/tests/update_foliation.rs`
   - Needs: T012
   - Wave: 7
@@ -240,7 +241,7 @@
     The reader behaves as now (grid only) and returns `FieldSupport::Grid`. `load.rs` `grid_field` reads the grid from the support.
     `tests/fields_file.rs`: change `f.grid.x` to a match on `FieldSupport::Grid`; no other expectation changes. Re-export in `lib.rs`.
 
-- [ ] T018 [US3] [M] Test: write, read, save and load solved fields (FR-010, SC-005, story 3).
+- [x] T018 [US3] [M] Test: write, read, save and load solved fields (FR-010, SC-005, story 3).
   - Files: `packages/loop_model_core/tests/solved_fields.rs`, `packages/loop_model_core/tests/fields_file.rs`
   - Needs: T005, T017
   - Wave: 7

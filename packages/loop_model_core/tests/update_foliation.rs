@@ -7,12 +7,18 @@ pub mod common;
 use std::io::Read;
 use std::path::Path;
 use std::sync::Arc;
+use std::time::Instant;
 
 use common::recipe_text_raw;
 use loop_interpolation_core::StandardFactory;
 use loop_model_core::api::{Engine, LoadOptions};
 use loop_model_core::error::ModelError;
-use loop_model_core::recipe::ColumnElement;
+use loop_model_core::recipe::{
+    BoundingBoxEntry, ColumnElement, CutEntry, Feature, Keep, UnitEntry,
+};
+use loop_model_core::{
+    CellValue, ColumnEdit, DataTarget, Edit, Relationship, RowEdit, SettingsBlock,
+};
 use serde_json::{Value, json};
 
 /// The empty column of `recipe_text_raw`.
@@ -365,4 +371,389 @@ fn us1_an_flat_layers_gives_the_reference_unit_ids() {
     }
     assert!(compared > 0, "no point is compared");
     assert_eq!(different, 0, "{different} of {compared} ids are different");
+}
+
+// ---------------------------------------------------------------- user story 2
+
+/// The foliations "A" (level 0) and "B" (level 500), with no column.
+fn two_foliations() -> String {
+    recipe_text_raw(&[flat("A", 0.0, "", false), flat("B", 500.0, "", false)])
+}
+
+/// Make an engine and run its first update.
+fn built(text: &str) -> Engine {
+    let mut engine = engine(text);
+    engine.update().expect("first update");
+    engine
+}
+
+/// Apply each edit. Each edit is valid.
+fn apply(engine: &mut Engine, edits: impl IntoIterator<Item = Edit>) {
+    for edit in edits {
+        engine.edit(edit).expect("a valid edit");
+    }
+}
+
+/// The bits of the values of a feature at some points.
+fn bits(engine: &Engine, feature: &str) -> Vec<u64> {
+    engine
+        .evaluate_feature(feature, &column_points(&[150.0, 420.0, 730.0]))
+        .expect("values")
+        .into_iter()
+        .map(f64::to_bits)
+        .collect()
+}
+
+fn set_cell(feature: &str, row: usize, column: &str, value: CellValue) -> Edit {
+    Edit::Data {
+        target: DataTarget::Feature(feature.to_string()),
+        rows: RowEdit::Set {
+            row,
+            column: column.to_string(),
+            value,
+        },
+    }
+}
+
+fn setting(feature: &str, key: &str, value: Value) -> Edit {
+    Edit::Setting {
+        feature: feature.to_string(),
+        block: SettingsBlock::Main,
+        key: key.to_string(),
+        value: Some(value),
+    }
+}
+
+/// Add a flat foliation with inline data.
+fn add_flat(name: &str, level: f64) -> Edit {
+    let entry: Feature = serde_json::from_str(&flat(name, level, "", false)).expect("entry");
+    Edit::AddFeature {
+        entry: Box::new(entry),
+        data: None,
+    }
+}
+
+fn remove(name: &str) -> Edit {
+    Edit::RemoveFeature {
+        name: name.to_string(),
+    }
+}
+
+/// The cut of "A" by "B".
+fn cut_of_a() -> Relationship {
+    Relationship::Cut {
+        target: "A".to_string(),
+        entry: CutEntry {
+            feature: "B".to_string(),
+            keep: Keep::Below,
+            value: 0.0,
+        },
+    }
+}
+
+/// One group of the feature "A": the unit 1 from 0 to 300 and the unit 2 above 300.
+fn two_units() -> String {
+    let elements = [
+        unit("lower", r#","uuid":"u1","id":1,"max_value":300"#),
+        unit("upper", r#","uuid":"u2","id":2,"min_value":300"#),
+    ];
+    let features = [flat("A", 0.0, "", false)];
+    with_column(&features, &elements, r#""Group_0":"A""#)
+}
+
+/// Move the boundary of the units of `two_units` to `level`.
+fn move_boundary(level: f64) -> [Edit; 2] {
+    let replace = |name: &str, uuid: &str, id: i64, min: Option<f64>, max: Option<f64>| {
+        Edit::Column(ColumnEdit::Replace {
+            uuid: uuid.to_string(),
+            element: ColumnElement::Unit(UnitEntry {
+                colour: None,
+                id: Some(id),
+                max_value: max,
+                min_value: min,
+                name: name.to_string(),
+                thickness: None,
+                uuid: Some(uuid.to_string()),
+            }),
+        })
+    };
+    [
+        replace("lower", "u1", 1, None, Some(level)),
+        replace("upper", "u2", 2, Some(level), None),
+    ]
+}
+
+#[test]
+fn us2_a_data_edit_builds_only_the_edited_foliation() {
+    let mut engine = built(&two_foliations());
+    let (a, b) = (bits(&engine, "A"), bits(&engine, "B"));
+
+    // Row 0 is a value row. Its value was z - 0 = 200.
+    apply(
+        &mut engine,
+        [set_cell("A", 0, "val", CellValue::Float(350.0))],
+    );
+    let report = engine.update().expect("update");
+    assert_eq!(report.built, names(&["A"]));
+    assert_eq!(report.reports.len(), 1);
+    assert!(engine.stale().is_empty());
+    assert_ne!(bits(&engine, "A"), a, "the data edit changes A");
+    assert_eq!(bits(&engine, "B"), b);
+
+    // A new engine of the saved recipe makes the same instructions.
+    let dir = Path::new(env!("CARGO_TARGET_TMPDIR"))
+        .join(format!("us2_data_edit_{}", std::process::id()));
+    std::fs::create_dir_all(&dir).expect("folder");
+    let path = dir.join("model.yaml");
+    engine.save(&path).expect("save");
+    let new = Engine::from_recipe_file(&path, Arc::new(StandardFactory), options()).expect("load");
+    let expected = new
+        .instructions("A")
+        .expect("instructions of the new engine");
+    let found = engine.instructions("A").expect("instructions");
+    assert_eq!(format!("{found:?}"), format!("{expected:?}"));
+}
+
+#[test]
+fn us2_a_unit_value_edit_builds_nothing_and_gives_new_ids() {
+    let mut engine = built(&two_units());
+    let points = column_points(&[150.0, 420.0, 730.0]);
+    assert_eq!(engine.evaluate_ids(&points).expect("ids"), vec![1, 2, 2]);
+    let a = bits(&engine, "A");
+
+    apply(&mut engine, move_boundary(600.0));
+    let report = engine.update().expect("update");
+    assert!(report.built.is_empty(), "built: {:?}", report.built);
+    assert!(report.reports.is_empty(), "a column edit solves nothing");
+    assert_eq!(engine.evaluate_ids(&points).expect("ids"), vec![1, 1, 2]);
+    assert_eq!(bits(&engine, "A"), a);
+}
+
+/// SC-004. Run with `--release -- --ignored`. The reference computer is an Apple M2 Pro.
+#[test]
+#[ignore = "a time limit that depends on the computer"]
+fn us2_unit_edit_is_fast() {
+    let mut engine = built(&two_units());
+    apply(&mut engine, move_boundary(600.0));
+
+    let start = Instant::now();
+    let report = engine.update().expect("update");
+    let time = start.elapsed();
+    println!("update after a unit value edit: {time:?}");
+    assert!(report.built.is_empty());
+    assert!(time.as_secs_f64() < 0.010, "{time:?}");
+}
+
+#[test]
+fn us2_an_added_foliation_is_the_only_build() {
+    let mut engine = built(&two_foliations());
+    let (a, b) = (bits(&engine, "A"), bits(&engine, "B"));
+
+    apply(&mut engine, [add_flat("C", 250.0)]);
+    let report = engine.update().expect("update");
+    assert_eq!(report.built, names(&["C"]));
+    assert_flat(&engine, "C", 250.0);
+    assert_eq!(bits(&engine, "A"), a);
+    assert_eq!(bits(&engine, "B"), b);
+}
+
+#[test]
+fn us2_the_points_of_a_removed_foliation_of_a_group_have_no_id() {
+    // "A" is the older group. The unit of "B" starts at z = 500.
+    let features = [flat("A", 0.0, "", false), flat("B", 500.0, "", false)];
+    let elements = [
+        unit("old", r#","id":1"#),
+        MARKER.to_string(),
+        unit("young", r#","id":10"#),
+    ];
+    let mapping = r#""Group_0":"B","Group_1":"A""#;
+    let mut engine = built(&with_column(&features, &elements, mapping));
+    let points = column_points(&[150.0, 730.0]);
+    assert_eq!(engine.evaluate_ids(&points).expect("ids"), vec![1, 10]);
+    let b = bits(&engine, "B");
+
+    apply(&mut engine, [remove("A")]);
+    let report = engine.update().expect("update");
+    assert!(report.built.is_empty(), "built: {:?}", report.built);
+    assert_eq!(engine.evaluate_ids(&points).expect("ids"), vec![-1, 10]);
+    assert_eq!(bits(&engine, "B"), b);
+    assert!(
+        engine
+            .evaluate_feature("A", &column_points(&[500.0]))
+            .is_err()
+    );
+}
+
+#[test]
+fn us2_a_removed_foliation_that_is_added_again_is_built_again() {
+    // With an update between the two edits, and with none.
+    for update_between in [true, false] {
+        let mut engine = built(&two_foliations());
+        let b = bits(&engine, "B");
+
+        apply(&mut engine, [remove("A")]);
+        if update_between {
+            let report = engine.update().expect("update after the removal");
+            assert!(report.built.is_empty(), "built: {:?}", report.built);
+        }
+        apply(&mut engine, [add_flat("A", 250.0)]);
+        let report = engine.update().expect("update");
+        assert_eq!(report.built, names(&["A"]));
+        assert_flat(&engine, "A", 250.0);
+        assert_eq!(bits(&engine, "B"), b);
+    }
+}
+
+#[test]
+fn us2_a_box_edit_builds_each_foliation() {
+    let mut engine = built(&two_foliations());
+
+    let entry = BoundingBoxEntry {
+        maximum: [1000.0, 1000.0, 1200.0],
+        ..engine.recipe().model.bounding_box.clone()
+    };
+    apply(&mut engine, [Edit::BoundingBox(entry)]);
+    let report = engine.update().expect("update");
+    assert_eq!(sorted(report.built), names(&["A", "B"]));
+    assert_flat(&engine, "A", 0.0);
+    assert_flat(&engine, "B", 500.0);
+}
+
+#[test]
+fn us2_a_blocked_foliation_has_no_values_and_the_removal_of_its_cut_builds_it() {
+    let mut engine = built(&two_foliations());
+    let (a, b) = (bits(&engine, "A"), bits(&engine, "B"));
+    let point = column_points(&[500.0]);
+
+    // "A" was built before. It is now blocked. This is not a failure.
+    apply(&mut engine, [Edit::AddRelationship(cut_of_a())]);
+    let edited = engine.definition().clone();
+    for _ in 0..2 {
+        let report = engine.update().expect("a blocked foliation is no failure");
+        assert!(report.built.is_empty(), "built: {:?}", report.built);
+        assert_eq!(report.blocked, names(&["A"]));
+        assert!(engine.evaluate_feature("A", &point).is_err());
+        assert_eq!(bits(&engine, "B"), b);
+        assert!(*engine.definition() == edited, "the edit stays");
+    }
+
+    apply(&mut engine, [Edit::RemoveRelationship(cut_of_a())]);
+    let report = engine.update().expect("update");
+    assert_eq!(report.built, names(&["A"]));
+    assert!(report.blocked.is_empty());
+    assert_eq!(bits(&engine, "A"), a);
+}
+
+#[test]
+fn us2_the_removal_of_the_last_cut_of_a_new_engine_builds_the_foliation() {
+    let cut = r#","cut_by":[{"feature":"B","keep":"below","value":0.0}]"#;
+    let features = [flat("A", 0.0, cut, false), flat("B", 500.0, "", false)];
+    let mut engine = engine(&recipe_text_raw(&features));
+    let report = engine.update().expect("first update");
+    assert_eq!(report.built, names(&["B"]));
+    assert_eq!(report.blocked, names(&["A"]));
+    let b = bits(&engine, "B");
+
+    apply(&mut engine, [Edit::RemoveRelationship(cut_of_a())]);
+    let report = engine.update().expect("update");
+    assert_eq!(report.built, names(&["A"]));
+    assert_flat(&engine, "A", 0.0);
+    assert_eq!(bits(&engine, "B"), b);
+}
+
+/// Make three built foliations. Then apply good edits and the edits `bad` of "B". The
+/// update must fail and undo all of them. Return its error.
+fn failed_update(bad: Vec<Edit>) -> ModelError {
+    let features = [
+        flat("A", 0.0, "", false),
+        flat("B", 500.0, "", false),
+        flat("C", 250.0, "", false),
+    ];
+    let mut engine = engine(&recipe_text_raw(&features));
+    // The revision of "C" is 1. The undo must give it back.
+    engine.mark_changed("C").expect("mark C");
+    engine.update().expect("first update");
+    let definition = engine.definition().clone();
+    let values = ["A", "B", "C"].map(|name| bits(&engine, name));
+
+    // "A" is before "B" and "D" is after "B" in the build order.
+    apply(
+        &mut engine,
+        [
+            set_cell("A", 0, "val", CellValue::Float(350.0)),
+            remove("C"),
+            add_flat("D", 100.0),
+        ],
+    );
+    apply(&mut engine, bad);
+    let error = engine.update().expect_err("the update must fail");
+
+    assert!(
+        *engine.definition() == definition,
+        "the edits are not undone: {error}"
+    );
+    assert!(engine.stale().is_empty(), "stale: {:?}", engine.stale());
+    assert_eq!(engine.revision("C"), Some(1));
+    assert_eq!(engine.revision("D"), None);
+    assert_eq!(["A", "B", "C"].map(|name| bits(&engine, name)), values);
+    assert!(matches!(
+        engine.evaluate_feature("D", &column_points(&[500.0])),
+        Err(ModelError::UnknownFeature { .. })
+    ));
+
+    // No edit is pending.
+    let report = engine.update().expect("update after the failure");
+    assert!(report.built.is_empty(), "built: {:?}", report.built);
+    assert_eq!(["A", "B", "C"].map(|name| bits(&engine, name)), values);
+    error
+}
+
+#[test]
+fn us2_a_bad_setting_undoes_all_pending_edits() {
+    match failed_update(vec![setting("B", "solver", json!("lu"))]) {
+        ModelError::Instructions { feature, reason } => {
+            assert_eq!(feature, "B");
+            assert!(reason.contains("solver"), "{reason}");
+        }
+        other => panic!("Instructions is expected, found {other:?}"),
+    }
+}
+
+#[test]
+fn us2_a_foliation_with_no_data_undoes_all_pending_edits() {
+    // Keep only the first row, a value row, and remove its value.
+    let bad = vec![
+        Edit::Data {
+            target: DataTarget::Feature("B".to_string()),
+            rows: RowEdit::Remove((1..54).collect()),
+        },
+        set_cell("B", 0, "val", CellValue::Null),
+    ];
+    match failed_update(bad) {
+        ModelError::Instructions { feature, reason } => {
+            assert_eq!(feature, "B");
+            assert!(reason.contains("no data"), "{reason}");
+        }
+        other => panic!("Instructions is expected, found {other:?}"),
+    }
+}
+
+#[test]
+fn us2_a_solve_that_does_not_converge_undoes_all_pending_edits() {
+    match failed_update(vec![setting("B", "solver_kwargs", json!({"maxiter": 1}))]) {
+        ModelError::NoConvergence { feature } => assert_eq!(feature, "B"),
+        other => panic!("NoConvergence is expected, found {other:?}"),
+    }
+}
+
+#[test]
+fn us2_a_mark_stays_after_a_failed_update() {
+    let mut engine = built(&two_foliations());
+    engine.mark_changed("A").expect("mark A");
+    apply(&mut engine, [setting("B", "solver", json!("lu"))]);
+
+    assert!(engine.update().is_err());
+    assert_eq!(engine.stale(), names(&["A"]));
+    let report = engine.update().expect("update");
+    assert_eq!(report.built, names(&["A"]));
 }
