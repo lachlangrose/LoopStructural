@@ -286,6 +286,35 @@ native PLI and P2 methods (spec 015): mesh interpolation in loop_interpolation_c
 A call that no shim can keep goes here, with a major-version note.
 Today the list is: none.
 
+### Rust-only modelling workflow (specs 016 on)
+Decision date: 2026-12-08 (maintainer decision).
+
+The modelling workflow must run from Rust with no Python. Python becomes a
+thin wrapper. The work is about two things: the record of the relationships
+between geological events, and the correct instructions for the
+interpolation methods. The tests of the methods are not part of these specs.
+A change of one part of a model must not make it necessary to build the whole
+model again.
+
+One spec for each step:
+
+1. Recipe model and relationships (`specs/016-rust-recipe-model`). Built on branch `feat/016-rust-recipe-model`. Recipe, data, events, relationships, edits, impact report and save are in `loop-model-core`. No solve.
+2. Foliation (`specs/017-native-foliation-build`). Specified.
+3. Unconformity: erode and onlap.
+4. Fault: one fault, its frame, its displacement and the features that it
+   acts on. This includes several faults that do not touch each other.
+5. Faulted fault: a younger fault displaces an older one.
+6. Abutting fault.
+7. Splay.
+8. Fold: fold frames and folded features. The rotation profile is supplied or
+   fitted in Rust. This changes spec 011 C-004, which keeps the fit in Python.
+
+Steps 3 to 8 have no spec yet. Each one gets a number when it is written. The
+fold step does not depend on steps 5 to 7. Domain faults get their own small
+spec. Surfaces and block model export, then a Python object and a command line
+on the engine, come after these steps. `GeologicalModel` does not change in
+specs 016 and 017.
+
 ## Stage sequence
 
 - [x] **Stage 0 — Planning infra.** This file, release/versioning/compat

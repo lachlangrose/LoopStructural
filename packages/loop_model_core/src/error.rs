@@ -19,6 +19,17 @@ pub enum ModelError {
     NoJobSource { feature: String },
     /// The model has no feature of this name.
     UnknownFeature { name: String },
+    /// A data table is not valid. `line` is the line in `file`.
+    Data {
+        file: String,
+        line: u64,
+        column: String,
+        reason: String,
+    },
+    /// An edit of the model is not valid.
+    Edit { reason: String },
+    /// `users` need the item `name`.
+    InUse { name: String, users: Vec<String> },
     /// An error of the core crate.
     Core(CoreError),
     /// An error of a native build.
@@ -45,6 +56,19 @@ impl fmt::Display for ModelError {
                 write!(f, "feature {feature} needs a job source, and there is none")
             }
             ModelError::UnknownFeature { name } => write!(f, "unknown feature {name}"),
+            ModelError::Data {
+                file,
+                line,
+                column,
+                reason,
+            } => write!(
+                f,
+                "data error in {file}, line {line}, column {column}: {reason}"
+            ),
+            ModelError::Edit { reason } => write!(f, "edit error: {reason}"),
+            ModelError::InUse { name, users } => {
+                write!(f, "{name} is in use by: {}", users.join(", "))
+            }
             ModelError::Core(e) => write!(f, "{e}"),
             ModelError::Build(e) => write!(f, "build error: {e:?}"),
         }

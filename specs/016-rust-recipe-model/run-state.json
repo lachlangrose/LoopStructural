@@ -1,0 +1,288 @@
+{
+  "spec": "016-rust-recipe-model",
+  "worktree": "/Users/lgrose/dev/LoopStructural-rs-016",
+  "branch": "feat/016-rust-recipe-model",
+  "review_mode": "wave",
+  "start_commit": "7b5ed8e1",
+  "waves": [
+    {
+      "wave": 1,
+      "base": "7b5ed8e1",
+      "review": "skipped (documents only)"
+    },
+    {
+      "wave": 2,
+      "base": "acea1f53",
+      "review": "pass"
+    },
+    {
+      "wave": 3,
+      "base": "2df00a20",
+      "review": "pass"
+    },
+    {
+      "wave": 4,
+      "base": "d1409ebe",
+      "review": "pass"
+    },
+    {
+      "wave": 5,
+      "base": "f3e470b8",
+      "review": "pass (second round)"
+    },
+    {
+      "wave": 6,
+      "base": "db9adbc2",
+      "review": "pass"
+    },
+    {
+      "wave": 7,
+      "base": "04aed5c3",
+      "review": "pass"
+    },
+    {
+      "wave": 8,
+      "base": "9866aabc",
+      "review": "pass"
+    },
+    {
+      "wave": 9,
+      "base": "ff31355c",
+      "review": "pass"
+    },
+    {
+      "wave": 10,
+      "base": "ec7b0711",
+      "review": "pending"
+    },
+    {
+      "wave": 11,
+      "base": "8c4e213f",
+      "review": "pass (second round)"
+    },
+    {
+      "wave": 12,
+      "base": "93fad6cc",
+      "review": "pass (second round)"
+    },
+    {
+      "wave": 13,
+      "base": "b33a5f09",
+      "review": "second round found 1 major; fixed; spec review covers it"
+    },
+    {
+      "wave": 14,
+      "base": "06b73a19",
+      "review": "pending"
+    },
+    {
+      "wave": 15,
+      "base": "a8902e72",
+      "review": "covered by the spec review"
+    },
+    {
+      "wave": 16,
+      "base": "95108d51",
+      "review": "final checks"
+    }
+  ],
+  "user_rule": "Take the recommended answer for each question.",
+  "runs": {
+    "T001": [
+      {
+        "model": "haiku",
+        "result": "pass"
+      }
+    ],
+    "T002": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T003": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T007": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T004": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T005": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T006": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T008": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T009": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T013": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T015": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T016": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T021": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T010": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T011": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T012": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T014": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T017": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T018": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T019": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T020": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T022": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T023": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T024": [
+      {
+        "model": "haiku",
+        "result": "pass"
+      }
+    ],
+    "T025": [
+      {
+        "model": "haiku",
+        "result": "pass"
+      }
+    ],
+    "T026": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ]
+  },
+  "findings": {
+    "found": 43,
+    "rejected": 0,
+    "dropped": 0,
+    "fixed": 15,
+    "open_minor": [
+      "T004 recipe.rs: serde_yaml_ng can write strings like 2020-01-01 or 1_000 unquoted; Python reads a date or an integer (checked in T005).",
+      "T015: no test that removal of a feature that an external feature uses gives InUse; InUse not tested for abut, splay, fold frame users.",
+      "T015: inline write-back asserted only for Set on the model source.",
+      "T016: no case for a Cut user of a fault with ExtentOnly.",
+      "T008: only 5 of 19 missing tokens tested (check the T010 unit tests).",
+      "T021: no check that a successful save leaves no backup or temporary file.",
+      "T015: the stale assertion of rejected() is weak (a new engine has all features stale).",
+      "T013: the cut order test has no region case.",
+      "T010 read_csv: an unclosed quote in the last column loads fewer rows with no error (pandas fails).",
+      "T010 parse_number: a trailing space after a number is an error; pandas accepts it (cause: plan D2).",
+      "T010 read_csv: an empty file loads as an empty table and a repeated header name is kept; pandas fails or renames.",
+      "T011 prepare_data: a row index out of range is found only if the table has a numeric column.",
+      "T011: no test of the two error paths of prepare_data.",
+      "T012: an inline data error does not name the source (feature).",
+      "T012: the row count of RawTable is computed in two places.",
+      "T012: no test that feature_name has priority over type.",
+      "T014: needs_of in api.rs repeats the accessors faults_and_frame and cuts_and_regions (offered to T017).",
+      "T018: RowEdit::Remove([]) or Add of zero rows on a feature table reports NewSolve.",
+      "T018: no test that AddFeature with a reference to a loaded file shares its table.",
+      "T018: AddRelationship(Region) accepts positive or negative with no feature; the Python loader fails.",
+      "Rust load accepts a foliation with both fold and frame; Python rejects it.",
+      "T019: no test removes or replaces a unit in a column with a group mapping (4 paths of remap).",
+      "T019: column_group_units drops an empty last group; Python get_groups keeps it (check in spec 017).",
+      "Rust load accepts a unit with no id; Python rejects it.",
+      "T022 save: a read-only target in a writable folder is replaced with no error (Unix).",
+      "T022 save: a dangling symbolic link is replaced by a regular file.",
+      "T022 save: CSV cannot keep a non-text value in a column that is not a number column (reads back as text).",
+      "T022 save: a failed save can leave new empty folders.",
+      "T022: source_of_mut repeats source_slot of edit.rs.",
+      "T022 save: if an inline w, strike, dip or polarity column is all empty, JSON to YAML to reload to JSON fails.",
+      "T018 SetUnconformity needs a listed entry: a cut with no match (type none) cannot be changed by one edit (FR-005; cause: plan D7)."
+    ]
+  },
+  "spec_review": "pass (opus), range 7b5ed8e1..95108d51"
+}
