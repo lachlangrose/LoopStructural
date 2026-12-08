@@ -22,7 +22,8 @@ pub struct Definition {
     pub(crate) tables: BTreeMap<DataTarget, Arc<RawTable>>,
     /// The folder for relative paths.
     pub(crate) folder: Option<PathBuf>,
-    /// The table that the load read from each data file. A save uses it to find a change.
+    /// The table that the load or an edit read from each data file. A save uses it to find a
+    /// change.
     pub(crate) read: HashMap<PathBuf, Arc<RawTable>>,
     /// The inline sources that write NaN for a number. A JSON save must reject them.
     pub(crate) written_nan: BTreeSet<DataTarget>,
@@ -61,7 +62,7 @@ pub(crate) fn source_of_mut(feature: &mut Feature) -> Option<&mut DataSource> {
 /// Give each null cell of a column of numbers the value NaN, as an edit does.
 ///
 /// Return `true` if the frame already had NaN in a column of numbers.
-fn fill_missing(frame: &mut InlineFrame, table: &RawTable) -> bool {
+pub(crate) fn fill_missing(frame: &mut InlineFrame, table: &RawTable) -> bool {
     let mut written = false;
     for row in &mut frame.data {
         for (cell, column) in row.iter_mut().zip(&table.columns) {

@@ -258,12 +258,12 @@ fn write_csv(file: File, table: &RawTable) -> io::Result<File> {
 
 /// Make the recipe text in the format of the extension of `path`.
 fn recipe_text(def: &Definition, path: &Path) -> Result<String, ModelError> {
-    let value = |recipe: &Recipe| serde_yaml_ng::to_value(recipe).map_err(|e| save_error(path, e));
+    let value = || serde_yaml_ng::to_value(with_null_cells(def)).map_err(|e| save_error(path, e));
     let mut out = String::new();
     match path.extension().and_then(|e| e.to_str()) {
-        Some("yaml" | "yml") => write_yaml(&mut out, &value(&def.recipe)?, 0),
+        Some("yaml" | "yml") => write_yaml(&mut out, &value()?, 0),
         Some("json") => {
-            let json = from_yaml(&value(&with_null_cells(def))?)?;
+            let json = from_yaml(&value()?)?;
             if !is_finite(&json) {
                 return Err(save_error(path, "JSON cannot hold NaN or infinity"));
             }
@@ -276,8 +276,8 @@ fn recipe_text(def: &Definition, path: &Path) -> Result<String, ModelError> {
 
 /// Return the recipe with null for each missing number of an inline table.
 ///
-/// An edit holds a missing number as NaN, and JSON has no NaN. A source that wrote NaN in its
-/// file keeps it.
+/// A load and an edit hold a missing number as NaN, and JSON has no NaN. A source that wrote
+/// NaN in its file keeps it.
 fn with_null_cells(def: &Definition) -> Recipe {
     let mut recipe = def.recipe.clone();
     let model = recipe.model.data_source.as_mut();

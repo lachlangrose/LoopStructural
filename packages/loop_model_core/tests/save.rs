@@ -573,6 +573,91 @@ fn save_that_cannot_make_a_folder_keeps_the_earlier_files() {
 }
 
 #[test]
+fn added_reference_is_not_written_again() {
+    let dir = folder("added_reference");
+    let recipe = model_in(&dir);
+    let text = "X,Y,Z,val\n1.50,0,0,NA\n";
+    write(&dir.join("extra.csv"), text);
+    let mut engine = load(&recipe);
+    let entry: Feature = serde_json::from_value(json!({"kind": "foliation", "name": "extra",
+        "data_source": {"kind": "reference", "path": "extra.csv"}}))
+    .expect("feature");
+    engine
+        .edit(Edit::AddFeature {
+            entry: Box::new(entry),
+            data: None,
+        })
+        .expect("edit");
+    save(&engine, &recipe);
+    assert_eq!(
+        fs::read_to_string(dir.join("extra.csv")).expect("csv"),
+        text
+    );
+}
+
+/// An `extra` foliation with an inline source of one row with no `val`.
+fn inline_entry() -> Box<Feature> {
+    let entry = json!({"kind": "foliation", "name": "extra",
+        "data_source": {"kind": "inline", "dataframe": {
+            "columns": ["X", "Y", "Z", "val"], "data": [[0.0, 0.0, 0.0, null]]}}});
+    Box::new(serde_json::from_value(entry).expect("feature"))
+}
+
+#[test]
+fn added_inline_entry_round_trips() {
+    let entry = inline_entry();
+    edit_round_trip("added_inline", Edit::AddFeature { entry, data: None });
+}
+
+#[test]
+fn json_to_yaml_to_json_keeps_null() {
+    let dir = folder("null_formats");
+    let first = dir.join("in/r.json");
+    write(
+        &first,
+        &json!({"schema": "LoopStructural.GeologicalModelRecipe", "version": 2,
+        "model": {"bounding_box": {"origin": [0,0,0], "maximum": [1,1,1], "nsteps": [5,5,5]},
+        "stratigraphic_column": {"elements": [], "group_mapping": {}},
+        "data_source": {"kind": "inline", "dataframe": {
+            "columns": ["X", "feature_name"], "data": [[null, "a"]]}}}})
+        .to_string(),
+    );
+    let yaml = round_trip(&load(&first), &dir.join("out/r.yaml"));
+    round_trip(&yaml, &dir.join("out/r.json"));
+}
+
+#[test]
+fn removed_feature_does_not_keep_its_written_nan() {
+    let dir = folder("removed_nan");
+    let recipe = dir.join("in/r.yaml");
+    write(
+        &recipe,
+        concat!(
+            "schema: LoopStructural.GeologicalModelRecipe\n",
+            "version: 2\n",
+            "model:\n",
+            "  bounding_box: {origin: [0, 0, 0], maximum: [1, 1, 1], nsteps: [5, 5, 5]}\n",
+            "  stratigraphic_column: {elements: [], group_mapping: {}}\n",
+            "  features:\n",
+            "  - kind: foliation\n",
+            "    name: extra\n",
+            "    data_source:\n",
+            "      kind: inline\n",
+            "      dataframe: {columns: [X, Y, Z, val], data: [[0.0, 0.0, 0.0, .nan]]}\n",
+        ),
+    );
+    let mut engine = load(&recipe);
+    let name = "extra".into();
+    engine.edit(Edit::RemoveFeature { name }).expect("remove");
+    // The new feature of the same name wrote no NaN.
+    let entry = inline_entry();
+    engine
+        .edit(Edit::AddFeature { entry, data: None })
+        .expect("add");
+    round_trip(&engine, &dir.join("out/r.json"));
+}
+
+#[test]
 fn save_that_cannot_write_the_recipe_keeps_the_earlier_files() {
     let dir = folder("no_recipe");
     let out = dir.join("out");

@@ -9,7 +9,9 @@ use serde::de::DeserializeOwned;
 use serde_yaml_ng::{Mapping, Value as Yaml};
 
 use crate::data::{CellValue, DataTarget, RawColumn, RawTable, from_inline, read_csv, to_inline};
-use crate::definition::{Definition, file_key, owners, resolve, row_count, source_of};
+use crate::definition::{
+    Definition, file_key, fill_missing, owners, resolve, row_count, source_of, source_of_mut,
+};
 use crate::error::ModelError;
 use crate::impact::Effect;
 use crate::recipe::{
@@ -466,8 +468,9 @@ fn source_slot(feature: &mut Feature) -> Option<&mut Option<DataSource>> {
 
 /// Return the table of a new data source, with the rules of the load.
 ///
-/// A reference to a file that a source already uses shares its table.
-fn read_source(def: &Definition, source: &DataSource) -> Result<Arc<RawTable>, ModelError> {
+/// A reference to a file that a source already uses shares its table. `def` records a table
+/// that comes from the disk, so that a save does not write it again.
+fn read_source(def: &mut Definition, source: &DataSource) -> Result<Arc<RawTable>, ModelError> {
     let reference = match source {
         DataSource::Inline(inline) => return Ok(Arc::new(from_inline(&inline.dataframe)?)),
         DataSource::Reference(reference) => reference,
@@ -489,7 +492,9 @@ fn read_source(def: &Definition, source: &DataSource) -> Result<Arc<RawTable>, M
             return Ok(table.clone());
         }
     }
-    Ok(Arc::new(read_csv(&path)?))
+    let table = Arc::new(read_csv(&path)?);
+    def.read.insert(key, table.clone());
+    Ok(table)
 }
 
 /// Add a feature. `data` becomes its inline data source.
@@ -534,9 +539,18 @@ fn add_feature(
             }));
             Some(Arc::new(table))
         }
-        None => source_of(&entry)
-            .map(|source| read_source(def, source))
-            .transpose()?,
+        None => {
+            let table = source_of(&entry)
+                .map(|source| read_source(def, source))
+                .transpose()?;
+            // An inline source holds a missing number as the load does.
+            if let Some(table) = &table
+                && let Some(DataSource::Inline(inline)) = source_of_mut(&mut entry)
+            {
+                fill_missing(&mut inline.dataframe, table);
+            }
+            table
+        }
     };
     let has_data = match &table {
         Some(table) => row_count(table) > 0,
@@ -580,7 +594,9 @@ fn remove_feature(def: &mut Definition, name: &str) -> Result<Effects, ModelErro
     if let Some(list) = &mut model.unconformities {
         list.retain(|u| u.feature != name);
     }
-    def.tables.remove(&DataTarget::Feature(name.to_string()));
+    let target = DataTarget::Feature(name.to_string());
+    def.tables.remove(&target);
+    def.written_nan.remove(&target);
     Ok(Effects::new())
 }
 
