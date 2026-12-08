@@ -465,7 +465,7 @@
   - Context: Constitution: `ROADMAP.md` is the source of truth; update it when a stage completes.
     Add one entry in the native stages list (next to the entries of specs 009 to 014): `native PLI and P2 methods (spec 015): mesh interpolation in loop_interpolation_core on the mesh of spec 014; the model crate builds no mesh rows.` Keep the style of the entries around it.
 
-- [ ] T037 [Finish] [M] Final checks: fmt, clippy, tests (default and `parallel`), wasm build, layer check, Python gate (SC-006, FR-010).
+- [x] T037 [Finish] [M] Final checks: fmt, clippy, tests (default and `parallel`), wasm build, layer check, Python gate (SC-006, FR-010).
   - Files: `specs/015-native-pli-p2-methods/verification.md`
   - Needs: T001, T003, T005, T006, T014, T020, T021, T023, T025, T026, T028, T029, T030, T033, T034, T035, T036
   - Wave: 15

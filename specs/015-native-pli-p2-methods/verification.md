@@ -4,8 +4,10 @@
 
 ## Conditions
 
-- Commit: `910db6b8`. The only change that is not committed is
-  `run-state.json` (and this file).
+- Commit: `36cb1101` for the Rust commands, ruff, the layer check and the
+  tests of the layer check and the fixtures. The full `pytest` and golden
+  runs used `910db6b8`. `36cb1101` changes the bounded solve (no Python
+  caller) and `tests/native/test_check_layers.py`.
 - Computer: Apple M2 Pro, macOS, rustc 1.99.0.
 - Target `wasm32-unknown-unknown`: installed.
 - Gate (maintainer): no new test failure and no new ruff error. Before this
@@ -21,8 +23,8 @@
 | `cargo fmt --check` | pass |
 | `cargo clippy --all-targets -- -D warnings` | pass |
 | `cargo clippy --all-targets --features parallel -- -D warnings` | pass |
-| `cargo test --release` | pass: 265 passed, 0 failed, 14 ignored |
-| `cargo test --release --features parallel` | pass: 271 passed, 0 failed, 14 ignored |
+| `cargo test --release` | pass (part of the workspace run below) |
+| `cargo test --release --features parallel` | pass (part of the workspace run below) |
 | `cargo build --release --target wasm32-unknown-unknown` | pass |
 | `cargo tree -p loop-interpolation-core -e normal` | pass: the only dependency is `loop-common-core`. 0 lines with `pyo3`, `numpy` or `wasm-bindgen`. With `--features parallel` for the wasm target, the tree adds only `rayon` and its dependencies. |
 
@@ -34,12 +36,12 @@
 | `cargo clippy --workspace --all-targets -- -D warnings` | pass |
 | `cargo clippy --workspace --all-targets --features parallel -- -D warnings` | pass |
 | `cargo clippy -p loop-interpolation-core-wasm --target wasm32-unknown-unknown -- -D warnings` | pass |
-| `cargo test --workspace --release` | pass: 491 passed, 0 failed, 14 ignored (base: 381 passed, 13 ignored) |
-| `cargo test --workspace --release --features parallel` | pass: 491 passed, 0 failed, 14 ignored |
+| `cargo test --workspace --release` | pass: 496 passed, 0 failed, 14 ignored (base: 381 passed, 13 ignored) |
+| `cargo test --workspace --release --features parallel` | pass: 496 passed, 0 failed, 14 ignored |
 | `python packages/loop_common_core/tools/check_layers.py` | pass: exit code 0. The base failed this check. `ROW_EXCEPTIONS` is now empty. |
 | `ruff check LoopStructural packages` | pass for the gate (114 errors, as base). The command exits with code 1. |
-| `pytest` | PYTEST_RESULT |
-| Golden suite of spec 008 | GOLDEN_RESULT |
+| `pytest` | pass for the gate: 3775 passed, 10 failed, 23 skipped. 9 failures are in the base list. The 1 new failure (`test_row_exception_files_may_use_problem`) was an old rule of the layer check; the test now asserts the new rule and passes |
+| Golden suite of spec 008 | pass for the gate. `pytest -m golden_slow`: 55 passed, 32 failed, 4 skipped. All 32 also fail on the base commit `a84968ac` (30 in one run; `test_example_round_trip[basic_7_fault_parameters_b]` and `_c` fail on the base in 6 and 4 of 6 repeat runs). Several of these values change from run to run, so an equal failure is not proof of an equal field |
 
 Notes on ruff:
 
@@ -112,3 +114,10 @@ The open minor review findings are in `run-state.json` (`findings.open_minor`).
 - SC-005: waiting for OP7.
 - The "Done when" rule of T037 ("each result is pass") is not met for ruff
   (114 errors, as base; pass for the gate only).
+
+## End review
+
+- 1 major finding fixed in `36cb1101`: a bounded solve that stopped at
+  `max_iter` gave `Infeasible`. It now gives the last iterate.
+- Open: the stall test can give a false `Infeasible` for a feasible
+  problem (about 100 chained pair bounds, or one much heavier row).

@@ -92,7 +92,9 @@
     },
     {
       "wave": 15,
-      "base": "910db6b8"
+      "base": "910db6b8",
+      "commit": "36cb1101",
+      "review": "end review: 1 major fixed, recheck passed"
     }
   ],
   "runs": {
@@ -337,13 +339,29 @@
         "model": "haiku",
         "result": "pass"
       }
+    ],
+    "T037": [
+      {
+        "model": "sonnet",
+        "result": "pass for the gate"
+      }
+    ],
+    "end-review": [
+      {
+        "model": "opus",
+        "result": "1 major, 3 minor"
+      },
+      {
+        "model": "sonnet",
+        "result": "recheck pass"
+      }
     ]
   },
   "findings": {
-    "found": 53,
+    "found": 59,
     "rejected": 0,
     "dropped": 0,
-    "fixed": 12,
+    "fixed": 13,
     "open_minor": [
       "tests/native/test_mesh_fixtures.py: np.allclose keeps atol=1e-8, so the check is weaker than rtol 1e-12 (T012)",
       "make_mesh_fixtures.py: fold.weights.norm is the target norm, not a weight (T024)",
@@ -388,7 +406,12 @@
       "loop_model_core Cargo.toml: the optional solver feature gates no code (T033)",
       "test_zero_normalisation_gives_gradient_rows now checks only the Python job data (T033)",
       "P1 fold fields with fold_normalisation != 1 differ from the old native and Python results, as the task directs (T033)",
-      "ROADMAP.md: the spec 015 entry has no state and a different style from the 014 entry (T036)"
+      "ROADMAP.md: the spec 015 entry has no state and a different style from the 014 entry (T036)",
+      "fold evaluators evaluate the fold geometry about 3 times as often as the old code (end review)",
+      "Infeasible reports kind Value and a row index, also for pair bounds (end review)",
+      "job.frame is not checked against the mesh support frame (end review)",
+      "the stall test can give a false Infeasible on a feasible problem, also with uniform weights and about 100 chained pair bounds (recheck)",
+      "with max_iter below about 21, contradictory bounds return Ok with converged = false"
     ]
   }
 }
