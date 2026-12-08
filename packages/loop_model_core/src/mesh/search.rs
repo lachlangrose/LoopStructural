@@ -3,7 +3,7 @@
 //! On a shared face, edge or node, this search gives the element that Python gives. The
 //! common mesh lookup gives the lowest element index (C-006), which is a different element.
 
-use loop_common_core::mesh::{Location, Order, TetraSupport};
+use loop_common_core::mesh::{ElementSearch, Location, Order, TetraSupport};
 
 /// Tolerance of the P1 barycentric test; the value of the Python `_BARYCENTRIC_TOLERANCE`.
 const BARYCENTRIC_TOLERANCE: f64 = 1e-10;
@@ -179,5 +179,12 @@ impl Search {
             }
         }
         h.finish()
+    }
+}
+
+/// The mesh methods use this search: the element of each data point and of each evaluation.
+impl ElementSearch for Search {
+    fn locate(&self, mesh: &TetraSupport, local: [f64; 3]) -> Option<Location> {
+        Search::locate(self, mesh, local)
     }
 }

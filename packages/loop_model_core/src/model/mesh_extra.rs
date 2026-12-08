@@ -1,22 +1,10 @@
-//! Mesh data that the common mesh does not hold: the element search, the shared faces of the
-//! recipe, and the helpers for points and second derivatives.
-//!
-//! Spec 015 moves this module to the interpolation crate.
+//! Recipe data of a mesh that the common mesh does not hold: the element search and the
+//! shared faces. The mesh methods use them in place of the data of the mesh.
 
 use crate::mesh::search::Search;
-use loop_common_core::mesh::TetraSupport;
+pub use loop_common_core::mesh::FaceQuadrature;
+use loop_common_core::mesh::{Faces, MeshOverrides};
 use std::sync::Arc;
-
-/// The quadrature points of the shared faces (P2 edge jumps).
-#[derive(Debug, Clone, PartialEq)]
-pub struct FaceQuadrature {
-    /// The number of points on each face.
-    pub per_face: usize,
-    /// The points in the local frame: `n_faces * per_face * 3` values.
-    pub points: Vec<f64>,
-    /// The weights: `n_faces * per_face` values.
-    pub weights: Vec<f64>,
-}
 
 /// The shared faces of neighbour elements in the recipe (edge-jump rows), in the recipe order.
 #[derive(Debug, Clone, PartialEq)]
@@ -40,61 +28,20 @@ pub struct MeshExtra {
     pub faces: Option<RecipeFaces>,
 }
 
-/// Return the barycentric coordinates of a local point in element `e`.
-pub fn bary_at(s: &TetraSupport, e: usize, p: [f64; 3]) -> [f64; 4] {
-    let g = s.bary_gradients(e);
-    let x0 = s.nodes()[s.element(e)[0] as usize];
-    let d = [p[0] - x0[0], p[1] - x0[1], p[2] - x0[2]];
-    let mut b = [0.0; 4];
-    for i in 1..4 {
-        b[i] = g[i][0] * d[0] + g[i][1] * d[1] + g[i][2] * d[2];
-    }
-    b[0] = 1.0 - b[1] - b[2] - b[3];
-    b
-}
-
-/// Return the shape function values at a local point of element `e`.
-pub fn shape_at(s: &TetraSupport, e: usize, p: [f64; 3]) -> [f64; 10] {
-    s.shape(bary_at(s, e, p))
-}
-
-/// Return the shape function gradients (local frame) at a local point of element `e`.
-pub fn shape_derivatives_at(s: &TetraSupport, e: usize, p: [f64; 3]) -> [[f64; 3]; 10] {
-    s.shape_gradients(e, bary_at(s, e, p))
-}
-
-/// Return the second derivatives of the P2 shape functions of element `e` (6 components:
-/// xx, xy, xz, yy, yz, zz).
-pub fn shape_d2(s: &TetraSupport, e: usize) -> [[f64; 10]; 6] {
-    let g = s.bary_gradients(e);
-    // Second derivatives of the 10 shape functions with respect to the 4 barycentric
-    // coordinates. A corner node has 4 on its diagonal; an edge node has 4 off the diagonal.
-    let mut h = [[[0.0; 10]; 4]; 4];
-    for (i, hi) in h.iter_mut().enumerate() {
-        hi[i][i] = 4.0;
-    }
-    // Edge nodes 4 to 9 are the edges (3,2), (0,3), (0,1), (1,2), (1,3), (0,2).
-    for (n, (a, b)) in [(3, 2), (0, 3), (0, 1), (1, 2), (1, 3), (0, 2)]
-        .into_iter()
-        .enumerate()
-    {
-        h[a][b][n + 4] = 4.0;
-        h[b][a][n + 4] = 4.0;
-    }
-    let mut d2 = [[0.0; 10]; 6];
-    let mut ii = 0;
-    for a in 0..3 {
-        for b in a..3 {
-            for k in 0..4 {
-                for l in 0..4 {
-                    let w = g[k][a] * g[l][b];
-                    for n in 0..10 {
-                        d2[ii][n] += w * h[k][l][n];
-                    }
-                }
-            }
-            ii += 1;
+impl MeshExtra {
+    /// Return the data that a mesh method uses in place of the data of the mesh.
+    ///
+    /// Without recipe faces, the method keeps the faces of the mesh. `MeshJob::check` makes
+    /// sure that such a job asks for no row on the faces.
+    pub(crate) fn overrides(&self) -> MeshOverrides {
+        MeshOverrides {
+            search: Some(self.search.clone()),
+            faces: self.faces.as_ref().map(|f| Faces {
+                pairs: f.pairs.clone(),
+                nodes: f.nodes.clone(),
+                normals: f.normals.clone(),
+            }),
+            quadrature: self.faces.as_ref().and_then(|f| f.quadrature.clone()),
         }
     }
-    d2
 }

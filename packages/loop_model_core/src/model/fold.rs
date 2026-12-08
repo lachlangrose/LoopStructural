@@ -2,6 +2,8 @@
 
 use crate::model::Model;
 use crate::model::build::{Alignment, Reference};
+use loop_common_core::evaluate::VectorEvaluator;
+use std::sync::Arc;
 
 /// A built-in fold rotation profile with the fitted parameters.
 #[derive(Debug, Clone, PartialEq)]
@@ -167,6 +169,60 @@ pub fn deformed_orientation(
     (dir, axis, dgz)
 }
 
+/// The vector field of a fold that a [`FoldEvaluator`] gives.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum FoldField {
+    /// The unit fold direction.
+    Orientation,
+    /// The unit fold axis. A constant axis has a value at all points.
+    Axis,
+    /// `target * dgz`, with `dgz` a unit vector. The length is the absolute value of `target`
+    /// (the fold norm target, see [`fold_norm_target`]). A negative target turns the vector.
+    DipIsogon { target: f64 },
+}
+
+/// A fold vector field for a support constraint. It takes world points and gives world vectors.
+/// A vector is NaN where the fold is not defined.
+#[derive(Debug, Clone)]
+pub struct FoldEvaluator {
+    view: Arc<Model>,
+    fold: Arc<FoldSpec>,
+    kind: FoldField,
+    threads: usize,
+}
+
+impl FoldEvaluator {
+    /// Make an evaluator. `view` must have the features of the fold frame, or
+    /// [`VectorEvaluator::vectors`] panics.
+    pub fn new(view: Arc<Model>, fold: Arc<FoldSpec>, kind: FoldField, threads: usize) -> Self {
+        Self {
+            view,
+            fold,
+            kind,
+            threads,
+        }
+    }
+}
+
+impl VectorEvaluator for FoldEvaluator {
+    fn vectors(&self, points: &[f64]) -> Vec<f64> {
+        // The model and `deformed_orientation` use world coordinates: no frame change.
+        let (dir, axis, dgz) = deformed_orientation(
+            &self.view,
+            &self.fold,
+            points.as_chunks::<3>().0,
+            self.threads,
+        );
+        let (mut v, length) = match self.kind {
+            FoldField::Orientation => (dir, 1.0),
+            FoldField::Axis => (axis, 1.0),
+            FoldField::DipIsogon { target } => (dgz, target),
+        };
+        unit_finite_rows(&mut v);
+        v.as_flattened().iter().map(|x| x * length).collect()
+    }
+}
+
 /// Port of `resolve_fold_norm_target`. Return the target and the warnings.
 pub fn fold_norm_target(
     view: &Model,
@@ -215,4 +271,118 @@ pub fn fold_norm_target(
         }
     }
     (target, warnings)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::fault::{BlockSettings, Extension, FaultChain, GridField};
+    use crate::mesh::field::SupportField;
+    use crate::model::Feature;
+    use loop_common_core::bbox::BoundingBox;
+    use loop_common_core::grid::StructuredGrid3D;
+    use loop_common_core::transform::RigidTransform;
+
+    const N: usize = 11;
+
+    /// A rotation about z and then about x, with an origin that is not zero.
+    fn frame() -> RigidTransform {
+        let (s, c) = 0.6f64.sin_cos();
+        let (t, d) = (-0.35f64).sin_cos();
+        let r = [[c, -s, 0.0], [d * s, d * c, -t], [t * s, t * c, d]];
+        RigidTransform::new([10.0, -4.0, 3.0], r).unwrap()
+    }
+
+    /// A feature on the local grid [-5, 5]^3 in `frame`, with node values `f(local point)`.
+    fn feature(f: impl Fn([f64; 3]) -> f64) -> Option<Arc<Feature>> {
+        let values = (0..N * N * N)
+            .map(|i| f([i % N, i / N % N, i / N / N].map(|k| k as f64 - 5.0)))
+            .collect();
+        Some(Arc::new(Feature {
+            name: "frame".into(),
+            field: SupportField::Grid(GridField {
+                grid: StructuredGrid3D::new([-5.0; 3], [N; 3], [1.0; 3]),
+                frame: Some(frame()),
+                values,
+            }),
+            order: vec![],
+            regions: vec![],
+        }))
+    }
+
+    /// Return the evaluator of a plane fold frame. In the local frame, coordinate 0 is
+    /// `x + 0.5 y`, coordinate 1 is `z` and the fold axis is y.
+    fn evaluator(kind: FoldField) -> FoldEvaluator {
+        let view = Model {
+            chain: FaultChain {
+                faults: vec![],
+                block: BlockSettings {
+                    side_epsilon: 1e-9,
+                    extension: Extension::Smooth,
+                    exact: 0.25,
+                    limit: 0.5,
+                    step: 1e-3,
+                },
+            },
+            features: vec![feature(|p| p[0] + 0.5 * p[1]), feature(|p| p[2])],
+            groups: Arc::new(vec![]),
+            bounds: BoundingBox {
+                origin: [-20.0; 3],
+                maximum: [20.0; 3],
+            },
+        };
+        let fold = FoldSpec {
+            frame: [Reference::Feature(0), Reference::Feature(1)],
+            scale: [1.0, 1.0],
+            axis: FoldAxis::Constant(frame().vector_to_world([0.0, 1.0, 0.0])),
+            limb: RotationProfile::Fourier {
+                c0: 0.3,
+                c1: 0.5,
+                c2: -0.2,
+                w: 4.0,
+            },
+            invert_norm: false,
+        };
+        FoldEvaluator::new(Arc::new(view), Arc::new(fold), kind, 1)
+    }
+
+    const LOCAL: [[f64; 3]; 3] = [[0.5, 1.0, -1.0], [2.0, -1.0, 0.5], [-1.5, 2.0, 3.0]];
+
+    /// The Python fold directions at `LOCAL` for the plane frame with no rotation
+    /// (as in `tests/fold_build.rs`).
+    const DIRECTION: [[f64; 3]; 3] = [
+        [0.8899883189799697, 0.447213595499958, 0.08899883189799701],
+        [0.877896155219394, 0.447213595499958, -0.17116758060744378],
+        [0.700143292175441, 0.447213595499958, 0.5565962364423023],
+    ];
+
+    /// Check that the evaluator gives, at the world positions of `LOCAL`, the world vectors
+    /// of the local vectors `want`.
+    fn assert_world(kind: FoldField, want: [[f64; 3]; 3]) {
+        let points = LOCAL.map(|p| frame().to_world(p));
+        let got = evaluator(kind).vectors(points.as_flattened());
+        let want = want.map(|v| frame().vector_to_world(v));
+        assert_eq!(got.len(), 9);
+        for (g, w) in got.iter().zip(want.as_flattened()) {
+            assert!((g - w).abs() < 1e-12, "{kind:?}: {got:?} is not {want:?}");
+        }
+    }
+
+    #[test]
+    fn the_evaluator_takes_world_points_and_gives_world_vectors() {
+        assert_world(FoldField::Orientation, DIRECTION);
+        assert_world(FoldField::Axis, [[0.0, 1.0, 0.0]; 3]);
+        for target in [2.5, -2.5] {
+            assert_world(FoldField::DipIsogon { target }, [[0.0, 0.0, target]; 3]);
+        }
+    }
+
+    #[test]
+    fn a_point_outside_the_fold_frame_has_no_vector() {
+        let outside = frame().to_world([20.0, 0.0, 0.0]);
+        for kind in [FoldField::Orientation, FoldField::DipIsogon { target: 1.0 }] {
+            let v = evaluator(kind).vectors(&outside);
+            assert!(v.iter().all(|x| x.is_nan()), "{kind:?}: {v:?}");
+        }
+    }
 }

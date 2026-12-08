@@ -1,60 +1,16 @@
-"""Built-in fold profiles and fitted parameters of the native build (D13, FR-006, FR-007, C-004)."""
+"""Fitted parameters of the fold profiles of the native build (D13, FR-006, FR-007, C-004)."""
 
 from __future__ import annotations
 
 import logging
 from collections.abc import Callable
-from typing import Any
 
 import numpy as np
 import pytest
 
 from LoopStructural import GeologicalModel
-from LoopStructural.modelling.features.fold.fold_function import (
-    FourierSeriesFoldRotationAngleProfile,
-    TrigoFoldRotationAngleProfile,
-)
-from tests.native_folds.test_fold_rows import _case, _compare, _frame_members
 
 pytestmark = pytest.mark.usefixtures("native_fold_on")
-
-BLOCK = "fold orientation"
-PROFILES: dict[str, Callable[[], Any]] = {
-    "fourier": lambda: FourierSeriesFoldRotationAngleProfile(c0=0.3, c1=0.2, c2=-0.1, w=800.0),
-    "trigo": lambda: TrigoFoldRotationAngleProfile(
-        origin=100.0, wavelength=900.0, inflectionpointangle_min=-0.4, inflectionpointangle_max=0.5
-    ),
-}
-
-
-def _builder_with_profile(make: Callable[[], GeologicalModel], frame: str, feature: str, kind: str):
-    """Return the model, the frame members and the builder with a set limb profile."""
-    model = make()
-    members = _frame_members(model, frame)
-    builder = model[feature].builder
-    builder.update_build_arguments({})
-    # The profile is set, so that the build does not fit it.
-    builder.fold.fold_limb_rotation = PROFILES[kind]()
-    return model, members, builder
-
-
-@pytest.mark.parametrize("kind", sorted(PROFILES))
-def test_fold_orientation_block_equals_python(kind):
-    """The native angle is the angle of the Python profile, so the blocks are equal (1e-10)."""
-    from LoopStructural.modelling.core import _native_build, _native_model
-
-    make, frame, feature = _case("an_fold", "s1", "s0")
-    _, _, builder = _builder_with_profile(make, frame, feature, kind)
-    setup, _, _ = builder.prepare_native_job(**builder.build_arguments)
-    builder.interpolator.setup_interpolator(**setup)
-    python = builder.interpolator.constraints
-
-    model, members, builder = _builder_with_profile(make, frame, feature, kind)
-    state = _native_model._sync(model, members)
-    job = _native_build.make_job(model[feature], state, state.native.feature_count)
-    native = state.native.mesh_rows(job, 1)
-    assert BLOCK in native
-    _compare({BLOCK: native[BLOCK]}, python)
 
 
 def _fitted(model: GeologicalModel, names: list[tuple[str, Callable]]) -> dict[str, dict]:

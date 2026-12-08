@@ -99,6 +99,45 @@ let (x, report) = p.solve(&settings)?;
   `Precision::F32` is not supported.
 - `set_ridge_factor` and `set_start` change the ridge and the start vector.
 
+## Mesh methods
+
+The mesh methods solve the interpolation problem on a tetrahedral mesh.
+The PLI method (`pli`) needs a P1 mesh with 4 nodes for each element. The
+P2 method (`p2`) needs a P2 mesh with 10 nodes for each element. The mesh
+comes from spec 014. Both methods implement `Interpolator`.
+
+Get a method from `StandardFactory`. The factory checks that the mesh order
+fits the method name.
+
+| Setting | Methods | Default | Effect |
+|---|---|---|---|
+| `tol` | PLI, P2 | `1e-8` | Tolerance of the solver. |
+| `max_iter` | PLI, P2 | `5000` | Maximum number of solver iterations. |
+| `ridge_factor` | PLI, P2 | `1e-8` | Ridge factor. The default is the default of `SparseProblem`. |
+| `regularisation` | PLI, P2 | `0.1` | Weight of the continuity rows. Zero gives no regularisation rows. |
+| `steepness_weight` | P2 | `0.01` | Weight of the steepness rows. |
+| `sample_rule` | P2 | `gauss4` | Sample points in each element: `centroid` (one point) or `gauss4` (four Gauss points). |
+
+These settings are not supported: `precision` and `constant_norm_iterations`
+give `UnsupportedSetting`. `constant_norm` gives `UnsupportedSetting` for
+`true`. It accepts `false` and has no effect.
+
+Observations, evaluation points, results and observation direction vectors
+are in the local frame of the support. Only the support constraints use the
+world frame. A point outside the mesh gives NaN.
+
+```rust
+use loop_common_core::factory::{MethodFactory, SupportSpec};
+use loop_common_core::observation::Observation;
+use loop_interpolation_core::StandardFactory;
+
+// mesh: Arc<TetraSupport>, built as in spec 014
+let mut method = StandardFactory.create("pli", &SupportSpec::Tetra(mesh))?;
+method.add_observation(Observation::Value { points, values, weights })?;
+method.solve()?;
+let v = method.evaluate(&query_points)?;
+```
+
 ## Contract
 
 - Inputs are flat arrays. Points are stored as 3n values, one x, y, z set

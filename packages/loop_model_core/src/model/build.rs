@@ -1,8 +1,10 @@
 //! Native build of model features: the job types and the build entry point.
 
 use crate::fault::{Fault, GridField, Profile, Region};
-use crate::mesh::field::{FieldEval, SupportField};
-use crate::model::constraints::{GradientCache, orthogonal_rows_cached, splay_constraint};
+use crate::mesh::field::{FieldEval, SupportField, TetraField};
+use crate::model::constraints::{
+    GradientCache, fold_constraints, orthogonal_rows_cached, splay_constraint,
+};
 use crate::model::fold::FoldSpec;
 use crate::model::mesh_extra::MeshExtra;
 use crate::model::restore_data::restore_data;
@@ -12,9 +14,9 @@ use loop_common_core::evaluate::VectorEvaluator;
 use loop_common_core::factory::{MethodFactory, SupportSpec};
 use loop_common_core::grid::StructuredGrid3D;
 use loop_common_core::interpolator::{Interpolator, SettingValue, setting};
-use loop_common_core::mesh::Order;
-use loop_common_core::mesh::TetraSupport;
+use loop_common_core::mesh::{Order, TetraSupport};
 use loop_common_core::observation::Observation;
+use loop_common_core::report::SolveReport;
 use loop_common_core::support_constraint::SupportConstraint;
 use loop_common_core::transform::RigidTransform;
 use std::collections::{BTreeSet, HashMap};
@@ -351,6 +353,129 @@ impl VectorEvaluator for NodeDirections {
     }
 }
 
+/// The rows of a data table whose weight is the last of `min` columns, and their weights
+/// times `factor`. A row with a weight of 0 (or not finite) is left out. A smaller table has
+/// no rows.
+fn weighted_rows(t: &Table, min: usize, factor: f64) -> (Vec<&[f64]>, Vec<f64>) {
+    if t.cols < min {
+        return (vec![], vec![]);
+    }
+    t.values
+        .chunks_exact(t.cols)
+        .filter_map(|r| {
+            // The rows are squared, so the sign of a weight has no effect.
+            let w = (factor * r[min - 1]).abs();
+            (w > 0.0 && w.is_finite()).then_some((r, w))
+        })
+        .unzip()
+}
+
+/// The observations of a mesh job, from the restored data (local frame). The weights of the
+/// job multiply the weights of the points.
+fn mesh_observations(data: &Data, w: &MeshWeights) -> Vec<Observation> {
+    let columns = |rows: &[&[f64]], a: usize| -> Vec<f64> {
+        rows.iter().flat_map(|r| &r[a..a + 3]).copied().collect()
+    };
+    let mut out = Vec::new();
+    let (rows, weights) = weighted_rows(&data.gradient, 7, w.gpw);
+    if !rows.is_empty() {
+        out.push(Observation::Gradient {
+            points: columns(&rows, 0),
+            vectors: columns(&rows, 3),
+            weights,
+        });
+    }
+    let (rows, weights) = weighted_rows(&data.normal, 7, w.npw);
+    if !rows.is_empty() {
+        out.push(Observation::Normal {
+            points: columns(&rows, 0),
+            vectors: columns(&rows, 3),
+            weights,
+        });
+    }
+    let (rows, weights) = weighted_rows(&data.value, 5, w.cpw);
+    if !rows.is_empty() {
+        out.push(Observation::Value {
+            points: columns(&rows, 0),
+            values: rows.iter().map(|r| r[3]).collect(),
+            weights,
+        });
+    }
+    let (rows, weights) = weighted_rows(&data.tangent, 7, w.tpw);
+    if !rows.is_empty() {
+        out.push(Observation::Tangent {
+            points: columns(&rows, 0),
+            vectors: columns(&rows, 3),
+            weights,
+        });
+    }
+    out
+}
+
+/// True for a solver setting that the mesh methods do not have and that cannot change the
+/// result of a mesh job: it has no bound rows and no memory budget.
+fn unused_by_mesh(name: &str, value: &SettingValue) -> bool {
+    match name {
+        setting::PRECISION => matches!(value, SettingValue::Text(t) if t == "f64"),
+        "budget_bytes" | "rho" | "inner_max_iter" | "inner_tol" | "admm_abs_tol"
+        | "admm_rel_tol" => true,
+        _ => false,
+    }
+}
+
+/// Solve one mesh job. Return the node values and the report.
+fn solve_mesh(
+    factory: &dyn MethodFactory,
+    job: &Job,
+    mesh: &MeshJob,
+    data: &Data,
+    constraints: Vec<SupportConstraint>,
+    x0: Option<&[f64]>,
+) -> Result<(Vec<f64>, SolveReport), CoreError> {
+    let order = mesh.support.order();
+    let method_name = match order {
+        Order::P1 => "pli",
+        Order::P2 => "p2",
+    };
+    let support = SupportSpec::TetraWith {
+        mesh: mesh.support.clone(),
+        overrides: mesh.extra.overrides(),
+    };
+    let mut method = factory.create(method_name, &support)?;
+    let w = &mesh.weights;
+    let cgw = if w.cgw > 0.0 { w.cgw } else { 0.0 };
+    method.set_setting(setting::REGULARISATION, SettingValue::Float(cgw))?;
+    if order == Order::P2 {
+        method.set_setting("steepness_weight", SettingValue::Float(w.steepness))?;
+        if let Some(f) = &mesh.fold {
+            let rule = match f.weights.sample_rule {
+                SampleRule::Centroid => "centroid",
+                SampleRule::Gauss4 => "gauss4",
+            };
+            method.set_setting("sample_rule", SettingValue::Text(rule.into()))?;
+        }
+    }
+    if let Some(r) = job.inputs.ridge_factor {
+        method.set_setting(setting::RIDGE_FACTOR, SettingValue::Float(r))?;
+    }
+    for (name, value) in &job.inputs.settings {
+        if !unused_by_mesh(name, value) {
+            method.set_setting(name, value.clone())?;
+        }
+    }
+    for o in mesh_observations(data, w) {
+        method.add_observation(o)?;
+    }
+    for c in constraints {
+        method.add_support_constraint(c)?;
+    }
+    if let Some(x0) = x0 {
+        method.set_start(x0)?;
+    }
+    let report = method.solve()?;
+    Ok((method.values().to_vec(), report))
+}
+
 /// The jobs that job `j` reads (indices into `jobs`).
 fn dependencies(jobs: &[Job], j: usize) -> BTreeSet<usize> {
     let job = &jobs[j];
@@ -518,18 +643,115 @@ impl Model {
         Ok(())
     }
 
-    /// Build one mesh job on the work copy. Without the solver feature, a mesh job is invalid.
-    #[cfg(not(feature = "loop-interpolation-core"))]
+    /// Build one mesh job on the work copy with the method "pli" or "p2" of `factory`.
     fn build_mesh_job(
         &self,
-        _work: &mut Model,
+        work: &mut Model,
         job: &Job,
-        _mesh: &MeshJob,
-        _threads: usize,
+        mesh: &MeshJob,
+        threads: usize,
+        factory: &dyn MethodFactory,
     ) -> Result<BuildReport, NativeBuildError> {
-        Err(NativeBuildError::Invalid {
+        let invalid = |reason: &str| NativeBuildError::Invalid {
             job: job.name.clone(),
-            reason: "a mesh job needs the feature loop-interpolation-core".into(),
+            reason: reason.into(),
+        };
+        let start = Instant::now();
+        let Target::Feature(i) = job.target else {
+            return Err(invalid("a mesh job builds a feature"));
+        };
+        let shell = job.feature.as_ref().ok_or_else(|| invalid("no feature"))?;
+        let data = if job.data_restored {
+            job.data.clone()
+        } else {
+            restore_data(
+                &work.chain,
+                &job.frame,
+                &job.order,
+                &job.vector_order,
+                &job.data,
+                threads,
+            )
+        };
+        let (constraints, mut warnings) = match &mesh.fold {
+            Some(f) => fold_constraints(
+                work,
+                &job.frame,
+                mesh.support.order(),
+                f,
+                &data.normal,
+                threads,
+            ),
+            None => Default::default(),
+        };
+        // The previous field of the target, from the snapshot before this call.
+        let n = mesh.support.nodes().len();
+        let previous: Option<&TetraField> = self
+            .features
+            .get(i)
+            .and_then(|f| f.as_ref())
+            .and_then(|f| match &f.field {
+                SupportField::Tetra(t) => Some(t),
+                SupportField::Grid(_) => None,
+            })
+            .filter(|t| {
+                t.search.digest(&t.support) == mesh.extra.search.digest(&mesh.support)
+                    && t.values.len() == n
+            });
+        let finite = previous.filter(|t| t.values.iter().all(|v| v.is_finite()));
+        let warm = job.warm_start && finite.is_some();
+        let x0 = finite.filter(|_| warm).map(|t| t.values.as_slice());
+        let (mut values, rep) =
+            solve_mesh(factory, job, mesh, &data, constraints, x0).map_err(|e| {
+                NativeBuildError::Solve {
+                    job: job.name.clone(),
+                    reason: e.to_string(),
+                }
+            })?;
+        // The support constraints of a mesh job are the fold constraints.
+        for d in &rep.dropped {
+            let family = match d.constraint.as_str() {
+                "gradient_orthogonal" => "fold orientation and axis",
+                "gradient_norm" => "fold normalisation",
+                "directional_regularisation" => "fold regularisation",
+                _ => continue,
+            };
+            warnings.push(format!("Dropped {} non-finite rows from {family}", d.count));
+        }
+        // The message below replaces the message of the method for no convergence.
+        let kept = rep.warnings.into_iter();
+        warnings.extend(kept.filter(|w| !w.starts_with("cg did not converge")));
+        if !rep.converged {
+            warnings.push(format!(
+                "The native solver did not converge: {} iterations, residual {}.",
+                rep.iterations, rep.residual
+            ));
+            if let Some(t) = previous.filter(|t| t.values.iter().any(|v| v.is_finite())) {
+                values = t.values.clone();
+            }
+        }
+        work.features[i] = Some(Arc::new(Feature {
+            name: job.name.clone(),
+            field: SupportField::Tetra(TetraField {
+                support: mesh.support.clone(),
+                search: mesh.extra.search.clone(),
+                values: values.clone(),
+            }),
+            order: shell.order.clone(),
+            regions: shell.regions.clone(),
+        }));
+        Ok(BuildReport {
+            target: job.target.clone(),
+            name: job.name.clone(),
+            converged: rep.converged,
+            iterations: rep.iterations,
+            residual: rep.residual,
+            warm_start: warm,
+            seconds: start.elapsed().as_secs_f64(),
+            warnings,
+            excluded: vec![],
+            data,
+            values,
         })
     }
 
@@ -556,7 +778,8 @@ impl Model {
     /// Build the jobs in dependency order. Return a new snapshot and one report for each job.
     ///
     /// `self` does not change. A job that fails gives an error and no snapshot.
-    /// A structured-grid job is built by the method "fdi" of `factory`.
+    /// A structured-grid job is built by the method "fdi" of `factory`, and a mesh job by
+    /// the method "pli" or "p2".
     pub fn build_features(
         &self,
         jobs: Vec<Job>,
@@ -592,7 +815,8 @@ impl Model {
                 reason,
             };
             if let Some(m) = &job.mesh {
-                reports.push(self.build_mesh_job(&mut work, job, m, threads)?);
+                let factory = factory.as_ref();
+                reports.push(self.build_mesh_job(&mut work, job, m, threads, factory)?);
                 continue;
             }
             let start = Instant::now();

@@ -7,10 +7,12 @@
 pub mod admm;
 pub mod cg;
 pub(crate) mod class_stencil;
+pub mod factory;
 pub mod fdi_method;
 pub mod field;
 pub mod interpolator;
 pub mod memory;
+pub mod mesh_method;
 pub(crate) mod par;
 pub mod problem;
 pub mod report;
@@ -18,6 +20,7 @@ pub mod scalar;
 pub mod session;
 pub mod settings;
 pub mod sparse;
+mod sparse_admm;
 pub mod stencil;
 
 /// Rayon chunk-splitting floor shared by every parallel pass in the CG hot
@@ -48,6 +51,7 @@ pub mod stencil;
 pub(crate) const PAR_MIN_LEN: usize = 200;
 
 pub use cg::CgResult;
+pub use factory::StandardFactory;
 pub use field::{Field, FieldData};
 pub use interpolator::{
     AdmmResult, BorderRegularisationWeights, FiniteDifferenceInterpolator, RegularisationWeights,
@@ -55,6 +59,7 @@ pub use interpolator::{
 pub use loop_common_core::{BoundKind, CoreError, StructuredGrid3D, ViolatedConstraint};
 pub use loop_common_core::{error, grid};
 pub use memory::{MemTracker, ProblemCounts, estimate, max_grid_for_budget};
+pub use mesh_method::{MeshMethod, P2Method, PliMethod, SampleRule};
 pub use problem::Problem;
 pub use report::{MemoryEstimate, Progress, SolveReport, Stage, Step};
 pub use session::SolveSession;

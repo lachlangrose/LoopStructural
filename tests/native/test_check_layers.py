@@ -65,11 +65,6 @@ def test_clean_tree_passes(tmp_path: Path) -> None:
     assert res.returncode == 0, res.stdout + res.stderr
 
 
-def test_row_exception_files_may_use_problem(tmp_path: Path) -> None:
-    root = _tree(tmp_path, files={"packages/loop_model_core/src/model/fold.rs": "use SparseProblem;\n"})
-    assert _run(tmp_path, root).returncode == 0
-
-
 CASES: List = [
     (
         "shared_definition",
@@ -108,6 +103,18 @@ CASES: List = [
         {"packages/loop_model_core/src/g.rs": "static X: u32 = 1;\n"},
         None,
         "static",
+    ),
+    (
+        "fold_uses_problem",
+        {"packages/loop_model_core/src/model/fold.rs": "use SparseProblem;\n"},
+        None,
+        "SparseProblem",
+    ),
+    (
+        "mesh_rows_uses_problem",
+        {"packages/loop_model_core/src/model/mesh_rows.rs": "use SparseProblem;\n"},
+        None,
+        "SparseProblem",
     ),
 ]
 
