@@ -12,7 +12,7 @@ loop-common-core.workspace = true
 loop-interpolation-core = { workspace = true, optional = true }
 rayon = { workspace = true, optional = true }
 serde = { version = "1", features = ["derive"], optional = true }
-serde_json = { version = "1", optional = true }
+serde_json = { version = "1", features = ["float_roundtrip"], optional = true }
 serde_yaml_ng = { version = "0.10", optional = true }
 zip = { version = "2", default-features = false, features = ["deflate"], optional = true }
 npyz = { version = "0.8", optional = true }

@@ -364,6 +364,31 @@ fn inline_data_stays_inline() {
 }
 
 #[test]
+fn json_save_keeps_the_bits_of_each_float() {
+    let dir = folder("json_floats");
+    let recipe = dir.join("in/recipe.yaml");
+    // The default JSON reader of `serde_json` reads each of these values 1 ulp wrong.
+    write(
+        &recipe,
+        concat!(
+            "schema: LoopStructural.GeologicalModelRecipe\n",
+            "version: 2\n",
+            "model:\n",
+            "  bounding_box: {origin: [0, 0, 0], maximum: [1, 1, 1], nsteps: [5, 5, 5]}\n",
+            "  stratigraphic_column: {elements: [], group_mapping: {}}\n",
+            "  data_source:\n",
+            "    kind: inline\n",
+            "    dataframe:\n",
+            "      columns: [X, Y, Z, val, feature_name]\n",
+            "      data:\n",
+            "      - [3.9285714285714293, 7.8571428571428585, 9.585714285714285, ",
+            "10.057142857142857, a]\n",
+        ),
+    );
+    round_trip(&load(&recipe), &dir.join("out/recipe.json"));
+}
+
+#[test]
 fn yaml_save_quotes_text_that_python_reads_as_another_type() {
     let dir = folder("quotes");
     let recipe = dir.join("in/recipe.json");

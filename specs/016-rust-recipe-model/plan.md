@@ -64,6 +64,8 @@ later question.
   of a mapped group is removed, the foliation follows the oldest unit that
   stays. A unit with no `id` gets one as Python does, because Python cannot
   load a unit with no `id`.
+- D8: `serde_json` has the feature `float_roundtrip`, so that a `.json` save and
+  load keeps each float bit.
 
 ## Summary
 
