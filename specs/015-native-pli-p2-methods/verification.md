@@ -121,3 +121,14 @@ The open minor review findings are in `run-state.json` (`findings.open_minor`).
   `max_iter` gave `Infeasible`. It now gives the last iterate.
 - Open: the stall test can give a false `Infeasible` for a feasible
   problem (about 100 chained pair bounds, or one much heavier row).
+
+## The base branch moved
+
+- This branch starts at `ab61c266`. Pull request 12 is now at `907c53c5`
+  (2 more commits). All comparisons above are with `ab61c266`.
+- `907c53c5` keeps the Python element choice for points on a shared face in
+  the model crate. The mesh methods of this spec use the element choice of
+  the common mesh (lowest index). A merge without a design change can bring
+  back the difference that `907c53c5` removed.
+- A trial merge has conflicts in `build.rs`, `mesh_extra.rs`, `mesh_rows.rs`,
+  `tests/fold_build.rs` and `loop_model_core_py/src/lib.rs`.
