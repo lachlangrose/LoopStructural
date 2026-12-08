@@ -92,45 +92,29 @@ mod engine {
 
     /// Return the names that a feature needs: cut, region, fault, fold frame, abut and splay.
     fn needs_of(feature: &Feature) -> Vec<String> {
-        fn list(names: &Option<Vec<String>>) -> impl Iterator<Item = &String> {
-            names.iter().flatten()
-        }
-        let mut out: Vec<String> = Vec::new();
-        macro_rules! common {
-            ($e:expr) => {{
-                out.extend($e.cut_by.iter().flatten().map(|c| c.feature.clone()));
-                out.extend(
-                    $e.regions
-                        .iter()
-                        .flatten()
-                        .filter_map(|r| r.feature.clone()),
-                );
-                out.extend(list(&$e.faults).cloned());
-            }};
-        }
-        match feature {
-            Feature::Foliation(e) => {
-                common!(e);
-                out.extend(e.fold.iter().map(|f| f.fold_frame.clone()));
-            }
-            Feature::Fault(e) => {
-                common!(e);
-                out.extend(e.abuts.iter().flatten().map(|a| a.fault.clone()));
-                out.extend(list(&e.splays).cloned());
-            }
-            Feature::DomainFault(e) => common!(e),
-            Feature::FoldFrame(e) => common!(e),
-            Feature::FoldedFoliation(e) => {
-                common!(e);
-                out.push(e.fold_frame.clone());
-            }
-            Feature::FoldedFoldFrame(e) => {
-                common!(e);
-                out.push(e.fold_frame.clone());
-            }
+        let (cuts, regions) = feature.cuts_and_regions();
+        let (faults, frame) = feature.faults_and_frame();
+        let mut out: Vec<String> = cuts.iter().map(|c| c.feature.clone()).collect();
+        out.extend(regions.iter().filter_map(|r| r.feature.clone()));
+        out.extend(faults.iter().cloned());
+        out.extend(frame.map(str::to_string));
+        if let Feature::Fault(e) = feature {
+            out.extend(e.abuts.iter().flatten().map(|a| a.fault.clone()));
+            out.extend(e.splays.iter().flatten().cloned());
         }
         out.dedup();
         out
+    }
+
+    /// Return the needs of each feature of the recipe.
+    fn recipe_needs(recipe: &Recipe) -> HashMap<String, Vec<String>> {
+        recipe
+            .model
+            .features
+            .iter()
+            .flatten()
+            .map(|f| (f.name().to_string(), needs_of(f)))
+            .collect()
     }
 
     /// Make the error for a feature that has no field in the snapshot.
@@ -185,10 +169,7 @@ mod engine {
         ) -> Result<Engine, ModelError> {
             let recipe = recipe::parse(text, json)?;
             let order = recipe.build_order()?;
-            let mut needs = HashMap::new();
-            for f in recipe.model.features.iter().flatten() {
-                needs.insert(f.name().to_string(), needs_of(f));
-            }
+            let needs = recipe_needs(&recipe);
             let model = Arc::new(empty_model(&recipe)?);
             let definition = Definition::load(recipe, base)?;
             Ok(Engine {
@@ -261,10 +242,64 @@ mod engine {
         }
 
         /// Apply an edit and report the features that it affects. It builds nothing.
+        ///
+        /// The features of the report become stale. The snapshot does not change. A removed
+        /// feature keeps its slot in the snapshot. On an error, the engine does not change.
+        ///
+        /// The edited definition must pass the checks of the load. The removal of a feature
+        /// that an external feature depends on gives `InUse`. A new feature with the name of
+        /// an external feature gives `Edit`.
         pub fn edit(&mut self, edit: Edit) -> Result<Impact, ModelError> {
             let mut next = self.definition.clone();
             let direct = crate::edit::apply(&mut next, edit)?;
-            crate::impact::propagate(&next, direct)
+            let mut order = next.build_order()?;
+            next.check_data()?;
+            // Only for its check of the bounding box.
+            empty_model(next.recipe())?;
+            if let Some((name, _)) = self.externals.iter().find(|(n, _)| order.contains(n)) {
+                return Err(ModelError::Edit {
+                    reason: format!("the feature name {name} is already in use"),
+                });
+            }
+            let removed: Vec<String> = self
+                .order
+                .iter()
+                .filter(|n| !self.is_external(n) && !order.contains(n))
+                .cloned()
+                .collect();
+            for name in &removed {
+                let users: Vec<String> = self
+                    .externals
+                    .iter()
+                    .filter(|(_, deps)| deps.contains(name))
+                    .map(|(user, _)| user.clone())
+                    .collect();
+                if !users.is_empty() {
+                    return Err(ModelError::InUse {
+                        name: name.clone(),
+                        users,
+                    });
+                }
+            }
+            let impact = crate::impact::propagate(&next, direct)?;
+
+            // No step after this line can fail.
+            for name in &removed {
+                self.stale.remove(name);
+                self.indices.remove(name);
+                self.revisions.remove(name);
+            }
+            for name in &order {
+                self.revisions.entry(name.clone()).or_insert(0);
+            }
+            self.needs = recipe_needs(next.recipe());
+            self.needs.extend(self.externals.iter().cloned());
+            order.extend(self.externals.iter().map(|(n, _)| n.clone()));
+            self.order = order;
+            self.stale
+                .extend(impact.features.iter().map(|(n, _)| n.clone()));
+            self.definition = next;
+            Ok(impact)
         }
 
         /// Save the recipe and its data. `path` is the new recipe file.

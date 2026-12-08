@@ -238,7 +238,7 @@
     One test for each of the 7 `Relationship` variants. The 4 scenarios of story 3: two independent foliations; fault acting on a foliation; unit threshold, id and colour edits name nothing; foliation that cuts a second one.
     An edit of the model table names only the features that own changed rows. Two features that share one file are both named.
 
-- [ ] T017 [US2] [M] Wire `Engine::edit`: apply, check, replace, mark stale (plan D5, FR-006).
+- [x] T017 [US2] [M] Wire `Engine::edit`: apply, check, replace, mark stale (plan D5, FR-006).
   - Files: `packages/loop_model_core/src/api.rs`
   - Needs: T014
   - Wave: 10

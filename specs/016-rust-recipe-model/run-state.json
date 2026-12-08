@@ -48,6 +48,11 @@
     {
       "wave": 9,
       "base": "ff31355c",
+      "review": "pass"
+    },
+    {
+      "wave": 10,
+      "base": "ec7b0711",
       "review": "pending"
     }
   ],
@@ -154,10 +159,16 @@
         "model": "sonnet",
         "result": "pass"
       }
+    ],
+    "T017": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
     ]
   },
   "findings": {
-    "found": 23,
+    "found": 24,
     "rejected": 0,
     "dropped": 0,
     "fixed": 7,
@@ -177,7 +188,8 @@
       "T011: no test of the two error paths of prepare_data.",
       "T012: an inline data error does not name the source (feature).",
       "T012: the row count of RawTable is computed in two places.",
-      "T012: no test that feature_name has priority over type."
+      "T012: no test that feature_name has priority over type.",
+      "T014: needs_of in api.rs repeats the accessors faults_and_frame and cuts_and_regions (offered to T017)."
     ]
   }
 }
