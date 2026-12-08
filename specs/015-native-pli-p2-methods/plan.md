@@ -738,3 +738,23 @@ Specs 009 to 011 and the model crate use these names.
 **Python.** `_p1interpolator.py`, `_p2interpolator.py`, `_quadrature.py` and the
 fold interpolators stay until the retire step of spec 013 (D12) after the
 015 gate. This spec removes none of them.
+
+## Change: caller element choice and face data (2026-12-08)
+
+Decision of the maintainer, after pull request 12 moved to `e810508d`: model
+code keeps the Python element choice and face data, and the mesh methods
+accept them. This change replaces the parts of D9 and T033 that remove them.
+
+- `loop_common_core` (mesh): `trait ElementSearch: Debug + Send + Sync` with
+  `locate(&self, mesh: &TetraSupport, local: [f64; 3]) -> Option<Location>`;
+  `struct FaceQuadrature { per_face, points, weights }` (points in the local
+  frame); `struct MeshOverrides { search, faces, quadrature }`, all optional.
+- `SupportSpec::TetraWith { mesh, overrides }`. `SupportSpec::Tetra` does not
+  change.
+- The mesh methods use an override when it is present. Without it, the
+  behaviour of the common mesh does not change (C-006).
+- With a search override, the element comes from the search and the shape
+  functions come from the point, as `mesh_rows.rs` did.
+- `loop_model_core`: `Search` implements `ElementSearch`; mesh jobs pass the
+  recipe search, faces and quadrature. `mesh_rows.rs` stays deleted.
+

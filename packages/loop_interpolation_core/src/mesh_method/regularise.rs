@@ -65,7 +65,7 @@ pub(crate) fn edge_jumps_p2(
                 let p = k * fs.q + i;
                 let nv = vectors.map_or(f.normals[k], |x| x[p]);
                 let (a, b) = (fs.bary_a[p], fs.bary_b[p]);
-                finite(nv).then(|| jump_row(v, f.pairs[k], a, b, nv, w * fs.weight))
+                finite(nv).then(|| jump_row(v, f.pairs[k], a, b, nv, w * fs.weight_at(p)))
             });
             let name = format!("{name} cp{i}");
             block(&name, 2 * v.width(), rows.into_iter().flatten())

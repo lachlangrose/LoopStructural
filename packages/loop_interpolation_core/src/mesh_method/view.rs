@@ -3,7 +3,10 @@
 //! This is the only file of `mesh_method` that names the mesh type. All points and vectors
 //! are in the local frame of the support, if the name does not say "world".
 
-use loop_common_core::mesh::{Faces, Located, NO_NEIGHBOUR, Order, TetraSupport};
+use super::rows::par_map;
+use loop_common_core::mesh::{
+    Faces, Located, MeshOverrides, NO_ELEMENT, NO_NEIGHBOUR, Order, TetraSupport,
+};
 use loop_common_core::transform::RigidTransform;
 use std::sync::Arc;
 
@@ -24,8 +27,10 @@ const FACE_POINTS: [(f64, f64); 3] = [
 pub(crate) struct FaceSamples {
     /// Number of points on each face.
     pub(crate) q: usize,
-    /// Weight of each point.
+    /// Weight of each point, if `weights` is `None`.
     pub(crate) weight: f64,
+    /// Weights of the caller, one for each point.
+    pub(crate) weights: Option<Vec<f64>>,
     /// Barycentric coordinates in the element `pairs[k][0]`.
     pub(crate) bary_a: Vec<[f64; 4]>,
     /// Barycentric coordinates in the element `pairs[k][1]`.
@@ -34,15 +39,80 @@ pub(crate) struct FaceSamples {
     pub(crate) local: Vec<[f64; 3]>,
 }
 
-/// View of the mesh.
+impl FaceSamples {
+    /// Return the weight of point `p`.
+    pub(crate) fn weight_at(&self, p: usize) -> f64 {
+        self.weights.as_ref().map_or(self.weight, |w| w[p])
+    }
+}
+
+/// View of the mesh. The data of the caller replaces the data of the mesh.
 pub(crate) struct MeshView {
     mesh: Arc<TetraSupport>,
+    overrides: MeshOverrides,
+    /// Number of faces of the caller on each element.
+    shared: Option<Vec<usize>>,
 }
 
 impl MeshView {
     /// Make a view of `mesh`.
     pub(crate) fn new(mesh: Arc<TetraSupport>) -> MeshView {
-        MeshView { mesh }
+        MeshView {
+            mesh,
+            overrides: MeshOverrides::default(),
+            shared: None,
+        }
+    }
+
+    /// Use the data of the caller. Error: the reason why the data does not fit the mesh.
+    pub(crate) fn set_overrides(&mut self, o: MeshOverrides) -> Result<(), &'static str> {
+        let (n_elements, n_nodes) = (self.n_elements(), self.n_nodes());
+        if let Some(f) = &o.faces {
+            if f.nodes.len() != f.pairs.len() || f.normals.len() != f.pairs.len() {
+                return Err("faces: pairs, nodes and normals must have the same length");
+            }
+            if f.pairs.iter().flatten().any(|&e| e as usize >= n_elements) {
+                return Err("faces: an element index is out of range");
+            }
+            if f.nodes.iter().flatten().any(|&n| n as usize >= n_nodes) {
+                return Err("faces: a node index is out of range");
+            }
+        }
+        if let Some(q) = &o.quadrature {
+            let Some(f) = &o.faces else {
+                return Err("quadrature needs faces");
+            };
+            let n = q.per_face.checked_mul(f.pairs.len());
+            if n.and_then(|n| n.checked_mul(3)) != Some(q.points.len()) {
+                return Err("quadrature: points must have 3 * per_face * n_faces values");
+            }
+            if n != Some(q.weights.len()) {
+                return Err("quadrature: weights must have per_face * n_faces values");
+            }
+        }
+        self.shared = o.faces.as_ref().map(|f| {
+            let mut count = vec![0; n_elements];
+            for &e in f.pairs.iter().flatten() {
+                count[e as usize] += 1;
+            }
+            count
+        });
+        self.overrides = o;
+        Ok(())
+    }
+
+    /// Return the barycentric coordinates of the local point `p` in element `e`. The point
+    /// can be outside the element.
+    fn bary_at(&self, e: usize, p: [f64; 3]) -> [f64; 4] {
+        let g = self.bary_gradients(e);
+        let x0 = self.node(self.element(e)[0] as usize);
+        let d = [p[0] - x0[0], p[1] - x0[1], p[2] - x0[2]];
+        let mut b = [0.0; 4];
+        for i in 1..4 {
+            b[i] = g[i][0] * d[0] + g[i][1] * d[1] + g[i][2] * d[2];
+        }
+        b[0] = 1.0 - b[1] - b[2] - b[3];
+        b
     }
 
     /// Return the order of the elements.
@@ -90,6 +160,24 @@ impl MeshView {
             points.len().is_multiple_of(3),
             "the number of values must be a multiple of 3"
         );
+        if let Some(search) = &self.overrides.search {
+            let points = points.as_chunks::<3>().0;
+            let found = par_map(points.len(), |i| {
+                let p = points[i];
+                let e = p
+                    .iter()
+                    .all(|x| x.is_finite())
+                    .then(|| search.locate(&self.mesh, p))
+                    .flatten()
+                    .map(|l| l.element)
+                    .filter(|&e| e < self.n_elements());
+                e.map_or((NO_ELEMENT, [f64::NAN; 4]), |e| {
+                    (e as u32, self.bary_at(e, p))
+                })
+            });
+            let (element, bary) = found.into_iter().unzip();
+            return Located { element, bary };
+        }
         if self.mesh.frame().is_none() {
             return self.mesh.locate_batch(points);
         }
@@ -137,11 +225,14 @@ impl MeshView {
 
     /// Return the shared faces.
     pub(crate) fn faces(&self) -> &Faces {
-        self.mesh.faces()
+        self.overrides.faces.as_ref().unwrap_or(self.mesh.faces())
     }
 
     /// Return the number of faces of element `e` that have a neighbour.
     pub(crate) fn n_shared_faces(&self, e: usize) -> usize {
+        if let Some(count) = &self.shared {
+            return count[e];
+        }
         self.mesh
             .neighbours(e)
             .iter()
@@ -149,14 +240,34 @@ impl MeshView {
             .count()
     }
 
-    /// Return 3 quadrature points for each shared face.
+    /// Return the quadrature points of the shared faces: the points of the caller, or 3
+    /// points for each face.
     pub(crate) fn face_samples(&self) -> FaceSamples {
         let faces = self.faces();
+        if let Some(quadrature) = &self.overrides.quadrature {
+            let local = quadrature.points.as_chunks::<3>().0.to_vec();
+            let bary = |side: usize| {
+                par_map(local.len(), |p| {
+                    let e = faces.pairs[p / quadrature.per_face][side];
+                    self.bary_at(e as usize, local[p])
+                })
+            };
+            let (bary_a, bary_b) = (bary(0), bary(1));
+            return FaceSamples {
+                q: quadrature.per_face,
+                weight: 0.0,
+                weights: Some(quadrature.weights.clone()),
+                bary_a,
+                bary_b,
+                local,
+            };
+        }
         let q = FACE_POINTS.len();
         let n = q * faces.nodes.len();
         let mut s = FaceSamples {
             q,
             weight: 1.0 / 6.0,
+            weights: None,
             bary_a: Vec::with_capacity(n),
             bary_b: Vec::with_capacity(n),
             local: Vec::with_capacity(n),
@@ -165,8 +276,14 @@ impl MeshView {
             let x = nodes.map(|node| self.node(node as usize));
             for (r, t) in FACE_POINTS {
                 let w = [1.0 - r - t, r, t];
+                let point: [f64; 3] =
+                    std::array::from_fn(|k| w[0] * x[0][k] + w[1] * x[1][k] + w[2] * x[2][k]);
                 // The coordinates in element `e`: 0 for the corner that is not on the face.
                 let bary = |e: u32| -> [f64; 4] {
+                    // The nodes of a face of the caller can be different from the corners.
+                    if self.overrides.faces.is_some() {
+                        return self.bary_at(e as usize, point);
+                    }
                     let corners = self.element(e as usize);
                     std::array::from_fn(|c| {
                         nodes
@@ -177,9 +294,7 @@ impl MeshView {
                 };
                 s.bary_a.push(bary(pair[0]));
                 s.bary_b.push(bary(pair[1]));
-                s.local.push(std::array::from_fn(|k| {
-                    w[0] * x[0][k] + w[1] * x[1][k] + w[2] * x[2][k]
-                }));
+                s.local.push(point);
             }
         }
         s

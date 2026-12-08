@@ -16,7 +16,8 @@ pub mod transform;
 pub use error::{BoundKind, CoreError, ViolatedConstraint};
 pub use grid::StructuredGrid3D;
 pub use mesh::{
-    BARY_TOL, ElementQuality, Faces, Located, Location, MeshError, NO_ELEMENT, NO_NEIGHBOUR, Obb,
-    Order, Orientation, QualityReport, TetgenSource, TetraSupport, read_tetgen, read_tetgen_paths,
+    BARY_TOL, ElementQuality, ElementSearch, FaceQuadrature, Faces, Located, Location, MeshError,
+    MeshOverrides, NO_ELEMENT, NO_NEIGHBOUR, Obb, Order, Orientation, QualityReport, TetgenSource,
+    TetraSupport, read_tetgen, read_tetgen_paths,
 };
 pub use report::SolveReport;

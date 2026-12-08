@@ -5,7 +5,7 @@ use std::sync::Arc;
 use crate::error::CoreError;
 use crate::grid::StructuredGrid3D;
 use crate::interpolator::Interpolator;
-use crate::mesh::TetraSupport;
+use crate::mesh::{MeshOverrides, TetraSupport};
 use crate::transform::RigidTransform;
 
 /// Support that a method uses.
@@ -20,6 +20,13 @@ pub enum SupportSpec {
     },
     /// A tetrahedral mesh.
     Tetra(Arc<TetraSupport>),
+    /// A tetrahedral mesh with data of the caller.
+    TetraWith {
+        /// The mesh.
+        mesh: Arc<TetraSupport>,
+        /// The element search and face data of the caller.
+        overrides: MeshOverrides,
+    },
 }
 
 /// Factory of interpolation methods.

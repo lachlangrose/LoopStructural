@@ -4,7 +4,7 @@ use std::sync::Arc;
 
 use loop_common_core::error::CoreError;
 use loop_common_core::interpolator::{Capabilities, Interpolator, SettingValue, setting};
-use loop_common_core::mesh::{Order, TetraSupport};
+use loop_common_core::mesh::{MeshOverrides, Order, TetraSupport};
 use loop_common_core::observation::{Observation, ObservationKind};
 use loop_common_core::report::{DroppedCount, SolveReport};
 use loop_common_core::support_constraint::{SupportConstraint, SupportConstraintKind};
@@ -293,6 +293,17 @@ impl MeshMethod {
             start: None,
             solution: Vec::new(),
         })
+    }
+
+    /// Use the element search and the face data of the caller in place of those of the
+    /// mesh. All rows and all evaluations use them.
+    ///
+    /// Error `InvalidInput` for `support` if the data does not fit the mesh.
+    pub fn with_overrides(mut self, overrides: MeshOverrides) -> Result<MeshMethod, CoreError> {
+        self.mesh
+            .set_overrides(overrides)
+            .map_err(|reason| invalid("support", reason))?;
+        Ok(self)
     }
 
     /// Second derivative at points: 3n values in, 6n values out, in the order
