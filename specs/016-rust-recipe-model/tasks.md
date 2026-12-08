@@ -44,7 +44,7 @@
 
 ## Phase 1: Setup
 
-- [ ] T001 [P] [Setup] [S] Add the 016 and 017 rows to `specs/README.md` and the workflow lines to `ROADMAP.md` of the build branch.
+- [x] T001 [P] [Setup] [S] Add the 016 and 017 rows to `specs/README.md` and the workflow lines to `ROADMAP.md` of the build branch.
   - Files: `specs/README.md`, `ROADMAP.md`
   - Needs: none
   - Wave: 1
@@ -53,7 +53,7 @@
     The two README rows: run `git show worktree-spec-016:specs/README.md` and copy the rows that start with `| [016-` and `| [017-`, to the end of the table.
     Do not change other lines. Do not run `git checkout` or `git merge`.
 
-- [ ] T002 [P] [Setup] [M] Record the test results of the base before the first code change.
+- [x] T002 [P] [Setup] [M] Record the test results of the base before the first code change.
   - Files: `specs/016-rust-recipe-model/baseline.md`
   - Needs: none
   - Wave: 1
