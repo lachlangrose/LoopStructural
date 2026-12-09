@@ -239,12 +239,78 @@ pub struct IntrusionPlaceholder {
     pub name: String,
 }
 
-/// Read version 3 text. Version 2 gives `RecipeVersion`.
-// The body is a stub. A later task writes it.
-#[allow(dead_code, unused_variables)]
+/// The schema name of a recipe file.
+const SCHEMA_NAME: &str = "LoopStructural.GeologicalModelRecipe";
+
+/// Return the position of an error in the recipe text.
+fn at(line: usize, column: usize) -> String {
+    format!("line {line}, column {column}")
+}
+
+/// Make a recipe error from a key path and a reason.
+fn recipe_error(path: &str, reason: String) -> ModelError {
+    ModelError::Recipe {
+        path: path.to_string(),
+        reason,
+    }
+}
+
+/// Make a recipe error from a YAML error.
+fn yaml_error(e: &serde_yaml_ng::Error) -> ModelError {
+    let path = e
+        .location()
+        .map(|l| at(l.line(), l.column()))
+        .unwrap_or_default();
+    recipe_error(&path, e.to_string())
+}
+
+/// Check the schema name and the version. `schema` and `version` are the
+/// values of the two keys, if they exist.
+fn check_header(schema: Option<&str>, version: Option<u64>) -> Result<(), ModelError> {
+    if schema != Some(SCHEMA_NAME) {
+        return Err(recipe_error(
+            "schema",
+            format!("the schema name must be {SCHEMA_NAME}"),
+        ));
+    }
+    match version {
+        Some(v) if v == u64::from(HISTORY_VERSION) => Ok(()),
+        Some(found) => Err(ModelError::RecipeVersion {
+            found: u32::try_from(found).unwrap_or(u32::MAX),
+            supported: HISTORY_VERSION,
+        }),
+        None => Err(recipe_error(
+            "version",
+            "the version must be an integer".into(),
+        )),
+    }
+}
+
+/// Make a recipe error from the error of a typed read.
+fn path_error<E: std::fmt::Display>(e: &serde_path_to_error::Error<E>) -> ModelError {
+    recipe_error(&e.path().to_string(), e.inner().to_string())
+}
+
+/// Read version 3 text. `json` is true for JSON and false for YAML.
+/// Version 2 gives `RecipeVersion`.
 pub fn parse_history(text: &str, json: bool) -> Result<HistoryRecipe, ModelError> {
-    Err(ModelError::Recipe {
-        path: String::new(),
-        reason: "not implemented".into(),
-    })
+    if json {
+        let value: serde_json::Value = serde_json::from_str(text)
+            .map_err(|e| recipe_error(&at(e.line(), e.column()), e.to_string()))?;
+        check_header(
+            value.get("schema").and_then(serde_json::Value::as_str),
+            value.get("version").and_then(serde_json::Value::as_u64),
+        )?;
+        let mut de = serde_json::Deserializer::from_str(text);
+        serde_path_to_error::deserialize(&mut de).map_err(|e| path_error(&e))
+    } else {
+        let value: serde_yaml_ng::Value =
+            serde_yaml_ng::from_str(text).map_err(|e| yaml_error(&e))?;
+        check_header(
+            value.get("schema").and_then(serde_yaml_ng::Value::as_str),
+            value.get("version").and_then(serde_yaml_ng::Value::as_u64),
+        )?;
+        let de = serde_yaml_ng::Deserializer::from_str(text);
+        serde_path_to_error::deserialize(de).map_err(|e| path_error(&e))
+    }
 }

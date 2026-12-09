@@ -134,7 +134,7 @@
     An unknown key in a unit (for example `model.history[3].thicknes`) gives `Recipe` with a `path` that starts with `model.history[3]` (the path can stop at the list item: accepted). A wrong type of `thickness` gives a path with `model.history`.
     An unknown `kind` of an event, and an unknown observation kind in `exclude.kinds`, give `Recipe`.
 
-- [ ] T007 [US1] [M] Implement `parse_history` (plan D2).
+- [x] T007 [US1] [M] Implement `parse_history` (plan D2).
   - Files: `packages/loop_model_core/src/history/mod.rs`
   - Needs: T006
   - Wave: 5

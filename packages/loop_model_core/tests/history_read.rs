@@ -19,8 +19,7 @@ model:
 ";
 
 /// The features of a valid recipe.
-const FEATURES: &str = "\
-  features:
+const FEATURES: &str = "  features:
   - kind: foliation
     name: strat_a
   - kind: fault
@@ -29,8 +28,7 @@ const FEATURES: &str = "\
 ";
 
 /// The events of a valid recipe, one of each kind.
-const EVENTS: &str = "\
-  history:
+const EVENTS: &str = "  history:
   - kind: basement
     name: basement
   - kind: unit
