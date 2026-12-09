@@ -1813,7 +1813,7 @@ fn gold_cut_cases_give_the_reference_unit_ids() {
         let bytes = npz_bytes(&case_dir(case).join("reference.npz"), "ids");
         let npy = npyz::NpyFile::new(bytes.as_slice()).expect("npy");
         assert_eq!(npy.shape(), CELLS.map(|n| n as u64), "{case}");
-        let expected = npy.into_vec::<i32>().expect("int32 values");
+        let mut expected = npy.into_vec::<i32>().expect("int32 values");
         assert_eq!(ids.len(), expected.len(), "{case}");
 
         // The levels of the units and the values of the cuts, for each foliation.
@@ -1892,10 +1892,30 @@ fn gold_cut_cases_give_the_reference_unit_ids() {
         }
         // Spec 020 changed the reference ids of these cases (see the table "Changed
         // references" of `specs/020-geological-history/verification.md`): `series4` is
-        // dropped, the top unit is open above, and the basement fills the space below. Thus a
-        // reference id that has no unit in the history (-1 or the id of `series4`) is not
-        // compared.
+        // dropped, the top unit is open above, and the basement fills the space below. Thus
+        // the reference id -1 above the top boundary of the youngest group is the id of its
+        // top unit. A reference id that has no unit in the history (the other -1 ids and the
+        // id of `series4`) is not compared.
         let history = engine.history();
+        let youngest = history.groups.last().expect("a group");
+        let top = engine
+            .boundary_values(&youngest.name)
+            .expect("boundary values")
+            .into_iter()
+            .filter(|v| v.is_finite())
+            .fold(f64::NEG_INFINITY, f64::max);
+        let top_unit = youngest.units.last().expect("a top unit").id;
+        let values = engine
+            .evaluate_feature(&youngest.function, &points)
+            .expect("values of the youngest group");
+        let mut above = 0;
+        for (id, value) in expected.iter_mut().zip(&values) {
+            if *id == -1 && *value > top {
+                *id = i32::try_from(top_unit).expect("an i32 id");
+                above += 1;
+            }
+        }
+        println!("{case}: {above} reference ids -1 above the top are the top unit");
         let known: std::collections::BTreeSet<i64> = history
             .groups
             .iter()
