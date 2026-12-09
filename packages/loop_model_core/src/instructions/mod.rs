@@ -6,8 +6,7 @@ mod support;
 use crate::definition::Definition;
 use crate::error::ModelError;
 use crate::model::build::{FeatureShell, Job, MeshWeights, Target};
-use crate::recipe::{Feature, InterpolatorType, ScalarSettings};
-use crate::relations::EventKind;
+use crate::recipe::{Feature, FoliationEntry, InterpolatorType, Recipe, ScalarSettings};
 use loop_common_core::grid::StructuredGrid3D;
 use loop_common_core::interpolator::SettingValue;
 use loop_common_core::mesh::Order;
@@ -36,36 +35,76 @@ const NO_SETTINGS: ScalarSettings = ScalarSettings {
 
 /// Return the names of the blocked foliations. The model cannot build them.
 ///
-/// A foliation is blocked if it has a fault, a cut, a region, a `frame` block or a `fold`
-/// block, or if it is the base of an unconformity. A foliation can use a different feature
-/// only through one of these items, so one with a blocked source is also in the result.
-pub(crate) fn blocked_foliations(def: &Definition) -> BTreeSet<String> {
-    let bases: BTreeSet<String> = def
-        .events()
-        .into_iter()
-        .filter(|e| e.kind == EventKind::Unconformity)
-        .map(|e| e.name)
+/// A foliation is blocked if it has a fault, a region, a `frame` block, a `fold` block, or a
+/// cut whose source is not a foliation. A foliation with a cut whose source is blocked is
+/// also blocked. A cut, or the base of an unconformity, is not a reason by itself.
+pub(crate) fn blocked_foliations(recipe: &Recipe) -> BTreeSet<String> {
+    let features = || recipe.model.features.iter().flatten();
+    let foliations: BTreeSet<&str> = features()
+        .filter(|f| matches!(f, Feature::Foliation(_)))
+        .map(Feature::name)
         .collect();
-    def.recipe()
-        .model
-        .features
-        .iter()
-        .flatten()
+    let mut blocked: BTreeSet<String> = features()
         .filter(|feature| {
             let Feature::Foliation(e) = feature else {
                 return false;
             };
             let (cuts, regions) = feature.cuts_and_regions();
             let (faults, fold_frame) = feature.faults_and_frame();
-            !cuts.is_empty()
-                || !regions.is_empty()
+            !regions.is_empty()
                 || !faults.is_empty()
                 || fold_frame.is_some()
                 || e.frame.is_some()
-                || bases.contains(&e.name)
+                || cuts
+                    .iter()
+                    .any(|c| !foliations.contains(c.feature.as_str()))
         })
         .map(|f| f.name().to_string())
-        .collect()
+        .collect();
+    loop {
+        let more: Vec<String> = features()
+            .filter(|f| foliations.contains(f.name()) && !blocked.contains(f.name()))
+            .filter(|f| {
+                let cuts = f.cuts_and_regions().0;
+                cuts.iter().any(|c| blocked.contains(&c.feature))
+            })
+            .map(|f| f.name().to_string())
+            .collect();
+        if more.is_empty() {
+            return blocked;
+        }
+        blocked.extend(more);
+    }
+}
+
+/// Return the entry of a foliation that the engine can build.
+///
+/// A name that the recipe does not have gives `UnknownFeature`. A feature that is not a
+/// foliation gives `UnsupportedEvents`. A blocked foliation gives `Blocked`.
+pub(crate) fn buildable_foliation<'a>(
+    recipe: &'a Recipe,
+    feature: &str,
+) -> Result<&'a FoliationEntry, ModelError> {
+    let entry = recipe
+        .model
+        .features
+        .iter()
+        .flatten()
+        .find(|f| f.name() == feature)
+        .ok_or_else(|| ModelError::UnknownFeature {
+            name: feature.to_string(),
+        })?;
+    let Feature::Foliation(entry) = entry else {
+        return Err(ModelError::UnsupportedEvents {
+            events: vec![feature.to_string()],
+        });
+    };
+    if blocked_foliations(recipe).contains(feature) {
+        return Err(ModelError::Blocked {
+            features: vec![feature.to_string()],
+        });
+    }
+    Ok(entry)
 }
 
 /// Return the order of the mesh of a method. `None` is the finite difference grid. The
@@ -85,33 +124,15 @@ fn mesh_order(method: InterpolatorType) -> Result<Option<Order>, &'static str> {
 /// Return the build job of a feature and the number of excluded data rows. `slot` is the
 /// index of the feature in the model. It solves nothing.
 ///
-/// A name that the recipe does not have gives `UnknownFeature`. A feature that is not a
-/// foliation gives `UnsupportedEvents`. A blocked foliation gives `Blocked`. A setting or
-/// data that the model cannot use gives `Instructions`.
+/// The errors of `buildable_foliation` apply. A setting or data that the model cannot use
+/// gives `Instructions`. The job has no region: `apply_extents` sets them after the solves.
 pub(crate) fn make_job(
     def: &Definition,
     feature: &str,
     slot: usize,
 ) -> Result<(Job, usize), ModelError> {
     let model = &def.recipe().model;
-    let entry = model
-        .features
-        .iter()
-        .flatten()
-        .find(|f| f.name() == feature)
-        .ok_or_else(|| ModelError::UnknownFeature {
-            name: feature.to_string(),
-        })?;
-    let Feature::Foliation(entry) = entry else {
-        return Err(ModelError::UnsupportedEvents {
-            events: vec![feature.to_string()],
-        });
-    };
-    if blocked_foliations(def).contains(feature) {
-        return Err(ModelError::Blocked {
-            features: vec![feature.to_string()],
-        });
-    }
+    let entry = buildable_foliation(def.recipe(), feature)?;
 
     let error = |reason: String| ModelError::Instructions {
         feature: feature.to_string(),

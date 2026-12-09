@@ -254,10 +254,10 @@ fn mark_changed_of_an_unknown_feature_is_an_error() {
 #[test]
 fn a_stale_feature_with_no_job_source_is_an_error() {
     let mut engine = make_engine(&recipe_text(&FEATURES), 1);
-    // `base` and `upper` are blocked. The engine makes the job of `other`, which has no data.
+    // No foliation is blocked. The engine makes the job of `base` first, which has no data.
     match engine.update() {
         Err(ModelError::Instructions { feature, reason }) => {
-            assert_eq!(feature, "other");
+            assert_eq!(feature, "base");
             assert!(reason.contains("no data"), "{reason}");
         }
         other => panic!("Instructions expected, got {other:?}"),

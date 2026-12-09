@@ -1050,9 +1050,10 @@ impl ModelSnapshot {
                         .map(|mut r| {
                             // A region of the feature itself reads the new field.
                             if let Region::Unconformity { field, .. } = &mut r
-                                && field.values.is_empty()
+                                && let SupportField::Grid(own) = field.as_ref()
+                                && own.values.is_empty()
                             {
-                                *field = grid_field.clone();
+                                *field = Arc::new(SupportField::Grid(grid_field.clone()));
                             }
                             r
                         })
