@@ -27,6 +27,54 @@ branch. This plan uses the "Handover" of the 016 plan.
 - OP3: accepted (FR-003).
 - OP4: accepted (FR-010).
 
+2026-12-08, maintainer, during the build: take the recommended answer for each
+later question.
+
+- T001: `pytest` and the golden runs were not repeated. The code equals the code
+  that spec 016 T026 tested; `baseline.md` takes those names.
+- T019: the P2 `support_json` is UTF-32 text inside `__metadata__`, so a real
+  mesh does not fit 1 MiB. A metadata entry that is a text array has a limit of
+  128 MiB (`METADATA_TEXT_CAP`); other entries keep 1 MiB.
+- T010: the 100 000 pair row limit is a total over all id pairs (the text of
+  FR-003). Python applies it to each id pair, so with 3 or more ids Rust refuses
+  some data that Python builds. A maintainer can change this in `select_pairs`.
+- T020: limits for a fields file that is not trusted, in `load.rs`: a linear
+  mesh has at most 2^22 nodes; a P2 mesh whose elements touch more than 256
+  cells each on average is rejected; the bucket search has at most 64 entries
+  for each element. A mesh with very stretched cells can be rejected.
+- Review of wave 9: the P2 cell limit of `load.rs` did not bound the real
+  lookup table. The fix is in `loop_common_core/src/mesh/lookup.rs`, a file that
+  the plan does not list: the lookup makes its cells larger until the table has
+  a bounded number of entries for each element. The `load.rs` limit is removed.
+  A mesh below the limit does not change.
+- T014: with no job source, a successful update also removes external features
+  from `stale` (as the job source path does).
+- T016: a solve that does not converge is an error only when the engine makes
+  the jobs. The job source path does not change.
+- T016 also added tests to `tests/engine_update.rs`. A dependency of an external
+  feature on a feature that an undo removes is dropped.
+  `add_external_feature` refuses a name that a pending edit removed.
+- T021 and the end review, P2 convergence: with the default `nelements` and no
+  `max_iter` a P2 solve stops at 5000 iterations, so a default P2 foliation did
+  not build. This replaces D2 for P2 only: when `solver_kwargs.maxiter` is not
+  set, a P2 job has `max_iter` = `10 * n_nodes`. PLI keeps no `max_iter`
+  (its reference job from Python has none). The default P2 case builds
+  (132022 nodes, 56153 iterations) but takes about 18 minutes on a busy
+  machine. OPEN for the maintainer: a smaller default `nelements` for P2 or a
+  better preconditioner. A P2 job that cannot converge now runs up to
+  `10 * n_nodes` iterations (hours at the default size) before the error.
+- T025: `test_fault_model_recipe_round_trip[f2_u2]` is not in `baseline.md`. It
+  is accepted as unstable: 2 failures in 20 runs here and on the start commit.
+- T021, points on element faces: the bucket search of `src/mesh/search.rs` (a
+  file that the plan does not list) takes an element within 1e-10 only when no
+  element passes the strict test, so a loaded field has values on shared faces.
+- T022, manual check (not a test): Python loads a P2 model that Rust saved and
+  the values agree. The Rust P2 support has more degrees of freedom than the
+  Python one (1377 against 772 for `an_flat_layers`, `nelements` 50). Closed by
+  the end review: Rust applies the domain growth of D4 to the P2 mesh; Python
+  changes only `origin` and `maximum` of its P2 mesh and does not make the mesh
+  again. The Rust support is as for PLI. No change.
+
 ## Summary
 
 `loop-model-core` makes the `Job` of each foliation from the `Definition` of
@@ -96,7 +144,7 @@ and `P1_CN` give an error.
 | `ipw` | yes | error | 1.0 |
 | `cgw` | error | yes | from `regularisation`; an explicit value wins |
 | `solver` | `cg` or `native` | same | `cg` |
-| `solver_kwargs.maxiter` | yes | yes | FDI: `10 * n_nodes`; mesh: not set |
+| `solver_kwargs.maxiter` | yes | yes | FDI and P2: `10 * n_nodes`; PLI: not set |
 | `solver_kwargs.rtol`, `.atol` | error | error | |
 | `position_tolerance` (setting) | error | error | |
 
@@ -302,10 +350,17 @@ These need no maintainer decision. They have priority over D4 to D6.
 - The example-recipe test of `tests/engine_update.rs` (near line 323) has only
   a fault: it expects `Ok` with nothing built, not an error.
 - The 016 function `column_group_units` (016 task T019) is the one group rule.
+- D3 step 3 (from T003): a weight that is not finite (NaN or infinity) is 1.0. A value, gradient, normal, tangent or interface row that is not finite is excluded. A row is in the inequality family only if `l` and `u` are not NaN, and in the pair family only if `pair_id` is not NaN; a row that is not a member is not an excluded row. A member row with a position that is not finite, or an infinite `l`, `u` or `pair_id`, or `l >= u`, gives an `Instructions` error. A vector with norm below 1e-14 (world frame) is excluded.
 
 Not verified, in addition to the list below: `build_features` accepts a new
 slot index, and the node values and geometry of a mesh feature are readable
 without a change in `src/mesh/` or `src/model/` (task T005).
+
+From the probes of T005:
+
+- `update` accepts new slot indices only if they are contiguous from `model().features.len()`: in one update give new features consecutive indices from that length, give no index to a blocked or unbuilt feature, and do not reuse the slot of a removed feature.
+- For a P2 field, make the support from `nodes` and `elements` with neighbours `None` (the Python neighbour order differs and is rejected), and always search with `Search::Buckets` made in `load.rs` (the grid keys are optional; see `python_buckets` in `tests/solved_fields.rs`). A `-1` neighbour is `NO_NEIGHBOUR`.
+- A P2 field that has `Search::Buckets` is written with no `origin`, `step_vector` or `nsteps_cells` (the bucket grid is not the mesh grid); with `Search::Cells` write them. The grid keys are optional for the reader.
 
 ## Components and files
 

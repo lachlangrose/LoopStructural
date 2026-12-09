@@ -41,17 +41,16 @@
 
 ## Phase 1: Setup and checks of the assumptions
 
-- [ ] T001 [Setup] [M] Record the test results of the base before the first change.
+- [x] T001 [Setup] [M] Record the test results of the base before the first change.
   - Files: `specs/017-native-foliation-build/baseline.md`
   - Needs: none
   - Wave: 1
   - Done when: `baseline.md` has the commit hash, the cargo test counts, the ruff error count, the layer check result and the names of the failed tests of `pytest` and `pytest -m golden_slow`.
-  - Blocked by: spec 016
   - Context: Run from the repository root: `cargo test --workspace --release`, `python3 packages/loop_common_core/tools/check_layers.py`, `ruff check LoopStructural packages`, `pytest`, `pytest -m golden_slow`.
     Compare with `specs/016-rust-recipe-model/verification.md`. Some golden values change from run to run: record names.
     If the Rust tests or the layer check fail, stop and report. Change no code.
 
-- [ ] T002 [P] [Setup] [M] Write the reference jobs from Python and check `make_job` on a never-built model (SC-001).
+- [x] T002 [P] [Setup] [M] Write the reference jobs from Python and check `make_job` on a never-built model (SC-001).
   - Files: `tests/native/make_instruction_fixtures.py`, `tests/native/test_instruction_fixtures.py`, `packages/loop_model_core/tests/data/instructions/`
   - Needs: T001
   - Wave: 2
@@ -63,7 +62,7 @@
     The native Python packages may be necessary (`maturin develop --release -m packages/loop_*_core_py/Cargo.toml`, see `.github/workflows/native.yml`). The test skips only if they are not importable, and must run here.
     The test makes the files again and compares (1e-12). Rules: numpy docstrings, type hints, py39, `black`.
 
-- [ ] T003 [P] [Setup] [M] Check the Python assumptions of the plan: zero vectors, support geometry, rotation, P2 `support_json`.
+- [x] T003 [P] [Setup] [M] Check the Python assumptions of the plan: zero vectors, support geometry, rotation, P2 `support_json`.
   - Files: `specs/017-native-foliation-build/probes.md`, `packages/loop_model_core/tests/data/instructions/p2_support.json`
   - Needs: T002
   - Wave: 3
@@ -74,7 +73,7 @@
     4. `to_dict` of the Python P2 support (`_3d_p2_tetra.py`): the `type` number and which of `type, nodes, elements, neighbours, origin, step_vector, nsteps_cells` are optional. Save the dict of a small support (2 x 2 x 2 cells) as `p2_support.json`.
     Keep no probe script in the repository.
 
-- [ ] T004 [P] [Setup] [M] Check that `Search::Cells` locates P2 elements correctly (plan D4).
+- [x] T004 [P] [Setup] [M] Check that `Search::Cells` locates P2 elements correctly (plan D4).
   - Files: `packages/loop_model_core/tests/instructions.rs`
   - Needs: T001
   - Wave: 2
@@ -84,7 +83,7 @@
     For 10 000 points inside the box (fixed generator), the element of the search must be the element of `support.locate_batch`, or contain the point (all barycentric values >= -1e-9). Also compare P1 and P2 corner elements: same order. `tests/golden_pli.rs` shows the P1 use.
     First line `#![cfg(feature = "recipe")]`.
 
-- [ ] T005 [Setup] [M] Check the Rust assumptions of the save and the update: P2 support from arrays, mesh field access, new model slot.
+- [x] T005 [Setup] [M] Check the Rust assumptions of the save and the update: P2 support from arrays, mesh field access, new model slot.
   - Files: `packages/loop_model_core/tests/solved_fields.rs`
   - Needs: T003
   - Wave: 4
@@ -97,7 +96,7 @@
 
 ## Phase 2: Foundation
 
-- [ ] T006 [Found] [M] Add the error variants, modules and failing stubs (plan D4 to D7).
+- [x] T006 [Found] [M] Add the error variants, modules and failing stubs (plan D4 to D7).
   - Files: `packages/loop_model_core/src/error.rs`, `packages/loop_model_core/src/instructions/`, `packages/loop_model_core/src/groups.rs`, `packages/loop_model_core/src/api.rs`, `packages/loop_model_core/src/lib.rs`
   - Needs: T004, T005
   - Wave: 5
@@ -111,7 +110,7 @@
 
 ## Phase 3: User story 1, instructions and build (P1)
 
-- [ ] T007 [US1] [M] Test: methods, settings and data rows (FR-002, FR-003, FR-004, FR-006).
+- [x] T007 [US1] [M] Test: methods, settings and data rows (FR-002, FR-003, FR-004, FR-006).
   - Files: `packages/loop_model_core/tests/instructions.rs`
   - Needs: T006
   - Wave: 6
@@ -123,8 +122,9 @@
     Weights: value `cpw*w`, gradient `gpw*w`, normal `(npw/3)*w`, tangent `tpw*w`.
     One `#[ignore]` test `rules_million_rows`: 1 000 000 rows; the job holds all rows (spec edge case).
     `mod common;` gives helpers.
+    Added during the build, priority over the text above: D3 step 3 (from T003): a weight that is not finite (NaN or infinity) is 1.0. A value, gradient, normal, tangent or interface row that is not finite is excluded. A row is in the inequality family only if `l` and `u` are not NaN, and in the pair family only if `pair_id` is not NaN; a row that is not a member is not an excluded row. A member row with a position that is not finite, or an infinite `l`, `u` or `pair_id`, or `l >= u`, gives an `Instructions` error. A vector with norm below 1e-14 (world frame) is excluded.
 
-- [ ] T008 [US1] [M] Test: support geometry, the 6 golden jobs and the P2 job (FR-001, SC-001).
+- [x] T008 [US1] [M] Test: support geometry, the 6 golden jobs and the P2 job (FR-001, SC-001).
   - Files: `packages/loop_model_core/tests/instructions.rs`
   - Needs: T002, T007
   - Wave: 7
@@ -132,8 +132,9 @@
   - Context: All names start with `golden_`. For each JSON of `tests/data/instructions/` (6 cases): load `../../tests/model_golden/cases/<case>/recipe.yaml`, `instructions(feature)`, compare method, settings, support type, origin, step, cells, rotation, each data table, each selection and weight, in order, within `1e-12 * max(1, |x|)`; null equals NaN. Do not compare the slot or the evaluation shell. `Job` and `MeshJob` fields are public (`tests/golden_pli.rs`).
     `rotated_box.json`: the FDI grid for a rotated box.
     P2: a small case with stated expected values: placeholder `grid` (origin 0, 2 nodes, step 1), `mesh.support` of order P2, `Search::Cells`, faces with `quadrature` 3 points per face at barycentric (1/6,1/6), (2/3,1/6), (1/6,2/3), weight 1/6; weights `cgw cpw npw gpw tpw`, `steepness` 0.01. Also build it with `loop_interpolation_core::StandardFactory` after T014 (mark that part in a separate test `golden_p2_builds`).
+    Added during the build (review of wave 2): also compare `local_origin` (that is, `Job.frame`), `ridge_factor`, an empty `directional`, and the `data` of `rotated_box.json`.
 
-- [ ] T009 [P] [US1] [M] Make the support geometry and the mesh part of a job (plan D4).
+- [x] T009 [P] [US1] [M] Make the support geometry and the mesh part of a job (plan D4).
   - Files: `packages/loop_model_core/src/instructions/support.rs`
   - Needs: T008
   - Wave: 8
@@ -143,7 +144,7 @@
     Mesh: `TetraSupport::from_grid(&grid, Order::P1|P2, frame)`; `Search::Cells { origin, nsteps_cells, step_vector }`; faces from `support.faces()`; P2 only: `quadrature` = 3 points per face at barycentric (1/6,1/6), (2/3,1/6), (1/6,2/3), weight 1/6 (private function).
     `specs/017-native-foliation-build/probes.md` has priority if it differs. Rules: `///` docs; clippy, fmt.
 
-- [ ] T010 [P] [US1] [M] Make the data rows and weights (plan D3, OP2, OP3).
+- [x] T010 [P] [US1] [M] Make the data rows and weights (plan D3, OP2, OP3).
   - Files: `packages/loop_model_core/src/instructions/rows.rs`
   - Needs: T008
   - Wave: 8
@@ -153,8 +154,10 @@
     Local frame: `R (p - local_origin)`, `R v` (`RigidTransform`). Selections as `_native.py:384-533`: value `cpw*w`, gradient `gpw*w`, normal `(npw/3)*w`, tangent `tpw*w`; weight 0 or zero norm not selected; regularisation `dxy,dxz,dyz` divided by 4 (`:553-590`), border 1.0.
     More than 100 000 pair rows: `Instructions` error (no sample). Mesh method with interface or inequality: error that names the kind. FDI with no row in the grid, or no row at all: "no data".
     `try_reserve_exact`; failure = `CoreError::OutOfMemory`. Rules: `///` docs; clippy, fmt; layer check words of T006.
+    Added during the build: for a mesh method (PLI), the Python job has empty selections and zero regularisation and border (see `tests/data/instructions/ex_fold_1_foliation.json`).
+    Added during the build, priority over the text above: D3 step 3 (from T003): a weight that is not finite (NaN or infinity) is 1.0. A value, gradient, normal, tangent or interface row that is not finite is excluded. A row is in the inequality family only if `l` and `u` are not NaN, and in the pair family only if `pair_id` is not NaN; a row that is not a member is not an excluded row. A member row with a position that is not finite, or an infinite `l`, `u` or `pair_id`, or `l >= u`, gives an `Instructions` error. A vector with norm below 1e-14 (world frame) is excluded.
 
-- [ ] T011 [US1] [M] Assemble the job and add `Engine::instructions` (plan D2, D4).
+- [x] T011 [US1] [M] Assemble the job and add `Engine::instructions` (plan D2, D4).
   - Files: `packages/loop_model_core/src/instructions/mod.rs`, `packages/loop_model_core/src/api.rs`
   - Needs: T009, T010
   - Wave: 9
@@ -162,8 +165,11 @@
   - Context: Settings and defaults: `interpolatortype` FDI; `nelements` 10000; `buffer` 0.2; `tol` `1e-10 * max(maximum - origin)`; `regularisation`, `cpw`, `npw`, `gpw`, `tpw`, `ipw` 1.0; `cgw` (mesh only) from `regularisation`, an explicit value wins (`_native.py:257-340`); `solver` `cg` or `native`; FDI `max_iter` = `10 * n_nodes`, mesh not set; `solver_kwargs.maxiter` wins. Ridge factor 1e-8. Error list: see plan D2; each is `Instructions { feature, reason }` with the setting name.
     Job: `target` = slot of the feature (`indices`; for a new feature the next free index, plan "Corrections"); `order`, `vector_order`, `orthogonal`, `equality` empty; `frame` from `RigidTransform::from_optional`; `warm_start` false; `data_restored` false; `feature: Some(FeatureShell { order: [], regions: [] })`. PLI/P2: placeholder `grid` and `mesh: Some(MeshJob)` with `fold: None`.
     Blocked: a foliation with a fault, cut, region, `frame` block or `fold` block, base of an unconformity event, or with a source that is blocked: `Blocked`. Not a foliation: `UnsupportedEvents`. Put the blocked rule in one `pub(crate)` function.
+    Added during the build: for a mesh method (PLI), the Python job has empty selections and zero regularisation and border (see `tests/data/instructions/ex_fold_1_foliation.json`).
+    Added during the build (probes of T005): `update` accepts new slot indices only if they are contiguous from `model().features.len()`: in one update give new features consecutive indices from that length, give no index to a blocked or unbuilt feature, and do not reuse the slot of a removed feature.
+    Added during the build (T009): `support_geometry` and `mesh_job` give `ModelError::Core`; map each to `Instructions { feature, reason }` that names the setting. Also reject a `buffer` or `nelements` that is not finite, a negative `buffer` and `nelements <= 0` as `Instructions` errors.
 
-- [ ] T012 [P] [US1] [M] Test: update, groups, unit ids, evaluation and blocked report (FR-005, FR-007, SC-002).
+- [x] T012 [P] [US1] [M] Test: update, groups, unit ids, evaluation and blocked report (FR-005, FR-007, SC-002).
   - Files: `packages/loop_model_core/tests/update_foliation.rs`
   - Needs: T006
   - Wave: 6
@@ -174,7 +180,7 @@
     `evaluate_feature` and `evaluate_gradients(feature, &points)`. With an unsupported event, `evaluate_ids` gives `UnsupportedEvents` with the names.
     SC-002: build `../../tests/model_golden/cases/an_flat_layers/recipe.yaml`; compare ids with the array `ids` of `reference.npz` (the grid and point order are in `tests/model_golden/measures.py`), for points farther than 1e-3 x largest box side from z = a unit boundary (from the column of the recipe). 100 % must agree. Read the npz with `zip` and `npyz`.
 
-- [ ] T013 [US1] [M] Make the stratigraphic groups from the recipe column (plan D5).
+- [x] T013 [US1] [M] Make the stratigraphic groups from the recipe column (plan D5).
   - Files: `packages/loop_model_core/src/groups.rs`
   - Needs: T012
   - Wave: 7
@@ -183,7 +189,7 @@
     Return the groups in reverse order (`_native_model.py:824-839`). Feature = `group_mapping["Group_<i>"]`, else the feature named `Group_<i>`; missing: `feature: None`, no units. Unit `min` = `min_value` or 0, `max` = `max_value` or infinity; no `id` is an error. `Group` and its unit type are in `src/model/`.
     Rules: `///` docs; clippy, fmt.
 
-- [ ] T014 [US1] [M] Build with the engine's own instructions in `update` (plan D5, D6).
+- [x] T014 [US1] [M] Build with the engine's own instructions in `update` (plan D5, D6).
   - Files: `packages/loop_model_core/src/api.rs`, `packages/loop_model_core/src/error.rs`, `packages/loop_model_core/tests/engine_update.rs`
   - Needs: T011, T013
   - Wave: 10
@@ -193,12 +199,15 @@
     `evaluate_ids`: `UnsupportedEvents` when the definition has events that are not `Foliation` and there is no `JobSource`. `evaluate_gradients`: `Model::feature_gradients`, `scale` = largest box side.
     `UpdateReport.not_built_events`, `blocked`, `excluded_rows`. Remove `NoJobSource`; keep the `NoCallback` check before any build.
     `engine_update.rs`: `a_stale_feature_with_no_job_source_is_an_error` now expects `Instructions` for `other` ("no data"), snapshot and stale unchanged. The example recipe test now expects `Ok`, nothing built, `not_built_events` has the fault event, and `stale()` still `["fault"]`.
+    Added during the build (probes of T005): `update` accepts new slot indices only if they are contiguous from `model().features.len()`: in one update give new features consecutive indices from that length, give no index to a blocked or unbuilt feature, and do not reuse the slot of a removed feature.
+    Added during the build, priority over the build set above (plan D6): the build set also has each foliation that is not blocked and whose slot in `model().features` is None (a foliation that was blocked and is not blocked now can keep its `indices` entry); it is built in that slot.
+    Added during the build (review of wave 7): give `column_groups` only the `indices` entries of features that have a field in the model. A group whose foliation is blocked or not built then has no feature (id -1); `evaluate_ids` must not fail for it.
 
 **Checkpoint US1**: `cargo test --release --test instructions --test update_foliation us1_` and `golden_` pass.
 
 ## Phase 4: User story 2, edit and partial update (P1)
 
-- [ ] T015 [US2] [M] Test: partial update and undo (FR-008, FR-009, SC-003, SC-004).
+- [x] T015 [US2] [M] Test: partial update and undo (FR-008, FR-009, SC-003, SC-004).
   - Files: `packages/loop_model_core/tests/update_foliation.rs`
   - Needs: T012
   - Wave: 7
@@ -209,7 +218,7 @@
     Failures, each undoes all pending edits and names the feature: bad setting, no data, `solver_kwargs.maxiter: 1` (`NoConvergence`). After the failure: `definition()` equals the clone of the last success, values equal, and a feature that a pending edit removed can be evaluated again.
     SC-004: `us2_unit_edit_is_fast`, `#[ignore]`, release: time `update` after a unit value edit, print it, assert < 10 ms. Reference computer: Apple M2 Pro. Also assert in a normal test that it solves 0 features.
 
-- [ ] T016 [US2] [M] Keep the committed definition and undo on failure (plan D6).
+- [x] T016 [US2] [M] Keep the committed definition and undo on failure (plan D6).
   - Files: `packages/loop_model_core/src/api.rs`
   - Needs: T014, T015
   - Wave: 11
@@ -219,12 +228,20 @@
     On any error of `update`, if edits are pending: `definition = committed.clone()`, remove `edited` from `stale`, restore `indices` and `revisions`, compute `order` and `needs` again. The snapshot does not change. A mark of `mark_changed` stays.
     On success: `committed = definition.clone()`, clear `edited`, save the copies. `built` names each solved feature.
     An error of `update` names the feature (map a build or core error to it). Rules: `///` docs; clippy, fmt.
+    Added during the build (review of wave 10), priority over the text above:
+    - `mark_changed` removes the marked names from `edited`, so the mark stays after an undo.
+    - `edited` has only the names that `edit` newly put into `stale`. A foliation that was stale before (at load, or marked) stays stale.
+    - `edit` also removes a removed feature from `stale`: the undo gives back a stale mark that it had before.
+    - Keep external features that `add_external_feature` added after the last success (their revisions, order and needs). If one depends on a feature that the undo removes, no later call may panic or fail because of it; report what you did.
+    - Each error exit of `update` undoes (also `NoCallback`, the job source, `make_job`, `build_features`, `BoundingBox::new`, `column_groups`) and names the feature where one is known. Do all checks before any change of `self`.
+    - `NoConvergence` applies only when the engine makes the jobs (no `JobSource`); take the name from `BuildReport.name`.
+    - "Pending edits" is `definition != committed`: make sure that a recipe with a NaN value does not look pending for ever (T021 refuses to save then). Test it.
 
 **Checkpoint US2**: `cargo test --release --test update_foliation` passes.
 
 ## Phase 5: User story 3, save the built model (P2)
 
-- [ ] T017 [P] [US3] [M] Add `FieldSupport` and a writer stub (plan D7).
+- [x] T017 [P] [US3] [M] Add `FieldSupport` and a writer stub (plan D7).
   - Files: `packages/loop_model_core/src/fields_file.rs`, `packages/loop_model_core/src/load.rs`, `packages/loop_model_core/src/lib.rs`, `packages/loop_model_core/tests/fields_file.rs`
   - Needs: T006
   - Wave: 6
@@ -234,7 +251,7 @@
     The reader behaves as now (grid only) and returns `FieldSupport::Grid`. `load.rs` `grid_field` reads the grid from the support.
     `tests/fields_file.rs`: change `f.grid.x` to a match on `FieldSupport::Grid`; no other expectation changes. Re-export in `lib.rs`.
 
-- [ ] T018 [US3] [M] Test: write, read, save and load solved fields (FR-010, SC-005, story 3).
+- [x] T018 [US3] [M] Test: write, read, save and load solved fields (FR-010, SC-005, story 3).
   - Files: `packages/loop_model_core/tests/solved_fields.rs`, `packages/loop_model_core/tests/fields_file.rs`
   - Needs: T005, T017
   - Wave: 7
@@ -244,7 +261,7 @@
     Refusals before any file changes: pending edits or a stale foliation that is not blocked = `PendingEdits` (text says to update first); a blocked foliation = `Blocked { features }`; an unsupported event with no blocked foliation = `UnsupportedEvents`. `engine.save` of the definition still succeeds.
     In `fields_file.rs`, `other_support_type_is_an_error` keeps an unknown type as an error; change only the expected text.
 
-- [ ] T019 [US3] [M] Write and read solved fields of the three supports (plan D7).
+- [x] T019 [US3] [M] Write and read solved fields of the three supports (plan D7).
   - Files: `packages/loop_model_core/src/fields_file.rs`
   - Needs: T018
   - Wave: 8
@@ -254,8 +271,9 @@
     Write the metadata npy by hand (short header + UTF-32LE); `npyz` for numbers. No new dependency. Keep the size limits of the reader (`METADATA_CAP`, `MAX_NODES`) for the new types: the file is not trusted.
     Rules: `///` docs; clippy, fmt.
     The round-trip tests of T018 start with `file_`.
+    Added during the build (probes of T005): A P2 field that has `Search::Buckets` is written with no `origin`, `step_vector` or `nsteps_cells` (the bucket grid is not the mesh grid); with `Search::Cells` write them. The grid keys are optional for the reader.
 
-- [ ] T020 [US3] [M] Load mesh fields and make the groups on load (plan D7).
+- [x] T020 [US3] [M] Load mesh fields and make the groups on load (plan D7).
   - Files: `packages/loop_model_core/src/load.rs`
   - Needs: T013, T019
   - Wave: 9
@@ -263,8 +281,9 @@
   - Context: `model_from_fields`: accept `FieldSupport::Tet` (support from `TetraSupport::from_grid`, P1, `Search::Cells`) and `P2` (support from the explicit arrays of `support_json`, as the probe `tests/solved_fields.rs` `probe_` does). Set `model.groups = Arc::new(column_groups(recipe, &indices)?)`.
     A loaded field is not stale; a foliation with no field is stale. Blocked foliations and non-foliations stay as before.
     A bad `support_json` is `ModelError::Recipe`, never a panic. Rules: `///` docs; clippy, fmt; layer check.
+    Added during the build (probes of T005): For a P2 field, make the support from `nodes` and `elements` with neighbours `None` (the Python neighbour order differs and is rejected), and always search with `Search::Buckets` made in `load.rs` (the grid keys are optional; see `python_buckets` in `tests/solved_fields.rs`). A `-1` neighbour is `NO_NEIGHBOUR`.
 
-- [ ] T021 [US3] [M] Add `Engine::save_with_fields` (plan D7, OP4).
+- [x] T021 [US3] [M] Add `Engine::save_with_fields` (plan D7, OP4).
   - Files: `packages/loop_model_core/src/api.rs`
   - Needs: T016, T020
   - Wave: 12
@@ -273,8 +292,10 @@
     Then the 016 `save(path)` (it removes the old fields file), then the digest of the recipe text that was written (`recipe_digest(text, json)`), then write `<stem>.fields.npz` to a temporary file and rename it. If the fields write fails, the definition stays saved with no fields file.
     The node values and geometry come from `model.features[indices[name]]`. If they are not readable without a change of `src/mesh/` or `src/model/`, stop and report.
     Rules: `///` docs; clippy, fmt.
+    Added during the build (probes of T005): A P2 field that has `Search::Buckets` is written with no `origin`, `step_vector` or `nsteps_cells` (the bucket grid is not the mesh grid); with `Search::Cells` write them. The grid keys are optional for the reader.
+    Added during the build (review of wave 8): `write_solved_fields` copies `support_json` unchanged, so this task makes its content: the `to_dict` keys of the Python P2 support with `type` 11 (`probes.md` section 4), `nodes`, `elements`, `neighbours` (-1 for none), and the grid keys only with `Search::Cells`. Python rejects a dict with no `type`.
 
-- [ ] T022 [US3] [M] Check that Python loads the saved FDI and PLI models (SC-005).
+- [x] T022 [US3] [M] Check that Python loads the saved FDI and PLI models (SC-005).
   - Files: `packages/loop_model_core/examples/build_recipe.rs`, `packages/loop_model_core/Cargo.toml`, `tests/native/test_instruction_fixtures.py`
   - Needs: T002, T021
   - Wave: 13
@@ -287,21 +308,21 @@
 
 ## Phase 6: Finish
 
-- [ ] T023 [P] [Finish] [S] Run the new pytest file in CI.
+- [x] T023 [P] [Finish] [S] Run the new pytest file in CI.
   - Files: `.github/workflows/native.yml`
   - Needs: T022
   - Wave: 14
   - Done when: `python -I -c "import yaml; yaml.safe_load(open('.github/workflows/native.yml'))"` exits 0 and the file has the new command.
   - Context: Job `wheel`, step "Install, build and test", after the 016 line `python -m pytest tests/native/test_recipe_model_fixtures.py -q`, add `python -m pytest tests/native/test_instruction_fixtures.py -q`. Change nothing else.
 
-- [ ] T024 [P] [Finish] [S] Record the stage status in `ROADMAP.md`.
+- [x] T024 [P] [Finish] [S] Record the stage status in `ROADMAP.md`.
   - Files: `ROADMAP.md`
   - Needs: T022
   - Wave: 14
   - Done when: `git diff ROADMAP.md` shows only the 017 status of the Rust-only workflow sequence as "built".
   - Context: In the sequence of specs 016, 017 and later, change the status of 017: foliation instructions (FDI, PLI, P2), build, unit ids, partial update, undo and solved fields are in `loop-model-core`; faults, folds and unconformities are later specs. Simplified Technical English.
 
-- [ ] T025 [Finish] [M] Run the final checks and write `verification.md`.
+- [x] T025 [Finish] [M] Run the final checks and write `verification.md`.
   - Files: `specs/017-native-foliation-build/verification.md`
   - Needs: T023, T024
   - Wave: 15

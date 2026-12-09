@@ -1,15 +1,25 @@
-//! The update of an `Engine`: the stale set, the job source and the last good snapshot.
+//! The update of an `Model`: the stale set, the job source and the last good snapshot.
 #![cfg(feature = "recipe")]
 
 mod common;
 
 use common::{FlatJobs, PROBE, Spec, TestFactory, make_engine, recipe_text, recipe_text_raw};
-use loop_model_core::api::{Engine, JobSource, LoadOptions};
+use loop_model_core::api::{FeatureCallback, JobSource, LoadOptions, Model};
 use loop_model_core::error::ModelError;
-use loop_model_core::model::Model;
+use loop_model_core::model::ModelSnapshot;
 use loop_model_core::model::build::Job;
 use loop_model_core::recipe;
+use loop_model_core::{Edit, SettingsBlock};
 use std::sync::Arc;
+
+/// A callback that gives 0 at each point.
+struct Zero;
+
+impl FeatureCallback for Zero {
+    fn evaluate(&self, _feature: &str, points: &[f64]) -> Result<Vec<f64>, String> {
+        Ok(vec![0.0; points.len() / 3])
+    }
+}
 
 /// `upper` is cut by `base`. `other` has no relation to them.
 const FEATURES: [Spec; 3] = [
@@ -24,7 +34,7 @@ const NAMES: [&str; 3] = ["base", "upper", "other"];
 struct Failing;
 
 impl JobSource for Failing {
-    fn job(&self, feature: &str, _model: &Model) -> Result<Job, ModelError> {
+    fn job(&self, feature: &str, _model: &ModelSnapshot) -> Result<Job, ModelError> {
         Err(ModelError::Recipe {
             path: feature.to_string(),
             reason: "no job".to_string(),
@@ -39,7 +49,7 @@ struct FailsFor {
 }
 
 impl JobSource for FailsFor {
-    fn job(&self, feature: &str, model: &Model) -> Result<Job, ModelError> {
+    fn job(&self, feature: &str, model: &ModelSnapshot) -> Result<Job, ModelError> {
         if feature == self.feature {
             return Err(ModelError::Recipe {
                 path: feature.to_string(),
@@ -108,7 +118,7 @@ fn update_calls_the_job_source_once_for_each_stale_feature() {
     calls.sort();
     assert_eq!(calls, names(&["base", "other", "upper"]));
     assert!(engine.stale().is_empty());
-    assert!(engine.model().features.iter().all(Option::is_some));
+    assert!(engine.snapshot().features.iter().all(Option::is_some));
 }
 
 #[test]
@@ -120,7 +130,7 @@ fn mark_changed_makes_the_feature_and_its_descendants_stale_only() {
 
     engine.mark_changed("base").expect("mark base");
     assert_eq!(engine.stale(), names(&["base", "upper"]));
-    let before: Vec<_> = engine.model().features.clone();
+    let before: Vec<_> = engine.snapshot().features.clone();
     let other_before = engine.evaluate_feature("other", &PROBE).expect("other");
     assert!(other_before.iter().all(|v| v.is_finite()));
 
@@ -134,7 +144,7 @@ fn mark_changed_makes_the_feature_and_its_descendants_stale_only() {
         "the unchanged feature gets no second job"
     );
     assert!(engine.stale().is_empty());
-    let after = &engine.model().features;
+    let after = &engine.snapshot().features;
     let same = |i: usize| match (&before[i], &after[i]) {
         (Some(a), Some(b)) => Arc::ptr_eq(a, b),
         _ => false,
@@ -159,7 +169,7 @@ fn check_update_of_stale_set(text: &str, all: &[&str], changed: &str, stale: &[&
     let jobs = FlatJobs::new(all, 0.0);
     engine.set_job_source(jobs.clone());
     engine.update().expect("first update");
-    let before: Vec<_> = engine.model().features.clone();
+    let before: Vec<_> = engine.snapshot().features.clone();
 
     engine.mark_changed(changed).expect("mark");
     assert_eq!(engine.stale(), names(stale));
@@ -167,7 +177,7 @@ fn check_update_of_stale_set(text: &str, all: &[&str], changed: &str, stale: &[&
     assert_eq!(report.built, names(stale));
     assert!(engine.stale().is_empty());
     for (i, name) in all.iter().enumerate() {
-        let (Some(a), Some(b)) = (&before[i], &engine.model().features[i]) else {
+        let (Some(a), Some(b)) = (&before[i], &engine.snapshot().features[i]) else {
             panic!("feature {name} is missing");
         };
         assert_eq!(
@@ -244,11 +254,15 @@ fn mark_changed_of_an_unknown_feature_is_an_error() {
 #[test]
 fn a_stale_feature_with_no_job_source_is_an_error() {
     let mut engine = make_engine(&recipe_text(&FEATURES), 1);
+    // `base` and `upper` are blocked. The engine makes the job of `other`, which has no data.
     match engine.update() {
-        Err(ModelError::NoJobSource { feature }) => assert_eq!(feature, "base"),
-        other => panic!("NoJobSource expected, got {other:?}"),
+        Err(ModelError::Instructions { feature, reason }) => {
+            assert_eq!(feature, "other");
+            assert!(reason.contains("no data"), "{reason}");
+        }
+        other => panic!("Instructions expected, got {other:?}"),
     }
-    assert!(engine.model().features.iter().all(Option::is_none));
+    assert!(engine.snapshot().features.iter().all(Option::is_none));
     assert_eq!(engine.stale(), names(&NAMES));
 }
 
@@ -257,14 +271,14 @@ fn a_failed_update_keeps_the_last_good_snapshot() {
     let mut engine = make_engine(&recipe_text(&FEATURES), 1);
     engine.set_job_source(FlatJobs::new(&NAMES, 0.0));
     engine.update().expect("first update");
-    let before: Vec<_> = engine.model().features.clone();
+    let before: Vec<_> = engine.snapshot().features.clone();
     let values = engine.evaluate_feature("base", &PROBE).expect("base");
 
     engine.set_job_source(Arc::new(Failing));
     engine.mark_changed("base").expect("mark base");
     assert!(engine.update().is_err());
     assert_eq!(engine.stale(), names(&["base", "upper"]));
-    for (a, b) in before.iter().zip(&engine.model().features) {
+    for (a, b) in before.iter().zip(&engine.snapshot().features) {
         let (Some(a), Some(b)) = (a, b) else {
             panic!("a feature is missing");
         };
@@ -281,7 +295,7 @@ fn a_failure_after_a_good_job_keeps_the_last_good_snapshot() {
     let mut engine = make_engine(&recipe_text(&FEATURES), 1);
     engine.set_job_source(FlatJobs::new(&NAMES, 0.0));
     engine.update().expect("first update");
-    let before: Vec<_> = engine.model().features.clone();
+    let before: Vec<_> = engine.snapshot().features.clone();
     let values = engine.evaluate_feature("base", &PROBE).expect("base");
 
     // The job of `base` is good and different from the old one. The job of `upper` fails.
@@ -294,7 +308,7 @@ fn a_failure_after_a_good_job_keeps_the_last_good_snapshot() {
     assert!(engine.update().is_err());
     assert_eq!(inner.calls(), names(&["base"]), "the good job was used");
     assert_eq!(engine.stale(), names(&["base", "upper"]));
-    for (a, b) in before.iter().zip(&engine.model().features) {
+    for (a, b) in before.iter().zip(&engine.snapshot().features) {
         let (Some(a), Some(b)) = (a, b) else {
             panic!("a feature is missing");
         };
@@ -313,15 +327,139 @@ fn the_example_recipe_loads_its_solved_fields_and_has_no_stale_feature() {
         env!("CARGO_MANIFEST_DIR"),
         "/../../tests/native/data/example.recipe.yaml"
     ));
-    let mut engine = Engine::from_recipe_file(path, Arc::new(TestFactory), LoadOptions::default())
+    let mut engine = Model::from_recipe_file(path, Arc::new(TestFactory), LoadOptions::default())
         .expect("example engine");
     assert!(engine.stale().is_empty());
     // The example recipe has one feature, `fault`, so it has no descendant.
     engine.mark_changed("fault").expect("mark fault");
     assert_eq!(engine.stale(), names(&["fault"]));
-    match engine.update() {
-        Err(ModelError::NoJobSource { feature }) => assert_eq!(feature, "fault"),
-        other => panic!("NoJobSource expected, got {other:?}"),
-    }
+    // The engine cannot build a fault: it stays stale.
+    let report = engine.update().expect("update");
+    assert!(report.built.is_empty(), "built: {:?}", report.built);
+    assert_eq!(report.not_built_events, names(&["fault"]));
     assert_eq!(engine.stale(), names(&["fault"]));
+}
+
+/// A foliation with three value rows.
+fn with_data(name: &str) -> String {
+    format!(
+        r#"{{"kind":"foliation","name":"{name}","data_source":{{"kind":"inline","dataframe":{{"columns":["X","Y","Z","val"],"data":[[100,100,200,200],[900,100,500,500],[500,900,800,800]]}}}}}}"#
+    )
+}
+
+/// An engine with the standard methods and no job source.
+fn data_engine(text: &str, json: bool) -> Model {
+    let options = LoadOptions {
+        solved_fields: false,
+        threads: 1,
+    };
+    let factory = Arc::new(loop_interpolation_core::StandardFactory);
+    Model::from_recipe_str(text, json, None, factory, options).expect("engine")
+}
+
+fn two_with_data() -> Model {
+    data_engine(&recipe_text_raw(&[with_data("a"), with_data("b")]), true)
+}
+
+/// Set the solver of a feature. `lu` is not valid.
+fn solver(feature: &str, value: &str) -> Edit {
+    Edit::Setting {
+        feature: feature.to_string(),
+        block: SettingsBlock::Main,
+        key: "solver".to_string(),
+        value: Some(value.into()),
+    }
+}
+
+fn remove(name: &str) -> Edit {
+    Edit::RemoveFeature {
+        name: name.to_string(),
+    }
+}
+
+#[test]
+fn a_mark_after_an_edit_stays_after_a_failed_update() {
+    let mut engine = two_with_data();
+    engine.update().expect("first update");
+    engine.edit(solver("a", "cg")).expect("edit a");
+    engine.edit(solver("b", "lu")).expect("edit b");
+    engine.mark_changed("a").expect("mark a");
+
+    assert!(engine.update().is_err());
+    assert_eq!(engine.stale(), names(&["a"]));
+    assert_eq!(engine.revision("a"), Some(1));
+}
+
+#[test]
+fn a_stale_mark_before_an_edit_stays_after_a_failed_update() {
+    // At load, each feature is stale. "a" is removed and "b" is edited.
+    let mut engine = two_with_data();
+    engine.edit(remove("a")).expect("remove a");
+    engine.edit(solver("b", "lu")).expect("edit b");
+
+    assert!(engine.update().is_err());
+    assert_eq!(engine.stale(), names(&["a", "b"]));
+}
+
+#[test]
+fn a_mark_reaches_the_dependents_of_the_restored_graph() {
+    let mut engine = make_engine(&recipe_text(&FEATURES), 1);
+    engine.set_job_source(FlatJobs::new(&NAMES, 0.0));
+    engine.update().expect("first update");
+    // In the pending graph, `upper` does not depend on `base`.
+    engine.edit(remove("upper")).expect("remove upper");
+    engine.mark_changed("base").expect("mark base");
+    // With no callback, an external feature makes the update fail.
+    engine
+        .add_external_feature("outside", &[])
+        .expect("external");
+
+    assert!(engine.update().is_err());
+    assert_eq!(engine.stale(), names(&["base", "upper", "outside"]));
+}
+
+#[test]
+fn an_external_feature_stays_after_a_failed_update() {
+    let mut engine = two_with_data();
+    engine.set_callback(Arc::new(Zero));
+    engine.update().expect("first update");
+    let entry = serde_json::from_str(&with_data("new")).expect("entry");
+    let add = Edit::AddFeature {
+        entry: Box::new(entry),
+        data: None,
+    };
+    engine.edit(add).expect("add");
+    engine
+        .add_external_feature("outside", &["a", "new"])
+        .expect("external");
+    engine.edit(solver("b", "lu")).expect("edit b");
+
+    assert!(engine.update().is_err());
+    assert_eq!(engine.stale(), names(&["outside"]));
+    assert_eq!(engine.revision("outside"), Some(0));
+    engine.mark_changed("a").expect("mark a");
+    engine.edit(remove("b")).expect("remove b");
+    assert!(
+        engine.add_external_feature("b", &[]).is_err(),
+        "an undo can give back the feature b"
+    );
+    assert_eq!(engine.update().expect("update").built, names(&["a"]));
+    assert!(engine.evaluate_feature("outside", &PROBE).is_ok());
+}
+
+#[test]
+fn a_nan_value_in_the_recipe_is_not_a_pending_edit() {
+    // YAML, because JSON has no NaN.
+    let text = recipe_text_raw(&[with_data("a")]).replace(
+        r#""elements":[]"#,
+        r#""elements":[{"name":"u","id":1,"max_value":.nan}]"#,
+    );
+    let mut engine = data_engine(&text, false);
+    assert!(engine.definition() != &engine.definition().clone());
+    engine.update().expect("update");
+    let path = std::path::Path::new(env!("CARGO_TARGET_TMPDIR")).join("nan_pending.yaml");
+    let pending = |e: &Model| matches!(e.save_with_fields(&path), Err(ModelError::PendingEdits));
+    assert!(!pending(&engine));
+    engine.edit(solver("a", "cg")).expect("edit");
+    assert!(pending(&engine));
 }

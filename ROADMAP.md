@@ -265,13 +265,19 @@ Python classes that are views of Rust objects:
 The tetra supports belong to spec 014. The observation classes stay numpy
 data.
 
-`Engine` API of the model crate (spec 013, Answer A13). `Engine` reads a
+`Model` API of the model crate (spec 013, Answer A13). `Model` reads a
 recipe and builds the model, or loads it from a solved-field file. It
 supports `update` and evaluation. A recipe has no entry for a feature that
 Python defines. The caller registers such a feature with
-`Engine::add_external_feature(name, depends_on)`. An external feature is not
+`Model::add_external_feature(name, depends_on)`. An external feature is not
 in the recipe. It is evaluated through the callback. A call to `update` with a
 stale external feature and no callback gives an error.
+
+Names (2026-12-09, maintainer decision). The specs 013, 016 and 017 call this
+type `Engine`. It is now `loop_model_core::Model`. The read-only result of a
+build, which the specs call `Model`, is now `loop_model_core::model::ModelSnapshot`.
+`Engine::model()` is now `Model::snapshot()`. The Python binding can export
+`Model` as `GeologicalModel`.
 
 2.0 plan. The Python modelling code is removed one stage after each gate
 (see Stage 5). `GeologicalModel` stays the entry point. A 1.x call still
@@ -299,7 +305,7 @@ model again.
 One spec for each step:
 
 1. Recipe model and relationships (`specs/016-rust-recipe-model`). Built on branch `feat/016-rust-recipe-model`. Recipe, data, events, relationships, edits, impact report and save are in `loop-model-core`. No solve.
-2. Foliation (`specs/017-native-foliation-build`). Specified.
+2. Foliation (`specs/017-native-foliation-build`). Built on branch `feat/017-native-foliation-build`. Foliation instructions (FDI, PLI, P2), build, unit ids, partial update, undo and solved fields are in `loop-model-core`. Faults, folds and unconformities are later specs.
 3. Unconformity: erode and onlap.
 4. Fault: one fault, its frame, its displacement and the features that it
    acts on. This includes several faults that do not touch each other.

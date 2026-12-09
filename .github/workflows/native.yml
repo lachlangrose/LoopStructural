@@ -129,6 +129,7 @@ jobs:
           # The loop_interpolation test fixtures import LoopStructural.
           python -m pip install -e .
           python -m pytest tests/native/test_recipe_model_fixtures.py -q
+          python -m pytest tests/native/test_instruction_fixtures.py -q
           python -m pytest packages/loop_interpolation/tests -q
           python -m pytest tests/fault_evaluation -q
           python -m pytest tests/native_model -q

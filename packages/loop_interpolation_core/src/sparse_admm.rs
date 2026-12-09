@@ -8,7 +8,7 @@ use crate::cg::conjugate_gradient_preconditioned;
 use crate::error::{BoundKind, CoreError, ViolatedConstraint};
 use crate::report::SolveReport;
 use crate::settings::{Precision, Settings};
-use crate::sparse::{NormalOperator, SparseProblem, jacobi};
+use crate::sparse::{AssembledNormal, NormalOperator, SparseProblem, jacobi};
 
 /// Number of violated rows in an `Infeasible` error.
 const MAX_WORST: usize = 20;
@@ -48,6 +48,34 @@ fn norm(v: &[f64]) -> f64 {
     v.iter().map(|x| x * x).sum::<f64>().sqrt()
 }
 
+enum DataNormal<'a> {
+    Implicit(NormalOperator<'a>),
+    Assembled(AssembledNormal),
+}
+
+impl DataNormal<'_> {
+    fn apply(&self, x: &[f64], out: &mut [f64]) {
+        match self {
+            Self::Implicit(normal) => normal.apply(x, out),
+            Self::Assembled(normal) => normal.apply(x, out),
+        }
+    }
+
+    fn diag(&self) -> &[f64] {
+        match self {
+            Self::Implicit(normal) => normal.diag(),
+            Self::Assembled(normal) => &normal.diag,
+        }
+    }
+
+    fn rhs(&self) -> &[f64] {
+        match self {
+            Self::Implicit(normal) => normal.rhs(),
+            Self::Assembled(normal) => &normal.rhs,
+        }
+    }
+}
+
 impl SparseProblem {
     /// Solve the problem with its bound rows. Return the solution and the report.
     ///
@@ -61,6 +89,14 @@ impl SparseProblem {
         if self.n_bounds() == 0 {
             return self.solve(s);
         }
+        self.solve_admm(s, false)
+    }
+
+    pub(crate) fn solve_admm(
+        self,
+        s: &Settings,
+        assemble: bool,
+    ) -> Result<(Vec<f64>, SolveReport), CoreError> {
         if s.precision != Precision::F64 {
             return Err(CoreError::Unsupported {
                 setting: "precision".into(),
@@ -71,9 +107,21 @@ impl SparseProblem {
         }
         let (dof, m) = (self.dof(), self.n_bounds());
         let (lower, upper) = self.bound_limits();
-        let data = NormalOperator::from_problem(&self);
+        let (data, data_bytes) = if assemble {
+            let (normal, bytes) = AssembledNormal::from_problem(&self);
+            (DataNormal::Assembled(normal), bytes)
+        } else {
+            (DataNormal::Implicit(NormalOperator::from_problem(&self)), 0)
+        };
         let bound_rows = self.bound_problem();
         let q = NormalOperator::from_problem(&bound_rows);
+        // ADMM still needs Q and Qᵀ for projecting bounds and updating the RHS.
+        let (bound_normal, bound_bytes) = if assemble {
+            let (normal, bytes) = AssembledNormal::from_problem(&bound_rows);
+            (Some(normal), bytes)
+        } else {
+            (None, 0)
+        };
         // Constant for all iterations, thus the scaled dual `u` stays valid.
         let rho = scaled_rho(s.rho, data.diag(), q.diag());
 
@@ -123,7 +171,11 @@ impl SparseProblem {
             cg = conjugate_gradient_preconditioned(
                 |x: &[f64], out: &mut [f64]| {
                     data.apply(x, out);
-                    q.apply(x, &mut tmp);
+                    if let Some(normal) = &bound_normal {
+                        normal.apply(x, &mut tmp);
+                    } else {
+                        q.apply(x, &mut tmp);
+                    }
                     for (o, t) in out.iter_mut().zip(&tmp) {
                         *o += rho * t;
                     }
@@ -187,8 +239,13 @@ impl SparseProblem {
             return Err(CoreError::Infeasible { worst });
         }
 
-        // Rows, their column copies, the row vectors and the unknown vectors.
-        let peak_bytes = (self.row_bytes() * 3 + m * 8 * 4 + dof * 8 * 12) as u64;
+        // Include the bound row and column copies used by ADMM projections.
+        let row_bytes = if assemble {
+            data_bytes + bound_bytes + bound_rows.row_bytes() as u64
+        } else {
+            (self.row_bytes() * 3) as u64
+        };
+        let peak_bytes = row_bytes + (m * 8 * 4 + dof * 8 * 12) as u64;
         drop(data);
         let mut warnings = self.warnings().to_vec();
         if !converged {

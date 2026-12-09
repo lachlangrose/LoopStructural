@@ -180,19 +180,22 @@ def test_native_wrong_field_length_raises(monkeypatch, converged):
 
     from loop_interpolation import _native
 
-    class FakeProblem:
-        def __init__(self, *args):
-            pass
+    class FakeInterpolator:
+        @classmethod
+        def from_grid(cls, *args):
+            return cls()
 
         def __getattr__(self, name):
             return lambda *args, **kwargs: None
 
-        def solve(self, settings):
-            return np.zeros(3, dtype=np.float32), {"converged": converged}
+        def solve(self):
+            return {"converged": converged}
 
-    fake = types.SimpleNamespace(Problem=FakeProblem)
+        def values(self):
+            return np.zeros(3)
+
+    fake = types.SimpleNamespace(Interpolator=FakeInterpolator)
     monkeypatch.setitem(sys.modules, "loop_interpolation_core", fake)
-    monkeypatch.setattr(_native, "_core_settings", lambda *args, **kwargs: {})
     interpolator = _make_interpolator("native")
     interpolator.setup(**SETUP_KWARGS)
     interpolator._setup_kwargs = dict(SETUP_KWARGS)

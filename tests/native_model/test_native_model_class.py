@@ -9,6 +9,9 @@ import numpy as np
 import pytest
 
 loop_model_core = pytest.importorskip("loop_model_core")
+pytestmark = pytest.mark.skipif(
+    not hasattr(loop_model_core, "NativeModel"), reason="requires the former NativeModel binding"
+)
 
 FREE = 2
 NSTEPS = (6, 6, 6)

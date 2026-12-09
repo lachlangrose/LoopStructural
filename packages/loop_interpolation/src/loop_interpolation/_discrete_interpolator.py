@@ -325,6 +325,27 @@ class DiscreteInterpolator(GeologicalInterpolator):
         self.latest_diagnostics_report = self._build_constraint_diagnostics_report()
         return self.latest_diagnostics_report
 
+    def _finish_native_setup(self):
+        """Keep the raw constraints for the native solver."""
+        self.ineq_constraints = {}
+        self._native_setup = True
+        self._setup_constraint_names = frozenset(self.constraints)
+        self.up_to_date = False
+        return self.finalize_setup_diagnostics_report()
+
+    def _record_native_orthogonal(self, name, points, vectors, weight, rhs):
+        """Record a zero-target gradient constraint as a native tangent observation."""
+        if not getattr(self, "_native_setup", False) or not np.all(np.asarray(rhs) == 0):
+            return False
+        if points.shape[0]:
+            self._native_orthogonal[name] = (
+                np.array(points[:, :3], dtype=float),
+                np.array(vectors[:, :3], dtype=float),
+                weight,
+            )
+            self.up_to_date = False
+        return True
+
     def _pre_solve(self):
         """
         Pre solve function to be run before solving the interpolation

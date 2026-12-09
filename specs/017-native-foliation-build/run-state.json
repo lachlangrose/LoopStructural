@@ -1,0 +1,277 @@
+{
+  "spec": "017-native-foliation-build",
+  "worktree": "/Users/lgrose/dev/LoopStructural-rs-017",
+  "branch": "feat/017-native-foliation-build",
+  "review_mode": "wave",
+  "start_commit": "7cc786c9",
+  "user_rule": "Take the recommended answer for each question.",
+  "waves": [
+    {
+      "wave": 1,
+      "base": "7cc786c9",
+      "review": "skipped (documents only)"
+    },
+    {
+      "wave": 2,
+      "base": "1e20c703",
+      "review": "pass (second round)"
+    },
+    {
+      "wave": 3,
+      "base": "e87c0589",
+      "review": "changes needed; rule corrected and checked in the source"
+    },
+    {
+      "wave": 4,
+      "base": "21b5cb9f",
+      "review": "covered by the wave 6 review"
+    },
+    {
+      "wave": 5,
+      "base": "f2e1f754",
+      "review": "covered by the wave 6 review"
+    },
+    {
+      "wave": 6,
+      "base": "7ed76cc2",
+      "review": "changes needed; 4 fixed, re-reviewed with the next wave"
+    },
+    {
+      "wave": 7,
+      "base": "c47c3aa2",
+      "review": "changes needed; 2 blockers and 1 major fixed, second review pass"
+    },
+    {
+      "wave": 8,
+      "base": "65747aba",
+      "review": "pass"
+    },
+    {
+      "wave": 9,
+      "base": "70c7143c",
+      "review": "changes needed; 2 majors fixed, second review pass"
+    },
+    {
+      "wave": 10,
+      "base": "ce6629f3",
+      "review": "pass"
+    },
+    {
+      "wave": 11,
+      "base": "f07182fa",
+      "review": "changes needed; 1 major fixed, second review pass"
+    },
+    {
+      "wave": 12,
+      "base": "7cd8aa13",
+      "review": "pass"
+    },
+    {
+      "wave": 13,
+      "base": "9fe1e7d9",
+      "review": "pass (with wave 14)"
+    },
+    {
+      "wave": 14,
+      "base": "16d81f2d",
+      "review": "pass"
+    },
+    {
+      "wave": 15,
+      "base": "e3432161",
+      "review": "documents only; code covered by the spec review"
+    }
+  ],
+  "runs": {
+    "T001": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T002": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T004": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T003": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T005": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T006": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T007": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T012": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T017": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T008": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T013": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T015": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T018": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T009": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T010": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T019": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T011": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T020": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T014": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T016": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T021": [
+      {
+        "model": "sonnet",
+        "result": "blocked-decision"
+      },
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T022": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T023": [
+      {
+        "model": "haiku",
+        "result": "pass"
+      }
+    ],
+    "T024": [
+      {
+        "model": "haiku",
+        "result": "pass"
+      }
+    ],
+    "T025": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ]
+  },
+  "findings": {
+    "found": 44,
+    "rejected": 0,
+    "dropped": 0,
+    "fixed": 15,
+    "open_minor": [
+      "Pair row limit: the engine limit is a total (FR-003 text); Python applies 100000 to each id pair. No test has 3 ids that separate the rules.",
+      "us1_a_unit_with_no_id_is_an_error accepts any error.",
+      "us2_unit_edit_is_fast times a model with 1 foliation; SC-004 names the model of SC-003 (2 foliations).",
+      "probe_update_takes_a_new_slot accepts any error for the slot gap.",
+      "No test covers the mapping of a build or core error to the feature name in update.",
+      "Excluded row count uses the row weight only: a family weight of 0 (cpw: 0) is not counted (rows.rs).",
+      "The 'no data in the grid' check counts inequality pair rows; Python does not (rows.rs).",
+      "fields_file.rs: npyz trusts the header of a field array (a hostile file can panic or allocate).",
+      "fields_file.rs: no limit on the total of all field arrays.",
+      "fields_file.rs: the JSON value of a large metadata text can use many times its size.",
+      "write_solved_fields accepts nsteps 0, which the reader rejects.",
+      "No test loads a text metadata entry larger than 1 MiB.",
+      "A negative solver_kwargs.maxiter passes instructions and fails only at the solve, with an error that does not name the recipe setting.",
+      "No test has an external feature and no job source (it leaves stale on success).",
+      "evaluate_feature and evaluate_gradients of a blocked feature that was built before give an error with an internal slot number.",
+      "Test p2_elements_that_cover_the_mesh_need_little_memory does not check memory (the bound is tested in loop_common_core).",
+      "Test name a_stale_feature_with_no_job_source_is_an_error no longer states what it checks.",
+      "The NaN-safe pending check can say 'pending' after a data edit with no change when the recipe has a NaN unit value and an inline source with no index; the next update clears it.",
+      "save_with_fields: a P2 metadata over 128 MiB (or a PLI mesh over 2^22 nodes, at load) is found only after the recipe is replaced.",
+      "save_with_fields does not sync the temporary fields file before the rename.",
+      "No test reads the saved P2 support_json keys or the state after a failed fields write.",
+      "a_loaded_p2_field_has_values_on_shared_faces does not assert that the built values are finite.",
+      "native.yml path filters do not include LoopStructural/modelling/core/** or tests/model_golden/cases/**.",
+      "The Python load test needs only one finite point (isfinite(...).any()).",
+      "The docstring of the Python load test does not say that it also skips without loop_model_core.",
+      "Default P2 build takes about 18 minutes (132022 nodes, 56153 iterations).",
+      "A P2 job that cannot converge runs up to 10 * n_nodes iterations (hours at the default size) before NoConvergence."
+    ]
+  },
+  "spec_review": "changes needed (opus); 1 major fixed, second review pass"
+}

@@ -194,7 +194,7 @@ impl FdiMethod {
             } => {
                 // A node outside the region has no row and is not counted.
                 let inside: Vec<usize> = region
-                    .contains(&world)
+                    .try_contains(&world)?
                     .iter()
                     .enumerate()
                     .filter(|&(_, &b)| b)
@@ -204,7 +204,7 @@ impl FdiMethod {
                     .iter()
                     .flat_map(|&i| world[3 * i..3 * i + 3].to_vec())
                     .collect();
-                let values = reference.values(&w);
+                let values = reference.try_values(&w)?;
                 let (kept, dropped) = finite_locations(&values);
                 let mut points = Vec::with_capacity(3 * kept.len());
                 let mut v = Vec::with_capacity(kept.len());
@@ -219,7 +219,7 @@ impl FdiMethod {
                 Ok(("fixed_values", dropped))
             }
             SupportConstraint::GradientOrthogonal { vectors, weight } => {
-                let grads = vectors.vectors(&world);
+                let grads = vectors.try_vectors(&world)?;
                 // A vector that is not finite or has no length gives NaN: it is dropped.
                 let norms: Vec<f64> = grads
                     .chunks(3)
@@ -243,7 +243,7 @@ impl FdiMethod {
                 Ok(("gradient_orthogonal", dropped))
             }
             SupportConstraint::DirectionalRegularisation { directions, weight } => {
-                let mut d = directions.vectors(&world);
+                let mut d = directions.try_vectors(&world)?;
                 // The evaluator gives world vectors. The problem needs local vectors.
                 if let Some(f) = self.frame {
                     for v in d.chunks_mut(3) {

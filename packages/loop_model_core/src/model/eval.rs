@@ -1,10 +1,10 @@
 //! Native model evaluation: values, gradients and unit ids of a model snapshot.
 
-use super::{Feature, Model, PAR_MIN_POINTS};
+use super::{Feature, ModelSnapshot, PAR_MIN_POINTS};
 use crate::fault::Side;
 use crate::mesh::field::FieldEval;
 
-impl Model {
+impl ModelSnapshot {
     /// Value of feature `f` at `p`: NaN outside its regions.
     pub fn feature_value(
         &self,
