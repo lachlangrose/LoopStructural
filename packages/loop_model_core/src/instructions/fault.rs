@@ -1,8 +1,10 @@
 //! The geometry, the data rows and the jobs of a fault.
 
+use crate::data::PreparedData;
 use crate::definition::Definition;
 use crate::error::ModelError;
 use crate::model::build::{FaultShell, Job};
+use crate::recipe::FaultEntry;
 
 /// The geometry of a fault: the center, the directions and the axis lengths.
 #[derive(Debug, Clone, PartialEq)]
@@ -36,6 +38,364 @@ pub struct FaultInstructions {
     pub warnings: Vec<String>,
 }
 
+/// A vector of 3 numbers.
+type Vec3 = [f64; 3];
+
+/// Return the error of a fault geometry.
+fn geometry_error(fault: &str, reason: impl Into<String>) -> ModelError {
+    ModelError::Instructions {
+        feature: fault.to_string(),
+        reason: reason.into(),
+    }
+}
+
+/// Return the cross product of 2 vectors.
+fn cross(a: Vec3, b: Vec3) -> Vec3 {
+    [
+        a[1] * b[2] - a[2] * b[1],
+        a[2] * b[0] - a[0] * b[2],
+        a[0] * b[1] - a[1] * b[0],
+    ]
+}
+
+/// Return the dot product of 2 vectors.
+fn dot(a: Vec3, b: Vec3) -> f64 {
+    a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
+}
+
+/// Return the length of a vector.
+fn length(a: Vec3) -> f64 {
+    dot(a, a).sqrt()
+}
+
+/// Return the vector divided by its length.
+fn unit(a: Vec3) -> Vec3 {
+    let n = length(a);
+    a.map(|c| c / n)
+}
+
+/// Return the vector `v` turned about the unit vector `axis` by `degrees` (Rodrigues).
+fn rotate(axis: Vec3, degrees: f64, v: Vec3) -> Vec3 {
+    let (s, c) = degrees.to_radians().sin_cos();
+    let k = cross(axis, v);
+    let d = dot(axis, v) * (1.0 - c);
+    std::array::from_fn(|i| v[i] * c + k[i] * s + axis[i] * d)
+}
+
+/// Turn the sign of an eigenvector so that its component with the largest size is positive.
+fn orient(v: Vec3) -> Vec3 {
+    let mut largest = 0;
+    for i in 1..3 {
+        if v[i].abs() > v[largest].abs() {
+            largest = i;
+        }
+    }
+    if v[largest] < 0.0 { v.map(|c| -c) } else { v }
+}
+
+/// Return the eigenvalues (ascending) and the unit eigenvectors of a symmetric 3 x 3 matrix.
+///
+/// The method is the cyclic Jacobi method.
+fn eigh3(matrix: [[f64; 3]; 3]) -> ([f64; 3], [Vec3; 3]) {
+    let mut a = matrix;
+    let mut v = [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]];
+    for _ in 0..64 {
+        let off = a[0][1].abs() + a[0][2].abs() + a[1][2].abs();
+        if off == 0.0 {
+            break;
+        }
+        for (p, q) in [(0, 1), (0, 2), (1, 2)] {
+            if a[p][q] == 0.0 {
+                continue;
+            }
+            let theta = (a[q][q] - a[p][p]) / (2.0 * a[p][q]);
+            let t = theta.signum() / (theta.abs() + (theta * theta + 1.0).sqrt());
+            let t = if theta == 0.0 { 1.0 } else { t };
+            let c = 1.0 / (t * t + 1.0).sqrt();
+            let s = t * c;
+            for row in &mut a {
+                let (akp, akq) = (row[p], row[q]);
+                row[p] = c * akp - s * akq;
+                row[q] = s * akp + c * akq;
+            }
+            let (row_p, row_q) = (a[p], a[q]);
+            for k in 0..3 {
+                a[p][k] = c * row_p[k] - s * row_q[k];
+                a[q][k] = s * row_p[k] + c * row_q[k];
+            }
+            for row in &mut v {
+                let (vp, vq) = (row[p], row[q]);
+                row[p] = c * vp - s * vq;
+                row[q] = s * vp + c * vq;
+            }
+        }
+    }
+    let mut order = [0, 1, 2];
+    order.sort_by(|&i, &j| a[i][i].total_cmp(&a[j][j]));
+    (
+        order.map(|i| a[i][i]),
+        order.map(|i| [v[0][i], v[1][i], v[2][i]]),
+    )
+}
+
+/// Return the values of a column of the prepared data. A missing column has no values.
+fn column<'a>(data: &'a PreparedData, name: &str) -> &'a [f64] {
+    data.columns
+        .iter()
+        .find(|(n, _)| *n == name)
+        .map_or(&[][..], |(_, v)| v.as_slice())
+}
+
+/// Return the mean of the 3 columns over the rows. NaN values give a NaN mean.
+fn mean_rows(data: &PreparedData, names: [&str; 3], rows: &[usize]) -> Vec3 {
+    let columns = names.map(|n| column(data, n));
+    columns.map(|c| rows.iter().map(|&r| c[r]).sum::<f64>() / rows.len() as f64)
+}
+
+/// Return the unit normal of a fault from its trace on the map.
+///
+/// The strike is the main direction of the trace. The dip turns the normal about the strike.
+fn normal_from_trace(trace: &[[f64; 2]], dip: f64) -> Vec3 {
+    let n = trace.len() as f64;
+    let mean = [
+        trace.iter().map(|p| p[0]).sum::<f64>() / n,
+        trace.iter().map(|p| p[1]).sum::<f64>() / n,
+    ];
+    let (mut a, mut b, mut c) = (0.0, 0.0, 0.0);
+    for p in trace {
+        let (x, y) = (p[0] - mean[0], p[1] - mean[1]);
+        a += x * x;
+        b += x * y;
+        c += y * y;
+    }
+    // The vector of the largest eigenvalue of [[a, b], [b, c]].
+    let angle = 0.5 * (2.0 * b).atan2(a - c);
+    let strike = orient([angle.cos(), angle.sin(), 0.0]);
+    rotate(strike, 90.0 - dip, cross(strike, [0.0, 0.0, 1.0]))
+}
+
+/// Return the normal of a fault from its data (step 1 of the geometry).
+fn infer_normal(
+    data: &PreparedData,
+    fault: &str,
+    dip: f64,
+    trace: &[[f64; 2]],
+    zero_rows: &[usize],
+) -> Result<Vec3, ModelError> {
+    let coord = column(data, "coord");
+    let rows_with = |name: &str| -> Vec<usize> {
+        let c = column(data, name);
+        (0..data.rows)
+            .filter(|&r| coord[r] == 0.0 && !c[r].is_nan())
+            .collect()
+    };
+    let gradient = rows_with("gx");
+    if !gradient.is_empty() {
+        return Ok(mean_rows(data, ["gx", "gy", "gz"], &gradient));
+    }
+    let normal = rows_with("nx");
+    if !normal.is_empty() {
+        return Ok(mean_rows(data, ["nx", "ny", "nz"], &normal));
+    }
+    let points: Vec<Vec3> = zero_rows
+        .iter()
+        .map(|&r| ["X", "Y", "Z"].map(|n| column(data, n)[r]))
+        .filter(|p| p.iter().all(|c| c.is_finite()))
+        .collect();
+    if points.len() >= 3 {
+        let n = points.len() as f64;
+        let mean: Vec3 = std::array::from_fn(|k| points.iter().map(|p| p[k]).sum::<f64>() / n);
+        let mut cov = [[0.0; 3]; 3];
+        for p in &points {
+            for (i, row) in cov.iter_mut().enumerate() {
+                for (j, cell) in row.iter_mut().enumerate() {
+                    *cell += (p[i] - mean[i]) * (p[j] - mean[j]);
+                }
+            }
+        }
+        let (values, vectors) = eigh3(cov);
+        if values[2] > 0.0 && values[1] / values[2] > 0.05 {
+            return Ok(orient(vectors[0]));
+        }
+    }
+    if trace.is_empty() {
+        return Err(geometry_error(
+            fault,
+            "the fault has no data to find its normal",
+        ));
+    }
+    Ok(normal_from_trace(trace, dip))
+}
+
+/// Return the slip that a pitch gives, in degrees from the strike in the fault plane.
+fn slip_from_pitch(fault: &str, normal: Vec3, pitch: f64) -> Result<Vec3, ModelError> {
+    let n = unit(normal);
+    let down = [n[0] * n[2], n[1] * n[2], -1.0 + n[2] * n[2]];
+    if length(down) < 1e-12 {
+        return Err(geometry_error(
+            fault,
+            "fault_pitch needs a fault plane that is not horizontal",
+        ));
+    }
+    Ok(rotate(n, pitch, cross(unit(down), n)))
+}
+
+/// Return the normal, the projected slip and the strike of a fault, all of unit length.
+fn finish_directions(
+    fault: &str,
+    normal: Vec3,
+    slip: Vec3,
+) -> Result<(Vec3, Vec3, Vec3), ModelError> {
+    if length(normal).is_nan() || length(normal) < 1e-12 {
+        return Err(geometry_error(
+            fault,
+            "the fault normal vector has no length",
+        ));
+    }
+    let normal = unit(normal);
+    let d = dot(slip, normal);
+    let in_plane: Vec3 = std::array::from_fn(|k| slip[k] - d * normal[k]);
+    if length(in_plane).is_nan() || length(in_plane) < 1e-12 {
+        return Err(geometry_error(
+            fault,
+            "the fault slip vector is parallel to the fault normal",
+        ));
+    }
+    let slip = unit(in_plane);
+    Ok((normal, slip, unit(cross(normal, slip))))
+}
+
+/// Return the geometry of a fault and the warnings about it.
+///
+/// The recipe values win over the values that the data give. The geometry updates then replace the
+/// items that they name, in list order. `FaultGeometry::major_axis` is `None` when the fault has
+/// no trace length and no major axis: the raw data fallback.
+pub(crate) fn fault_geometry(
+    def: &Definition,
+    entry: &FaultEntry,
+) -> Result<(FaultGeometry, Vec<String>), ModelError> {
+    let fault = entry.name.as_str();
+    let data = def.prepared_data(fault)?;
+    let settings = entry.settings.as_ref();
+    let mut warnings = Vec::new();
+    let (x, y) = (column(&data, "X"), column(&data, "Y"));
+    let (coord, val) = (column(&data, "coord"), column(&data, "val"));
+    let zero_rows: Vec<usize> = (0..data.rows)
+        .filter(|&r| coord[r] == 0.0 && val[r] == 0.0)
+        .collect();
+    let trace: Vec<[f64; 2]> = zero_rows
+        .iter()
+        .map(|&r| [x[r], y[r]])
+        .filter(|p| p.iter().all(|c| c.is_finite()))
+        .collect();
+
+    // 1. The normal. A pitch gives the slip.
+    let dip = settings.and_then(|s| s.fault_dip).unwrap_or(90.0);
+    let mut normal = match settings.and_then(|s| s.fault_normal_vector) {
+        Some(normal) => normal,
+        None => infer_normal(&data, fault, dip, &trace, &zero_rows)?,
+    };
+    let mut slip = settings.and_then(|s| s.fault_slip_vector);
+    if let Some(pitch) = settings.and_then(|s| s.fault_pitch) {
+        slip = Some(slip_from_pitch(fault, normal, pitch)?);
+    }
+
+    // 2. The slip.
+    let mut slip = match slip {
+        Some(slip) => slip,
+        None => {
+            let rows: Vec<usize> = (0..data.rows)
+                .filter(|&r| coord[r] == 1.0 && !column(&data, "nx")[r].is_nan())
+                .collect();
+            if rows.is_empty() {
+                let mut s = cross(normal, [1.0, 0.0, 0.0]);
+                if length(s) == 0.0 {
+                    s = cross(normal, [0.0, 1.0, 0.0]);
+                }
+                unit(s)
+            } else {
+                mean_rows(&data, ["nx", "ny", "nz"], &rows)
+            }
+        }
+    };
+
+    // 3. The center.
+    let mut center = match settings.and_then(|s| s.fault_center) {
+        Some(center) => center,
+        None => ["X", "Y", "Z"].map(|name| {
+            let c = column(&data, name);
+            let finite: Vec<f64> = zero_rows
+                .iter()
+                .map(|&r| c[r])
+                .filter(|v| !v.is_nan())
+                .collect();
+            let mean = finite.iter().sum::<f64>() / finite.len() as f64;
+            if mean.is_finite() { mean } else { 0.0 }
+        }),
+    };
+
+    // 4. Normalise and project.
+    (normal, slip, _) = finish_directions(fault, normal, slip)?;
+
+    // 5. The major axis. No trace length and no major axis give the fallback.
+    let mut major = settings.and_then(|s| s.major_axis);
+    if major.is_none() {
+        let mut sum = 0.0;
+        let mut largest = 0.0_f64;
+        for p in &trace {
+            for q in &trace {
+                let d = (p[0] - q[0]).hypot(p[1] - q[1]);
+                sum += d;
+                largest = largest.max(d);
+            }
+        }
+        if sum != 0.0 {
+            major = Some(largest);
+        }
+    }
+
+    // 6. The other axes.
+    let mut minor = settings.and_then(|s| s.minor_axis);
+    let mut intermediate = settings.and_then(|s| s.intermediate_axis);
+    if let Some(m) = major {
+        minor = minor.or(Some(m / 2.0));
+        intermediate = intermediate.or(Some(m));
+    }
+
+    // 7. The geometry updates.
+    for update in entry.geometry_updates.iter().flatten() {
+        center = update.fault_centre.unwrap_or(center);
+        normal = update.fault_normal_vector.unwrap_or(normal);
+        slip = update.fault_slip_vector.unwrap_or(slip);
+        minor = update.fault_minor_axis.or(minor);
+        major = update.fault_major_axis.or(major);
+        intermediate = update.fault_intermediate_axis.or(intermediate);
+        if update.fault_strike_vector.is_some() {
+            warnings.push(format!(
+                "fault {fault}: the update of fault_strike_vector has no effect"
+            ));
+        }
+    }
+    if let Some(m) = major {
+        minor = minor.or(Some(m / 2.0));
+        intermediate = intermediate.or(Some(m));
+    } else {
+        warnings.push(format!("fault {fault}: no trace length and no major axis"));
+        (minor, intermediate) = (None, None);
+    }
+    let (normal, slip, strike) = finish_directions(fault, normal, slip)?;
+    let geometry = FaultGeometry {
+        center,
+        normal,
+        slip,
+        strike,
+        major_axis: major,
+        minor_axis: minor,
+        intermediate_axis: intermediate,
+    };
+    Ok((geometry, warnings))
+}
+
 /// Return the instructions of a fault and the number of excluded data rows.
 ///
 /// This stub always gives `Instructions`.
@@ -48,4 +408,360 @@ pub(crate) fn fault_instructions(
         feature: fault.to_string(),
         reason: "the fault instructions are not built yet".to_string(),
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::{Value, json};
+    use std::path::Path;
+
+    /// Compare numbers within `1e-12 * max(1, |x|)`.
+    #[track_caller]
+    fn near(label: &str, actual: &[f64], expected: &[f64]) {
+        assert_eq!(actual.len(), expected.len(), "{label}: length");
+        for (a, e) in actual.iter().zip(expected) {
+            assert!(
+                (a - e).abs() <= 1e-12 * e.abs().max(1.0),
+                "{label}: {actual:?} is not {expected:?}"
+            );
+        }
+    }
+
+    /// Return the numbers of a list of a fixture.
+    fn numbers(v: &Value) -> Vec<f64> {
+        v.as_array()
+            .expect("list")
+            .iter()
+            .map(|x| x.as_f64().expect("number"))
+            .collect()
+    }
+
+    /// Make a definition from a recipe in JSON and the folder of its data.
+    fn definition(recipe: &Value, folder: Option<&Path>) -> Definition {
+        let recipe = crate::recipe::parse(&recipe.to_string(), false).expect("recipe");
+        Definition::load(recipe, folder).expect("definition")
+    }
+
+    /// Return the entry of the fault `name`.
+    fn entry_of<'a>(def: &'a Definition, name: &str) -> &'a FaultEntry {
+        def.recipe()
+            .model
+            .features
+            .iter()
+            .flatten()
+            .find_map(|f| match f {
+                crate::recipe::Feature::Fault(e) if e.name == name => Some(e),
+                _ => None,
+            })
+            .expect("fault")
+    }
+
+    /// Compare the geometry with the `geometry` block of a fixture.
+    #[track_caller]
+    fn same(geometry: &FaultGeometry, fixture: &Value) {
+        let expected = &fixture["geometry"];
+        near("center", &geometry.center, &numbers(&expected["center"]));
+        near("normal", &geometry.normal, &numbers(&expected["normal"]));
+        near("slip", &geometry.slip, &numbers(&expected["slip"]));
+        near("strike", &geometry.strike, &numbers(&expected["strike"]));
+        for (name, actual) in [
+            ("major_axis", geometry.major_axis),
+            ("minor_axis", geometry.minor_axis),
+            ("intermediate_axis", geometry.intermediate_axis),
+        ] {
+            let e = expected[name].as_f64().expect("number");
+            near(name, &[actual.expect("axis")], &[e]);
+        }
+    }
+
+    /// Check a fault of a golden case against its fixture.
+    fn golden(case: &str, fault: &str) {
+        let folder = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../tests/model_golden/cases")
+            .join(case);
+        let text = std::fs::read_to_string(folder.join("recipe.yaml")).expect("recipe");
+        let recipe = crate::recipe::parse(&text, false).expect("recipe");
+        let def = Definition::load(recipe, Some(&folder)).expect("definition");
+        let path = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("tests/data/instructions")
+            .join(format!("{case}__{fault}.json"));
+        let fixture: Value =
+            serde_json::from_str(&std::fs::read_to_string(path).expect("fixture")).expect("JSON");
+        let (geometry, warnings) = fault_geometry(&def, entry_of(&def, fault)).expect("geometry");
+        same(&geometry, &fixture);
+        assert!(warnings.is_empty(), "{warnings:?}");
+    }
+
+    /// Check the fault of an inline fixture.
+    fn inline(name: &str) {
+        let path = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("tests/data/instructions")
+            .join(format!("{name}.json"));
+        let fixture: Value =
+            serde_json::from_str(&std::fs::read_to_string(path).expect("fixture")).expect("JSON");
+        let def = definition(&fixture["recipe"], None);
+        let (geometry, _) = fault_geometry(&def, entry_of(&def, "fault")).expect("geometry");
+        same(&geometry, &fixture);
+    }
+
+    #[test]
+    fn geometry_equals_the_fixture_of_a_fault_with_a_tip() {
+        golden("an_fault_tip", "fault");
+    }
+
+    #[test]
+    fn geometry_equals_the_fixture_of_a_basic_fault() {
+        golden("ex_basic_6_unconformities_and_faults", "fault");
+    }
+
+    #[test]
+    fn geometry_equals_the_fixture_of_a_dipping_fault() {
+        golden("ex_fault_1_fault_only", "fault");
+    }
+
+    #[test]
+    fn geometry_equals_the_fixture_of_a_fault_with_a_pitch() {
+        inline("inline_fault_points_pitch");
+    }
+
+    #[test]
+    fn geometry_updates_equal_the_fixture() {
+        inline("ex_fault_4_minor_axis_3__updates");
+    }
+
+    /// A recipe with 1 fault. `rows` are `[X, Y, Z, val, nx, ny, nz, gx, gy, gz, coord]`.
+    fn recipe_of(rows: &[[Option<f64>; 11]], settings: Value, updates: Value) -> Value {
+        let data: Vec<Value> = rows
+            .iter()
+            .map(|r| {
+                let mut row: Vec<Value> = r.iter().map(|v| json!(v)).collect();
+                row.push(json!("f"));
+                json!(row)
+            })
+            .collect();
+        json!({"schema": "LoopStructural.GeologicalModelRecipe", "version": 2, "model": {
+            "stratigraphic_column": {"elements": [], "group_mapping": {}},
+            "unconformities": [],
+            "bounding_box": {"maximum": [10.0, 10.0, 10.0], "nsteps": [5, 5, 5],
+                "origin": [0.0, 0.0, 0.0]},
+            "data_source": {"kind": "inline", "dataframe": {
+                "columns": ["X", "Y", "Z", "val", "nx", "ny", "nz", "gx", "gy", "gz", "coord",
+                    "feature_name"],
+                "data": data}},
+            "features": [{"kind": "fault", "name": "f", "displacement": 1.0,
+                "settings": settings, "geometry_updates": updates}],
+        }})
+    }
+
+    /// A row with a position, a value and a coordinate.
+    fn point(p: [f64; 3], val: f64, coord: f64) -> [Option<f64>; 11] {
+        let mut r = [None; 11];
+        r[..3].copy_from_slice(&p.map(Some));
+        r[3] = Some(val);
+        r[10] = Some(coord);
+        r
+    }
+
+    /// Return the geometry and the warnings of the fault `f`.
+    fn run(recipe: &Value) -> Result<(FaultGeometry, Vec<String>), ModelError> {
+        let def = definition(recipe, None);
+        fault_geometry(&def, entry_of(&def, "f"))
+    }
+
+    #[test]
+    fn normal_is_the_mean_of_the_gradients() {
+        let mut a = point([1.0, 1.0, 1.0], 0.0, 0.0);
+        a[7..10].copy_from_slice(&[Some(3.0), Some(0.0), Some(0.0)]);
+        let mut b = a;
+        b[7..10].copy_from_slice(&[Some(1.0), Some(0.0), Some(0.0)]);
+        // The normal rows are not read: the gradients win.
+        a[4..7].copy_from_slice(&[Some(0.0), Some(1.0), Some(0.0)]);
+        let (g, _) = run(&recipe_of(&[a, b], json!({"major_axis": 4.0}), json!([]))).expect("ok");
+        near("normal", &g.normal, &[1.0, 0.0, 0.0]);
+    }
+
+    #[test]
+    fn normal_is_the_mean_of_the_normals_without_gradients() {
+        let mut a = point([1.0, 1.0, 1.0], 0.0, 0.0);
+        a[4..7].copy_from_slice(&[Some(0.0), Some(2.0), Some(0.0)]);
+        let (g, _) = run(&recipe_of(&[a], json!({"major_axis": 4.0}), json!([]))).expect("ok");
+        near("normal", &g.normal, &[0.0, 1.0, 0.0]);
+        near("strike", &g.strike.map(f64::abs), &[1.0, 0.0, 0.0]);
+    }
+
+    #[test]
+    fn normal_is_the_smallest_eigenvector_of_a_surface() {
+        // The plane x + z = 5, with the sign rule: the largest component is positive.
+        let h = std::f64::consts::FRAC_1_SQRT_2;
+        let mut rows = Vec::new();
+        for a in [-3.0, 0.0, 3.0] {
+            for b in [-2.0, 0.0, 2.0] {
+                rows.push(point([5.0 + a * h, 5.0 + b, 5.0 - a * h], 0.0, 0.0));
+            }
+        }
+        let (g, _) = run(&recipe_of(&rows, json!({}), json!([]))).expect("ok");
+        near("normal", &g.normal, &[h, 0.0, h]);
+        near("center", &g.center, &[5.0, 5.0, 5.0]);
+        // The sign flips with the plane x - z.
+        let flipped: Vec<_> = rows
+            .iter()
+            .map(|r| {
+                let mut r = *r;
+                r[2] = Some(10.0 - r[2].expect("z"));
+                r
+            })
+            .collect();
+        let (g, _) = run(&recipe_of(&flipped, json!({}), json!([]))).expect("ok");
+        assert!(g.normal[0] > 0.0 && g.normal[2] < 0.0, "{:?}", g.normal);
+        assert!(g.normal[0].abs() >= g.normal[2].abs() - 1e-12);
+    }
+
+    #[test]
+    fn normal_comes_from_the_trace_for_points_on_a_line() {
+        // A trace along x: the strike is x, the normal is cross(x, z) = -y for dip 90.
+        let rows = [
+            point([0.0, 5.0, 0.0], 0.0, 0.0),
+            point([4.0, 5.0, 0.0], 0.0, 0.0),
+            point([8.0, 5.0, 0.0], 0.0, 0.0),
+        ];
+        let (g, w) = run(&recipe_of(&rows, json!({}), json!([]))).expect("ok");
+        near("normal", &g.normal, &[0.0, -1.0, 0.0]);
+        near("major", &[g.major_axis.expect("major")], &[8.0]);
+        near("minor", &[g.minor_axis.expect("minor")], &[4.0]);
+        near("intermediate", &[g.intermediate_axis.expect("i")], &[8.0]);
+        near("center", &g.center, &[4.0, 5.0, 0.0]);
+        assert!(w.is_empty(), "{w:?}");
+        // A dip of 45 degrees turns the normal about the strike.
+        let (g, _) = run(&recipe_of(&rows, json!({"fault_dip": 45.0}), json!([]))).expect("ok");
+        let h = std::f64::consts::FRAC_1_SQRT_2;
+        near("tilted normal", &g.normal, &[0.0, -h, -h]);
+    }
+
+    #[test]
+    fn pitch_gives_the_slip() {
+        let settings = json!({"fault_normal_vector": [1.0, 0.0, 0.0], "major_axis": 2.0,
+            "fault_pitch": 90.0});
+        let (g, _) = run(&recipe_of(
+            &[point([1.0, 1.0, 1.0], 0.0, 0.0)],
+            settings,
+            json!([]),
+        ))
+        .expect("ok");
+        // The down dip is -z and strike = cross(down, normal) = -y, turned by 90 degrees about x.
+        near("slip", &g.slip, &[0.0, 0.0, -1.0]);
+        let settings = json!({"fault_normal_vector": [0.0, 0.0, 1.0], "fault_pitch": 30.0});
+        let error = run(&recipe_of(
+            &[point([1.0, 1.0, 1.0], 0.0, 0.0)],
+            settings,
+            json!([]),
+        ))
+        .expect_err("horizontal plane");
+        assert!(error.to_string().contains('f'), "{error}");
+    }
+
+    #[test]
+    fn slip_comes_from_the_rows_or_from_the_normal() {
+        let mut slip_row = point([1.0, 1.0, 1.0], 0.0, 1.0);
+        slip_row[4..7].copy_from_slice(&[Some(0.0), Some(1.0), Some(1.0)]);
+        let settings = json!({"fault_normal_vector": [1.0, 0.0, 0.0], "major_axis": 2.0});
+        let rows = [point([1.0, 1.0, 1.0], 0.0, 0.0), slip_row];
+        let (g, _) = run(&recipe_of(&rows, settings.clone(), json!([]))).expect("ok");
+        let h = std::f64::consts::FRAC_1_SQRT_2;
+        near("slip row", &g.slip, &[0.0, h, h]);
+        // No slip row: cross(normal, x) is zero, so cross(normal, y) is used.
+        let (g, _) = run(&recipe_of(&rows[..1], settings, json!([]))).expect("ok");
+        near("slip default", &g.slip, &[0.0, 0.0, 1.0]);
+        // A normal that is not parallel to x gives cross(normal, x).
+        let settings = json!({"fault_normal_vector": [0.0, 0.0, 1.0], "major_axis": 2.0});
+        let (g, _) = run(&recipe_of(&rows[..1], settings, json!([]))).expect("ok");
+        near("slip x", &g.slip, &[0.0, 1.0, 0.0]);
+    }
+
+    #[test]
+    fn slip_is_projected_and_a_parallel_slip_is_an_error() {
+        let settings = json!({"fault_normal_vector": [1.0, 0.0, 0.0], "major_axis": 2.0,
+            "fault_slip_vector": [1.0, 0.0, 2.0]});
+        let rows = [point([1.0, 1.0, 1.0], 0.0, 0.0)];
+        let (g, _) = run(&recipe_of(&rows, settings, json!([]))).expect("ok");
+        near("slip", &g.slip, &[0.0, 0.0, 1.0]);
+        let settings = json!({"fault_normal_vector": [2.0, 0.0, 0.0], "major_axis": 2.0,
+            "fault_slip_vector": [1.0, 0.0, 0.0]});
+        let error = run(&recipe_of(&rows, settings, json!([]))).expect_err("parallel");
+        assert!(error.to_string().contains('f'), "{error}");
+    }
+
+    #[test]
+    fn the_fallback_has_no_axes_and_gives_a_warning() {
+        let settings = json!({"fault_normal_vector": [1.0, 0.0, 0.0], "minor_axis": 3.0});
+        let rows = [point([1.0, 1.0, 1.0], 0.0, 0.0)];
+        let (g, w) = run(&recipe_of(&rows, settings, json!([]))).expect("ok");
+        assert_eq!(
+            (g.major_axis, g.minor_axis, g.intermediate_axis),
+            (None, None, None)
+        );
+        assert_eq!(w.len(), 1, "{w:?}");
+        assert!(
+            w[0].contains("fault f") && w[0].contains("no trace length"),
+            "{w:?}"
+        );
+        // A named major axis in an update removes the fallback.
+        let settings = json!({"fault_normal_vector": [1.0, 0.0, 0.0]});
+        let updates = json!([{"fault_major_axis": 10.0}]);
+        let (g, w) = run(&recipe_of(&rows, settings, updates)).expect("ok");
+        assert_eq!(g.major_axis, Some(10.0));
+        assert_eq!(g.minor_axis, Some(5.0));
+        assert_eq!(g.intermediate_axis, Some(10.0));
+        assert!(w.is_empty(), "{w:?}");
+    }
+
+    #[test]
+    fn updates_replace_only_the_named_items_in_list_order() {
+        let settings = json!({"fault_normal_vector": [1.0, 0.0, 0.0], "major_axis": 8.0,
+            "fault_center": [1.0, 2.0, 3.0]});
+        let rows = [point([1.0, 1.0, 1.0], 0.0, 0.0)];
+        let (plain, _) = run(&recipe_of(&rows, settings.clone(), json!([]))).expect("ok");
+        let updates = json!([
+            {"fault_minor_axis": 3.0, "fault_slip_vector": [0.0, 1.0, 0.0]},
+            {"fault_minor_axis": 2.0, "fault_centre": [9.0, 9.0, 9.0]},
+            {"fault_normal_vector": [0.0, 0.0, 5.0]},
+        ]);
+        let (g, w) = run(&recipe_of(&rows, settings.clone(), updates)).expect("ok");
+        assert!(w.is_empty(), "{w:?}");
+        near("center", &g.center, &[9.0, 9.0, 9.0]);
+        assert_eq!(g.minor_axis, Some(2.0));
+        assert_eq!(g.major_axis, plain.major_axis);
+        assert_eq!(g.intermediate_axis, plain.intermediate_axis);
+        // The new normal is normalised and the slip (0, 1, 0) is in the new plane.
+        near("normal", &g.normal, &[0.0, 0.0, 1.0]);
+        near("slip", &g.slip, &[0.0, 1.0, 0.0]);
+        near("strike", &g.strike, &[-1.0, 0.0, 0.0]);
+        // An axis update keeps the defaults of the other axes.
+        let updates = json!([{"fault_major_axis": 12.0}]);
+        let (g, _) = run(&recipe_of(&rows, settings.clone(), updates)).expect("ok");
+        assert_eq!(g.major_axis, Some(12.0));
+        assert_eq!(g.minor_axis, plain.minor_axis);
+        // The strike vector has no effect and gives a warning that names the fault.
+        let updates = json!([{"fault_strike_vector": [0.0, 1.0, 0.0]}]);
+        let (g, w) = run(&recipe_of(&rows, settings, updates)).expect("ok");
+        near("strike", &g.strike, &plain.strike);
+        assert!(
+            w.iter()
+                .any(|m| m.contains("fault f") && m.contains("fault_strike_vector"))
+        );
+    }
+
+    #[test]
+    fn an_update_with_a_zero_vector_is_an_error() {
+        let settings = json!({"fault_normal_vector": [1.0, 0.0, 0.0], "major_axis": 8.0});
+        let rows = [point([1.0, 1.0, 1.0], 0.0, 0.0)];
+        let updates = json!([{"fault_slip_vector": [1.0, 0.0, 0.0]}]);
+        assert!(run(&recipe_of(&rows, settings, updates)).is_err());
+    }
+
+    #[test]
+    fn a_fault_with_no_data_has_no_normal() {
+        let error = run(&recipe_of(&[], json!({}), json!([]))).expect_err("no data");
+        assert!(error.to_string().contains("no data"), "{error}");
+    }
 }

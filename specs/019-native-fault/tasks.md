@@ -193,7 +193,7 @@
     6. If the cell count differs from `N0`: `s = cbrt(volume/N0)`, `nodes = max(ceil(extent/s), 2)`, `step = extent/(nodes-1)`.
     One grid serves the 3 coordinates. Python reference: `_geological_feature_builder.py` `set_nelements` call.
 
-- [ ] T014 [US1] [M] Infer the fault geometry and apply the geometry updates (plan D3, "Geometry").
+- [x] T014 [US1] [M] Infer the fault geometry and apply the geometry updates (plan D3, "Geometry").
   - Files: `packages/loop_model_core/src/instructions/fault.rs`
   - Needs: T011
   - Wave: 6

@@ -35,6 +35,13 @@
       "commit": "153fac1c",
       "review": "pass",
       "note": "clippy fails with 3 dead_code errors in support.rs (fault_support unused) until T015; no allow added"
+    },
+    {
+      "wave": 6,
+      "base": "e8f8e513",
+      "commit": "pending",
+      "review": "pending",
+      "note": "clippy dead_code only, until T015"
     }
   ],
   "runs": {
@@ -121,6 +128,12 @@
       }
     ],
     "T013": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T014": [
       {
         "model": "sonnet",
         "result": "pass"
