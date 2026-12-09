@@ -16,6 +16,8 @@ pub mod fields_file;
 #[cfg(feature = "recipe")]
 mod groups;
 #[cfg(feature = "recipe")]
+pub mod history;
+#[cfg(feature = "recipe")]
 pub mod impact;
 #[cfg(feature = "recipe")]
 mod instructions;
@@ -45,6 +47,11 @@ pub use extents::Extent;
 #[cfg(feature = "recipe")]
 pub use fields_file::{
     FieldGrid, FieldSupport, SolvedField, SolvedFields, load_solved_fields, write_solved_fields,
+};
+#[cfg(feature = "recipe")]
+pub use history::{
+    ContactType, GroupMode, History, HistoryEvent, HistoryGroup, HistoryRecipe, HistoryUnit,
+    UnitDataKind,
 };
 #[cfg(feature = "recipe")]
 pub use impact::{Effect, Impact};

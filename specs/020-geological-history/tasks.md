@@ -110,7 +110,7 @@
     Add a unit test in `mod tests` of `recipe.rs`: a recipe with one foliation `a` with `cut_by: [{feature: a, keep: above, value: 0.0}]` gives `build_order() == Ok(vec!["a"])`; a cut of `a` by `b` and of `b` by `a` still gives the cycle error.
     Update the doc comment of `build_order`. Rules: clippy, fmt.
 
-- [ ] T005 [Found] [M] Add the module `history`: the version 3 types and the stubs of `parse_history` and `resolve_history` (plan D2, D3 types).
+- [x] T005 [Found] [M] Add the module `history`: the version 3 types and the stubs of `parse_history` and `resolve_history` (plan D2, D3 types).
   - Files: `packages/loop_model_core/src/history/mod.rs`, `packages/loop_model_core/src/history/resolve.rs`, `packages/loop_model_core/src/lib.rs`, `packages/loop_model_core/src/error.rs`
   - Needs: T002
   - Wave: 3
@@ -283,7 +283,7 @@
     Linear count: 5 000 rows for each of 3 ids with `chain = 1` gives fewer than 30 000 pair rows and no limit error.
     Weights 1.0, bounds `[-inf, f64::EPSILON]`. Use `data_tables` then `grid_inputs` as the present tests of `rows.rs` do.
 
-- [ ] T020 [US1] [M] Implement the chain rule in `select_pairs` (plan D9, OP8).
+- [x] T020 [US1] [M] Implement the chain rule in `select_pairs` (plan D9, OP8).
   - Files: `packages/loop_model_core/src/instructions/rows.rs`
   - Needs: T019
   - Wave: 3
