@@ -16,7 +16,7 @@ use crate::history::resolve::resolve_history;
 use crate::history::{GroupBlock, HistoryEvent, HistorySection};
 pub use crate::history_edit::HistoryEdit;
 use crate::history_edit::apply_history;
-use crate::impact::Effect;
+use crate::impact::{Effect, history_effects};
 use crate::recipe::Recipe;
 use crate::recipe::{
     BoundingBoxEntry, CutEntry, DataSource, Feature, FoldBlock, InlineDataSource, RegionEntry,
@@ -122,20 +122,12 @@ fn change(def: &mut Definition, edit: Edit) -> Result<Effects, ModelError> {
     }
 }
 
-/// Apply a history edit. The direct effects are the group functions that hold a changed unit,
-/// in the old groups or in the new groups.
+/// Apply a history edit. The direct effects come from a comparison of the old and the new
+/// resolved definitions.
 fn edit_history(def: &mut Definition, edit: &HistoryEdit) -> Result<Effects, ModelError> {
-    let old = def.history.groups.clone();
+    let old = def.clone();
     let units = apply_history(def, edit)?;
-    let mut effects = Effects::new();
-    for group in old.iter().chain(&def.history.groups) {
-        let has_unit = group.units.iter().any(|u| units.contains(&u.name));
-        let exists = is_group_function(def, &group.function);
-        if has_unit && exists && !effects.iter().any(|(name, _)| *name == group.function) {
-            effects.push((group.function.clone(), Effect::NewSolve));
-        }
-    }
-    Ok(effects)
+    Ok(history_effects(&old, def, &units))
 }
 
 /// Make the error of an edit.

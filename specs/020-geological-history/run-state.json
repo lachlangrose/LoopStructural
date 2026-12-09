@@ -116,7 +116,7 @@
     },
     {
       "wave": 19,
-      "base": null
+      "base": "734678dcd08f918a8b1aef539158607f86df4c24"
     }
   ],
   "runs": {
@@ -462,6 +462,10 @@
       {
         "model": "sonnet",
         "result": "pass (fix: wave 18 review A, B)"
+      },
+      {
+        "model": "haiku",
+        "result": "pass (fix: scenario_3b moves the fault to the end)"
       }
     ],
     "T050": [
@@ -485,13 +489,19 @@
         "model": "haiku",
         "result": "pass"
       }
+    ],
+    "T049": [
+      {
+        "model": "sonnet",
+        "result": "blocked (scenario_3b test index wrong), pass after T047 fix"
+      }
     ]
   },
   "findings": {
-    "found": 44,
+    "found": 45,
     "rejected": 1,
     "dropped": 2,
-    "fixed": 18,
+    "fixed": 19,
     "open_minor": [
       "T005: #[allow(clippy::large_enum_variant)] on HistoryEvent (history/mod.rs) keeps the plan D2 types; a Box would change them. User decision.",
       "T012: examples/convert_recipe/main.rs duplicates convert::is_json",
@@ -530,6 +540,10 @@
     "S4": {
       "result": "pass",
       "note": "35 test targets ok (587 passed, 5 ignored); --features parallel ok; clippy --all-targets ok; fmt ok"
+    },
+    "S5": {
+      "result": "pass",
+      "note": "36 test targets ok; parallel ok; clippy ok; fmt ok"
     }
   }
 }

@@ -567,8 +567,8 @@
     `Insert` of a fault event needs `feature: Some(FaultEntry)` and adds it to `features`. `Remove` of a fault also removes its declared fault. `Move`: `index` is in the list after the removal. `Replace`: same kind and name; a change of a unit `id` gives `Edit` (FR-006). `RenameUnit`: also the `unit` cells of the model table, the `DataTarget::Unit` key and the names in each `exclude` (FR-032).
     Then resolve again; on an error the definition does not change. `edit.rs`: `Edit::History(HistoryEdit)` and the dispatch. `lib.rs`: `#[cfg(feature = "recipe")] mod history_edit;` and `pub use history_edit::HistoryEdit;`. Rules: `///` docs; clippy, fmt.
 
-- [ ] T049 [US3] [M] Report the impact of an edit by a comparison of the resolved definitions (plan D12, `history_effects`).
-  - Files: `packages/loop_model_core/src/impact.rs`, `packages/loop_model_core/src/api.rs`
+- [x] T049 [US3] [M] Report the impact of an edit by a comparison of the resolved definitions (plan D12, `history_effects`).
+  - Files: `packages/loop_model_core/src/impact.rs`, `packages/loop_model_core/src/api.rs`, `packages/loop_model_core/src/edit.rs` (the `edit_history` dispatch of T048 only, orchestrator answer)
   - Needs: T048
   - Wave: 19
   - Done when: `cargo test --release --test history_edit --test unconformity --test impact --test edit` passes in `packages/loop_model_core`.

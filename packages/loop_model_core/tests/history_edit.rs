@@ -458,7 +458,7 @@ fn scenario_3_a_fault_moved_earlier_names_its_old_user() {
 
 #[test]
 fn scenario_3b_a_fault_moved_later_names_its_new_users() {
-    // The fault f is the oldest event in `events()`: it acts on no group. The fault moves to the place after the contact e1: it acts on both groups.
+    // The fault f is the oldest event in `events()`: it acts on no group. The fault moves to the end of the history, after the unit c1: it is younger than both groups and acts on both groups.
     // Do not run an update after this move: a group with a list of faults is blocked on this
     // branch until spec 019.
     let (mut model, _) = built(events());
@@ -466,9 +466,9 @@ fn scenario_3b_a_fault_moved_later_names_its_new_users() {
     assert!(!relations.contains(&acts("base", "f")));
     assert!(!relations.contains(&acts("cover", "f")));
 
-    let impact = model.edit(move_to("f", 3)).expect("edit");
+    let impact = model.edit(move_to("f", 4)).expect("edit");
 
-    assert_eq!(source_names(&model), names(&["b1", "b2", "e1", "f", "c1"]));
+    assert_eq!(source_names(&model), names(&["b1", "b2", "e1", "c1", "f"]));
     assert!(
         impact
             .features
