@@ -137,8 +137,14 @@
     {
       "wave": 20,
       "base": "5a512126",
-      "commit": "pending",
+      "commit": "5629deff",
       "review": "skipped (one-line docs change, diff read by orchestrator)"
+    },
+    {
+      "wave": 21,
+      "base": "5629deff",
+      "commit": "pending",
+      "review": "spec review pending"
     }
   ],
   "runs": {
@@ -398,6 +404,12 @@
       {
         "model": "haiku",
         "result": "pass"
+      }
+    ],
+    "T038": [
+      {
+        "model": "sonnet",
+        "result": "pass (no new stable failure; OP8 open)"
       }
     ]
   },

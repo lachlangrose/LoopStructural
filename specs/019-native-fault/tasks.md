@@ -462,7 +462,7 @@
   - Done when: `git diff ROADMAP.md` shows only the change of the 019 status in "One spec for each step".
   - Context: In the numbered list, change item 4 (Fault) to the form of items 1 and 2: `specs/019-native-fault`, "Built on branch `<the branch of this build>`". Content: FDI fault frames, independent and cut faults, faulted FDI, PLI and P2 foliations, displacement query, fault edits, solved fields. Not built: PLI and P2 fault frames (next spec), linked faults, splays, domain faults, `regions` entries. In the paragraph after the list, remove "(drafts, 2026-12-09)" for step 4 only. Simplified Technical English.
 
-- [ ] T038 [Finish] [M] Run the final checks and write `verification.md`.
+- [x] T038 [Finish] [M] Run the final checks and write `verification.md`.
   - Files: `specs/019-native-fault/verification.md`
   - Needs: T037
   - Wave: 21
