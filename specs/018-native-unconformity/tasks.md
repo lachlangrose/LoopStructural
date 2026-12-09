@@ -38,7 +38,7 @@
 
 ## Phase 1: Setup and checks of the assumptions
 
-- [ ] T001 [Setup] [M] Record the test results of the base before the first change.
+- [x] T001 [Setup] [M] Record the test results of the base before the first change.
   - Files: `specs/018-native-unconformity/baseline.md`
   - Needs: none
   - Wave: 1
