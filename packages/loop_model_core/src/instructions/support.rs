@@ -123,10 +123,11 @@ fn domain_points(bbox: &BoundingBoxEntry) -> Vec<[f64; 3]> {
 /// The steps and their rounding are the steps of the Python support factory, then the
 /// domain growth of the Python feature builder.
 ///
-/// With `restore` (the chain and the chain indices of the faults of
-/// the feature), the domain growth uses all the points of `domain_points`, restored through
-/// the faults and made local, as the Python `check_interpolation_geometry`. With `None` the
-/// domain is the 8 corners of the grown box.
+/// `restore` is the chain and the chain indices of the faults of the feature.
+/// With `restore`, the domain growth uses all the points of `domain_points`.
+/// They are restored through the faults and made local, as in the Python
+/// `check_interpolation_geometry`.
+/// With `None`, the domain is the 8 corners of the grown box.
 pub(crate) fn support_geometry(
     bbox: &BoundingBoxEntry,
     buffer: f64,

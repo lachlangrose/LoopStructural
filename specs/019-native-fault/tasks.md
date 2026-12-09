@@ -328,7 +328,7 @@
     SC-001 compares the result with Python (T021 `faulted_`). If the mesh support of the PLI reference differs, stop and report.
     Rules: `///` docs; clippy, fmt.
 
-- [ ] T026 [US1] [M] Load uncut faults from solved fields (plan D11, load).
+- [x] T026 [US1] [M] Load uncut faults from solved fields (plan D11, load).
   - Files: `packages/loop_model_core/src/load.rs`
   - Needs: T024
   - Wave: 13

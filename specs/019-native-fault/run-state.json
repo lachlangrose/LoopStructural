@@ -84,6 +84,13 @@
       "commit": "2d27b23d",
       "review": "pass",
       "note": "clippy dead_code (fault_entry, refresh_faults, link_faults) until T027"
+    },
+    {
+      "wave": 13,
+      "base": "a23c6a6f",
+      "commit": "pending",
+      "review": "pending",
+      "note": "clippy clean; includes T025 clippy/doc fix (clone_on_copy)"
     }
   ],
   "runs": {
@@ -257,6 +264,16 @@
       {
         "model": "sonnet",
         "result": "pass"
+      },
+      {
+        "model": "sonnet",
+        "result": "fix: clone_on_copy, docs"
+      }
+    ],
+    "T026": [
+      {
+        "model": "sonnet",
+        "result": "pass"
       }
     ]
   },
@@ -278,7 +295,6 @@
       "W9 T018: SC-008 tolerance 5.0 in update_fault.rs not explained; tighten or comment after T027",
       "W10 T019: assert_blocks does not check report.blocked for blocked faults; failed-solve test relies on maxiter:1 failing (check at T027)",
       "W12 T024: refresh_faults steps default differs from load.rs:552 (steps 0/negative should be 10); fix in the next task that edits extents.rs (T030) with a shared helper",
-      "W12 T025: doc comments in instructions/mod.rs ~175 and support_geometry too long, not STE style",
       "W12 note: Python restore_through also restores cutter faults and orders cut faults; Rust uses list order (check with faulted_cut_ tests T030/T027)"
     ]
   }

@@ -172,10 +172,12 @@ fn mesh_order(method: InterpolatorType) -> Result<Option<Order>, &'static str> {
 /// Return the build job of a feature and the number of excluded data rows. `slot` is the
 /// index of the feature in the model. It solves nothing.
 ///
-/// `faults` is the chain and the chain indices of the faults of the foliation. With faults,
-/// `order`, `vector_order` and the shell order are these indices, and the support grows to hold
-/// the model box restored through the faults. The data rows are restored later. The errors of `buildable_foliation` apply. A setting or data that the engine cannot use
-/// gives `Instructions`. The job has no region: `apply_extents` sets them after the solves.
+/// `faults` is the chain and the chain indices of the faults of the foliation.
+/// With faults, `order`, `vector_order` and the shell order are these indices.
+/// The support grows to hold the model box restored through the faults.
+/// The data rows are restored later.
+/// The errors of `buildable_foliation` apply.
+/// A setting or data that the engine cannot use gives `Instructions`. The job has no region: `apply_extents` sets them after the solves.
 pub(crate) fn make_job(
     def: &Definition,
     feature: &str,
@@ -424,7 +426,7 @@ mod tests {
                 })
                 .collect();
             GridField {
-                grid: grid.clone(),
+                grid,
                 frame: None,
                 values,
             }
