@@ -455,7 +455,7 @@
 
 ## Phase 8: Finish
 
-- [ ] T037 [Finish] [S] Record the stage status in `ROADMAP.md`.
+- [x] T037 [Finish] [S] Record the stage status in `ROADMAP.md`.
   - Files: `ROADMAP.md`
   - Needs: T033, T036
   - Wave: 20

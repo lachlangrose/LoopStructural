@@ -130,9 +130,15 @@
     {
       "wave": 19,
       "base": "bf7dd103",
-      "commit": "pending",
-      "review": "pending",
+      "commit": "5a512126",
+      "review": "pass",
       "checkpoint": "S6 pass: s6_ 4, pytest 82"
+    },
+    {
+      "wave": 20,
+      "base": "5a512126",
+      "commit": "pending",
+      "review": "skipped (one-line docs change, diff read by orchestrator)"
     }
   ],
   "runs": {
@@ -385,6 +391,12 @@
     "T036": [
       {
         "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T037": [
+      {
+        "model": "haiku",
         "result": "pass"
       }
     ]
