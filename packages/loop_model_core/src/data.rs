@@ -79,6 +79,8 @@ pub enum DataTarget {
     Model,
     /// The table of the feature of this name.
     Feature(String),
+    /// The table of the unit or basement event of this name.
+    Unit(String),
 }
 
 /// A table that is written in the recipe (a pandas `split` dict).
@@ -112,7 +114,7 @@ pub struct PreparedData {
 }
 
 /// The columns that are read as numbers.
-const NUMERIC: [&str; 22] = [
+const NUMERIC: [&str; 23] = [
     "X",
     "Y",
     "Z",
@@ -135,6 +137,7 @@ const NUMERIC: [&str; 22] = [
     "pair_id",
     "strike",
     "dip",
+    "thickness",
 ];
 
 /// The texts that mean "no value" in a numeric column (as `pandas.read_csv`).
@@ -408,6 +411,19 @@ mod tests {
         let table = read_csv(&path);
         let _ = std::fs::remove_file(&path);
         table
+    }
+
+    #[test]
+    fn thickness_column_is_read_as_number() {
+        let table = read(
+            "thickness",
+            "X,thickness
+1,2.5
+",
+        )
+        .expect("read");
+        assert_eq!(table.names, ["X", "thickness"]);
+        assert_eq!(table.columns[1], RawColumn::Number(vec![2.5]));
     }
 
     /// The line and the column of a data error.

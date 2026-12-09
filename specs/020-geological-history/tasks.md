@@ -81,7 +81,7 @@
 
 ## Phase 2: Stage S1, version 3 types, reader, resolve and relations
 
-- [ ] T002 [Found] [S] Add the dependency `serde_path_to_error` to the feature `recipe`.
+- [x] T002 [Found] [S] Add the dependency `serde_path_to_error` to the feature `recipe`.
   - Files: `packages/loop_model_core/Cargo.toml`, `Cargo.lock`
   - Needs: T001
   - Wave: 2
@@ -90,7 +90,7 @@
     In `[features]`: add `"dep:serde_path_to_error"` to the list of `recipe`.
     `Cargo.lock` is at the repository root; let cargo update it. Add no other crate (plan, "Technical context").
 
-- [ ] T003 [Found] [M] Add `DataTarget::Unit` and the numeric column `thickness`.
+- [x] T003 [Found] [M] Add `DataTarget::Unit` and the numeric column `thickness`.
   - Files: `packages/loop_model_core/src/data.rs`, `packages/loop_model_core/src/edit.rs`, `packages/loop_model_core/src/save.rs`
   - Needs: T001
   - Wave: 2
@@ -100,7 +100,7 @@
     `edit.rs` (about line 352) and `save.rs` (about line 111) have a `match` on `DataTarget` that returns the data source: add the arm `DataTarget::Unit(_) => None` with a comment "unit tables: spec 020 T027/T028".
     No other behaviour changes. Rules: `///` docs; clippy, fmt.
 
-- [ ] T004 [Found] [S] `Recipe::build_order` ignores a `cut_by` entry that names the feature itself (plan D1, OP5).
+- [x] T004 [Found] [S] `Recipe::build_order` ignores a `cut_by` entry that names the feature itself (plan D1, OP5).
   - Files: `packages/loop_model_core/src/recipe.rs`
   - Needs: T001
   - Wave: 2
@@ -273,7 +273,7 @@
     `boundary_reports`: boundary k uses the kept `top` rows of unit k-1 and `base` rows of unit k (basement `top` for k = 0); value is the median of the non-NaN field values; spread `max - min`; no point: NaN, and the report says so.
     One pass over the rows: no per-row allocation (SC-006: 1 000 000 rows in less than 1 s). Rules: `///` docs; clippy, fmt.
 
-- [ ] T019 [P] [US1] [M] Test: the chain rule of the pair rows, as unit tests in `rows.rs` (OP8).
+- [x] T019 [P] [US1] [M] Test: the chain rule of the pair rows, as unit tests in `rows.rs` (OP8).
   - Files: `packages/loop_model_core/src/instructions/rows.rs`
   - Needs: T001
   - Wave: 2

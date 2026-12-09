@@ -405,7 +405,7 @@ mod tests {
 
     /// Make prepared data. A column that a row does not name is NaN.
     fn prepared(rows: &[Row]) -> PreparedData {
-        let names = "X Y Z val gx gy gz nx ny nz tx ty tz interface l u pair_id w";
+        let names = "X Y Z val gx gy gz nx ny nz tx ty tz interface l u pair_id chain w";
         let columns = names
             .split(' ')
             .map(|name| {
@@ -628,5 +628,46 @@ mod tests {
         assert!(reason(inputs(&outside)).contains("no data"));
         let (border, _) = tables(&[at(10.0, &[("val", 1.0)])]).expect("tables");
         assert!(inputs(&border).is_ok());
+    }
+
+    /// The pair rows as sorted `(a, b)` pairs.
+    fn pair_list(p: &Pairs) -> Vec<(usize, usize)> {
+        let mut list: Vec<(usize, usize)> = p.a.iter().copied().zip(p.b.iter().copied()).collect();
+        list.sort_unstable();
+        list
+    }
+
+    #[test]
+    fn chain_pairs_each_id_with_the_next_id_only() {
+        let rows =
+            [0.0, 0.0, 1.0, 1.0, 2.0, 2.0].map(|id| at(1.0, &[("pair_id", id), ("chain", 1.0)]));
+        let (data, _) = tables(&rows).expect("tables");
+        let p = inputs(&data).expect("inputs").pair_bound;
+        assert_eq!(
+            pair_list(&p),
+            [(0, 2), (0, 3), (1, 2), (2, 4), (2, 5), (3, 4)]
+        );
+        assert_eq!(p.lower, [-INF; 6]);
+        assert_eq!(p.upper, [f64::EPSILON; 6]);
+        assert_eq!(p.weights, [1.0; 6]);
+    }
+
+    #[test]
+    fn chain_zero_keeps_the_rule_of_all_pairs() {
+        let rows = [1.0, 2.0, 1.0, 3.0].map(|id| at(1.0, &[("pair_id", id), ("chain", 0.0)]));
+        let (data, _) = tables(&rows).expect("tables");
+        let p = inputs(&data).expect("inputs").pair_bound;
+        assert_eq!(pair_list(&p), [(0, 1), (0, 3), (1, 3), (2, 1), (2, 3)]);
+    }
+
+    #[test]
+    fn chain_count_is_linear_in_the_rows() {
+        let rows: Vec<Row> = (0..15_000)
+            .map(|i| at(1.0, &[("pair_id", (i / 5_000) as f64), ("chain", 1.0)]))
+            .collect();
+        let (data, _) = tables(&rows).expect("tables");
+        let p = inputs(&data).expect("no limit error").pair_bound;
+        assert!(p.a.len() < 30_000);
+        assert!(!p.a.is_empty());
     }
 }

@@ -1388,13 +1388,21 @@ impl Feature {
     }
 
     /// Return the names that this feature uses in a region, with their places.
+    ///
+    /// A cut that names this feature itself is not a need. It is the own
+    /// restriction of a free feature.
     fn region_needs(&self) -> Vec<Need<'_>> {
         let (cut_by, regions) = self.cuts_and_regions();
-        let cuts = cut_by.iter().enumerate().map(|(j, c)| Need {
-            place: format!("cut_by[{j}].feature"),
-            name: &c.feature,
-            allowed: &[],
-        });
+        let own = self.name();
+        let cuts = cut_by
+            .iter()
+            .enumerate()
+            .filter(|(_, c)| c.feature != own)
+            .map(|(j, c)| Need {
+                place: format!("cut_by[{j}].feature"),
+                name: &c.feature,
+                allowed: &[],
+            });
         let regs = regions.iter().enumerate().filter_map(|(j, r)| {
             r.feature.as_deref().map(|name| Need {
                 place: format!("regions[{j}].feature"),
@@ -1471,7 +1479,9 @@ impl Recipe {
     /// Return the feature names in build order.
     ///
     /// A feature builds after the features that it uses. It also builds after
-    /// the sources of the cuts and regions of those features.
+    /// the sources of the cuts and regions of those features. A cut that names
+    /// the feature itself adds no edge. A cycle of cuts or other relations is an
+    /// error.
     pub fn build_order(&self) -> Result<Vec<String>, ModelError> {
         let features = &self.model.features;
         let features: &[Feature] = features.as_deref().unwrap_or(&[]);
@@ -1655,6 +1665,52 @@ mod tests {
         match recipe.build_order() {
             Err(ModelError::Recipe { path, .. }) => {
                 assert_eq!(path, "model.unconformities[1].feature");
+            }
+            other => panic!("wrong result: {other:?}"),
+        }
+    }
+
+    /// A recipe with the given flow list of features and no other feature.
+    fn with_features(features: &str) -> String {
+        format!(
+            "schema: LoopStructural.GeologicalModelRecipe
+version: 2
+model:
+  bounding_box: {{origin: [0, 0, 0], maximum: [1, 1, 1], nsteps: [2, 2, 2]}}
+  stratigraphic_column: {{elements: [], group_mapping: {{}}}}
+  data_source:
+    kind: inline
+    dataframe:
+      columns: [X, Y, Z, val]
+      data:
+        - [0, 0, 0, 0]
+  features: {features}
+"
+        )
+    }
+
+    #[test]
+    fn self_cut_adds_no_build_edge() {
+        let text = with_features(
+            "[{kind: foliation, name: a, cut_by: [{feature: a, keep: above, value: 0.0}]}]",
+        );
+        let recipe = parse(&text, false).expect("the recipe parses");
+        assert_eq!(
+            recipe.build_order().map_err(|e| e.to_string()),
+            Ok(vec!["a".to_string()])
+        );
+    }
+
+    #[test]
+    fn mutual_cuts_are_a_cycle() {
+        let text = with_features(
+            "[{kind: foliation, name: a, cut_by: [{feature: b, keep: above, value: 0.0}]}, {kind: foliation, name: b, cut_by: [{feature: a, keep: above, value: 0.0}]}]",
+        );
+        let recipe = parse(&text, false).expect("the recipe parses");
+        match recipe.build_order() {
+            Err(ModelError::Recipe { path, reason }) => {
+                assert_eq!(path, "model.features");
+                assert!(reason.contains("cycle"), "{reason}");
             }
             other => panic!("wrong result: {other:?}"),
         }

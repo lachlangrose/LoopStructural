@@ -113,6 +113,8 @@ fn source<'a>(recipe: &'a Recipe, target: &DataTarget) -> Option<&'a DataSource>
             let mut features = recipe.model.features.iter().flatten();
             features.find(|f| f.name() == name).and_then(source_of)
         }
+        // Unit tables: spec 020 T027/T028.
+        DataTarget::Unit(_) => None,
     }
 }
 

@@ -353,6 +353,8 @@ fn edit_data(
             DataTarget::Feature(name) => {
                 source_slot(feature_mut(&mut def.recipe, name)?).and_then(Option::as_mut)
             }
+            // Unit tables: spec 020 T027/T028.
+            DataTarget::Unit(_) => None,
         };
         if let Some(DataSource::Inline(inline)) = source {
             inline.dataframe = to_inline(&table);
