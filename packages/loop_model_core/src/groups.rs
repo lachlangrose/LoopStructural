@@ -4,7 +4,7 @@ use crate::api::Disagreement;
 use crate::edit::column_group_units;
 use crate::error::ModelError;
 use crate::model::{Group, Unit};
-use crate::recipe::Recipe;
+use crate::recipe::{ColumnElement, ColumnUnconformityType, Feature, Recipe, UnconformityType};
 use std::collections::HashMap;
 
 /// Return the groups of the column, in the order of evaluation: from the bottom. `indices`
@@ -43,10 +43,47 @@ pub(crate) fn column_groups(
         .collect()
 }
 
-/// Return the column markers that do not agree with the unconformities of the model.
-/// This is a stub: the list is empty.
-pub(crate) fn column_disagreements(_recipe: &Recipe) -> Vec<Disagreement> {
-    Vec::new()
+/// Return the column markers that do not agree with the unconformities of the model, in
+/// the order of the groups: from the top.
+///
+/// A group is compared with the marker immediately below its lowest unit. It has a
+/// disagreement when its foliation has entries in `model.unconformities` and no entry has
+/// the type of the marker. A cut is not an entry.
+pub(crate) fn column_disagreements(recipe: &Recipe) -> Vec<Disagreement> {
+    let column = &recipe.model.stratigraphic_column;
+    column_group_units(column)
+        .into_iter()
+        .filter_map(|(key, units)| {
+            // Unit names can repeat. Thus find the lowest unit by its address.
+            let lowest = *units.last()?;
+            let index = column.elements.iter().position(
+                |e| matches!(e, ColumnElement::Unit(unit) if std::ptr::eq(unit, lowest)),
+            )?;
+            let below = column.elements.get(index.checked_sub(1)?)?;
+            let ColumnElement::Unconformity(marker) = below else {
+                return None;
+            };
+            let name = column.group_mapping.get(&key).unwrap_or(&key);
+            let mut features = recipe.model.features.iter().flatten();
+            if !features.any(|f| matches!(f, Feature::Foliation(e) if e.name == *name)) {
+                return None;
+            }
+            let onlap = marker.unconformity_type == ColumnUnconformityType::Onlap;
+            let kind = if onlap {
+                UnconformityType::Onlap
+            } else {
+                UnconformityType::Erosional
+            };
+            let list = recipe.model.unconformities.iter().flatten();
+            let mut entries = list.filter(|u| u.feature == *name).peekable();
+            let differs = entries.peek().is_some() && entries.all(|u| u.kind != kind);
+            differs.then(|| Disagreement {
+                marker: marker.name.clone(),
+                onlap,
+                feature: name.clone(),
+            })
+        })
+        .collect()
 }
 
 #[cfg(test)]

@@ -543,6 +543,9 @@ mod engine {
         /// Then the engine does `save`, which removes the old fields file, and writes the new
         /// one. If the write of the fields fails, the definition stays saved with no fields
         /// file.
+        ///
+        /// The saved file holds the raw fields, and the recipe is the authority for cuts and
+        /// base restrictions, also for a model built with a `JobSource`.
         pub fn save_with_fields(&self, path: &std::path::Path) -> Result<(), ModelError> {
             let fields = self.solved_fields()?;
             self.save(path)?;

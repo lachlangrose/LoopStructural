@@ -202,7 +202,7 @@
     2 adjacent markers: only the marker immediately below the lowest unit of the group is compared.
     A second update with no edit reports the same list. With a `JobSource` the list is also filled (see `tests/common/mod.rs`).
 
-- [ ] T015 [P] [US1] [M] Make `column_disagreements` and fill the report (plan D5, FR-006).
+- [x] T015 [P] [US1] [M] Make `column_disagreements` and fill the report (plan D5, FR-006).
   - Files: `packages/loop_model_core/src/groups.rs`, `packages/loop_model_core/src/api.rs`
   - Needs: T011, T014
   - Wave: 9
@@ -215,7 +215,7 @@
 
 ## Phase 6: User story 3, save and load (P2)
 
-- [ ] T016 [P] [US3] [M] Test: save and load a model with unconformities (FR-008, FR-010, SC-005).
+- [x] T016 [P] [US3] [M] Test: save and load a model with unconformities (FR-008, FR-010, SC-005).
   - Files: `packages/loop_model_core/tests/unconformity.rs`
   - Needs: T014
   - Wave: 9

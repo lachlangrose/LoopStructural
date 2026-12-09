@@ -12,10 +12,15 @@
 //! The `us2_` tests edit a built model and check the update.
 //!
 //! The `dis_` tests check the column disagreements of the update report.
+//!
+//! The `save_` tests save a built model with its solved fields and load it again.
 
 pub mod common;
 
 use common::{FlatJobs, make_engine, recipe_text_raw};
+use loop_common_core::error::CoreError;
+use loop_common_core::factory::{MethodFactory, SupportSpec};
+use loop_common_core::interpolator::Interpolator;
 use loop_interpolation_core::StandardFactory;
 use loop_model_core::data::{CellValue, DataTarget};
 use loop_model_core::error::ModelError;
@@ -1318,4 +1323,148 @@ fn golden_ex_basic_5_using_stratigraphic_column() {
 #[test]
 fn golden_ex_advanced_1_map_processor() {
     golden("ex_advanced_1_map_processor", true);
+}
+
+// ---------------------------------------------------------------- user story 3
+
+/// A factory that panics. A load must not solve.
+struct PanicFactory;
+
+impl MethodFactory for PanicFactory {
+    fn create(&self, method: &str, _: &SupportSpec) -> Result<Box<dyn Interpolator>, CoreError> {
+        panic!("a solve called the method factory for {method}");
+    }
+}
+
+/// Save the model with its solved fields and load it with a factory that panics. `test` makes
+/// the name of the temporary folder, which this function removes.
+fn save_and_load(engine: &Engine, test: &str) -> Engine {
+    let name = format!("loop_unconformity_{test}_{}", std::process::id());
+    let dir = std::env::temp_dir().join(name);
+    std::fs::create_dir_all(&dir).expect("folder");
+    let path = dir.join("m.json");
+    let loaded = engine.save_with_fields(&path).and_then(|()| {
+        Engine::from_recipe_file(&path, Arc::new(PanicFactory), LoadOptions::default())
+    });
+    std::fs::remove_dir_all(&dir).expect("remove");
+    loaded.expect("save and load")
+}
+
+/// The loaded model must give the values and the extents of the saved model. Each feature is
+/// (name, has points with a value, has points with no value) at the lattice of `LEVELS`.
+fn assert_same_features(saved: &Engine, loaded: &Engine, features: &[(&str, bool, bool)]) {
+    let model = &saved.recipe().model;
+    let side = (0..3)
+        .map(|a| model.bounding_box.maximum[a] - model.bounding_box.origin[a])
+        .fold(0.0, f64::max);
+    for &(name, finite, nan) in features {
+        let expected = values(saved, name);
+        // These checks make sure that the comparison can fail.
+        assert_eq!(expected.iter().any(|v| v.is_finite()), finite, "{name}");
+        assert_eq!(expected.iter().any(|v| v.is_nan()), nan, "{name}");
+        let found = values(loaded, name);
+        assert_eq!(found.len(), expected.len());
+        for (i, (a, b)) in expected.iter().zip(&found).enumerate() {
+            assert_eq!(a.is_nan(), b.is_nan(), "{name} at point {i}: {a} and {b}");
+            assert!(
+                a.is_nan() || (a - b).abs() <= 1e-8 * side,
+                "{name} at point {i}: {a} and {b}"
+            );
+        }
+        assert_eq!(
+            loaded.extents(name).expect("extents"),
+            saved.extents(name).expect("extents"),
+            "{name}"
+        );
+    }
+}
+
+/// The update of a loaded model must solve nothing.
+fn assert_no_solve(loaded: &mut Engine) {
+    let report = loaded.update().expect("update");
+    assert!(report.built.is_empty(), "built: {:?}", report.built);
+    assert!(report.reports.is_empty());
+    assert!(report.blocked.is_empty(), "blocked: {:?}", report.blocked);
+}
+
+/// SC-005: save and load the model of `edit_model` with the method `method`.
+fn check_save_and_load(method: &str, nelements: u32, test: &str) {
+    let settings = format!(r#""interpolatortype":"{method}","nelements":{nelements}"#);
+    let text = edit_model(true, true).replace(r#""nelements":1000"#, &settings);
+    assert_eq!(text.matches(&settings).count(), 2);
+    let (engine, _) = built(&text);
+    assert_state(&engine, &LISTED_AND_CUT);
+    let points = lattice(&ID_LEVELS);
+    let ids = engine.evaluate_ids(&points).expect("ids");
+    // The ids are not all -1: each unit of the column that has a point is in the list.
+    for id in [-1, 1, 2, 3, 4] {
+        assert!(ids.contains(&id), "no point with the id {id}");
+    }
+
+    let mut loaded = save_and_load(&engine, test);
+
+    assert!(loaded.stale().is_empty(), "stale: {:?}", loaded.stale());
+    let features = [("base", true, true), ("old", true, true)];
+    let check = |loaded: &Engine| {
+        assert_same_features(&engine, loaded, &features);
+        assert_eq!(loaded.evaluate_ids(&points).expect("ids"), ids);
+    };
+    check(&loaded);
+    assert_no_solve(&mut loaded);
+    check(&loaded);
+}
+
+#[test]
+fn save_and_load_of_an_fdi_model_with_an_unconformity() {
+    check_save_and_load("FDI", 1000, "fdi");
+}
+
+#[test]
+fn save_and_load_of_a_pli_model_with_an_unconformity() {
+    check_save_and_load("PLI", 500, "pli");
+}
+
+#[test]
+fn save_and_load_of_a_p2_model_with_an_unconformity() {
+    check_save_and_load("P2", 50, "p2");
+}
+
+/// The base has no `cut_by`. Its restriction comes only from the list. The check is before
+/// the first update of the loaded model.
+#[test]
+fn save_a_loaded_base_keeps_its_restriction_with_no_update() {
+    // The surfaces: "eroding" at z = 300 and "onlapping" at z = 700.
+    let features = [flat("eroding", 100.0, ""), flat("onlapping", 500.0, "")];
+    let list = [
+        ("eroding", "erosional", 200.0),
+        ("onlapping", "onlap", 200.0),
+    ];
+    let (engine, _) = built(&with_unconformities(&recipe_text_raw(&features), &list));
+
+    let loaded = save_and_load(&engine, "base");
+
+    assert!(loaded.stale().is_empty(), "stale: {:?}", loaded.stale());
+    assert_extent(&loaded, "eroding", 100.0, |z| z >= 300.0);
+    assert_extent(&loaded, "onlapping", 500.0, |z| z <= 700.0);
+    let expected = [("eroding", true, true), ("onlapping", true, true)];
+    assert_same_features(&engine, &loaded, &expected);
+}
+
+#[test]
+fn save_and_load_of_a_cut_foliation_with_no_value() {
+    // The value of the source is z. It is never 5000 or more in the box.
+    let features = [
+        flat("source", 0.0, ""),
+        flat("empty", 0.0, &cut_by(&[("source", "above", 5000.0)])),
+    ];
+    let (engine, _) = built(&recipe_text_raw(&features));
+    assert_extent(&engine, "empty", 0.0, |_| false);
+
+    let mut loaded = save_and_load(&engine, "empty");
+
+    assert!(loaded.stale().is_empty(), "stale: {:?}", loaded.stale());
+    let expected = [("source", true, false), ("empty", false, true)];
+    assert_same_features(&engine, &loaded, &expected);
+    assert_no_solve(&mut loaded);
+    assert_same_features(&engine, &loaded, &expected);
 }
