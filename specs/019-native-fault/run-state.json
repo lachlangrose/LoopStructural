@@ -32,8 +32,8 @@
     {
       "wave": 5,
       "base": "ced5869b",
-      "commit": "pending",
-      "review": "pending",
+      "commit": "153fac1c",
+      "review": "pass",
       "note": "clippy fails with 3 dead_code errors in support.rs (fault_support unused) until T015; no allow added"
     }
   ],
