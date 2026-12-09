@@ -608,7 +608,7 @@
   - Done when: the step is in the job of the Rust tests and `cargo test -p loop-model-core --release --test observations --test unit_lookup -- --include-ignored sc006_` passes locally.
   - Context: Add a step "Timing of spec 020 (print only)" after "Large data test": `run: cargo test --manifest-path "$MANIFEST" -p loop-model-core --release --test observations --test unit_lookup -- --include-ignored --nocapture sc006_`. Do not set `LOOP_TIMING_ASSERT`. Change no other step.
 
-- [ ] T053 [Finish] [S] Describe the version 3 recipe and the converter in the crate README.
+- [x] T053 [Finish] [S] Describe the version 3 recipe and the converter in the crate README.
   - Files: `packages/loop_model_core/README.md`
   - Needs: T049, T032
   - Wave: 20
@@ -616,7 +616,7 @@
   - Context: Add a section "Recipe version 3": `model.history` (oldest first; kinds `basement`, `unit`, `unconformity` with `type: erode | onlap`, `fault`, `fold`, `intrusion`), the declared `features`, the group block (`name`, `feature`, `settings`, `mode`, `base_value`, `exclude`), the observation columns (`unit`, `kind`: `top`, `base`, `inside`, `orientation`, `thickness`, `value`), values mode and interfaces mode, and the basement.
     Converter: `cargo run -p loop-model-core --example convert_recipe -- IN OUT [--accept-differences]`; exit 0, 1 (difference), 2 (error). The model reads and saves version 3 only. Replace each text that says that the model reads version 2. Simplified Technical English.
 
-- [ ] T054 [Finish] [S] Record the decisions, the recipe version 3 and the stage status in `ROADMAP.md`.
+- [x] T054 [Finish] [S] Record the decisions, the recipe version 3 and the stage status in `ROADMAP.md`.
   - Files: `ROADMAP.md`
   - Needs: T049, T050
   - Wave: 20

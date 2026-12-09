@@ -116,7 +116,13 @@
     },
     {
       "wave": 19,
-      "base": "734678dcd08f918a8b1aef539158607f86df4c24"
+      "base": "734678dcd08f918a8b1aef539158607f86df4c24",
+      "commit": "4893a56b1bd32de9176193bb760b5beda3d1bbf0",
+      "review": "pass"
+    },
+    {
+      "wave": 20,
+      "base": "4893a56b1bd32de9176193bb760b5beda3d1bbf0"
     }
   ],
   "runs": {
@@ -495,10 +501,22 @@
         "model": "sonnet",
         "result": "blocked (scenario_3b test index wrong), pass after T047 fix"
       }
+    ],
+    "T053": [
+      {
+        "model": "haiku",
+        "result": "pass"
+      }
+    ],
+    "T054": [
+      {
+        "model": "haiku",
+        "result": "pass"
+      }
     ]
   },
   "findings": {
-    "found": 45,
+    "found": 47,
     "rejected": 1,
     "dropped": 2,
     "fixed": 19,
@@ -530,7 +548,9 @@
       "T048: #[allow(clippy::large_enum_variant)] on Edit (same reason as T005: a Box changes the D12 types); maintainer decision",
       "T048: a history edit resolves the source twice (apply_history, then apply)",
       "T047: scenario_3 has no new user, and the unconformity history_move test keeps base blocked, because faulted foliations are blocked until spec 019",
-      "wave 18 review 5: Edit::History could hold a Box<HistoryEdit> in place of the allow; HistoryEdit is re-exported from edit and lib"
+      "wave 18 review 5: Edit::History could hold a Box<HistoryEdit> in place of the allow; HistoryEdit is re-exported from edit and lib",
+      "wave 19 review 1: Edit::Data keeps the edit_data effect rules, not history_effects (T049 Context sentence); results agree",
+      "wave 19 review 2: impact.rs split compares cut_by/regions through Debug strings"
     ]
   },
   "checkpoints": {
