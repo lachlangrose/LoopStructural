@@ -526,14 +526,15 @@ fn assert_fault_blocked(engine: &Engine, fault: &str) {
 
 /// Update a model with the blocked faults `faults` and the blocked foliations `foliations`.
 /// The fault "c" and the foliation "A" (with the list ["c"]) are free: they build. Each
-/// blocked item must give the errors of FR-008 and FR-013.
+/// blocked item must give the errors of FR-008 and FR-013. The faults `free` are not
+/// blocked: they build too.
 #[track_caller]
-fn assert_blocks(features: &[String], faults: &[&str], foliations: &[&str]) {
+fn assert_blocks(features: &[String], faults: &[&str], foliations: &[&str], free: &[&str]) {
     let mut engine = engine(&recipe_text_raw(features));
     let report = engine.update().expect("the update builds the rest");
     assert_eq!(
         sorted(report.built.clone()),
-        names(&["A", "c"]),
+        sorted(names(&["A", "c"]).into_iter().chain(names(free)).collect()),
         "blocked: {:?}",
         report.blocked
     );
@@ -555,6 +556,12 @@ fn assert_blocks(features: &[String], faults: &[&str], foliations: &[&str]) {
         assert_fault_blocked(&engine, name);
     }
     engine.fault_instructions("c").expect("the free fault");
+    for name in free {
+        engine
+            .fault_instructions(name)
+            .expect("a fault that D5 does not block");
+        assert!(!report.blocked.contains(&name.to_string()));
+    }
 
     let point = [300.0, 500.0, 500.0];
     match engine.evaluate_ids(&point) {
@@ -592,7 +599,7 @@ fn s3_a_fault_with_a_link_is_blocked_with_the_other_end_and_the_dependents() {
             plain("B", &["f"]),
         ];
         println!("link: {link}");
-        assert_blocks(&features, &["f", "g"], &["B"]);
+        assert_blocks(&features, &["f", "g"], &["B"], &[]);
     }
 }
 
@@ -603,7 +610,7 @@ fn s3_a_domain_fault_is_blocked() {
         fault_c(),
         plain("A", &["c"]),
     ];
-    assert_blocks(&features, &["d"], &[]);
+    assert_blocks(&features, &["d"], &[], &[]);
 }
 
 #[test]
@@ -616,7 +623,8 @@ fn s3_a_fault_cut_by_a_source_that_is_no_foliation_is_blocked() {
         plain("A", &["c"]),
         plain("B", &["f"]),
     ];
-    assert_blocks(&features, &["f"], &["B"]);
+    // "g" is only a cut source. No link names it, so D5 does not block it.
+    assert_blocks(&features, &["f"], &["B"], &["g"]);
 }
 
 #[test]
@@ -631,12 +639,32 @@ fn s3_a_fault_cut_by_a_blocked_source_is_blocked() {
         plain("A", &["c"]),
         plain("B", &["f"]),
     ];
-    assert_blocks(&features, &["f"], &["S", "B"]);
+    assert_blocks(&features, &["f"], &["S", "B"], &[]);
 }
 
 // A fault cut by a surface that it moves is a cycle of relations (the fault is in the list
 // of the surface, and the surface is a cut source of the fault). The load of the recipe
-// rejects it, so no test of the update can make it.
+// rejects it, so no test of the update can make it. The next test pins this rule (OP7).
+
+#[test]
+fn s3_a_fault_cut_by_a_surface_that_it_moves_is_a_load_error() {
+    let cut = json!({"cut_by": [{"feature": "S", "keep": "below", "value": 0.0}]});
+    let features = [
+        with_keys(fault("f", [1.0, 0.0, 0.0], [0.0, 0.0, 1.0]), cut),
+        plain("S", &["f"]),
+    ];
+    let result = Engine::from_recipe_str(
+        &recipe_text_raw(&features),
+        true,
+        None,
+        Arc::new(StandardFactory),
+        options(),
+    );
+    match result {
+        Err(ModelError::Recipe { reason, .. }) => assert!(reason.contains("cycle"), "{reason}"),
+        other => panic!("a Recipe error is expected, found {:?}", other.map(|_| ())),
+    }
+}
 
 // A fault that a foliation cuts is not blocked by this cut (plan D5): it is blocked only if
 // the source depends on the fault. The test of the cut by a free foliation is in spec 019 S4.
@@ -840,6 +868,7 @@ fn s3_the_displacement_has_the_size_and_sign_of_the_throw() {
 
 #[test]
 fn s3_the_total_displacement_is_the_sum_over_the_faults_with_a_displacement() {
+    // The fault "c" has displacement 0. It has no visible effect on the sum.
     let zero = with_keys(fault_c(), json!({"displacement": 0.0}));
     let engine = built(&recipe_text_raw(&[fault_a(), fault_b(), zero]));
     let points = [
