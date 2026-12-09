@@ -447,9 +447,10 @@ fn us1_a_blocked_base_blocks_a_chain_of_2_cuts() {
     let on_free = cut_by(&[("free", "below", 500.0)]);
     let features = [
         fault("f"),
-        flat("base", 0.0, r#","faults":["f"]"#),
-        flat("m", 0.0, &on_base),
+        // The sources come last. Thus one pass of the blocked rule is not sufficient.
         flat("n", 0.0, &on_m),
+        flat("m", 0.0, &on_base),
+        flat("base", 0.0, r#","faults":["f"]"#),
         flat("free", 0.0, ""),
         flat("ok", 0.0, &on_free),
     ];
@@ -505,6 +506,31 @@ fn us1_a_cut_of_a_fault_stays_an_unsupported_event() {
     match saved {
         Err(ModelError::UnsupportedEvents { events }) => assert_eq!(events, names(&["f"])),
         other => panic!("UnsupportedEvents is expected, found {other:?}"),
+    }
+}
+
+#[test]
+fn us1_a_blocked_base_stays_an_unsupported_event() {
+    // The region blocks "base". A region is not an event. Thus only the unconformity of
+    // "base" can be an unsupported event.
+    let regions = r#","regions":[{"kind":"positive","feature":"free"}]"#;
+    let features = [flat("free", 0.0, ""), flat("base", 0.0, regions)];
+    let text = with_unconformities(&recipe_text_raw(&features), &[("base", "erosional", 500.0)]);
+    let mut engine = engine(&text);
+
+    let report = engine.update().expect("update");
+    assert_eq!(report.blocked, names(&["base"]));
+    assert_eq!(report.built, names(&["free"]));
+    assert_eq!(report.not_built_events, names(&["base"]));
+    match engine.evaluate_ids(&column_points(&[500.0])) {
+        Err(ModelError::UnsupportedEvents { events }) => assert_eq!(events, names(&["base"])),
+        other => panic!("UnsupportedEvents is expected, found {other:?}"),
+    }
+    // The save checks the blocked foliations before the events. It stops before it writes.
+    let path = std::env::temp_dir().join("loop_unconformity_blocked_base.json");
+    match engine.save_with_fields(&path) {
+        Err(ModelError::Blocked { features }) => assert_eq!(features, names(&["base"])),
+        other => panic!("Blocked is expected, found {other:?}"),
     }
 }
 
