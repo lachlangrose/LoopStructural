@@ -29,12 +29,18 @@ These facts are from the branch of pull request 16 (spec 017).
 - Words used in this spec, with those of specs 016 to 018:
   - **fault frame**: the three solved coordinates of a fault.
   - **independent faults**: faults with no stated link between them: no
-    "acts on", no abut and no splay. The engine makes no geometric check.
+    "displaces", no abut and no splay. The engine makes no geometric check.
 
 ## Decisions before this spec
 
-- A relationship comes only from an explicit statement (spec 016).
-- A fault acts on a feature only when the recipe or an edit says so.
+- A relation between two faults comes only from an explicit statement in the
+  history (spec 016, kept by spec 020).
+- A fault acts on each group that is earlier in the history, and an erode
+  unconformity truncates each fault that is earlier in the history. An
+  explicit list wins over the position (spec 020).
+- This spec is built after spec 020. The engine reads recipe version 3 only.
+  The test recipes are the golden recipes converted to version 3. The Python
+  references come from the version 2 recipes.
 - A failed build undoes all pending edits (spec 017).
 
 ## User and ownership
@@ -110,8 +116,9 @@ unconformity cuts.
 **Acceptance scenarios**:
 
 1. **Given** a foliation with several independent faults, **when** it is built,
-   **then** the faults apply in the order of the fault list of the foliation, as
-   in Python.
+   **then** the faults apply in the restore order of spec 020: the stated
+   relations between faults, then the order of the history. For a converted
+   golden recipe this is the order of Python.
 2. **Given** a fault with a cut, **when** the model is updated, **then** the
    fault acts only where the cut keeps it.
 3. **Given** a change of the surface that cuts a fault, **when** the model is
@@ -278,7 +285,6 @@ A user saves a built faulted model and loads it again without a solve.
   stated expected result, because no golden case uses them.
 - **SC-005**: For 1 faulted model, save and load give 0 solves, identical unit
   ids, and each value and displacement within 1e-8 times the largest box side.
-  Python loads the saved model.
 - **SC-006**: A faulted PLI foliation and a faulted P2 foliation have at least 1
   test each with a stated expected result.
 - **SC-007**: A foliation with 2 independent faults has at least 1 test of the
@@ -377,3 +383,10 @@ foliation, applied here by the author: such a fault is blocked.
   solved.
 - **Q** SC-002 or SC-010 fails because of difference 2? **A** Keep the
   tolerances, measure both, and ask the maintainer.
+
+2026-12-09, cascade from spec 020 (geological history):
+
+- **Q** Is spec 019 built before or after spec 020? **A** After, on recipe
+  version 3. The faults of each feature come from the history.
+- The Python load part of SC-005 is removed: the engine saves version 3 only.
+- The restore order follows the stated relations, then the history.
