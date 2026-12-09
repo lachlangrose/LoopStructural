@@ -47,7 +47,7 @@
     Compare with `specs/017-native-foliation-build/verification.md`. Some golden values change from run to run: record names.
     If the Rust tests or the layer check fail, stop and report. Change no code.
 
-- [ ] T002 [P] [Setup] [M] Write the 7 reference jobs with their cuts from Python (SC-001).
+- [x] T002 [P] [Setup] [M] Write the 7 reference jobs with their cuts from Python (SC-001).
   - Files: `tests/native/make_instruction_fixtures.py`, `tests/native/test_instruction_fixtures.py`, `packages/loop_model_core/tests/data/instructions/`
   - Needs: T001
   - Wave: 2
@@ -58,7 +58,7 @@
     The native packages can be necessary: `maturin develop --release -m packages/loop_*_core_py/Cargo.toml` (see `.github/workflows/native.yml`).
     Rules: numpy docstrings, type hints, py39, `black` (line length 100, no string normalization).
 
-- [ ] T003 [P] [Setup] [M] Check that the Rust solve of the base `strati2` converges in `ex_basic_4` and `ex_basic_5`.
+- [x] T003 [P] [Setup] [M] Check that the Rust solve of the base `strati2` converges in `ex_basic_4` and `ex_basic_5`.
   - Files: `packages/loop_model_core/tests/unconformity.rs`
   - Needs: T001
   - Wave: 2

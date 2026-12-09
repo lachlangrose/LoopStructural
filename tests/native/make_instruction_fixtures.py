@@ -3,6 +3,12 @@
 For each case of ``CASES`` this script loads the recipe with Python, makes the
 job of the foliation with ``make_job`` (no build before) and writes
 ``<case>.json`` in ``packages/loop_model_core/tests/data/instructions``.
+
+For each foliation of ``CUT_CASES`` it writes ``<case>__<feature>.json``. This
+file has the key ``cuts``: for each region of the foliation, in order, the
+``source`` feature, the ``value`` and the side to ``keep`` (``above`` or
+``below``). The script removes the regions before it makes the job.
+
 ``rotated_box.json`` is the support grid and the data tables of an FDI
 interpolator for a box with a rotation. It also holds the recipe of that model.
 Its keys are ``recipe``, ``feature``, the support keys and ``data``.
@@ -51,7 +57,17 @@ CASES = {
     "ex_basic_2_surface_modelling": "strati",
     "ex_fold_1_foliation": "s0",
 }
-NAMES = sorted([*CASES, "rotated_box"])
+#: Name of the case folder -> names of the foliations that have cuts.
+CUT_CASES = {
+    "an_erosional_unconformity": ("upper", "lower"),
+    "ex_basic_4_multiple_groups": ("strati2", "strati"),
+    "ex_basic_5_using_stratigraphic_column": ("strati2", "strati"),
+    "ex_advanced_1_map_processor": ("supergroup_0",),
+}
+NAMES = sorted(
+    [*CASES, "rotated_box"]
+    + [f"{case}__{feature}" for case, features in CUT_CASES.items() for feature in features]
+)
 
 
 def _plain(value: object) -> object:
@@ -153,8 +169,8 @@ def _job(model: GeologicalModel, feature: str) -> dict:
     return _native_build.make_job(model[feature], None, model.feature_name_index[feature])
 
 
-def build_case(name: str) -> dict:
-    """Make the reference job of one case.
+def _load(name: str) -> GeologicalModel:
+    """Load the model of one case. The model is not built.
 
     Parameters
     ----------
@@ -163,14 +179,30 @@ def build_case(name: str) -> dict:
 
     Returns
     -------
+    GeologicalModel
+        The model.
+    """
+    folder = CASE_FOLDER / name
+    return model_from_recipe(
+        GeologicalModel, read_recipe_file(folder / "recipe.yaml"), base_path=folder
+    )
+
+
+def _reference(model: GeologicalModel, feature: str) -> dict:
+    """Make the reference job of one foliation.
+
+    Parameters
+    ----------
+    model : GeologicalModel
+        The model.
+    feature : str
+        Name of the foliation.
+
+    Returns
+    -------
     dict
         The content of the JSON file.
     """
-    folder = CASE_FOLDER / name
-    model = model_from_recipe(
-        GeologicalModel, read_recipe_file(folder / "recipe.yaml"), base_path=folder
-    )
-    feature = CASES[name]
     job = _job(model, feature)
     inputs, mesh = job["inputs"], job["mesh"]
     selections = ("value", "gradient", "normal", "tangent", "interface", "value_bound")
@@ -189,6 +221,50 @@ def build_case(name: str) -> dict:
             "mesh_weights": None if mesh is None else mesh["weights"],
         }
     )
+
+
+def build_case(name: str) -> dict:
+    """Make the reference job of one case.
+
+    Parameters
+    ----------
+    name : str
+        Name of the case folder.
+
+    Returns
+    -------
+    dict
+        The content of the JSON file.
+    """
+    return _reference(_load(name), CASES[name])
+
+
+def build_cut_case(name: str, feature: str) -> dict:
+    """Make the reference job and the cuts of one foliation.
+
+    The job holds no region: the cuts of the foliation are removed first.
+    Nothing is solved.
+
+    Parameters
+    ----------
+    name : str
+        Name of the case folder.
+    feature : str
+        Name of the foliation.
+
+    Returns
+    -------
+    dict
+        The content of the JSON file.
+    """
+    model = _load(name)
+    regions = model[feature].regions
+    cuts = [
+        {"source": r.parent.name, "value": r.value, "keep": "below" if r.sign else "above"}
+        for r in regions
+    ]
+    regions.clear()
+    return {**_reference(model, feature), "cuts": _plain(cuts)}
 
 
 def _rotated_recipe() -> dict:
@@ -261,7 +337,11 @@ def build(name: str) -> dict:
     dict
         The content of the JSON file.
     """
-    return build_rotated_box() if name == "rotated_box" else build_case(name)
+    if name == "rotated_box":
+        return build_rotated_box()
+    if "__" in name:
+        return build_cut_case(*name.split("__"))
+    return build_case(name)
 
 
 def main(out: pathlib.Path = OUT) -> int:

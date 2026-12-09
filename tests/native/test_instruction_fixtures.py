@@ -64,7 +64,7 @@ def test_instruction_fixture_is_current(name: str) -> None:
     Parameters
     ----------
     name : str
-        A case name or ``rotated_box``.
+        A case name, ``<case>__<feature>`` or ``rotated_box``.
     """
     new = json.loads(json.dumps(fixtures.build(name), allow_nan=False))
     old = json.loads((fixtures.OUT / f"{name}.json").read_text(encoding="utf-8"))
