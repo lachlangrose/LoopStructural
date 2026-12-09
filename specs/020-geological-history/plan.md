@@ -89,6 +89,11 @@ the version 2 column types of `recipe.rs` (`UnitEntry`,
 version 2 column types that the converter reads (plan D6: the converter reads
 version 2 as a serde value).
 
+2026-12-09, orchestrator (build of T046): `unit_of` gave -1 above the base of
+a top unit with no thickness (NaN top boundary). D7 step 2, OP3 and FR-011:
+the top unit is open above. T024 got the fix and the regression test
+`lookup_top_unit_with_no_top_boundary_is_open_above`.
+
 ## Summary
 
 A version 3 recipe has one ordered history (`model.history`, oldest first)

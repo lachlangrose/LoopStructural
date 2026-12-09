@@ -1,5 +1,7 @@
 //! Load a recipe with its stored fields and compare one feature with a Python reference.
 //! Use: evaluate_recipe RECIPE [REFERENCE_JSON]
+//! The RECIPE argument is a version 3 recipe. `convert_recipe` converts a version 2 recipe:
+//! `cargo run -p loop-model-core --example convert_recipe -- IN OUT`.
 //! Exit code: 0 pass, 1 the values differ, 2 usage or load error.
 use loop_model_core::api::{LoadOptions, Model};
 use std::sync::Arc;

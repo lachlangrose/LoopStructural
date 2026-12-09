@@ -718,3 +718,75 @@ fn golden_cases_convert_and_the_text_is_accepted() {
         failures.join("\n")
     );
 }
+
+/// Write the converted recipe into a new folder of the target temporary folder.
+fn write_case(case: &str, converted: &Converted) -> std::path::PathBuf {
+    let folder = Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!("convert_check_{case}"));
+    std::fs::create_dir_all(&folder).expect("make the folder");
+    let path = folder.join("recipe.yaml");
+    convert::write(converted, &path).expect("write the converted recipe");
+    path
+}
+
+/// The mutable fault event of this feature.
+fn fault_event_mut<'a>(c: &'a mut Converted, name: &str) -> &'a mut FaultEvent {
+    c.recipe
+        .model
+        .history
+        .iter_mut()
+        .find_map(|e| match e {
+            HistoryEvent::Fault(f) if f.feature == name => Some(f),
+            _ => None,
+        })
+        .unwrap_or_else(|| panic!("no fault event {name}"))
+}
+
+#[test]
+fn check_golden_case_with_faults_gives_no_difference() {
+    let folder = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../tests/model_golden/cases/ex_basic_6_unconformities_and_faults");
+    let text = std::fs::read_to_string(folder.join("recipe.yaml")).expect("read the recipe");
+    let converted = convert::convert(&text, false, Some(&folder)).expect("convert");
+    let path = write_case("golden", &converted);
+    let differences = convert::check(&text, false, &path).expect("the check runs");
+    assert!(differences.is_empty(), "differences: {differences:?}");
+}
+
+#[test]
+fn check_acts_on_entry_removed_gives_one_difference() {
+    let faults = "  - {kind: fault, name: f1, displacement: 1.0}\n";
+    let text = format!("{HEAD}{}", with_faults("[f1]", "[f1]", faults, ""));
+    let mut converted = convert::convert(&text, false, None).expect("convert");
+    assert_eq!(fault_event(&converted, "f1").acts_on, None);
+    // The version 2 recipe has both groups. The changed text has only one.
+    fault_event_mut(&mut converted, "f1").acts_on = Some(vec!["young".to_string()]);
+    let path = write_case("acts_on", &converted);
+    let differences = convert::check(&text, false, &path).expect("the check runs");
+    assert_eq!(differences.len(), 1, "differences: {differences:?}");
+    assert!(
+        differences[0].contains("f1"),
+        "difference: {}",
+        differences[0]
+    );
+}
+
+#[test]
+fn check_truncates_list_changed_gives_one_difference() {
+    let faults = "  - {kind: fault, name: f1, displacement: 1.0, cut_by: [{feature: young, keep: below, value: 0.0}]}\n  - {kind: fault, name: f2, displacement: 1.0}\n";
+    let text = format!("{HEAD}{}", with_faults("[f1, f2]", "[]", faults, ""));
+    let mut converted = convert::convert(&text, false, None).expect("convert");
+    // The version 2 recipe cuts only `f1`. The changed text cuts `f2` too.
+    for event in &mut converted.recipe.model.history {
+        if let HistoryEvent::Unconformity(u) = event {
+            u.truncates = Some(vec!["f1".to_string(), "f2".to_string()]);
+        }
+    }
+    let path = write_case("truncates", &converted);
+    let differences = convert::check(&text, false, &path).expect("the check runs");
+    assert_eq!(differences.len(), 1, "differences: {differences:?}");
+    assert!(
+        differences[0].contains("f2"),
+        "difference: {}",
+        differences[0]
+    );
+}

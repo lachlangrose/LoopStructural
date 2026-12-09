@@ -332,7 +332,7 @@
     Two groups: G1 above G0 with an erode; points where G1 has a value use G1. With `threads` 1 and 4 the result is equal.
 
 - [x] T024 [US1] [M] Make the snapshot groups and the unit lookup; load the groups from the fields (plan D7, D11 load).
-  - Files: `packages/loop_model_core/src/model/mod.rs`, `packages/loop_model_core/src/model/eval.rs`, `packages/loop_model_core/src/groups.rs`, `packages/loop_model_core/src/load.rs`, `packages/loop_model_core/src/api.rs`, `packages/loop_model_core/src/model/fold.rs` (the `ModelSnapshot` literal of its tests only)
+  - Files: `packages/loop_model_core/src/model/mod.rs`, `packages/loop_model_core/src/model/eval.rs`, `packages/loop_model_core/src/groups.rs`, `packages/loop_model_core/src/load.rs`, `packages/loop_model_core/src/api.rs`, `packages/loop_model_core/src/model/fold.rs` (the `ModelSnapshot` literal of its tests only), `packages/loop_model_core/tests/unit_lookup.rs` (one regression test, review fix from T046)
   - Needs: T021, T023
   - Wave: 11
   - Done when: `cargo test --release --test unit_lookup lookup_` and `cargo test --release --lib groups load` pass in `packages/loop_model_core`.
@@ -396,7 +396,7 @@
     `resolve.rs`: remove the temporary `stratigraphic_column` value of T009.
     Update the module doc of `recipe.rs`: "the resolved recipe; it is never read from text and never saved". Rules: clippy, fmt.
 
-- [ ] T030 [Found] [S] Make the test helpers `recipe_text` and `recipe_text_raw` write version 3 text.
+- [x] T030 [Found] [S] Make the test helpers `recipe_text` and `recipe_text_raw` write version 3 text.
   - Files: `packages/loop_model_core/tests/common/mod.rs`
   - Needs: T029, T012
   - Wave: 15
@@ -404,7 +404,7 @@
   - Context: `recipe_text_raw(entries)` gives `{"schema":"LoopStructural.GeologicalModelRecipe","version":3,"model":{"bounding_box":{"origin":[0,0,0],"maximum":[1000,1000,1000],"nsteps":[5,5,5]},"history":[],"features":[<entries>]}}`.
     The features are free features (no group names them). `recipe_text` does not change. Update the two doc comments ("version 3"). Change no other helper.
 
-- [ ] T031 [US2] [M] Test: the converter check R9 (story 2 scenario 8).
+- [x] T031 [US2] [M] Test: the converter check R9 (story 2 scenario 8).
   - Files: `packages/loop_model_core/tests/convert_v2.rs`
   - Needs: T029, T015
   - Wave: 15
@@ -503,7 +503,7 @@
     Add tests of the new refusals (plan D12): `AddFeature` of a fault gives `Edit`; `RemoveFeature` of a group function gives `InUse`; `AddRelationship(UnconformityBase ..)` and `AddRelationship(FaultActs ..)` on a group function give `Edit`; `Setting` of a group function changes the group block settings; `Data` with `DataTarget::Unit` changes a unit table. A refused edit leaves the model unchanged.
     Do not change `src/`. If a test needs a change of `src/`, stop and report.
 
-- [ ] T042 [Finish] [M] Say "version 3" in the doc text of the examples.
+- [x] T042 [Finish] [M] Say "version 3" in the doc text of the examples.
   - Files: `packages/loop_model_core/examples/build_recipe.rs`, `packages/loop_model_core/examples/evaluate_recipe.rs`, `packages/loop_model_core/examples/resave_recipe.rs`
   - Needs: T029
   - Wave: 15
@@ -526,7 +526,7 @@
   - Context: In the step "Example with no Python" (about line 84), first run `convert_recipe` into `"$RUNNER_TEMP/example.recipe.yaml"` with the same `env -i` line, then run `evaluate_recipe` on the result. The converter copies `example.recipe.fields.npz` with the new digest.
     Not verified (plan): that the converted example with its carried fields passes `evaluate_recipe`. If it fails, STOP and report the output. Do not change a tolerance.
 
-- [ ] T045 [P] [US2] [M] Test: the relations of the history through the public API (SC-004; story 2 scenarios 1 to 7).
+- [x] T045 [P] [US2] [M] Test: the relations of the history through the public API (SC-004; story 2 scenarios 1 to 7).
   - Files: `packages/loop_model_core/tests/history_relations.rs`
   - Needs: T029
   - Wave: 15
@@ -535,7 +535,7 @@
     Scenarios 4 and 5: `acts_on` and `truncates` win. Scenario 3: no relation between F1 and F2. Scenario 6: a fault between two units of one group gives the load error with the two fixes.
     Scenario 7: a fold and an intrusion placeholder are in `model.definition().events()` with `EventKind::Fold` and `EventKind::Intrusion`, and in `UpdateReport::not_built_events`; `evaluate_ids` does not fail because of them.
 
-- [ ] T046 [US1] [M] Test: no point of the grid has the unit id -1 (SC-003).
+- [x] T046 [US1] [M] Test: no point of the grid has the unit id -1 (SC-003).
   - Files: `packages/loop_model_core/tests/unit_lookup.rs`
   - Needs: T029, T015, T023
   - Wave: 15

@@ -159,6 +159,10 @@ impl ModelSnapshot {
                 _ => ids[0],
             };
         }
+        // The top unit can have no thickness. Then it is open above.
+        if bounds[top].is_nan() && v >= bounds[top - 1] {
+            return ids[top - 1];
+        }
         // A NaN boundary gives no match for the two units next to it.
         (0..top)
             .find(|&k| bounds[k] <= v && v < bounds[k + 1])

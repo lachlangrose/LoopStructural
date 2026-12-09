@@ -289,7 +289,7 @@ impl MethodFactory for TestFactory {
 /// One feature of a test recipe: its kind (always "foliation"), its name and the features that cut it.
 pub type Spec<'a> = (&'a str, &'a str, &'a [&'a str]);
 
-/// Make the JSON text of a recipe from feature specs. The box is 1000 long on each axis.
+/// Make the JSON text of a version 3 recipe from feature specs. The box is 1000 long on each axis.
 pub fn recipe_text(features: &[Spec]) -> String {
     let entries: Vec<String> = features
         .iter()
@@ -307,13 +307,13 @@ pub fn recipe_text(features: &[Spec]) -> String {
     recipe_text_raw(&entries)
 }
 
-/// Make the JSON text of a recipe from the JSON text of each feature entry.
+/// Make the JSON text of a version 3 recipe from the JSON text of each feature entry.
 pub fn recipe_text_raw(entries: &[String]) -> String {
     format!(
         concat!(
-            r#"{{"schema":"LoopStructural.GeologicalModelRecipe","version":2,"model":{{"#,
+            r#"{{"schema":"LoopStructural.GeologicalModelRecipe","version":3,"model":{{"#,
             r#""bounding_box":{{"origin":[0,0,0],"maximum":[1000,1000,1000],"nsteps":[5,5,5]}},"#,
-            r#""stratigraphic_column":{{"elements":[],"group_mapping":{{}}}},"features":[{}]}}}}"#
+            r#""history":[],"features":[{}]}}}}"#
         ),
         entries.join(",")
     )

@@ -86,7 +86,13 @@
     },
     {
       "wave": 14,
-      "base": "9ed68ff4365c25f683e121226fed7b24b6ed16f7"
+      "base": "9ed68ff4365c25f683e121226fed7b24b6ed16f7",
+      "commit": "cab5a4b07d377c7142926ea8c475295997e10fd4",
+      "review": "pass"
+    },
+    {
+      "wave": 15,
+      "base": "cab5a4b07d377c7142926ea8c475295997e10fd4"
     }
   ],
   "runs": {
@@ -264,6 +270,10 @@
       {
         "model": "sonnet",
         "result": "pass (fold.rs test literal added, default answer)"
+      },
+      {
+        "model": "sonnet",
+        "result": "pass (fix: top unit open above with NaN top boundary)"
       }
     ],
     "T043": [
@@ -289,13 +299,43 @@
         "model": "sonnet",
         "result": "pass (convert.rs added, default answer)"
       }
+    ],
+    "T030": [
+      {
+        "model": "haiku",
+        "result": "pass"
+      }
+    ],
+    "T031": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T042": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T045": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T046": [
+      {
+        "model": "sonnet",
+        "result": "blocked (found SC-003 fault in T024 unit_of), then pass"
+      }
     ]
   },
   "findings": {
-    "found": 21,
+    "found": 22,
     "rejected": 0,
     "dropped": 2,
-    "fixed": 1,
+    "fixed": 2,
     "open_minor": [
       "T005: #[allow(clippy::large_enum_variant)] on HistoryEvent (history/mod.rs) keeps the plan D2 types; a Box would change them. User decision.",
       "T012: examples/convert_recipe/main.rs duplicates convert::is_json",

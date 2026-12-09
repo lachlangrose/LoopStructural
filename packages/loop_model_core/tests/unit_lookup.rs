@@ -1,10 +1,15 @@
 //! Tests of the unit lookup on hand-made snapshots.
 
+mod common;
+
 use loop_common_core::bbox::BoundingBox;
 use loop_common_core::grid::StructuredGrid3D;
+use loop_interpolation_core::StandardFactory;
+use loop_model_core::api::{LoadOptions, Model};
 use loop_model_core::fault::{BlockSettings, Extension, FaultChain, GridField, Region};
 use loop_model_core::mesh::field::SupportField;
 use loop_model_core::model::{Feature, Group, ModelSnapshot};
+use std::path::Path;
 use std::sync::Arc;
 
 const N: usize = 11;
@@ -179,6 +184,16 @@ fn lookup_skips_a_group_with_no_feature_or_a_nan_value() {
 }
 
 #[test]
+fn lookup_top_unit_with_no_top_boundary_is_open_above() {
+    let m = model(
+        vec![feature(vec![])],
+        vec![group("g0", Some(0), vec![1, 2], vec![-4.0, 0.0, f64::NAN])],
+        Some(9),
+    );
+    assert_eq!(at_z(&m, &[-2.0, 0.0, 1.0, 4.5]), vec![1, 2, 2, 2]);
+}
+
+#[test]
 fn lookup_nan_boundary_between_finite_boundaries_gives_minus_one() {
     let m = model(
         vec![feature(vec![])],
@@ -255,4 +270,60 @@ fn lookup_result_does_not_depend_on_the_thread_count() {
     assert_eq!(a, b);
     assert!(a.iter().any(|&id| id == 3));
     assert!(a.iter().any(|&id| id == -1));
+}
+
+/// SC-003: no point of a regular grid of cell centres has the unit id -1.
+fn assert_no_missing_id(case: &str) {
+    const CELLS: usize = 20;
+    let folder = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../tests/model_golden/cases")
+        .join(case);
+    let recipe = common::v3::v3_recipe(&folder.join("recipe.yaml"));
+    let options = LoadOptions {
+        solved_fields: false,
+        threads: 1,
+    };
+    let mut engine =
+        Model::from_recipe_file(&recipe, Arc::new(StandardFactory), options).expect("engine");
+    engine.update().expect("update");
+
+    let bounds = &engine.recipe().model.bounding_box;
+    let (origin, maximum) = (bounds.origin, bounds.maximum);
+    let centre = |a: usize, i: usize| {
+        origin[a] + (i as f64 + 0.5) * ((maximum[a] - origin[a]) / CELLS as f64)
+    };
+    let mut points = Vec::with_capacity(3 * CELLS * CELLS * CELLS);
+    for i in 0..CELLS {
+        for j in 0..CELLS {
+            for k in 0..CELLS {
+                points.extend([centre(0, i), centre(1, j), centre(2, k)]);
+            }
+        }
+    }
+    let ids = engine.evaluate_ids(&points).expect("ids");
+    assert_eq!(ids.len(), CELLS * CELLS * CELLS);
+    let missing: Vec<[f64; 3]> = points
+        .as_chunks::<3>()
+        .0
+        .iter()
+        .zip(&ids)
+        .filter(|(_, id)| **id == -1)
+        .map(|(p, _)| *p)
+        .collect();
+    assert!(
+        missing.is_empty(),
+        "{} points have the id -1, the first is {:?}",
+        missing.len(),
+        missing.first()
+    );
+}
+
+#[test]
+fn sc003_an_flat_layers_has_no_point_with_the_id_minus_one() {
+    assert_no_missing_id("an_flat_layers");
+}
+
+#[test]
+fn sc003_an_erosional_unconformity_has_no_point_with_the_id_minus_one() {
+    assert_no_missing_id("an_erosional_unconformity");
 }
