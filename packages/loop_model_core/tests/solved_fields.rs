@@ -773,31 +773,43 @@ fn refuse_to_save_a_model_with_pending_edits() {
     assert_pending(refused(&engine, "column"));
 }
 
-/// The smallest fault entry that the recipe reader accepts.
-const FAULT: &str = r#"{"kind":"fault","name":"f","displacement":50.0}"#;
+/// A fault with a link to the fault "g". Both are blocked, so the engine does not build them.
+/// Each entry is the smallest fault entry that the recipe reader accepts.
+const LINKED_FAULT: &str = r#"{"kind":"fault","name":"f","displacement":50.0,"faults":["g"]}"#;
+const FAULT_G: &str = r#"{"kind":"fault","name":"g","displacement":50.0}"#;
 
 #[test]
 fn refuse_to_save_a_model_with_a_blocked_foliation() {
+    // The fault "f" is blocked because of its link. Thus its foliation is blocked.
     let features = [
-        FAULT.to_string(),
+        LINKED_FAULT.to_string(),
+        FAULT_G.to_string(),
         curved("faulted", "FDI", r#","faults":["f"]"#),
         curved("a", "FDI", ""),
     ];
     let mut engine = real_engine(&with_units(&features));
     engine.update().expect("update");
     match refused(&engine, "blocked") {
-        ModelError::Blocked { features } => assert_eq!(features, ["faulted"]),
+        ModelError::Blocked { features } => {
+            assert!(features.iter().any(|f| f == "faulted"), "{features:?}");
+            assert!(!features.iter().any(|f| f == "a"), "{features:?}");
+        }
         other => panic!("Blocked is expected, found {other}"),
     }
 }
 
 #[test]
 fn refuse_to_save_a_model_with_an_unsupported_event() {
-    let features = [FAULT.to_string(), curved("a", "FDI", "")];
+    // A fault with a link is blocked, so it stays an event that the engine cannot save.
+    let features = [
+        LINKED_FAULT.to_string(),
+        FAULT_G.to_string(),
+        curved("a", "FDI", ""),
+    ];
     let mut engine = real_engine(&with_units(&features));
     engine.update().expect("update");
     match refused(&engine, "event") {
-        ModelError::UnsupportedEvents { events } => assert_eq!(events, ["f"]),
+        ModelError::UnsupportedEvents { events } => assert_eq!(events, ["f", "g"]),
         other => panic!("UnsupportedEvents is expected, found {other}"),
     }
 }

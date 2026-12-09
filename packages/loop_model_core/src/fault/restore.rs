@@ -18,11 +18,20 @@ pub fn force_side(v: f64, side: Side, epsilon: f64) -> f64 {
 }
 
 impl FaultChain {
-    /// Return the displacement of one fault at world points, in model units. It is 0 where
-    /// the frame has no value. Not built yet: it returns an empty list.
+    /// Return the displacement of one fault at world points, in model units. No side is
+    /// forced and no fault is restored. The sign is as in Python `evaluate_displacement`.
+    /// It is 0 where the frame has no value: outside the support or outside a region.
     pub fn displacement(&self, fault: usize, world: &[[f64; 3]]) -> Vec<f64> {
-        let _ = (fault, world);
-        Vec::new()
+        let sides = vec![Side::Free; self.faults.len()];
+        let restored = vec![false; self.faults.len()];
+        let scale = self.faults[fault].displacement;
+        world
+            .iter()
+            .map(|&p| {
+                let (g, _) = self.frame_values_at(fault, p, &sides, &restored);
+                self.displacement_fraction(fault, g, &sides) * scale
+            })
+            .collect()
     }
 
     /// Move the point `p` through one fault. Use `reverse` to undo the displacement.
@@ -231,5 +240,86 @@ impl FaultChain {
         self.faults[fault]
             .profile
             .block_displacement(g[0], forced, g[1], g[2], side, &self.block)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::fault::{BlockSettings, Extension, Fault, GridField, Profile, Profile1, Region};
+    use loop_common_core::grid::StructuredGrid3D;
+    use std::sync::Arc;
+
+    /// A field on the grid 0..4 with the value `f` at each node.
+    fn field(f: impl Fn([f64; 3]) -> f64) -> GridField {
+        let grid = StructuredGrid3D::new([0.0; 3], [5; 3], [1.0; 3]);
+        let mut values = vec![0.0; grid.n_nodes()];
+        for (n, v) in values.iter_mut().enumerate() {
+            let (i, j, k) = grid.node_ijk(n);
+            *v = f([i as f64, j as f64, k as f64]);
+        }
+        GridField {
+            grid,
+            frame: None,
+            values,
+        }
+    }
+
+    /// A planar fault at x = 2 with throw 3 at y = 2. The profile along y is a smooth peak.
+    /// The region of coordinate 1 keeps the points with x > 2.
+    fn chain() -> FaultChain {
+        let fault = Fault {
+            frame: [
+                field(|p| p[0] - 2.0),
+                field(|p| (p[1] - 2.0) / 2.0),
+                field(|p| p[2]),
+            ],
+            cutters: Vec::new(),
+            regions: [
+                Vec::new(),
+                vec![Region::Sign {
+                    positive: true,
+                    fault: 0,
+                    vector: Some([1.0, 0.0, 0.0]),
+                    point: Some([2.0, 0.0, 0.0]),
+                }],
+                Vec::new(),
+            ],
+            profile: Profile {
+                scale: 1.0,
+                gx: Profile1::Ones,
+                gy: Profile1::SmoothPeak,
+                gz: Profile1::Ones,
+            },
+            displacement: 3.0,
+            steps: 1,
+        };
+        FaultChain {
+            faults: vec![Arc::new(fault)],
+            block: BlockSettings {
+                side_epsilon: 1e-6,
+                extension: Extension::Mirror,
+                exact: 1.0,
+                limit: 1.0,
+                step: 0.1,
+            },
+        }
+    }
+
+    #[test]
+    fn displacement_of_a_planar_fault() {
+        let d = chain().displacement(
+            0,
+            &[
+                [3.0, 2.0, 1.0],  // on the peak: the full throw
+                [3.0, 3.0, 1.0],  // gy = 0.5: 3 * (0.5^4 - 2 * 0.5^2 + 1)
+                [10.0, 2.0, 1.0], // outside the support
+                [1.0, 2.0, 1.0],  // outside the region
+            ],
+        );
+        assert!((d[0] - 3.0).abs() < 1e-12);
+        assert!((d[1] - 3.0 * 0.5625).abs() < 1e-12);
+        assert_eq!(d[2], 0.0);
+        assert_eq!(d[3], 0.0);
     }
 }

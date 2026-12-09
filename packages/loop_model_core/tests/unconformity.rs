@@ -455,13 +455,14 @@ fn us1_a_p2_base_cuts_a_pli_foliation() {
 
 #[test]
 fn us1_a_blocked_base_blocks_a_chain_of_2_cuts() {
-    // The fault blocks "base". It cuts "m", and "m" cuts "n". "ok" has a cut from a
-    // foliation that is not blocked.
+    // The fault "f" has a link to "g", so it is blocked. It blocks "base". "base" cuts "m",
+    // and "m" cuts "n". "ok" has a cut from a foliation that is not blocked.
     let on_base = cut_by(&[("base", "below", 500.0)]);
     let on_m = cut_by(&[("m", "below", 500.0)]);
     let on_free = cut_by(&[("free", "below", 500.0)]);
     let features = [
-        fault("f"),
+        fault("f").replacen('}', r#","faults":["g"]}"#, 1),
+        fault("g"),
         // The sources come last. Thus one pass of the blocked rule is not sufficient.
         flat("n", 0.0, &on_m),
         flat("m", 0.0, &on_base),
@@ -503,15 +504,23 @@ fn us1_a_cut_from_a_fault_blocks_the_foliation() {
 
 #[test]
 fn us1_a_cut_of_a_fault_stays_an_unsupported_event() {
-    let cuts = cut_by(&[("base", "below", 500.0)]) + "}";
-    let features = [flat("base", 0.0, ""), fault("f").replacen('}', &cuts, 1)];
+    // A fault with a cut is an event that the engine cannot build only if it is blocked. So
+    // "f" has a link to "g" (spec 019).
+    let extra = cut_by(&[("base", "below", 500.0)]) + r#","faults":["g"]}"#;
+    let features = [
+        flat("base", 0.0, ""),
+        fault("f").replacen('}', &extra, 1),
+        fault("g"),
+    ];
     let (engine, report) = built(&recipe_text_raw(&features));
     assert_eq!(report.built, names(&["base"]));
-    // The unconformity of "base" is supported. The fault is not.
-    assert_eq!(report.not_built_events, names(&["f"]));
+    // The unconformity of "base" is supported. The 2 blocked faults are not.
+    assert_eq!(sorted(report.not_built_events), names(&["f", "g"]));
 
     match engine.evaluate_ids(&column_points(&[500.0])) {
-        Err(ModelError::UnsupportedEvents { events }) => assert_eq!(events, names(&["f"])),
+        Err(ModelError::UnsupportedEvents { events }) => {
+            assert_eq!(sorted(events), names(&["f", "g"]));
+        }
         other => panic!("UnsupportedEvents is expected, found {other:?}"),
     }
     let dir = std::env::temp_dir().join(format!("loop_unconformity_{}", std::process::id()));
@@ -519,7 +528,9 @@ fn us1_a_cut_of_a_fault_stays_an_unsupported_event() {
     let saved = engine.save_with_fields(&dir.join("m.json"));
     std::fs::remove_dir_all(&dir).expect("remove");
     match saved {
-        Err(ModelError::UnsupportedEvents { events }) => assert_eq!(events, names(&["f"])),
+        Err(ModelError::UnsupportedEvents { events }) => {
+            assert_eq!(sorted(events), names(&["f", "g"]));
+        }
         other => panic!("UnsupportedEvents is expected, found {other:?}"),
     }
 }

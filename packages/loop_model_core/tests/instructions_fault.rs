@@ -1104,3 +1104,251 @@ fn rules_fault_force_mesh_geometry_equals_the_reference() {
     let expected = reference("inline_fault_force_mesh");
     same_fault(&built(&expected["recipe"]), &expected, false);
 }
+
+// Tests of the fault cuts and of the faulted foliations (spec 019, US1, SC-001).
+
+use loop_model_core::Extent;
+use loop_model_core::edit::{Edit, SettingsBlock};
+use loop_model_core::recipe::Feature;
+
+/// Return the cuts of a reference file as `Extent` values.
+fn cuts_of(expected: &Value) -> Vec<Extent> {
+    list(&expected["cuts"])
+        .iter()
+        .map(|cut| Extent {
+            source: cut["source"].as_str().expect("source").to_string(),
+            value: number(&cut["value"]),
+            keep: serde_json::from_value(cut["keep"].clone()).expect("keep"),
+        })
+        .collect()
+}
+
+/// Compare the cuts of the fault `fault` of `case` with the Python cuts. Nothing is solved.
+fn fault_cuts(case: &str, fault: &str) {
+    let expected = reference(&format!("{case}__{fault}"));
+    let extents = engine_of(case)
+        .extents(fault)
+        .unwrap_or_else(|e| panic!("{case}__{fault}: {e}"));
+    assert_eq!(extents, cuts_of(&expected), "{case}__{fault}");
+}
+
+/// Make a test of the cuts for each golden fault.
+macro_rules! fault_extents {
+    ($($name:ident: $case:literal, $fault:literal;)*) => {$(
+        #[test]
+        fn $name() {
+            fault_cuts($case, $fault);
+        }
+    )*};
+}
+
+fault_extents! {
+    extents_an_fault_throw: "an_fault_throw", "fault";
+    extents_an_fault_tip: "an_fault_tip", "fault";
+    extents_ex_fault_1_fault_only: "ex_fault_1_fault_only", "fault";
+    extents_ex_fault_1_faulted_intrusion: "ex_fault_1_faulted_intrusion", "fault";
+    extents_ex_fault_3_default_displacement: "ex_fault_3_default_displacement", "fault";
+    extents_ex_fault_3_drag_displacement: "ex_fault_3_drag_displacement", "fault";
+    extents_ex_fault_4_minor_axis_3: "ex_fault_4_minor_axis_3", "fault";
+    extents_ex_fault_4_minor_axis_6: "ex_fault_4_minor_axis_6", "fault";
+    extents_ex_advanced_1_fault_2997: "ex_advanced_1_map_with_faults", "Fault_2997";
+    extents_ex_advanced_1_fault_3496: "ex_advanced_1_map_with_faults", "Fault_3496";
+    extents_ex_advanced_1_fault_3498: "ex_advanced_1_map_with_faults", "Fault_3498";
+    extents_ex_advanced_1_fault_7439: "ex_advanced_1_map_with_faults", "Fault_7439";
+    extents_ex_advanced_1_fault_12647: "ex_advanced_1_map_with_faults", "Fault_12647";
+    extents_ex_advanced_1_fault_12658: "ex_advanced_1_map_with_faults", "Fault_12658";
+    extents_ex_basic_6_unconformities_and_faults: "ex_basic_6_unconformities_and_faults", "fault";
+    extents_ex_basic_7_a: "ex_basic_7_fault_parameters_a", "fault";
+    extents_ex_basic_7_b: "ex_basic_7_fault_parameters_b", "fault";
+    extents_ex_basic_7_c: "ex_basic_7_fault_parameters_c", "fault";
+    extents_ex_basic_7_d: "ex_basic_7_fault_parameters_d", "fault";
+}
+
+/// A temporary folder with the recipe, the data and the solved faults of a golden case.
+/// The folder is removed when the value is dropped.
+struct CaseFolder(PathBuf);
+
+impl CaseFolder {
+    /// Copy `recipe.yaml`, `data.csv` and the fields file of the faults of `case`.
+    fn new(case: &str, feature: &str) -> CaseFolder {
+        let folder = std::env::temp_dir().join(format!(
+            "loop_faulted_{case}_{feature}_{}",
+            std::process::id()
+        ));
+        let _ = std::fs::remove_dir_all(&folder);
+        std::fs::create_dir_all(&folder).expect("temporary folder");
+        let source = recipe_of(case);
+        let source = source.parent().expect("case folder");
+        for file in ["recipe.yaml", "data.csv"] {
+            std::fs::copy(source.join(file), folder.join(file)).expect(file);
+        }
+        let fields = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("tests/data/instructions")
+            .join(format!("{case}__faults.fields.npz"));
+        std::fs::copy(fields, folder.join("recipe.fields.npz")).expect("fields file");
+        CaseFolder(folder)
+    }
+}
+
+impl Drop for CaseFolder {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.0);
+    }
+}
+
+/// Load the engine of `case` with the solved fields of its faults.
+fn faulted_engine(folder: &CaseFolder) -> Engine {
+    let opts = LoadOptions {
+        solved_fields: true,
+        threads: 1,
+    };
+    let path = folder.0.join("recipe.yaml");
+    Engine::from_recipe_file(&path, Arc::new(PanicFactory), opts).expect("engine")
+}
+
+/// Return the names of the faults in the order of the fault chain (the build order).
+fn chain_names(engine: &Engine) -> Vec<String> {
+    let recipe = engine.recipe();
+    let features = recipe.model.features.as_deref().unwrap_or(&[]);
+    recipe
+        .build_order()
+        .expect("build order")
+        .into_iter()
+        .filter(|name| {
+            features
+                .iter()
+                .any(|f| matches!(f, Feature::Fault(_)) && f.name() == name)
+        })
+        .collect()
+}
+
+/// Return the fault names of the indices `order`.
+fn names_of(engine: &Engine, order: &[usize]) -> Vec<String> {
+    let names = chain_names(engine);
+    order.iter().map(|&i| names[i].clone()).collect()
+}
+
+/// Compare the faulted foliation `feature` of `case` with the Python job (SC-001).
+/// `reference_name` is the name of the reference file. A `method` makes the foliation use
+/// the method PLI with 2000 elements, as in the Python reference.
+fn faulted(case: &str, feature: &str, reference_name: &str, pli: bool) {
+    let expected = reference(reference_name);
+    assert_eq!(expected["feature"].as_str(), Some(feature));
+    let folder = CaseFolder::new(case, feature);
+    let mut engine = faulted_engine(&folder);
+    if pli {
+        for (key, value) in [
+            ("interpolatortype", json!("PLI")),
+            ("nelements", json!(2000)),
+        ] {
+            engine
+                .edit(Edit::Setting {
+                    feature: feature.to_string(),
+                    block: SettingsBlock::Main,
+                    key: key.to_string(),
+                    value: Some(value),
+                })
+                .unwrap_or_else(|e| panic!("{reference_name}: {e}"));
+        }
+    }
+    let job = engine
+        .instructions(feature)
+        .unwrap_or_else(|e| panic!("{reference_name}: {e}"));
+    assert_eq!(job.name, feature);
+    let method = if job.mesh.is_none() { "fdi" } else { "pli" };
+    assert_eq!(
+        Some(method),
+        expected["method"].as_str(),
+        "{reference_name}"
+    );
+    same_support(&job, &expected);
+    same_data(&job, &expected["data"]);
+    same_inputs(&job, &expected);
+    let order: Vec<String> = list(&expected["order"])
+        .iter()
+        .map(|v| v.as_str().expect("fault name").to_string())
+        .collect();
+    assert!(!order.is_empty(), "{reference_name}: order");
+    assert_eq!(
+        names_of(&engine, &job.order),
+        order,
+        "{reference_name}: order"
+    );
+    assert_eq!(
+        names_of(&engine, &job.vector_order),
+        order,
+        "{reference_name}: vector_order"
+    );
+    let shell = job.feature.as_ref().map(|s| s.order.clone());
+    if let Some(shell) = shell {
+        assert_eq!(
+            names_of(&engine, &shell),
+            order,
+            "{reference_name}: shell order"
+        );
+    }
+    let extents = engine
+        .extents(feature)
+        .unwrap_or_else(|e| panic!("{reference_name}: {e}"));
+    assert_eq!(extents, cuts_of(&expected), "{reference_name}: cuts");
+}
+
+/// Make a test for each faulted foliation.
+macro_rules! faulted_jobs {
+    ($($name:ident: $case:literal, $feature:literal;)*) => {$(
+        #[test]
+        fn $name() {
+            faulted($case, $feature, concat!($case, "__", $feature), false);
+        }
+    )*};
+}
+
+faulted_jobs! {
+    faulted_an_fault_throw_strati: "an_fault_throw", "strati";
+    faulted_an_fault_tip_strati: "an_fault_tip", "strati";
+    faulted_ex_fault_1_faulted_intrusion_strati: "ex_fault_1_faulted_intrusion", "strati";
+    faulted_ex_fault_3_default_displacement_strati: "ex_fault_3_default_displacement", "strati";
+    faulted_ex_fault_3_drag_displacement_strati: "ex_fault_3_drag_displacement", "strati";
+    faulted_ex_fault_4_minor_axis_3_strati: "ex_fault_4_minor_axis_3", "strati";
+    faulted_ex_fault_4_minor_axis_6_strati: "ex_fault_4_minor_axis_6", "strati";
+    faulted_ex_advanced_1_supergroup_0: "ex_advanced_1_map_with_faults", "supergroup_0";
+    faulted_cut_ex_basic_6_strati: "ex_basic_6_unconformities_and_faults", "strati";
+    faulted_cut_ex_basic_6_strati3: "ex_basic_6_unconformities_and_faults", "strati3";
+    faulted_cut_ex_basic_6_strati4: "ex_basic_6_unconformities_and_faults", "strati4";
+    faulted_cut_ex_basic_6_nconf: "ex_basic_6_unconformities_and_faults", "nconf";
+    faulted_cut_ex_basic_7_a_strati: "ex_basic_7_fault_parameters_a", "strati";
+    faulted_cut_ex_basic_7_a_strati3: "ex_basic_7_fault_parameters_a", "strati3";
+    faulted_cut_ex_basic_7_a_strati4: "ex_basic_7_fault_parameters_a", "strati4";
+    faulted_cut_ex_basic_7_a_nconf: "ex_basic_7_fault_parameters_a", "nconf";
+    faulted_cut_ex_basic_7_b_strati: "ex_basic_7_fault_parameters_b", "strati";
+    faulted_cut_ex_basic_7_b_strati3: "ex_basic_7_fault_parameters_b", "strati3";
+    faulted_cut_ex_basic_7_b_strati4: "ex_basic_7_fault_parameters_b", "strati4";
+    faulted_cut_ex_basic_7_b_nconf: "ex_basic_7_fault_parameters_b", "nconf";
+    faulted_cut_ex_basic_7_c_strati: "ex_basic_7_fault_parameters_c", "strati";
+    faulted_cut_ex_basic_7_c_strati3: "ex_basic_7_fault_parameters_c", "strati3";
+    faulted_cut_ex_basic_7_c_strati4: "ex_basic_7_fault_parameters_c", "strati4";
+    faulted_cut_ex_basic_7_c_nconf: "ex_basic_7_fault_parameters_c", "nconf";
+    faulted_cut_ex_basic_7_d_strati: "ex_basic_7_fault_parameters_d", "strati";
+    faulted_cut_ex_basic_7_d_strati3: "ex_basic_7_fault_parameters_d", "strati3";
+    faulted_cut_ex_basic_7_d_strati4: "ex_basic_7_fault_parameters_d", "strati4";
+    faulted_cut_ex_basic_7_d_nconf: "ex_basic_7_fault_parameters_d", "nconf";
+}
+
+/// The foliation of the PLI reference gives a mesh job (SC-001).
+#[test]
+fn faulted_an_fault_throw_strati_pli() {
+    faulted(
+        "an_fault_throw",
+        "strati",
+        "an_fault_throw__strati_pli",
+        true,
+    );
+}
+
+/// A foliation with a fault that is not built gives the error "is not built" (FR-004).
+#[test]
+fn faulted_without_a_built_fault_gives_is_not_built() {
+    let engine = engine_of("an_fault_throw");
+    let error = engine.instructions("strati").expect_err("no fault field");
+    assert!(error.to_string().contains("is not built"), "{error}");
+}

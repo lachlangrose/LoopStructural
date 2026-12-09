@@ -333,11 +333,15 @@ fn the_example_recipe_loads_its_solved_fields_and_has_no_stale_feature() {
     // The example recipe has one feature, `fault`, so it has no descendant.
     engine.mark_changed("fault").expect("mark fault");
     assert_eq!(engine.stale(), names(&["fault"]));
-    // The engine cannot build a fault: it stays stale.
+    // The engine builds a fault that has no link (spec 019). The recipe has data for it.
     let report = engine.update().expect("update");
-    assert!(report.built.is_empty(), "built: {:?}", report.built);
-    assert_eq!(report.not_built_events, names(&["fault"]));
-    assert_eq!(engine.stale(), names(&["fault"]));
+    assert_eq!(report.built, names(&["fault"]));
+    assert!(
+        report.not_built_events.is_empty(),
+        "events: {:?}",
+        report.not_built_events
+    );
+    assert!(engine.stale().is_empty(), "stale: {:?}", engine.stale());
 }
 
 /// A foliation with three value rows.

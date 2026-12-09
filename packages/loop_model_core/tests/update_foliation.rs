@@ -166,8 +166,12 @@ fn us1_the_report_counts_each_excluded_row_of_a_feature() {
 
 #[test]
 fn us1_a_fault_blocks_its_foliation_and_the_report_names_both() {
+    // A fault is blocked only if it has a link (spec 019). "f" has a link to "g". So "f" and
+    // "g" are blocked, and the foliation that lists "f" is blocked.
+    let linked = fault("f").replacen('}', r#","faults":["g"]}"#, 1);
     let features = [
-        fault("f"),
+        linked,
+        fault("g"),
         flat("faulted", 0.0, r#","faults":["f"]"#, false),
         flat("clean", 0.0, "", false),
     ];
@@ -176,7 +180,7 @@ fn us1_a_fault_blocks_its_foliation_and_the_report_names_both() {
     let report = engine.update().expect("update");
     assert_eq!(report.built, names(&["clean"]));
     assert_eq!(report.blocked, names(&["faulted"]));
-    assert_eq!(report.not_built_events, names(&["f"]));
+    assert_eq!(sorted(report.not_built_events), names(&["f", "g"]));
     assert_flat(&engine, "clean", 0.0);
     assert!(
         engine
@@ -186,7 +190,9 @@ fn us1_a_fault_blocks_its_foliation_and_the_report_names_both() {
     );
 
     match engine.evaluate_ids(&column_points(&[500.0])) {
-        Err(ModelError::UnsupportedEvents { events }) => assert_eq!(events, names(&["f"])),
+        Err(ModelError::UnsupportedEvents { events }) => {
+            assert_eq!(sorted(events), names(&["f", "g"]));
+        }
         other => panic!("UnsupportedEvents is expected, found {other:?}"),
     }
 }

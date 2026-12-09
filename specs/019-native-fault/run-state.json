@@ -56,6 +56,13 @@
       "commit": "2ebca97c",
       "review": "pass",
       "note": "clippy dead_code only: refresh_faults, link_faults, until their tasks"
+    },
+    {
+      "wave": 9,
+      "base": "c9f3493d",
+      "commit": "pending",
+      "review": "pending",
+      "note": "expected failures until T027/T023/T030: update_fault s3_ (9), instructions_fault faulted_/extents_ (49), engine_update 1, instructions rules_a_blocked 1"
     }
   ],
   "runs": {
@@ -160,6 +167,30 @@
       }
     ],
     "T017": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T018": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T020": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T021": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T022": [
       {
         "model": "sonnet",
         "result": "pass"

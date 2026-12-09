@@ -729,9 +729,14 @@ fn rules_a_blocked_foliation_gives_blocked() {
     let region = json!([{"kind": "positive", "feature": "base"}]);
     let text = recipe_text_raw(&[
         r#"{"kind":"fault","name":"f","displacement":1.0}"#.to_string(),
+        // The fault "lf" has a link to "lg". Both are blocked (spec 019).
+        r#"{"kind":"fault","name":"lf","displacement":1.0,"faults":["lg"]}"#.to_string(),
+        r#"{"kind":"fault","name":"lg","displacement":1.0}"#.to_string(),
         plain("base"),
         with_key("cut", "cut_by", cut),
+        // A foliation with a fault that is not blocked is not blocked.
         with_key("faulted", "faults", json!(["f"])),
+        with_key("linked", "faults", json!(["lf"])),
         with_key("region", "regions", region),
         with_key("framed", "frame", json!({})),
         r#"{"kind":"fold_frame","name":"fold_frame"}"#.to_string(),
@@ -745,12 +750,12 @@ fn rules_a_blocked_foliation_gives_blocked() {
         with_key(
             "cut_by_blocked",
             "cut_by",
-            json!([{"feature": "faulted", "keep": "below", "value": 0.0}]),
+            json!([{"feature": "linked", "keep": "below", "value": 0.0}]),
         ),
     ]);
     let engine = engine(&text);
     for name in [
-        "faulted",
+        "linked",
         "region",
         "framed",
         "folded",
@@ -764,6 +769,11 @@ fn rules_a_blocked_foliation_gives_blocked() {
             other => panic!("{name} is not blocked: {:?}", other.map(|j| j.name)),
         }
     }
+    // The faults of "faulted" are not blocked. Its instructions may give another error,
+    // because its fault is not built, but they do not give `Blocked`.
+    if let Err(ModelError::Blocked { features }) = engine.instructions("faulted") {
+        panic!("faulted is blocked: {features:?}");
+    }
     // "base" is the base of an unconformity (a cut uses it). A cut does not block.
     for name in ["base", "cut", "free"] {
         let job = engine
@@ -776,8 +786,10 @@ fn rules_a_blocked_foliation_gives_blocked() {
 #[test]
 fn rules_extents_errors() {
     // `PanicFactory` stops the test if the engine calls it.
+    // The fault "f" has a link to "g", so "f" is blocked.
     let engine = engine(&recipe_text_raw(&[
-        r#"{"kind":"fault","name":"f","displacement":1.0}"#.to_string(),
+        r#"{"kind":"fault","name":"f","displacement":1.0,"faults":["g"]}"#.to_string(),
+        r#"{"kind":"fault","name":"g","displacement":1.0}"#.to_string(),
         with_key("faulted", "faults", json!(["f"])),
         foliation("free", json!({}), &point_rows()),
     ]));
@@ -802,8 +814,11 @@ fn rules_extents_errors() {
 
 #[test]
 fn rules_a_fault_and_an_unknown_name_give_their_errors() {
+    // A fault with a link is blocked. A fault with no link and no data gives "no data".
     let engine = engine(&recipe_text_raw(&[
-        r#"{"kind":"fault","name":"north_fault","displacement":1.0}"#.to_string(),
+        r#"{"kind":"fault","name":"north_fault","displacement":1.0,"faults":["south_fault"]}"#
+            .to_string(),
+        r#"{"kind":"fault","name":"south_fault","displacement":1.0}"#.to_string(),
         foliation("a", json!({}), &point_rows()),
     ]));
     match engine.instructions("north_fault") {

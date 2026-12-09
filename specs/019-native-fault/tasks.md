@@ -244,7 +244,7 @@
     `UpdateReport::warnings: Vec<String>` (empty). `FaultChain::displacement(&self, fault: usize, world: &[[f64; 3]]) -> Vec<f64>` (stub).
     `Engine::evaluate_displacement(&self, points: &[f64])` and `evaluate_fault_displacement(&self, fault: &str, points: &[f64])`, both `Result<Vec<f64>, ModelError>`. Stubs return an error, never panic.
 
-- [ ] T018 [US1] [M] Test: update with independent uncut faults (FR-004, FR-006, FR-007, SC-003, SC-006, SC-007, SC-008).
+- [x] T018 [US1] [M] Test: update with independent uncut faults (FR-004, FR-006, FR-007, SC-003, SC-006, SC-007, SC-008).
   - Files: `packages/loop_model_core/tests/update_fault.rs`
   - Needs: T017
   - Wave: 9
@@ -268,7 +268,7 @@
     `evaluate_displacement` = sum of `evaluate_fault_displacement` over faults with displacement != 0; model units; 0 where no fault acts; a known throw has the expected size and sign (per-fault quantity of Python). `instructions` calls no method factory.
     Point layout and errors as `evaluate_feature` (3n values).
 
-- [ ] T020 [P] [US3] [M] Change the expectations of specs 017 and 018 that faults change.
+- [x] T020 [P] [US3] [M] Change the expectations of specs 017 and 018 that faults change.
   - Files: `packages/loop_model_core/tests/update_foliation.rs`, `packages/loop_model_core/tests/engine_update.rs`, `packages/loop_model_core/tests/instructions.rs`, `packages/loop_model_core/tests/solved_fields.rs`, `packages/loop_model_core/tests/unconformity.rs`
   - Needs: T017
   - Wave: 9
@@ -279,7 +279,7 @@
     Names to look at: `us1_a_fault_blocks_its_foliation_and_the_report_names_both`, `us2_*` blocked tests, `rules_a_blocked_foliation_gives_blocked` (remove `faulted`), the fault cases of `engine_update.rs`.
     Keep the intent of each test. Report each changed expectation.
 
-- [ ] T021 [P] [US1] [M] Test: faulted foliation jobs and fault cuts against Python (SC-001).
+- [x] T021 [P] [US1] [M] Test: faulted foliation jobs and fault cuts against Python (SC-001).
   - Files: `packages/loop_model_core/tests/instructions_fault.rs`
   - Needs: T016, T017
   - Wave: 9
@@ -289,7 +289,7 @@
     Names: `faulted_` for cases with no fault cut (and the PLI reference), `faulted_cut_` for `basic_6` and `basic_7` a to d.
     Test names must let a filter select each group. Without a built fault, `instructions` gives the "is not built" error.
 
-- [ ] T022 [P] [US6] [M] Implement the displacement of one fault in the kernel (plan D9).
+- [x] T022 [P] [US6] [M] Implement the displacement of one fault in the kernel (plan D9).
   - Files: `packages/loop_model_core/src/fault/restore.rs`
   - Needs: T017
   - Wave: 9
