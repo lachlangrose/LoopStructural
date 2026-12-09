@@ -25,6 +25,27 @@ makes the fault jobs with ``make_fault_jobs`` (no solve). The keys are:
   The ``settings`` of a job also hold ``rtol`` and ``atol`` of the recipe
   ``solver_kwargs``. The Python native jobs drop them.
 
+The script also writes 5 files of ``EXTRA_CASES`` for the cases that no golden recipe
+gives (SC-004, SC-009):
+
+- ``ex_fault_3_drag_displacement__profile.json``: ``feature``, ``displacement``, the
+  ``gx`` values (``linspace(-2, 2, 81)``) and ``values``, the Python profile at those
+  ``gx`` (``gy`` and ``gz`` are 0) times the displacement. ``rank_deficient`` has the
+  ``constraints``, ``lim``, ``w`` (the numpy coefficients) and ``values`` of a cubic with
+  a rank 2 constraint set. ``underdetermined`` has 2 constraints and the ``error`` text
+  of Python.
+- ``an_fault_throw__anisotropy.json``: the content of a fault file (anisotropy 0) with
+  the 2 analytic entries removed from the orthogonal features, and ``anisotropy``: for
+  each entry the ``name``, ``direction`` (``evaluate_gradient`` of the Python feature),
+  ``weight``, ``scale`` and ``step``. The ``recipe`` is the case recipe with the 2
+  weights (1.0 and 0.5) and inline data.
+- ``ex_fault_4_minor_axis_3__updates.json``: ``updates`` (minor axis and centre),
+  ``recipe`` (all derived geometry items as settings, the 2 new values, anisotropy 0,
+  no update) and the content of a fault file of that recipe.
+- ``inline_fault_points_pitch.json`` and ``inline_fault_force_mesh.json``: ``recipe``
+  (with inline data) and the content of a fault file. They use ``points: true`` with
+  ``fault_pitch``, and ``force_mesh_geometry: true``.
+
 ``rotated_box.json`` is the support grid and the data tables of an FDI
 interpolator for a box with a rotation. It also holds the recipe of that model.
 Its keys are ``recipe``, ``feature``, the support keys and ``data``.
@@ -55,11 +76,13 @@ import pathlib
 import sys
 
 import numpy as np
+import pandas as pd
 
 from LoopStructural.modelling.core import _native_build
 from LoopStructural.modelling.core._recipe_io import read_recipe_file
 from LoopStructural.modelling.core._recipe_loader import model_from_recipe
 from LoopStructural.modelling.core.geological_model import GeologicalModel
+from LoopStructural.modelling.features.fault._fault_function import CubicFunction
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 CASE_FOLDER = ROOT / "tests" / "model_golden" / "cases"
@@ -104,8 +127,16 @@ FAULT_CASES = {
     "ex_basic_7_fault_parameters_c": ["fault"],
     "ex_basic_7_fault_parameters_d": ["fault"],
 }
+#: Names of the files that no golden recipe gives.
+EXTRA_CASES = (
+    "ex_fault_3_drag_displacement__profile",
+    "an_fault_throw__anisotropy",
+    "ex_fault_4_minor_axis_3__updates",
+    "inline_fault_points_pitch",
+    "inline_fault_force_mesh",
+)
 NAMES = sorted(
-    [*CASES, "rotated_box"]
+    [*CASES, *EXTRA_CASES, "rotated_box"]
     + [f"{case}__{feature}" for case, features in CUT_CASES.items() for feature in features]
     + [f"{case}__{fault}" for case, faults in FAULT_CASES.items() for fault in faults]
 )
@@ -347,16 +378,16 @@ def _solve_order(jobs: list) -> list:
     return order
 
 
-def build_fault_case(name: str, fault: str) -> dict:
-    """Make the reference jobs of one fault.
+def _fault_reference(model: GeologicalModel, fault: str) -> dict:
+    """Make the reference jobs of one fault of a model that is not built.
 
     The jobs hold no region: the cuts of the fault are removed first. Nothing is
     solved.
 
     Parameters
     ----------
-    name : str
-        Name of the case folder.
+    model : GeologicalModel
+        The model.
     fault : str
         Name of the fault.
 
@@ -365,7 +396,6 @@ def build_fault_case(name: str, fault: str) -> dict:
     dict
         The content of the JSON file.
     """
-    model = _load(name)
     feature = model[fault]
     builder = feature.builder
     cuts = [
@@ -417,6 +447,225 @@ def build_fault_case(name: str, fault: str) -> dict:
             "jobs": files,
         }
     )
+
+
+def build_fault_case(name: str, fault: str) -> dict:
+    """Make the reference jobs of one fault of a golden case.
+
+    Parameters
+    ----------
+    name : str
+        Name of the case folder.
+    fault : str
+        Name of the fault.
+
+    Returns
+    -------
+    dict
+        The content of the JSON file.
+    """
+    return _fault_reference(_load(name), fault)
+
+
+def _fault_recipe(case: str, settings: dict) -> dict:
+    """Make the recipe of a golden fault case with inline data and new fault settings.
+
+    Parameters
+    ----------
+    case : str
+        Name of the case folder.
+    settings : dict
+        Items to set in the ``settings`` of the first fault. A value of None removes
+        the item.
+
+    Returns
+    -------
+    dict
+        The recipe. Its data are inline and it has no geometry update.
+    """
+    folder = CASE_FOLDER / case
+    recipe = read_recipe_file(folder / "recipe.yaml")
+    frame = pd.read_csv(folder / "data.csv")
+    rows = [[None if pd.isna(v) else v for v in row] for row in frame.to_numpy(object)]
+    model = recipe["model"]
+    model["data_source"] = {
+        "kind": "inline",
+        "dataframe": {"columns": list(frame.columns), "data": rows},
+    }
+    # The column has infinite limits, which JSON cannot hold. A fault does not use it.
+    model["stratigraphic_column"] = {"elements": [], "group_mapping": {}}
+    fault = next(item for item in model["features"] if item["kind"] == "fault")
+    fault["geometry_updates"] = []
+    for key, value in settings.items():
+        if value is None:
+            fault["settings"].pop(key, None)
+        else:
+            fault["settings"][key] = value
+    return _plain(recipe)
+
+
+def _inline_case(case: str, fault: str, settings: dict) -> dict:
+    """Make the file of an inline fault fixture.
+
+    Parameters
+    ----------
+    case : str
+        Name of the case folder that gives the data and the other settings.
+    fault : str
+        Name of the fault.
+    settings : dict
+        Items to set in the ``settings`` of the fault.
+
+    Returns
+    -------
+    dict
+        The ``recipe`` and the content of a fault file.
+    """
+    recipe = _fault_recipe(case, settings)
+    model = model_from_recipe(GeologicalModel, recipe)
+    return {"recipe": recipe, **_fault_reference(model, fault)}
+
+
+def build_profile_case() -> dict:
+    """Make the references of the cubic profile (SC-009).
+
+    Returns
+    -------
+    dict
+        The Python profile of the drag case, a cubic with a rank deficient
+        constraint set and a cubic with too few constraints.
+    """
+    model = _load("ex_fault_3_drag_displacement")
+    fault = model["fault"]
+    gx = np.linspace(-2.0, 2.0, 81)
+    zeros = np.zeros_like(gx)
+    values = fault.faultfunction(gx, zeros, zeros) * fault.displacement
+
+    def cubic(constraints: list) -> CubicFunction:
+        """Make a cubic with ``lim`` (-2, 2) from ``(type, x, y)`` constraints."""
+        function = CubicFunction()
+        for kind, x, y in constraints:
+            (function.add_cstr if kind == "value" else function.add_grad)(x, y)
+        function.set_lim(-2.0, 2.0)
+        return function
+
+    # 4 rows and rank 2: a value and a gradient at x = 0, each given 2 times.
+    rank = [("value", 0.0, -1.0), ("gradient", 0.0, 0.5)] * 2
+    function = cubic(rank)
+    function.solve()
+    few = [("value", 0.0, -1.0), ("gradient", 0.0, 0.0)]
+    try:
+        cubic(few).solve()
+        error = None
+    except ValueError as exc:
+        error = str(exc)
+    return _plain(
+        {
+            "feature": "fault",
+            "displacement": fault.displacement,
+            "gx": gx,
+            "values": values,
+            "rank_deficient": {
+                "constraints": [{"type": k, "x": x, "y": y} for k, x, y in rank],
+                "lim": [-2.0, 2.0],
+                "w": function.w,
+                "values": function(gx),
+            },
+            "underdetermined": {
+                "constraints": [{"type": k, "x": x, "y": y} for k, x, y in few],
+                "error": error,
+            },
+        }
+    )
+
+
+def build_anisotropy_case() -> dict:
+    """Make the references of the fault anisotropy rows (SC-004).
+
+    The 2 analytic entries are removed from the orthogonal features of coordinate 0
+    before the jobs, because the native jobs cannot refer to them.
+
+    Returns
+    -------
+    dict
+        The ``recipe``, the content of a fault file and ``anisotropy``.
+    """
+    recipe = _fault_recipe(
+        "an_fault_throw", {"fault_trace_anisotropy": 1.0, "fault_dip_anisotropy": 0.5}
+    )
+    model = model_from_recipe(GeologicalModel, recipe)
+    box = model.bounding_box
+    entries = model["fault"].builder.builders[0]._orthogonal_features
+    anisotropy = []
+    for name in ("fault_trace_anisotropy", "fault_dip_anisotropy"):
+        feature, weight, _region, step, _b, _rule = entries.pop(name)
+        direction = feature.evaluate_gradient(np.zeros((1, 3)))[0]
+        anisotropy.append(
+            {
+                "name": name,
+                "direction": direction,
+                "weight": weight,
+                "scale": float(np.min(box.step_vector) / 10),
+                "step": step,
+            }
+        )
+    return _plain({"recipe": recipe, **_fault_reference(model, "fault"), "anisotropy": anisotropy})
+
+
+def build_updates_case() -> dict:
+    """Make the references of the geometry updates (SC-004).
+
+    The Python recipe has all derived geometry items as settings, the 2 new values and
+    no anisotropy. Python does not add the data rows of an update one time, so the
+    update recipe itself is no reference.
+
+    Returns
+    -------
+    dict
+        The ``updates``, the explicit ``recipe`` and the content of a fault file.
+    """
+    case = "ex_fault_4_minor_axis_3"
+    builder = _load(case)["fault"].builder
+    updates = [{"fault_minor_axis": 4.0}, {"fault_centre": [5.0, 5.0, 4.0]}]
+    settings = {
+        "fault_center": builder.fault_centre,
+        "fault_normal_vector": builder.fault_normal_vector,
+        "fault_slip_vector": builder.fault_slip_vector,
+        "major_axis": builder.fault_major_axis,
+        "minor_axis": builder.fault_minor_axis,
+        "intermediate_axis": builder.fault_intermediate_axis,
+        "fault_trace_anisotropy": 0.0,
+        "fault_dip_anisotropy": 0.0,
+    }
+    settings = _plain(settings)
+    settings["minor_axis"] = updates[0]["fault_minor_axis"]
+    settings["fault_center"] = updates[1]["fault_centre"]
+    return {"case": case, "updates": updates, **_inline_case(case, "fault", settings)}
+
+
+def build_extra(name: str) -> dict:
+    """Make the content of one file of ``EXTRA_CASES``.
+
+    Parameters
+    ----------
+    name : str
+        A name of ``EXTRA_CASES``.
+
+    Returns
+    -------
+    dict
+        The content of the JSON file.
+    """
+    if name == "ex_fault_3_drag_displacement__profile":
+        return build_profile_case()
+    if name == "an_fault_throw__anisotropy":
+        return build_anisotropy_case()
+    if name == "ex_fault_4_minor_axis_3__updates":
+        return build_updates_case()
+    if name == "inline_fault_points_pitch":
+        settings = {"points": True, "fault_pitch": 60.0, "fault_slip_vector": None}
+        return _inline_case("an_fault_throw", "fault", settings)
+    return _inline_case("an_fault_throw", "fault", {"force_mesh_geometry": True})
 
 
 def _rotated_recipe() -> dict:
@@ -491,6 +740,8 @@ def build(name: str) -> dict:
     """
     if name == "rotated_box":
         return build_rotated_box()
+    if name in EXTRA_CASES:
+        return build_extra(name)
     if "__" in name:
         case, feature = name.split("__")
         if feature in FAULT_CASES.get(case, ()):

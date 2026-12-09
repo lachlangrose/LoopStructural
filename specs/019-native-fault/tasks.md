@@ -69,7 +69,7 @@
     In `pub struct Settings` of `settings.rs`: `pub rtol: Option<f64>` and `pub atol: Option<f64>`, each with a `///` doc, both `None` in `impl Default`.
     All struct literals of `Settings` in the repository use `..Settings::default()`. Change no other file.
 
-- [ ] T003 [US1] [M] Test: the `rtol`/`atol` stop rule in all solve paths (FR-005, FR-002 difference 4).
+- [x] T003 [US1] [M] Test: the `rtol`/`atol` stop rule in all solve paths (FR-005, FR-002 difference 4).
   - Files: `packages/loop_interpolation_core/tests/cg_tolerance.rs`
   - Needs: T002
   - Wave: 3
@@ -123,7 +123,7 @@
     Difference 4: add the recipe `solver_kwargs.rtol`/`atol` to the job `settings` (Python native jobs drop them).
     Rules: numpy docstrings, type hints, py39, `black`.
 
-- [ ] T008 [US4] [M] Write the references of the profile, the anisotropy, the geometry updates and the unused settings (SC-004, SC-009).
+- [x] T008 [US4] [M] Write the references of the profile, the anisotropy, the geometry updates and the unused settings (SC-004, SC-009).
   - Files: `tests/native/make_instruction_fixtures.py`, `tests/native/test_instruction_fixtures.py`, `packages/loop_model_core/tests/data/instructions/`
   - Needs: T007
   - Wave: 3

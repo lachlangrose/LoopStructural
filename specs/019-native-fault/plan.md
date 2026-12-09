@@ -37,6 +37,17 @@ changes, so the build starts from the branch that has the build of spec 018.
 2026-12-09, maintainer: "accept all". OP1 to OP9 take their recommended
 defaults.
 
+2026-12-09, T008 result (Python behaviour, not run before):
+
+- Zero displacement fault: Python gives no error. The frame is still solved
+  and the displacement is 0 everywhere. The engine must build the frame and
+  give displacement 0.
+- Coordinate with no data: Python gives no native job (`_NotNative("fault
+  frame")`) and evaluates the empty coordinate as 0. The D4 rule (1 value row
+  0) is an engine decision with no Python reference.
+- Anisotropy entry scale: Python native `_orthogonal` would give scale 1.0 for
+  the analytic entries. The fixtures use the plan value `min(step)/10`.
+
 ## Summary
 
 The engine makes the 3 jobs and the shell of a fault from the recipe. The
