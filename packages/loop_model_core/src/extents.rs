@@ -2,8 +2,9 @@
 
 use crate::error::ModelError;
 use crate::fault::Region;
+use crate::instructions::profile_of;
 use crate::model::Model;
-use crate::recipe::{Feature, Keep, Recipe, UnconformityType};
+use crate::recipe::{FaultEntry, Feature, Keep, Recipe, UnconformityType};
 use std::collections::{BTreeSet, HashMap};
 use std::sync::Arc;
 
@@ -109,31 +110,86 @@ pub(crate) fn apply_extents(
     lost
 }
 
-/// Set the cut regions, profile, displacement and steps of the faults `names` from the
-/// recipe and the solved fields of their cut sources. It solves nothing. Not built yet: it
-/// always gives an error.
+/// Return the entry of the fault `name` of the recipe.
+fn fault_entry<'a>(recipe: &'a Recipe, name: &str) -> Option<&'a FaultEntry> {
+    recipe
+        .model
+        .features
+        .iter()
+        .flatten()
+        .find_map(|f| match f {
+            Feature::Fault(e) if e.name == name => Some(&**e),
+            _ => None,
+        })
+}
+
+/// Set the profile, displacement and steps of the faults `names` from the recipe. A
+/// fault that is not in `fault_indices` or not in the recipe stays as it is. It solves
+/// nothing. The cut regions come later.
+///
+/// The `Arc<Fault>` of a fault changes only if a value differs. The frame is cloned.
+///
+/// A bad profile gives `ModelError::Instructions`.
 pub(crate) fn refresh_faults(
     recipe: &Recipe,
     names: &[String],
-    indices: &HashMap<String, usize>,
+    _indices: &HashMap<String, usize>,
     fault_indices: &HashMap<String, usize>,
     model: &mut Model,
 ) -> Result<(), ModelError> {
-    let _ = (recipe, names, indices, fault_indices, model);
-    Err(ModelError::Edit {
-        reason: "refresh_faults is not built yet".to_string(),
-    })
+    for name in names {
+        let (Some(&i), Some(entry)) = (fault_indices.get(name), fault_entry(recipe, name)) else {
+            continue;
+        };
+        let Some(slot) = model.chain.faults.get_mut(i) else {
+            continue;
+        };
+        let profile = profile_of(entry)?;
+        let steps = usize::try_from(entry.steps.unwrap_or(10)).unwrap_or(0);
+        // `Profile` has no equality: its debug text holds every value.
+        let same = slot.displacement == entry.displacement
+            && slot.steps == steps
+            && format!("{:?}", slot.profile) == format!("{profile:?}");
+        if !same {
+            let fault = Arc::make_mut(slot);
+            fault.profile = profile;
+            fault.displacement = entry.displacement;
+            fault.steps = steps;
+        }
+    }
+    Ok(())
 }
 
-/// Set `Feature::order` of each built foliation from its faults. Not built yet: it changes
-/// nothing.
+/// Set `Feature::order` of each built feature that is not a fault. The order is the
+/// chain indices of its `faults` list, in list order, without the faults with
+/// displacement 0. A fault that is not in the chain is not in the order.
 pub(crate) fn link_faults(
     recipe: &Recipe,
     indices: &HashMap<String, usize>,
     fault_indices: &HashMap<String, usize>,
     model: &mut Model,
 ) {
-    let _ = (recipe, indices, fault_indices, model);
+    for entry in recipe.model.features.iter().flatten() {
+        if matches!(entry, Feature::Fault(_)) {
+            continue;
+        }
+        let Some(&slot) = indices.get(entry.name()) else {
+            continue;
+        };
+        let order: Vec<usize> = entry
+            .faults_and_frame()
+            .0
+            .iter()
+            .filter(|n| fault_entry(recipe, n).is_some_and(|f| f.displacement != 0.0))
+            .filter_map(|n| fault_indices.get(n).copied())
+            .collect();
+        let Some(Some(feature)) = model.features.get_mut(slot) else {
+            continue;
+        };
+        if feature.order != order {
+            Arc::make_mut(feature).order = order;
+        }
+    }
 }
 
 #[cfg(test)]
@@ -236,5 +292,79 @@ model:
         let lost = apply_extents(&recipe, &BTreeSet::new(), &indices(), &mut model);
         assert_eq!(lost, ["base"]);
         assert!(model.features[1].is_none());
+    }
+
+    /// Return a recipe with 3 faults and a foliation that lists them.
+    fn fault_recipe() -> Recipe {
+        let text = r#"
+schema: LoopStructural.GeologicalModelRecipe
+version: 2
+model:
+  bounding_box: {origin: [0, 0, 0], maximum: [1, 1, 1], nsteps: [2, 2, 2]}
+  stratigraphic_column: {elements: [], group_mapping: {}}
+  features:
+    - {kind: fault, name: f0, displacement: 5}
+    - {kind: fault, name: f1, displacement: 0}
+    - {kind: fault, name: f2, displacement: 7, steps: 4}
+    - {kind: foliation, name: s, faults: [f2, f1, f0, gone]}
+"#;
+        crate::recipe::parse(text, false).expect("a valid recipe")
+    }
+
+    /// Return a fault with the value of the recipe of `fault_recipe` for `f0`.
+    fn fault(displacement: f64, steps: usize) -> Arc<crate::fault::Fault> {
+        let grid = || GridField {
+            grid: StructuredGrid3D::new([0.0; 3], [2; 3], [1.0; 3]),
+            frame: None,
+            values: vec![0.0; 8],
+        };
+        Arc::new(crate::fault::Fault {
+            frame: [grid(), grid(), grid()],
+            cutters: Vec::new(),
+            regions: Default::default(),
+            profile: crate::instructions::profile_of(
+                fault_entry(&fault_recipe(), "f0").expect("an entry"),
+            )
+            .expect("a profile"),
+            displacement,
+            steps,
+        })
+    }
+
+    fn fault_maps() -> (HashMap<String, usize>, HashMap<String, usize>) {
+        let faults = ["f0", "f1", "f2"]
+            .iter()
+            .enumerate()
+            .map(|(i, n)| (n.to_string(), i))
+            .collect();
+        (HashMap::from([("s".to_string(), 0)]), faults)
+    }
+
+    #[test]
+    fn order_skips_zero_displacement_and_unknown_faults() {
+        let recipe = fault_recipe();
+        let mut model = crate::load::empty_model(&recipe).expect("a model");
+        model.features = vec![feature("s")];
+        let (indices, faults) = fault_maps();
+        link_faults(&recipe, &indices, &faults, &mut model);
+        assert_eq!(model.features[0].as_ref().unwrap().order, [2, 0]);
+    }
+
+    #[test]
+    fn displacement_and_steps_come_from_the_recipe() {
+        let recipe = fault_recipe();
+        let mut model = crate::load::empty_model(&recipe).expect("a model");
+        model.chain.faults = vec![fault(1.0, 10), fault(0.0, 10), fault(7.0, 4)];
+        let before = model.chain.faults.clone();
+        let (indices, faults) = fault_maps();
+        let names: Vec<String> = ["f0", "f1", "f2"].map(String::from).to_vec();
+        refresh_faults(&recipe, &names, &indices, &faults, &mut model).unwrap();
+        let got = &model.chain.faults;
+        assert!(!Arc::ptr_eq(&got[0], &before[0]));
+        assert_eq!(got[0].displacement, 5.0);
+        assert_eq!(got[1].displacement, 0.0);
+        assert!(Arc::ptr_eq(&got[1], &before[1]));
+        assert!(Arc::ptr_eq(&got[2], &before[2]));
+        assert_eq!(got[2].steps, 4);
     }
 }

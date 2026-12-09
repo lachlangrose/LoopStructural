@@ -172,8 +172,9 @@ fn mesh_order(method: InterpolatorType) -> Result<Option<Order>, &'static str> {
 /// Return the build job of a feature and the number of excluded data rows. `slot` is the
 /// index of the feature in the model. It solves nothing.
 ///
-/// `faults` is the chain and the chain indices of the faults of the foliation. It is not used
-/// yet. The errors of `buildable_foliation` apply. A setting or data that the engine cannot use
+/// `faults` is the chain and the chain indices of the faults of the foliation. With faults,
+/// `order`, `vector_order` and the shell order are these indices, and the support grows to hold
+/// the model box restored through the faults. The data rows are restored later. The errors of `buildable_foliation` apply. A setting or data that the engine cannot use
 /// gives `Instructions`. The job has no region: `apply_extents` sets them after the solves.
 pub(crate) fn make_job(
     def: &Definition,
@@ -181,8 +182,7 @@ pub(crate) fn make_job(
     slot: usize,
     faults: Option<(&FaultChain, &[usize])>,
 ) -> Result<(Job, usize), ModelError> {
-    // The faults of a foliation are not used yet.
-    let _ = faults;
+    let chain_order = faults.map_or_else(Vec::new, |(_, order)| order.to_vec());
     let model = &def.recipe().model;
     let entry = buildable_foliation(def.recipe(), feature)?;
 
@@ -248,7 +248,7 @@ pub(crate) fn make_job(
         ))
     };
     let frame = RigidTransform::from_optional(bbox.local_origin, bbox.local_rotation)?;
-    let support = support_geometry(bbox, buffer, nelements).map_err(support_error)?;
+    let support = support_geometry(bbox, buffer, nelements, faults).map_err(support_error)?;
     let (data, excluded) = data_tables(feature, &def.prepared_data(feature)?, frame.as_ref())?;
 
     let regularisation = settings.regularisation.unwrap_or(1.0);
@@ -317,15 +317,15 @@ pub(crate) fn make_job(
         name: feature.to_string(),
         grid,
         frame,
-        order: Vec::new(),
-        vector_order: Vec::new(),
+        order: chain_order.clone(),
+        vector_order: chain_order.clone(),
         data,
         inputs,
         orthogonal: Vec::new(),
         equality: Vec::new(),
         warm_start: false,
         feature: Some(FeatureShell {
-            order: Vec::new(),
+            order: chain_order,
             regions: Vec::new(),
         }),
         mesh,
@@ -409,6 +409,114 @@ mod tests {
                 make_job(&definition(settings), "a", 0, None).is_ok(),
                 "{settings}"
             );
+        }
+    }
+
+    /// A planar fault at x = 2 on the grid 0..4, with a throw of 8 along y for x > 2.
+    fn planar_chain() -> FaultChain {
+        use crate::fault::{BlockSettings, Extension, Fault, GridField, Profile, Profile1, Region};
+        let grid = StructuredGrid3D::new([0.0; 3], [5; 3], [1.0; 3]);
+        let field = |f: fn([f64; 3]) -> f64| {
+            let values = (0..grid.n_nodes())
+                .map(|n| {
+                    let (i, j, k) = grid.node_ijk(n);
+                    f([i as f64, j as f64, k as f64])
+                })
+                .collect();
+            GridField {
+                grid: grid.clone(),
+                frame: None,
+                values,
+            }
+        };
+        let fault = Fault {
+            frame: [
+                field(|p| p[0] - 2.0),
+                field(|p| (p[1] - 2.0) / 2.0),
+                field(|p| p[2]),
+            ],
+            cutters: Vec::new(),
+            regions: [
+                Vec::new(),
+                vec![Region::Sign {
+                    positive: true,
+                    fault: 0,
+                    vector: Some([1.0, 0.0, 0.0]),
+                    point: Some([2.0, 0.0, 0.0]),
+                }],
+                Vec::new(),
+            ],
+            profile: Profile {
+                scale: 1.0,
+                gx: Profile1::Ones,
+                gy: Profile1::SmoothPeak,
+                gz: Profile1::Ones,
+            },
+            displacement: 8.0,
+            steps: 1,
+        };
+        FaultChain {
+            faults: vec![std::sync::Arc::new(fault)],
+            block: BlockSettings {
+                side_epsilon: 1e-6,
+                extension: Extension::Mirror,
+                exact: 1.0,
+                limit: 1.0,
+                step: 0.1,
+            },
+        }
+    }
+
+    #[test]
+    fn a_faulted_job_has_the_chain_order_and_a_support_that_holds_the_restored_box() {
+        let text = r#"{"schema":"LoopStructural.GeologicalModelRecipe","version":2,"model":{
+            "bounding_box":{"origin":[0,0,0],"maximum":[4,4,4],"nsteps":[5,5,5]},
+            "stratigraphic_column":{"elements":[],"group_mapping":{}},
+            "features":[{"kind":"foliation","name":"a","settings":{"interpolatortype":"PLI"},
+            "data_source":{"kind":"inline","dataframe":{
+            "columns":["X","Y","Z","val"],"data":[[2.0,2.0,2.0,1.0]]}}}]}}"#;
+        let def = Definition::load(crate::recipe::parse(text, false).expect("recipe"), None)
+            .expect("definition");
+        let chain = planar_chain();
+        let (plain, _) = make_job(&def, "a", 0, None).expect("plain");
+        assert!(plain.order.is_empty() && plain.feature.as_ref().unwrap().order.is_empty());
+        let (job, _) = make_job(&def, "a", 0, Some((&chain, &[0]))).expect("faulted");
+        assert_eq!(job.order, vec![0]);
+        assert_eq!(job.vector_order, vec![0]);
+        assert_eq!(job.feature.as_ref().unwrap().order, vec![0]);
+        assert!(!job.data_restored);
+
+        // The mesh support holds the restored nodes of the grown box and is larger than the
+        // support with no fault.
+        let bounds = |job: &Job| {
+            let nodes = job.mesh.as_ref().expect("mesh").support.nodes();
+            nodes
+                .iter()
+                .fold(([f64::MAX; 3], [f64::MIN; 3]), |(lo, hi), p| {
+                    (
+                        std::array::from_fn(|k| lo[k].min(p[k])),
+                        std::array::from_fn(|k| hi[k].max(p[k])),
+                    )
+                })
+        };
+        let (lo, hi) = bounds(&job);
+        let (plain_lo, plain_hi) = bounds(&plain);
+        assert!((0..3).all(|k| lo[k] <= plain_lo[k] && hi[k] >= plain_hi[k]));
+        assert!((0..3).any(|k| lo[k] < plain_lo[k] || hi[k] > plain_hi[k]));
+        let sides = [crate::fault::Side::Free];
+        for i in 0..5 {
+            for j in 0..5 {
+                let p = [
+                    -1.2 + 6.4 * i as f64 / 4.0,
+                    -1.2 + 6.4 * j as f64 / 4.0,
+                    2.0,
+                ];
+                let q = chain.restore(&[0], p, false, &sides, &[false]);
+                assert!(
+                    (0..3).all(|k| lo[k] <= q[k] + 1e-9 && q[k] <= hi[k] + 1e-9),
+                    "{q:?}"
+                );
+            }
         }
     }
 }

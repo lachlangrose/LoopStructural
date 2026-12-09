@@ -77,6 +77,13 @@
       "commit": "ddcf959a",
       "review": "pass",
       "note": "expected failures until T027/T030: faulted_ (30), gold_uncut_ (2), s3_ (22), engine_update 1; clippy dead_code refresh_faults/link_faults until T027"
+    },
+    {
+      "wave": 12,
+      "base": "195471f0",
+      "commit": "pending",
+      "review": "pending",
+      "note": "clippy dead_code (fault_entry, refresh_faults, link_faults) until T027"
     }
   ],
   "runs": {
@@ -235,6 +242,18 @@
       }
     ],
     "T028": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T024": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T025": [
       {
         "model": "sonnet",
         "result": "pass"

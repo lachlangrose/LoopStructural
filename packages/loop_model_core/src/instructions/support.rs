@@ -1,6 +1,7 @@
 //! The support of a build job.
 
 use crate::error::ModelError;
+use crate::fault::{FaultChain, Side};
 use crate::mesh::search::Search;
 use crate::model::build::{MeshJob, MeshWeights};
 use crate::model::mesh_extra::{FaceQuadrature, MeshExtra, RecipeFaces};
@@ -91,22 +92,71 @@ fn base_grid(bbox: &BoundingBoxEntry, buffer: f64, nelements: f64) -> Result<Bas
     Ok((frame, low, cells, step))
 }
 
+/// Return the nodes of the model box grown by `DOMAIN_BUFFER`, on its `nsteps` grid, as the
+/// Python `regular_grid`: the world points that a faulted feature must hold.
+fn domain_points(bbox: &BoundingBoxEntry) -> Vec<[f64; 3]> {
+    let (low, high) = grow(bbox.origin, bbox.maximum, DOMAIN_BUFFER);
+    let axis = |k: usize, i: usize| {
+        let n = bbox.nsteps[k].max(1) as usize;
+        if n < 2 {
+            low[k]
+        } else {
+            low[k] + (high[k] - low[k]) * i as f64 / (n - 1) as f64
+        }
+    };
+    let [nx, ny, nz] = bbox.nsteps.map(|n| n.max(1) as usize);
+    let mut points = Vec::with_capacity(nx * ny * nz);
+    for i in 0..nx {
+        for j in 0..ny {
+            for l in 0..nz {
+                points.push([axis(0, i), axis(1, j), axis(2, l)]);
+            }
+        }
+    }
+    points
+}
+
 /// Return the support grid of a bounding box, in the local frame of the box. `buffer` is a
 /// fraction of the largest side. `nelements` is the target number of cells. `nsteps` of the
 /// grid counts nodes.
 ///
 /// The steps and their rounding are the steps of the Python support factory, then the
 /// domain growth of the Python feature builder.
+///
+/// With `restore` (the chain and the chain indices of the faults of
+/// the feature), the domain growth uses all the points of `domain_points`, restored through
+/// the faults and made local, as the Python `check_interpolation_geometry`. With `None` the
+/// domain is the 8 corners of the grown box.
 pub(crate) fn support_geometry(
     bbox: &BoundingBoxEntry,
     buffer: f64,
     nelements: f64,
+    restore: Option<(&FaultChain, &[usize])>,
 ) -> Result<StructuredGrid3D, ModelError> {
     let (frame, low, cells, step) = base_grid(bbox, buffer, nelements)?;
 
     // Domain growth. The step does not change.
-    let domain = grow(bbox.origin, bbox.maximum, DOMAIN_BUFFER);
-    let (domain_low, domain_high) = enclosure(domain, frame.as_ref());
+    let (domain_low, domain_high) = match restore {
+        None => enclosure(
+            grow(bbox.origin, bbox.maximum, DOMAIN_BUFFER),
+            frame.as_ref(),
+        ),
+        Some((chain, order)) => {
+            let sides = vec![Side::Free; chain.faults.len()];
+            let done = vec![false; chain.faults.len()];
+            let points = chain.restore_batch(order, &domain_points(bbox), false, &sides, &done, 0);
+            let mut lo = [f64::INFINITY; 3];
+            let mut hi = [f64::NEG_INFINITY; 3];
+            for p in points {
+                let q = frame.as_ref().map_or(p, |f| f.to_local(p));
+                for k in 0..3 {
+                    lo[k] = lo[k].min(q[k]);
+                    hi[k] = hi[k].max(q[k]);
+                }
+            }
+            (lo, hi)
+        }
+    };
     let grown_low: [f64; 3] = std::array::from_fn(|k| low[k].min(domain_low[k]));
     let nodes: [f64; 3] = std::array::from_fn(|k| {
         let end = (low[k] + cells[k] * step[k]).max(domain_high[k]);
@@ -364,7 +414,7 @@ mod tests {
             nsteps: [28, 28, 14],
             origin: [0.0; 3],
         };
-        let grid = support_geometry(&bbox, 0.2, 10_000.0).expect("grid");
+        let grid = support_geometry(&bbox, 0.2, 10_000.0, None).expect("grid");
         check(&grid, &expected);
     }
 
@@ -376,7 +426,7 @@ mod tests {
         let bbox: BoundingBoxEntry =
             serde_json::from_value(expected["recipe"]["model"]["bounding_box"].clone())
                 .expect("box");
-        let grid = support_geometry(&bbox, 0.3, 2000.0).expect("grid");
+        let grid = support_geometry(&bbox, 0.3, 2000.0, None).expect("grid");
         check(&grid, &expected);
     }
 
@@ -519,10 +569,10 @@ mod tests {
             origin: [0.0; 3],
         };
         let unit = bbox([1.0; 3]);
-        assert!(support_geometry(&unit, 0.2, 0.0).is_err());
-        assert!(support_geometry(&unit, 0.2, f64::NAN).is_err());
-        assert!(support_geometry(&unit, 0.2, 1e30).is_err());
-        assert!(support_geometry(&bbox([1.0, 1.0, 0.0]), 0.0, 10.0).is_err());
+        assert!(support_geometry(&unit, 0.2, 0.0, None).is_err());
+        assert!(support_geometry(&unit, 0.2, f64::NAN, None).is_err());
+        assert!(support_geometry(&unit, 0.2, 1e30, None).is_err());
+        assert!(support_geometry(&bbox([1.0, 1.0, 0.0]), 0.0, 10.0, None).is_err());
     }
 
     #[test]

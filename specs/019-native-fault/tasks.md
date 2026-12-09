@@ -308,7 +308,7 @@
     `unsupported_events`: also leave out the events of a fault that is not blocked and its cut events. A blocked fault stays an event.
     `Engine::extents` accepts a fault (`extents_of` already reads `cut_by`); a blocked fault gives `Blocked`. `fault_instructions` of a blocked fault gives `Blocked`.
 
-- [ ] T024 [US1] [M] Make `refresh_faults` and `link_faults` for uncut faults (plan D6).
+- [x] T024 [US1] [M] Make `refresh_faults` and `link_faults` for uncut faults (plan D6).
   - Files: `packages/loop_model_core/src/extents.rs`
   - Needs: T023
   - Wave: 12
@@ -317,7 +317,7 @@
     `link_faults`: set `Feature::order` of each built foliation: the chain indices (`fault_indices`) of its `faults` list, in list order, without the faults with displacement 0 (as Python). A fault that is not in the chain is not in the order.
     A profile error is `ModelError::Instructions`. Rules: `///` docs; clippy, fmt.
 
-- [ ] T025 [P] [US1] [M] Make the job of a faulted foliation (plan D6, "Foliation job").
+- [x] T025 [P] [US1] [M] Make the job of a faulted foliation (plan D6, "Foliation job").
   - Files: `packages/loop_model_core/src/instructions/mod.rs`, `packages/loop_model_core/src/instructions/support.rs`
   - Needs: T021, T023
   - Wave: 12
