@@ -237,7 +237,7 @@
     Update the doc comment of `model_from_fields`. The file is not trusted: no panic.
     Rules: `///` docs; clippy, fmt.
 
-- [ ] T018 [US3] [M] Check that Python loads the saved FDI and PLI models (SC-005).
+- [x] T018 [US3] [M] Check that Python loads the saved FDI and PLI models (SC-005).
   - Files: `tests/native/test_instruction_fixtures.py`
   - Needs: T002, T017
   - Wave: 11
