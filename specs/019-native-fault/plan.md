@@ -15,7 +15,8 @@ recommended default of each of its open points:
 - 018 OP3 and OP4: no effect here.
 
 Stage S1 and S2 can start before spec 018. Stages S3 to S6 need it. No change of
-the 018 plan is necessary.
+the 018 plan is necessary. S1 and S2 change some files that spec 018 also
+changes, so the build starts from the branch that has the build of spec 018.
 
 ## Open points
 
@@ -32,6 +33,9 @@ the 018 plan is necessary.
 | OP9 | An anisotropy row needs a reference direction that is not a field. | New variant `Reference::Direction([f64; 3])`. It breaks code with an exhaustive match of this public enum. | D3. |
 
 ## Answers
+
+2026-12-09, maintainer: "accept all". OP1 to OP9 take their recommended
+defaults.
 
 ## Summary
 
@@ -105,7 +109,7 @@ All paths are in this checkout.
 |---|---|---|---|
 | S1 | `rtol` and `atol` (D1) | core solve tests; foliation recipes with the 2 settings | OP2 |
 | S2 | Fault instructions and cubic profile (D2 to D4) | fault fixtures; no solve | OP3, OP5, OP6, OP9 |
-| S3 | Update with independent, uncut faults; displacement query; load of uncut faults (D5, D6, D8, D9, D11 load) | `an_fault_*`, `ex_fault_*`, `advanced_1` | S1, S2, spec 018, OP1, OP4 |
+| S3 | Update with independent, uncut faults; `Engine::extents` of a fault; displacement query; load of uncut faults (D3 extents, D5, D6, D8, D9, D11 load) | `an_fault_*`, `ex_fault_*`, `advanced_1` | S1, S2, spec 018, OP1, OP4 |
 | S4 | Cut faults and faulted bases, also in the load (D7, D11 load) | `basic_6`, `basic_7` | S3, OP7 |
 | S5 | Fault edits (D10) | SC-011 | S3 |
 | S6 | Save, round trip, Python load (D11 save) | SC-005 | S4 |
@@ -130,10 +134,15 @@ pub(crate) fn relative_limit(tol: f64, rtol: Option<f64>, atol: Option<f64>, b_n
 }
 ```
 
-  `CgState` and `conjugate_gradient_preconditioned` stop with it.
+  `CgState` and `conjugate_gradient_preconditioned` stop with it. Their
+  signatures do not change: the caller gives them the limit as `tol`.
   `session.rs` keeps this limit for the `f32` check (`res <= self.tol` today).
   `b` is the right side of the system that the Rust method solves.
-- ADMM does not read them. The solve report gets a warning.
+- The mesh methods (PLI, P2) do not use `session.rs`. They solve with
+  `SparseProblem::solve` and `solve_bounded` (`sparse.rs`, `sparse_admm.rs`).
+  `solve` uses the same limit, with `b` = `NormalOperator::rhs`.
+- ADMM (`session.rs` and `solve_bounded`) does not read them. The solve report
+  gets a warning.
 - `loop_model_core/src/instructions/mod.rs`: remove the 2 rejections. Write
   `solver_kwargs.rtol` and `atol` into the job settings, for foliations (all
   methods) and faults.
@@ -201,7 +210,10 @@ pub fn fault_instructions(&self, fault: &str) -> Result<FaultInstructions, Model
 ```
 
 `FaultInstructions` and `FaultGeometry` are re-exported in `lib.rs`.
-`Engine::extents` of 018 also accepts a fault.
+`Engine::extents` of 018 also accepts a fault. This part is in stage S3, because
+it needs spec 018. The errors of `Engine::fault_instructions` are as those of
+`instructions`: `UnknownFeature`, `UnsupportedEvents` (not a fault) and, from
+stage S3, `Blocked`.
 
 **Supported fault settings** (FR-005): `interpolatortype` (FDI only),
 `nelements` (default 10000), `buffer` (0.2), `tol` (1e-10 times the largest box
@@ -492,16 +504,16 @@ Rust paths without a prefix are under `packages/loop_model_core/`.
 | File | Change | Stage |
 |---|---|---|
 | `packages/loop_common_core/src/interpolator.rs` | D1 | S1 |
-| `packages/loop_interpolation_core/src/{settings.rs, cg.rs, session.rs, fdi_method.rs, mesh_method/method.rs}` | D1 | S1 |
+| `packages/loop_interpolation_core/src/{settings.rs, cg.rs, session.rs, sparse.rs, sparse_admm.rs, fdi_method.rs, mesh_method/method.rs}` | D1 | S1 |
 | `packages/loop_interpolation_core/tests/cg_tolerance.rs` (new) | D1 | S1 |
-| `src/instructions/mod.rs` | D1, D5, D6 | S1, S3 |
+| `src/instructions/mod.rs` | D1, D5, D6, new modules | S1 to S3 |
 | `src/instructions/profile.rs` (new) | D2 | S2 |
 | `src/instructions/fault.rs` (new) | D3, D4 | S2 |
 | `src/instructions/{rows.rs, support.rs}` | D3, D6 | S2, S3 |
 | `src/model/{build.rs, constraints.rs, fold.rs}` | `Reference::Direction` | S2 |
 | `packages/loop_model_core_py/src/lib.rs` | `Reference::Direction` | S2 |
 | `src/api.rs` | D3, D5, D6, D9, D11 | S2 to S6 |
-| `src/extents.rs` (of 018) | `refresh_faults`, `link_faults` | S3, S4 |
+| `src/extents.rs` (of 018) | `refresh_faults`, `link_faults`, extents of a fault | S3, S4 |
 | `src/fault/restore.rs` | D9 | S3 |
 | `src/edit.rs` | D10 | S5 |
 | `src/load.rs` | D2, D11 | S2 to S4 |
@@ -509,10 +521,11 @@ Rust paths without a prefix are under `packages/loop_model_core/`.
 | `examples/build_recipe.rs` | also write the displacement | S6 |
 | `tests/instructions_fault.rs` (new) | SC-001, SC-004, SC-009 | S2, S3 |
 | `tests/update_fault.rs` (new) | all other criteria | S3 to S6 |
-| `tests/{instructions.rs, update_foliation.rs, engine_update.rs, solved_fields.rs, edit.rs}` | changed expectations, new cases | S1 to S6 |
+| `tests/{instructions.rs, update_foliation.rs, engine_update.rs, solved_fields.rs, edit.rs, unconformity.rs}` (`unconformity.rs` is of 018) | changed expectations, new cases | S1 to S6 |
 | `tests/data/instructions/` (new files) | reference jobs and fault fields | S2, S3 |
 | `tests/native/{make_instruction_fixtures.py, test_instruction_fixtures.py}` | references, Python load | S1 to S6 |
 | `ROADMAP.md` | stage status | last |
+| `specs/019-native-fault/{baseline.md, verification.md}` | records of the build | first, last |
 
 Changed expectations of 017 and 018: a recipe with `rtol`/`atol` now gives a job
 (was an error); a fault-only recipe now builds its fault
@@ -546,7 +559,7 @@ Files: `<case>__<feature>.json`, and `<case>__faults.fields.npz` for the cases o
   (fault names) and `cuts`. The cut regions of faults stay, because the domain
   growth reads them.
 - Fault instructions are compared with no fields; the cuts are checked through
-  `Engine::extents`.
+  `Engine::extents` (from stage S3).
 - For a faulted foliation, the Rust test copies the recipe, the data and the
   fields file to a temporary folder, loads, and calls `instructions`. Fault
   fields come from the file; no solve runs. This needs the load of D11: uncut
@@ -562,6 +575,10 @@ Files: `<case>__<feature>.json`, and `<case>__faults.fields.npz` for the cases o
    for the 6 faults of `advanced_1`.
 3. Geometry updates: see below.
 4. `rtol`/`atol` (OP2): the script adds the recipe values to `settings`.
+5. Sign of a computed normal (OP6): no SC-001 case uses this branch. A stated
+   test checks the rule.
+6. Zero field (OP3): no SC-001 case has a cross product coordinate. The stated
+   case below checks the zero values. No gradient is compared.
 
 **Cases that Python cannot give natively** (SC-004):
 
@@ -665,7 +682,9 @@ Gaps and limits:
 - No golden case uses `points: true`, `fault_pitch` or `force_mesh_geometry:
   true`. Add 2 small inline fixtures to the script: `points` with `fault_pitch`,
   and `force_mesh_geometry`.
-- FR-014: no golden case has a faulted base that cuts. The test is a stated case.
+- FR-014: `basic_6` and `basic_7` have faulted bases that cut (`strati` and
+  `nconf`), so SC-002 covers them. A stated case also checks the NaN points at a
+  known level.
 - SC-001 compares faulted foliation jobs with fault frames that Python solved,
   not with frames of the engine (OP4).
 - SC-002 uses only the 6 named cases; the reference ids of the other fault cases

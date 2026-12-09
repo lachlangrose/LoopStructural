@@ -171,9 +171,12 @@ A user saves a built faulted model and loads it again without a solve.
 - A fault with too little data to find its geometry (no trace length and no
   major axis), and no explicit geometry: as in Python, the engine builds from
   the raw data only, and the report has a warning that names the fault.
-- A coordinate of the frame with no data: as in Python. Coordinate 2 is the
-  cross product of the other two, and a coordinate that Python makes a zero
-  field is a zero field.
+- A coordinate of the frame with no data: it has the values of Python. Where
+  Python makes coordinate 2 a cross product, the engine makes a zero field
+  (difference 6 of FR-002).
+- A geometry update of the strike vector has no effect, as in Python, and the
+  report has a warning that names the fault.
+- A fault cut by a surface that this fault moves is blocked.
 - A fault with a `regions` entry, or cut by a source that is blocked or is not a
   foliation: the fault is blocked, with each feature that depends on it.
 - A point where no fault acts has displacement zero.
@@ -199,6 +202,15 @@ A user saves a built faulted model and loads it again without a solve.
      setting stays, also a recipe value of the anisotropy. The support comes from
      the new geometry and does not accumulate. Python also changes other
      settings and appears to grow the support.
+
+  4. If the recipe gives `rtol` or `atol`, the solve stops at the scipy rule of
+     Python. The Python native jobs drop both settings. A solve with
+     inequality rows does not use them, and gives a warning.
+  5. With no normal data, the sign of the computed normal follows a fixed rule:
+     its largest component is positive. In Python the sign depends on the
+     numerical library.
+  6. A frame coordinate that Python makes a cross product is a zero field. The
+     values agree. The gradient of this coordinate is not given.
 
   A further difference MUST be accepted by the maintainer and added to this
   list.
@@ -226,8 +238,10 @@ A user saves a built faulted model and loads it again without a solve.
 - **FR-010** (story 5): The engine MUST save and read the solved fields of a
   model with faults.
 - **FR-011** (story 6): The engine MUST give the fault displacement at points.
-  It is one scalar at each point, summed over the active faults, with the sign
-  that Python uses.
+  It is one scalar at each point, in model units, summed over the faults with a
+  displacement other than 0. It obeys the cuts of each fault, and has the sign
+  that Python uses. It is the per-fault quantity of Python, not the model query
+  of Python, which has no unit and ignores cuts.
 - **FR-012** (story 1): The Rust path MUST NOT need Python.
 - **FR-013** (story 1): A fault that the engine can build MUST NOT be an
   unsupported event of spec 017. Thus unit ids work, and a save holds the solved
@@ -249,6 +263,9 @@ A user saves a built faulted model and loads it again without a solve.
   solve order, the orthogonality rows, the order of the faults of a feature, the
   cuts, the displacement, the profile and the steps. The jobs of faulted
   foliations are included.
+  The support of a faulted foliation depends on the solved faults. Its
+  instructions give an error until its faults are built, and the comparison
+  uses fault frames that Python solved.
 - **SC-002**: For `ex_basic_6_unconformities_and_faults`,
   `ex_basic_7_fault_parameters_a` to `d` and `ex_advanced_1_map_with_faults`,
   100 % of the unit ids agree with the stored reference ids, for the reference
@@ -304,7 +321,8 @@ A user saves a built faulted model and loads it again without a solve.
 
 ## Dependencies
 
-Spec 018 (unconformities), for cut faults.
+Spec 018 (unconformities). The update of faulted models, cut faults and
+faulted bases need it. The solver settings and the fault instructions do not.
 
 ## Clarifications
 
@@ -347,3 +365,15 @@ foliation, applied here by the author: such a fault is blocked.
 - **Q** What does the displacement query give? **A** The same as Python.
 - **Q** Which tolerances? **A** 1e-8 for the profile and 1e-3 for solved
   displacements, both relative to the fault displacement.
+
+2026-12-09, after the plan (the maintainer accepted the defaults):
+
+- **Q** Which Python displacement is "the same as Python"? **A** The per-fault
+  one, summed.
+- **Q** How do `rtol` and `atol` stop a solve? **A** The scipy rule when given,
+  else no change.
+- **Q** There is no cross-product field. **A** A zero field.
+- **Q** How are faulted foliations compared? **A** With fault frames that Python
+  solved.
+- **Q** SC-002 or SC-010 fails because of difference 2? **A** Keep the
+  tolerances, measure both, and ask the maintainer.

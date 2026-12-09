@@ -18,6 +18,13 @@ code, not against their plans. All `file:line` references are to it.
 
 ## Answers
 
+2026-12-09, maintainer: "accept all". OP1 to OP4 take their recommended
+defaults.
+
+After this plan, SC-001 of the spec was changed to agree with OP1: a job holds
+no cut, and a separate query gives the cuts. The text of OP1 in the table shows
+the earlier form of SC-001.
+
 ## Summary
 
 A cut and a base restriction are applied **after** the solves, in one pass over
@@ -293,6 +300,7 @@ All Rust paths are under `packages/loop_model_core/`.
 | `tests/data/instructions/<case>__<feature>.json` (7 new) | reference jobs |
 | `tests/native/make_instruction_fixtures.py`, `test_instruction_fixtures.py` | cuts, new cases, Python load |
 | `ROADMAP.md` | stage status |
+| `specs/018-native-unconformity/baseline.md`, `verification.md` (new) | test results before and after |
 
 `.github/workflows/native.yml` does not change: it runs the pytest file.
 
@@ -351,7 +359,7 @@ the extent of the cut foliation; a failed update restores the extents.
 **Stated cases** (SC-004), with flat foliations (value = z - level):
 
 - onlap: the base has values only at or below the value; the cut foliation with
-  `keep: above` only at or above it;
+  `keep: above` only at or above it; with a column, the unit ids follow both;
 - PLI base and P2 base (small `nelements`): the NaN points of the cut
   foliation, away from the surface, are those above the level;
 - one cut foliation with method PLI and one with P2;
@@ -362,7 +370,10 @@ the extent of the cut foliation; a failed update restores the extents.
 no list entry; a list entry with no cut; a blocked base and a chain of 2 cuts
 (report `blocked`); a cut from a fault source; a gradient is NaN where the value
 is NaN; a point exactly on the value is kept by both sides
-(`model_eval.rs`, a hand-made field).
+(`model_eval.rs`, a hand-made field). In the same test, a NaN source value is
+outside for both sides. Also: a cut reads the raw field of its source, also
+where the source itself has no value; the errors of `Engine::extents`; and with
+a cut of a fault, unit ids and the save of fields still fail (FR-010).
 
 **Save and load** (SC-005): FDI, PLI, P2. Save, load with a factory that panics,
 `stale` empty, 0 solves, equal ids and equal NaN points, values within

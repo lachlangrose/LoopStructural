@@ -165,9 +165,10 @@ A user saves a built model and loads it again without a solve.
 - **SC-001**: For `an_erosional_unconformity`, `ex_basic_4_multiple_groups`,
   `ex_basic_5_using_stratigraphic_column` and `ex_advanced_1_map_processor`,
   the instructions of each foliation are equal to the Python job, with "equal"
-  as in SC-001 of spec 017. "Equal" also includes the source, the value and the
-  side of each cut and base restriction. It does not include the solved values
-  of a base. For each foliation, the points with no value agree with Python for
+  as in SC-001 of spec 017. A job holds no cut before a solve. So the engine
+  gives the cuts and base restrictions of a feature in a separate query, and
+  their source, value and side are equal to those of Python. The solved values
+  of a base are not compared. For each foliation, the points with no value agree with Python for
   the reference points that are farther than 1e-3 times the largest box side
   from a cut.
 - **SC-002**: For `an_erosional_unconformity` and
@@ -226,3 +227,10 @@ Specs 016 (recipe model) and 017 (foliation build).
 - **Q** Where is it reported? **A** In the report of an update.
 - **Q** A cut whose source is not a foliation? **A** Report the cut foliation as
   blocked.
+
+2026-12-09, after the plan (the maintainer accepted the defaults):
+
+- **Q** How are cuts compared, when a job cannot hold them? **A** With a
+  separate query of the cuts of a feature.
+- **Q** Two adjacent column markers? **A** Compare only the marker immediately
+  below the group.
