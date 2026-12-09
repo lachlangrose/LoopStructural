@@ -538,6 +538,66 @@ fn us1_interfaces_mode_with_no_orientation_is_blocked() {
 }
 
 #[test]
+fn us1_a_filter_that_removes_each_orientation_blocks_an_interfaces_group() {
+    let filtered = json!({
+        "name": "m",
+        "mode": "interfaces",
+        "exclude": {"kinds": ["orientation"]},
+    });
+    let mut engine = model(&one_group(filtered, &interface_rows()));
+    let (data, report) = engine.constraints("m").expect("constraints");
+    assert_eq!(report.mode, GroupMode::Interfaces);
+    assert!(col(&data, "gx").iter().all(|v| v.is_nan()));
+    let reason = report.blocked.as_deref().expect("the group is blocked");
+    assert!(reason.contains("orientation"), "{reason}");
+    let update = engine.update().expect("update");
+    assert_eq!(update.blocked, vec!["m".to_string()]);
+}
+
+#[test]
+fn us1_a_filter_that_removes_thickness_rows_changes_the_median() {
+    let mut rows = vec![
+        obs("p", "thickness", [100.0, 100.0, 100.0]).thick(8.0),
+        obs("p", "thickness", [200.0, 100.0, 100.0]).thick(14.0),
+        obs("p", "thickness", [300.0, 100.0, 100.0]).thick(10.0),
+        obs("p", "thickness", [400.0, 100.0, 100.0]).thick(100.0),
+        obs("p", "thickness", [500.0, 100.0, 100.0]).thick(200.0),
+    ];
+    rows.extend(plane("p", "base", 400.0));
+    rows.extend(plane("p", "top", 410.0));
+    rows.extend(normals("p"));
+    let medians = |block: Value| {
+        let mut engine = model(&one_group(block, &rows));
+        engine.update().expect("update");
+        engine.boundary_values("m").expect("boundary values")
+    };
+    assert_list(&medians(block("m")), &[0.0, 14.0, NAN]);
+    let filtered = json!({
+        "name": "m",
+        "settings": {"nelements": 1000},
+        "exclude": {"rows": [{"row": 3}, {"row": 4}]},
+    });
+    assert_list(&medians(filtered), &[0.0, 10.0, NAN]);
+}
+
+#[test]
+fn us1_the_top_of_the_top_unit_of_a_group_under_an_erode_is_excluded_in_interfaces_mode() {
+    let rows = vec![
+        obs("a", "top", [100.0, 100.0, 100.0]),
+        obs("b", "top", [200.0, 100.0, 100.0]),
+    ];
+    let forced = json!({"name": "g0", "mode": "interfaces"});
+    let engine = model(&two_groups(forced, block("g1"), &rows));
+    let (data, report) = engine.constraints("g0").expect("constraints");
+    assert_eq!(report.mode, GroupMode::Interfaces);
+    assert_col(&data, "X", &[100.0]);
+    assert_eq!(report.excluded.len(), 1);
+    assert_eq!(report.excluded[0].row, 1);
+    let reason = &report.excluded[0].reason;
+    assert!(reason.contains("no top boundary"), "{reason}");
+}
+
+#[test]
 fn us1_an_unknown_group_gives_an_error() {
     let engine = model(&flat_interfaces(vec![]));
     assert!(engine.constraints("nothing").is_err());

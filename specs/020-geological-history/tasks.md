@@ -691,7 +691,7 @@ the scratchpad copy `zz_review_scratch.rs`; each fix adds its own test.
   - Wave: 22
   - Done when: `cargo test --release --test impact --test convert_v2` passes in `packages/loop_model_core`.
   - Context: plan.md "Answers" 2026-12-10. Tests: a `Data` edit of a basement `top` row names the lowest group function with `NewSolve` and makes it stale; a `Replace` of the basement event with `enabled: false` or a new `data_source` names it too. Minor 7: the SC-002 `faults` check also fails when a version 2 feature with a `faults` list is missing from the version 3 recipe.
-- [ ] T058 [Fix] [M] Use the row rules of `group_data` in the counts of the resolve (major 3, minor 8).
+- [x] T058 [Fix] [M] Use the row rules of `group_data` in the counts of the resolve (major 3, minor 8).
   - Files: `packages/loop_model_core/src/history/resolve.rs` (`count_observations`, `derive_group`), `packages/loop_model_core/src/observations.rs`, `packages/loop_model_core/tests/observations.rs`
   - Needs: T056
   - Wave: 23

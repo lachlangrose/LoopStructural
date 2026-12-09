@@ -132,7 +132,12 @@
     },
     {
       "wave": 22,
-      "base": "dddac9d83a43113dbdbf6ecb866d96aa21ee8824"
+      "base": "dddac9d83a43113dbdbf6ecb866d96aa21ee8824",
+      "commit": "f0b3e769d820bb02f35cbeb0beb54ed62905863a"
+    },
+    {
+      "wave": 23,
+      "base": "f0b3e769d820bb02f35cbeb0beb54ed62905863a"
     }
   ],
   "runs": {
@@ -541,13 +546,19 @@
         "model": "sonnet",
         "result": "pass"
       }
+    ],
+    "T058": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
     ]
   },
   "findings": {
     "found": 55,
     "rejected": 1,
     "dropped": 2,
-    "fixed": 22,
+    "fixed": 24,
     "open_minor": [
       "T005: #[allow(clippy::large_enum_variant)] on HistoryEvent (history/mod.rs) keeps the plan D2 types; a Box would change them. User decision.",
       "T012: examples/convert_recipe/main.rs duplicates convert::is_json",

@@ -3,7 +3,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
-use crate::data::{CellValue, DataTarget, RawColumn, RawTable};
+use crate::data::{DataTarget, RawColumn, RawTable};
 use crate::error::ModelError;
 use crate::recipe::{
     Colour, CutEntry, DataSource, FaultEntry, Feature, FoliationEntry, Keep, ModelSection, Recipe,
@@ -11,8 +11,10 @@ use crate::recipe::{
 };
 
 use super::{
-    ContactType, GroupBlock, GroupMode, HistoryEvent, HistoryRecipe, UnconformityEvent, UnitEvent,
+    ContactType, GroupBlock, GroupMode, HistoryEvent, HistoryRecipe, ObservationFilter,
+    UnconformityEvent, UnitDataKind, UnitEvent,
 };
+use crate::observations::{RowColumns, RowRules, kind_name};
 
 /// The version of the recipe that `resolve_history` makes.
 const RESOLVED_VERSION: u32 = 2;
@@ -453,6 +455,8 @@ struct Planned<'a> {
     below: Option<(String, ContactType)>,
     /// The unconformity above, and its type.
     above: Option<(String, ContactType)>,
+    /// The filter of the group block.
+    filter: Option<&'a ObservationFilter>,
 }
 
 /// The table that a feature reads, if it has one.
@@ -587,6 +591,7 @@ fn plan_groups<'a>(
             units,
             below: group.below,
             above: group.above,
+            filter: block.and_then(|b| b.exclude.as_ref()),
         });
     }
     for group in &planned {
@@ -609,12 +614,19 @@ struct UnitCounts {
     kinds: BTreeMap<String, usize>,
     /// The thickness values of the rows of the kind `thickness`.
     thicknesses: Vec<f64>,
+    /// The number of `top` rows of the top unit that interfaces mode does not use. They are in
+    /// `kinds`.
+    open_tops: usize,
 }
 
 impl UnitCounts {
-    /// The number of rows of all kinds.
-    fn total(&self) -> usize {
-        self.kinds.values().sum()
+    /// The number of rows of all kinds that a group in this mode uses.
+    fn total(&self, mode: GroupMode) -> usize {
+        let all: usize = self.kinds.values().sum();
+        match mode {
+            GroupMode::Interfaces => all - self.open_tops,
+            GroupMode::Values => all,
+        }
     }
 
     /// The number of rows of one kind.
@@ -641,49 +653,57 @@ fn row_count(table: &RawTable) -> usize {
     })
 }
 
-/// The text of a cell. An empty text and a cell of another type give `None`.
-fn text_at(column: Option<&RawColumn>, row: usize) -> Option<&str> {
-    match column {
-        Some(RawColumn::Value(cells)) => match cells.get(row) {
-            Some(CellValue::Text(t)) if !t.is_empty() => Some(t.as_str()),
-            _ => None,
-        },
-        _ => None,
-    }
-}
-
-/// Step 4: count the observation rows of each unit name.
+/// Step 4: count the observation rows of each unit name, for each group.
+///
+/// A group counts only the rows that it keeps by the row rules of `group_data` (the rules that
+/// do not depend on the mode, the boundaries or the method). The result has one map for each
+/// group, in the order of `planned`.
 fn count_observations(
     tables: &BTreeMap<DataTarget, Arc<RawTable>>,
-) -> BTreeMap<String, UnitCounts> {
-    let mut counts: BTreeMap<String, UnitCounts> = BTreeMap::new();
-    for (target, table) in tables {
-        let fixed = match target {
-            DataTarget::Model => None,
-            DataTarget::Unit(name) => Some(name.as_str()),
-            DataTarget::Feature(_) => continue,
-        };
-        let unit_column = column(table, "unit");
-        let kind_column = column(table, "kind");
-        let thickness_column = match column(table, "thickness") {
-            Some(RawColumn::Number(values)) => Some(values),
-            _ => None,
-        };
-        for row in 0..row_count(table) {
-            let Some(unit) = fixed.or_else(|| text_at(unit_column, row)) else {
-                continue;
+    planned: &[Planned<'_>],
+    basement: Option<&str>,
+) -> Vec<BTreeMap<String, UnitCounts>> {
+    let unit_names: Vec<Vec<&str>> = planned
+        .iter()
+        .map(|g| g.units.iter().map(|(_, u)| u.name.as_str()).collect())
+        .collect();
+    let mut result = Vec::with_capacity(planned.len());
+    for (index, group) in planned.iter().enumerate() {
+        let onlap = matches!(group.above, Some((_, ContactType::Onlap)));
+        let rules = RowRules::new(basement, &unit_names, index, onlap, group.filter);
+        let mut counts: BTreeMap<String, UnitCounts> = BTreeMap::new();
+        for (target, table) in tables {
+            let fixed = match target {
+                DataTarget::Model => None,
+                DataTarget::Unit(name) => Some(name.as_str()),
+                DataTarget::Feature(_) => continue,
             };
-            let kind = text_at(kind_column, row).unwrap_or("");
-            let entry = counts.entry(unit.to_string()).or_default();
-            *entry.kinds.entry(kind.to_string()).or_insert(0) += 1;
-            if kind == "thickness"
-                && let Some(&value) = thickness_column.and_then(|v| v.get(row))
-            {
-                entry.thicknesses.push(value);
+            let columns = RowColumns::new(table);
+            let thickness_column = match column(table, "thickness") {
+                Some(RawColumn::Number(values)) => Some(values),
+                _ => None,
+            };
+            for row in 0..row_count(table) {
+                let Some(unit) = columns.unit_of(fixed, row) else {
+                    continue;
+                };
+                let Ok((_, _, kind)) = rules.check(&columns, fixed, unit, row, false) else {
+                    continue;
+                };
+                let open = rules.check(&columns, fixed, unit, row, true).is_err();
+                let entry = counts.entry(unit.to_string()).or_default();
+                *entry.kinds.entry(kind_name(kind).to_string()).or_insert(0) += 1;
+                entry.open_tops += usize::from(open);
+                if kind == UnitDataKind::Thickness
+                    && let Some(&value) = thickness_column.and_then(|v| v.get(row))
+                {
+                    entry.thicknesses.push(value);
+                }
             }
         }
+        result.push(counts);
     }
-    counts
+    result
 }
 
 /// The median of the finite values above 0. An even count gives the mean of the two middle
@@ -749,7 +769,7 @@ fn derive_group(
         .iter()
         .map(|u| u.name.as_str())
         .chain(extra_unit)
-        .any(|n| observed(n).is_some_and(|c| c.total() > 0));
+        .any(|n| observed(n).is_some_and(|c| c.total(mode) > 0));
     let any_orientation = units
         .iter()
         .any(|u| observed(&u.name).is_some_and(|c| c.count("orientation") > 0));
@@ -1211,14 +1231,14 @@ pub(crate) fn resolve_history(
     let declared = source.model.features.as_deref().unwrap_or(&[]);
     let raw = split_groups(&source.model.history)?;
     let planned = plan_groups(&source.model.history, declared, raw)?;
-    let counts = count_observations(tables);
     let basement_name = events.basement.as_ref().map(|b| b.name.as_str());
+    let counts = count_observations(tables, &planned, basement_name);
     let groups: Vec<HistoryGroup> = planned
         .iter()
         .enumerate()
         .map(|(index, group)| {
             let extra = if index == 0 { basement_name } else { None };
-            derive_group(group, &events.ids, &counts, extra)
+            derive_group(group, &events.ids, &counts[index], extra)
         })
         .collect();
     let spans = group_spans(&planned);

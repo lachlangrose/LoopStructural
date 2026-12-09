@@ -9,7 +9,8 @@ use crate::data::{DataTarget, PreparedData, RawColumn, RawTable, prepare_data};
 use crate::definition::Definition;
 use crate::error::ModelError;
 use crate::history::{
-    GroupMode, History, HistoryEvent, HistoryGroup, HistoryRecipe, ObservationFilter, UnitDataKind,
+    ContactType, GroupMode, History, HistoryEvent, HistoryGroup, HistoryRecipe, ObservationFilter,
+    UnitDataKind,
 };
 
 /// The value of an open bound of a boundary.
@@ -259,7 +260,7 @@ fn parse_kind(text: &str) -> Option<UnitDataKind> {
 }
 
 /// The name of a kind, as it is in a table.
-fn kind_name(kind: UnitDataKind) -> &'static str {
+pub(crate) fn kind_name(kind: UnitDataKind) -> &'static str {
     match kind {
         UnitDataKind::Top => "top",
         UnitDataKind::Base => "base",
@@ -280,6 +281,171 @@ fn filter_of<'a>(source: &'a HistoryRecipe, group: &HistoryGroup) -> Option<&'a 
     })
 }
 
+/// The columns of a table that the row rules read.
+pub(crate) struct RowColumns<'a> {
+    /// The column `unit`.
+    unit: Option<&'a RawColumn>,
+    /// The column `kind`.
+    kind: Option<&'a RawColumn>,
+    /// The columns `X`, `Y` and `Z`.
+    position: [Option<&'a [f64]>; 3],
+    /// The column `val`.
+    val: Option<&'a [f64]>,
+}
+
+impl<'a> RowColumns<'a> {
+    /// The columns of a table.
+    pub(crate) fn new(table: &'a RawTable) -> Self {
+        RowColumns {
+            unit: column(table, "unit"),
+            kind: column(table, "kind"),
+            position: ["X", "Y", "Z"].map(|name| numbers(table, name)),
+            val: numbers(table, "val"),
+        }
+    }
+
+    /// The name of the unit of a row. A table of a unit gives `fixed`. A row with no `unit`
+    /// cell gives `None`.
+    pub(crate) fn unit_of(&self, fixed: Option<&'a str>, row: usize) -> Option<&'a str> {
+        fixed.or_else(|| text_at(self.unit, row))
+    }
+}
+
+/// The rules of the rows of one group that do not depend on the mode, the boundaries or the
+/// method (the steps 1 and 2 of the plan D9).
+///
+/// `select` and the counts of the resolve use the same rules, so that the block decisions and
+/// the thickness median come from the rows that the group keeps.
+pub(crate) struct RowRules<'a> {
+    /// The place of each unit name.
+    places: BTreeMap<&'a str, Place>,
+    /// The index of the group.
+    index: usize,
+    /// The number of units of the group.
+    unit_count: usize,
+    /// True when the group is the last group, so the top of the model is open.
+    open_above: bool,
+    /// True when an onlap is directly above the group, so its top unit has a top boundary.
+    onlap_above: bool,
+    /// The filter of the group block.
+    filter: Option<&'a ObservationFilter>,
+    /// The rows that the filter leaves out, as `(unit table, row)`.
+    skipped_rows: BTreeSet<(Option<&'a str>, usize)>,
+}
+
+impl<'a> RowRules<'a> {
+    /// The rules of the group `index`.
+    ///
+    /// `groups` has the unit names of each group, oldest first. `onlap_above` is true when an
+    /// onlap is directly above the group.
+    pub(crate) fn new(
+        basement: Option<&'a str>,
+        groups: &[Vec<&'a str>],
+        index: usize,
+        onlap_above: bool,
+        filter: Option<&'a ObservationFilter>,
+    ) -> Self {
+        let mut places: BTreeMap<&str, Place> = BTreeMap::new();
+        if let Some(name) = basement {
+            places.insert(name, Place::Basement);
+        }
+        for (g, names) in groups.iter().enumerate() {
+            for (u, &name) in names.iter().enumerate() {
+                places.insert(name, Place::Unit { group: g, unit: u });
+            }
+        }
+        let skipped_rows = filter
+            .and_then(|f| f.rows.as_ref())
+            .map(|rows| rows.iter().map(|r| (r.unit.as_deref(), r.row)).collect())
+            .unwrap_or_default();
+        RowRules {
+            places,
+            index,
+            unit_count: groups.get(index).map_or(0, Vec::len),
+            open_above: index + 1 == groups.len(),
+            onlap_above,
+            filter,
+            skipped_rows,
+        }
+    }
+
+    /// Check one row. A row that the group keeps gives its unit index in the group, whether it
+    /// is a basement row and its kind. A row that it does not use gives the reason.
+    ///
+    /// `fixed` is the unit of a table of a unit, `None` for the table of the model. In
+    /// `interfaces` mode, the `top` of the top unit of a group has no top boundary unless an
+    /// onlap lies on the group. In values mode a group that is not the last group has a top
+    /// boundary when the thickness of its top unit is known, and `select` checks that.
+    pub(crate) fn check(
+        &self,
+        columns: &RowColumns<'_>,
+        fixed: Option<&str>,
+        name: &str,
+        row: usize,
+        interfaces: bool,
+    ) -> Result<(usize, bool, UnitDataKind), String> {
+        let place = self
+            .places
+            .get(name)
+            .ok_or_else(|| format!("the unit '{name}' is not in the history"))?;
+        let (unit, basement) = match *place {
+            Place::Basement if self.index == 0 => (0, true),
+            Place::Unit { group: g, unit } if g == self.index => (unit, false),
+            _ => return Err(format!("the unit '{name}' belongs to another group")),
+        };
+        let kind_text = text_at(columns.kind, row).unwrap_or("");
+        let kind =
+            parse_kind(kind_text).ok_or_else(|| format!("the kind '{kind_text}' is not known"))?;
+        if let Some(f) = self.filter {
+            if f.kinds.as_ref().is_some_and(|k| k.contains(&kind)) {
+                return Err(format!(
+                    "the filter of the group leaves out the kind '{}'",
+                    kind_name(kind)
+                ));
+            }
+            if f.units
+                .as_ref()
+                .is_some_and(|u| u.iter().any(|n| n == name))
+            {
+                return Err(format!(
+                    "the filter of the group leaves out the unit '{name}'"
+                ));
+            }
+        }
+        if self.skipped_rows.contains(&(fixed, row)) {
+            return Err(format!("the filter of the group leaves out the row {row}"));
+        }
+        if basement && kind != UnitDataKind::Top {
+            return Err(format!(
+                "the basement '{name}' gives only the kind 'top', not '{}'",
+                kind_name(kind)
+            ));
+        }
+        if kind != UnitDataKind::Thickness {
+            let point = columns.position.map(|c| number_at(c, row));
+            if !point.iter().all(|v| v.is_finite()) {
+                return Err("the position is not finite".into());
+            }
+        }
+        if kind == UnitDataKind::Top
+            && !basement
+            && !self.onlap_above
+            && (self.open_above || interfaces)
+            && unit + 1 == self.unit_count
+        {
+            return Err(if self.open_above {
+                "the top of the top unit of the model is open above".into()
+            } else {
+                "the top of the top unit of the group has no top boundary".into()
+            });
+        }
+        if kind == UnitDataKind::Value && number_at(columns.val, row).is_nan() {
+            return Err("the row has no value".into());
+        }
+        Ok((unit, basement, kind))
+    }
+}
+
 /// Choose the rows that a group uses (steps 1 and 2 of the plan D9).
 ///
 /// The rows are the rows of the table of the model that have a `unit` cell, then the rows of
@@ -298,23 +464,20 @@ fn select<'a>(
         .position(|g| g.name == group)
         .ok_or_else(|| group_error(group, "the history has no group of this name".into()))?;
     let this = &history.groups[index];
-    let unit_count = this.units.len();
-    let open_above = index + 1 == history.groups.len();
     let values_mode = this.mode == GroupMode::Values;
-    let filter = filter_of(source, this);
-    let mut places: BTreeMap<&str, Place> = BTreeMap::new();
-    if let Some(basement) = &history.basement {
-        places.insert(basement.name.as_str(), Place::Basement);
-    }
-    for (g, other) in history.groups.iter().enumerate() {
-        for (u, unit) in other.units.iter().enumerate() {
-            places.insert(unit.name.as_str(), Place::Unit { group: g, unit: u });
-        }
-    }
-    let skipped_rows: BTreeSet<(Option<&str>, usize)> = filter
-        .and_then(|f| f.rows.as_ref())
-        .map(|rows| rows.iter().map(|r| (r.unit.as_deref(), r.row)).collect())
-        .unwrap_or_default();
+    let unit_names: Vec<Vec<&str>> = history
+        .groups
+        .iter()
+        .map(|g| g.units.iter().map(|u| u.name.as_str()).collect())
+        .collect();
+    let onlap = matches!(this.above, Some((_, ContactType::Onlap)));
+    let rules = RowRules::new(
+        history.basement.as_ref().map(|b| b.name.as_str()),
+        &unit_names,
+        index,
+        onlap,
+        filter_of(source, this),
+    );
     let mut list: Vec<(DataTarget, &RawTable)> = Vec::new();
     if let Some(table) = tables.get(&DataTarget::Model) {
         list.push((DataTarget::Model, table.as_ref()));
@@ -341,62 +504,16 @@ fn select<'a>(
             DataTarget::Unit(name) => Some(name.as_str()),
             _ => None,
         };
-        let unit_column = column(raw, "unit");
-        let kind_column = column(raw, "kind");
-        let (xs, ys, zs) = (numbers(raw, "X"), numbers(raw, "Y"), numbers(raw, "Z"));
-        let vals = numbers(raw, "val");
+        let columns = RowColumns::new(raw);
         for row in 0..row_count(raw) {
-            let Some(name) = fixed.or_else(|| text_at(unit_column, row)) else {
+            let Some(name) = columns.unit_of(fixed, row) else {
                 continue;
             };
             let verdict: Result<Kept, String> = (|| {
-                let place = places
-                    .get(name)
-                    .ok_or_else(|| format!("the unit '{name}' is not in the history"))?;
-                let (unit, basement) = match *place {
-                    Place::Basement if index == 0 => (0, true),
-                    Place::Unit { group: g, unit } if g == index => (unit, false),
-                    _ => return Err(format!("the unit '{name}' belongs to another group")),
-                };
-                let kind_text = text_at(kind_column, row).unwrap_or("");
-                let kind = parse_kind(kind_text)
-                    .ok_or_else(|| format!("the kind '{kind_text}' is not known"))?;
-                if let Some(f) = filter {
-                    if f.kinds.as_ref().is_some_and(|k| k.contains(&kind)) {
-                        return Err(format!(
-                            "the filter of the group leaves out the kind '{}'",
-                            kind_name(kind)
-                        ));
-                    }
-                    if f.units
-                        .as_ref()
-                        .is_some_and(|u| u.iter().any(|n| n == name))
-                    {
-                        return Err(format!(
-                            "the filter of the group leaves out the unit '{name}'"
-                        ));
-                    }
-                }
-                if skipped_rows.contains(&(fixed, row)) {
-                    return Err(format!("the filter of the group leaves out the row {row}"));
-                }
-                if basement && kind != UnitDataKind::Top {
-                    return Err(format!(
-                        "the basement '{name}' gives only the kind 'top', not '{}'",
-                        kind_name(kind)
-                    ));
-                }
+                let (unit, basement, kind) =
+                    rules.check(&columns, fixed, name, row, !values_mode)?;
                 if kind == UnitDataKind::Inside && method == MethodClass::Mesh {
                     return Err("a method on a mesh does not use inside rows".into());
-                }
-                if kind != UnitDataKind::Thickness {
-                    let point = [xs, ys, zs].map(|c| number_at(c, row));
-                    if !point.iter().all(|v| v.is_finite()) {
-                        return Err("the position is not finite".into());
-                    }
-                }
-                if kind == UnitDataKind::Top && !basement && open_above && unit + 1 == unit_count {
-                    return Err("the top of the top unit of the model is open above".into());
                 }
                 let boundary = match (kind, basement) {
                     (UnitDataKind::Top, true) => Some(0),
@@ -408,9 +525,6 @@ fn select<'a>(
                     && boundary.is_some_and(|b| this.boundaries.get(b).is_none_or(|v| v.is_nan()))
                 {
                     return Err("the boundary of the row has no value".into());
-                }
-                if kind == UnitDataKind::Value && number_at(vals, row).is_nan() {
-                    return Err("the row has no value".into());
                 }
                 Ok(Kept {
                     row,
