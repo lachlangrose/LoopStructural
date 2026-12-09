@@ -135,7 +135,13 @@ erode: the impact names the new users with `NewSolve` (no update after it).
 - Recheck (opus): a `Replace` whose event has no `id` keeps the old id; only
   an explicit different id is an error. The definition keeps the id of a
   basement with no event and gives it to `assign_ids`, so a remove or insert
-  cannot change it (no event is added to the saved text). The resolve counts
+  cannot change it in the session (no event is added to the saved text).
+- Open limit (second recheck, maintainer decision): the kept id of a basement
+  with no event is not saved. After a remove of the unit with the highest id,
+  then a save and a load, that basement id can change. An insert of a basement
+  event with no `id` also does not take the old basement id. Work-around: declare
+  a basement event with an `id`. A fix changes the saved text (a written
+  basement event) or the format (a model field). The resolve counts
   also apply the values-mode open top (top unit with no thickness and no onlap
   above) and the mesh `inside` rule, as `select` does.
 - Open (maintainer): a `truncates` list on an onlap is accepted and ignored.

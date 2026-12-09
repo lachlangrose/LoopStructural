@@ -146,6 +146,13 @@ ignored.
   (the same two commands ran here with the normal environment).
 - The SC-006 times are from one run on one computer. They are not asserted.
 
+- FR-006, open limit (second recheck of the spec review): the id of a
+  basement with no event stays the same in one session, but it is not saved.
+  After a remove of the unit with the highest id, then a save and a load, that
+  basement id can change. An insert of a basement event with no `id` also does
+  not take the old basement id. Work-around: declare a basement event with an
+  `id`. A fix changes the saved text or the format, so the maintainer decides.
+
 ## Decisions and open points
 
 Orchestrator and maintainer decisions from "Answers" of `plan.md`:

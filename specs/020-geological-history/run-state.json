@@ -572,7 +572,7 @@
     ]
   },
   "findings": {
-    "found": 60,
+    "found": 62,
     "rejected": 1,
     "dropped": 2,
     "fixed": 31,
@@ -607,7 +607,9 @@
       "wave 18 review 5: Edit::History could hold a Box<HistoryEdit> in place of the allow; HistoryEdit is re-exported from edit and lib",
       "wave 19 review 1: Edit::Data keeps the edit_data effect rules, not history_effects (T049 Context sentence); results agree",
       "wave 19 review 2: impact.rs split compares cut_by/regions through Debug strings",
-      "spec review 6: a truncates list on an onlap is accepted and ignored (maintainer)"
+      "spec review 6: a truncates list on an onlap is accepted and ignored (maintainer)",
+      "spec review recheck 2 (major, open limit): basement id with no event not saved; can change after remove + save + load",
+      "spec review recheck 2 (minor): insert of a basement event with no id does not take the old basement id"
     ]
   },
   "checkpoints": {
@@ -636,6 +638,13 @@
       "verdict": "changes needed",
       "major": 3,
       "minor": 2
+    },
+    "recheck2": {
+      "model": "opus",
+      "verdict": "changes needed",
+      "major": 1,
+      "minor": 1,
+      "decision": "recorded as open limit (T056 at its run limit; fix changes saved text or format)"
     }
   }
 }
