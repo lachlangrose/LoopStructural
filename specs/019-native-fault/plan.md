@@ -65,6 +65,12 @@ finds each feature by name. A fault needs its 3 members `<name>__0..2`; a
 fault with a missing member is not loaded and stays stale. A partial file is
 accepted and the other features stay stale.
 
+2026-12-10, T019 review (OP7): a fault that is cut by a surface that this fault
+moves is a cycle of relations. The recipe load rejects it with a `Recipe`
+error "cycle of relations" before any update (`build_order`). So the D5 rule
+"a fault with a cut whose source depends on the fault" can never run. T023 need
+not implement it. A test pins the load error.
+
 ## Summary
 
 The engine makes the 3 jobs and the shell of a fault from the recipe. The
