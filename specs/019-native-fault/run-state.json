@@ -91,6 +91,13 @@
       "commit": "489a448d",
       "review": "pass",
       "note": "clippy clean; includes T025 clippy/doc fix (clone_on_copy)"
+    },
+    {
+      "wave": 14,
+      "base": "184aa8c4",
+      "commit": "pending",
+      "review": "pending",
+      "checkpoint": "S3: all pass except OP8 golden gold_uncut_advanced_1 (390/464829, explained by x4) and 20 faulted_cut_* (T030)"
     }
   ],
   "runs": {
@@ -204,6 +211,10 @@
       {
         "model": "sonnet",
         "result": "pass"
+      },
+      {
+        "model": "sonnet",
+        "result": "fix by T028 worker: SC-008 expectation from reference"
       }
     ],
     "T020": [
@@ -224,6 +235,10 @@
       {
         "model": "sonnet",
         "result": "pass"
+      },
+      {
+        "model": "sonnet",
+        "result": "fix: temp folder race"
       }
     ],
     "T022": [
@@ -252,6 +267,10 @@
       {
         "model": "sonnet",
         "result": "pass"
+      },
+      {
+        "model": "sonnet",
+        "result": "fix: SC-010 tolerance per spec, case list, speed"
       }
     ],
     "T024": [
@@ -274,6 +293,12 @@
       {
         "model": "sonnet",
         "result": "pass"
+      }
+    ],
+    "T027": [
+      {
+        "model": "sonnet",
+        "result": "pass (OP8 golden open, maintainer decision)"
       }
     ]
   },
@@ -300,5 +325,8 @@
       "W13 T026: duplicate name in order would push a fault twice (parser probably prevents)",
       "W13 T026: no tests for __2 Tet field, NaN field, or cut_by fault skipped"
     ]
-  }
+  },
+  "open_decisions": [
+    "OP8: gold_uncut_advanced_1 fails 390/464829 ids; engine == Python with fallback rows x4. Regenerate reference.npz with x4 convention or accept 0.084 %. Test and tolerance unchanged."
+  ]
 }

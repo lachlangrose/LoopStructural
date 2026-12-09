@@ -1171,8 +1171,11 @@ struct CaseFolder(PathBuf);
 impl CaseFolder {
     /// Copy `recipe.yaml`, `data.csv` and the fields file of the faults of `case`.
     fn new(case: &str, feature: &str) -> CaseFolder {
+        // A counter makes the folder name unique for each test in this process.
+        static COUNTER: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+        let count = COUNTER.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         let folder = std::env::temp_dir().join(format!(
-            "loop_faulted_{case}_{feature}_{}",
+            "loop_faulted_{case}_{feature}_{}_{count}",
             std::process::id()
         ));
         let _ = std::fs::remove_dir_all(&folder);

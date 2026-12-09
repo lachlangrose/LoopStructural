@@ -3,7 +3,7 @@
 
 mod common;
 
-use common::{FlatJobs, PROBE, Spec, TestFactory, make_engine, recipe_text, recipe_text_raw};
+use common::{FlatJobs, PROBE, Spec, make_engine, recipe_text, recipe_text_raw};
 use loop_model_core::api::{Engine, FeatureCallback, JobSource, LoadOptions};
 use loop_model_core::error::ModelError;
 use loop_model_core::model::Model;
@@ -327,8 +327,10 @@ fn the_example_recipe_loads_its_solved_fields_and_has_no_stale_feature() {
         env!("CARGO_MANIFEST_DIR"),
         "/../../tests/native/data/example.recipe.yaml"
     ));
-    let mut engine = Engine::from_recipe_file(path, Arc::new(TestFactory), LoadOptions::default())
-        .expect("example engine");
+    // The fault job has a frame, which `TestFactory` does not accept.
+    let factory = Arc::new(loop_interpolation_core::StandardFactory);
+    let mut engine =
+        Engine::from_recipe_file(path, factory, LoadOptions::default()).expect("example engine");
     assert!(engine.stale().is_empty());
     // The example recipe has one feature, `fault`, so it has no descendant.
     engine.mark_changed("fault").expect("mark fault");

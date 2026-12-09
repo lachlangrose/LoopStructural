@@ -724,7 +724,8 @@ fn us2_the_removal_of_the_last_cut_of_a_new_engine_builds_the_foliation() {
     let cut = r#","cut_by":[{"feature":"f","keep":"below","value":0.0}]"#;
     let mut engine = engine(&recipe_text_raw(&three_foliations_and_a_fault(cut)));
     let report = engine.update().expect("first update");
-    assert_eq!(sorted(report.built), names(&["B", "C"]));
+    // The fault "f" has no link, so the engine builds it.
+    assert_eq!(sorted(report.built), names(&["B", "C", "f"]));
     assert_eq!(report.blocked, names(&["A"]));
     assert_no_values(&engine, &["A"]);
     let (b, c) = (bits(&engine, "B"), bits(&engine, "C"));

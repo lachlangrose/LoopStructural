@@ -338,7 +338,7 @@
     Then call `refresh_faults`, `link_faults`, `apply_extents`; remove each returned (lost) name from `indices`; then `column_groups`.
     A cut fault is not loaded here: T030 adds it. The file is not trusted: an error, never a panic.
 
-- [ ] T027 [US1] [M] Build faults and faulted foliations in `Engine::update` and add the displacement queries (plan D6, D8, D9).
+- [x] T027 [US1] [M] Build faults and faulted foliations in `Engine::update` and add the displacement queries (plan D6, D8, D9).
   - Files: `packages/loop_model_core/src/api.rs`
   - Needs: T022, T025, T026, T028
   - Wave: 14

@@ -77,6 +77,25 @@ events rule). `evaluate_ids` and the displacement sum give `UnsupportedEvents`
 for a blocked fault. `Engine::extents` and `fault_instructions` of a blocked
 fault give `Blocked`. T020 expectations follow this.
 
+2026-12-10, T027 result, OP8 measured (SC-002, `ex_advanced_1_map_with_faults`):
+`gold_uncut_advanced_1_gives_the_reference_unit_ids` finds 390 of 464829 unit
+ids (0.084 %) different from the stored `ids`. Measured on the same points
+with the same filter:
+
+| Run | Differing ids |
+|---|---|
+| Python, original data (no x4), against `reference.npz` | 0 of 461606 shared points (4 of 464785 on its own filter) |
+| Python, fallback normal rows x4 (native-job convention), against `reference.npz` | 390 of 464829 |
+| Rust engine | 390 of 464829 |
+
+So the x4 of FR-002 difference 2 explains all differences, and the engine
+agrees with Python in its native-job convention. The tolerance is not changed
+and the test stays as it is. Maintainer decision open: regenerate the
+`reference.npz` of this case with the x4 convention, or accept the 0.084 %
+difference as an effect of FR-002 difference 2. All other SC-010 (8 uncut
+cases) and SC-002 checks of this wave pass. `ex_fault_2_fault_network` is not
+an SC-001 case and has an `abuts` link, so D5 blocks it.
+
 ## Summary
 
 The engine makes the 3 jobs and the shell of a fault from the recipe. The

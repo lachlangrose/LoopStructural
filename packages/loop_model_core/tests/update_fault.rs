@@ -481,17 +481,50 @@ fn s3_an_fault_throw_builds_from_the_recipe_to_values() {
     assert_eq!(report.reports.len(), 4);
     assert!(report.blocked.is_empty());
 
-    // The layers are `z` in the restored space. The fault moves the right side by 100 along
-    // the slip vector (0.5, 0, -0.866), so the vertical throw is 86.6.
+    // The vertical throw is about 86.6 (THROW along the slip vector (0.5, 0, -0.866)), but
+    // the field is not constant, so the jump varies along z. The jump must be clearly not
+    // 0 and within 15 % of the throw.
     let throw = THROW * 0.75_f64.sqrt();
     for z in [200.0, 250.0, 300.0] {
         let v = values(&engine, "strati", &[[300.0, 500.0, z], [700.0, 500.0, z]]);
         let jump = (v[1] - v[0]).abs();
         assert!(
-            (jump - throw).abs() < 5.0,
+            (jump - throw).abs() < 0.15 * throw,
             "at z = {z}: the 2 sides differ by {jump}, the throw is {throw}"
         );
     }
+
+    // The vertices of the surfaces of Python lie on a level of `strati` in the faulted
+    // model. Without the fault, the values at the vertices of one surface would differ
+    // by the throw. So the engine values must be near the level.
+    let npz = case_dir("an_fault_throw").join("reference.npz");
+    let mut checked = 0;
+    for key in npz_names(&npz) {
+        let Some(level) = key.strip_prefix("surface::strati@") else {
+            continue;
+        };
+        let level: f64 = level.parse().expect("level in the key");
+        let bytes = npz_bytes(&npz, &key);
+        let vertices = npyz::NpyFile::new(bytes.as_slice())
+            .expect("npy")
+            .into_vec::<f64>()
+            .expect("f64 values");
+        let found = engine
+            .evaluate_feature("strati", &vertices)
+            .expect("values");
+        let mut errors: Vec<f64> = found.iter().map(|v| (v - level).abs()).collect();
+        assert!(
+            !errors.is_empty() && errors.iter().all(|e| !e.is_nan()),
+            "{key}"
+        );
+        errors.sort_by(f64::total_cmp);
+        let median = errors[errors.len() / 2];
+        let p95 = errors[errors.len() * 95 / 100];
+        assert!(median < 1e-2, "{key}: median error {median}");
+        assert!(p95 < 1.0, "{key}: 95th percentile of the error {p95}");
+        checked += 1;
+    }
+    assert!(checked > 0, "no surface of strati is compared");
 }
 
 // ---- blocked faults (FR-008, FR-013) ----
@@ -956,12 +989,12 @@ fn s3_instructions_call_no_method_factory() {
 const DISP_CELLS: [usize; 3] = [20, 20, 10];
 
 /// The golden cases with no fault cut (SC-001).
-const UNCUT_CASES: [&str; 9] = [
+// `ex_fault_2_fault_network` is not here: its fault_1 abuts fault_2, so D5 blocks it.
+const UNCUT_CASES: [&str; 8] = [
     "an_fault_throw",
     "an_fault_tip",
     "ex_fault_1_fault_only",
     "ex_fault_1_faulted_intrusion",
-    "ex_fault_2_fault_network",
     "ex_fault_3_default_displacement",
     "ex_fault_3_drag_displacement",
     "ex_fault_4_minor_axis_3",
@@ -1039,11 +1072,24 @@ fn surface_distance(engine: &Engine, fault: &str, points: &[f64]) -> Vec<f64> {
         .collect()
 }
 
+/// The displacement of the fault `name` in the recipe of the engine, in model units.
+fn recipe_displacement(engine: &Engine, name: &str) -> f64 {
+    let features = engine.recipe().model.features.as_deref().unwrap_or(&[]);
+    features
+        .iter()
+        .find_map(|f| match f {
+            loop_model_core::recipe::Feature::Fault(e) if e.name == name => Some(e.displacement),
+            _ => None,
+        })
+        .unwrap_or_else(|| panic!("fault {name} in the recipe"))
+}
+
 /// SC-010: each displacement of the golden cases is equal to the reference.
 #[test]
 fn gold_uncut_displacements_are_the_reference() {
     let mut skipped = Vec::new();
     let mut checked = 0;
+    let mut failures: Vec<String> = Vec::new();
     for case in UNCUT_CASES {
         let npz = case_dir(case).join("reference.npz");
         let faults: Vec<String> = npz_names(&npz)
@@ -1063,11 +1109,18 @@ fn gold_uncut_displacements_are_the_reference() {
             let expected = npy.into_vec::<f64>().expect("f64 values");
             assert_eq!(expected.len(), points.len() / 3, "{case}: {fault}");
 
-            let found = engine
-                .evaluate_fault_displacement(&fault, &points)
-                .unwrap_or_else(|e| panic!("{case}: displacement of {fault}: {e:?}"));
+            let found = match engine.evaluate_fault_displacement(&fault, &points) {
+                Ok(found) => found,
+                Err(e) => {
+                    failures.push(format!("{case}: displacement of {fault}: {e:?}"));
+                    continue;
+                }
+            };
             assert_eq!(found.len(), expected.len(), "{case}: {fault}");
             let distance = surface_distance(&engine, &fault, &points);
+            // SC-010: the tolerance is 1e-3 times the displacement of the fault (the scalar of
+            // the recipe), not of each reference value.
+            let tolerance = 1e-3 * recipe_displacement(&engine, &fault).abs();
             let (mut compared, mut nonzero, mut wrong) = (0, 0, Vec::new());
             for i in 0..expected.len() {
                 // A point that is near the surface, or has no value, is not compared.
@@ -1077,25 +1130,26 @@ fn gold_uncut_displacements_are_the_reference() {
                 compared += 1;
                 nonzero += usize::from(expected[i] != 0.0);
                 let error = (found[i] - expected[i]).abs();
-                if error.is_nan() || error > 1e-3 * expected[i].abs() {
+                if error.is_nan() || error > tolerance {
                     wrong.push((i, found[i], expected[i]));
                 }
             }
-            assert!(compared > 0, "{case}: {fault}: no point is compared");
-            assert!(
-                nonzero > 0,
-                "{case}: {fault}: all compared references are 0"
-            );
-            assert!(
-                wrong.is_empty(),
-                "{case}: {fault}: {} of {compared} displacements differ, first: {:?}",
-                wrong.len(),
-                wrong[0]
-            );
+            if compared == 0 {
+                failures.push(format!("{case}: {fault}: no point is compared"));
+            } else if nonzero == 0 {
+                failures.push(format!("{case}: {fault}: all compared references are 0"));
+            } else if !wrong.is_empty() {
+                failures.push(format!(
+                    "{case}: {fault}: {} of {compared} displacements differ (tolerance {tolerance}), first: {:?}",
+                    wrong.len(),
+                    wrong[0]
+                ));
+            }
             checked += 1;
         }
     }
     println!("compared {checked} faults, skipped cases: {skipped:?}");
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
 }
 
 /// SC-002: the unit ids of `ex_advanced_1_map_with_faults` are equal to the reference.
@@ -1139,24 +1193,47 @@ fn gold_uncut_advanced_1_gives_the_reference_unit_ids() {
         .filter(|v| v.is_finite())
         .collect();
     assert!(!levels.is_empty());
-    let value = engine
-        .evaluate_feature("supergroup_0", &points)
-        .expect("values");
-    let gradient = engine
-        .evaluate_gradients("supergroup_0", points.as_chunks::<3>().0)
-        .expect("gradients");
-    let fault_distance: Vec<Vec<f64>> = FAULTS
-        .iter()
-        .map(|f| surface_distance(&engine, f, &points))
-        .collect();
+    // `Engine::evaluate_gradients` costs too much for 500k points and 7 faulted features.
+    // Central differences with a step of 0.1 * margin give the same norm. A point within
+    // the step of a fault surface has a distance below the margin, so it is not compared
+    // and the jump of a fault does not matter.
+    let step = 0.1 * margin;
+    let distances = |feature: &str| -> Vec<(f64, f64)> {
+        let value = engine.evaluate_feature(feature, &points).expect("values");
+        let mut norm = vec![0.0; value.len()];
+        for axis in 0..3 {
+            let shifted = |sign: f64| {
+                let mut p = points.clone();
+                for q in p.as_chunks_mut::<3>().0 {
+                    q[axis] += sign * step;
+                }
+                engine
+                    .evaluate_feature(feature, &p)
+                    .expect("shifted values")
+            };
+            let (up, down) = (shifted(1.0), shifted(-1.0));
+            for i in 0..value.len() {
+                let d = (up[i] - down[i]) / (2.0 * step);
+                norm[i] += d * d;
+            }
+        }
+        value
+            .into_iter()
+            .zip(norm)
+            .map(|(v, n)| (v, n.sqrt()))
+            .collect()
+    };
+    let strati = distances("supergroup_0");
+    let fault_distance: Vec<Vec<(f64, f64)>> = FAULTS.iter().map(|f| distances(f)).collect();
 
     let (mut compared, mut different) = (0, 0);
     for i in 0..ids.len() {
-        let g = gradient[i];
-        let norm = (g[0] * g[0] + g[1] * g[1] + g[2] * g[2]).sqrt();
+        let (value, norm) = strati[i];
         // A distance that is not a number is not near a boundary.
-        let near = levels.iter().any(|l| (value[i] - l).abs() / norm <= margin)
-            || fault_distance.iter().any(|d| d[i] <= margin);
+        let near = levels.iter().any(|l| (value - l).abs() / norm <= margin)
+            || fault_distance
+                .iter()
+                .any(|d| d[i].0.abs() / d[i].1 <= margin);
         if !near {
             compared += 1;
             different += usize::from(ids[i] != i64::from(expected[i]));

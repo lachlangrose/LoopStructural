@@ -515,7 +515,8 @@ fn us1_a_cut_from_a_fault_blocks_the_foliation() {
 
     let report = engine.update().expect("update");
     assert_eq!(report.blocked, names(&["a"]));
-    assert_eq!(sorted(report.built), names(&["ok", "source"]));
+    // The fault "f" has no link, so the engine builds it.
+    assert_eq!(sorted(report.built), names(&["f", "ok", "source"]));
     assert_extent(&engine, "ok", 0.0, |z| z <= 500.0);
     assert!(
         engine
