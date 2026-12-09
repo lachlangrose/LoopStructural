@@ -818,3 +818,76 @@ fn refuse_to_save_a_model_with_an_unsupported_event() {
         other => panic!("Blocked is expected, found {other}"),
     }
 }
+
+/// A fault on the plane x = 500 with the data that the solve needs. Its slip is vertical.
+fn fault_entry(name: &str) -> String {
+    let mut rows = Vec::new();
+    for y in [200.0, 500.0, 800.0] {
+        for z in [200.0, 500.0, 800.0] {
+            rows.push(json!([500.0, y, z, 0.0, null, null, null, 0.0]));
+        }
+    }
+    rows.push(json!([500.0, 500.0, 500.0, null, 1.0, 0.0, 0.0, 0.0]));
+    json!({
+        "kind": "fault",
+        "name": name,
+        "displacement": 100.0,
+        "settings": {
+            "fault_buffer": 0.2,
+            "fault_center": [500.0, 500.0, 500.0],
+            "fault_dip": 90,
+            "fault_normal_vector": [1.0, 0.0, 0.0],
+            "fault_slip_vector": [0.0, 0.0, 1.0],
+            "intermediate_axis": 2000.0,
+            "major_axis": 2000.0,
+            "minor_axis": 1000.0,
+            "interpolatortype": "FDI",
+            "nelements": 1000,
+        },
+        "data_source": {
+            "kind": "inline",
+            "dataframe": {
+                "columns": ["X", "Y", "Z", "val", "nx", "ny", "nz", "coord"],
+                "data": rows,
+            },
+        },
+    })
+    .to_string()
+}
+
+/// The names of the arrays of an npz file, without the ".npy" end.
+fn array_names(path: &Path) -> Vec<String> {
+    let archive = zip::ZipArchive::new(std::fs::File::open(path).expect("open")).expect("zip");
+    archive
+        .file_names()
+        .filter_map(|n| n.strip_suffix(".npy").map(str::to_string))
+        .collect()
+}
+
+#[test]
+fn fault_fields_file_has_3_members_for_each_fault_also_for_an_unused_fault() {
+    // The fault "a" acts on the foliation "foliation". The fault "unused" acts on no foliation.
+    let features = [
+        fault_entry("a"),
+        fault_entry("unused"),
+        curved("foliation", "FDI", r#","faults":["a"]"#),
+    ];
+    let mut engine = real_engine(&recipe_text_raw(&features));
+    engine.update().expect("update");
+    let dir = folder("fault_members");
+    let path = dir.join("m.json");
+    engine.save_with_fields(&path).expect("save");
+
+    let names = array_names(&dir.join("m.fields.npz"));
+    for fault in ["a", "unused"] {
+        for c in 0..3 {
+            let member = format!("{fault}__{c}");
+            assert!(names.contains(&member), "{member} is not in {names:?}");
+        }
+    }
+    assert!(names.contains(&"foliation".to_string()), "{names:?}");
+    // No other member: the foliation and the 3 members of each fault.
+    let fields = names.iter().filter(|n| *n != "__metadata__").count();
+    assert_eq!(fields, 7, "{names:?}");
+    std::fs::remove_dir_all(&dir).expect("remove");
+}

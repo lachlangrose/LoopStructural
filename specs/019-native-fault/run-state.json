@@ -112,6 +112,13 @@
       "commit": "264ac6d2",
       "review": "pass",
       "checkpoint": "S4: instructions_fault pass, gold_cut_ pass; s4_ load test waits for T035"
+    },
+    {
+      "wave": 17,
+      "base": "57e86de8",
+      "commit": "pending",
+      "review": "pending",
+      "checkpoint": "S5: s5_ pass; s4_ load, s6_ (3), fault_fields (1) fail until T035"
     }
   ],
   "runs": {
@@ -341,6 +348,18 @@
       {
         "model": "sonnet",
         "result": "pass (tests fail until T033)"
+      }
+    ],
+    "T033": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T034": [
+      {
+        "model": "sonnet",
+        "result": "pass (tests fail until T035)"
       }
     ]
   },

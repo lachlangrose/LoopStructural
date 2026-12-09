@@ -2054,3 +2054,203 @@ fn s5_a_failed_update_after_a_fault_edit_restores_the_definition_and_the_displac
     assert_eq!(s5_shift(&engine), before_shift);
     assert_eq!(values(&engine, "A", &S5_PROBES), before_values);
 }
+
+// ---- S6: save and load of a faulted model (FR-010, FR-013, SC-005) ----
+// These tests need the save of the fields of faults (T035): they fail until then.
+
+/// Load `path` with the fields file and a factory that must not be called.
+fn load_fields(path: &Path) -> Engine {
+    let opts = LoadOptions {
+        solved_fields: true,
+        threads: 1,
+    };
+    Engine::from_recipe_file(path, Arc::new(Panics), opts).expect("load")
+}
+
+/// Check that two lists of values are equal within `tol`. A NaN must be at the same places.
+#[track_caller]
+fn assert_same_values(what: &str, a: &[f64], b: &[f64], tol: f64) {
+    assert_eq!(a.len(), b.len(), "{what}: length");
+    for (i, (x, y)) in a.iter().zip(b).enumerate() {
+        let same = (x.is_nan() && y.is_nan()) || (x - y).abs() <= tol;
+        assert!(same, "{what} at value {i}: {x} and {y}");
+    }
+}
+
+#[test]
+fn s6_a_saved_golden_model_loads_with_no_solve_and_the_same_values() {
+    let engine = golden("ex_basic_7_fault_parameters_a");
+    let dir = temp_dir("s6_golden");
+    // The recipe has NaN, so the file is YAML.
+    let path = dir.join("model.yaml");
+    engine.save_with_fields(&path).expect("save with fields");
+
+    let loaded = load_fields(&path);
+    assert!(loaded.stale().is_empty(), "stale: {:?}", loaded.stale());
+
+    let (points, _) = cell_centres(&engine, DISP_CELLS);
+    // Points outside the box have NaN values.
+    let mut points = points;
+    points.extend([-500.0, 500.0, 100.0, 500.0, 2500.0, 100.0]);
+    let model = &engine.recipe().model;
+    let side = (0..3)
+        .map(|a| model.bounding_box.maximum[a] - model.bounding_box.origin[a])
+        .fold(0.0, f64::max);
+    let tol = 1e-8 * side;
+
+    assert_eq!(
+        loaded.evaluate_ids(&points).unwrap(),
+        engine.evaluate_ids(&points).unwrap(),
+        "unit ids"
+    );
+    for name in ["strati2", "strati", "strati3", "nconf", "strati4"] {
+        let a = engine.evaluate_feature(name, &points).unwrap();
+        let b = loaded.evaluate_feature(name, &points).unwrap();
+        assert_same_values(name, &a, &b, tol);
+    }
+    let a = engine.evaluate_displacement(&points).unwrap();
+    let b = loaded.evaluate_displacement(&points).unwrap();
+    assert!(a.iter().any(|v| v.abs() > 1.0), "the fault moves the model");
+    assert_same_values("displacement", &a, &b, tol);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn s6_a_save_after_an_edit_of_the_displacement_loads_the_new_displacement() {
+    let mut engine = built(&recipe_text_raw(&[fault_a(), plain("A", &["a"])]));
+    let points = [
+        700.0, 500.0, 250.0, 300.0, 500.0, 250.0, 700.0, 500.0, 800.0, 300.0, 500.0, 750.0,
+    ];
+    let old = engine.evaluate_displacement(&points).unwrap();
+    engine
+        .edit(Edit::FaultDisplacement {
+            fault: "a".to_string(),
+            value: 40.0,
+        })
+        .expect("edit");
+    engine.update().expect("update");
+    let new = engine.evaluate_displacement(&points).unwrap();
+    assert!(
+        old.iter().zip(&new).any(|(a, b)| (a - b).abs() > 1.0),
+        "the edit changes the displacement"
+    );
+
+    let dir = temp_dir("s6_displacement");
+    let path = dir.join("model.json");
+    engine.save_with_fields(&path).expect("save with fields");
+    let loaded = load_fields(&path);
+    assert!(loaded.stale().is_empty(), "stale: {:?}", loaded.stale());
+    let found = loaded.evaluate_displacement(&points).unwrap();
+    assert_same_values("displacement", &new, &found, 1e-8 * 1000.0);
+    let a = engine.evaluate_feature("A", &points).unwrap();
+    let b = loaded.evaluate_feature("A", &points).unwrap();
+    assert_same_values("A", &a, &b, 1e-8 * 1000.0);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// The name and the bytes of each file in `dir`.
+fn s6_snapshot(dir: &Path) -> std::collections::BTreeMap<String, Vec<u8>> {
+    std::fs::read_dir(dir)
+        .expect("read folder")
+        .map(|entry| {
+            let entry = entry.expect("entry");
+            let name = entry.file_name().to_string_lossy().into_owned();
+            (name, std::fs::read(entry.path()).expect("read"))
+        })
+        .collect()
+}
+
+/// Check that `save_with_fields` fails, creates no file and changes no file, whether the
+/// files are there or not. Then check that `save` of the definition works. Return the error.
+fn s6_refused(engine: &Engine, tag: &str) -> ModelError {
+    // The folder has no file: a refusal must not create one.
+    let dir = temp_dir(tag);
+    let path = dir.join("model.json");
+    let error = engine.save_with_fields(&path).expect_err("a refusal");
+    assert!(s6_snapshot(&dir).is_empty(), "{tag}: a file was created");
+
+    // The files are there: a refusal must not change them.
+    std::fs::write(&path, "old recipe").expect("write");
+    std::fs::write(dir.join("model.fields.npz"), "old fields").expect("write");
+    let before = s6_snapshot(&dir);
+    engine.save_with_fields(&path).expect_err("a refusal");
+    assert_eq!(s6_snapshot(&dir), before, "{tag}: a file changed");
+    engine.save(&path).expect("save of the definition");
+    let _ = std::fs::remove_dir_all(&dir);
+    error
+}
+
+#[test]
+fn s6_a_save_with_pending_edits_or_a_stale_fault_is_refused_and_a_valid_save_works_after() {
+    let text = recipe_text_raw(&[fault_a(), plain("A", &["a"])]);
+
+    // A fault that is not built is stale.
+    let mut engine = engine(&text);
+    assert!(engine.stale().contains(&"a".to_string()));
+    assert!(matches!(
+        s6_refused(&engine, "s6_stale"),
+        ModelError::PendingEdits
+    ));
+
+    // After the update, the same save works and writes the fields of the fault.
+    engine.update().expect("update");
+    let dir = temp_dir("s6_stale_ok");
+    let path = dir.join("model.json");
+    engine.save_with_fields(&path).expect("save");
+    let names = npz_names(&dir.join("model.fields.npz"));
+    for member in ["a__0", "a__1", "a__2"] {
+        assert!(names.contains(&member.to_string()), "{member} in {names:?}");
+    }
+    let _ = std::fs::remove_dir_all(&dir);
+
+    // A fault that is marked as changed is stale.
+    engine.mark_changed("a").expect("mark");
+    assert!(matches!(
+        s6_refused(&engine, "s6_marked"),
+        ModelError::PendingEdits
+    ));
+
+    // A pending edit of the displacement.
+    let mut engine = built(&text);
+    engine
+        .edit(Edit::FaultDisplacement {
+            fault: "a".to_string(),
+            value: 40.0,
+        })
+        .expect("edit");
+    assert!(matches!(
+        s6_refused(&engine, "s6_pending"),
+        ModelError::PendingEdits
+    ));
+    engine.update().expect("update");
+    let dir = temp_dir("s6_pending_ok");
+    engine
+        .save_with_fields(&dir.join("model.json"))
+        .expect("save after the update");
+    assert!(dir.join("model.fields.npz").exists());
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn s6_a_save_with_a_blocked_fault_is_refused() {
+    let link = json!({"faults": ["g"]});
+    let features = [
+        with_keys(fault("f", [1.0, 0.0, 0.0], [0.0, 0.0, 1.0]), link),
+        fault("g", [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]),
+        fault_c(),
+        plain("A", &["c"]),
+        plain("B", &["f"]),
+    ];
+    let mut engine = engine(&recipe_text_raw(&features));
+    engine.update().expect("the update builds the rest");
+    match s6_refused(&engine, "s6_blocked") {
+        ModelError::Blocked { features } => {
+            assert!(features.contains(&"f".to_string()), "{features:?}");
+            assert!(!features.contains(&"c".to_string()), "{features:?}");
+        }
+        ModelError::UnsupportedEvents { events } => {
+            assert!(events.contains(&"f".to_string()), "{events:?}");
+        }
+        other => panic!("Blocked or UnsupportedEvents is expected, found {other}"),
+    }
+}

@@ -408,7 +408,7 @@
     `edit.rs`: rejected edits leave the engine unchanged: unknown name, a name that is not a fault, a number that is not finite, `steps < 1`, a bad cubic profile (fewer than 3 constraints, `ModelError::Instructions`). `None` removes the entry.
     A failed update after an edit restores the definition and the displacement.
 
-- [ ] T033 [US2] [M] Implement the 4 fault edits (plan D10).
+- [x] T033 [US2] [M] Implement the 4 fault edits (plan D10).
   - Files: `packages/loop_model_core/src/edit.rs`
   - Needs: T032
   - Wave: 17
@@ -422,7 +422,7 @@
 
 ## Phase 7: Stage S6, save and load (needs spec 018)
 
-- [ ] T034 [US5] [M] Test: save and load of a faulted model (FR-010, FR-013, SC-005).
+- [x] T034 [US5] [M] Test: save and load of a faulted model (FR-010, FR-013, SC-005).
   - Files: `packages/loop_model_core/tests/update_fault.rs`, `packages/loop_model_core/tests/solved_fields.rs`
   - Needs: T030, T032
   - Wave: 17

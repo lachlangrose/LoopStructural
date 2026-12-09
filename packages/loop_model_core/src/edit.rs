@@ -153,11 +153,46 @@ pub(crate) fn apply(def: &mut Definition, edit: Edit) -> Result<Effects, ModelEr
             kind,
         } => set_unconformity(def, &feature, value, new_value, kind),
         Edit::Column(change) => edit_column(def, change),
-        Edit::FaultDisplacement { .. }
-        | Edit::FaultProfile { .. }
-        | Edit::FaultSteps { .. }
-        | Edit::GeometryUpdates { .. } => Err(edit_error("not supported")),
+        Edit::FaultDisplacement { fault, value } => {
+            check_finite(&value)?;
+            edit_fault(def, &fault, Effect::ExtentOnly, |e| e.displacement = value)
+        }
+        Edit::FaultProfile { fault, profile } => {
+            check_finite(&profile)?;
+            edit_fault(def, &fault, Effect::ExtentOnly, |e| e.profile = profile)
+        }
+        Edit::FaultSteps { fault, steps } => {
+            if steps.is_some_and(|n| n < 1) {
+                return Err(edit_error("the steps of a fault must be 1 or more"));
+            }
+            edit_fault(def, &fault, Effect::ExtentOnly, |e| e.steps = steps)
+        }
+        Edit::GeometryUpdates { fault, updates } => {
+            check_finite(&updates)?;
+            edit_fault(def, &fault, Effect::NewSolve, |e| {
+                e.geometry_updates = updates
+            })
+        }
     }
+}
+
+/// Change the entry of the fault `name` with `change`. Return the direct effect `effect`.
+///
+/// The change is checked on a copy first: a rejected edit leaves `def` as it was.
+fn edit_fault(
+    def: &mut Definition,
+    name: &str,
+    effect: Effect,
+    change: impl FnOnce(&mut recipe::FaultEntry),
+) -> Result<Effects, ModelError> {
+    let Feature::Fault(entry) = feature_mut(&mut def.recipe, name)? else {
+        return Err(edit_error(format!("{name} is not a fault")));
+    };
+    let mut changed = entry.clone();
+    change(&mut changed);
+    crate::instructions::profile_of(&changed)?;
+    *entry = changed;
+    Ok(vec![(name.to_string(), effect)])
 }
 
 /// Make the error of an edit.
