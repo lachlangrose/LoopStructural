@@ -600,7 +600,7 @@ pub(crate) fn model_from_fields(
         .flatten()
         .map(|f| (f.name(), f))
         .collect();
-    let blocked = blocked_foliations(recipe);
+    let blocked = blocked_foliations(recipe, &std::collections::BTreeSet::new());
     let mut indices = HashMap::new();
     model.features = vec![None; order.len()];
     for (index, name) in order.iter().enumerate() {

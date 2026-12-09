@@ -351,8 +351,8 @@
     Scenarios: 2 (values-mode rows), 3 (median of 3 thicknesses, count and spread), 4 (interfaces mode rows and `mode` in the report), 5 (a small FDI build in interfaces mode: the boundary value is the median of the field at the contacts, the spread is in the report; use the real FDI factory as `tests/update_foliation.rs` does), 6 (forced values with a missing thickness: `blocked` names the unit, and the group function is in `UpdateReport::blocked`), 9 (`boundary_values` after the update with a factory that panics on a new solve: no solve), 10, 11, 12.
     Edge cases: no observation in a group (blocked, names the group); interfaces mode with no orientation (blocked, the reason says orientation); a boundary with no contact (NaN, named); a group function with its own data table (load error that names it); a placeholder does not make `evaluate_ids` fail (OP9).
 
-- [ ] T026 [US1] [M] Update with observations: report, blocked seeds, boundary values and extents (plan D8, D10).
-  - Files: `packages/loop_model_core/src/api.rs`, `packages/loop_model_core/src/instructions/mod.rs`, `packages/loop_model_core/src/extents.rs`, `packages/loop_model_core/src/lib.rs`
+- [x] T026 [US1] [M] Update with observations: report, blocked seeds, boundary values and extents (plan D8, D10).
+  - Files: `packages/loop_model_core/src/api.rs`, `packages/loop_model_core/src/instructions/mod.rs`, `packages/loop_model_core/src/extents.rs`, `packages/loop_model_core/src/lib.rs`, `packages/loop_model_core/src/load.rs` (the `blocked_foliations` call only)
   - Needs: T024, T025, T022, T020
   - Wave: 12
   - Done when: `cargo test --release --test observations --test unit_lookup` and `cargo test --release --lib instructions extents` pass in `packages/loop_model_core`.

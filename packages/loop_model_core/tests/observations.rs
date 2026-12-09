@@ -497,7 +497,7 @@ fn us1_the_rows_of_the_model_table_and_of_a_unit_table_are_both_used() {
         obs("a", "top", [100.0, 100.0, 100.0]),
         obs("a", "base", [200.0, 100.0, 100.0]),
     ];
-    let model_rows = vec![obs("b", "top", [300.0, 100.0, 100.0])];
+    let model_rows = vec![obs("b", "base", [300.0, 100.0, 100.0])];
     let text = recipe(
         vec![
             unit("a", Some(10.0), Some(block("g0")), &unit_table),
@@ -510,7 +510,7 @@ fn us1_the_rows_of_the_model_table_and_of_a_unit_table_are_both_used() {
     let (data, report) = engine.constraints("g0").expect("constraints");
     // The rows of the model table come first, then the rows of each unit table.
     assert_col(&data, "X", &[300.0, 100.0, 200.0]);
-    assert_col(&data, "val", &[30.0, 10.0, 0.0]);
+    assert_col(&data, "val", &[10.0, 10.0, 0.0]);
     assert!(report.excluded.is_empty(), "{:?}", report.excluded);
 }
 

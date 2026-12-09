@@ -76,6 +76,12 @@ until T027 moves the data edits to the version 3 source. T027 must make it pass.
 `ModelSnapshot` literal in the tests of `src/model/fold.rs` (new field
 `basement`).
 
+2026-12-09, orchestrator (default answer, build of T026): T026 also owns the
+`blocked_foliations` call in `src/load.rs` (new `seeds` argument). The T025
+test `us1_the_rows_of_the_model_table_and_of_a_unit_table_are_both_used` used
+the `top` row of the top unit of the model, which D9 step 2 excludes; the test
+is corrected to keep D9.
+
 ## Summary
 
 A version 3 recipe has one ordered history (`model.history`, oldest first)

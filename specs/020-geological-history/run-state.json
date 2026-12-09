@@ -68,7 +68,13 @@
     },
     {
       "wave": 11,
-      "base": "0db07a87862673fef85d1cbb85d159fc04915f87"
+      "base": "0db07a87862673fef85d1cbb85d159fc04915f87",
+      "commit": "97237122e30349ea23464d1172fea7bf2e1067a8",
+      "review": "pass"
+    },
+    {
+      "wave": 12,
+      "base": "97237122e30349ea23464d1172fea7bf2e1067a8"
     }
   ],
   "runs": {
@@ -230,6 +236,10 @@
       {
         "model": "sonnet",
         "result": "pass"
+      },
+      {
+        "model": "sonnet",
+        "result": "pass (test input fix)"
       }
     ],
     "T028": [
@@ -249,10 +259,16 @@
         "model": "haiku",
         "result": "pass"
       }
+    ],
+    "T026": [
+      {
+        "model": "sonnet",
+        "result": "pass (T025 test input fixed; load.rs line added, default answer)"
+      }
     ]
   },
   "findings": {
-    "found": 16,
+    "found": 17,
     "rejected": 0,
     "dropped": 2,
     "fixed": 1,
@@ -270,7 +286,8 @@
       "T010: relations_abuts_an_earlier_level_is_accepted expects the default order, so it does not prove the abuts edge is used",
       "T015: convert_table duplicates a unit/kind column that exists, and truncates rows longer than the header without a note",
       "T021: no unit tests for check_model_table, recipe_with, group branch of prepared_data (definition.rs)",
-      "T021: nameless basement table key Unit(\"basement\") can clash with a unit named basement (definition.rs)"
+      "T021: nameless basement table key Unit(\"basement\") can clash with a unit named basement (definition.rs)",
+      "T024: stale #[allow(dead_code)] and comment on interface_boundaries (observations.rs:730); load.rs now calls it"
     ]
   },
   "checkpoints": {
