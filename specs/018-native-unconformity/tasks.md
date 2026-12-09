@@ -250,7 +250,7 @@
 
 ## Phase 7: Finish
 
-- [ ] T019 [Finish] [S] Record the stage status of step 3 in `ROADMAP.md`.
+- [x] T019 [Finish] [S] Record the stage status of step 3 in `ROADMAP.md`.
   - Files: `ROADMAP.md`
   - Needs: T015, T018
   - Wave: 12

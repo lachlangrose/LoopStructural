@@ -300,7 +300,7 @@ One spec for each step:
 
 1. Recipe model and relationships (`specs/016-rust-recipe-model`). Built on branch `feat/016-rust-recipe-model`. Recipe, data, events, relationships, edits, impact report and save are in `loop-model-core`. No solve.
 2. Foliation (`specs/017-native-foliation-build`). Built on branch `feat/017-native-foliation-build`. Foliation instructions (FDI, PLI, P2), build, unit ids, partial update, undo and solved fields are in `loop-model-core`. Faults, folds and unconformities are later specs.
-3. Unconformity: erode and onlap.
+3. Unconformity: erode and onlap (`specs/018-native-unconformity`). Built on branch `feat/018-native-unconformity`. `loop-model-core` applies the cuts and base restrictions of unconformities for FDI, PLI and P2 foliations after the solves. An edit of extents solves nothing. The update report names column disagreements. The solved fields keep the cuts. Faults and cuts of faults are step 4 (spec 019). `regions` entries are a later spec.
 4. Fault: one fault, its frame, its displacement and the features that it
    acts on. This includes several faults that do not touch each other.
 5. Faulted fault: a younger fault displaces an older one.
@@ -309,8 +309,8 @@ One spec for each step:
 8. Fold: fold frames and folded features. The rotation profile is supplied or
    fitted in Rust. This changes spec 011 C-004, which keeps the fit in Python.
 
-Step 3 is `specs/018-native-unconformity` and step 4 is `specs/019-native-fault`
-(drafts, 2026-12-09). Decision of 2026-12-09 (maintainer): step 4 solves FDI
+Step 3 is `specs/018-native-unconformity` (built) and step 4 is `specs/019-native-fault`
+(draft, 2026-12-09). Decision of 2026-12-09 (maintainer): step 4 solves FDI
 fault frames only. PLI and P2 fault frames are the next spec, before step 5.
 `regions` entries get a later spec.
 
