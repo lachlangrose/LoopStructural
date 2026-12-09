@@ -5,13 +5,14 @@ pub mod common;
 
 use common::{FlatJobs, PROBE, Spec, TestFactory, make_engine, recipe_text, recipe_text_raw};
 use loop_model_core::api::{LoadOptions, Model};
+use loop_model_core::edit::HistoryEdit;
+use loop_model_core::error::ModelError;
 use loop_model_core::recipe::{
-    AbutEntry, BoundingBoxEntry, ColumnElement, CutEntry, Feature, Keep, RegionEntry, RegionKind,
-    Side, UnconformityType, UnitEntry,
+    AbutEntry, BoundingBoxEntry, CutEntry, Feature, Keep, RegionEntry, RegionKind, Side,
+    UnconformityType,
 };
 use loop_model_core::{
-    CellValue, ColumnEdit, DataTarget, Edit, Effect, RawColumn, RawTable, Relationship, RowEdit,
-    SettingsBlock,
+    CellValue, DataTarget, Edit, Effect, RawColumn, RawTable, Relationship, RowEdit, SettingsBlock,
 };
 use serde_json::{Value, json};
 use std::sync::Arc;
@@ -61,8 +62,27 @@ fn cut_entry(source: &str, value: f64) -> CutEntry {
 
 /// The model section of a recipe. The inline model table has two rows for each feature
 /// of `features` that has no own data source. Row `2 * i` and `2 * i + 1` belong to
-/// the feature at position `i` among them.
+/// the feature at position `i` among them. The history has a fault event for each fault.
 fn model_section(features: &[Value]) -> Value {
+    model_section_with(features, &[])
+}
+
+/// A unit event that starts a group with the declared feature `feature`.
+fn unit(name: &str, feature: &str) -> Value {
+    json!({"kind": "unit", "name": name, "group": {"feature": feature}})
+}
+
+/// The history events that make the group feature `top` cut each fault of the history:
+/// an erode contact, then the unit of the group. The faults are older than the contact.
+fn cut_by_group(top: &str) -> Vec<Value> {
+    vec![
+        json!({"kind": "unconformity", "name": "contact", "type": "erode"}),
+        unit("top_unit", top),
+    ]
+}
+
+/// Like `model_section`, with the events `extra` after the fault events.
+fn model_section_with(features: &[Value], extra: &[Value]) -> Value {
     let rows: Vec<Value> = features
         .iter()
         .filter(|f| f.get("data_source").is_none())
@@ -77,6 +97,13 @@ fn model_section(features: &[Value]) -> Value {
     let entries: Vec<String> = features.iter().map(Value::to_string).collect();
     let mut recipe: Value = serde_json::from_str(&recipe_text_raw(&entries)).expect("recipe");
     let mut model = recipe["model"].take();
+    let mut history: Vec<Value> = features
+        .iter()
+        .filter(|f| f["kind"] == "fault")
+        .map(|f| json!({"kind": "fault", "feature": f["name"]}))
+        .collect();
+    history.extend(extra.iter().cloned());
+    model["history"] = Value::Array(history);
     if !rows.is_empty() {
         model["data_source"] = json!({"kind": "inline", "dataframe": {
             "columns": ["X", "Y", "Z", "val", "coord", "feature_name"],
@@ -87,11 +114,16 @@ fn model_section(features: &[Value]) -> Value {
 }
 
 fn text(model: Value) -> String {
-    json!({"schema": SCHEMA, "version": 2, "model": model}).to_string()
+    json!({"schema": SCHEMA, "version": 3, "model": model}).to_string()
 }
 
 fn engine(features: &[Value]) -> Model {
     make_engine(&text(model_section(features)), 1)
+}
+
+/// An engine whose history has the events `extra` after the fault events.
+fn engine_with(features: &[Value], extra: &[Value]) -> Model {
+    make_engine(&text(model_section_with(features, extra)), 1)
 }
 
 /// An edit of one value of the model table, in a row that `feature` owns.
@@ -145,8 +177,18 @@ fn check(engine: &mut Model, edit: Edit, expected: &[(&str, Effect)]) {
 
 /// Check the report of a data edit of `changed` on a new engine.
 fn check_data(features: &[Value], changed: &str, expected: &[(&str, Effect)]) {
+    check_data_with(features, &[], changed, expected);
+}
+
+/// Like `check_data`, with the events `extra` after the fault events of the history.
+fn check_data_with(
+    features: &[Value],
+    extra: &[Value],
+    changed: &str,
+    expected: &[(&str, Effect)],
+) {
     check(
-        &mut engine(features),
+        &mut engine_with(features, extra),
         data_edit(features, changed),
         expected,
     );
@@ -324,9 +366,12 @@ fn impact_region_changes_only_the_extent_of_the_target() {
 }
 
 #[test]
-fn impact_unconformity_changes_only_the_extent_of_the_base_and_the_matching_targets() {
-    // `upper` cuts at the value of the unconformity. `side` cuts at a different value.
+fn impact_unconformity_changes_only_the_extent_of_the_matching_targets() {
+    // The history makes `base` the base of an erosional unconformity. `upper` cuts at the
+    // value of the base. `side` cuts at a different value. The history gives the base, so
+    // an edit of the base is an error (see `tests/edit.rs`).
     let features = [
+        foliation("old", json!({})),
         foliation("base", json!({})),
         foliation("upper", cut_by("base")),
         foliation(
@@ -335,26 +380,31 @@ fn impact_unconformity_changes_only_the_extent_of_the_base_and_the_matching_targ
         ),
         foliation("other", json!({})),
     ];
-    let mut model = model_section(&features);
-    model["unconformities"] = json!([{"feature": "base", "type": "erosional", "value": 0.0}]);
-    let mut e = make_engine(&text(model), 1);
-    let expected = [("base", ExtentOnly), ("upper", ExtentOnly)];
-
-    check(
-        &mut e,
-        Edit::SetUnconformity {
-            feature: "base".into(),
-            value: 0.0,
-            new_value: 2.0,
-            kind: UnconformityType::Erosional,
-        },
-        &expected,
-    );
-    let link = Relationship::UnconformityBase {
+    let history = [
+        unit("old_unit", "old"),
+        json!({"kind": "unconformity", "name": "contact", "type": "erode"}),
+        unit("base_unit", "base"),
+    ];
+    let mut e = engine_with(&features, &history);
+    let base = Relationship::UnconformityBase {
         feature: "base".into(),
-        value: 2.0,
+        value: f64::NAN,
         kind: UnconformityType::Erosional,
     };
+    for edit in [
+        Edit::AddRelationship(base.clone()),
+        Edit::RemoveRelationship(base),
+    ] {
+        assert!(
+            matches!(e.edit(edit), Err(ModelError::Edit { .. })),
+            "the history gives the base"
+        );
+    }
+    let link = Relationship::Cut {
+        target: "upper".into(),
+        entry: cut_entry("base", 0.0),
+    };
+    let expected = [("upper", ExtentOnly)];
     check(&mut e, Edit::RemoveRelationship(link.clone()), &expected);
     check(&mut e, Edit::AddRelationship(link), &expected);
 }
@@ -471,23 +521,16 @@ fn impact_extent_change_of_a_foliation_does_not_go_further() {
 fn impact_extent_change_of_a_fault_gives_its_users_a_new_solve() {
     let features = [
         foliation("layer", json!({"faults": ["f"]})),
-        fault("f", cut_by("top")),
+        fault("f", json!({})),
         foliation("top", json!({})),
     ];
-    check_data(
+    // The history gives the cut of the fault: the group `top` is younger than the fault.
+    check_data_with(
         &features,
+        &cut_by_group("top"),
         "top",
         &[("top", NewSolve), ("f", ExtentOnly), ("layer", NewSolve)],
     );
-    // A cut that is added to or removed from the fault has the same effect.
-    let link = Relationship::Cut {
-        target: "f".into(),
-        entry: cut_entry("top", 0.0),
-    };
-    let mut e = engine(&features);
-    let expected = [("f", ExtentOnly), ("layer", NewSolve)];
-    check(&mut e, Edit::RemoveRelationship(link.clone()), &expected);
-    check(&mut e, Edit::AddRelationship(link), &expected);
 }
 
 #[test]
@@ -512,11 +555,12 @@ fn impact_extent_change_of_a_fold_frame_gives_its_users_a_new_solve() {
 fn impact_extent_change_of_a_splay_host_gives_its_users_a_new_solve() {
     let features = [
         fault("s", json!({"splays": ["h"]})),
-        fault("h", cut_by("top")),
+        fault("h", json!({})),
         foliation("top", json!({})),
     ];
-    check_data(
+    check_data_with(
         &features,
+        &cut_by_group("top"),
         "top",
         &[("top", NewSolve), ("h", ExtentOnly), ("s", NewSolve)],
     );
@@ -555,34 +599,21 @@ fn impact_scenario_2_fault_acts_on_a_foliation() {
 }
 
 #[test]
-fn impact_scenario_3_unit_thresholds_ids_and_colours_name_nothing() {
-    let unit = json!({
-        "name": "u", "uuid": "unit-1", "id": 1, "colour": "red",
-        "thickness": 100.0, "min_value": 0.0, "max_value": 100.0,
-    });
+fn impact_scenario_3_rows_of_no_feature_name_nothing() {
+    // The edits of unit thresholds, ids and colours come with the history edits. Here the
+    // edit changes a row that no feature owns, and the report names nothing.
     let features = [foliation("a", json!({}))];
     let mut model = model_section(&features);
-    model["stratigraphic_column"] = json!({"elements": [unit], "group_mapping": {"Group_0": "a"}});
+    model["data_source"]["dataframe"]["data"]
+        .as_array_mut()
+        .expect("rows")
+        .push(json!([300.0, 300.0, 300.0, 0.5, 0.5, "nobody"]));
     let mut e = make_engine(&text(model), 1);
-
-    let base: UnitEntry = serde_json::from_value(unit).expect("unit");
-    let mut thresholds = base.clone();
-    thresholds.min_value = Some(10.0);
-    thresholds.max_value = Some(90.0);
-    let mut id = base.clone();
-    id.id = Some(9);
-    let mut colour = base.clone();
-    colour.colour = serde_json::from_value(json!("blue")).expect("colour");
-    for changed in [thresholds, id, colour] {
-        check(
-            &mut e,
-            Edit::Column(ColumnEdit::Replace {
-                uuid: "unit-1".into(),
-                element: ColumnElement::Unit(changed),
-            }),
-            &[],
-        );
-    }
+    check(
+        &mut e,
+        set_cell(DataTarget::Model, 2, "val", CellValue::Float(0.7)),
+        &[],
+    );
 }
 
 #[test]
@@ -703,5 +734,77 @@ fn impact_report_runs_no_build() {
             panic!("a feature is missing");
         };
         assert!(Arc::ptr_eq(a, b), "the snapshot did not change");
+    }
+}
+
+/// A model with two units in one group and a basement `top` row in the model table.
+fn basement_model() -> Model {
+    let rows = |unit: &str| {
+        [200.0, 500.0, 800.0].map(|z| json!([unit, "value", 500.0, 500.0, z, z, null, null, null]))
+    };
+    let mut data = vec![json!([
+        "basement", "top", 500.0, 500.0, 300.0, null, null, null, null
+    ])];
+    data.extend(rows("a"));
+    data.extend(rows("b"));
+    let model = json!({
+        "bounding_box": {"origin": [0, 0, 0], "maximum": [1000, 1000, 1000], "nsteps": [5, 5, 5]},
+        "data_source": {"kind": "inline", "dataframe": {
+            "columns": ["unit", "kind", "X", "Y", "Z", "val", "nx", "ny", "nz"],
+            "data": data
+        }},
+        "history": [
+            {"kind": "basement"},
+            {"kind": "unit", "name": "a", "thickness": 100.0, "group": {"settings": {"nelements": 1000}}},
+            {"kind": "unit", "name": "b", "thickness": 100.0}
+        ]
+    });
+    make_engine(&text(model), 1)
+}
+
+/// The name of the function of the lowest group.
+fn lowest_function(model: &Model) -> String {
+    model.history().groups[0].function.clone()
+}
+
+#[test]
+fn impact_basement_top_row_edit_names_the_lowest_group() {
+    let mut e = basement_model();
+    let function = lowest_function(&e);
+    e.set_job_source(FlatJobs::new(&[function.as_str()], 0.0));
+    e.update().expect("update");
+    let edit = Edit::Data {
+        target: DataTarget::Model,
+        rows: RowEdit::Set {
+            row: 0,
+            column: "Z".into(),
+            value: CellValue::Float(700.0),
+        },
+    };
+    check(&mut e, edit, &[(function.as_str(), NewSolve)]);
+    assert!(e.stale().contains(&function), "stale {:?}", e.stale());
+}
+
+#[test]
+fn impact_basement_event_replace_names_the_lowest_group() {
+    let function = lowest_function(&basement_model());
+    let events = [
+        json!({"kind": "basement", "enabled": false}),
+        json!({"kind": "basement", "data_source": {"kind": "inline", "dataframe": {
+            "columns": ["unit", "kind", "X", "Y", "Z"],
+            "data": [["basement", "top", 500.0, 500.0, 300.0]]
+        }}}),
+    ];
+    for event in events {
+        let mut e = basement_model();
+        e.set_job_source(FlatJobs::new(&[function.as_str()], 0.0));
+        e.update().expect("update");
+        let event = serde_json::from_value(event).expect("event");
+        let edit = Edit::History(HistoryEdit::Replace {
+            name: "basement".into(),
+            event,
+        });
+        check(&mut e, edit, &[(function.as_str(), NewSolve)]);
+        assert!(e.stale().contains(&function), "stale {:?}", e.stale());
     }
 }

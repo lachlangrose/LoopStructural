@@ -48,6 +48,15 @@ impl fmt::Display for ModelError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             ModelError::Recipe { path, reason } => write!(f, "recipe error at {path}: {reason}"),
+            ModelError::RecipeVersion {
+                found: 2,
+                supported,
+            } => {
+                write!(
+                    f,
+                    "recipe version 2 is not supported (supported: {supported}); convert it with: cargo run -p loop-model-core --example convert_recipe -- IN OUT"
+                )
+            }
             ModelError::RecipeVersion { found, supported } => {
                 write!(
                     f,

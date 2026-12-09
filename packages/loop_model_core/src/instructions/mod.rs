@@ -5,7 +5,9 @@ mod support;
 
 use crate::definition::Definition;
 use crate::error::ModelError;
+use crate::history::GroupMode;
 use crate::model::build::{FeatureShell, Job, MeshWeights, Target};
+use crate::observations::MethodClass;
 use crate::recipe::{Feature, FoliationEntry, InterpolatorType, Recipe, ScalarSettings};
 use loop_common_core::grid::StructuredGrid3D;
 use loop_common_core::interpolator::SettingValue;
@@ -33,12 +35,47 @@ const NO_SETTINGS: ScalarSettings = ScalarSettings {
     tpw: None,
 };
 
+/// Return the class of the method of a group function. A feature with no type uses FDI.
+pub(crate) fn method_class(recipe: &Recipe, function: &str) -> MethodClass {
+    let mut features = recipe.model.features.iter().flatten();
+    let method = match features.find(|f| f.name() == function) {
+        Some(Feature::Foliation(e)) => e.settings.as_ref().and_then(|s| s.interpolatortype),
+        Some(Feature::FoldedFoliation(e)) => e.settings.as_ref().and_then(|s| s.interpolatortype),
+        _ => None,
+    };
+    match method {
+        None | Some(InterpolatorType::FDI) => MethodClass::Grid,
+        Some(_) => MethodClass::Mesh,
+    }
+}
+
+/// Return the functions of the groups that the model cannot build, as seeds for
+/// `blocked_foliations`.
+///
+/// A group is blocked if the history gives a reason (`HistoryGroup::blocked`), or if it is
+/// a group in interfaces mode with a mesh method (the mesh method needs values).
+pub(crate) fn group_seeds(def: &Definition) -> BTreeSet<String> {
+    def.history()
+        .groups
+        .iter()
+        .filter(|g| {
+            let mesh = method_class(def.recipe(), &g.function) == MethodClass::Mesh;
+            g.blocked.is_some() || (g.mode == GroupMode::Interfaces && mesh)
+        })
+        .map(|g| g.function.clone())
+        .collect()
+}
+
 /// Return the names of the blocked foliations. The model cannot build them.
 ///
 /// A foliation is blocked if it has a fault, a region, a `frame` block, a `fold` block, or a
 /// cut whose source is not a foliation. A foliation with a cut whose source is blocked is
 /// also blocked. A cut, or the base of an unconformity, is not a reason by itself.
-pub(crate) fn blocked_foliations(recipe: &Recipe) -> BTreeSet<String> {
+///
+/// The `seeds` are names that are blocked for another reason, for example the function of a
+/// blocked group. They are in the result, and the propagation to the foliations that they
+/// cut starts from them too.
+pub(crate) fn blocked_foliations(recipe: &Recipe, seeds: &BTreeSet<String>) -> BTreeSet<String> {
     let features = || recipe.model.features.iter().flatten();
     let foliations: BTreeSet<&str> = features()
         .filter(|f| matches!(f, Feature::Foliation(_)))
@@ -61,6 +98,7 @@ pub(crate) fn blocked_foliations(recipe: &Recipe) -> BTreeSet<String> {
         })
         .map(|f| f.name().to_string())
         .collect();
+    blocked.extend(seeds.iter().cloned());
     loop {
         let more: Vec<String> = features()
             .filter(|f| foliations.contains(f.name()) && !blocked.contains(f.name()))
@@ -80,12 +118,14 @@ pub(crate) fn blocked_foliations(recipe: &Recipe) -> BTreeSet<String> {
 /// Return the entry of a foliation that the engine can build.
 ///
 /// A name that the recipe does not have gives `UnknownFeature`. A feature that is not a
-/// foliation gives `UnsupportedEvents`. A blocked foliation gives `Blocked`.
+/// foliation gives `UnsupportedEvents`. A blocked foliation, also the function of a blocked
+/// group, gives `Blocked`.
 pub(crate) fn buildable_foliation<'a>(
-    recipe: &'a Recipe,
+    def: &'a Definition,
     feature: &str,
 ) -> Result<&'a FoliationEntry, ModelError> {
-    let entry = recipe
+    let entry = def
+        .recipe()
         .model
         .features
         .iter()
@@ -99,7 +139,7 @@ pub(crate) fn buildable_foliation<'a>(
             events: vec![feature.to_string()],
         });
     };
-    if blocked_foliations(recipe).contains(feature) {
+    if blocked_foliations(def.recipe(), &group_seeds(def)).contains(feature) {
         return Err(ModelError::Blocked {
             features: vec![feature.to_string()],
         });
@@ -132,7 +172,7 @@ pub(crate) fn make_job(
     slot: usize,
 ) -> Result<(Job, usize), ModelError> {
     let model = &def.recipe().model;
-    let entry = buildable_foliation(def.recipe(), feature)?;
+    let entry = buildable_foliation(def, feature)?;
 
     let error = |reason: String| ModelError::Instructions {
         feature: feature.to_string(),
@@ -287,15 +327,15 @@ mod tests {
     /// Make the definition of one foliation `a` with one value row and the settings.
     fn definition(settings: &str) -> Definition {
         let text = format!(
-            r#"{{"schema":"LoopStructural.GeologicalModelRecipe","version":2,"model":{{
-            "bounding_box":{{"origin":[0,0,0],"maximum":[1,1,1],"nsteps":[2,2,2]}},
-            "stratigraphic_column":{{"elements":[],"group_mapping":{{}}}},
-            "features":[{{"kind":"foliation","name":"a","settings":{settings},
-            "data_source":{{"kind":"inline","dataframe":{{
-            "columns":["X","Y","Z","val"],"data":[[0.5,0.5,0.5,1.0]]}}}}}}]}}}}"#
+            r#"{{"schema":"LoopStructural.GeologicalModelRecipe","version":3,"model":{{
+           "bounding_box":{{"origin":[0,0,0],"maximum":[1,1,1],"nsteps":[2,2,2]}},
+           "history":[],
+           "features":[{{"kind":"foliation","name":"a","settings":{settings},
+           "data_source":{{"kind":"inline","dataframe":{{
+           "columns":["X","Y","Z","val"],"data":[[0.5,0.5,0.5,1.0]]}}}}}}]}}}}"#
         );
         // YAML, because JSON has no value that is not finite.
-        let recipe = crate::recipe::parse(&text, false).expect("recipe");
+        let recipe = crate::history::parse_history(&text, false).expect("recipe");
         Definition::load(recipe, None).expect("definition")
     }
 

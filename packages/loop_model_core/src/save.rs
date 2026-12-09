@@ -17,8 +17,9 @@ use serde_yaml_ng::Value as Yaml;
 use crate::data::{CellValue, DataTarget, RawColumn, RawTable};
 use crate::definition::{Definition, resolve, row_count, source_of, source_of_mut};
 use crate::error::ModelError;
+use crate::history::{HistoryEvent, HistoryRecipe};
 use crate::load::{Value, from_yaml, write_value};
-use crate::recipe::{DataSource, Recipe};
+use crate::recipe::DataSource;
 
 /// The function that renames a file. A test gives one that fails.
 type Rename<'a> = &'a dyn Fn(&Path, &Path) -> io::Result<()>;
@@ -50,7 +51,7 @@ fn save_error(path: &Path, reason: impl std::fmt::Display) -> ModelError {
     }
 }
 
-/// Write the recipe of `def` and its data tables. `path` is the recipe file.
+/// Write the version 3 source of `def` and its data tables. `path` is the recipe file.
 ///
 /// The extension of `path` gives the format: `.yaml`, `.yml` or `.json`. A data reference does
 /// not change. A relative reference starts at the folder of `path`. The save does not write a
@@ -68,7 +69,7 @@ fn save_with(def: &Definition, path: &Path, rename: Rename) -> Result<(), ModelE
 
     let mut tables: BTreeMap<PathBuf, &Arc<RawTable>> = BTreeMap::new();
     for (target, table) in &def.tables {
-        let Some(DataSource::Reference(reference)) = source(&def.recipe, target) else {
+        let Some(DataSource::Reference(reference)) = table_source(&def.source, target) else {
             continue;
         };
         let file = destination(&resolve(&reference.path, Some(folder))?)?;
@@ -106,13 +107,25 @@ fn save_with(def: &Definition, path: &Path, rename: Rename) -> Result<(), ModelE
 }
 
 /// Return the data source of `target`.
-fn source<'a>(recipe: &'a Recipe, target: &DataTarget) -> Option<&'a DataSource> {
+fn table_source<'a>(source: &'a HistoryRecipe, target: &DataTarget) -> Option<&'a DataSource> {
     match target {
-        DataTarget::Model => recipe.model.data_source.as_ref(),
+        DataTarget::Model => source.model.data_source.as_ref(),
         DataTarget::Feature(name) => {
-            let mut features = recipe.model.features.iter().flatten();
+            let mut features = source.model.features.iter().flatten();
             features.find(|f| f.name() == name).and_then(source_of)
         }
+        DataTarget::Unit(name) => source
+            .model
+            .history
+            .iter()
+            .find_map(|event| match event {
+                HistoryEvent::Unit(u) if u.name == *name => Some(u.data_source.as_ref()),
+                HistoryEvent::Basement(b) if b.name.as_deref().unwrap_or("basement") == name => {
+                    Some(b.data_source.as_ref())
+                }
+                _ => None,
+            })
+            .flatten(),
     }
 }
 
@@ -256,7 +269,7 @@ fn write_csv(file: File, table: &RawTable) -> io::Result<File> {
     writer.into_inner().map_err(|e| e.into_error())
 }
 
-/// Make the recipe text in the format of the extension of `path`.
+/// Make the text of the version 3 source in the format of the extension of `path`.
 fn recipe_text(def: &Definition, path: &Path) -> Result<String, ModelError> {
     let value =
         |yaml| serde_yaml_ng::to_value(with_null_cells(def, yaml)).map_err(|e| save_error(path, e));
@@ -278,17 +291,31 @@ fn recipe_text(def: &Definition, path: &Path) -> Result<String, ModelError> {
 /// The columns that Python must read as numbers. A column with only null is not one there.
 const NUMERIC: [&str; 4] = ["w", "strike", "dip", "polarity"];
 
-/// Return the recipe with null for each missing number of an inline table.
+/// Return the source with null for each missing number of an inline table.
 ///
 /// A load and an edit hold a missing number as NaN, and JSON has no NaN. A source that wrote
 /// NaN in its file keeps it. For `yaml`, a column of `NUMERIC` with no number keeps NaN.
-fn with_null_cells(def: &Definition, yaml: bool) -> Recipe {
-    let mut recipe = def.recipe.clone();
-    let model = recipe.model.data_source.as_mut();
-    let features = recipe.model.features.iter_mut().flatten();
+fn with_null_cells(def: &Definition, yaml: bool) -> HistoryRecipe {
+    let mut recipe = def.source.clone();
+    let section = &mut recipe.model;
+    let model = section.data_source.as_mut();
+    let units = section
+        .history
+        .iter_mut()
+        .filter_map(|event| match event {
+            HistoryEvent::Unit(u) => u.data_source.as_mut().map(|s| (u.name.clone(), s)),
+            HistoryEvent::Basement(b) => b.data_source.as_mut().map(|s| {
+                let name = b.name.clone().unwrap_or_else(|| "basement".to_string());
+                (name, s)
+            }),
+            _ => None,
+        })
+        .map(|(name, s)| (DataTarget::Unit(name), s));
+    let features = section.features.iter_mut().flatten();
     let sources = model
         .map(|s| (DataTarget::Model, s))
         .into_iter()
+        .chain(units)
         .chain(features.filter_map(|f| {
             let target = DataTarget::Feature(f.name().to_string());
             source_of_mut(f).map(|s| (target, s))
@@ -431,7 +458,7 @@ mod tests {
     use std::cell::Cell;
 
     use crate::edit::{Edit, RowEdit, apply};
-    use crate::recipe::parse;
+    use crate::history::{HistoryRecipe, parse_history};
 
     /// Make an empty folder for one test.
     fn folder(name: &str) -> PathBuf {
@@ -454,17 +481,16 @@ mod tests {
     }
 
     /// A recipe with the model source `source` and the features `features`.
-    fn recipe(source: &str, features: &str) -> Recipe {
+    fn recipe(source: &str, features: &str) -> HistoryRecipe {
         let text = format!(
             concat!(
-                r#"{{"schema":"LoopStructural.GeologicalModelRecipe","version":2,"model":{{"#,
+                r#"{{"schema":"LoopStructural.GeologicalModelRecipe","version":3,"model":{{"#,
                 r#""bounding_box":{{"origin":[0,0,0],"maximum":[1,1,1],"nsteps":[5,5,5]}},"#,
-                r#""stratigraphic_column":{{"elements":[],"group_mapping":{{}}}},"#,
-                r#""data_source":{},"features":[{}]}}}}"#
+                r#""history":[],"data_source":{},"features":[{}]}}}}"#
             ),
             source, features
         );
-        parse(&text, true).expect("recipe")
+        parse_history(&text, true).expect("recipe")
     }
 
     /// A definition with two data files, read from `dir`.
@@ -600,7 +626,21 @@ mod tests {
         save(&def, &path).expect("save");
         let text = fs::read_to_string(&path).expect("read");
         assert!(text.contains(r#"[[2.0,null,"a"]]"#), "{text}");
-        let loaded = Definition::load(parse(&text, true).expect("recipe"), None).expect("load");
-        assert!(loaded == def);
+        // The saved text must load again and give the same definition.
+        let loaded = Definition::load(parse_history(&text, true).expect("source"), None);
+        assert!(loaded.expect("load") == def);
+    }
+
+    #[test]
+    fn save_then_parse_gives_the_same_source() {
+        let input = folder("round_in");
+        let def = two_tables(&input);
+        for name in ["r.yaml", "r.json"] {
+            let path = folder("round_out").join(name);
+            save(&def, &path).expect("save");
+            let text = fs::read_to_string(&path).expect("read");
+            let json = name.ends_with("json");
+            assert_eq!(parse_history(&text, json).expect("parse"), *def.source());
+        }
     }
 }
