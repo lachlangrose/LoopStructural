@@ -39,8 +39,8 @@
     {
       "wave": 6,
       "base": "e8f8e513",
-      "commit": "pending",
-      "review": "pending",
+      "commit": "cd179b95",
+      "review": "pass",
       "note": "clippy dead_code only, until T015"
     }
   ],
