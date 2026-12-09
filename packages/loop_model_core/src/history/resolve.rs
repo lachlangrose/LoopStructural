@@ -323,29 +323,50 @@ mod tests {
 
     #[test]
     fn resolve_error_basement_not_first() {
-        let src = source(&[unit("a", Some(1.0), ""), basement("")], &[]);
-        expect(&src, &inside(&["a"]), "model.history[1]", &["basement"]);
+        let src = source(&[unit("unit_alpha", Some(1.0), ""), basement("")], &[]);
+        expect(
+            &src,
+            &inside(&["unit_alpha"]),
+            "model.history[1]",
+            &["basement"],
+        );
     }
 
     #[test]
     fn resolve_error_duplicate_unit_name() {
         let src = source(
             &[
-                unit("a", Some(1.0), ""),
-                unit("b", Some(1.0), ""),
-                unit("a", Some(1.0), ""),
+                unit("unit_alpha", Some(1.0), ""),
+                unit("unit_beta", Some(1.0), ""),
+                unit("unit_alpha", Some(1.0), ""),
             ],
             &[],
         );
-        expect(&src, &inside(&["a", "b"]), "model.history[2]", &["a"]);
+        expect(
+            &src,
+            &inside(&["unit_alpha", "unit_beta"]),
+            "model.history[2]",
+            &["unit_alpha"],
+        );
     }
 
     #[test]
     fn resolve_error_thickness_zero_negative_nan() {
         for value in [0.0, -1.0, f64::NAN] {
-            let mut src = source(&[unit("a", Some(1.0), ""), unit("bed", Some(1.0), "")], &[]);
+            let mut src = source(
+                &[
+                    unit("unit_alpha", Some(1.0), ""),
+                    unit("bed", Some(1.0), ""),
+                ],
+                &[],
+            );
             set_thickness(&mut src, 1, value);
-            expect(&src, &inside(&["a", "bed"]), "model.history[1]", &["bed"]);
+            expect(
+                &src,
+                &inside(&["unit_alpha", "bed"]),
+                "model.history[1]",
+                &["bed"],
+            );
         }
     }
 
@@ -353,32 +374,37 @@ mod tests {
     fn resolve_error_equal_ids() {
         let src = source(
             &[
-                unit("a", Some(1.0), r#""id":4"#),
-                unit("b", Some(1.0), r#""id":4"#),
+                unit("unit_alpha", Some(1.0), r#""id":4"#),
+                unit("unit_beta", Some(1.0), r#""id":4"#),
             ],
             &[],
         );
-        expect(&src, &inside(&["a", "b"]), "model.history[1]", &["b"]);
+        expect(
+            &src,
+            &inside(&["unit_alpha", "unit_beta"]),
+            "model.history[1]",
+            &["unit_beta"],
+        );
     }
 
     #[test]
     fn resolve_error_fault_between_units_of_one_group() {
         let src = source(
             &[
-                unit("a", Some(1.0), ""),
+                unit("unit_alpha", Some(1.0), ""),
                 fault_event("flt"),
-                unit("b", Some(1.0), ""),
+                unit("unit_beta", Some(1.0), ""),
             ],
             &[&fault_feature("flt", "")],
         );
         expect(
             &src,
-            &inside(&["a", "b"]),
+            &inside(&["unit_alpha", "unit_beta"]),
             "model.history[1]",
             &[
                 "flt",
-                "a",
-                "b",
+                "unit_alpha",
+                "unit_beta",
                 "add an unconformity between them",
                 "move the event",
             ],
@@ -389,16 +415,16 @@ mod tests {
     fn resolve_error_two_unconformities_without_unit() {
         let src = source(
             &[
-                unit("a", Some(1.0), ""),
+                unit("unit_alpha", Some(1.0), ""),
                 unconformity("u1", "erode"),
                 unconformity("u2", "erode"),
-                unit("b", Some(1.0), ""),
+                unit("unit_beta", Some(1.0), ""),
             ],
             &[],
         );
         expect(
             &src,
-            &inside(&["a", "b"]),
+            &inside(&["unit_alpha", "unit_beta"]),
             "model.history[2]",
             &["u1", "u2"],
         );
@@ -406,57 +432,97 @@ mod tests {
 
     #[test]
     fn resolve_error_erode_without_group_above() {
-        let src = source(&[unit("a", Some(1.0), ""), unconformity("u", "erode")], &[]);
-        expect(&src, &inside(&["a"]), "model.history[1]", &["u"]);
+        let src = source(
+            &[
+                unit("unit_alpha", Some(1.0), ""),
+                unconformity("uncf_one", "erode"),
+            ],
+            &[],
+        );
+        expect(
+            &src,
+            &inside(&["unit_alpha"]),
+            "model.history[1]",
+            &["uncf_one"],
+        );
     }
 
     #[test]
     fn resolve_error_onlap_without_group_below() {
-        let src = source(&[unconformity("u", "onlap"), unit("a", Some(1.0), "")], &[]);
-        expect(&src, &inside(&["a"]), "model.history[0]", &["u"]);
+        let src = source(
+            &[
+                unconformity("uncf_one", "onlap"),
+                unit("unit_alpha", Some(1.0), ""),
+            ],
+            &[],
+        );
+        expect(
+            &src,
+            &inside(&["unit_alpha"]),
+            "model.history[0]",
+            &["uncf_one"],
+        );
     }
 
     #[test]
     fn resolve_error_two_units_with_group() {
         let src = source(
             &[
-                unit_group("a", Some(1.0), "{}"),
-                unit_group("b", Some(1.0), "{}"),
+                unit_group("unit_alpha", Some(1.0), "{}"),
+                unit_group("unit_beta", Some(1.0), "{}"),
             ],
             &[],
         );
-        expect(&src, &inside(&["a", "b"]), "model.history[1]", &["b"]);
+        expect(
+            &src,
+            &inside(&["unit_alpha", "unit_beta"]),
+            "model.history[1]",
+            &["unit_beta"],
+        );
     }
 
     #[test]
     fn resolve_error_two_groups_name_one_feature() {
         let src = source(
             &[
-                unit_group("a", Some(1.0), r#"{"feature":"fol"}"#),
-                unconformity("u", "erode"),
-                unit_group("b", Some(1.0), r#"{"feature":"fol"}"#),
+                unit_group("unit_alpha", Some(1.0), r#"{"feature":"fol"}"#),
+                unconformity("uncf_one", "erode"),
+                unit_group("unit_beta", Some(1.0), r#"{"feature":"fol"}"#),
             ],
             &[&foliation_feature("fol", "")],
         );
-        expect(&src, &inside(&["a", "b"]), "model.history[2]", &["fol"]);
+        expect(
+            &src,
+            &inside(&["unit_alpha", "unit_beta"]),
+            "model.history[2]",
+            &["fol"],
+        );
     }
 
     #[test]
     fn resolve_error_group_name_is_free_feature() {
-        let src = source(&[unit("a", Some(1.0), "")], &[&foliation_feature("a", "")]);
-        expect(&src, &inside(&["a"]), "model.history[0]", &["a"]);
+        let src = source(
+            &[unit("unit_alpha", Some(1.0), "")],
+            &[&foliation_feature("unit_alpha", "")],
+        );
+        expect(
+            &src,
+            &inside(&["unit_alpha"]),
+            "model.history[0]",
+            &["unit_alpha"],
+        );
     }
 
     #[test]
     fn resolve_error_group_function_with_data_source() {
         let fol = foliation_feature("fol", r#","data_source":{"path":"x.csv"}"#);
         let src = source(
-            &[unit_group("a", Some(1.0), r#"{"feature":"fol"}"#)],
+            &[unit_group("unit_alpha", Some(1.0), r#"{"feature":"fol"}"#)],
             &[&fol],
         );
         expect(
             &src,
-            &inside(&["a"]),
+            &inside(&["unit_alpha"]),
             "model.history[0]",
             &["fol", "data_source"],
         );
@@ -467,14 +533,14 @@ mod tests {
         let fol = foliation_feature("fol", r#","faults":["flt"]"#);
         let src = source(
             &[
-                unit_group("a", Some(1.0), r#"{"feature":"fol"}"#),
+                unit_group("unit_alpha", Some(1.0), r#"{"feature":"fol"}"#),
                 fault_event("flt"),
             ],
             &[&fault_feature("flt", ""), &fol],
         );
         expect(
             &src,
-            &inside(&["a"]),
+            &inside(&["unit_alpha"]),
             "model.history[0]",
             &["fol", "faults"],
         );
@@ -488,14 +554,14 @@ mod tests {
         );
         let src = source(
             &[
-                unit_group("a", Some(1.0), r#"{"feature":"fol"}"#),
+                unit_group("unit_alpha", Some(1.0), r#"{"feature":"fol"}"#),
                 fault_event("flt"),
             ],
             &[&fault_feature("flt", ""), &fol],
         );
         expect(
             &src,
-            &inside(&["a"]),
+            &inside(&["unit_alpha"]),
             "model.history[0]",
             &["fol", "cut_by"],
         );
@@ -506,7 +572,7 @@ mod tests {
         let cut = r#","cut_by":[{"feature":"other","keep":"above","value":0.0}]"#;
         let src = source(
             &[
-                unit("a", Some(1.0), ""),
+                unit("unit_alpha", Some(1.0), ""),
                 fault_event("flt"),
                 fault_event("other"),
             ],
@@ -514,7 +580,7 @@ mod tests {
         );
         expect(
             &src,
-            &inside(&["a"]),
+            &inside(&["unit_alpha"]),
             "model.history[1]",
             &["flt", "cut_by"],
         );
@@ -522,14 +588,25 @@ mod tests {
 
     #[test]
     fn resolve_error_fault_event_for_unknown_fault() {
-        let src = source(&[unit("a", Some(1.0), ""), fault_event("nope")], &[]);
-        expect(&src, &inside(&["a"]), "model.history[1]", &["nope"]);
+        let src = source(
+            &[unit("unit_alpha", Some(1.0), ""), fault_event("nope")],
+            &[],
+        );
+        expect(
+            &src,
+            &inside(&["unit_alpha"]),
+            "model.history[1]",
+            &["nope"],
+        );
     }
 
     #[test]
     fn resolve_error_declared_fault_without_event() {
-        let src = source(&[unit("a", Some(1.0), "")], &[&fault_feature("orphan", "")]);
-        let (path, reason) = err(&src, &inside(&["a"]));
+        let src = source(
+            &[unit("unit_alpha", Some(1.0), "")],
+            &[&fault_feature("orphan", "")],
+        );
+        let (path, reason) = err(&src, &inside(&["unit_alpha"]));
         assert!(path.starts_with("model."), "path: {path}");
         assert!(reason.contains("orphan"), "reason: {reason}");
     }
