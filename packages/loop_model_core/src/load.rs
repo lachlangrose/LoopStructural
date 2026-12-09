@@ -1,7 +1,7 @@
 //! The load of a model from a recipe: the recipe digest and the model from solved fields.
 
 use crate::error::ModelError;
-use crate::extents::{apply_extents, link_faults, refresh_faults};
+use crate::extents::{apply_extents, extents_of, link_faults, refresh_faults, steps_of};
 use crate::fault::{BlockSettings, Extension, Fault, FaultChain, GridField};
 use crate::fields_file::{FieldGrid, FieldSupport, SolvedField, SolvedFields};
 use crate::groups::column_groups;
@@ -514,88 +514,79 @@ pub(crate) fn model_from_fields(
     let mut indices = HashMap::new();
     let mut fault_indices = HashMap::new();
     model.features = vec![None; order.len()];
-    // Faults first: a foliation needs all its faults.
+    // The build order puts the faults of a foliation and the cut sources of a feature first.
     for (index, name) in order.iter().enumerate() {
-        let Some(recipe::Feature::Fault(e)) = entries.get(name.as_str()).copied() else {
-            continue;
-        };
-        let simple = none(&e.cut_by)
-            && none(&e.regions)
-            && none(&e.faults)
-            && none(&e.abuts)
-            && none(&e.splays);
-        if blocked.contains(name) || !simple {
-            continue;
+        let entry = entries.get(name.as_str()).copied();
+        if let Some(recipe::Feature::Fault(e)) = entry {
+            let simple = none(&e.regions) && none(&e.faults) && none(&e.abuts) && none(&e.splays);
+            // A cut source must be loaded, else the fault stays stale.
+            let sources_loaded = extents_of(recipe, name)
+                .iter()
+                .all(|x| indices.contains_key(&x.source));
+            if blocked.contains(name) || !simple || !sources_loaded {
+                continue;
+            }
+            let grid = |k: usize| field(&format!("{name}__{k}")).and_then(|f| grid_field(f, frame));
+            let (Some(a), Some(b)) = (grid(0), grid(1)) else {
+                continue;
+            };
+            // A missing third field is a zero field on the grid of the first.
+            let c = match field(&format!("{name}__2")) {
+                None => GridField {
+                    values: vec![0.0; a.values.len()],
+                    ..a.clone()
+                },
+                Some(f) => match grid_field(f, frame) {
+                    Some(c) => c,
+                    None => continue,
+                },
+            };
+            let profile = profile_of(e)?;
+            let feature = Feature {
+                name: name.clone(),
+                field: SupportField::Grid(a.clone()),
+                order: Vec::new(),
+                regions: Vec::new(),
+            };
+            fault_indices.insert(name.clone(), model.chain.faults.len());
+            model.chain.faults.push(Arc::new(Fault {
+                frame: [a, b, c],
+                cutters: Vec::new(),
+                regions: [Vec::new(), Vec::new(), Vec::new()],
+                profile,
+                displacement: e.displacement,
+                steps: steps_of(e),
+            }));
+            model.features[index] = Some(Arc::new(feature));
+            indices.insert(name.clone(), index);
+        } else if let Some(recipe::Feature::Foliation(e)) = entry {
+            let faults_loaded = e
+                .faults
+                .iter()
+                .flatten()
+                .all(|n| fault_indices.contains_key(n));
+            if blocked.contains(name) || !faults_loaded {
+                continue;
+            }
+            let Some(field) = field(name)
+                .map(|f| support_field(f, frame))
+                .transpose()?
+                .flatten()
+            else {
+                continue;
+            };
+            model.features[index] = Some(Arc::new(Feature {
+                name: name.clone(),
+                field,
+                order: Vec::new(),
+                regions: Vec::new(),
+            }));
+            indices.insert(name.clone(), index);
         }
-        let grid = |k: usize| field(&format!("{name}__{k}")).and_then(|f| grid_field(f, frame));
-        let (Some(a), Some(b)) = (grid(0), grid(1)) else {
-            continue;
-        };
-        // A missing third field is a zero field on the grid of the first.
-        let c = match field(&format!("{name}__2")) {
-            None => GridField {
-                values: vec![0.0; a.values.len()],
-                ..a.clone()
-            },
-            Some(f) => match grid_field(f, frame) {
-                Some(c) => c,
-                None => continue,
-            },
-        };
-        let profile = profile_of(e)?;
-        let feature = Feature {
-            name: name.clone(),
-            field: SupportField::Grid(a.clone()),
-            order: Vec::new(),
-            regions: Vec::new(),
-        };
-        fault_indices.insert(name.clone(), model.chain.faults.len());
-        model.chain.faults.push(Arc::new(Fault {
-            frame: [a, b, c],
-            cutters: Vec::new(),
-            regions: [Vec::new(), Vec::new(), Vec::new()],
-            profile,
-            displacement: e.displacement,
-            // The same rule as `refresh_faults`, which reads the steps of the recipe.
-            steps: e
-                .steps
-                .and_then(|s| usize::try_from(s).ok())
-                .filter(|&s| s >= 1)
-                .unwrap_or(10),
-        }));
-        model.features[index] = Some(Arc::new(feature));
-        indices.insert(name.clone(), index);
-    }
-    for (index, name) in order.iter().enumerate() {
-        let Some(recipe::Feature::Foliation(e)) = entries.get(name.as_str()).copied() else {
-            continue;
-        };
-        let faults_loaded = e
-            .faults
-            .iter()
-            .flatten()
-            .all(|n| fault_indices.contains_key(n));
-        if blocked.contains(name) || !faults_loaded {
-            continue;
-        }
-        let Some(field) = field(name)
-            .map(|f| support_field(f, frame))
-            .transpose()?
-            .flatten()
-        else {
-            continue;
-        };
-        model.features[index] = Some(Arc::new(Feature {
-            name: name.clone(),
-            field,
-            order: Vec::new(),
-            regions: Vec::new(),
-        }));
-        indices.insert(name.clone(), index);
     }
     let fault_names: Vec<String> = fault_indices.keys().cloned().collect();
-    refresh_faults(recipe, &fault_names, &indices, &fault_indices, &mut model)?;
     link_faults(recipe, &indices, &fault_indices, &mut model);
+    refresh_faults(recipe, &fault_names, &indices, &fault_indices, &mut model)?;
     for name in apply_extents(recipe, &blocked, &indices, &mut model) {
         indices.remove(&name);
     }

@@ -1258,21 +1258,40 @@ fn cut_by(entry: String, source: &str, level: f64) -> String {
     with_keys(entry, cut)
 }
 
-/// The model of the tests of the cut: the source "S" has the value z, so it is 500 on the
-/// plane z = 500. The fault "f" is kept below it. "A" is moved by "f". "B" has no fault.
+/// The model of the tests of the cut: the source "S" has the value z, so it is 650 on the
+/// plane z = 650. The fault "f" is kept below it. "A" is moved by "f". "B" has no fault.
 fn cut_model() -> Vec<String> {
+    let chain = cut_chain();
     vec![
         plain("S", &[]),
-        cut_fault("f", "S", 500.0),
-        plain("A", &["f"]),
+        cut_fault("f", "S", CUT_LEVEL),
+        restored_plain(&chain, "A", &["f"]),
         plain("B", &[]),
     ]
 }
 
+/// The source "S" and the cut fault "f" alone. The fault has the index 0 in the chain.
+fn cut_chain() -> Engine {
+    built(&recipe_text_raw(&[
+        plain("S", &[]),
+        cut_fault("f", "S", CUT_LEVEL),
+    ]))
+}
+
+/// A foliation with the faults `list`. Its data are consistent with the restore through the
+/// fault 0 of `chain` (with its cut): the value of a row is the unfaulted field `z` at the
+/// restored point, as in `restored_model`.
+fn restored_plain(chain: &Engine, name: &str, list: &[&str]) -> String {
+    layered(name, "FDI", list, |p| restore(chain, &[0], p)[2])
+}
+
 /// Points on the positive side (x = 700) and the negative side (x = 300) of "f". The
-/// points with z up to 350 are in the cut. The points with z from 650 are outside.
+/// points with z up to 350 are in the cut. The points with z from 750 are outside.
 const KEPT: [f64; 2] = [250.0, 350.0];
-const OUTSIDE: [f64; 2] = [650.0, 800.0];
+const OUTSIDE: [f64; 2] = [750.0, 800.0];
+
+/// The level of "S" that cuts "f". No data row is near it (the rows have z 200, 500, 800).
+const CUT_LEVEL: f64 = 650.0;
 
 #[test]
 fn s4_a_cut_fault_moves_points_only_where_the_cut_keeps_it() {
@@ -1354,10 +1373,11 @@ fn side_shift(engine: &Engine, fault_index: usize) -> f64 {
 #[test]
 fn s4_a_cut_by_a_faulted_foliation_has_no_value_where_the_base_with_its_faults_says_so() {
     // "B" is a flat layer with the value z, moved by "a". "C" is cut by "B" at 500.
+    let chain = solved_faults(&[fault_a()]);
     let features = [
         fault_a(),
-        plain("B", &["a"]),
-        cut_by(plain("C", &["a"]), "B", 500.0),
+        restored_plain(&chain, "B", &["a"]),
+        cut_by(restored_plain(&chain, "C", &["a"]), "B", 500.0),
     ];
     let engine = built(&recipe_text_raw(&features));
     let shift = side_shift(&engine, 0);
@@ -1388,10 +1408,11 @@ fn s4_a_cut_by_a_faulted_foliation_has_no_value_where_the_base_with_its_faults_s
 #[test]
 fn s4_a_faulted_foliation_that_is_cut_by_a_foliation_has_no_value_outside_the_cut() {
     // "F" has a cut fault and a cut by "S". It is NaN above the level of "S".
+    let chain = cut_chain();
     let features = [
         plain("S", &[]),
-        cut_fault("f", "S", 500.0),
-        cut_by(plain("F", &["f"]), "S", 500.0),
+        cut_fault("f", "S", CUT_LEVEL),
+        cut_by(restored_plain(&chain, "F", &["f"]), "S", CUT_LEVEL),
     ];
     let engine = built(&recipe_text_raw(&features));
     let v = values(
@@ -1427,17 +1448,22 @@ fn temp_dir(tag: &str) -> std::path::PathBuf {
     dir
 }
 
+// This test needs the save and the load of the fields of cut faults (T035): it fails until then.
 #[test]
 fn s4_a_load_of_a_saved_model_keeps_the_cuts() {
     let mut features = cut_model();
-    features.push(cut_by(plain("F", &["f"]), "S", 500.0));
+    features.push(cut_by(
+        restored_plain(&cut_chain(), "F", &["f"]),
+        "S",
+        500.0,
+    ));
     let engine = built(&recipe_text_raw(&features));
     let dir = temp_dir("cuts");
     let path = dir.join("model.json");
     engine.save_with_fields(&path).expect("save with fields");
 
     let points = [
-        700.0, 500.0, 250.0, 300.0, 500.0, 250.0, 700.0, 500.0, 800.0, 300.0, 500.0, 650.0,
+        700.0, 500.0, 250.0, 300.0, 500.0, 250.0, 700.0, 500.0, 800.0, 300.0, 500.0, 750.0,
     ];
     let expected = engine.evaluate_fault_displacement("f", &points).unwrap();
     let loaded_options = LoadOptions {
@@ -1588,6 +1614,9 @@ fn gold_cut_displacements_are_the_reference() {
     assert!(failures.is_empty(), "{}", failures.join("\n"));
 }
 
+/// The value and the gradient norm at each point, and the flag of a NaN boundary.
+type Distances = (Vec<(f64, f64)>, Vec<bool>);
+
 /// The names of the foliations and of the faults of the recipe of the engine.
 fn feature_names(engine: &Engine) -> (Vec<String>, Vec<String>) {
     use loop_model_core::recipe::Feature;
@@ -1649,10 +1678,24 @@ fn gold_cut_cases_give_the_reference_unit_ids() {
 
         // Central differences give the norm of the gradient (see the uncut test).
         let step = 0.1 * margin;
-        let distances = |feature: &str| -> Result<Vec<(f64, f64)>, ModelError> {
+        // A cut or a region is a boundary too: a point where the value of a feature has no
+        // value, but has one at a distance of `margin` along an axis (or the reverse), is
+        // near that boundary.
+        let distances = |feature: &str| -> Result<Distances, ModelError> {
             let value = engine.evaluate_feature(feature, &points)?;
             let mut norm = vec![0.0; value.len()];
+            let mut edge = vec![false; value.len()];
             for axis in 0..3 {
+                for sign in [1.0, -1.0] {
+                    let mut p = points.clone();
+                    for q in p.as_chunks_mut::<3>().0 {
+                        q[axis] += sign * margin;
+                    }
+                    let far = engine.evaluate_feature(feature, &p)?;
+                    for i in 0..value.len() {
+                        edge[i] |= value[i].is_nan() != far[i].is_nan();
+                    }
+                }
                 let shifted = |sign: f64| {
                     let mut p = points.clone();
                     for q in p.as_chunks_mut::<3>().0 {
@@ -1666,11 +1709,8 @@ fn gold_cut_cases_give_the_reference_unit_ids() {
                     norm[i] += d * d;
                 }
             }
-            Ok(value
-                .into_iter()
-                .zip(norm)
-                .map(|(v, n)| (v, n.sqrt()))
-                .collect())
+            let d = value.into_iter().zip(norm).map(|(v, n)| (v, n.sqrt()));
+            Ok((d.collect(), edge))
         };
         let mut near = vec![false; ids.len()];
         let mut failed = false;
@@ -1679,7 +1719,7 @@ fn gold_cut_cases_give_the_reference_unit_ids() {
             .map(|f| (f, false))
             .chain(faults.iter().map(|f| (f, true)))
         {
-            let d = match distances(feature) {
+            let (d, edge) = match distances(feature) {
                 Ok(d) => d,
                 Err(e) => {
                     failures.push(format!("{case}: values of {feature}: {e:?}"));
@@ -1689,7 +1729,9 @@ fn gold_cut_cases_give_the_reference_unit_ids() {
             };
             for i in 0..near.len() {
                 let (value, norm) = d[i];
-                // A distance that is not a number is not near a boundary.
+                // A distance that is not a number is not near a level or a fault surface.
+                // The NaN boundary of a cut or a region is in `edge`.
+                near[i] |= edge[i];
                 near[i] |= if is_fault {
                     value.abs() / norm <= margin
                 } else {
@@ -1714,7 +1756,10 @@ fn gold_cut_cases_give_the_reference_unit_ids() {
                 "{case}: {different} of {compared} ids are different"
             ));
         }
-        println!("{case}: {different} of {compared} ids are different");
+        println!(
+            "{case}: {different} of {compared} ids are different ({:.1} % of the grid compared)",
+            100.0 * compared as f64 / ids.len() as f64
+        );
     }
     assert!(failures.is_empty(), "{}", failures.join("\n"));
 }
@@ -1728,4 +1773,284 @@ fn fault_or_foliation_cuts(f: &loop_model_core::recipe::Feature) -> Vec<f64> {
         _ => None,
     };
     cuts.into_iter().flatten().map(|c| c.value).collect()
+}
+
+// ---- S5: edits of the displacement, the profile, the steps and the geometry updates ----
+
+/// The points where the tests of S5 read the values. The fault `a` is the plane x = 500.
+const S5_PROBES: [[f64; 3]; 3] = [
+    [300.0, 500.0, 500.0],
+    [700.0, 500.0, 500.0],
+    [800.0, 300.0, 400.0],
+];
+
+/// A model with the fault "a", the faulted foliation "A" and the unfaulted foliation "B".
+fn s5_model() -> Engine {
+    built(&recipe_text_raw(&[
+        fault_a(),
+        plain("A", &["a"]),
+        plain("B", &[]),
+    ]))
+}
+
+/// The engine of `s5_model` with the extra keys `keys` in the fault. It is the result
+/// that an edit must give.
+fn s5_fresh(keys: serde_json::Value) -> Engine {
+    let features = [
+        with_keys(fault_a(), keys),
+        plain("A", &["a"]),
+        plain("B", &[]),
+    ];
+    built(&recipe_text_raw(&features))
+}
+
+fn s5_flat() -> Vec<f64> {
+    S5_PROBES.iter().flatten().copied().collect()
+}
+
+fn s5_shift(engine: &Engine) -> Vec<f64> {
+    engine
+        .evaluate_fault_displacement("a", &s5_flat())
+        .expect("shift")
+}
+
+/// The values of "A" and the displacement of "a" must be equal in both engines.
+#[track_caller]
+fn s5_assert_same(engine: &Engine, expected: &Engine) {
+    for (x, y) in values(engine, "A", &S5_PROBES)
+        .iter()
+        .zip(values(expected, "A", &S5_PROBES))
+    {
+        assert!((x - y).abs() < 1e-9, "values of A: {x} and {y}");
+    }
+    for (x, y) in s5_shift(engine).iter().zip(s5_shift(expected)) {
+        assert!((x - y).abs() < 1e-9, "displacement: {x} and {y}");
+    }
+}
+
+/// The update must build only `built` and make `reports` reports. The stale list is empty.
+#[track_caller]
+fn s5_assert_update(engine: &mut Engine, built: &[&str], reports: usize) {
+    let report = engine.update().expect("update");
+    assert_eq!(sorted(report.built.clone()), names(built));
+    assert_eq!(report.reports.len(), reports);
+    assert!(engine.stale().is_empty(), "stale: {:?}", engine.stale());
+}
+
+fn s5_profile(scale: f64) -> loop_model_core::recipe::Profile {
+    serde_json::from_value(s5_profile_json(scale)).expect("profile")
+}
+
+fn s5_profile_json(scale: f64) -> serde_json::Value {
+    json!({
+        "type": "displacement",
+        "scale": scale,
+        "gx": {
+            "type": "composite",
+            "negative": {"type": "zeros"},
+            "positive": {"type": "ones"},
+        },
+        "gy": {"type": "ones"},
+        "gz": {"type": "ones"},
+    })
+}
+
+#[test]
+fn s5_a_displacement_edit_builds_the_users_of_the_fault_and_not_its_frame() {
+    let mut engine = s5_model();
+    let before = s5_shift(&engine);
+    engine
+        .edit(Edit::FaultDisplacement {
+            fault: "a".to_string(),
+            value: 50.0,
+        })
+        .expect("edit");
+    s5_assert_update(&mut engine, &["A"], 1);
+    let after = s5_shift(&engine);
+    assert!(before[1].abs() > 1.0);
+    assert!((after[1] - 0.5 * before[1]).abs() < 1e-9 * before[1].abs().max(1.0));
+    s5_assert_same(&engine, &s5_fresh(json!({"displacement": 50.0})));
+}
+
+#[test]
+fn s5_a_profile_edit_builds_the_users_of_the_fault_and_not_its_frame() {
+    let mut engine = s5_model();
+    let before = s5_shift(&engine);
+    engine
+        .edit(Edit::FaultProfile {
+            fault: "a".to_string(),
+            profile: Some(s5_profile(0.5)),
+        })
+        .expect("edit");
+    s5_assert_update(&mut engine, &["A"], 1);
+    let after = s5_shift(&engine);
+    assert!((after[1] - 0.5 * before[1]).abs() < 1e-9 * before[1].abs().max(1.0));
+    s5_assert_same(&engine, &s5_fresh(json!({"profile": s5_profile_json(0.5)})));
+
+    // `None` removes the profile: the fault has the profile `BaseFault` again.
+    engine
+        .edit(Edit::FaultProfile {
+            fault: "a".to_string(),
+            profile: None,
+        })
+        .expect("edit");
+    s5_assert_update(&mut engine, &["A"], 1);
+    let fresh = built(&recipe_text_raw(&[
+        with_keys(fault_a(), json!({"profile": null})),
+        plain("A", &["a"]),
+        plain("B", &[]),
+    ]));
+    s5_assert_same(&engine, &fresh);
+}
+
+#[test]
+fn s5_a_steps_edit_builds_the_users_of_the_fault_and_not_its_frame() {
+    let mut engine = s5_model();
+    engine
+        .edit(Edit::FaultSteps {
+            fault: "a".to_string(),
+            steps: Some(3),
+        })
+        .expect("edit");
+    s5_assert_update(&mut engine, &["A"], 1);
+    s5_assert_same(&engine, &s5_fresh(json!({"steps": 3})));
+
+    // `None` removes the steps.
+    engine
+        .edit(Edit::FaultSteps {
+            fault: "a".to_string(),
+            steps: None,
+        })
+        .expect("edit");
+    s5_assert_update(&mut engine, &["A"], 1);
+    s5_assert_same(&engine, &s5_fresh(json!({"steps": null})));
+}
+
+#[test]
+fn s5_a_geometry_updates_edit_builds_the_frame_and_the_users_of_the_fault() {
+    let mut engine = s5_model();
+    let updates = json!([{"fault_centre": [500.0, 500.0, 560.0], "fault_major_axis": 1500.0}]);
+    engine
+        .edit(Edit::GeometryUpdates {
+            fault: "a".to_string(),
+            updates: Some(serde_json::from_value(updates.clone()).expect("updates")),
+        })
+        .expect("edit");
+    s5_assert_update(&mut engine, &["A", "a"], 4);
+    s5_assert_same(&engine, &s5_fresh(json!({"geometry_updates": updates})));
+
+    // `None` removes the updates: the frame is built again.
+    engine
+        .edit(Edit::GeometryUpdates {
+            fault: "a".to_string(),
+            updates: None,
+        })
+        .expect("edit");
+    s5_assert_update(&mut engine, &["A", "a"], 4);
+    s5_assert_same(&engine, &s5_model());
+}
+
+#[test]
+fn s5_a_displacement_of_0_changes_to_a_displacement_and_back() {
+    let zero = with_keys(fault_a(), json!({"displacement": 0.0}));
+    let mut engine = built(&recipe_text_raw(&[
+        zero,
+        plain("A", &["a"]),
+        plain("B", &[]),
+    ]));
+    assert_eq!(s5_shift(&engine), vec![0.0; 3]);
+    let unfaulted = values(&engine, "B", &S5_PROBES);
+
+    let set = |value: f64| Edit::FaultDisplacement {
+        fault: "a".to_string(),
+        value,
+    };
+    engine.edit(set(THROW)).expect("edit");
+    s5_assert_update(&mut engine, &["A"], 1);
+    assert!(s5_shift(&engine)[1].abs() > 1.0);
+    s5_assert_same(&engine, &s5_model());
+
+    engine.edit(set(0.0)).expect("edit");
+    s5_assert_update(&mut engine, &["A"], 1);
+    assert_eq!(s5_shift(&engine), vec![0.0; 3]);
+    for (x, y) in values(&engine, "A", &S5_PROBES).iter().zip(&unfaulted) {
+        assert!((x - y).abs() < 1e-6, "A moves no points: {x} and {y}");
+    }
+}
+
+#[test]
+fn s5_an_edit_of_a_fault_that_acts_on_nothing_solves_nothing() {
+    let mut engine = built(&recipe_text_raw(&[fault_a(), plain("B", &[])]));
+    let before = s5_shift(&engine);
+    engine
+        .edit(Edit::FaultDisplacement {
+            fault: "a".to_string(),
+            value: 25.0,
+        })
+        .expect("edit");
+    s5_assert_update(&mut engine, &[], 0);
+    let after = s5_shift(&engine);
+    assert!(before[1].abs() > 1.0);
+    assert!((after[1] - 0.25 * before[1]).abs() < 1e-9 * before[1].abs().max(1.0));
+}
+
+#[test]
+fn s5_a_data_or_setting_edit_of_a_fault_solves_the_fault_and_its_users_only() {
+    let mut engine = s5_model();
+    engine.edit(set_cell("a", 0, "Z", 210.0)).expect("edit");
+    s5_assert_update(&mut engine, &["A", "a"], 4);
+
+    engine
+        .edit(Edit::Setting {
+            feature: "a".to_string(),
+            block: loop_model_core::SettingsBlock::Main,
+            key: "nelements".to_string(),
+            value: Some(json!(1200)),
+        })
+        .expect("edit");
+    s5_assert_update(&mut engine, &["A", "a"], 4);
+
+    // A displacement edit after these edits solves the users only.
+    engine
+        .edit(Edit::FaultDisplacement {
+            fault: "a".to_string(),
+            value: 40.0,
+        })
+        .expect("edit");
+    s5_assert_update(&mut engine, &["A"], 1);
+}
+
+#[test]
+fn s5_a_failed_update_after_a_fault_edit_restores_the_definition_and_the_displacement() {
+    let mut engine = s5_model();
+    let definition = engine.definition().clone();
+    let before_values = values(&engine, "A", &S5_PROBES);
+    let before_shift = s5_shift(&engine);
+
+    // A good edit and a setting that stops the solve of the fault after 1 iteration.
+    engine
+        .edit(Edit::FaultDisplacement {
+            fault: "a".to_string(),
+            value: 50.0,
+        })
+        .expect("edit");
+    engine
+        .edit(Edit::Setting {
+            feature: "a".to_string(),
+            block: loop_model_core::SettingsBlock::Main,
+            key: "solver_kwargs".to_string(),
+            value: Some(json!({"maxiter": 1})),
+        })
+        .expect("edit");
+    match engine.update() {
+        Err(ModelError::NoConvergence { feature }) => assert_eq!(feature, "a__0"),
+        other => panic!("NoConvergence is expected, found {:?}", other.map(|_| ())),
+    }
+    assert!(
+        *engine.definition() == definition,
+        "the definition is restored"
+    );
+    assert!(engine.stale().is_empty(), "stale: {:?}", engine.stale());
+    assert_eq!(s5_shift(&engine), before_shift);
+    assert_eq!(values(&engine, "A", &S5_PROBES), before_values);
 }

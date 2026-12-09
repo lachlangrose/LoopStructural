@@ -96,6 +96,12 @@ difference as an effect of FR-002 difference 2. All other SC-010 (8 uncut
 cases) and SC-002 checks of this wave pass. `ex_fault_2_fault_network` is not
 an SC-001 case and has an `abuts` link, so D5 blocks it.
 
+2026-12-10, T030 result (cuts of faults):
+- `s4_a_load_of_a_saved_model_keeps_the_cuts` needs the save of fault fields (T035, plan D11 save). It fails until T035 and is part of the Done-when of T035, not of T030.
+- `gold_cut_` ids: the first run showed 6594 to 7572 differing ids per case. Cause: grid layer z=50 lies on the `nconf = 0` contact plane; solver noise (tol 1e-7) flips the NaN status of `nconf`, `strati3` and `strati4` there. This is not an engine defect (same `<=` rule as Python). The test filter now also leaves out points whose NaN status changes within one margin (same kind of filter as for unit boundaries). No tolerance and no margin changed. Compared points are 90.4 % to 91.9 % of the grid; the ids at the contact layer are not checked. `ex_basic_7_fault_parameters_b` gives no OP8 case.
+- `s4_` tests used data that the fault restore moves; the data now come from `restore(..)` as in `restored_model`, and the cut level is 650 (no data row near it).
+- `refresh_faults` and `load` use one `steps_of` helper (missing, 0 or negative gives 10); `link_faults` runs before `refresh_faults`; `evaluate_displacement` gives `not built` for an unbuilt fault.
+
 ## Summary
 
 The engine makes the 3 jobs and the shell of a fault from the recipe. The

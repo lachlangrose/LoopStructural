@@ -372,7 +372,7 @@
     `gold_cut_`: `ex_basic_6_unconformities_and_faults` and `ex_basic_7_fault_parameters_a` to `_d`: SC-002 unit ids and SC-010 displacements, with the rules of the `gold_uncut_` tests (also leave out points near a cut). These cases have faulted bases that cut (`strati`, `nconf`).
     `ex_basic_7_fault_parameters_b` failed a golden gate before: follow the OP8 note of `tasks.md`; do not change a tolerance.
 
-- [ ] T030 [US3] [M] Apply the cuts of faults in the update and in the load (plan D7, D11 load).
+- [x] T030 [US3] [M] Apply the cuts of faults in the update and in the load (plan D7, D11 load).
   - Files: `packages/loop_model_core/src/extents.rs`, `packages/loop_model_core/src/load.rs`, `packages/loop_model_core/src/api.rs`
   - Needs: T029
   - Wave: 16
@@ -397,7 +397,7 @@
     `GeometryUpdate` and `Profile` are in `crate::recipe`.
     In `apply`, the 4 arms return `Err(edit_error("not supported"))`. Change nothing else.
 
-- [ ] T032 [US2] [M] Test: the fault edits and the features that they solve (FR-006, FR-015, SC-011).
+- [x] T032 [US2] [M] Test: the fault edits and the features that they solve (FR-006, FR-015, SC-011).
   - Files: `packages/loop_model_core/tests/update_fault.rs`, `packages/loop_model_core/tests/edit.rs`
   - Needs: T029, T031
   - Wave: 16

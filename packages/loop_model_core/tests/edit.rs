@@ -7,9 +7,9 @@ use common::{FlatJobs, PROBE, Spec, make_engine, recipe_text};
 use loop_model_core::api::{Engine, FeatureCallback};
 use loop_model_core::error::ModelError;
 use loop_model_core::recipe::{
-    AbutEntry, BoundingBoxEntry, ColumnElement, ColumnUnconformityEntry, ColumnUnconformityType,
-    CutEntry, DataSource, Feature, Keep, RegionEntry, RegionKind, Side, UnconformityType,
-    UnitEntry,
+    self, AbutEntry, BoundingBoxEntry, ColumnElement, ColumnUnconformityEntry,
+    ColumnUnconformityType, CutEntry, DataSource, Feature, Keep, RegionEntry, RegionKind, Side,
+    UnconformityType, UnitEntry,
 };
 use loop_model_core::{
     CellValue, ColumnEdit, DataTarget, Edit, RawColumn, RawTable, Relationship, RowEdit,
@@ -1365,4 +1365,230 @@ fn column_replace_of_a_marker_by_a_unit_with_no_id_makes_a_new_id() {
     let mut engine = id_engine();
     applied(&mut engine, replace("m1", unit_with(None, None)));
     assert_eq!(id_and_uuid(&engine, 2), (Some(8), Some("m1")));
+}
+
+// ---------------------------------------------------------------- fault edits
+
+/// A fault with all optional keys, a foliation and a domain fault.
+fn fault_edit_engine() -> Engine {
+    engine(
+        json!([
+            {"kind": "fault", "name": "f", "displacement": 500.0, "steps": 5,
+             "profile": {"type": "displacement", "scale": 1.0,
+                         "gx": {"type": "ones"}, "gy": {"type": "ones"},
+                         "gz": {"type": "ones"}},
+             "geometry_updates": [{"fault_centre": [1.0, 2.0, 3.0]}]},
+            {"kind": "foliation", "name": "layer"},
+            {"kind": "domain_fault", "name": "d"},
+        ]),
+        json!({}),
+    )
+}
+
+fn fault_profile(scale: f64) -> recipe::Profile {
+    serde_json::from_value(json!({
+        "type": "displacement", "scale": scale,
+        "gx": {"type": "ones"}, "gy": {"type": "ones"}, "gz": {"type": "ones"},
+    }))
+    .expect("profile")
+}
+
+/// A profile with a scale that JSON cannot carry (for example NaN).
+fn profile_with_scale(scale: f64) -> recipe::Profile {
+    let mut profile = fault_profile(1.0);
+    let recipe::Profile::Displacement(d) = &mut profile else {
+        panic!("a displacement profile");
+    };
+    d.scale = scale;
+    profile
+}
+
+fn fault_updates(z: f64) -> Vec<recipe::GeometryUpdate> {
+    serde_json::from_value(json!([{"fault_centre": [4.0, 5.0, z]}])).expect("updates")
+}
+
+/// The 4 fault edits of a fault `fault`, each with a valid value.
+fn valid_fault_edits(fault: &str) -> Vec<Edit> {
+    vec![
+        Edit::FaultDisplacement {
+            fault: fault.into(),
+            value: 12.0,
+        },
+        Edit::FaultProfile {
+            fault: fault.into(),
+            profile: Some(fault_profile(2.0)),
+        },
+        Edit::FaultSteps {
+            fault: fault.into(),
+            steps: Some(7),
+        },
+        Edit::GeometryUpdates {
+            fault: fault.into(),
+            updates: Some(fault_updates(6.0)),
+        },
+    ]
+}
+
+#[test]
+fn fault_edit_sets_the_displacement_the_profile_the_steps_and_the_updates() {
+    let mut engine = fault_edit_engine();
+    for edit in valid_fault_edits("f") {
+        applied(&mut engine, edit);
+    }
+    let f = entry(&engine, "f");
+    assert_eq!(f["displacement"], json!(12.0));
+    assert_eq!(f["steps"], json!(7));
+    assert_eq!(f["profile"]["scale"], json!(2.0));
+    assert_eq!(
+        f["geometry_updates"][0]["fault_centre"],
+        json!([4.0, 5.0, 6.0])
+    );
+}
+
+#[test]
+fn fault_edit_with_none_removes_the_profile_the_steps_and_the_updates() {
+    let mut engine = fault_edit_engine();
+    applied(
+        &mut engine,
+        Edit::FaultProfile {
+            fault: "f".into(),
+            profile: None,
+        },
+    );
+    applied(
+        &mut engine,
+        Edit::FaultSteps {
+            fault: "f".into(),
+            steps: None,
+        },
+    );
+    applied(
+        &mut engine,
+        Edit::GeometryUpdates {
+            fault: "f".into(),
+            updates: None,
+        },
+    );
+    let f = entry(&engine, "f");
+    for key in ["profile", "steps", "geometry_updates"] {
+        assert!(f.get(key).is_none(), "{key} is still in {f}");
+    }
+    assert_eq!(f["displacement"], json!(500.0));
+}
+
+#[test]
+fn fault_edit_of_an_unknown_name_or_a_name_that_is_not_a_fault_is_rejected() {
+    let mut engine = fault_edit_engine();
+    for name in ["nothing", "layer", "d"] {
+        for edit in valid_fault_edits(name) {
+            rejected_edit(&mut engine, edit);
+        }
+    }
+    // The same edits of the fault are valid.
+    for edit in valid_fault_edits("f") {
+        applied(&mut engine, edit);
+    }
+}
+
+#[test]
+fn fault_edit_with_a_number_that_is_not_finite_is_rejected() {
+    let mut engine = fault_edit_engine();
+    for value in [f64::NAN, f64::INFINITY, f64::NEG_INFINITY] {
+        rejected_edit(
+            &mut engine,
+            Edit::FaultDisplacement {
+                fault: "f".into(),
+                value,
+            },
+        );
+        rejected_edit(
+            &mut engine,
+            Edit::FaultProfile {
+                fault: "f".into(),
+                profile: Some(profile_with_scale(value)),
+            },
+        );
+        let mut updates = fault_updates(1.0);
+        updates[0].fault_centre = Some([4.0, 5.0, value]);
+        rejected_edit(
+            &mut engine,
+            Edit::GeometryUpdates {
+                fault: "f".into(),
+                updates: Some(updates),
+            },
+        );
+    }
+    applied(
+        &mut engine,
+        Edit::FaultDisplacement {
+            fault: "f".into(),
+            value: -3.0,
+        },
+    );
+    assert_eq!(entry(&engine, "f")["displacement"], json!(-3.0));
+}
+
+#[test]
+fn fault_edit_with_steps_below_1_is_rejected() {
+    let mut engine = fault_edit_engine();
+    for steps in [0, -3] {
+        rejected_edit(
+            &mut engine,
+            Edit::FaultSteps {
+                fault: "f".into(),
+                steps: Some(steps),
+            },
+        );
+    }
+    applied(
+        &mut engine,
+        Edit::FaultSteps {
+            fault: "f".into(),
+            steps: Some(1),
+        },
+    );
+    assert_eq!(entry(&engine, "f")["steps"], json!(1));
+}
+
+#[test]
+fn fault_edit_with_a_cubic_profile_of_fewer_than_3_constraints_is_rejected() {
+    let mut engine = fault_edit_engine();
+    let cubic = |constraints: Value| -> recipe::Profile {
+        serde_json::from_value(json!({
+            "type": "displacement", "scale": 1.0,
+            "gx": {"type": "cubic", "constraints": constraints},
+            "gy": {"type": "ones"}, "gz": {"type": "ones"},
+        }))
+        .expect("profile")
+    };
+    let few = cubic(json!([
+        {"type": "value", "x": 0.0, "y": 0.0},
+        {"type": "value", "x": 1.0, "y": 1.0},
+    ]));
+    let error = rejected(
+        &mut engine,
+        Edit::FaultProfile {
+            fault: "f".into(),
+            profile: Some(few),
+        },
+    );
+    assert!(
+        matches!(error, ModelError::Instructions { .. }),
+        "got {error:?}"
+    );
+
+    // A cubic profile of 4 constraints is valid.
+    let enough = cubic(json!([
+        {"type": "value", "x": 0.0, "y": -1.0},
+        {"type": "value", "x": 1.0, "y": 0.0},
+        {"type": "gradient", "x": 0.0, "y": 0.0},
+        {"type": "gradient", "x": 1.0, "y": 0.0},
+    ]));
+    applied(
+        &mut engine,
+        Edit::FaultProfile {
+            fault: "f".into(),
+            profile: Some(enough),
+        },
+    );
 }

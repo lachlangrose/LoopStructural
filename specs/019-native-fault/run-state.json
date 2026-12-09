@@ -105,6 +105,13 @@
       "commit": "c015ccb0",
       "review": "pass",
       "note": "s4_ (8) and gold_cut_ (2) fail until T030"
+    },
+    {
+      "wave": 16,
+      "base": "58a8ad36",
+      "commit": "pending",
+      "review": "pending",
+      "checkpoint": "S4: instructions_fault pass, gold_cut_ pass; s4_ load test waits for T035"
     }
   ],
   "runs": {
@@ -312,12 +319,28 @@
       {
         "model": "sonnet",
         "result": "pass"
+      },
+      {
+        "model": "sonnet",
+        "result": "fix: restored data, NaN-edge filter, type alias"
       }
     ],
     "T031": [
       {
         "model": "haiku",
         "result": "pass"
+      }
+    ],
+    "T030": [
+      {
+        "model": "sonnet",
+        "result": "pass (test fixes by T029 owner)"
+      }
+    ],
+    "T032": [
+      {
+        "model": "sonnet",
+        "result": "pass (tests fail until T033)"
       }
     ]
   },

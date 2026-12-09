@@ -1012,8 +1012,8 @@ mod engine {
                 model.bounds = BoundingBox::new(bbox.origin, bbox.maximum)?;
                 if self.job_source.is_none() {
                     let names: Vec<String> = fault_indices.keys().cloned().collect();
-                    refresh_faults(self.recipe(), &names, &indices, &fault_indices, &mut model)?;
                     link_faults(self.recipe(), &indices, &fault_indices, &mut model);
+                    refresh_faults(self.recipe(), &names, &indices, &fault_indices, &mut model)?;
                 }
                 apply_extents(self.recipe(), &blocked, &indices, &mut model);
                 // A group takes only a feature that has a field.
@@ -1146,11 +1146,13 @@ mod engine {
                     fault_indices.insert(name.clone(), index);
                 } else {
                     let built = slot.is_some_and(|i| has_field(&model, i));
-                    if built && !self.stale.contains(name) {
+                    let list = self.fault_list(name);
+                    // A fault that this update built makes its users stale.
+                    let moved = list.iter().any(|n| report.built.contains(n));
+                    if built && !self.stale.contains(name) && !moved {
                         continue;
                     }
                     let slot = slot.unwrap_or(model.features.len());
-                    let list = self.fault_list(name);
                     refresh_faults(self.recipe(), &list, indices, fault_indices, &mut model)
                         .map_err(|e| name_feature(e, name))?;
                     let order: Vec<usize> = list
@@ -1231,6 +1233,13 @@ mod engine {
                 .collect();
             if !events.is_empty() {
                 return Err(ModelError::UnsupportedEvents { events });
+            }
+            if let Some(name) = self
+                .order
+                .iter()
+                .find(|n| self.is_fault(n) && !self.fault_indices.contains_key(*n))
+            {
+                return Err(not_built(name));
             }
             let chain = &self.model.chain;
             self.run(|| {
