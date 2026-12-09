@@ -5,7 +5,7 @@ use crate::fault::FaultChain;
 use crate::fault::Side;
 use crate::fault::gradient::{PreparedGradient, finish_gradient, prepare_gradient};
 use crate::mesh::field::FieldEval;
-use crate::model::Model;
+use crate::model::ModelSnapshot;
 use crate::model::build::{Equality, FoldJob, Orthogonal, Reference, Table};
 use crate::model::fold::{FoldEvaluator, FoldField, fold_norm_target};
 use loop_common_core::evaluate::{RegionEvaluator, ScalarEvaluator, VectorEvaluator};
@@ -28,7 +28,7 @@ pub struct OrthogonalRows {
 /// Points where the gradient is not finite or is zero are left out and counted in
 /// `excluded`. If the reference is not in the model, the result is empty.
 pub fn orthogonal_rows(
-    model: &Model,
+    model: &ModelSnapshot,
     frame: &Option<RigidTransform>,
     spec: &Orthogonal,
 ) -> OrthogonalRows {
@@ -38,7 +38,7 @@ pub fn orthogonal_rows(
 /// As `orthogonal_rows`; `own` is the field and the cutters of a frame member that is built
 /// but not yet installed in the chain (a reference to the own fault).
 pub fn orthogonal_rows_with(
-    model: &Model,
+    model: &ModelSnapshot,
     frame: &Option<RigidTransform>,
     spec: &Orthogonal,
     own: Option<(&(dyn FieldEval + Sync), &[usize])>,
@@ -64,7 +64,7 @@ struct CacheEntry {
 
 /// As `orthogonal_rows_with`, reusing the restore of `cache` for equal points and order.
 pub fn orthogonal_rows_cached(
-    model: &Model,
+    model: &ModelSnapshot,
     frame: &Option<RigidTransform>,
     spec: &Orthogonal,
     own: Option<(&(dyn FieldEval + Sync), &[usize])>,
@@ -204,7 +204,7 @@ impl RegionEvaluator for SplayRegion {
 /// A node is in the region when it is on the low side of the host extent at the splay
 /// surface. Return `None` when the splay region cannot be identified: the median equals the
 /// reference extent, the reference extent is NaN, or the side is unknown.
-pub fn splay_constraint(model: &Model, spec: &Equality) -> Option<SupportConstraint> {
+pub fn splay_constraint(model: &ModelSnapshot, spec: &Equality) -> Option<SupportConstraint> {
     let chain = &model.chain;
     if spec.host >= chain.faults.len() {
         return None;
@@ -277,7 +277,7 @@ fn world_normals(frame: &Option<RigidTransform>, t: &Table) -> Vec<[f64; 6]> {
 /// weight, or with a weight that is not more than 0, has no constraint. Only a P1 mesh has
 /// the fold regularisation. If a fold frame feature is not in `view`, there is no constraint.
 pub(crate) fn fold_constraints(
-    view: &Model,
+    view: &ModelSnapshot,
     frame: &Option<RigidTransform>,
     order: Order,
     fold: &FoldJob,

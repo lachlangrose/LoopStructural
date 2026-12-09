@@ -14,13 +14,13 @@ use loop_common_core::grid::StructuredGrid3D;
 use loop_common_core::interpolator::Interpolator;
 use loop_common_core::mesh::{NO_NEIGHBOUR, Order, Orientation, TetraSupport};
 use loop_interpolation_core::StandardFactory;
-use loop_model_core::api::{Engine, JobSource, LoadOptions};
+use loop_model_core::api::{JobSource, LoadOptions, Model};
 use loop_model_core::data::{RawColumn, RawTable};
 use loop_model_core::edit::{ColumnEdit, Edit, SettingsBlock};
 use loop_model_core::error::ModelError;
 use loop_model_core::mesh::field::{FieldEval, SupportField, TetraField};
 use loop_model_core::mesh::search::Search;
-use loop_model_core::model::Model;
+use loop_model_core::model::ModelSnapshot;
 use loop_model_core::model::build::{
     Data, FeatureShell, Inputs, Job, MeshJob, MeshWeights, Pairs, Rows, Table, Target,
 };
@@ -198,7 +198,7 @@ const NODES: [usize; 3] = [5, 4, 3];
 struct PliJobs;
 
 impl JobSource for PliJobs {
-    fn job(&self, feature: &str, _model: &Model) -> Result<Job, ModelError> {
+    fn job(&self, feature: &str, _model: &ModelSnapshot) -> Result<Job, ModelError> {
         let step = std::array::from_fn(|a| 1000.0 / (NODES[a] - 1) as f64);
         let grid = StructuredGrid3D::new([0.0; 3], NODES, step);
         let support = TetraSupport::from_grid(&grid, Order::P1, None).expect("P1 mesh");
@@ -289,12 +289,12 @@ impl JobSource for PliJobs {
 }
 
 /// Make an engine with the real methods and no fields file.
-fn engine(features: &[common::Spec]) -> Engine {
+fn engine(features: &[common::Spec]) -> Model {
     let opts = LoadOptions {
         solved_fields: false,
         threads: 1,
     };
-    Engine::from_recipe_str(
+    Model::from_recipe_str(
         &recipe_text(features),
         true,
         None,
@@ -309,7 +309,7 @@ fn probe_mesh_field_data_is_readable_after_a_pli_build() {
     let mut engine = engine(&[("foliation", "a", &[])]);
     engine.set_job_source(Arc::new(PliJobs));
     engine.update().expect("build");
-    let feature = engine.model().features[0].as_ref().expect("slot 0");
+    let feature = engine.snapshot().features[0].as_ref().expect("slot 0");
     let SupportField::Tetra(field) = &feature.field else {
         panic!("a mesh field is expected");
     };
@@ -343,7 +343,7 @@ fn probe_mesh_field_data_is_readable_after_a_pli_build() {
 }
 
 /// Make an engine that built "a", then add the features "b" and "c" and do not update.
-fn engine_with_two_new_features() -> Engine {
+fn engine_with_two_new_features() -> Model {
     let mut engine = engine(&[("foliation", "a", &[])]);
     engine.set_job_source(FlatJobs::new(&["a"], 0.0));
     // The test method of `FlatJobs` is the real "fdi" method here.
@@ -373,18 +373,18 @@ fn probe_update_takes_a_new_slot_and_keeps_the_old_slots() {
     let mut gap = engine_with_two_new_features();
     gap.set_job_source(FlatJobs::new(&["a", "x", "y", "b", "c"], 0.0));
     gap.update().expect_err("a gap");
-    assert_eq!(gap.model().features.len(), 1);
+    assert_eq!(gap.snapshot().features.len(), 1);
 
     let mut engine = engine_with_two_new_features();
-    let old = engine.model().features[0].clone().expect("slot 0");
+    let old = engine.snapshot().features[0].clone().expect("slot 0");
     let values = engine.evaluate_feature("a", &PROBE).expect("a");
 
     // The next free indices (1 and 2) are accepted. Index 2 is larger than the 1 old slot.
     engine.set_job_source(FlatJobs::new(&["a", "b", "c"], 0.0));
     let report = engine.update().expect("second update");
     assert_eq!(report.built, ["b", "c"]);
-    assert_eq!(engine.model().features.len(), 3);
-    let kept = engine.model().features[0].as_ref().expect("slot 0");
+    assert_eq!(engine.snapshot().features.len(), 3);
+    let kept = engine.snapshot().features[0].as_ref().expect("slot 0");
     assert!(Arc::ptr_eq(&old, kept), "the old slot did not change");
     assert_eq!(engine.evaluate_feature("a", &PROBE).expect("a"), values);
     engine.evaluate_feature("c", &PROBE).expect("c");
@@ -557,12 +557,12 @@ fn with_units(features: &[String]) -> String {
 }
 
 /// Make an engine with the real methods and no job source.
-fn real_engine(text: &str) -> Engine {
+fn real_engine(text: &str) -> Model {
     let opts = LoadOptions {
         solved_fields: false,
         threads: 1,
     };
-    Engine::from_recipe_str(text, true, None, Arc::new(StandardFactory), opts).expect("engine")
+    Model::from_recipe_str(text, true, None, Arc::new(StandardFactory), opts).expect("engine")
 }
 
 /// 125 points in the box, as 3n values. No point is on a face of the box.
@@ -598,12 +598,11 @@ fn check_save_and_load(method: &str) {
     built.save_with_fields(&path).expect("save");
     assert!(dir.join("m.fields.npz").exists());
 
-    let mut loaded =
-        Engine::from_recipe_file(&path, Arc::new(PanicFactory), LoadOptions::default())
-            .expect("load");
+    let mut loaded = Model::from_recipe_file(&path, Arc::new(PanicFactory), LoadOptions::default())
+        .expect("load");
     assert!(loaded.stale().is_empty(), "stale: {:?}", loaded.stale());
     assert!(loaded.update().expect("update").built.is_empty());
-    let groups = &loaded.model().groups;
+    let groups = &loaded.snapshot().groups;
     assert_eq!(groups.len(), 1);
     assert!(groups[0].feature.is_some());
     let units: Vec<i64> = groups[0].units.iter().map(|u| u.id).collect();
@@ -636,8 +635,8 @@ fn save_and_load_of_a_p2_model_needs_no_solve() {
 
 /// Return the nodes of the P2 mesh of feature 0 and points on its shared faces and their
 /// edges, as 3n values. The box origin is 0, so local values are world values.
-fn p2_mesh_points(engine: &Engine) -> Vec<f64> {
-    let feature = engine.model().features[0].as_ref().expect("slot 0");
+fn p2_mesh_points(engine: &Model) -> Vec<f64> {
+    let feature = engine.snapshot().features[0].as_ref().expect("slot 0");
     let SupportField::Tetra(field) = &feature.field else {
         panic!("a mesh field is expected");
     };
@@ -677,7 +676,7 @@ fn a_loaded_p2_field_has_values_on_shared_faces() {
     let values = built.evaluate_feature("a", &points).expect("values");
     built.save_with_fields(&path).expect("save");
 
-    let loaded = Engine::from_recipe_file(&path, Arc::new(PanicFactory), LoadOptions::default())
+    let loaded = Model::from_recipe_file(&path, Arc::new(PanicFactory), LoadOptions::default())
         .expect("load");
     let found = loaded.evaluate_feature("a", &points).expect("values");
     // The largest side of the box is 1000.
@@ -709,7 +708,7 @@ fn snapshot(dir: &Path) -> BTreeMap<String, Vec<u8>> {
 
 /// Check that `save_with_fields` fails and changes no file, and that `save` of the
 /// definition succeeds. Return the error.
-fn refused(engine: &Engine, tag: &str) -> ModelError {
+fn refused(engine: &Model, tag: &str) -> ModelError {
     let dir = folder(tag);
     let path = dir.join("m.json");
     std::fs::write(&path, "old recipe").expect("write");
@@ -729,7 +728,7 @@ fn assert_pending(error: ModelError) {
 }
 
 /// Make an engine that built the one FDI feature "a".
-fn built_engine() -> Engine {
+fn built_engine() -> Model {
     let mut engine = real_engine(&with_units(&[curved("a", "FDI", "")]));
     engine.update().expect("update");
     engine

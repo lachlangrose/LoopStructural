@@ -28,7 +28,7 @@ use loop_model_core::fault::Region;
 use loop_model_core::mesh::field::{FieldEval, SupportField};
 use loop_model_core::recipe::{CutEntry, Feature, Keep, UnconformityType};
 use loop_model_core::{
-    Disagreement, Edit, Engine, LoadOptions, Relationship, RowEdit, SettingsBlock, UpdateReport,
+    Disagreement, Edit, LoadOptions, Model, Relationship, RowEdit, SettingsBlock, UpdateReport,
 };
 use std::io::Read;
 use std::path::Path;
@@ -40,7 +40,7 @@ fn probe(case: &str) {
         .join("../../tests/model_golden/cases")
         .join(case)
         .join("recipe.yaml");
-    let mut engine = Engine::from_recipe_file(
+    let mut engine = Model::from_recipe_file(
         &path,
         Arc::new(loop_interpolation_core::StandardFactory),
         LoadOptions {
@@ -180,16 +180,16 @@ fn with_column(text: &str, elements: &[String], mapping: &str) -> String {
 }
 
 /// Make an engine with the real methods and no job source.
-fn engine(text: &str) -> Engine {
+fn engine(text: &str) -> Model {
     let options = LoadOptions {
         solved_fields: false,
         threads: 1,
     };
-    Engine::from_recipe_str(text, true, None, Arc::new(StandardFactory), options).expect("engine")
+    Model::from_recipe_str(text, true, None, Arc::new(StandardFactory), options).expect("engine")
 }
 
 /// Make an engine, run its first update and check that no foliation is blocked.
-fn built(text: &str) -> (Engine, UpdateReport) {
+fn built(text: &str) -> (Model, UpdateReport) {
     let mut engine = engine(text);
     let report = engine.update().expect("update");
     assert!(report.blocked.is_empty(), "blocked: {:?}", report.blocked);
@@ -226,7 +226,7 @@ const LEVELS: [f64; 6] = [100.0, 250.0, 420.0, 580.0, 750.0, 900.0];
 
 /// Check a flat feature at the lattice of `LEVELS`. Where `keep(z)` is true, the value is
 /// `z - level`. At each other point there is no value.
-fn assert_extent(engine: &Engine, feature: &str, level: f64, keep: impl Fn(f64) -> bool) {
+fn assert_extent(engine: &Model, feature: &str, level: f64, keep: impl Fn(f64) -> bool) {
     let points = lattice(&LEVELS);
     let values = engine.evaluate_feature(feature, &points).expect("values");
     assert_eq!(values.len(), points.len() / 3);
@@ -631,7 +631,7 @@ const LISTED_ONLY: State = State {
     ids: [1, 1, 2, 2, 3, 4],
 };
 
-fn assert_state(engine: &Engine, state: &State) {
+fn assert_state(engine: &Model, state: &State) {
     assert_extent(engine, "base", state.base_level, state.base);
     assert_extent(engine, "old", 0.0, state.old);
     let ids = engine
@@ -641,7 +641,7 @@ fn assert_state(engine: &Engine, state: &State) {
 }
 
 /// The values of a feature at the lattice of `LEVELS`.
-fn values(engine: &Engine, feature: &str) -> Vec<f64> {
+fn values(engine: &Model, feature: &str) -> Vec<f64> {
     engine
         .evaluate_feature(feature, &lattice(&LEVELS))
         .expect("values")
@@ -661,8 +661,8 @@ fn assert_stays(before: &[f64], after: &[f64]) {
 
 /// The values of the raw field of a feature at the lattice of `LEVELS`, as bits. The raw
 /// field has no region. Thus an edit of extents must not change these values.
-fn raw_bits(engine: &Engine, feature: &str) -> Vec<u64> {
-    let mut features = engine.model().features.iter().flatten();
+fn raw_bits(engine: &Model, feature: &str) -> Vec<u64> {
+    let mut features = engine.snapshot().features.iter().flatten();
     let found = features
         .find(|f| f.name == feature)
         .expect("a built feature");
@@ -685,7 +685,7 @@ fn raw_bits(engine: &Engine, feature: &str) -> Vec<u64> {
 fn check_extent_edit(text: &str, before: &State, edit: Edit, after: &State) {
     let (mut engine, _) = built(text);
     assert_state(&engine, before);
-    let raw = |engine: &Engine| ["base", "old"].map(|n| raw_bits(engine, n));
+    let raw = |engine: &Model| ["base", "old"].map(|n| raw_bits(engine, n));
     let before_raw = raw(&engine);
 
     engine.edit(edit).expect("a valid edit");
@@ -823,8 +823,8 @@ fn us2_a_data_edit_of_a_base_builds_the_base_and_moves_the_cut() {
 fn us2_a_failed_update_keeps_the_extents_from_before() {
     let (mut engine, _) = built(&edit_model(true, true));
     let definition = engine.definition().clone();
-    let extents = |engine: &Engine| ["base", "old"].map(|n| engine.extents(n).expect("extents"));
-    let bits = |engine: &Engine| {
+    let extents = |engine: &Model| ["base", "old"].map(|n| engine.extents(n).expect("extents"));
+    let bits = |engine: &Model| {
         ["base", "old"].map(|n| values(engine, n).into_iter().map(f64::to_bits).collect())
     };
     let before_extents = extents(&engine);
@@ -1205,7 +1205,7 @@ fn golden(case: &str, ids: bool) {
         threads: 1,
     };
     let mut engine =
-        Engine::from_recipe_file(&dir.join("recipe.yaml"), Arc::new(StandardFactory), options)
+        Model::from_recipe_file(&dir.join("recipe.yaml"), Arc::new(StandardFactory), options)
             .expect("engine");
     let report = engine.update().expect("update");
     assert!(report.blocked.is_empty(), "blocked: {:?}", report.blocked);
@@ -1228,7 +1228,7 @@ fn golden(case: &str, ids: bool) {
 
     // Leave out the points near the surface of a region of any built foliation.
     let mut left_out = vec![false; n];
-    for feature in engine.model().features.iter().flatten() {
+    for feature in engine.snapshot().features.iter().flatten() {
         for region in &feature.regions {
             let Region::Unconformity {
                 field,
@@ -1277,7 +1277,7 @@ fn golden(case: &str, ids: bool) {
     }
     // Also leave out the points near a unit boundary. The field of a group is the raw field:
     // it has no region.
-    let snapshot = engine.model();
+    let snapshot = engine.snapshot();
     for group in snapshot.groups.iter() {
         let Some(index) = group.feature else { continue };
         let feature = snapshot.features[index].as_ref().expect("a group field");
@@ -1338,13 +1338,13 @@ impl MethodFactory for PanicFactory {
 
 /// Save the model with its solved fields and load it with a factory that panics. `test` makes
 /// the name of the temporary folder, which this function removes.
-fn save_and_load(engine: &Engine, test: &str) -> Engine {
+fn save_and_load(engine: &Model, test: &str) -> Model {
     let name = format!("loop_unconformity_{test}_{}", std::process::id());
     let dir = std::env::temp_dir().join(name);
     std::fs::create_dir_all(&dir).expect("folder");
     let path = dir.join("m.json");
     let loaded = engine.save_with_fields(&path).and_then(|()| {
-        Engine::from_recipe_file(&path, Arc::new(PanicFactory), LoadOptions::default())
+        Model::from_recipe_file(&path, Arc::new(PanicFactory), LoadOptions::default())
     });
     std::fs::remove_dir_all(&dir).expect("remove");
     loaded.expect("save and load")
@@ -1352,7 +1352,7 @@ fn save_and_load(engine: &Engine, test: &str) -> Engine {
 
 /// The loaded model must give the values and the extents of the saved model. Each feature is
 /// (name, has points with a value, has points with no value) at the lattice of `LEVELS`.
-fn assert_same_features(saved: &Engine, loaded: &Engine, features: &[(&str, bool, bool)]) {
+fn assert_same_features(saved: &Model, loaded: &Model, features: &[(&str, bool, bool)]) {
     let model = &saved.recipe().model;
     let side = (0..3)
         .map(|a| model.bounding_box.maximum[a] - model.bounding_box.origin[a])
@@ -1380,7 +1380,7 @@ fn assert_same_features(saved: &Engine, loaded: &Engine, features: &[(&str, bool
 }
 
 /// The update of a loaded model must solve nothing.
-fn assert_no_solve(loaded: &mut Engine) {
+fn assert_no_solve(loaded: &mut Model) {
     let report = loaded.update().expect("update");
     assert!(report.built.is_empty(), "built: {:?}", report.built);
     assert!(report.reports.is_empty());
@@ -1405,7 +1405,7 @@ fn check_save_and_load(method: &str, nelements: u32, test: &str) {
 
     assert!(loaded.stale().is_empty(), "stale: {:?}", loaded.stale());
     let features = [("base", true, true), ("old", true, true)];
-    let check = |loaded: &Engine| {
+    let check = |loaded: &Model| {
         assert_same_features(&engine, loaded, &features);
         assert_eq!(loaded.evaluate_ids(&points).expect("ids"), ids);
     };

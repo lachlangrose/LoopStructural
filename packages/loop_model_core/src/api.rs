@@ -1,7 +1,7 @@
-//! The API of the model crate: the `Engine` and its traits.
+//! The API of the model crate: the `Model` and its traits.
 
 use crate::error::ModelError;
-use crate::model::Model;
+use crate::model::ModelSnapshot;
 use crate::model::build::Job;
 use loop_common_core::report::SolveReport;
 
@@ -14,7 +14,7 @@ pub trait FeatureCallback: Send + Sync {
 /// A source of build jobs for the stale features.
 pub trait JobSource: Send + Sync {
     /// Return the build job of one stale feature.
-    fn job(&self, feature: &str, model: &Model) -> Result<Job, ModelError>;
+    fn job(&self, feature: &str, model: &ModelSnapshot) -> Result<Job, ModelError>;
 }
 
 /// Options for the load of a model.
@@ -64,7 +64,7 @@ pub struct UpdateReport {
 }
 
 #[cfg(feature = "recipe")]
-pub use engine::Engine;
+pub use engine::Model;
 
 #[cfg(feature = "recipe")]
 mod engine {
@@ -80,7 +80,7 @@ mod engine {
     use crate::load::{empty_model, model_from_fields, recipe_digest};
     use crate::mesh::field::SupportField;
     use crate::mesh::search::Search;
-    use crate::model::Model;
+    use crate::model::ModelSnapshot;
     use crate::model::build::{Job, Target};
     use crate::recipe::{self, Feature, Recipe};
     use crate::relations::EventKind;
@@ -102,12 +102,12 @@ mod engine {
         revisions: HashMap<String, u64>,
     }
 
-    /// A model with its recipe. It owns all its data and shares nothing with other engines.
-    pub struct Engine {
+    /// A model with its recipe. It owns all its data and shares nothing with other models.
+    pub struct Model {
         /// The recipe and its data.
         definition: Definition,
         /// The last good snapshot.
-        model: Arc<Model>,
+        snapshot: Arc<ModelSnapshot>,
         /// The revision of each feature. `mark_changed` increases it.
         revisions: HashMap<String, u64>,
         factory: Arc<dyn MethodFactory>,
@@ -121,7 +121,7 @@ mod engine {
         needs: HashMap<String, Vec<String>>,
         /// The names of the stale features.
         stale: HashSet<String>,
-        /// The index in `Model::features` of each built feature.
+        /// The index in `ModelSnapshot::features` of each built feature.
         indices: HashMap<String, usize>,
         /// The state of the last successful update. At load, the loaded state.
         committed: Committed,
@@ -132,7 +132,7 @@ mod engine {
         /// The names that `mark_changed` got after the last successful update.
         marked: BTreeSet<String>,
         threads: usize,
-        /// The thread pools of this engine. No other engine uses them.
+        /// The thread pools of this model. No other model uses them.
         #[cfg(feature = "parallel")]
         pools: crate::fault::pool::PoolSet,
     }
@@ -164,7 +164,7 @@ mod engine {
             .collect()
     }
 
-    /// Return the names of the events that the engine cannot build.
+    /// Return the names of the events that the model cannot build.
     ///
     /// A foliation event is not in the result. An unconformity event is not in the result if
     /// its base is a foliation that is not blocked.
@@ -280,7 +280,7 @@ mod engine {
     }
 
     /// True if the snapshot has a field in the slot.
-    fn has_field(model: &Model, slot: usize) -> bool {
+    fn has_field(model: &ModelSnapshot, slot: usize) -> bool {
         matches!(model.features.get(slot), Some(Some(_)))
     }
 
@@ -303,11 +303,11 @@ mod engine {
         }
     }
 
-    impl Engine {
-        /// Make an engine from a recipe file. A `.json` suffix means JSON, any other suffix YAML.
+    impl Model {
+        /// Make a model from a recipe file. A `.json` suffix means JSON, any other suffix YAML.
         ///
         /// With the option `solved_fields`, and if the file `<stem>.fields.npz` is next to the
-        /// recipe, the engine reads the solved fields and makes the snapshot from them. It
+        /// recipe, the model reads the solved fields and makes the snapshot from them. It
         /// builds nothing. It applies the cuts and base restrictions of the unconformities to
         /// the loaded foliations. The features that the file cannot give (folds, faulted
         /// foliations, regions, blocked foliations, cubic profiles with constraints,
@@ -316,14 +316,14 @@ mod engine {
             path: &std::path::Path,
             factory: Arc<dyn MethodFactory>,
             opts: LoadOptions,
-        ) -> Result<Engine, ModelError> {
+        ) -> Result<Model, ModelError> {
             let text = std::fs::read_to_string(path).map_err(|e| ModelError::Recipe {
                 path: path.display().to_string(),
                 reason: format!("the file cannot be read: {e}"),
             })?;
             let json = path.extension().and_then(|e| e.to_str()) == Some("json");
             let mut engine =
-                Engine::from_recipe_str(&text, json, path.parent(), factory, opts.clone())?;
+                Model::from_recipe_str(&text, json, path.parent(), factory, opts.clone())?;
             let stem = path.file_stem().and_then(|s| s.to_str()).unwrap_or("");
             let fields_path = path.with_file_name(format!("{stem}.fields.npz"));
             if opts.solved_fields && fields_path.exists() {
@@ -331,30 +331,30 @@ mod engine {
                 let fields = crate::fields_file::load_solved_fields(&fields_path, &digest)?;
                 let loaded = model_from_fields(engine.recipe(), &engine.order, &fields)?;
                 engine.stale.retain(|n| !loaded.indices.contains_key(n));
-                engine.model = Arc::new(loaded.model);
+                engine.snapshot = Arc::new(loaded.model);
                 engine.committed.indices = loaded.indices.clone();
                 engine.indices = loaded.indices;
             }
             Ok(engine)
         }
 
-        /// Make an engine from recipe text. `base` is the folder for relative paths.
+        /// Make a model from recipe text. `base` is the folder for relative paths.
         ///
-        /// The engine reads all data. An absent or bad data file is an error.
+        /// The model reads all data. An absent or bad data file is an error.
         pub fn from_recipe_str(
             text: &str,
             json: bool,
             base: Option<&std::path::Path>,
             factory: Arc<dyn MethodFactory>,
             opts: LoadOptions,
-        ) -> Result<Engine, ModelError> {
+        ) -> Result<Model, ModelError> {
             let recipe = recipe::parse(text, json)?;
             let order = recipe.build_order()?;
             let needs = recipe_needs(&recipe);
             let model = Arc::new(empty_model(&recipe)?);
             let definition = Definition::load(recipe, base)?;
             let revisions: HashMap<String, u64> = order.iter().map(|n| (n.clone(), 0)).collect();
-            Ok(Engine {
+            Ok(Model {
                 stale: order.iter().cloned().collect(),
                 committed: Committed {
                     definition: definition.clone(),
@@ -367,7 +367,7 @@ mod engine {
                 marked: BTreeSet::new(),
                 revisions,
                 definition,
-                model,
+                snapshot: model,
                 factory,
                 callback: None,
                 job_source: None,
@@ -429,7 +429,7 @@ mod engine {
             Ok(())
         }
 
-        /// Return the recipe of the engine.
+        /// Return the recipe of the model.
         pub fn recipe(&self) -> &Recipe {
             self.definition.recipe()
         }
@@ -445,7 +445,7 @@ mod engine {
         /// features of the report that need a new solve become stale. In the two cases, the
         /// external features that depend on a feature of the report become stale.
         /// The snapshot does not change. A removed feature keeps its slot in the snapshot.
-        /// On an error, the engine does not change.
+        /// On an error, the model does not change.
         ///
         /// The edited definition must pass the checks of the load. The removal of a feature
         /// that an external feature depends on gives `InUse`. A new feature with the name of
@@ -540,7 +540,7 @@ mod engine {
         /// not blocked, give `PendingEdits`. A blocked foliation gives `Blocked`. An event that
         /// the engine cannot build gives `UnsupportedEvents`.
         ///
-        /// Then the engine does `save`, which removes the old fields file, and writes the new
+        /// Then the model does `save`, which removes the old fields file, and writes the new
         /// one. If the write of the fields fails, the definition stays saved with no fields
         /// file.
         ///
@@ -599,7 +599,7 @@ mod engine {
                 .map(|name| {
                     let slot = self.indices.get(name);
                     let feature = slot
-                        .and_then(|&i| self.model.features.get(i))
+                        .and_then(|&i| self.snapshot.features.get(i))
                         .and_then(Option::as_ref)
                         .ok_or_else(|| not_built(name))?;
                     solved_field(name, &feature.field)
@@ -612,10 +612,10 @@ mod engine {
         /// The target is the model slot of the feature. A feature with no slot gets the next
         /// free index. A name that the recipe does not have gives `UnknownFeature`. A feature
         /// that is not a foliation gives `UnsupportedEvents`. A blocked foliation gives
-        /// `Blocked`. A setting or data that the engine cannot use gives `Instructions`.
+        /// `Blocked`. A setting or data that the model cannot use gives `Instructions`.
         pub fn instructions(&self, feature: &str) -> Result<Job, ModelError> {
             let slot = self.indices.get(feature).copied();
-            let slot = slot.unwrap_or(self.model.features.len());
+            let slot = slot.unwrap_or(self.snapshot.features.len());
             make_job(&self.definition, feature, slot).map(|(job, _)| job)
         }
 
@@ -631,7 +631,7 @@ mod engine {
         /// Return the gradient of a feature at each world point. The result is NaN outside
         /// the feature.
         ///
-        /// A name that the engine does not have gives `UnknownFeature`. A feature with no
+        /// A name that the model does not have gives `UnknownFeature`. A feature with no
         /// field in the snapshot, and an external feature, give `Recipe`.
         pub fn evaluate_gradients(
             &self,
@@ -647,7 +647,7 @@ mod engine {
                 .indices
                 .get(feature)
                 .ok_or_else(|| not_built(feature))?;
-            let model = &self.model;
+            let model = &self.snapshot;
             let threads = self.threads;
             // The largest side of the box. Only a feature with faults uses this scale.
             let (low, high) = (model.bounds.origin, model.bounds.maximum);
@@ -666,8 +666,8 @@ mod engine {
         }
 
         /// Return the current snapshot of the model.
-        pub fn model(&self) -> &Model {
-            &self.model
+        pub fn snapshot(&self) -> &ModelSnapshot {
+            &self.snapshot
         }
 
         /// Return the names of the stale features, in build order.
@@ -781,7 +781,7 @@ mod engine {
             self.stale.extend(names);
         }
 
-        /// Run `f` in the thread pool of this engine, if the feature `parallel` is on.
+        /// Run `f` in the thread pool of this model, if the feature `parallel` is on.
         fn run<R: Send>(&self, f: impl FnOnce() -> R + Send) -> R {
             #[cfg(feature = "parallel")]
             return self.pools.install(self.threads, f);
@@ -794,9 +794,9 @@ mod engine {
         /// On an error, the last good snapshot stays and all pending edits are undone: the
         /// definition is again the definition of the last successful update.
         ///
-        /// With a job source, the engine builds the stale features with its jobs.
+        /// With a job source, the model builds the stale features with its jobs.
         ///
-        /// With no job source, the engine makes the jobs from the definition. It builds each
+        /// With no job source, the model makes the jobs from the definition. It builds each
         /// foliation that is not blocked and that is stale or has no field. It removes the
         /// field of each blocked or removed feature, and makes the bounds and the
         /// stratigraphic groups again. Other recipe features stay stale. A solve that does
@@ -815,7 +815,7 @@ mod engine {
             result
         }
 
-        /// The build of `update`. It changes the engine only if it succeeds.
+        /// The build of `update`. It changes the model only if it succeeds.
         fn build(&mut self) -> Result<UpdateReport, ModelError> {
             let stale = self.stale();
             if let Some(name) = stale.iter().find(|n| self.is_external(n))
@@ -835,12 +835,12 @@ mod engine {
             };
             let mut jobs: Vec<Job> = Vec::new();
             let mut indices = self.indices.clone();
-            // The blocked foliations. With a job source, the engine does not use this rule.
+            // The blocked foliations. With a job source, the model does not use this rule.
             let mut blocked = BTreeSet::new();
             if let Some(js) = &self.job_source {
                 for name in stale.iter().filter(|n| !self.is_external(n)) {
                     let job = js
-                        .job(name, &self.model)
+                        .job(name, &self.snapshot)
                         .map_err(|e| name_feature(e, name))?;
                     if let Target::Feature(i) = job.target {
                         indices.insert(name.clone(), i);
@@ -853,14 +853,14 @@ mod engine {
                 blocked = blocked_foliations(self.recipe());
                 let foliations = foliations(&self.definition);
                 // The build accepts new slots only in sequence from the end of the list.
-                let mut next = self.model.features.len();
+                let mut next = self.snapshot.features.len();
                 for name in self.order.iter().filter(|n| foliations.contains(*n)) {
                     if blocked.contains(name) {
                         report.blocked.push(name.clone());
                         continue;
                     }
                     let slot = indices.get(name).copied();
-                    let built = slot.is_some_and(|i| has_field(&self.model, i));
+                    let built = slot.is_some_and(|i| has_field(&self.snapshot, i));
                     if built && !self.stale.contains(name) {
                         continue;
                     }
@@ -879,9 +879,9 @@ mod engine {
                 }
             }
             let mut model = if jobs.is_empty() {
-                Model::clone(&self.model)
+                ModelSnapshot::clone(&self.snapshot)
             } else {
-                let old = self.model.clone();
+                let old = self.snapshot.clone();
                 let factory = self.factory.clone();
                 let threads = self.threads;
                 let (model, build) =
@@ -940,7 +940,7 @@ mod engine {
                     self.stale.remove(name);
                 }
             }
-            self.model = Arc::new(model);
+            self.snapshot = Arc::new(model);
             self.indices = indices;
             Ok(report)
         }
@@ -981,7 +981,7 @@ mod engine {
             }
             let index = *self.indices.get(name).ok_or_else(|| not_built(name))?;
             let pts = to_points(points, name)?;
-            let model = &self.model;
+            let model = &self.snapshot;
             let threads = self.threads;
             self.run(|| model.feature_values(index, &pts, threads))
                 .map_err(|reason| ModelError::Recipe {
@@ -1002,7 +1002,7 @@ mod engine {
                 }
             }
             let pts = to_points(points, "points")?;
-            let model = &self.model;
+            let model = &self.snapshot;
             let threads = self.threads;
             self.run(|| model.model_ids(&pts, threads))
                 .map_err(|reason| ModelError::Recipe {

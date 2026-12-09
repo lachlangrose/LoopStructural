@@ -166,8 +166,8 @@ def test_native_matches_admm_with_pair_bounds():
 # --- Cap on the pair-bound rows (finding 5, decision D-R1) ---------------------
 
 
-class _CountingProblem:
-    """Stub of the core problem. It keeps the pair rows and the largest chunk."""
+class _CountingInterpolator:
+    """Stub of the shared interpolator. It keeps the pair rows and the largest chunk."""
 
     def __init__(self, keep_rows=False):
         self.keep_rows = keep_rows
@@ -177,16 +177,17 @@ class _CountingProblem:
         self.a = []
         self.b = []
 
-    def add_value_bound(self, *args):
-        pass
-
-    def add_pair_bound(self, points_a, points_b, lower, upper, weights):
+    def add_observation(self, kind, **data):
+        if kind == "value_bound":
+            return
+        assert kind == "pair_bound"
+        lower = data["lower"]
         self.calls += 1
         self.n_rows += lower.size
         self.max_chunk = max(self.max_chunk, lower.size)
         if self.keep_rows:
-            self.a.append(points_a.reshape(-1, 3).copy())
-            self.b.append(points_b.reshape(-1, 3).copy())
+            self.a.append(data["points_a"].reshape(-1, 3).copy())
+            self.b.append(data["points_b"].reshape(-1, 3).copy())
 
 
 class _StubInterpolator:
@@ -230,7 +231,7 @@ def test_pair_bounds_cap_keeps_memory_low_and_warns(monkeypatch):
     recorder = _RecordingLogger()
     monkeypatch.setattr(_native, "logger", recorder)
     interpolator = _StubInterpolator(_two_rock_pairs(5000))  # 25 million combinations
-    problem = _CountingProblem()
+    problem = _CountingInterpolator()
     tracemalloc.start()
     try:
         _native._add_inequalities(problem, interpolator, {})
@@ -251,7 +252,7 @@ def test_pair_bounds_below_cap_send_all_combinations(monkeypatch):
     recorder = _RecordingLogger()
     monkeypatch.setattr(_native, "logger", recorder)
     data = _two_rock_pairs(7)
-    problem = _CountingProblem(keep_rows=True)
+    problem = _CountingInterpolator(keep_rows=True)
     _native._add_inequalities(problem, _StubInterpolator(data), {})
     assert not recorder.warnings
     a = np.vstack(problem.a)
@@ -267,7 +268,7 @@ def test_pair_bounds_sample_is_repeatable_and_inside_the_product():
     from loop_interpolation import _native
 
     def rows(seed):
-        problem = _CountingProblem(keep_rows=True)
+        problem = _CountingInterpolator(keep_rows=True)
         setup = {"inequality_pair_max_rows": 50}
         if seed is not None:
             setup["inequality_pair_seed"] = seed
@@ -289,7 +290,7 @@ def test_pair_bounds_bad_cap_is_rejected():
 
     with pytest.raises(ValueError, match="inequality_pair_max_rows"):
         _native._add_inequalities(
-            _CountingProblem(),
+            _CountingInterpolator(),
             _StubInterpolator(_two_rock_pairs(3)),
             {"inequality_pair_max_rows": 0},
         )
@@ -300,7 +301,7 @@ def test_pair_bounds_nan_rows_are_dropped():
 
     data = _two_rock_pairs(4)
     data[0, 0] = np.nan
-    problem = _CountingProblem()
+    problem = _CountingInterpolator()
     _native._add_inequalities(problem, _StubInterpolator(data), {})
     assert problem.n_rows == 3 * 4
 

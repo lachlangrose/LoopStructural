@@ -1,4 +1,4 @@
-//! Tests of the instructions that the `Engine` makes from a recipe (spec 017).
+//! Tests of the instructions that the `Model` makes from a recipe (spec 017).
 
 #![cfg(feature = "recipe")]
 
@@ -13,7 +13,7 @@ use loop_common_core::mesh::{BARY_TOL, Order, TetraSupport};
 use loop_common_core::transform::RigidTransform;
 use loop_interpolation_core::StandardFactory;
 use loop_model_core::Extent;
-use loop_model_core::api::{Engine, LoadOptions};
+use loop_model_core::api::{LoadOptions, Model};
 use loop_model_core::error::ModelError;
 use loop_model_core::mesh::search::Search;
 use loop_model_core::model::build::{Job, Table};
@@ -145,12 +145,12 @@ fn foliation(name: &str, settings: Value, rows: &[Value]) -> String {
 }
 
 /// Make an engine with the factory that panics.
-fn engine(text: &str) -> Engine {
+fn engine(text: &str) -> Model {
     let opts = LoadOptions {
         solved_fields: false,
         threads: 1,
     };
-    Engine::from_recipe_str(text, true, None, Arc::new(PanicFactory), opts).expect("engine")
+    Model::from_recipe_str(text, true, None, Arc::new(PanicFactory), opts).expect("engine")
 }
 
 /// Return the result of the instructions for the one feature "a".
@@ -1064,7 +1064,7 @@ fn golden(case: &str) {
         solved_fields: false,
         threads: 1,
     };
-    let engine = Engine::from_recipe_file(&recipe, Arc::new(PanicFactory), opts).expect("engine");
+    let engine = Model::from_recipe_file(&recipe, Arc::new(PanicFactory), opts).expect("engine");
     let feature = expected["feature"].as_str().expect("feature");
     let job = engine
         .instructions(feature)
@@ -1264,8 +1264,8 @@ fn golden_p2_builds() {
         threads: 1,
     };
     let text = recipe_text_raw(&[foliation("a", settings, &rows)]);
-    let mut engine = Engine::from_recipe_str(&text, true, None, Arc::new(StandardFactory), opts)
-        .expect("engine");
+    let mut engine =
+        Model::from_recipe_str(&text, true, None, Arc::new(StandardFactory), opts).expect("engine");
     let report = engine.update().expect("build");
     assert_eq!(report.built, ["a"]);
     assert!(report.reports.iter().all(|r| r.converged));
@@ -1296,7 +1296,7 @@ fn golden_p2_builds_with_the_default_size() {
         threads: 1,
     };
     let mut engine =
-        Engine::from_recipe_str(&text, false, Some(&case), Arc::new(StandardFactory), opts)
+        Model::from_recipe_str(&text, false, Some(&case), Arc::new(StandardFactory), opts)
             .expect("engine");
     let job = engine.instructions("strati").expect("job");
     let nodes = job.mesh.as_ref().expect("mesh").support.nodes().len();

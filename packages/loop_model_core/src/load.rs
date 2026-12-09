@@ -9,7 +9,7 @@ use crate::groups::column_groups;
 use crate::instructions::blocked_foliations;
 use crate::mesh::field::{SupportField, TetraField};
 use crate::mesh::search::Search;
-use crate::model::{Feature, Model};
+use crate::model::{Feature, ModelSnapshot};
 use crate::recipe::{self, FaultEntry, FunctionSpec, Recipe};
 use loop_common_core::bbox::BoundingBox;
 use loop_common_core::grid::StructuredGrid3D;
@@ -203,15 +203,15 @@ pub fn recipe_digest(text: &str, json: bool) -> Result<String, ModelError> {
 /// The model that a load makes, and the features that it holds.
 pub(crate) struct Loaded {
     /// The snapshot.
-    pub model: Model,
-    /// The index in `Model::features` of each built feature.
+    pub model: ModelSnapshot,
+    /// The index in `ModelSnapshot::features` of each built feature.
     pub indices: HashMap<String, usize>,
 }
 
 /// Make the model with no feature.
-pub(crate) fn empty_model(recipe: &Recipe) -> Result<Model, ModelError> {
+pub(crate) fn empty_model(recipe: &Recipe) -> Result<ModelSnapshot, ModelError> {
     let b = &recipe.model.bounding_box;
-    Ok(Model {
+    Ok(ModelSnapshot {
         chain: FaultChain {
             faults: Vec::new(),
             block: BlockSettings {

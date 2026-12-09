@@ -6,7 +6,7 @@ use loop_model_core::fault::profile::{Profile, Profile1};
 use loop_model_core::fault::{
     BlockSettings, Extension, Fault, FaultChain, GridField, Region, Side,
 };
-use loop_model_core::model::{Feature, Group, Model, Unit};
+use loop_model_core::model::{Feature, Group, ModelSnapshot, Unit};
 use std::sync::Arc;
 
 const N: usize = 11;
@@ -66,8 +66,12 @@ fn feature(field: GridField, order: Vec<usize>, regions: Vec<Region>) -> Arc<Fea
     })
 }
 
-fn model(chain: FaultChain, features: Vec<Option<Arc<Feature>>>, groups: Vec<Group>) -> Model {
-    Model {
+fn model(
+    chain: FaultChain,
+    features: Vec<Option<Arc<Feature>>>,
+    groups: Vec<Group>,
+) -> ModelSnapshot {
+    ModelSnapshot {
         chain,
         features,
         groups: Arc::new(groups),
@@ -158,7 +162,7 @@ fn unconformity_region_masks_values() {
 }
 
 /// A model with one unconformity region at value 1.0 on source `source`.
-fn unconformity_model(source: GridField, sign: bool) -> Model {
+fn unconformity_model(source: GridField, sign: bool) -> ModelSnapshot {
     let region = Region::Unconformity {
         field: Arc::new(loop_model_core::mesh::field::SupportField::Grid(source)),
         faults: vec![],

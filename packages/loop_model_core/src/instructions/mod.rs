@@ -1,4 +1,4 @@
-//! The build instructions that the `Engine` makes from a recipe.
+//! The build instructions that the `Model` makes from a recipe.
 
 mod rows;
 mod support;
@@ -33,7 +33,7 @@ const NO_SETTINGS: ScalarSettings = ScalarSettings {
     tpw: None,
 };
 
-/// Return the names of the blocked foliations. The engine cannot build them.
+/// Return the names of the blocked foliations. The model cannot build them.
 ///
 /// A foliation is blocked if it has a fault, a region, a `frame` block, a `fold` block, or a
 /// cut whose source is not a foliation. A foliation with a cut whose source is blocked is
@@ -124,7 +124,7 @@ fn mesh_order(method: InterpolatorType) -> Result<Option<Order>, &'static str> {
 /// Return the build job of a feature and the number of excluded data rows. `slot` is the
 /// index of the feature in the model. It solves nothing.
 ///
-/// The errors of `buildable_foliation` apply. A setting or data that the engine cannot use
+/// The errors of `buildable_foliation` apply. A setting or data that the model cannot use
 /// gives `Instructions`. The job has no region: `apply_extents` sets them after the solves.
 pub(crate) fn make_job(
     def: &Definition,

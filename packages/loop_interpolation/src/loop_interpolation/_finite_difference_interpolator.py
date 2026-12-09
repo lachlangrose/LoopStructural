@@ -200,10 +200,7 @@ class FiniteDifferenceInterpolator(DiscreteInterpolator):
             # add_inequality_pairs_constraints and add_value_inequality_constraints
             # only build sparse inequality rows. They store no raw data. The
             # core reads the raw inequality data itself, so we skip them here.
-            self._native_setup = True
-            self._setup_constraint_names = frozenset(self.constraints)
-            # The report uses the raw data, not the rows, so it is still valid.
-            return self.finalize_setup_diagnostics_report()
+            return self._finish_native_setup()
         self.regularisation_matrix_free = bool(kwargs.get("regularisation_matrix_free", False))
         if self.regularisation_matrix_free and self.apply_scaling_matrix:
             logger.warning(
@@ -524,18 +521,7 @@ class FiniteDifferenceInterpolator(DiscreteInterpolator):
         -------
 
         """
-        if getattr(self, "_native_setup", False) and np.all(np.asarray(b) == 0):
-            # The native core reads raw data, not sparse rows. With b = 0 this
-            # constraint is a tangent constraint (gradient . vector = 0), so keep
-            # the points and the vectors for the core (see _native._add_data).
-            # A structural frame adds these for the orthogonal coordinates.
-            if points.shape[0] > 0:
-                self._native_orthogonal[name] = (
-                    np.array(points[:, :3], dtype=float),
-                    np.array(vectors[:, :3], dtype=float),
-                    w,
-                )
-                self.up_to_date = False
+        if self._record_native_orthogonal(name, points, vectors, w, b):
             return
         if points.shape[0] > 0:
             # calculate unit vector for orientation data

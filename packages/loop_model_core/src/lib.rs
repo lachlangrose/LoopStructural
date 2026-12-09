@@ -31,7 +31,7 @@ pub mod relations;
 mod save;
 
 #[cfg(feature = "recipe")]
-pub use api::Engine;
+pub use api::Model;
 pub use api::{Disagreement, FeatureCallback, JobSource, LoadOptions, UpdateReport};
 #[cfg(feature = "recipe")]
 pub use data::{CellValue, DataTarget, InlineFrame, PreparedData, RawColumn, RawTable};

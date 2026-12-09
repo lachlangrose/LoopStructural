@@ -1,7 +1,7 @@
 //! The cuts and base restrictions of the features of a recipe.
 
 use crate::fault::Region;
-use crate::model::Model;
+use crate::model::ModelSnapshot;
 use crate::recipe::{Feature, Keep, Recipe, UnconformityType};
 use std::collections::{BTreeSet, HashMap};
 use std::sync::Arc;
@@ -56,7 +56,7 @@ pub(crate) fn apply_extents(
     recipe: &Recipe,
     blocked: &BTreeSet<String>,
     indices: &HashMap<String, usize>,
-    model: &mut Model,
+    model: &mut ModelSnapshot,
 ) -> Vec<String> {
     let slot_of = |name: &str| indices.get(name).copied();
     let field_of = |i: usize| model.features.get(i).and_then(Option::as_ref);
@@ -156,7 +156,7 @@ model:
     }
 
     /// Return the value and the sign of each region of the feature in slot `i`.
-    fn limits(model: &Model, i: usize) -> Vec<(f64, bool)> {
+    fn limits(model: &ModelSnapshot, i: usize) -> Vec<(f64, bool)> {
         let regions = &model.features[i].as_ref().expect("a field").regions;
         regions
             .iter()

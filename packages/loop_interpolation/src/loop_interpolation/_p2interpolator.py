@@ -75,6 +75,8 @@ class P2Interpolator(DiscreteInterpolator):
             kwargs,
             skip_keys=("regularisation", "directional_regularisation"),
         )
+        if self.solver == "native":
+            return self._finish_native_setup()
 
         if self.interpolation_weights["cgw"] > 0.0:
             self.up_to_date = False
@@ -101,6 +103,7 @@ class P2Interpolator(DiscreteInterpolator):
         self.add_value_constraints(self.interpolation_weights["cpw"])
         self.add_tangent_constraints(self.interpolation_weights["tpw"])
         self._warn_ignored_data(("interface", "inequality", "inequality_pairs"))
+        self._setup_constraint_names = frozenset(self.constraints)
         return self.finalize_setup_diagnostics_report()
 
     def copy(self):
@@ -138,6 +141,8 @@ class P2Interpolator(DiscreteInterpolator):
         name : str
             name of the constraint
         """
+        if self._record_native_orthogonal(name, points, vectors, w, b):
+            return
         if points.shape[0] > 0:
             grad, elements, inside = self.support.evaluate_shape_derivatives(
                 points[:, : self.dimensions]

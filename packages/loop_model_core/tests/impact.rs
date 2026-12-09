@@ -1,10 +1,10 @@
-//! The impact report of `Engine::edit`: which features an edit affects, and how (FR-007, FR-008).
+//! The impact report of `Model::edit`: which features an edit affects, and how (FR-007, FR-008).
 #![cfg(feature = "recipe")]
 
 pub mod common;
 
 use common::{FlatJobs, PROBE, Spec, TestFactory, make_engine, recipe_text, recipe_text_raw};
-use loop_model_core::api::{Engine, LoadOptions};
+use loop_model_core::api::{LoadOptions, Model};
 use loop_model_core::recipe::{
     AbutEntry, BoundingBoxEntry, ColumnElement, CutEntry, Feature, Keep, RegionEntry, RegionKind,
     Side, UnconformityType, UnitEntry,
@@ -90,7 +90,7 @@ fn text(model: Value) -> String {
     json!({"schema": SCHEMA, "version": 2, "model": model}).to_string()
 }
 
-fn engine(features: &[Value]) -> Engine {
+fn engine(features: &[Value]) -> Model {
     make_engine(&text(model_section(features)), 1)
 }
 
@@ -126,7 +126,7 @@ fn one_row() -> RawTable {
 
 /// Apply `edit` and check that the report names exactly `expected`, in the build order
 /// of the model after the edit.
-fn check(engine: &mut Engine, edit: Edit, expected: &[(&str, Effect)]) {
+fn check(engine: &mut Model, edit: Edit, expected: &[(&str, Effect)]) {
     let label = format!("{edit:?}");
     let impact = engine.edit(edit).expect("edit");
     let order = engine.definition().build_order().expect("build order");
@@ -653,7 +653,7 @@ fn impact_two_features_that_share_one_file_are_both_named() {
         solved_fields: false,
         threads: 1,
     };
-    let e = Engine::from_recipe_str(
+    let e = Model::from_recipe_str(
         &text(model_section(&features)),
         true,
         Some(&folder),
@@ -688,7 +688,7 @@ fn impact_report_runs_no_build() {
     e.set_job_source(jobs.clone());
     e.update().expect("update");
     let values = e.evaluate_feature("base", &PROBE).expect("base");
-    let before = e.model().features.clone();
+    let before = e.snapshot().features.clone();
     let calls = jobs.calls();
 
     check(
@@ -698,7 +698,7 @@ fn impact_report_runs_no_build() {
     );
     assert_eq!(jobs.calls(), calls, "the edit asks for no job");
     assert_eq!(e.evaluate_feature("base", &PROBE).expect("base"), values);
-    for (a, b) in before.iter().zip(&e.model().features) {
+    for (a, b) in before.iter().zip(&e.snapshot().features) {
         let (Some(a), Some(b)) = (a, b) else {
             panic!("a feature is missing");
         };
