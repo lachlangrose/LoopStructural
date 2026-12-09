@@ -129,6 +129,10 @@
     {
       "wave": 21,
       "base": "c582c335d6fac6d49b1a9324682de3e684783d03"
+    },
+    {
+      "wave": 22,
+      "base": "dddac9d83a43113dbdbf6ecb866d96aa21ee8824"
     }
   ],
   "runs": {
@@ -525,13 +529,25 @@
         "model": "sonnet",
         "result": "pass"
       }
+    ],
+    "T056": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T057": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
     ]
   },
   "findings": {
-    "found": 47,
+    "found": 55,
     "rejected": 1,
     "dropped": 2,
-    "fixed": 19,
+    "fixed": 22,
     "open_minor": [
       "T005: #[allow(clippy::large_enum_variant)] on HistoryEvent (history/mod.rs) keeps the plan D2 types; a Box would change them. User decision.",
       "T012: examples/convert_recipe/main.rs duplicates convert::is_json",
@@ -562,7 +578,8 @@
       "T047: scenario_3 has no new user, and the unconformity history_move test keeps base blocked, because faulted foliations are blocked until spec 019",
       "wave 18 review 5: Edit::History could hold a Box<HistoryEdit> in place of the allow; HistoryEdit is re-exported from edit and lib",
       "wave 19 review 1: Edit::Data keeps the edit_data effect rules, not history_effects (T049 Context sentence); results agree",
-      "wave 19 review 2: impact.rs split compares cut_by/regions through Debug strings"
+      "wave 19 review 2: impact.rs split compares cut_by/regions through Debug strings",
+      "spec review 6: a truncates list on an onlap is accepted and ignored (maintainer)"
     ]
   },
   "checkpoints": {
@@ -576,6 +593,15 @@
     "S5": {
       "result": "pass",
       "note": "36 test targets ok; parallel ok; clippy ok; fmt ok"
+    }
+  },
+  "spec_review": {
+    "first": {
+      "model": "opus",
+      "verdict": "changes needed",
+      "blocker": 1,
+      "major": 2,
+      "minor": 5
     }
   }
 }

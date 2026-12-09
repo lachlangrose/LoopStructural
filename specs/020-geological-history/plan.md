@@ -119,6 +119,21 @@ edit tests compare the stale list with the stale list before the edit, not
 with an empty list. Scenario 3 also moves the fault from first to after the
 erode: the impact names the new users with `NewSolve` (no update after it).
 
+2026-12-10, orchestrator (default answers, spec end review):
+- FR-006: after each resolve (load and history edit) the assigned ids are
+  written into the `id` of each unit and basement event of the source, so a
+  later edit keeps them. A basement with no event keeps a stable id.
+- The lowest group uses the basement `top` rows (D9), so an edit of basement
+  rows or of the basement event is an effect on the lowest group function.
+- The counts of D3 step 4 (block decisions, thickness median) use the same
+  row rules as `group_data` (D9 step 2: filter, finite position, basement
+  only `top`, `top` of the top unit of a group with no top boundary in both
+  modes).
+- A basement with no event gets the smallest id that no event has (0 when
+  free), in place of `max(all ids) + 1`; the old rule changed after the ids
+  were written back (T056; `load.rs` test `check_z` expects 0).
+- Open (maintainer): a `truncates` list on an onlap is accepted and ignored.
+
 ## Summary
 
 A version 3 recipe has one ordered history (`model.history`, oldest first)

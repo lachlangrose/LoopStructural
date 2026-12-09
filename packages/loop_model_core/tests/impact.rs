@@ -5,6 +5,7 @@ pub mod common;
 
 use common::{FlatJobs, PROBE, Spec, TestFactory, make_engine, recipe_text, recipe_text_raw};
 use loop_model_core::api::{LoadOptions, Model};
+use loop_model_core::edit::HistoryEdit;
 use loop_model_core::error::ModelError;
 use loop_model_core::recipe::{
     AbutEntry, BoundingBoxEntry, CutEntry, Feature, Keep, RegionEntry, RegionKind, Side,
@@ -733,5 +734,80 @@ fn impact_report_runs_no_build() {
             panic!("a feature is missing");
         };
         assert!(Arc::ptr_eq(a, b), "the snapshot did not change");
+    }
+}
+
+/// A model with two units in one group and a basement `top` row in the model table.
+fn basement_model() -> Model {
+    let rows = |unit: &str| {
+        [200.0, 500.0, 800.0].map(|z| json!([unit, "value", 500.0, 500.0, z, z, null, null, null]))
+    };
+    let mut data = vec![json!([
+        "basement", "top", 500.0, 500.0, 300.0, null, null, null, null
+    ])];
+    data.extend(rows("a"));
+    data.extend(rows("b"));
+    let model = json!({
+        "bounding_box": {"origin": [0, 0, 0], "maximum": [1000, 1000, 1000], "nsteps": [5, 5, 5]},
+        "data_source": {"kind": "inline", "dataframe": {
+            "columns": ["unit", "kind", "X", "Y", "Z", "val", "nx", "ny", "nz"],
+            "data": data
+        }},
+        "history": [
+            {"kind": "basement"},
+            {"kind": "unit", "name": "a", "thickness": 100.0, "group": {"settings": {"nelements": 1000}}},
+            {"kind": "unit", "name": "b", "thickness": 100.0}
+        ]
+    });
+    make_engine(&text(model), 1)
+}
+
+/// The name of the function of the lowest group.
+fn lowest_function(model: &Model) -> String {
+    model.history().groups[0].function.clone()
+}
+
+#[test]
+fn impact_basement_top_row_edit_names_the_lowest_group() {
+    let mut e = basement_model();
+    let function = lowest_function(&e);
+    e.set_job_source(FlatJobs::new(&[function.as_str()], 0.0));
+    e.update().expect("update");
+    let edit = Edit::Data {
+        target: DataTarget::Model,
+        rows: RowEdit::Set {
+            row: 0,
+            column: "Z".into(),
+            value: CellValue::Float(700.0),
+        },
+    };
+    check(&mut e, edit, &[(function.as_str(), NewSolve)]);
+    assert!(e.stale().contains(&function), "stale {:?}", e.stale());
+}
+
+#[test]
+fn impact_basement_event_replace_names_the_lowest_group() {
+    let function = lowest_function(&basement_model());
+    let events = [
+        json!({"kind": "basement", "enabled": false}),
+        json!({"kind": "basement", "data_source": {"kind": "inline", "dataframe": {
+            "columns": ["unit", "kind", "X", "Y", "Z"],
+            "data": [["basement", "top", 500.0, 500.0, 300.0]]
+        }}}),
+    ];
+    for event in events {
+        let mut e = basement_model();
+        e.set_job_source(FlatJobs::new(&[function.as_str()], 0.0));
+        e.update().expect("update");
+        // A replace keeps the id of the unit.
+        let mut event = event;
+        event["id"] = json!(e.history().basement.as_ref().expect("basement").id);
+        let event = serde_json::from_value(event).expect("event");
+        let edit = Edit::History(HistoryEdit::Replace {
+            name: "basement".into(),
+            event,
+        });
+        check(&mut e, edit, &[(function.as_str(), NewSolve)]);
+        assert!(e.stale().contains(&function), "stale {:?}", e.stale());
     }
 }

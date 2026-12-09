@@ -766,8 +766,8 @@ model:
             .collect();
         // The order is from the bottom. The group of `b` has no feature.
         assert_eq!(groups, [(Some(0), 1), (None, 1)]);
-        // The basement is on by default.
-        assert_eq!(loaded.model.basement, Some(3));
+        // The basement is on by default. It has the smallest free id.
+        assert_eq!(loaded.model.basement, Some(0));
     }
 
     fn tet_grid(nsteps: [usize; 3]) -> FieldGrid {

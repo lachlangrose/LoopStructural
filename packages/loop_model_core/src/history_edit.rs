@@ -7,7 +7,7 @@ use crate::data::{CellValue, DataTarget, RawColumn, RawTable, to_inline};
 use crate::definition::{Definition, fill_missing};
 use crate::edit::{edit_error, push, read_source, set_table, source_slot, typed};
 use crate::error::ModelError;
-use crate::history::resolve::resolve_history;
+use crate::history::resolve::{resolve_history, write_ids};
 use crate::history::{GroupBlock, HistoryEvent};
 use crate::recipe::{DataSource, Feature, InlineDataSource};
 
@@ -61,6 +61,7 @@ pub(crate) fn apply_history(
     })?;
     next.recipe = resolved.recipe;
     next.history = resolved.history;
+    write_ids(&mut next.source, &next.history);
     next.slots = resolved.slots;
     *def = next;
     Ok(changed)

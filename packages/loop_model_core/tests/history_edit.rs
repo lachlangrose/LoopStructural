@@ -875,6 +875,38 @@ fn edit_undo_after_a_failed_update_restores_the_boundaries() {
 /// SC-004 of spec 020. It replaces the test `us2_unit_edit_is_fast` of spec 017. A colour edit of
 /// a unit and then `update` take less than 10 ms. The time is printed. The time is a limit only
 /// when the variable `LOOP_TIMING_ASSERT` is set.
+/// FR-006: units with no `id` in the recipe keep their ids, and the basement too, after an
+/// insert below them.
+#[test]
+fn edit_stable_ids_without_explicit_ids() {
+    let history = vec![
+        fault_event("f"),
+        json!({"kind": "unit", "name": "b1", "thickness": 100.0,
+            "group": {"settings": {"nelements": 1000}}}),
+        json!({"kind": "unit", "name": "b2", "thickness": 100.0}),
+        json!({"kind": "unit", "name": "c1", "thickness": 100.0}),
+    ];
+    let (mut model, _) = load(history);
+    let ids = |model: &Model| {
+        let h = model.history();
+        let units = h.groups.iter().flat_map(|g| g.units.iter());
+        units
+            .chain(h.basement.iter())
+            .map(|u| (u.name.clone(), u.id))
+            .collect::<Vec<_>>()
+    };
+    let before = ids(&model);
+    let new = event(json!({"kind": "unit", "name": "m", "thickness": 50.0}));
+    model.edit(insert(1, new)).expect("insert");
+    let after = ids(&model);
+    for item in &before {
+        assert!(
+            after.contains(item),
+            "{item:?} lost its id: before {before:?}, after {after:?}"
+        );
+    }
+}
+
 #[test]
 #[ignore = "timed test: run with --release and --include-ignored"]
 fn sc004_history_colour_edit_is_fast() {

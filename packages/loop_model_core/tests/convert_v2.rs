@@ -1170,6 +1170,13 @@ fn sc002_converted_faulted_golden_cases_keep_the_relations() {
                 ));
             }
         }
+        for (name, before) in &was {
+            if !before.is_empty() && !now.contains_key(name) {
+                failures.push(format!(
+                    "{case}: feature {name}: version 2 has the faults {before:?},                      but the version 3 recipe has no such feature"
+                ));
+            }
+        }
     }
     assert!(failures.is_empty(), "{}", failures.join("\n"));
 }

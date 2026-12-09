@@ -183,8 +183,25 @@ fn group_changed(
     {
         return true;
     }
-    let used = old_group.units.iter().chain(&group.units);
+    // The lowest group function also uses the `top` rows of the basement.
+    let lowest = |def: &Definition, g: &HistoryGroup| {
+        std::ptr::eq(def.history().groups.first().unwrap_or(g), g)
+    };
+    let basement = lowest(new, group) || lowest(old, old_group);
+    let basements: Vec<_> = if basement {
+        old.history()
+            .basement
+            .iter()
+            .chain(new.history().basement.iter())
+            .collect()
+    } else {
+        Vec::new()
+    };
+    let used = old_group.units.iter().chain(&group.units).chain(basements);
     if used.into_iter().any(|u| changed_units.contains(&u.name)) {
+        return true;
+    }
+    if basement && basement_changed(old, new) {
         return true;
     }
     // The unit tables, in the order of the units. A rename changes only the `unit` cells.
@@ -196,6 +213,22 @@ fn group_changed(
             (o, n) => o.is_some() != n.is_some(),
         }
     })
+}
+
+/// Return `true` if the basement is on in one definition only, or if its table changes.
+fn basement_changed(old: &Definition, new: &Definition) -> bool {
+    match (&old.history().basement, &new.history().basement) {
+        (None, None) => false,
+        (Some(o), Some(n)) => {
+            let o = old.tables.get(&DataTarget::Unit(o.name.clone()));
+            let n = new.tables.get(&DataTarget::Unit(n.name.clone()));
+            match (o, n) {
+                (Some(o), Some(n)) => without_unit_column(o) != without_unit_column(n),
+                (o, n) => o.is_some() != n.is_some(),
+            }
+        }
+        _ => true,
+    }
 }
 
 /// Return the names and the columns of `table`, without the `unit` column.

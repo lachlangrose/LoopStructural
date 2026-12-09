@@ -379,11 +379,14 @@ fn edit_data(
             changed_units.insert(name.as_str());
         }
     }
-    for group in &def.history.groups {
+    // The lowest group function also uses the `top` rows of the basement.
+    let basement = def.history.basement.as_ref().map(|b| b.name.as_str());
+    for (index, group) in def.history.groups.iter().enumerate() {
         let has_unit = group
             .units
             .iter()
-            .any(|u| changed_units.contains(u.name.as_str()));
+            .any(|u| changed_units.contains(u.name.as_str()))
+            || (index == 0 && basement.is_some_and(|name| changed_units.contains(name)));
         if has_unit && !effects.iter().any(|(name, _)| *name == group.function) {
             effects.push((group.function.clone(), Effect::NewSolve));
         }

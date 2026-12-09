@@ -152,7 +152,7 @@ fn next_id(top: &mut i64, index: usize) -> Result<i64, ModelError> {
 /// The id of each event, and the id of a basement that has no event.
 ///
 /// An event with no `id` gets the largest id of the history plus 1, in the order of the
-/// history. A basement with no event gets its id first.
+/// history. A basement with no event gets the smallest id that no event has.
 fn assign_ids(history: &[HistoryEvent]) -> Result<(Vec<i64>, i64), ModelError> {
     let mut ids = vec![0; history.len()];
     let mut seen: BTreeMap<i64, usize> = BTreeMap::new();
@@ -175,7 +175,11 @@ fn assign_ids(history: &[HistoryEvent]) -> Result<(Vec<i64>, i64), ModelError> {
     let absent = if matches!(history.first(), Some(HistoryEvent::Basement(_))) {
         0
     } else {
-        next_id(&mut top, 0)?
+        // The smallest id that no event has. An edit adds ids above the largest id, so the
+        // id of the absent basement does not change.
+        let free = (0..).find(|id| !seen.contains_key(id)).unwrap_or(0);
+        top = top.max(free);
+        free
     };
     for (i, event) in history.iter().enumerate() {
         let is_unit = matches!(event, HistoryEvent::Basement(_) | HistoryEvent::Unit(_));
@@ -184,6 +188,35 @@ fn assign_ids(history: &[HistoryEvent]) -> Result<(Vec<i64>, i64), ModelError> {
         }
     }
     Ok((ids, absent))
+}
+
+/// Write the id of each unit and basement event into the source.
+///
+/// The ids come from the derived `history`. A later edit then keeps the id of each unit.
+pub(crate) fn write_ids(source: &mut HistoryRecipe, history: &History) {
+    let units: BTreeMap<&str, i64> = history
+        .groups
+        .iter()
+        .flat_map(|g| g.units.iter())
+        .chain(history.basement.iter())
+        .map(|u| (u.name.as_str(), u.id))
+        .collect();
+    for event in &mut source.model.history {
+        match event {
+            HistoryEvent::Unit(u) => {
+                if let Some(&id) = units.get(u.name.as_str()) {
+                    u.id = Some(id);
+                }
+            }
+            HistoryEvent::Basement(b) => {
+                let name = b.name.as_deref().unwrap_or(BASEMENT_NAME);
+                if let Some(&id) = units.get(name) {
+                    b.id = Some(id);
+                }
+            }
+            _ => {}
+        }
+    }
 }
 
 /// The result of step 1.

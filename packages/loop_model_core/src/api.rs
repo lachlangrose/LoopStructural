@@ -66,6 +66,7 @@ mod engine {
     use crate::extents::{Extent, apply_extents, extents_of};
     use crate::fields_file::{FieldGrid, FieldSupport, SolvedField, write_solved_fields};
     use crate::groups::snapshot_groups;
+    use crate::history::resolve::write_ids;
     use crate::history::{GroupMode, History, HistoryRecipe, parse_history};
     use crate::impact::{Effect, Impact};
     use crate::instructions::{
@@ -370,7 +371,8 @@ mod engine {
             opts: LoadOptions,
         ) -> Result<Model, ModelError> {
             let source = parse_history(text, json)?;
-            let definition = Definition::load(source, base)?;
+            let mut definition = Definition::load(source, base)?;
+            write_ids(&mut definition.source, &definition.history);
             let order = definition.recipe().build_order()?;
             let needs = recipe_needs(definition.recipe());
             let model = Arc::new(empty_model(definition.recipe())?);
