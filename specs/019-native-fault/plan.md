@@ -18,6 +18,15 @@ Stage S1 and S2 can start before spec 018. Stages S3 to S6 need it. No change of
 the 018 plan is necessary. S1 and S2 change some files that spec 018 also
 changes, so the build starts from the branch that has the build of spec 018.
 
+## Change from spec 020 (cascade, 2026-12-09)
+
+Spec 019 is built after spec 020. The engine reads and saves recipe version 3
+only, so each Rust test loads the golden recipe converted to version 3 (spec
+020 FR-022, FR-023). The Python references stay made from the version 2
+recipes. The faults of a feature come from the history (spec 020 FR-025), and
+the restore order from spec 020 FR-016. `UpdateReport::disagreements` does not
+exist after spec 020. The Python load of D11 is removed (SC-005).
+
 ## Open points
 
 | Id | Question | Recommended default | Blocks |
@@ -177,7 +186,7 @@ All paths are in this checkout.
 | S3 | Update with independent, uncut faults; `Engine::extents` of a fault; displacement query; load of uncut faults (D3 extents, D5, D6, D8, D9, D11 load) | `an_fault_*`, `ex_fault_*`, `advanced_1` | S1, S2, spec 018, OP1, OP4 |
 | S4 | Cut faults and faulted bases, also in the load (D7, D11 load) | `basic_6`, `basic_7` | S3, OP7 |
 | S5 | Fault edits (D10) | SC-011 | S3 |
-| S6 | Save, round trip, Python load (D11 save) | SC-005 | S4 |
+| S6 | Save and round trip (D11 save) | SC-005 | S4 |
 
 ### D1. `rtol` and `atol` (FR-005; S1)
 
@@ -732,7 +741,7 @@ constraints.
 | SC-002 | D6, D7 | reference ids |
 | SC-003 | D6 | edit test |
 | SC-004 | D3 | anisotropy and update tests |
-| SC-005 | D11 | save, load, Python load |
+| SC-005 | D11 | save, load |
 | SC-006 | D6 | PLI and P2 tests |
 | SC-007 | D6 | order test |
 | SC-008 | D6 | `an_fault_throw` |

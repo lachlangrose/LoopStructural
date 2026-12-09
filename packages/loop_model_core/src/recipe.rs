@@ -1,6 +1,6 @@
-//! The reader of the model recipe.
+//! The resolved recipe; it is never read from text and never saved.
 //!
-//! The types follow the definitions of the schema `recipe_v2.schema.json`.
+//! The types follow the shapes of the entries of the version 3 recipe.
 //! Where the schema has `oneOf`, the Rust type is an enum with an internal tag
 //! (`kind` or `type`). Where the schema has `anyOf` of unlike types, the Rust
 //! type is an untagged enum.
@@ -9,15 +9,9 @@ use std::cmp::Reverse;
 use std::collections::{BTreeMap, BinaryHeap};
 
 use serde::{Deserialize, Serialize};
-use serde_json::Value;
 
 use crate::data::InlineFrame;
 use crate::error::ModelError;
-
-/// The schema name of a recipe.
-const SCHEMA_NAME: &str = "LoopStructural.GeologicalModelRecipe";
-/// The recipe version that this reader supports.
-const SUPPORTED_VERSION: u32 = 2;
 
 /// A parsed recipe.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -49,16 +43,6 @@ pub enum Colour {
     Text(String),
     /// The numbers of the colour.
     Numbers(Vec<f64>),
-}
-
-/// An element of a column: a unit or an unconformity.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(untagged)]
-pub enum ColumnElement {
-    /// A unit.
-    Unit(UnitEntry),
-    /// An unconformity of the column.
-    Unconformity(ColumnUnconformityEntry),
 }
 
 /// A source of data: inline or a file reference.
@@ -209,16 +193,6 @@ pub enum Keep {
     Above,
 }
 
-/// The type of an unconformity in a column.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum ColumnUnconformityType {
-    /// An erosion surface.
-    Erode,
-    /// An onlap surface.
-    Onlap,
-}
-
 /// The type of an unconformity.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -307,29 +281,6 @@ pub struct BoundingBoxEntry {
     pub nsteps: [i64; 3],
     /// The `origin` key.
     pub origin: [f64; 3],
-}
-
-/// The `ColumnEntry` definition of the schema.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct ColumnEntry {
-    /// The `elements` key.
-    pub elements: Vec<ColumnElement>,
-    /// The `group_mapping` key.
-    pub group_mapping: BTreeMap<String, String>,
-}
-
-/// The `ColumnUnconformityEntry` definition of the schema.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct ColumnUnconformityEntry {
-    /// The `name` key.
-    pub name: String,
-    /// The `unconformity_type` key.
-    pub unconformity_type: ColumnUnconformityType,
-    /// The `uuid` key.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub uuid: Option<String>,
 }
 
 /// The `CompositeFunction` definition of the schema.
@@ -1083,8 +1034,6 @@ pub struct ModelSection {
     /// The `position_tolerance` key.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub position_tolerance: Option<f64>,
-    /// The `stratigraphic_column` key.
-    pub stratigraphic_column: ColumnEntry,
     /// The `unconformities` key.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub unconformities: Option<Vec<UnconformityEntry>>,
@@ -1191,91 +1140,11 @@ pub struct UnconformityEntry {
     pub value: f64,
 }
 
-/// The `UnitEntry` definition of the schema.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct UnitEntry {
-    /// The `colour` key.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub colour: Option<Colour>,
-    /// The `id` key.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub id: Option<i64>,
-    /// The `max_value` key.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub max_value: Option<f64>,
-    /// The `min_value` key.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub min_value: Option<f64>,
-    /// The `name` key.
-    pub name: String,
-    /// The `thickness` key.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub thickness: Option<f64>,
-    /// The `uuid` key.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub uuid: Option<String>,
-}
-
-/// Return the key path text of a position in the recipe text.
-fn at(line: usize, column: usize) -> String {
-    format!("line {line}, column {column}")
-}
-
 /// Make a recipe error from a message and no key path.
 fn recipe_error(path: &str, reason: String) -> ModelError {
     ModelError::Recipe {
         path: path.to_string(),
         reason,
-    }
-}
-
-/// Parse recipe text. `json` is true for JSON and false for YAML.
-pub fn parse(text: &str, json: bool) -> Result<Recipe, ModelError> {
-    let value: Value = if json {
-        serde_json::from_str(text)
-            .map_err(|e| recipe_error(&at(e.line(), e.column()), e.to_string()))?
-    } else {
-        serde_yaml_ng::from_str(text).map_err(|e| {
-            let path = e
-                .location()
-                .map(|l| at(l.line(), l.column()))
-                .unwrap_or_default();
-            recipe_error(&path, e.to_string())
-        })?
-    };
-    if value.get("schema").and_then(Value::as_str) != Some(SCHEMA_NAME) {
-        return Err(recipe_error(
-            "schema",
-            format!("the schema name must be {SCHEMA_NAME}"),
-        ));
-    }
-    match value.get("version").and_then(Value::as_u64) {
-        Some(2) => {}
-        Some(found) => {
-            return Err(ModelError::RecipeVersion {
-                found: u32::try_from(found).unwrap_or(u32::MAX),
-                supported: SUPPORTED_VERSION,
-            });
-        }
-        None => {
-            return Err(recipe_error(
-                "version",
-                "the version must be an integer".into(),
-            ));
-        }
-    }
-    if json {
-        serde_json::from_str(text)
-            .map_err(|e| recipe_error(&at(e.line(), e.column()), e.to_string()))
-    } else {
-        serde_yaml_ng::from_str(text).map_err(|e| {
-            let path = e
-                .location()
-                .map(|l| at(l.line(), l.column()))
-                .unwrap_or_default();
-            recipe_error(&path, e.to_string())
-        })
     }
 }
 
@@ -1388,13 +1257,21 @@ impl Feature {
     }
 
     /// Return the names that this feature uses in a region, with their places.
+    ///
+    /// A cut that names this feature itself is not a need. It is the own
+    /// restriction of a free feature.
     fn region_needs(&self) -> Vec<Need<'_>> {
         let (cut_by, regions) = self.cuts_and_regions();
-        let cuts = cut_by.iter().enumerate().map(|(j, c)| Need {
-            place: format!("cut_by[{j}].feature"),
-            name: &c.feature,
-            allowed: &[],
-        });
+        let own = self.name();
+        let cuts = cut_by
+            .iter()
+            .enumerate()
+            .filter(|(_, c)| c.feature != own)
+            .map(|(j, c)| Need {
+                place: format!("cut_by[{j}].feature"),
+                name: &c.feature,
+                allowed: &[],
+            });
         let regs = regions.iter().enumerate().filter_map(|(j, r)| {
             r.feature.as_deref().map(|name| Need {
                 place: format!("regions[{j}].feature"),
@@ -1471,7 +1348,9 @@ impl Recipe {
     /// Return the feature names in build order.
     ///
     /// A feature builds after the features that it uses. It also builds after
-    /// the sources of the cuts and regions of those features.
+    /// the sources of the cuts and regions of those features. A cut that names
+    /// the feature itself adds no edge. A cycle of cuts or other relations is an
+    /// error.
     pub fn build_order(&self) -> Result<Vec<String>, ModelError> {
         let features = &self.model.features;
         let features: &[Feature] = features.as_deref().unwrap_or(&[]);
@@ -1554,54 +1433,60 @@ impl Recipe {
 mod tests {
     use super::*;
 
-    /// The smallest valid recipe of the test data.
-    const BASE: &str =
-        include_str!("../../../tests/native/data/recipes/fault_3_default_displacement.yaml");
-
-    /// The base recipe with one text replaced. The text must exist.
-    fn with(from: &str, to: &str) -> String {
-        assert!(BASE.contains(from), "the base recipe has no '{from}'");
-        BASE.replacen(from, to, 1)
+    /// A feature from the text of its entry.
+    fn feature(text: &str) -> Feature {
+        serde_yaml_ng::from_str(text).unwrap_or_else(|e| panic!("{e}"))
     }
 
-    /// The reason of a recipe error, or a failure of the test.
+    /// The reason of an entry that the reader refuses, or a failure of the test.
     fn reason(text: &str) -> String {
-        match parse(text, false) {
-            Err(ModelError::Recipe { path, reason }) => format!("{path}: {reason}"),
-            Err(e) => panic!("wrong error: {e}"),
-            Ok(_) => panic!("the recipe was accepted"),
+        match serde_yaml_ng::from_str::<Feature>(text) {
+            Err(e) => e.to_string(),
+            Ok(_) => panic!("the entry was accepted"),
         }
     }
 
-    /// A recipe with one abut entry of the given side.
+    /// The text of a fault entry with the given abut side.
     fn abut(side: &str) -> String {
-        with(
-            "abuts: []",
-            &format!("abuts: [{{fault: fault, side: {side}}}]"),
+        format!(
+            "{{kind: fault, name: fault, displacement: 1.0, abuts: [{{fault: fault, side: {side}}}]}}"
         )
     }
 
-    /// A recipe with a displacement profile of the given function text.
+    /// The text of a fault entry with a displacement profile of the given
+    /// function text.
     fn displacement(gx: &str) -> String {
-        with(
-            "{type: BaseFault}",
-            &format!(
-                "{{type: displacement, scale: 1.0, gx: {gx}, gy: {{type: zeros}}, gz: {{type: smooth_peak}}}}"
-            ),
+        format!(
+            "{{kind: fault, name: fault, displacement: 1.0, profile: {{type: displacement, scale: 1.0, gx: {gx}, gy: {{type: zeros}}, gz: {{type: smooth_peak}}}}}}"
         )
     }
 
-    #[test]
-    fn base_recipe_is_valid() {
-        assert!(parse(BASE, false).is_ok());
+    /// A recipe with the given features and unconformities.
+    fn recipe(features: Vec<Feature>, unconformities: Option<Vec<UnconformityEntry>>) -> Recipe {
+        Recipe {
+            model: ModelSection {
+                bounding_box: BoundingBoxEntry {
+                    local_origin: None,
+                    local_rotation: None,
+                    maximum: [1.0, 1.0, 1.0],
+                    nsteps: [2, 2, 2],
+                    origin: [0.0, 0.0, 0.0],
+                },
+                data_source: None,
+                features: Some(features),
+                position_tolerance: None,
+                unconformities,
+            },
+            schema: "LoopStructural.GeologicalModelRecipe".to_string(),
+            version: 3,
+        }
     }
 
     #[test]
     fn side_accepts_one_and_minus_one() {
         for (text, want) in [("1", Side::Positive), ("-1", Side::Negative)] {
-            let recipe = parse(&abut(text), false).expect("valid side");
-            let Some(Feature::Fault(f)) = items(&recipe.model.features).first() else {
-                panic!("the first feature is not a fault");
+            let Feature::Fault(f) = feature(&abut(text)) else {
+                panic!("the entry is not a fault");
             };
             assert_eq!(
                 f.abuts.as_deref().and_then(|a| a.first()).map(|a| a.side),
@@ -1621,9 +1506,8 @@ mod tests {
     #[test]
     fn profile_rejects_unknown_keys() {
         for kind in ["BaseFault", "BaseFault3D"] {
-            let r = reason(&with(
-                "{type: BaseFault}",
-                &format!("{{type: {kind}, typo: 1}}"),
+            let r = reason(&format!(
+                "{{kind: fault, name: fault, displacement: 1.0, profile: {{type: {kind}, typo: 1}}}}"
             ));
             assert!(r.contains("typo"), "{r}");
         }
@@ -1639,19 +1523,26 @@ mod tests {
 
     #[test]
     fn valid_profiles_and_functions_are_accepted() {
-        assert!(parse(&with("{type: BaseFault}", "{type: BaseFault3D}"), false).is_ok());
+        for kind in ["BaseFault", "BaseFault3D"] {
+            feature(&format!(
+                "{{kind: fault, name: fault, displacement: 1.0, profile: {{type: {kind}}}}}"
+            ));
+        }
         for kind in ["ones", "zeros", "smooth_peak"] {
-            assert!(parse(&displacement(&format!("{{type: {kind}}}")), false).is_ok());
+            feature(&displacement(&format!("{{type: {kind}}}")));
         }
     }
 
     #[test]
     fn unconformity_error_names_the_index() {
-        let text = with(
-            "unconformities: []",
-            "unconformities:\n  - {feature: strati, type: erosional, value: 0.0}\n  - {feature: missing, type: onlap, value: 1.0}",
+        let unconformities: Vec<UnconformityEntry> = serde_yaml_ng::from_str(
+            "[{feature: strati, type: erosional, value: 0.0}, {feature: missing, type: onlap, value: 1.0}]",
+        )
+        .expect("the unconformities parse");
+        let recipe = recipe(
+            vec![feature("{kind: foliation, name: strati}")],
+            Some(unconformities),
         );
-        let recipe = parse(&text, false).expect("the recipe parses");
         match recipe.build_order() {
             Err(ModelError::Recipe { path, .. }) => {
                 assert_eq!(path, "model.unconformities[1].feature");
@@ -1659,59 +1550,60 @@ mod tests {
             other => panic!("wrong result: {other:?}"),
         }
     }
-}
 
-#[cfg(test)]
-mod round_trip_tests {
-    use super::*;
-    use crate::data::CellValue;
-
-    /// Parse the text, serialise the recipe and parse the output. The two
-    /// recipes must be equal. Return the first one.
-    fn round_trip(text: &str, name: &str) -> Recipe {
-        let first = parse(text, false).unwrap_or_else(|e| panic!("{name}: {e}"));
-        let out = serde_yaml_ng::to_string(&first).unwrap_or_else(|e| panic!("{name}: {e}"));
-        let second = parse(&out, false).unwrap_or_else(|e| panic!("{name}: {e}\n{out}"));
-        assert_eq!(first, second, "{name}");
-        first
+    #[test]
+    fn self_cut_adds_no_build_edge() {
+        let recipe = recipe(
+            vec![feature(
+                "{kind: foliation, name: a, cut_by: [{feature: a, keep: above, value: 0.0}]}",
+            )],
+            None,
+        );
+        assert_eq!(
+            recipe.build_order().map_err(|e| e.to_string()),
+            Ok(vec!["a".to_string()])
+        );
     }
 
     #[test]
-    fn each_recipe_file_survives_serialisation() {
-        let folder = concat!(
-            env!("CARGO_MANIFEST_DIR"),
-            "/../../tests/native/data/recipes"
+    fn mutual_cuts_are_a_cycle() {
+        let recipe = recipe(
+            vec![
+                feature(
+                    "{kind: foliation, name: a, cut_by: [{feature: b, keep: above, value: 0.0}]}",
+                ),
+                feature(
+                    "{kind: foliation, name: b, cut_by: [{feature: a, keep: above, value: 0.0}]}",
+                ),
+            ],
+            None,
         );
-        let mut count = 0;
-        for entry in std::fs::read_dir(folder).expect("the recipe folder") {
-            let path = entry.expect("a folder entry").path();
-            if path.extension().is_some_and(|e| e == "yaml") {
-                let text = std::fs::read_to_string(&path).expect("a readable file");
-                round_trip(&text, &path.display().to_string());
-                count += 1;
+        match recipe.build_order() {
+            Err(ModelError::Recipe { path, reason }) => {
+                assert_eq!(path, "model.features");
+                assert!(reason.contains("cycle"), "{reason}");
             }
+            other => panic!("wrong result: {other:?}"),
         }
-        assert!(count > 0, "no recipe file in {folder}");
     }
 
     #[test]
     fn inline_data_keeps_nan_infinity_and_text() {
+        use crate::data::CellValue;
+
         let text = r#"
-schema: LoopStructural.GeologicalModelRecipe
-version: 2
-model:
-  bounding_box: {origin: [0, 0, 0], maximum: [1, 1, 1], nsteps: [2, 2, 2]}
-  stratigraphic_column: {elements: [], group_mapping: {}}
-  data_source:
-    kind: inline
-    dataframe:
-      columns: [a, b, c, d, e]
-      data:
-        - [.nan, .inf, -.inf, null, "null"]
-        - [1, 1.0, true, ".nan", "1"]
+kind: inline
+dataframe:
+  columns: [a, b, c, d, e]
+  data:
+    - [.nan, .inf, -.inf, null, "null"]
+    - [1, 1.0, true, ".nan", "1"]
 "#;
-        let recipe = round_trip(text, "inline data");
-        let Some(DataSource::Inline(source)) = &recipe.model.data_source else {
+        let first: DataSource = serde_yaml_ng::from_str(text).expect("the source parses");
+        let out = serde_yaml_ng::to_string(&first).expect("the source serialises");
+        let second: DataSource = serde_yaml_ng::from_str(&out).expect("the output parses");
+        assert_eq!(first, second);
+        let DataSource::Inline(source) = &first else {
             panic!("the data source is not inline");
         };
         let rows = [

@@ -1,4 +1,4 @@
-//! Tests of the fault instructions that the `Engine` makes from a recipe (spec 019).
+//! Tests of the fault instructions that the `Model` makes from a recipe (spec 019).
 
 #![cfg(feature = "recipe")]
 
@@ -9,7 +9,7 @@ use loop_common_core::interpolator::{Interpolator, SettingValue};
 use loop_common_core::mesh::{Order, TetraSupport};
 use loop_common_core::transform::RigidTransform;
 use loop_model_core::FaultInstructions;
-use loop_model_core::api::{Engine, LoadOptions};
+use loop_model_core::api::{LoadOptions, Model};
 use loop_model_core::fault::Profile1;
 use loop_model_core::mesh::search::Search;
 use loop_model_core::model::build::{Job, Reference};
@@ -281,12 +281,12 @@ fn recipe_of(case: &str) -> PathBuf {
 }
 
 /// Load the engine of a golden recipe. No solve is possible, because the factory panics.
-fn engine_of(case: &str) -> Engine {
+fn engine_of(case: &str) -> Model {
     let opts = LoadOptions {
         solved_fields: false,
         threads: 1,
     };
-    Engine::from_recipe_file(&recipe_of(case), Arc::new(PanicFactory), opts)
+    Model::from_recipe_file(&recipe_of(case), Arc::new(PanicFactory), opts)
         .unwrap_or_else(|e| panic!("{case}: {e}"))
 }
 
@@ -649,7 +649,7 @@ fn fault_result(recipe: &Value, fault: &str) -> Result<FaultInstructions, ModelE
         solved_fields: false,
         threads: 1,
     };
-    let engine = Engine::from_recipe_str(
+    let engine = Model::from_recipe_str(
         &recipe.to_string(),
         true,
         None,
@@ -1200,17 +1200,17 @@ impl Drop for CaseFolder {
 }
 
 /// Load the engine of `case` with the solved fields of its faults.
-fn faulted_engine(folder: &CaseFolder) -> Engine {
+fn faulted_engine(folder: &CaseFolder) -> Model {
     let opts = LoadOptions {
         solved_fields: true,
         threads: 1,
     };
     let path = folder.0.join("recipe.yaml");
-    Engine::from_recipe_file(&path, Arc::new(PanicFactory), opts).expect("engine")
+    Model::from_recipe_file(&path, Arc::new(PanicFactory), opts).expect("engine")
 }
 
 /// Return the names of the faults in the order of the fault chain (the build order).
-fn chain_names(engine: &Engine) -> Vec<String> {
+fn chain_names(engine: &Model) -> Vec<String> {
     let recipe = engine.recipe();
     let features = recipe.model.features.as_deref().unwrap_or(&[]);
     recipe
@@ -1226,7 +1226,7 @@ fn chain_names(engine: &Engine) -> Vec<String> {
 }
 
 /// Return the fault names of the indices `order`.
-fn names_of(engine: &Engine, order: &[usize]) -> Vec<String> {
+fn names_of(engine: &Model, order: &[usize]) -> Vec<String> {
     let names = chain_names(engine);
     order.iter().map(|&i| names[i].clone()).collect()
 }

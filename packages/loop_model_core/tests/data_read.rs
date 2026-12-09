@@ -8,7 +8,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use common::{TestFactory, recipe_text_raw};
-use loop_model_core::api::{Engine, LoadOptions};
+use loop_model_core::api::{LoadOptions, Model};
 use loop_model_core::data::{CellValue, DataTarget, RawColumn, RawTable};
 use loop_model_core::error::ModelError;
 
@@ -75,16 +75,16 @@ fn options() -> LoadOptions {
     }
 }
 
-fn load_str(text: &str, json: bool, base: Option<&Path>) -> Result<Engine, ModelError> {
-    Engine::from_recipe_str(text, json, base, Arc::new(TestFactory), options())
+fn load_str(text: &str, json: bool, base: Option<&Path>) -> Result<Model, ModelError> {
+    Model::from_recipe_str(text, json, base, Arc::new(TestFactory), options())
 }
 
-fn load_file(path: &Path) -> Result<Engine, ModelError> {
-    Engine::from_recipe_file(path, Arc::new(TestFactory), options())
+fn load_file(path: &Path) -> Result<Model, ModelError> {
+    Model::from_recipe_file(path, Arc::new(TestFactory), options())
 }
 
 /// Write `csv` as `data.csv` and a recipe with one foliation "a" that uses it. Load the recipe.
-fn load_csv(name: &str, csv: &str) -> Result<Engine, ModelError> {
+fn load_csv(name: &str, csv: &str) -> Result<Model, ModelError> {
     let dir = folder(name);
     std::fs::write(dir.join("data.csv"), csv).expect("write CSV");
     let text = recipe(&reference("data.csv"), &[foliation("a", None)]);
@@ -93,7 +93,7 @@ fn load_csv(name: &str, csv: &str) -> Result<Engine, ModelError> {
     load_file(&path)
 }
 
-fn model_table(engine: &Engine) -> &RawTable {
+fn model_table(engine: &Model) -> &RawTable {
     engine
         .definition()
         .raw_data(&DataTarget::Model)
@@ -119,7 +119,7 @@ fn texts(values: &[&str]) -> RawColumn {
 }
 
 /// The file, line and column of a data error.
-fn data_error(result: Result<Engine, ModelError>) -> (String, u64, String) {
+fn data_error(result: Result<Model, ModelError>) -> (String, u64, String) {
     match result {
         Err(ModelError::Data {
             file, line, column, ..
@@ -205,10 +205,10 @@ fn missing_tokens_give_nan() {
 fn inline_data_with_nan_and_infinity() {
     let text = r#"
 schema: LoopStructural.GeologicalModelRecipe
-version: 2
+version: 3
 model:
   bounding_box: {origin: [0, 0, 0], maximum: [1, 1, 1], nsteps: [2, 2, 2]}
-  stratigraphic_column: {elements: [], group_mapping: {}}
+  history: []
   data_source:
     kind: inline
     dataframe:
@@ -272,6 +272,17 @@ fn wrong_cell_count_names_the_line() {
 fn model_table_needs_feature_name_or_type() {
     let (file, _, _) = data_error(load_csv("no_owner", "X,Y,Z,val\n1,2,3,4\n"));
     assert!(file.ends_with("data.csv"), "file {file}");
+}
+
+#[test]
+fn row_with_unit_and_feature_name_is_a_data_error() {
+    let csv = "X,unit,kind,feature_name
+1,,value,a
+2,u,value,a
+";
+    let (file, line, column) = data_error(load_csv("unit_and_owner", csv));
+    assert!(file.ends_with("data.csv"), "file {file}");
+    assert_eq!((line, column.as_str()), (3, "unit"));
 }
 
 #[test]

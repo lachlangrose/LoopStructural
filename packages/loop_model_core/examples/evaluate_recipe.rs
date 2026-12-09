@@ -1,7 +1,9 @@
 //! Load a recipe with its stored fields and compare one feature with a Python reference.
 //! Use: evaluate_recipe RECIPE [REFERENCE_JSON]
+//! The RECIPE argument is a version 3 recipe. `convert_recipe` converts a version 2 recipe:
+//! `cargo run -p loop-model-core --example convert_recipe -- IN OUT`.
 //! Exit code: 0 pass, 1 the values differ, 2 usage or load error.
-use loop_model_core::api::{Engine, LoadOptions};
+use loop_model_core::api::{LoadOptions, Model};
 use std::sync::Arc;
 
 const DEFAULT_REFERENCE: &str = "tests/native/data/example.reference.json";
@@ -70,7 +72,7 @@ fn main() {
     }
     let factory = Arc::new(loop_interpolation_core::fdi_method::Factory);
     let path = std::path::Path::new(&args[1]);
-    let engine = Engine::from_recipe_file(path, factory, LoadOptions::default())
+    let engine = Model::from_recipe_file(path, factory, LoadOptions::default())
         .unwrap_or_else(|e| fail(format!("cannot load the recipe: {e}")));
     let values = engine
         .evaluate_feature(feature, &points)

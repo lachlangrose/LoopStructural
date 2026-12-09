@@ -332,7 +332,7 @@ impl MeshMethod {
 
     /// Make all rows: regularisation, observations, support constraints. Add the part
     /// warnings.
-    fn assemble(&self) -> Assembly {
+    fn assemble(&self) -> Result<Assembly, CoreError> {
         let mut asm = Assembly {
             blocks: regularise::regularisation_rows(&self.mesh, &self.cfg),
             ..Assembly::default()
@@ -347,12 +347,12 @@ impl MeshMethod {
             }
         }
         for c in &self.supports {
-            support::support_rows(&self.mesh, &self.cfg, c, &mut asm);
+            support::support_rows(&self.mesh, &self.cfg, c, &mut asm)?;
         }
         let data = &asm.blocks[n_regularisation..];
         let parts = part_warnings(&self.mesh, data, &asm.bounds);
         asm.warnings.extend(parts);
-        asm
+        Ok(asm)
     }
 
     /// Error `InvalidInput` for `solution` before `solve`.
@@ -467,7 +467,7 @@ impl Interpolator for MeshMethod {
     /// The start is the vector of `set_start`, or the last solution. A solve that does not
     /// converge is not an error: the method keeps the last iterate and gives a warning.
     fn solve(&mut self) -> Result<SolveReport, CoreError> {
-        let asm = self.assemble();
+        let asm = self.assemble()?;
         if asm.blocks.is_empty() && asm.bounds.is_empty() && self.cfg.regularisation <= 0.0 {
             return Err(CoreError::NoConstraints);
         }
@@ -487,8 +487,11 @@ impl Interpolator for MeshMethod {
             problem.set_start(&self.solution)?;
         }
         let bounded = problem.n_bounds() > 0;
-        // Without bounds, `solve_bounded` is `solve`.
-        let (solution, mut report) = problem.solve_bounded(&self.cfg.solver)?;
+        let (solution, mut report) = if self.mesh.order() == Order::P1 {
+            problem.solve_assembled(&self.cfg.solver)?
+        } else {
+            problem.solve_bounded(&self.cfg.solver)?
+        };
         // `solve_bounded` makes its own warning.
         if !report.converged && !bounded {
             report.warnings.push(format!(

@@ -14,18 +14,18 @@ use loop_common_core::grid::StructuredGrid3D;
 use loop_common_core::interpolator::Interpolator;
 use loop_common_core::mesh::{NO_NEIGHBOUR, Order, Orientation, TetraSupport};
 use loop_interpolation_core::StandardFactory;
-use loop_model_core::api::{Engine, JobSource, LoadOptions};
-use loop_model_core::data::{RawColumn, RawTable};
-use loop_model_core::edit::{ColumnEdit, Edit, SettingsBlock};
+use loop_model_core::api::{JobSource, LoadOptions, Model};
+use loop_model_core::data::{DataTarget, RawColumn, RawTable};
+use loop_model_core::edit::{Edit, RowEdit, SettingsBlock};
 use loop_model_core::error::ModelError;
 use loop_model_core::mesh::field::{FieldEval, SupportField, TetraField};
 use loop_model_core::mesh::search::Search;
-use loop_model_core::model::Model;
+use loop_model_core::model::ModelSnapshot;
 use loop_model_core::model::build::{
     Data, FeatureShell, Inputs, Job, MeshJob, MeshWeights, Pairs, Rows, Table, Target,
 };
 use loop_model_core::model::mesh_extra::{MeshExtra, RecipeFaces};
-use loop_model_core::recipe::{self, ColumnElement};
+use loop_model_core::recipe;
 use loop_model_core::{FieldGrid, FieldSupport, SolvedField};
 use loop_model_core::{load_solved_fields, write_solved_fields};
 use serde_json::{Value, json};
@@ -198,7 +198,7 @@ const NODES: [usize; 3] = [5, 4, 3];
 struct PliJobs;
 
 impl JobSource for PliJobs {
-    fn job(&self, feature: &str, _model: &Model) -> Result<Job, ModelError> {
+    fn job(&self, feature: &str, _model: &ModelSnapshot) -> Result<Job, ModelError> {
         let step = std::array::from_fn(|a| 1000.0 / (NODES[a] - 1) as f64);
         let grid = StructuredGrid3D::new([0.0; 3], NODES, step);
         let support = TetraSupport::from_grid(&grid, Order::P1, None).expect("P1 mesh");
@@ -289,12 +289,12 @@ impl JobSource for PliJobs {
 }
 
 /// Make an engine with the real methods and no fields file.
-fn engine(features: &[common::Spec]) -> Engine {
+fn engine(features: &[common::Spec]) -> Model {
     let opts = LoadOptions {
         solved_fields: false,
         threads: 1,
     };
-    Engine::from_recipe_str(
+    Model::from_recipe_str(
         &recipe_text(features),
         true,
         None,
@@ -309,7 +309,7 @@ fn probe_mesh_field_data_is_readable_after_a_pli_build() {
     let mut engine = engine(&[("foliation", "a", &[])]);
     engine.set_job_source(Arc::new(PliJobs));
     engine.update().expect("build");
-    let feature = engine.model().features[0].as_ref().expect("slot 0");
+    let feature = engine.snapshot().features[0].as_ref().expect("slot 0");
     let SupportField::Tetra(field) = &feature.field else {
         panic!("a mesh field is expected");
     };
@@ -343,19 +343,19 @@ fn probe_mesh_field_data_is_readable_after_a_pli_build() {
 }
 
 /// Make an engine that built "a", then add the features "b" and "c" and do not update.
-fn engine_with_two_new_features() -> Engine {
+fn engine_with_two_new_features() -> Model {
     let mut engine = engine(&[("foliation", "a", &[])]);
     engine.set_job_source(FlatJobs::new(&["a"], 0.0));
     // The test method of `FlatJobs` is the real "fdi" method here.
     engine.update().expect("first update");
 
     for name in ["b", "c"] {
-        let text = recipe_text(&[("foliation", name, &[])]);
-        let parsed = recipe::parse(&text, true).expect("recipe");
-        let entry = parsed.model.features.into_iter().flatten().next();
+        // Spec 020: the version 2 reader is gone, so the entry is read from its own JSON text.
+        let entry: recipe::Feature =
+            serde_json::from_value(json!({"kind": "foliation", "name": name})).expect("entry");
         engine
             .edit(Edit::AddFeature {
-                entry: Box::new(entry.expect("entry")),
+                entry: Box::new(entry),
                 data: Some(RawTable {
                     names: ["X", "Y", "Z", "val"].map(String::from).to_vec(),
                     columns: vec![RawColumn::Number(vec![500.0]); 4],
@@ -373,18 +373,18 @@ fn probe_update_takes_a_new_slot_and_keeps_the_old_slots() {
     let mut gap = engine_with_two_new_features();
     gap.set_job_source(FlatJobs::new(&["a", "x", "y", "b", "c"], 0.0));
     gap.update().expect_err("a gap");
-    assert_eq!(gap.model().features.len(), 1);
+    assert_eq!(gap.snapshot().features.len(), 1);
 
     let mut engine = engine_with_two_new_features();
-    let old = engine.model().features[0].clone().expect("slot 0");
+    let old = engine.snapshot().features[0].clone().expect("slot 0");
     let values = engine.evaluate_feature("a", &PROBE).expect("a");
 
     // The next free indices (1 and 2) are accepted. Index 2 is larger than the 1 old slot.
     engine.set_job_source(FlatJobs::new(&["a", "b", "c"], 0.0));
     let report = engine.update().expect("second update");
     assert_eq!(report.built, ["b", "c"]);
-    assert_eq!(engine.model().features.len(), 3);
-    let kept = engine.model().features[0].as_ref().expect("slot 0");
+    assert_eq!(engine.snapshot().features.len(), 3);
+    let kept = engine.snapshot().features[0].as_ref().expect("slot 0");
     assert!(Arc::ptr_eq(&old, kept), "the old slot did not change");
     assert_eq!(engine.evaluate_feature("a", &PROBE).expect("a"), values);
     engine.evaluate_feature("c", &PROBE).expect("c");
@@ -545,24 +545,92 @@ fn curved(name: &str, method: &str, extra: &str) -> String {
     )
 }
 
-/// A recipe with a column of 2 units on the feature "a". The limit between them is 500.
-fn with_units(features: &[String]) -> String {
-    let column = concat!(
-        r#""stratigraphic_column":{"elements":["#,
-        r#"{"name":"lower","id":1,"max_value":500},{"name":"upper","id":2,"min_value":500}],"#,
-        r#""group_mapping":{"Group_0":"a"}}"#
-    );
-    let empty = r#""stratigraphic_column":{"elements":[],"group_mapping":{}}"#;
-    recipe_text_raw(features).replacen(empty, column, 1)
+/// A foliation with no data and the settings of `curved`. A group can use it as its function.
+fn curved_function(name: &str, method: &str) -> String {
+    format!(
+        r#"{{"kind":"foliation","name":"{name}","settings":{{"nelements":500,"interpolatortype":"{method}"}}}}"#
+    )
 }
 
+/// The rows of the table of the model with the data of `curved`. All rows are rows of `unit`.
+fn curved_rows(unit: &str) -> Vec<String> {
+    let mut rows = Vec::new();
+    for x in [100.0_f64, 300.0, 500.0, 700.0, 900.0] {
+        for y in [100.0, 500.0, 900.0] {
+            for z in [200.0, 500.0, 800.0] {
+                let value = z + (x - 500.0).powi(2) / 2000.0 + y / 5.0 - 100.0;
+                let dx = (x - 500.0) / 1000.0;
+                rows.push(format!(
+                    r#"["{unit}","value",{x},{y},{z},{value},null,null,null,null]"#
+                ));
+                rows.push(format!(
+                    r#"["{unit}","orientation",{x},{y},{z},null,{dx},0.2,1,null]"#
+                ));
+            }
+        }
+    }
+    rows
+}
+
+/// The recipe text with a history. `rows` are the JSON texts of the rows of the table of the
+/// model. `events` are the JSON texts of the events, oldest first.
+fn with_history(features: &[String], events: &[String], rows: &[String]) -> String {
+    let columns = r#""columns":["unit","kind","X","Y","Z","val","nx","ny","nz","thickness"]"#;
+    let history = format!(r#""history":[{}]"#, events.join(","));
+    let mut text = recipe_text_raw(features).replacen(r#""history":[]"#, &history, 1);
+    let table = format!(
+        r#""model":{{"data_source":{{"kind":"inline","dataframe":{{{columns},"data":[{}]}}}},"#,
+        rows.join(",")
+    );
+    if !rows.is_empty() {
+        text = text.replacen(r#""model":{"#, &table, 1);
+    }
+    text
+}
+
+/// The event of the fault "f".
+const FAULT_EVENT: &str = r#"{"kind":"fault","feature":"f"}"#;
+
+/// A recipe with a group of 2 units with the function "a" (the `curved_function` of the
+/// features). The limit between the units is 500: the thickness of "lower" is 500. The fault
+/// event is in the history when `fault` is true.
+///
+/// Spec 020: the column and the mapping are gone. The data of "a" is in the table of the model.
+fn with_units_and_fault(features: &[String], fault: bool) -> String {
+    // The fault event is first: a fault acts on the groups before it, so it acts on no group.
+    // Each fault of the features has an event (spec 019: "g" of `FAULT_G` too).
+    let mut events = Vec::new();
+    if fault {
+        events.push(FAULT_EVENT.to_string());
+        if features.iter().any(|f| f == FAULT_G) {
+            events.push(r#"{"kind":"fault","feature":"g"}"#.to_string());
+        }
+    }
+    events.push(r#"{"kind":"unit","name":"lower","id":1,"group":{"feature":"a"}}"#.to_string());
+    events.push(r#"{"kind":"unit","name":"upper","id":2}"#.to_string());
+    let mut rows = curved_rows("lower");
+    rows.push(THICKNESS_ROW.to_string());
+    with_history(features, &events, &rows)
+}
+
+/// The recipe text of `with_units_and_fault` with no fault event.
+fn with_units(features: &[String]) -> String {
+    with_units_and_fault(features, false)
+}
+
+/// The row of the thickness of "lower" in the table of `with_units`.
+const THICKNESS_ROW: &str = r#"["lower","thickness",null,null,null,null,null,null,null,500]"#;
+
+/// The index of `THICKNESS_ROW` in the table of `with_units`.
+const THICKNESS_INDEX: usize = 90;
+
 /// Make an engine with the real methods and no job source.
-fn real_engine(text: &str) -> Engine {
+fn real_engine(text: &str) -> Model {
     let opts = LoadOptions {
         solved_fields: false,
         threads: 1,
     };
-    Engine::from_recipe_str(text, true, None, Arc::new(StandardFactory), opts).expect("engine")
+    Model::from_recipe_str(text, true, None, Arc::new(StandardFactory), opts).expect("engine")
 }
 
 /// 125 points in the box, as 3n values. No point is on a face of the box.
@@ -584,7 +652,7 @@ fn check_save_and_load(method: &str) {
     let dir = folder(method);
     let path = dir.join("m.json");
     // A small P2 mesh keeps the test fast.
-    let mut feature = curved("a", method, "");
+    let mut feature = curved_function("a", method);
     if method == "P2" {
         feature = feature.replacen(r#""nelements":500"#, r#""nelements":100"#, 1);
     }
@@ -598,17 +666,22 @@ fn check_save_and_load(method: &str) {
     built.save_with_fields(&path).expect("save");
     assert!(dir.join("m.fields.npz").exists());
 
-    let mut loaded =
-        Engine::from_recipe_file(&path, Arc::new(PanicFactory), LoadOptions::default())
-            .expect("load");
+    let mut loaded = Model::from_recipe_file(&path, Arc::new(PanicFactory), LoadOptions::default())
+        .expect("load");
     assert!(loaded.stale().is_empty(), "stale: {:?}", loaded.stale());
     assert!(loaded.update().expect("update").built.is_empty());
-    let groups = &loaded.model().groups;
+    let groups = &loaded.snapshot().groups;
     assert_eq!(groups.len(), 1);
     assert!(groups[0].feature.is_some());
-    let units: Vec<i64> = groups[0].units.iter().map(|u| u.id).collect();
-    // The units of a group are from the top.
-    assert_eq!(units, [2, 1]);
+    // Spec 020: a group has `ids` and `boundaries`. The units are from the bottom, and the
+    // boundaries of the units are 0, 500 and the open top.
+    assert_eq!(groups[0].ids, [1, 2]);
+    assert_eq!(groups[0].boundaries[..2], [0.0, 500.0]);
+    assert!(groups[0].boundaries[2].is_nan());
+    assert_eq!(
+        loaded.snapshot().groups[0].ids,
+        built.snapshot().groups[0].ids
+    );
     assert_eq!(loaded.evaluate_ids(&points).expect("ids"), ids);
     let found = loaded.evaluate_feature("a", &points).expect("values");
     assert_eq!(found.len(), values.len());
@@ -634,10 +707,80 @@ fn save_and_load_of_a_p2_model_needs_no_solve() {
     check_save_and_load("P2");
 }
 
+/// The rows of a group of the units "lower" and "upper" in interfaces mode: the base of
+/// "lower" at z = 300, its top at z = 500 and orientations. The units have no thickness.
+fn interface_rows() -> Vec<String> {
+    let mut rows = Vec::new();
+    for x in [100.0, 500.0, 900.0] {
+        for y in [100.0, 500.0, 900.0] {
+            for (kind, z) in [("base", 300.0), ("top", 500.0)] {
+                rows.push(format!(
+                    r#"["lower","{kind}",{x},{y},{z},null,null,null,null,null]"#
+                ));
+            }
+            for z in [200.0, 500.0, 800.0] {
+                rows.push(format!(
+                    r#"["lower","orientation",{x},{y},{z},null,0,0,1,null]"#
+                ));
+            }
+        }
+    }
+    rows
+}
+
+/// Spec 020: a group in interfaces mode has boundary values that come from its field. A save
+/// with the fields and a load give the same boundary values and the same ids, with no solve.
+#[test]
+fn save_and_load_of_an_interfaces_group_keeps_the_boundaries_and_the_ids() {
+    let dir = folder("interfaces");
+    let path = dir.join("m.json");
+    let events = [
+        r#"{"kind":"unit","name":"lower","id":1,"group":{"feature":"a"}}"#.to_string(),
+        r#"{"kind":"unit","name":"upper","id":2}"#.to_string(),
+    ];
+    let text = with_history(&[curved_function("a", "FDI")], &events, &interface_rows());
+    let mut built = real_engine(&text);
+    built.update().expect("update");
+    let group = &built.snapshot().groups[0];
+    assert_eq!(group.ids, [1, 2]);
+    // The boundaries 0 and 1 have a value. The top boundary has no contact.
+    assert!(group.boundaries[0].is_finite() && group.boundaries[1].is_finite());
+    assert!(group.boundaries[2].is_nan());
+    assert!(group.boundaries[0] < group.boundaries[1]);
+    let points = sample_points();
+    let ids = built.evaluate_ids(&points).expect("ids");
+    assert!(ids.contains(&1) && ids.contains(&2), "2 units: {ids:?}");
+    built.save_with_fields(&path).expect("save");
+
+    let mut loaded = Model::from_recipe_file(&path, Arc::new(PanicFactory), LoadOptions::default())
+        .expect("load");
+    assert!(loaded.update().expect("update").built.is_empty());
+    let found = &loaded.snapshot().groups[0];
+    assert_eq!(found.ids, group.ids);
+    assert_eq!(found.boundaries.len(), group.boundaries.len());
+    for (f, b) in found.boundaries.iter().zip(&group.boundaries) {
+        assert!(
+            f == b || (f.is_nan() && b.is_nan()) || (f - b).abs() <= 1e-8 * 1000.0,
+            "{:?} and {:?}",
+            found.boundaries,
+            group.boundaries
+        );
+    }
+    assert_eq!(
+        loaded
+            .boundary_values("lower")
+            .expect("boundary values")
+            .len(),
+        group.boundaries.len()
+    );
+    assert_eq!(loaded.evaluate_ids(&points).expect("ids"), ids);
+    std::fs::remove_dir_all(&dir).expect("remove");
+}
+
 /// Return the nodes of the P2 mesh of feature 0 and points on its shared faces and their
 /// edges, as 3n values. The box origin is 0, so local values are world values.
-fn p2_mesh_points(engine: &Engine) -> Vec<f64> {
-    let feature = engine.model().features[0].as_ref().expect("slot 0");
+fn p2_mesh_points(engine: &Model) -> Vec<f64> {
+    let feature = engine.snapshot().features[0].as_ref().expect("slot 0");
     let SupportField::Tetra(field) = &feature.field else {
         panic!("a mesh field is expected");
     };
@@ -670,14 +813,14 @@ fn p2_mesh_points(engine: &Engine) -> Vec<f64> {
 fn a_loaded_p2_field_has_values_on_shared_faces() {
     let dir = folder("p2_faces");
     let path = dir.join("m.json");
-    let feature = curved("a", "P2", "").replacen(r#""nelements":500"#, r#""nelements":20"#, 1);
+    let feature = curved_function("a", "P2").replacen(r#""nelements":500"#, r#""nelements":20"#, 1);
     let mut built = real_engine(&with_units(&[feature]));
     built.update().expect("update");
     let points = p2_mesh_points(&built);
     let values = built.evaluate_feature("a", &points).expect("values");
     built.save_with_fields(&path).expect("save");
 
-    let loaded = Engine::from_recipe_file(&path, Arc::new(PanicFactory), LoadOptions::default())
+    let loaded = Model::from_recipe_file(&path, Arc::new(PanicFactory), LoadOptions::default())
         .expect("load");
     let found = loaded.evaluate_feature("a", &points).expect("values");
     // The largest side of the box is 1000.
@@ -709,7 +852,7 @@ fn snapshot(dir: &Path) -> BTreeMap<String, Vec<u8>> {
 
 /// Check that `save_with_fields` fails and changes no file, and that `save` of the
 /// definition succeeds. Return the error.
-fn refused(engine: &Engine, tag: &str) -> ModelError {
+fn refused(engine: &Model, tag: &str) -> ModelError {
     let dir = folder(tag);
     let path = dir.join("m.json");
     std::fs::write(&path, "old recipe").expect("write");
@@ -729,8 +872,8 @@ fn assert_pending(error: ModelError) {
 }
 
 /// Make an engine that built the one FDI feature "a".
-fn built_engine() -> Engine {
-    let mut engine = real_engine(&with_units(&[curved("a", "FDI", "")]));
+fn built_engine() -> Model {
+    let mut engine = real_engine(&with_units(&[curved_function("a", "FDI")]));
     engine.update().expect("update");
     engine
 }
@@ -738,7 +881,7 @@ fn built_engine() -> Engine {
 #[test]
 fn refuse_to_save_a_model_with_a_stale_foliation() {
     // Not built.
-    let engine = real_engine(&with_units(&[curved("a", "FDI", "")]));
+    let engine = real_engine(&with_units(&[curved_function("a", "FDI")]));
     assert_pending(refused(&engine, "not_built"));
     // Built, then marked as changed.
     let mut engine = built_engine();
@@ -759,18 +902,21 @@ fn refuse_to_save_a_model_with_pending_edits() {
         .expect("edit");
     assert_pending(refused(&engine, "setting"));
 
-    // A column edit makes no feature stale, but it is a pending edit.
+    // Spec 020: the column edit is gone. A change of a thickness row of a unit is a pending
+    // edit of the data of the group, and it makes the function of the group stale.
     let mut engine = built_engine();
-    let unit: ColumnElement =
-        serde_json::from_value(json!({"name": "top", "id": 3, "min_value": 900.0})).expect("unit");
     engine
-        .edit(Edit::Column(ColumnEdit::Insert {
-            index: 2,
-            element: unit,
-        }))
+        .edit(Edit::Data {
+            target: DataTarget::Model,
+            rows: RowEdit::Set {
+                row: THICKNESS_INDEX,
+                column: "thickness".to_string(),
+                value: loop_model_core::CellValue::Float(600.0),
+            },
+        })
         .expect("edit");
-    assert!(engine.stale().is_empty());
-    assert_pending(refused(&engine, "column"));
+    assert_eq!(engine.stale(), ["a"]);
+    assert_pending(refused(&engine, "thickness"));
 }
 
 /// A fault with a link to the fault "g". Both are blocked, so the engine does not build them.
@@ -785,9 +931,9 @@ fn refuse_to_save_a_model_with_a_blocked_foliation() {
         LINKED_FAULT.to_string(),
         FAULT_G.to_string(),
         curved("faulted", "FDI", r#","faults":["f"]"#),
-        curved("a", "FDI", ""),
+        curved_function("a", "FDI"),
     ];
-    let mut engine = real_engine(&with_units(&features));
+    let mut engine = real_engine(&with_units_and_fault(&features, true));
     engine.update().expect("update");
     match refused(&engine, "blocked") {
         ModelError::Blocked { features } => {
@@ -804,9 +950,9 @@ fn refuse_to_save_a_model_with_an_unsupported_event() {
     let features = [
         LINKED_FAULT.to_string(),
         FAULT_G.to_string(),
-        curved("a", "FDI", ""),
+        curved_function("a", "FDI"),
     ];
-    let mut engine = real_engine(&with_units(&features));
+    let mut engine = real_engine(&with_units_and_fault(&features, true));
     engine.update().expect("update");
     // The save refuses a blocked fault with `Blocked` (spec 019): the blocked rule comes first.
     match refused(&engine, "event") {

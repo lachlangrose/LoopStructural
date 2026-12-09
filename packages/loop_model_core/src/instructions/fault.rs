@@ -955,10 +955,10 @@ mod tests {
             .collect()
     }
 
-    /// Make a definition from a recipe in JSON and the folder of its data.
+    /// Make a definition from a version 2 or 3 recipe in JSON and the folder of its data.
     fn definition(recipe: &Value, folder: Option<&Path>) -> Definition {
-        let recipe = crate::recipe::parse(&recipe.to_string(), false).expect("recipe");
-        Definition::load(recipe, folder).expect("definition")
+        let source = crate::test_v3::fault_source(&recipe.to_string());
+        Definition::load(source, folder).expect("definition")
     }
 
     /// Return the entry of the fault `name`.
@@ -999,8 +999,8 @@ mod tests {
             .join("../../tests/model_golden/cases")
             .join(case);
         let text = std::fs::read_to_string(folder.join("recipe.yaml")).expect("recipe");
-        let recipe = crate::recipe::parse(&text, false).expect("recipe");
-        let def = Definition::load(recipe, Some(&folder)).expect("definition");
+        let source = crate::test_v3::fault_source(&text);
+        let def = Definition::load(source, Some(&folder)).expect("definition");
         let path = Path::new(env!("CARGO_MANIFEST_DIR"))
             .join("tests/data/instructions")
             .join(format!("{case}__{fault}.json"));
@@ -1058,9 +1058,8 @@ mod tests {
                 json!(row)
             })
             .collect();
-        json!({"schema": "LoopStructural.GeologicalModelRecipe", "version": 2, "model": {
-            "stratigraphic_column": {"elements": [], "group_mapping": {}},
-            "unconformities": [],
+        json!({"schema": "LoopStructural.GeologicalModelRecipe", "version": 3, "model": {
+            "history": [{"kind": "fault", "feature": "f", "acts_on": []}],
             "bounding_box": {"maximum": [10.0, 10.0, 10.0], "nsteps": [5, 5, 5],
                 "origin": [0.0, 0.0, 0.0]},
             "data_source": {"kind": "inline", "dataframe": {

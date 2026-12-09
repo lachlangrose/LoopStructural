@@ -1,8 +1,11 @@
-//! Helpers for the tests of the `Engine`: a test method, a test factory, recipe text,
+//! Helpers for the tests of the `Model`: a test method, a test factory, recipe text,
 //! a job source with a call log and one engine builder.
 //!
 //! `TestFactory` and `TestMethod` are a copy of the helper of `test_interpolator.rs`.
 //! The factory accepts the method names "fdi" and "test" for a grid support without a frame.
+
+#[allow(dead_code)]
+pub mod v3;
 
 use loop_common_core::error::CoreError;
 use loop_common_core::factory::{MethodFactory, SupportSpec};
@@ -11,9 +14,9 @@ use loop_common_core::interpolator::{Capabilities, Interpolator, SettingValue};
 use loop_common_core::observation::{Observation, ObservationKind};
 use loop_common_core::report::SolveReport;
 use loop_common_core::support_constraint::SupportConstraint;
-use loop_model_core::api::{Engine, JobSource, LoadOptions};
+use loop_model_core::api::{JobSource, LoadOptions, Model};
 use loop_model_core::error::ModelError;
-use loop_model_core::model::Model;
+use loop_model_core::model::ModelSnapshot;
 use loop_model_core::model::build::{Data, FeatureShell, Inputs, Job, Pairs, Rows, Table, Target};
 use std::sync::{Arc, Mutex};
 
@@ -286,7 +289,7 @@ impl MethodFactory for TestFactory {
 /// One feature of a test recipe: its kind (always "foliation"), its name and the features that cut it.
 pub type Spec<'a> = (&'a str, &'a str, &'a [&'a str]);
 
-/// Make the JSON text of a recipe from feature specs. The box is 1000 long on each axis.
+/// Make the JSON text of a version 3 recipe from feature specs. The box is 1000 long on each axis.
 pub fn recipe_text(features: &[Spec]) -> String {
     let entries: Vec<String> = features
         .iter()
@@ -304,13 +307,13 @@ pub fn recipe_text(features: &[Spec]) -> String {
     recipe_text_raw(&entries)
 }
 
-/// Make the JSON text of a recipe from the JSON text of each feature entry.
+/// Make the JSON text of a version 3 recipe from the JSON text of each feature entry.
 pub fn recipe_text_raw(entries: &[String]) -> String {
     format!(
         concat!(
-            r#"{{"schema":"LoopStructural.GeologicalModelRecipe","version":2,"model":{{"#,
+            r#"{{"schema":"LoopStructural.GeologicalModelRecipe","version":3,"model":{{"#,
             r#""bounding_box":{{"origin":[0,0,0],"maximum":[1000,1000,1000],"nsteps":[5,5,5]}},"#,
-            r#""stratigraphic_column":{{"elements":[],"group_mapping":{{}}}},"features":[{}]}}}}"#
+            r#""history":[],"features":[{}]}}}}"#
         ),
         entries.join(",")
     )
@@ -322,12 +325,12 @@ pub const PROBE: [f64; 9] = [
 ];
 
 /// Make an engine from the text of a recipe. It reads no fields file and uses `threads` threads.
-pub fn make_engine(text: &str, threads: usize) -> Engine {
+pub fn make_engine(text: &str, threads: usize) -> Model {
     let opts = LoadOptions {
         solved_fields: false,
         threads,
     };
-    Engine::from_recipe_str(text, true, None, Arc::new(TestFactory), opts).expect("engine")
+    Model::from_recipe_str(text, true, None, Arc::new(TestFactory), opts).expect("engine")
 }
 
 /// A job source for flat layers. The feature at index `i` of the list is the target
@@ -362,7 +365,7 @@ fn rows(n: usize) -> Rows {
 }
 
 impl JobSource for FlatJobs {
-    fn job(&self, feature: &str, _model: &Model) -> Result<Job, ModelError> {
+    fn job(&self, feature: &str, _model: &ModelSnapshot) -> Result<Job, ModelError> {
         let index = self
             .names
             .iter()

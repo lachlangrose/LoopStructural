@@ -195,6 +195,19 @@ reads it and loads those fields when the file exists.
 `to_recipe_json` and JSON output from `save_recipe` are deprecated. They are
 removed at 2.0.
 
+### Recipe version 3 and geological history (spec 020)
+Decision date: 2026-12-10 (spec 020).
+
+Two decisions of spec 020:
+
+- Relations between faults stay explicit in the recipe.
+- Relations between faults and units, and between unconformities and faults,
+  come from the position in the history. An explicit list wins.
+
+Recipe version 3 replaces the stratigraphic column. The model reads and saves
+version 3 only. `convert_recipe` converts version 2 to version 3. Python 1.x
+cannot read version 3.
+
 ### Native fault application (spec 007)
 Decision date: 2026-11-27 (spec 007, FR-015).
 
@@ -265,13 +278,19 @@ Python classes that are views of Rust objects:
 The tetra supports belong to spec 014. The observation classes stay numpy
 data.
 
-`Engine` API of the model crate (spec 013, Answer A13). `Engine` reads a
+`Model` API of the model crate (spec 013, Answer A13). `Model` reads a
 recipe and builds the model, or loads it from a solved-field file. It
 supports `update` and evaluation. A recipe has no entry for a feature that
 Python defines. The caller registers such a feature with
-`Engine::add_external_feature(name, depends_on)`. An external feature is not
+`Model::add_external_feature(name, depends_on)`. An external feature is not
 in the recipe. It is evaluated through the callback. A call to `update` with a
 stale external feature and no callback gives an error.
+
+Names (2026-12-09, maintainer decision). The specs 013, 016 and 017 call this
+type `Engine`. It is now `loop_model_core::Model`. The read-only result of a
+build, which the specs call `Model`, is now `loop_model_core::model::ModelSnapshot`.
+`Engine::model()` is now `Model::snapshot()`. The Python binding can export
+`Model` as `GeologicalModel`.
 
 2.0 plan. The Python modelling code is removed one stage after each gate
 (see Stage 5). `GeologicalModel` stays the entry point. A 1.x call still
@@ -1121,3 +1140,6 @@ specs 016 and 017.
 - **2026-11-27:** spec 007 S3: native field values and gradients (`GridField`, `FaultChain.feature_gradient`). SC-004 (94 faults, `evaluate_model` at 5000 points, target 0.5 s or less): passes, 0.059 s with the native path (Python 0.971 s in the same run; 2.09 s on master before spec 007). SC-005 (golden tests with the native path on): passes, 23 of 23. Largest native difference of the field values and gradients: 1.16e-10. Supported features evaluate values, grid gradients and the gradient of a faulted feature (tetrahedron method) natively. A fold feature on a tetrahedral mesh keeps the Python path.
 - **2026-11-27:** spec 007 S4: prebuilt native packages with the fault kernel. SC-008: Linux x86_64 checked locally (wheel, clean install, smoke test and golden tests pass); Linux aarch64, macOS arm64 and Windows x64 need a CI run of `core-wheels.yml`; macOS x86_64 needs a maintainer check. SC-006: the full suite passes with the native path on (3341 passed), off (3341 passed) and not installed (3296 passed). One known failure with the core installed, `test_the_native_fault_frame_is_the_cg_fault_frame`, is also on master. Ruff: no new errors.
 - **2026-11-27:** spec 007 S5: the fault kernel moves to the new package `loop-model-core`, with its own wheels and release; a negative `native_threads` means all cores; subclasses of the supported fault types use the Python path.
+- **2026-12-10:** Spec 020 (geological history) built on branch `feat/020-geological-history`. Decisions and recipe version 3: see "Recipe version 3 and geological history (spec 020)".
+  - Stage status: `specs/020-geological-history` is built on this branch. Not in this spec: the warning for two faults of one level (spec 019). Folds and intrusions are placeholders.
+  - Spec 019 builds after this spec. On this branch a foliation with a `faults` list stays blocked until spec 019 adds the fault conditions to `blocked_foliations`.

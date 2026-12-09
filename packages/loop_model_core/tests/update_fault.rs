@@ -15,10 +15,9 @@ use loop_common_core::error::CoreError;
 use loop_common_core::factory::{MethodFactory, SupportSpec};
 use loop_common_core::interpolator::Interpolator;
 use loop_interpolation_core::StandardFactory;
-use loop_model_core::api::{Engine, LoadOptions};
+use loop_model_core::api::{LoadOptions, Model};
 use loop_model_core::error::ModelError;
 use loop_model_core::fault::Side;
-use loop_model_core::recipe::ColumnElement;
 use loop_model_core::{CellValue, DataTarget, Edit, Relationship, RowEdit};
 use serde_json::json;
 
@@ -33,12 +32,12 @@ fn options() -> LoadOptions {
 }
 
 /// Make an engine with the real methods and no job source.
-fn engine(text: &str) -> Engine {
-    Engine::from_recipe_str(text, true, None, Arc::new(StandardFactory), options()).expect("engine")
+fn engine(text: &str) -> Model {
+    Model::from_recipe_str(text, true, None, Arc::new(StandardFactory), options()).expect("engine")
 }
 
 /// Make an engine and do the first update.
-fn built(text: &str) -> Engine {
+fn built(text: &str) -> Model {
     let mut engine = engine(text);
     engine.update().expect("first update");
     engine
@@ -192,8 +191,8 @@ fn fault_acts(target: &str, fault: &str) -> Relationship {
 
 /// Move a point through the faults of the model of `engine`, in the order `order`
 /// (indices of the chain). This is the restore of the data of a faulted foliation.
-fn restore(engine: &Engine, order: &[usize], p: [f64; 3]) -> [f64; 3] {
-    let chain = &engine.model().chain;
+fn restore(engine: &Model, order: &[usize], p: [f64; 3]) -> [f64; 3] {
+    let chain = &engine.snapshot().chain;
     let n = chain.faults.len();
     assert!(
         order.iter().all(|&i| i < n),
@@ -204,7 +203,7 @@ fn restore(engine: &Engine, order: &[usize], p: [f64; 3]) -> [f64; 3] {
 
 /// Build the faults alone. They are the first features of each model of the tests below, so
 /// the chain index of a fault is its place in `faults`.
-fn solved_faults(faults: &[String]) -> Engine {
+fn solved_faults(faults: &[String]) -> Model {
     let mut engine = engine(&recipe_text_raw(faults));
     let report = engine.update().expect("update of the faults");
     assert_eq!(
@@ -218,7 +217,7 @@ fn solved_faults(faults: &[String]) -> Engine {
 }
 
 /// Evaluate a feature at world points.
-fn values(engine: &Engine, feature: &str, points: &[[f64; 3]]) -> Vec<f64> {
+fn values(engine: &Model, feature: &str, points: &[[f64; 3]]) -> Vec<f64> {
     let flat: Vec<f64> = points.iter().flatten().copied().collect();
     engine.evaluate_feature(feature, &flat).expect("values")
 }
@@ -227,12 +226,12 @@ fn values(engine: &Engine, feature: &str, points: &[[f64; 3]]) -> Vec<f64> {
 /// field at the restored point (value `z` of the restored data point). `order` is the order
 /// of the chain, `list` is the list of faults in the recipe of "A".
 fn restored_model(
-    chain: &Engine,
+    chain: &Model,
     faults: &[String],
     list: &[&str],
     order: &[usize],
     method: &str,
-) -> Engine {
+) -> Model {
     let foliation = layered("A", method, list, |p| restore(chain, order, p)[2]);
     let mut features = faults.to_vec();
     features.push(foliation);
@@ -473,7 +472,7 @@ fn s3_the_order_of_the_faults_of_a_foliation_is_the_order_of_its_list() {
 fn s3_an_fault_throw_builds_from_the_recipe_to_values() {
     let path = Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("../../tests/model_golden/cases/an_fault_throw/recipe.yaml");
-    let mut engine = Engine::from_recipe_file(&path, Arc::new(StandardFactory), options())
+    let mut engine = Model::from_recipe_file(&path, Arc::new(StandardFactory), options())
         .expect("engine of the golden recipe");
 
     let report = engine.update().expect("update");
@@ -546,7 +545,7 @@ fn fault_c() -> String {
 
 /// The result of `fault_instructions` must be `Blocked` and name `fault`.
 #[track_caller]
-fn assert_fault_blocked(engine: &Engine, fault: &str) {
+fn assert_fault_blocked(engine: &Model, fault: &str) {
     match engine.fault_instructions(fault) {
         Err(ModelError::Blocked { features }) => assert!(
             features.contains(&fault.to_string()),
@@ -688,7 +687,7 @@ fn s3_a_fault_cut_by_a_surface_that_it_moves_is_a_load_error() {
         with_keys(fault("f", [1.0, 0.0, 0.0], [0.0, 0.0, 1.0]), cut),
         plain("S", &["f"]),
     ];
-    let result = Engine::from_recipe_str(
+    let result = Model::from_recipe_str(
         &recipe_text_raw(&features),
         true,
         None,
@@ -713,7 +712,7 @@ fn s3_a_failed_fault_solve_restores_the_model_and_names_the_coordinate() {
     let probes = [[300.0, 500.0, 500.0], [700.0, 500.0, 500.0]];
     let flat: Vec<f64> = probes.iter().flatten().copied().collect();
     let definition = engine.definition().clone();
-    let bits = |engine: &Engine| -> Vec<u64> {
+    let bits = |engine: &Model| -> Vec<u64> {
         let mut all = engine.evaluate_feature("A", &flat).expect("values");
         all.extend(
             engine
@@ -723,7 +722,7 @@ fn s3_a_failed_fault_solve_restores_the_model_and_names_the_coordinate() {
         all.iter().map(|v| v.to_bits()).collect()
     };
     let before = bits(&engine);
-    let faults = engine.model().chain.faults.len();
+    let faults = engine.snapshot().chain.faults.len();
 
     // A good edit and a setting that stops the solve of the fault after 1 iteration.
     engine.edit(set_cell("A", 0, "val", 123.0)).expect("edit");
@@ -745,7 +744,7 @@ fn s3_a_failed_fault_solve_restores_the_model_and_names_the_coordinate() {
         "the edits are not undone"
     );
     assert!(engine.stale().is_empty(), "stale: {:?}", engine.stale());
-    assert_eq!(engine.model().chain.faults.len(), faults);
+    assert_eq!(engine.snapshot().chain.faults.len(), faults);
     assert_eq!(bits(&engine), before);
     let report = engine.update().expect("update after the failure");
     assert!(report.built.is_empty(), "built: {:?}", report.built);
@@ -765,7 +764,7 @@ fn s3_the_removal_of_1_of_2_faults_compacts_the_indices() {
             .expect("remove");
     }
     engine.update().expect("update");
-    assert_eq!(engine.model().chain.faults.len(), 1);
+    assert_eq!(engine.snapshot().chain.faults.len(), 1);
 
     let fresh = built(&recipe_text_raw(&[fault_b(), plain("B", &["b"])]));
     let probes = [
@@ -799,7 +798,7 @@ fn s3_the_removal_of_1_of_2_faults_compacts_the_indices() {
 #[test]
 fn s3_a_fault_that_no_foliation_uses_is_built_and_evaluated() {
     let engine = built(&recipe_text_raw(&[fault_a()]));
-    assert_eq!(engine.model().chain.faults.len(), 1);
+    assert_eq!(engine.snapshot().chain.faults.len(), 1);
     let d = engine
         .evaluate_fault_displacement("a", &[700.0, 500.0, 500.0])
         .expect("shift");
@@ -814,7 +813,11 @@ fn s3_a_fault_with_displacement_0_is_built_and_moves_nothing() {
     let engine = built(&recipe_text_raw(&with));
     let without = built(&recipe_text_raw(&[plain("A", &[])]));
 
-    assert_eq!(engine.model().chain.faults.len(), 1, "the frame is built");
+    assert_eq!(
+        engine.snapshot().chain.faults.len(),
+        1,
+        "the frame is built"
+    );
     let job = engine.instructions("A").expect("instructions");
     assert!(job.order.is_empty(), "order: {:?}", job.order);
 
@@ -867,7 +870,7 @@ fn s3_a_fault_with_too_little_data_has_zero_coordinates_and_a_warning() {
         report.warnings
     );
 
-    let chain = &engine.model().chain;
+    let chain = &engine.snapshot().chain;
     let n = chain.faults.len();
     assert_eq!(n, 1);
     for c in [1, 2] {
@@ -966,7 +969,7 @@ impl MethodFactory for Counting {
 fn s3_instructions_call_no_method_factory() {
     let calls = Arc::new(AtomicUsize::new(0));
     let text = recipe_text_raw(&[fault_a(), plain("A", &["a"])]);
-    let mut engine = Engine::from_recipe_str(
+    let mut engine = Model::from_recipe_str(
         &text,
         true,
         None,
@@ -1008,8 +1011,8 @@ fn case_dir(case: &str) -> std::path::PathBuf {
 }
 
 /// Make an engine from a golden recipe, with no solved fields, and do the first update.
-fn golden(case: &str) -> Engine {
-    let mut engine = Engine::from_recipe_file(
+fn golden(case: &str) -> Model {
+    let mut engine = Model::from_recipe_file(
         &case_dir(case).join("recipe.yaml"),
         Arc::new(StandardFactory),
         options(),
@@ -1043,7 +1046,7 @@ fn npz_bytes(path: &Path, name: &str) -> Vec<u8> {
 }
 
 /// The cell centres of the model box, x slowest.
-fn cell_centres(engine: &Engine, cells: [usize; 3]) -> (Vec<f64>, f64) {
+fn cell_centres(engine: &Model, cells: [usize; 3]) -> (Vec<f64>, f64) {
     let model = &engine.recipe().model;
     let origin = model.bounding_box.origin;
     let side: [f64; 3] = std::array::from_fn(|a| model.bounding_box.maximum[a] - origin[a]);
@@ -1061,7 +1064,7 @@ fn cell_centres(engine: &Engine, cells: [usize; 3]) -> (Vec<f64>, f64) {
 
 /// The distance of each point to the surface of coordinate 0 of `fault`: abs(f) / norm(grad f).
 /// A distance that is not a number means that the fault has no value there.
-fn surface_distance(engine: &Engine, fault: &str, points: &[f64]) -> Vec<f64> {
+fn surface_distance(engine: &Model, fault: &str, points: &[f64]) -> Vec<f64> {
     let f = engine.evaluate_feature(fault, points).expect("fault value");
     let g = engine
         .evaluate_gradients(fault, points.as_chunks::<3>().0)
@@ -1073,7 +1076,7 @@ fn surface_distance(engine: &Engine, fault: &str, points: &[f64]) -> Vec<f64> {
 }
 
 /// The displacement of the fault `name` in the recipe of the engine, in model units.
-fn recipe_displacement(engine: &Engine, name: &str) -> f64 {
+fn recipe_displacement(engine: &Model, name: &str) -> f64 {
     let features = engine.recipe().model.features.as_deref().unwrap_or(&[]);
     features
         .iter()
@@ -1082,6 +1085,34 @@ fn recipe_displacement(engine: &Engine, name: &str) -> f64 {
             _ => None,
         })
         .unwrap_or_else(|| panic!("fault {name} in the recipe"))
+}
+
+/// The boundary values of each group of the history after the last update.
+fn boundaries(engine: &Model) -> loop_model_core::definition::BoundaryValues {
+    engine
+        .history()
+        .groups
+        .iter()
+        .map(|g| {
+            let values = engine.boundary_values(&g.name).expect("boundary values");
+            (g.name.clone(), values)
+        })
+        .collect()
+}
+
+/// The finite boundary values of all groups (spec 020: the history replaces the column).
+fn unit_levels(engine: &Model) -> Vec<f64> {
+    let values = boundaries(engine);
+    values
+        .into_values()
+        .flatten()
+        .filter(|v| v.is_finite())
+        .collect()
+}
+
+/// The resolved recipe with the boundary values of the last update in the cut entries.
+fn solved_recipe(engine: &Model) -> loop_model_core::recipe::Recipe {
+    engine.definition().recipe_with(&boundaries(engine))
 }
 
 /// SC-010: each displacement of the golden cases is equal to the reference.
@@ -1178,22 +1209,9 @@ fn gold_uncut_advanced_1_gives_the_reference_unit_ids() {
     assert_eq!(ids.len(), expected.len());
 
     // The cut of the model is the unconformity at 0, which is also a unit boundary.
-    let levels: Vec<f64> = engine
-        .recipe()
-        .model
-        .stratigraphic_column
-        .elements
-        .iter()
-        .filter_map(|e| match e {
-            ColumnElement::Unit(u) => Some([u.min_value, u.max_value]),
-            ColumnElement::Unconformity(_) => None,
-        })
-        .flatten()
-        .flatten()
-        .filter(|v| v.is_finite())
-        .collect();
+    let levels = unit_levels(&engine);
     assert!(!levels.is_empty());
-    // `Engine::evaluate_gradients` costs too much for 500k points and 7 faulted features.
+    // `Model::evaluate_gradients` costs too much for 500k points and 7 faulted features.
     // Central differences with a step of 0.1 * margin give the same norm. A point within
     // the step of a fault surface has a distance below the margin, so it is not compared
     // and the jump of a fault does not matter.
@@ -1271,7 +1289,7 @@ fn cut_model() -> Vec<String> {
 }
 
 /// The source "S" and the cut fault "f" alone. The fault has the index 0 in the chain.
-fn cut_chain() -> Engine {
+fn cut_chain() -> Model {
     built(&recipe_text_raw(&[
         plain("S", &[]),
         cut_fault("f", "S", CUT_LEVEL),
@@ -1281,7 +1299,7 @@ fn cut_chain() -> Engine {
 /// A foliation with the faults `list`. Its data are consistent with the restore through the
 /// fault 0 of `chain` (with its cut): the value of a row is the unfaulted field `z` at the
 /// restored point, as in `restored_model`.
-fn restored_plain(chain: &Engine, name: &str, list: &[&str]) -> String {
+fn restored_plain(chain: &Model, name: &str, list: &[&str]) -> String {
     layered(name, "FDI", list, |p| restore(chain, &[0], p)[2])
 }
 
@@ -1366,7 +1384,7 @@ fn s4_a_change_of_the_data_of_a_cut_fault_builds_the_fault_and_its_users() {
 
 /// The first level of the sides of "B": a flat layer that "a" moves. Return the shift of
 /// the value at the positive side: the value there is z + shift.
-fn side_shift(engine: &Engine, fault_index: usize) -> f64 {
+fn side_shift(engine: &Model, fault_index: usize) -> f64 {
     restore(engine, &[fault_index], [700.0, 500.0, 500.0])[2] - 500.0
 }
 
@@ -1472,7 +1490,7 @@ fn s4_a_load_of_a_saved_model_keeps_the_cuts() {
     };
 
     // The fields file gives the model with no solve and no factory call.
-    let loaded = Engine::from_recipe_file(&path, Arc::new(Panics), loaded_options).expect("load");
+    let loaded = Model::from_recipe_file(&path, Arc::new(Panics), loaded_options).expect("load");
     assert!(loaded.stale().is_empty(), "stale: {:?}", loaded.stale());
     let found = loaded.evaluate_fault_displacement("f", &points).unwrap();
     for i in 0..4 {
@@ -1495,7 +1513,7 @@ fn s4_a_load_of_a_saved_model_keeps_the_cuts() {
         threads: 1,
     };
     let mut rebuilt =
-        Engine::from_recipe_file(&path, Arc::new(StandardFactory), plain_options).expect("load");
+        Model::from_recipe_file(&path, Arc::new(StandardFactory), plain_options).expect("load");
     rebuilt.update().expect("update");
     let found = rebuilt.evaluate_fault_displacement("f", &points).unwrap();
     assert!(found[0].abs() > 1.0);
@@ -1515,8 +1533,9 @@ const CUT_CASES: [&str; 5] = [
 ];
 
 /// The cuts of the fault `name` of the recipe: the source and the value of each cut.
-fn fault_cuts(engine: &Engine, name: &str) -> Vec<(String, f64)> {
-    let features = engine.recipe().model.features.as_deref().unwrap_or(&[]);
+fn fault_cuts(engine: &Model, name: &str) -> Vec<(String, f64)> {
+    let recipe = solved_recipe(engine);
+    let features = recipe.model.features.as_deref().unwrap_or(&[]);
     features
         .iter()
         .find_map(|f| match f {
@@ -1618,7 +1637,7 @@ fn gold_cut_displacements_are_the_reference() {
 type Distances = (Vec<(f64, f64)>, Vec<bool>);
 
 /// The names of the foliations and of the faults of the recipe of the engine.
-fn feature_names(engine: &Engine) -> (Vec<String>, Vec<String>) {
+fn feature_names(engine: &Model) -> (Vec<String>, Vec<String>) {
     use loop_model_core::recipe::Feature;
     let mut foliations = Vec::new();
     let mut faults = Vec::new();
@@ -1656,22 +1675,9 @@ fn gold_cut_cases_give_the_reference_unit_ids() {
         assert_eq!(ids.len(), expected.len(), "{case}");
 
         // The levels of the units and the values of the cuts, for each foliation.
-        let mut levels: Vec<f64> = engine
-            .recipe()
-            .model
-            .stratigraphic_column
-            .elements
-            .iter()
-            .filter_map(|e| match e {
-                ColumnElement::Unit(u) => Some([u.min_value, u.max_value]),
-                ColumnElement::Unconformity(_) => None,
-            })
-            .flatten()
-            .flatten()
-            .filter(|v| v.is_finite())
-            .collect();
+        let mut levels = unit_levels(&engine);
         let (foliations, faults) = feature_names(&engine);
-        for f in engine.recipe().model.features.iter().flatten() {
+        for f in solved_recipe(&engine).model.features.iter().flatten() {
             levels.extend(fault_or_foliation_cuts(f));
         }
         assert!(!levels.is_empty(), "{case}");
@@ -1785,7 +1791,7 @@ const S5_PROBES: [[f64; 3]; 3] = [
 ];
 
 /// A model with the fault "a", the faulted foliation "A" and the unfaulted foliation "B".
-fn s5_model() -> Engine {
+fn s5_model() -> Model {
     built(&recipe_text_raw(&[
         fault_a(),
         plain("A", &["a"]),
@@ -1795,7 +1801,7 @@ fn s5_model() -> Engine {
 
 /// The engine of `s5_model` with the extra keys `keys` in the fault. It is the result
 /// that an edit must give.
-fn s5_fresh(keys: serde_json::Value) -> Engine {
+fn s5_fresh(keys: serde_json::Value) -> Model {
     let features = [
         with_keys(fault_a(), keys),
         plain("A", &["a"]),
@@ -1808,7 +1814,7 @@ fn s5_flat() -> Vec<f64> {
     S5_PROBES.iter().flatten().copied().collect()
 }
 
-fn s5_shift(engine: &Engine) -> Vec<f64> {
+fn s5_shift(engine: &Model) -> Vec<f64> {
     engine
         .evaluate_fault_displacement("a", &s5_flat())
         .expect("shift")
@@ -1816,7 +1822,7 @@ fn s5_shift(engine: &Engine) -> Vec<f64> {
 
 /// The values of "A" and the displacement of "a" must be equal in both engines.
 #[track_caller]
-fn s5_assert_same(engine: &Engine, expected: &Engine) {
+fn s5_assert_same(engine: &Model, expected: &Model) {
     for (x, y) in values(engine, "A", &S5_PROBES)
         .iter()
         .zip(values(expected, "A", &S5_PROBES))
@@ -1830,7 +1836,7 @@ fn s5_assert_same(engine: &Engine, expected: &Engine) {
 
 /// The update must build only `built` and make `reports` reports. The stale list is empty.
 #[track_caller]
-fn s5_assert_update(engine: &mut Engine, built: &[&str], reports: usize) {
+fn s5_assert_update(engine: &mut Model, built: &[&str], reports: usize) {
     let report = engine.update().expect("update");
     assert_eq!(sorted(report.built.clone()), names(built));
     assert_eq!(report.reports.len(), reports);
@@ -2059,12 +2065,12 @@ fn s5_a_failed_update_after_a_fault_edit_restores_the_definition_and_the_displac
 // These tests need the save of the fields of faults (T035): they fail until then.
 
 /// Load `path` with the fields file and a factory that must not be called.
-fn load_fields(path: &Path) -> Engine {
+fn load_fields(path: &Path) -> Model {
     let opts = LoadOptions {
         solved_fields: true,
         threads: 1,
     };
-    Engine::from_recipe_file(path, Arc::new(Panics), opts).expect("load")
+    Model::from_recipe_file(path, Arc::new(Panics), opts).expect("load")
 }
 
 /// Check that two lists of values are equal within `tol`. A NaN must be at the same places.
@@ -2162,7 +2168,7 @@ fn s6_snapshot(dir: &Path) -> std::collections::BTreeMap<String, Vec<u8>> {
 
 /// Check that `save_with_fields` fails, creates no file and changes no file, whether the
 /// files are there or not. Then check that `save` of the definition works. Return the error.
-fn s6_refused(engine: &Engine, tag: &str) -> ModelError {
+fn s6_refused(engine: &Model, tag: &str) -> ModelError {
     // The folder has no file: a refusal must not create one.
     let dir = temp_dir(tag);
     let path = dir.join("model.json");

@@ -1,12 +1,14 @@
 //! Build the foliations of a recipe and save the model with its solved fields, to check that
 //! Python loads the output.
 //! Use: build_recipe INPUT OUTPUT
+//! The INPUT argument is a version 3 recipe. `convert_recipe` converts a version 2 recipe:
+//! `cargo run -p loop-model-core --example convert_recipe -- IN OUT`.
 //! The load does not read the solved fields of the input.
-//! The file `OUTPUT.values.json` holds the engine value of each built feature at fixed
+//! The file `OUTPUT.values.json` holds the value of each built feature at fixed
 //! points: the cell centres of the model box.
 //! The key `displacement` of this file holds the fault displacement at the same points.
 //! Exit code: 0 done, 2 usage, load, build or save error.
-use loop_model_core::api::{Engine, LoadOptions};
+use loop_model_core::api::{LoadOptions, Model};
 use std::path::Path;
 use std::sync::Arc;
 
@@ -29,7 +31,7 @@ fn main() {
         solved_fields: false,
         ..LoadOptions::default()
     };
-    let mut engine = Engine::from_recipe_file(Path::new(input), factory, opts)
+    let mut engine = Model::from_recipe_file(Path::new(input), factory, opts)
         .unwrap_or_else(|e| fail(format!("cannot load {input}: {e}")));
     let report = engine
         .update()

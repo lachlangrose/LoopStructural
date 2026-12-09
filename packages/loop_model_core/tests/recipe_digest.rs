@@ -1,6 +1,8 @@
 //! The recipe digest equals the Python `recipe_digest` for all recipes of the test data.
 #![cfg(feature = "recipe")]
 
+pub mod common;
+
 use loop_model_core::recipe_digest;
 use std::path::PathBuf;
 
@@ -40,7 +42,7 @@ fn the_example_digest_equals_the_digest_in_its_fields_file() {
 
 #[test]
 fn the_loaded_example_gives_the_values_of_the_python_model() {
-    use loop_model_core::api::{Engine, LoadOptions};
+    use loop_model_core::api::{LoadOptions, Model};
     use std::sync::Arc;
     struct NoMethod;
     impl loop_common_core::factory::MethodFactory for NoMethod {
@@ -77,12 +79,24 @@ fn the_loaded_example_gives_the_values_of_the_python_model() {
         .iter()
         .map(|v| v.as_f64().expect("number"))
         .collect();
-    let engine = Engine::from_recipe_file(
-        &data().join("example.recipe.yaml"),
-        Arc::new(NoMethod),
-        LoadOptions::default(),
+    // The shipped fields file holds the digest of the version 2 text. The test makes a fields
+    // file with the digest of the version 3 text, next to the version 3 recipe.
+    let v2_text = std::fs::read_to_string(data().join("example.recipe.yaml")).expect("example");
+    let v2_digest = recipe_digest(&v2_text, false).expect("digest");
+    let fields =
+        loop_model_core::load_solved_fields(&data().join("example.recipe.fields.npz"), &v2_digest)
+            .expect("the fields file of version 2");
+    let v3_path = common::v3::v3_recipe(&data().join("example.recipe.yaml"));
+    let v3_text = std::fs::read_to_string(&v3_path).expect("version 3 recipe");
+    let v3_digest = recipe_digest(&v3_text, false).expect("digest");
+    loop_model_core::write_solved_fields(
+        &v3_path.with_file_name("recipe.fields.npz"),
+        &v3_digest,
+        &fields.fields,
     )
-    .expect("engine");
+    .expect("fields file of version 3");
+    let engine = Model::from_recipe_file(&v3_path, Arc::new(NoMethod), LoadOptions::default())
+        .expect("engine");
     let feature = example["feature"].as_str().expect("feature");
     let got = engine.evaluate_feature(feature, &points).expect("values");
     assert_eq!(got.len(), expected.len());

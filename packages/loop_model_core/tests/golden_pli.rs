@@ -4,18 +4,20 @@
 //!
 //! The two runs use one build of the model crate. The only difference is the recipe key
 //! `interpolatortype`: `FDI` on the grid of the box, `PLI` on a P1 mesh of the same grid.
-//! The `Engine` does not make jobs from a recipe, so the job source of this test reads the
+//! The `Model` does not make jobs from a recipe, so the job source of this test reads the
 //! key and makes a grid job or a mesh job.
 //!
 //! The factory of the two runs is `StandardFactory`. A wrapper records each request. The PLI
 //! run MUST ask the factory for "pli" on a tetrahedral support (FR-009, D9): this shows that
 //! the model uses the `Interpolator` and does not build the mesh rows itself.
 //!
-//! `Engine::evaluate_ids` cannot be used: an engine from a recipe has no stratigraphic group,
+//! `Model::evaluate_ids` cannot be used: an engine from a recipe has no stratigraphic group,
 //! so all ids are -1. The test makes the unit ids from the field values and the unit limits of
 //! the stratigraphic column of the case.
 
 #![cfg(feature = "recipe")]
+
+pub mod common;
 
 use loop_common_core::error::CoreError;
 use loop_common_core::factory::{MethodFactory, SupportSpec};
@@ -23,10 +25,10 @@ use loop_common_core::grid::StructuredGrid3D;
 use loop_common_core::interpolator::Interpolator;
 use loop_common_core::mesh::{Order, TetraSupport};
 use loop_interpolation_core::StandardFactory;
-use loop_model_core::api::{Engine, JobSource, LoadOptions};
+use loop_model_core::api::{JobSource, LoadOptions, Model};
 use loop_model_core::error::ModelError;
 use loop_model_core::mesh::search::Search;
-use loop_model_core::model::Model;
+use loop_model_core::model::ModelSnapshot;
 use loop_model_core::model::build::{
     Data, FeatureShell, Inputs, Job, MeshJob, MeshWeights, Pairs, Rows, Table, Target,
 };
@@ -108,7 +110,7 @@ struct CaseJobs {
 }
 
 impl JobSource for CaseJobs {
-    fn job(&self, feature: &str, _model: &Model) -> Result<Job, ModelError> {
+    fn job(&self, feature: &str, _model: &ModelSnapshot) -> Result<Job, ModelError> {
         let step = std::array::from_fn(|a| BOX_MAX[a] / (NSTEPS[a] - 1) as f64);
         let grid = StructuredGrid3D::new([0.0; 3], NSTEPS, step);
         let mesh = match self.interpolator {
@@ -213,7 +215,7 @@ fn unit_ids(recipe: &Path, factory: Arc<Recording>, points: &[f64]) -> Vec<usize
         solved_fields: false,
         threads: 1,
     };
-    let mut engine = Engine::from_recipe_file(recipe, factory, opts).expect("engine");
+    let mut engine = Model::from_recipe_file(recipe, factory, opts).expect("engine");
     let interpolator = engine
         .recipe()
         .model
@@ -248,21 +250,25 @@ fn unit_ids(recipe: &Path, factory: Arc<Recording>, points: &[f64]) -> Vec<usize
 
 #[test]
 fn golden_case_builds_with_fdi_and_with_pli() {
-    let fdi_recipe = case_dir().join("recipe.yaml");
-    let text = std::fs::read_to_string(&fdi_recipe).expect("recipe.yaml");
+    // The case recipe has version 2 text. The test uses the version 3 recipe of the converter.
+    let fdi_recipe = common::v3::v3_recipe(&case_dir().join("recipe.yaml"));
+    let text = std::fs::read_to_string(&fdi_recipe).expect("version 3 recipe");
     assert!(text.contains("interpolatortype: FDI"));
-    let pli_recipe = Path::new(env!("CARGO_TARGET_TMPDIR")).join("golden_pli_recipe.yaml");
+    let pli_folder = Path::new(env!("CARGO_TARGET_TMPDIR")).join("golden_pli");
+    std::fs::create_dir_all(&pli_folder).expect("PLI folder");
+    let pli_recipe = pli_folder.join("recipe.yaml");
     std::fs::write(
         &pli_recipe,
         text.replace("interpolatortype: FDI", "interpolatortype: PLI"),
     )
     .expect("PLI recipe");
-    // The recipe refers to the data file of the case.
-    std::fs::copy(
-        case_dir().join("data.csv"),
-        pli_recipe.with_file_name("data.csv"),
-    )
-    .expect("data.csv");
+    // The recipe can refer to files in the folder of the converted recipe.
+    for entry in std::fs::read_dir(fdi_recipe.parent().expect("folder")).expect("folder") {
+        let path = entry.expect("entry").path();
+        if path != fdi_recipe {
+            std::fs::copy(&path, pli_folder.join(path.file_name().expect("name"))).expect("copy");
+        }
+    }
 
     let points = random_points();
     let fdi_factory = Arc::new(Recording::default());

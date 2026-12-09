@@ -10,7 +10,8 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use common::TestFactory;
-use loop_model_core::api::{Engine, LoadOptions};
+use common::v3::v3_recipe;
+use loop_model_core::api::{LoadOptions, Model};
 use loop_model_core::data::{CellValue, PreparedData, RawColumn, RawTable, prepare_data};
 use serde_json::Value;
 
@@ -197,6 +198,52 @@ fn number(value: &Value) -> f64 {
     }
 }
 
+/// The families of rows of a group function. Each family has the columns that it compares.
+///
+/// The preparation of a group makes a value row and an orientation row from one observation,
+/// so the families are compared, not the rows.
+const FAMILIES: [(&str, &[&str]); 2] = [
+    ("value", &["X", "Y", "Z", "val", "w"]),
+    (
+        "orientation",
+        &[
+            "X", "Y", "Z", "nx", "ny", "nz", "gx", "gy", "gz", "tx", "ty", "tz", "w", "polarity",
+        ],
+    ),
+];
+
+/// The sorted rows of one family. A row is a list of numbers; a NaN is a number that is equal to a
+/// NaN. The rows of the value family are the rows with a `val`. The rows of the orientation
+/// family are the rows with a normal, a gradient or a tangent.
+fn family_rows(get: &dyn Fn(&str) -> Vec<f64>, names: &[&str]) -> Vec<Vec<String>> {
+    let columns: Vec<Vec<f64>> = names.iter().map(|n| get(n)).collect();
+    let rows = columns[0].len();
+    let selector: &[&str] = if names.contains(&"val") {
+        &["val"]
+    } else {
+        &["nx", "ny", "nz", "gx", "gy", "gz", "tx", "ty", "tz"]
+    };
+    let selected: Vec<Vec<f64>> = selector.iter().map(|n| get(n)).collect();
+    let mut result: Vec<Vec<String>> = (0..rows)
+        .filter(|&row| selected.iter().any(|c| !c[row].is_nan()))
+        .map(|row| {
+            columns
+                .iter()
+                .map(|c| {
+                    // Round to remove the noise of the last digits.
+                    if c[row].is_nan() {
+                        "nan".to_string()
+                    } else {
+                        format!("{:.9e}", c[row])
+                    }
+                })
+                .collect()
+        })
+        .collect();
+    result.sort();
+    result
+}
+
 #[test]
 fn prepared_data_equals_python() {
     let root = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
@@ -212,15 +259,17 @@ fn prepared_data_equals_python() {
         let case = file.file_stem().and_then(|s| s.to_str()).expect("a name");
         let text = std::fs::read_to_string(&file).expect("the fixture text");
         let fixture: Value = serde_json::from_str(&text).expect("valid JSON");
-        let recipe = root
-            .join("../../tests/model_golden/cases")
-            .join(case)
-            .join("recipe.yaml");
+        let recipe = v3_recipe(
+            &root
+                .join("../../tests/model_golden/cases")
+                .join(case)
+                .join("recipe.yaml"),
+        );
         let opts = LoadOptions {
             solved_fields: false,
             threads: 1,
         };
-        let engine = Engine::from_recipe_file(&recipe, Arc::new(TestFactory), opts)
+        let engine = Model::from_recipe_file(&recipe, Arc::new(TestFactory), opts)
             .unwrap_or_else(|e| panic!("{case}: {e}"));
 
         let features = fixture["prepared"].as_object().expect("prepared data");
@@ -230,9 +279,31 @@ fn prepared_data_equals_python() {
                 .definition()
                 .prepared_data(feature)
                 .unwrap_or_else(|e| panic!("{case}, {feature}: {e}"));
+            let columns = expected["columns"].as_object().expect("columns");
+            let is_group = engine
+                .definition()
+                .history()
+                .groups
+                .iter()
+                .any(|g| g.function == *feature);
+            if is_group {
+                // The data of a group function comes from observations. Compare the families.
+                let wanted = |name: &str| -> Vec<f64> {
+                    let values = columns[name].as_array().expect("a column");
+                    values.iter().map(number).collect()
+                };
+                let actual = |name: &str| column(&data, name).to_vec();
+                for (family, names) in FAMILIES {
+                    assert_eq!(
+                        family_rows(&actual, names),
+                        family_rows(&wanted, names),
+                        "{case}, {feature}: family {family}"
+                    );
+                }
+                continue;
+            }
             let rows = expected["rows"].as_u64().expect("a row count");
             assert_eq!(data.rows as u64, rows, "{case}, {feature}: row count");
-            let columns = expected["columns"].as_object().expect("columns");
             assert_eq!(columns.len(), data.columns.len(), "{case}, {feature}");
             for (name, values) in &data.columns {
                 let wanted = columns[*name].as_array().expect("a column");

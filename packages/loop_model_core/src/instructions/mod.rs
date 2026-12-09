@@ -1,4 +1,4 @@
-//! The build instructions that the `Engine` makes from a recipe.
+//! The build instructions that the `Model` makes from a recipe.
 
 mod fault;
 mod profile;
@@ -8,7 +8,9 @@ mod support;
 use crate::definition::Definition;
 use crate::error::ModelError;
 use crate::fault::FaultChain;
+use crate::history::GroupMode;
 use crate::model::build::{FeatureShell, Job, MeshWeights, Target};
+use crate::observations::MethodClass;
 use crate::recipe::{Feature, FoliationEntry, InterpolatorType, Recipe, ScalarSettings};
 pub(crate) use fault::fault_instructions;
 pub use fault::{FaultGeometry, FaultInstructions};
@@ -39,7 +41,38 @@ const NO_SETTINGS: ScalarSettings = ScalarSettings {
     tpw: None,
 };
 
-/// Return the names of the blocked features. The engine cannot build them.
+/// Return the class of the method of a group function. A feature with no type uses FDI.
+pub(crate) fn method_class(recipe: &Recipe, function: &str) -> MethodClass {
+    let mut features = recipe.model.features.iter().flatten();
+    let method = match features.find(|f| f.name() == function) {
+        Some(Feature::Foliation(e)) => e.settings.as_ref().and_then(|s| s.interpolatortype),
+        Some(Feature::FoldedFoliation(e)) => e.settings.as_ref().and_then(|s| s.interpolatortype),
+        _ => None,
+    };
+    match method {
+        None | Some(InterpolatorType::FDI) => MethodClass::Grid,
+        Some(_) => MethodClass::Mesh,
+    }
+}
+
+/// Return the functions of the groups that the model cannot build, as seeds for
+/// `blocked_features`.
+///
+/// A group is blocked if the history gives a reason (`HistoryGroup::blocked`), or if it is
+/// a group in interfaces mode with a mesh method (the mesh method needs values).
+pub(crate) fn group_seeds(def: &Definition) -> BTreeSet<String> {
+    def.history()
+        .groups
+        .iter()
+        .filter(|g| {
+            let mesh = method_class(def.recipe(), &g.function) == MethodClass::Mesh;
+            g.blocked.is_some() || (g.mode == GroupMode::Interfaces && mesh)
+        })
+        .map(|g| g.function.clone())
+        .collect()
+}
+
+/// Return the names of the blocked features. The model cannot build them.
 ///
 /// A fault is blocked if it has `faults`, `abuts`, `splays` or `regions`, or a cut whose
 /// source is not a foliation. A fault that such an entry names is blocked too, so both ends
@@ -55,7 +88,11 @@ const NO_SETTINGS: ScalarSettings = ScalarSettings {
 ///
 /// The recipe load rejects a fault with a cut whose source depends on that fault as a cycle
 /// (plan OP7), so that case needs no rule here.
-pub(crate) fn blocked_features(recipe: &Recipe) -> BTreeSet<String> {
+///
+/// The `seeds` are names that are blocked for another reason, for example the function of a
+/// blocked group. They are in the result, and the propagation to the features that they
+/// cut or move starts from them too.
+pub(crate) fn blocked_features(recipe: &Recipe, seeds: &BTreeSet<String>) -> BTreeSet<String> {
     let features = || recipe.model.features.iter().flatten();
     let of_kind = |faults: bool| -> BTreeSet<&str> {
         features()
@@ -104,6 +141,7 @@ pub(crate) fn blocked_features(recipe: &Recipe) -> BTreeSet<String> {
             );
         }
     }
+    blocked.extend(seeds.iter().cloned());
     loop {
         let more: Vec<String> = features()
             .filter(|f| {
@@ -125,15 +163,17 @@ pub(crate) fn blocked_features(recipe: &Recipe) -> BTreeSet<String> {
     }
 }
 
-/// Return the entry of a foliation that the engine can build.
+/// Return the entry of a foliation that the model can build.
 ///
 /// A name that the recipe does not have gives `UnknownFeature`. A feature that is not a
-/// foliation gives `UnsupportedEvents`. A blocked foliation gives `Blocked`.
+/// foliation gives `UnsupportedEvents`. A blocked foliation, also the function of a blocked
+/// group, gives `Blocked`.
 pub(crate) fn buildable_foliation<'a>(
-    recipe: &'a Recipe,
+    def: &'a Definition,
     feature: &str,
 ) -> Result<&'a FoliationEntry, ModelError> {
-    let entry = recipe
+    let entry = def
+        .recipe()
         .model
         .features
         .iter()
@@ -147,7 +187,7 @@ pub(crate) fn buildable_foliation<'a>(
             events: vec![feature.to_string()],
         });
     };
-    if blocked_features(recipe).contains(feature) {
+    if blocked_features(def.recipe(), &group_seeds(def)).contains(feature) {
         return Err(ModelError::Blocked {
             features: vec![feature.to_string()],
         });
@@ -177,7 +217,7 @@ fn mesh_order(method: InterpolatorType) -> Result<Option<Order>, &'static str> {
 /// The support grows to hold the model box restored through the faults.
 /// The data rows are restored later.
 /// The errors of `buildable_foliation` apply.
-/// A setting or data that the engine cannot use gives `Instructions`. The job has no region: `apply_extents` sets them after the solves.
+/// A setting or data that the model cannot use gives `Instructions`. The job has no region: `apply_extents` sets them after the solves.
 pub(crate) fn make_job(
     def: &Definition,
     feature: &str,
@@ -186,7 +226,7 @@ pub(crate) fn make_job(
 ) -> Result<(Job, usize), ModelError> {
     let chain_order = faults.map_or_else(Vec::new, |(_, order)| order.to_vec());
     let model = &def.recipe().model;
-    let entry = buildable_foliation(def.recipe(), feature)?;
+    let entry = buildable_foliation(def, feature)?;
 
     let error = |reason: String| ModelError::Instructions {
         feature: feature.to_string(),
@@ -343,15 +383,15 @@ mod tests {
     /// Make the definition of one foliation `a` with one value row and the settings.
     fn definition(settings: &str) -> Definition {
         let text = format!(
-            r#"{{"schema":"LoopStructural.GeologicalModelRecipe","version":2,"model":{{
-            "bounding_box":{{"origin":[0,0,0],"maximum":[1,1,1],"nsteps":[2,2,2]}},
-            "stratigraphic_column":{{"elements":[],"group_mapping":{{}}}},
-            "features":[{{"kind":"foliation","name":"a","settings":{settings},
-            "data_source":{{"kind":"inline","dataframe":{{
-            "columns":["X","Y","Z","val"],"data":[[0.5,0.5,0.5,1.0]]}}}}}}]}}}}"#
+            r#"{{"schema":"LoopStructural.GeologicalModelRecipe","version":3,"model":{{
+           "bounding_box":{{"origin":[0,0,0],"maximum":[1,1,1],"nsteps":[2,2,2]}},
+           "history":[],
+           "features":[{{"kind":"foliation","name":"a","settings":{settings},
+           "data_source":{{"kind":"inline","dataframe":{{
+           "columns":["X","Y","Z","val"],"data":[[0.5,0.5,0.5,1.0]]}}}}}}]}}}}"#
         );
         // YAML, because JSON has no value that is not finite.
-        let recipe = crate::recipe::parse(&text, false).expect("recipe");
+        let recipe = crate::history::parse_history(&text, false).expect("recipe");
         Definition::load(recipe, None).expect("definition")
     }
 
@@ -471,14 +511,14 @@ mod tests {
 
     #[test]
     fn a_faulted_job_has_the_chain_order_and_a_support_that_holds_the_restored_box() {
-        let text = r#"{"schema":"LoopStructural.GeologicalModelRecipe","version":2,"model":{
+        let text = r#"{"schema":"LoopStructural.GeologicalModelRecipe","version":3,"model":{
             "bounding_box":{"origin":[0,0,0],"maximum":[4,4,4],"nsteps":[5,5,5]},
-            "stratigraphic_column":{"elements":[],"group_mapping":{}},
+            "history":[],
             "features":[{"kind":"foliation","name":"a","settings":{"interpolatortype":"PLI"},
             "data_source":{"kind":"inline","dataframe":{
             "columns":["X","Y","Z","val"],"data":[[2.0,2.0,2.0,1.0]]}}}]}}"#;
-        let def = Definition::load(crate::recipe::parse(text, false).expect("recipe"), None)
-            .expect("definition");
+        let source = crate::history::parse_history(text, true).expect("recipe");
+        let def = Definition::load(source, None).expect("definition");
         let chain = planar_chain();
         let (plain, _) = make_job(&def, "a", 0, None).expect("plain");
         assert!(plain.order.is_empty() && plain.feature.as_ref().unwrap().order.is_empty());

@@ -4,16 +4,14 @@
 pub mod common;
 
 use common::{FlatJobs, PROBE, Spec, make_engine, recipe_text};
-use loop_model_core::api::{Engine, FeatureCallback};
+use loop_model_core::api::{FeatureCallback, Model};
 use loop_model_core::error::ModelError;
 use loop_model_core::recipe::{
-    self, AbutEntry, BoundingBoxEntry, ColumnElement, ColumnUnconformityEntry,
-    ColumnUnconformityType, CutEntry, DataSource, Feature, Keep, RegionEntry, RegionKind, Side,
-    UnconformityType, UnitEntry,
+    self, AbutEntry, BoundingBoxEntry, CutEntry, DataSource, Feature, Keep, RegionEntry,
+    RegionKind, Side, UnconformityType,
 };
 use loop_model_core::{
-    CellValue, ColumnEdit, DataTarget, Edit, RawColumn, RawTable, Relationship, RowEdit,
-    SettingsBlock,
+    CellValue, DataTarget, Edit, RawColumn, RawTable, Relationship, RowEdit, SettingsBlock,
 };
 use serde_json::{Value, json};
 use std::sync::Arc;
@@ -21,10 +19,19 @@ use std::sync::Arc;
 // ---------------------------------------------------------------- helpers
 
 /// Make an engine from the features and the other keys of the `model` section.
-fn engine(features: Value, extra: Value) -> Engine {
+///
+/// The history has a fault event for each fault feature, unless `extra` has a `history` key.
+fn engine(features: Value, extra: Value) -> Model {
+    let events: Vec<Value> = features
+        .as_array()
+        .expect("an array")
+        .iter()
+        .filter(|f| f["kind"] == "fault")
+        .map(|f| json!({"kind": "fault", "feature": f["name"]}))
+        .collect();
     let mut model = json!({
         "bounding_box": {"origin": [0, 0, 0], "maximum": [1000, 1000, 1000], "nsteps": [5, 5, 5]},
-        "stratigraphic_column": {"elements": [], "group_mapping": {}},
+        "history": events,
         "features": features,
     });
     for (key, value) in extra.as_object().expect("an object") {
@@ -32,14 +39,14 @@ fn engine(features: Value, extra: Value) -> Engine {
     }
     let recipe = json!({
         "schema": "LoopStructural.GeologicalModelRecipe",
-        "version": 2,
+        "version": 3,
         "model": model,
     });
     make_engine(&recipe.to_string(), 1)
 }
 
 /// The edit must fail and the definition must not change. Return the error.
-fn rejected(engine: &mut Engine, edit: Edit) -> ModelError {
+fn rejected(engine: &mut Model, edit: Edit) -> ModelError {
     let before = engine.definition().clone();
     let stale = engine.stale();
     let error = engine.edit(edit).expect_err("the edit must fail");
@@ -60,18 +67,18 @@ fn rejected(engine: &mut Engine, edit: Edit) -> ModelError {
 }
 
 /// The edit must fail with `ModelError::Edit` and change nothing.
-fn rejected_edit(engine: &mut Engine, edit: Edit) {
+fn rejected_edit(engine: &mut Model, edit: Edit) {
     let error = rejected(engine, edit);
     assert!(matches!(error, ModelError::Edit { .. }), "got {error:?}");
 }
 
 /// The edit must succeed.
-fn applied(engine: &mut Engine, edit: Edit) {
+fn applied(engine: &mut Model, edit: Edit) {
     engine.edit(edit).expect("a valid edit");
 }
 
 /// Return the feature entry of `name`.
-fn feature<'a>(engine: &'a Engine, name: &str) -> Option<&'a Feature> {
+fn feature<'a>(engine: &'a Model, name: &str) -> Option<&'a Feature> {
     engine
         .recipe()
         .model
@@ -82,7 +89,7 @@ fn feature<'a>(engine: &'a Engine, name: &str) -> Option<&'a Feature> {
 }
 
 /// Return the entry of `name` as a JSON value, to read its keys.
-fn entry(engine: &Engine, name: &str) -> Value {
+fn entry(engine: &Model, name: &str) -> Value {
     serde_json::to_value(feature(engine, name).expect("the feature")).expect("JSON")
 }
 
@@ -117,7 +124,7 @@ fn inline(rows: &[(f64, &str)]) -> Value {
 }
 
 /// `a` (two rows) and `b` (one row) use the model table. `own` has its own table.
-fn data_engine() -> Engine {
+fn data_engine() -> Model {
     engine(
         json!([
             {"kind": "foliation", "name": "a"},
@@ -129,7 +136,7 @@ fn data_engine() -> Engine {
     )
 }
 
-fn raw<'a>(engine: &'a Engine, target: &DataTarget) -> &'a RawTable {
+fn raw<'a>(engine: &'a Model, target: &DataTarget) -> &'a RawTable {
     engine.definition().raw_data(target).expect("a table")
 }
 
@@ -263,7 +270,7 @@ fn data_remove_of_the_last_rows_of_a_feature_is_rejected() {
 // ---------------------------------------------------------------- settings
 
 /// A foliation with a fold and a frame block, a fold frame and a fault.
-fn settings_engine() -> Engine {
+fn settings_engine() -> Model {
     engine(
         json!([
             {"kind": "fold_frame", "name": "frame"},
@@ -534,7 +541,7 @@ fn feature_add_with_a_reference_source_reads_the_file() {
     )
     .expect("a CSV file");
     let text = common::recipe_text_raw(&[r#"{"kind":"foliation","name":"a"}"#.to_string()]);
-    let mut engine = Engine::from_recipe_str(
+    let mut engine = Model::from_recipe_str(
         &text,
         true,
         Some(&folder),
@@ -646,37 +653,19 @@ fn remove(name: &str) -> Edit {
 }
 
 #[test]
-fn feature_remove_drops_the_entry_its_table_and_its_unconformities() {
+fn feature_remove_drops_the_entry_and_its_table() {
     let mut engine = engine(
         json!([
             {"kind": "foliation", "name": "own", "data_source": inline(&[(1.0, "own")])},
             {"kind": "foliation", "name": "other"},
         ]),
-        json!({"unconformities": [{"feature": "own", "type": "erosional", "value": 0.0}]}),
+        json!({}),
     );
     applied(&mut engine, remove("own"));
     assert!(feature(&engine, "own").is_none());
     assert!(feature(&engine, "other").is_some());
     assert!(engine.definition().raw_data(&self::own()).is_none());
-    assert!(
-        engine
-            .recipe()
-            .model
-            .unconformities
-            .iter()
-            .flatten()
-            .next()
-            .is_none()
-    );
     assert_eq!(engine.stale(), vec!["other".to_string()]);
-}
-
-#[test]
-fn feature_remove_keeps_the_group_mapping() {
-    let mut engine = column_engine();
-    applied(&mut engine, remove("young"));
-    assert!(feature(&engine, "young").is_none());
-    assert_mapping(&engine, &[("Group_0", "young"), ("Group_1", "old")]);
 }
 
 #[test]
@@ -713,7 +702,7 @@ fn feature_remove_of_an_unknown_feature_is_rejected() {
 
 // ---------------------------------------------------------------- relationships
 
-fn relationship_engine() -> Engine {
+fn relationship_engine() -> Model {
     engine(
         json!([
             {"kind": "foliation", "name": "base"},
@@ -752,7 +741,7 @@ fn base_of(feature: &str, value: f64) -> Relationship {
     }
 }
 
-/// One relationship of each kind.
+/// One relationship of each kind that an edit can add. The history gives an unconformity base.
 fn each_relationship() -> Vec<Relationship> {
     vec![
         acts("layer", "f"),
@@ -781,7 +770,6 @@ fn each_relationship() -> Vec<Relationship> {
                 vector: None,
             },
         },
-        base_of("base", 0.0),
     ]
 }
 
@@ -839,9 +827,10 @@ fn relationship_add_of_a_fold_to_a_foliation_with_a_frame_is_rejected() {
 #[test]
 fn relationship_add_of_a_value_that_is_not_finite_is_rejected() {
     let mut engine = relationship_engine();
-    for relationship in [cut("layer", "base", f64::NAN), base_of("base", f64::NAN)] {
-        rejected_edit(&mut engine, Edit::AddRelationship(relationship));
-    }
+    rejected_edit(
+        &mut engine,
+        Edit::AddRelationship(cut("layer", "base", f64::NAN)),
+    );
 }
 
 #[test]
@@ -875,502 +864,160 @@ fn relationship_remove_of_an_absent_relationship_is_rejected() {
     }
 }
 
-// ---------------------------------------------------------------- unconformity
+// ---------------------------------------------------------------- history
 
-/// `base` has an unconformity at 0. `upper` and `side` cut with it, `deep` cuts at 5.
-fn unconformity_engine() -> Engine {
-    let cut_at = |name: &str, value: f64| {
-        json!({"kind": "foliation", "name": name,
-               "cut_by": [{"feature": "base", "keep": "below", "value": value}]})
-    };
+/// The inline table of a unit with one row at `x`.
+fn unit_source(x: f64) -> Value {
+    json!({"kind": "inline", "dataframe": {
+        "columns": ["X", "Y", "Z", "kind"],
+        "data": [[x, 2.0, 3.0, "inside"]],
+    }})
+}
+
+/// The group `G` has the units `u1` and `u2` and the function `G`. The fault `f` is younger.
+/// The group function has a setting. Each unit has its own table.
+fn group_engine() -> Model {
+    let history = json!([
+        {"kind": "unit", "name": "u1", "thickness": 10.0, "data_source": unit_source(1.0),
+         "group": {"name": "G", "settings": {"nelements": 100.0}}},
+        {"kind": "unit", "name": "u2", "thickness": 10.0, "data_source": unit_source(5.0)},
+        {"kind": "fault", "feature": "f"},
+    ]);
     engine(
         json!([
-            {"kind": "foliation", "name": "base"},
-            cut_at("upper", 0.0),
-            cut_at("side", 0.0),
-            cut_at("deep", 5.0),
+            {"kind": "fault", "name": "f", "displacement": 500.0},
+            {"kind": "foliation", "name": "other"},
         ]),
-        json!({"unconformities": [{"feature": "base", "type": "erosional", "value": 0.0}]}),
+        json!({"history": history}),
     )
 }
 
-fn set_unconformity(feature: &str, value: f64, new_value: f64) -> Edit {
-    Edit::SetUnconformity {
-        feature: feature.into(),
-        value,
-        new_value,
-        kind: UnconformityType::Onlap,
+/// The `nelements` setting that the group block of `u1` holds.
+fn block_setting(engine: &Model) -> Option<Value> {
+    let unit = engine
+        .definition()
+        .source()
+        .model
+        .history
+        .iter()
+        .find_map(|event| match event {
+            loop_model_core::history::HistoryEvent::Unit(u) if u.name == "u1" => Some(u),
+            _ => None,
+        })
+        .expect("the unit u1");
+    let block = unit.group.as_ref().expect("the group block");
+    let settings = serde_json::to_value(&block.settings).expect("JSON");
+    settings.get("nelements").cloned()
+}
+
+#[test]
+fn feature_add_of_a_fault_is_rejected() {
+    let mut engine = group_engine();
+    let fault: Feature = serde_json::from_value(json!(
+        {"kind": "fault", "name": "new", "displacement": 1.0}
+    ))
+    .expect("a feature");
+    rejected_edit(&mut engine, add(Box::new(fault)));
+}
+
+#[test]
+fn feature_remove_of_a_group_function_gives_in_use() {
+    let mut engine = group_engine();
+    match rejected(&mut engine, remove("G")) {
+        ModelError::InUse { name, users } => {
+            assert_eq!(name, "G");
+            assert_eq!(users, vec!["u1".to_string(), "u2".to_string()]);
+        }
+        other => panic!("InUse expected, got {other:?}"),
     }
 }
 
 #[test]
-fn unconformity_set_changes_the_entry_and_each_matching_cut() {
-    let mut engine = unconformity_engine();
-    applied(&mut engine, set_unconformity("base", 0.0, 2.0));
-    let list = engine.recipe().model.unconformities.clone().expect("list");
-    assert_eq!(list.len(), 1);
-    assert_eq!(
-        (list[0].value, list[0].kind),
-        (2.0, UnconformityType::Onlap)
+fn feature_remove_of_a_fault_drops_its_event() {
+    let mut engine = group_engine();
+    applied(&mut engine, remove("f"));
+    assert!(feature(&engine, "f").is_none());
+    assert!(feature(&engine, "G").is_some());
+}
+
+#[test]
+fn relationship_add_that_the_history_gives_is_rejected() {
+    let mut engine = group_engine();
+    for relationship in [
+        base_of("G", 0.0),
+        base_of("other", 0.0),
+        acts("G", "f"),
+        cut("G", "other", 0.0),
+    ] {
+        rejected_edit(&mut engine, Edit::AddRelationship(relationship));
+    }
+}
+
+#[test]
+fn setting_of_a_group_function_changes_the_group_block() {
+    let mut engine = group_engine();
+    assert_eq!(block_setting(&engine), Some(json!(100.0)));
+    applied(
+        &mut engine,
+        setting("G", SettingsBlock::Main, "nelements", Some(json!(2000.0))),
     );
-    for (name, value) in [("upper", 2.0), ("side", 2.0), ("deep", 5.0)] {
-        assert_eq!(entry(&engine, name)["cut_by"][0]["value"], value, "{name}");
-    }
+    assert_eq!(block_setting(&engine), Some(json!(2000.0)));
+    assert_eq!(entry(&engine, "G")["settings"]["nelements"], 2000.0);
+    applied(
+        &mut engine,
+        setting("G", SettingsBlock::Main, "nelements", None),
+    );
+    assert_eq!(block_setting(&engine), None);
 }
 
 #[test]
-fn unconformity_set_of_an_unknown_one_is_rejected() {
-    let mut engine = unconformity_engine();
+fn setting_of_a_group_function_with_a_wrong_block_or_key_is_rejected() {
+    let mut engine = group_engine();
+    let one = || Some(json!(1.0));
     for edit in [
-        set_unconformity("nothing", 0.0, 1.0),
-        set_unconformity("base", 99.0, 1.0),
+        setting("G", SettingsBlock::Fold, "limb_wl", one()),
+        setting("G", SettingsBlock::Frame, "buffer", one()),
+        setting("G", SettingsBlock::Main, "no_such_key", one()),
     ] {
         rejected_edit(&mut engine, edit);
     }
+    assert_eq!(block_setting(&engine), Some(json!(100.0)));
 }
 
 #[test]
-fn unconformity_set_of_a_value_that_is_not_finite_is_rejected() {
-    let mut engine = unconformity_engine();
-    for value in [f64::NAN, f64::INFINITY] {
-        rejected_edit(&mut engine, set_unconformity("base", 0.0, value));
-    }
-}
-
-// ---------------------------------------------------------------- column
-
-fn unit_entry(uuid: &str, thickness: f64, min: f64, max: f64) -> UnitEntry {
-    UnitEntry {
-        colour: None,
-        id: None,
-        max_value: Some(max),
-        min_value: Some(min),
-        name: uuid.into(),
-        thickness: Some(thickness),
-        uuid: Some(uuid.into()),
-    }
-}
-
-fn unit(uuid: &str, thickness: f64) -> ColumnElement {
-    ColumnElement::Unit(unit_entry(uuid, thickness, 0.0, thickness))
-}
-
-fn marker(uuid: &str) -> ColumnElement {
-    ColumnElement::Unconformity(ColumnUnconformityEntry {
-        name: uuid.into(),
-        unconformity_type: ColumnUnconformityType::Erode,
-        uuid: Some(uuid.into()),
-    })
-}
-
-/// An engine with a column. The first element is the oldest.
-fn column_engine_of(elements: &[ColumnElement], mapping: Value) -> Engine {
-    let features: Vec<Value> = ["a", "b", "c", "old", "young"]
-        .iter()
-        .map(|n| json!({"kind": "foliation", "name": n}))
-        .collect();
-    engine(
-        Value::Array(features),
-        json!({"stratigraphic_column": {"elements": elements, "group_mapping": mapping}}),
-    )
-}
-
-/// Bottom to top: `u1 u2 | u3 u4`. The top group is `Group_0`.
-fn column_engine() -> Engine {
-    column_engine_mapped(json!({"Group_0": "young", "Group_1": "old"}))
-}
-
-/// The column of `column_engine` with a different group mapping.
-fn column_engine_mapped(mapping: Value) -> Engine {
-    column_engine_of(
-        &[
-            ColumnElement::Unit(unit_entry("u1", 10.0, 0.0, 10.0)),
-            ColumnElement::Unit(unit_entry("u2", 20.0, 10.0, 30.0)),
-            marker("m1"),
-            ColumnElement::Unit(unit_entry("u3", 5.0, 0.0, 5.0)),
-            ColumnElement::Unit(unit_entry("u4", 7.0, 5.0, 12.0)),
-        ],
-        mapping,
-    )
-}
-
-/// Bottom to top: `u1 | u2 | u3`, with the foliations `a`, `b` and `c`.
-fn three_groups() -> Engine {
-    column_engine_of(
-        &[
-            unit("u1", 1.0),
-            marker("m1"),
-            unit("u2", 1.0),
-            marker("m2"),
-            unit("u3", 1.0),
-        ],
-        json!({"Group_0": "c", "Group_1": "b", "Group_2": "a"}),
-    )
-}
-
-fn assert_mapping(engine: &Engine, expected: &[(&str, &str)]) {
-    let found: Vec<(&str, &str)> = engine
-        .recipe()
-        .model
-        .stratigraphic_column
-        .group_mapping
-        .iter()
-        .map(|(k, v)| (k.as_str(), v.as_str()))
-        .collect();
-    assert_eq!(found, expected);
-}
-
-/// The `(uuid, min_value, max_value)` of each unit, oldest first.
-fn ranges(engine: &Engine) -> Vec<(String, f64, f64)> {
-    engine
-        .recipe()
-        .model
-        .stratigraphic_column
-        .elements
-        .iter()
-        .filter_map(|e| match e {
-            ColumnElement::Unit(u) => Some((
-                u.uuid.clone().expect("uuid"),
-                u.min_value.expect("min_value"),
-                u.max_value.expect("max_value"),
-            )),
-            ColumnElement::Unconformity(_) => None,
-        })
-        .collect()
-}
-
-fn assert_ranges(engine: &Engine, expected: [(f64, f64); 4]) {
-    let expected: Vec<(String, f64, f64)> = ["u1", "u2", "u3", "u4"]
-        .iter()
-        .zip(expected)
-        .map(|(n, (min, max))| (n.to_string(), min, max))
-        .collect();
-    assert_eq!(ranges(engine), expected);
-}
-
-fn insert(index: usize, element: ColumnElement) -> Edit {
-    Edit::Column(ColumnEdit::Insert { index, element })
-}
-
-fn column_remove(uuid: &str) -> Edit {
-    Edit::Column(ColumnEdit::Remove { uuid: uuid.into() })
-}
-
-fn replace(uuid: &str, element: ColumnElement) -> Edit {
-    Edit::Column(ColumnEdit::Replace {
-        uuid: uuid.into(),
-        element,
-    })
-}
-
-fn map_group(unit_uuid: &str, feature: Option<&str>) -> Edit {
-    Edit::Column(ColumnEdit::MapGroup {
-        unit_uuid: unit_uuid.into(),
-        feature: feature.map(String::from),
-    })
+fn data_edit_of_a_unit_changes_the_table_of_the_unit() {
+    let mut engine = group_engine();
+    let target = DataTarget::Unit("u1".into());
+    let impact = engine
+        .edit(data_set(target.clone(), 0, "X", CellValue::Float(40.0)))
+        .expect("a valid edit");
+    assert!(matches!(
+        raw(&engine, &target).columns[0],
+        RawColumn::Number(ref values) if values == &[40.0]
+    ));
+    // The table of the other unit does not change.
+    let other = DataTarget::Unit("u2".into());
+    assert!(matches!(
+        raw(&engine, &other).columns[0],
+        RawColumn::Number(ref values) if values == &[5.0]
+    ));
+    let report: Vec<String> = impact.features.into_iter().map(|(name, _)| name).collect();
+    assert!(report.contains(&"G".to_string()), "report: {report:?}");
 }
 
 #[test]
-fn column_insert_of_a_marker_splits_a_group_and_the_oldest_part_keeps_it() {
-    let mut engine = column_engine();
-    applied(&mut engine, insert(4, marker("m2")));
-    assert_eq!(
-        engine.recipe().model.stratigraphic_column.elements[4],
-        marker("m2")
-    );
-    // `u3` is the oldest unit of the group of `young`. `u4` is a new group.
-    assert_mapping(&engine, &[("Group_1", "young"), ("Group_2", "old")]);
-}
-
-#[test]
-fn column_insert_of_a_new_top_group_keeps_the_foliations() {
-    let mut engine = three_groups();
-    applied(&mut engine, insert(5, marker("m3")));
-    assert_mapping(
-        &engine,
-        &[("Group_0", "c"), ("Group_1", "b"), ("Group_2", "a")],
-    );
-    applied(&mut engine, insert(6, unit("u4", 1.0)));
-    assert_mapping(
-        &engine,
-        &[("Group_1", "c"), ("Group_2", "b"), ("Group_3", "a")],
-    );
-}
-
-#[test]
-fn column_insert_that_is_not_valid_is_rejected() {
-    let mut engine = column_engine();
-    rejected_edit(&mut engine, insert(6, marker("m2")));
-    rejected_edit(&mut engine, insert(0, unit("u0", f64::NAN)));
-}
-
-#[test]
-fn column_remove_of_a_marker_joins_the_groups_and_the_older_one_wins() {
-    let mut engine = column_engine();
-    applied(&mut engine, column_remove("m1"));
-    assert_eq!(engine.recipe().model.stratigraphic_column.elements.len(), 4);
-    assert_mapping(&engine, &[("Group_0", "old")]);
-}
-
-#[test]
-fn column_remove_of_a_marker_drops_the_foliation_of_the_newer_group() {
-    // The older group has no foliation, so the joined group has none (plan OP2).
-    let mut engine = column_engine_mapped(json!({"Group_0": "young"}));
-    applied(&mut engine, column_remove("m1"));
-    assert_mapping(&engine, &[]);
-}
-
-#[test]
-fn column_insert_after_a_removed_foliation_keeps_the_mapping() {
-    let mut engine = column_engine();
-    applied(&mut engine, remove("young"));
-    applied(&mut engine, insert(5, unit("u5", 1.0)));
-    assert_mapping(&engine, &[("Group_0", "young"), ("Group_1", "old")]);
-}
-
-#[test]
-fn column_remove_of_a_marker_keeps_the_foliation_of_each_other_group() {
-    let mut engine = three_groups();
-    applied(&mut engine, column_remove("m1"));
-    assert_mapping(&engine, &[("Group_0", "c"), ("Group_1", "a")]);
-}
-
-#[test]
-fn column_remove_of_an_unknown_uuid_is_rejected() {
-    let mut engine = column_engine();
-    rejected_edit(&mut engine, column_remove("nothing"));
-}
-
-#[test]
-fn column_replace_of_a_thickness_computes_the_values_again() {
-    let mut engine = column_engine();
-    let new = ColumnElement::Unit(unit_entry("u1", 15.0, 0.0, 10.0));
-    applied(&mut engine, replace("u1", new));
-    assert_ranges(
-        &engine,
-        [(0.0, 15.0), (15.0, 35.0), (0.0, 5.0), (5.0, 12.0)],
-    );
-    assert_mapping(&engine, &[("Group_0", "young"), ("Group_1", "old")]);
-}
-
-#[test]
-fn column_replace_permits_an_infinite_thickness() {
-    let mut engine = column_engine();
-    let new = ColumnElement::Unit(unit_entry("u1", f64::INFINITY, 0.0, 10.0));
-    applied(&mut engine, replace("u1", new));
-    assert_ranges(
-        &engine,
-        [
-            (f64::NEG_INFINITY, 0.0),
-            (0.0, 20.0),
-            (0.0, 5.0),
-            (5.0, 12.0),
-        ],
-    );
-}
-
-#[test]
-fn column_replace_keeps_a_direct_change_of_the_values() {
-    let mut engine = column_engine();
-    let new = ColumnElement::Unit(unit_entry("u2", 20.0, 11.0, f64::INFINITY));
-    applied(&mut engine, replace("u2", new));
-    assert_ranges(
-        &engine,
-        [(0.0, 10.0), (11.0, f64::INFINITY), (0.0, 5.0), (5.0, 12.0)],
-    );
-}
-
-#[test]
-fn column_replace_that_is_not_valid_is_rejected() {
-    let mut engine = column_engine();
-    rejected_edit(&mut engine, replace("nothing", unit("nothing", 1.0)));
-    rejected_edit(&mut engine, replace("u1", unit("u1", f64::NAN)));
-    let nan_value = ColumnElement::Unit(unit_entry("u1", 10.0, f64::NAN, 10.0));
-    rejected_edit(&mut engine, replace("u1", nan_value));
-}
-
-/// The column of `column_engine` with unit values that do not agree with the thicknesses.
-fn stale_engine() -> Engine {
-    column_engine_of(
-        &[
-            ColumnElement::Unit(unit_entry("u1", 10.0, 1.0, 2.0)),
-            ColumnElement::Unit(unit_entry("u2", 20.0, 3.0, 4.0)),
-            marker("m1"),
-            ColumnElement::Unit(unit_entry("u3", 5.0, 5.0, 6.0)),
-            ColumnElement::Unit(unit_entry("u4", 7.0, 7.0, 8.0)),
-        ],
-        json!({}),
-    )
-}
-
-const STALE: [(f64, f64); 4] = [(1.0, 2.0), (3.0, 4.0), (5.0, 6.0), (7.0, 8.0)];
-const COMPUTED: [(f64, f64); 4] = [(0.0, 10.0), (10.0, 30.0), (0.0, 5.0), (5.0, 12.0)];
-
-#[test]
-fn column_insert_of_a_unit_computes_the_values_again() {
-    let mut engine = stale_engine();
-    applied(&mut engine, insert(5, unit("u5", 1.0)));
-    let found: Vec<(f64, f64)> = ranges(&engine).iter().map(|r| (r.1, r.2)).collect();
-    assert_eq!(found[..4], COMPUTED);
-    assert_eq!(found[4..], [(12.0, 13.0)]);
-}
-
-#[test]
-fn column_insert_of_a_marker_keeps_the_values() {
-    let mut engine = stale_engine();
-    applied(&mut engine, insert(1, marker("m2")));
-    assert_ranges(&engine, STALE);
-}
-
-#[test]
-fn column_remove_of_an_element_keeps_the_values() {
-    let mut engine = stale_engine();
-    applied(&mut engine, column_remove("m1"));
-    assert_ranges(&engine, STALE);
-    applied(&mut engine, column_remove("u1"));
-    let found: Vec<(f64, f64)> = ranges(&engine).iter().map(|r| (r.1, r.2)).collect();
-    assert_eq!(found, STALE[1..]);
-}
-
-#[test]
-fn column_replace_with_no_thickness_change_computes_the_values_again() {
-    // A new name of a unit.
-    let mut engine = stale_engine();
-    let mut new = unit_entry("u1", 10.0, 1.0, 2.0);
-    new.name = "renamed".into();
-    applied(&mut engine, replace("u1", ColumnElement::Unit(new)));
-    assert_ranges(&engine, COMPUTED);
-    // A marker.
-    let mut engine = stale_engine();
-    applied(&mut engine, replace("m1", marker("m1")));
-    assert_ranges(&engine, COMPUTED);
-}
-
-#[test]
-fn column_replace_keeps_a_direct_change_with_a_thickness_change() {
-    let mut engine = stale_engine();
-    let new = ColumnElement::Unit(unit_entry("u1", 15.0, -1.0, 2.0));
-    applied(&mut engine, replace("u1", new));
-    assert_ranges(
-        &engine,
-        [(-1.0, 15.0), (15.0, 35.0), (0.0, 5.0), (5.0, 12.0)],
-    );
-}
-
-#[test]
-fn column_replace_of_only_the_values_keeps_the_other_values() {
-    let mut engine = stale_engine();
-    let new = ColumnElement::Unit(unit_entry("u2", 20.0, 11.0, 4.0));
-    applied(&mut engine, replace("u2", new));
-    assert_ranges(&engine, [STALE[0], (11.0, 4.0), STALE[2], STALE[3]]);
-}
-
-#[test]
-fn column_map_group_sets_and_removes_the_foliation_of_a_group() {
-    let mut engine = column_engine();
-    applied(&mut engine, map_group("u1", Some("a")));
-    assert_mapping(&engine, &[("Group_0", "young"), ("Group_1", "a")]);
-    applied(&mut engine, map_group("u4", None));
-    assert_mapping(&engine, &[("Group_1", "a")]);
-}
-
-#[test]
-fn column_map_group_of_an_unknown_unit_or_name_is_rejected() {
-    let mut engine = column_engine();
-    rejected_edit(&mut engine, map_group("nothing", Some("a")));
-    rejected_edit(&mut engine, map_group("u1", Some("nothing")));
-}
-
-/// The `(id, uuid)` of the element at `index`. A marker has no id.
-fn id_and_uuid(engine: &Engine, index: usize) -> (Option<i64>, Option<&str>) {
-    match &engine.recipe().model.stratigraphic_column.elements[index] {
-        ColumnElement::Unit(u) => (u.id, u.uuid.as_deref()),
-        ColumnElement::Unconformity(m) => (None, m.uuid.as_deref()),
-    }
-}
-
-fn unit_with(uuid: Option<&str>, id: Option<i64>) -> ColumnElement {
-    let mut entry = unit_entry("new", 1.0, 0.0, 1.0);
-    (entry.uuid, entry.id) = (uuid.map(String::from), id);
-    ColumnElement::Unit(entry)
-}
-
-fn marker_with_no_uuid() -> ColumnElement {
-    ColumnElement::Unconformity(ColumnUnconformityEntry {
-        name: "new".into(),
-        unconformity_type: ColumnUnconformityType::Erode,
-        uuid: None,
-    })
-}
-
-/// Bottom to top: `u1 u2 |`, with the unit ids 7 and 3.
-fn id_engine() -> Engine {
-    column_engine_of(
-        &[
-            unit_with(Some("u1"), Some(7)),
-            unit_with(Some("u2"), Some(3)),
-            marker("m1"),
-        ],
-        json!({}),
-    )
-}
-
-#[test]
-fn column_insert_of_a_unit_with_no_id_uses_the_largest_id_plus_one() {
-    let mut engine = id_engine();
-    applied(&mut engine, insert(0, unit_with(Some("u0"), None)));
-    assert_eq!(id_and_uuid(&engine, 0), (Some(8), Some("u0")));
-    applied(&mut engine, insert(0, unit_with(Some("u9"), Some(2))));
-    assert_eq!(id_and_uuid(&engine, 0), (Some(2), Some("u9")));
-}
-
-#[test]
-fn column_insert_of_the_first_unit_follows_the_python_ids() {
-    // `get_new_id` gives 0 for an empty column, and 1 for a column with only markers.
-    for (elements, expected) in [(vec![], 0), (vec![marker("m1")], 1)] {
-        let mut engine = column_engine_of(&elements, json!({}));
-        applied(&mut engine, insert(0, unit_with(Some("u1"), None)));
-        assert_eq!(id_and_uuid(&engine, 0).0, Some(expected));
-    }
-}
-
-#[test]
-fn column_insert_with_no_uuid_makes_a_new_uuid() {
-    let mut engine = id_engine();
-    applied(&mut engine, insert(0, unit_with(None, None)));
-    applied(&mut engine, insert(0, marker_with_no_uuid()));
-    let first = id_and_uuid(&engine, 0).1.expect("uuid");
-    let second = id_and_uuid(&engine, 1).1.expect("uuid");
-    assert_ne!(first, second);
-    for uuid in [first, second] {
-        let lengths: Vec<usize> = uuid.split('-').map(str::len).collect();
-        assert_eq!(lengths, [8, 4, 4, 4, 12]);
-        assert_eq!(uuid.as_bytes()[14], b'4');
-    }
-}
-
-#[test]
-fn column_replace_with_no_id_and_no_uuid_keeps_the_old_ones() {
-    let mut engine = id_engine();
-    applied(&mut engine, replace("u2", unit_with(None, None)));
-    assert_eq!(id_and_uuid(&engine, 1), (Some(3), Some("u2")));
-    applied(&mut engine, replace("u2", unit_with(None, Some(5))));
-    assert_eq!(id_and_uuid(&engine, 1), (Some(5), Some("u2")));
-    applied(&mut engine, replace("m1", marker_with_no_uuid()));
-    assert_eq!(id_and_uuid(&engine, 2).1, Some("m1"));
-}
-
-#[test]
-fn column_replace_of_a_marker_by_a_unit_with_no_id_makes_a_new_id() {
-    let mut engine = id_engine();
-    applied(&mut engine, replace("m1", unit_with(None, None)));
-    assert_eq!(id_and_uuid(&engine, 2), (Some(8), Some("m1")));
+fn data_edit_of_an_unknown_unit_is_rejected() {
+    let mut engine = group_engine();
+    let target = DataTarget::Unit("nothing".into());
+    rejected_edit(&mut engine, data_set(target, 0, "X", CellValue::Float(1.0)));
+    let target = DataTarget::Unit("u1".into());
+    rejected_edit(&mut engine, data_set(target, 3, "X", CellValue::Float(1.0)));
 }
 
 // ---------------------------------------------------------------- fault edits
 
 /// A fault with all optional keys, a foliation and a domain fault.
-fn fault_edit_engine() -> Engine {
+fn fault_edit_engine() -> Model {
     engine(
         json!([
             {"kind": "fault", "name": "f", "displacement": 500.0, "steps": 5,

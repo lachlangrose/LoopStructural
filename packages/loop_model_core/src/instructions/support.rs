@@ -438,7 +438,7 @@ mod tests {
         recipe: &str,
         fault: &str,
     ) -> (BoundingBoxEntry, Vec<Vec<[f64; 3]>>, FaultSupportSettings) {
-        let recipe = crate::recipe::parse(recipe, false).expect("recipe");
+        let recipe = crate::test_v3::fault_source(recipe);
         let settings = recipe
             .model
             .features

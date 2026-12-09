@@ -38,6 +38,8 @@ These facts are from the branch of pull request 16 (spec 017).
 
 - A relationship comes only from an explicit statement. The engine derives no
   cut from the order or the age of events (spec 016).
+  Note (spec 020, 2026-12-09): spec 020 changes this rule. An erode unconformity truncates each older
+  fault by its position in the history. An explicit list wins.
 - A change of a cut changes only where a feature has a value. It needs no new
   solve (spec 016).
 - A part that the Rust path does not support is a clear error or a blocked
@@ -77,6 +79,8 @@ stored references.
    **then** the restriction of the base applies.
 7. **Given** a column marker that disagrees with the list, **when** the model is
    updated, **then** the model builds and the report names the disagreement.
+   Note (spec 020, 2026-12-09): in recipe version 3 no disagreement can exist. Spec 020 removes the
+   report.
 8. **Given** a built model, **when** the user asks for gradients at points where
    a cut foliation has no value, **then** there is no gradient there.
 
@@ -150,6 +154,7 @@ A user saves a built model and loads it again without a solve.
   between a column marker and the list of unconformities. A disagreement MUST
   NOT stop a build. A marker or an entry with no partner, and a group with no
   foliation, are not disagreements.
+  Note (spec 020, 2026-12-09): superseded by spec 020 (recipe version 3 has one history).
 - **FR-007** (story 2): An edit that changes only extents MUST give an update
   with 0 solves.
 - **FR-008** (story 3): The engine MUST save and read the solved fields of a
@@ -180,9 +185,11 @@ A user saves a built model and loads it again without a solve.
   remove a cut of a foliation.
 - **SC-004**: At least 1 test for each of these, with a stated expected result:
   an onlap, a PLI base, a P2 base, and a column disagreement.
+  Note (spec 020, 2026-12-09): the column disagreement test goes away with spec 020.
 - **SC-005**: For 1 FDI, 1 PLI and 1 P2 model with an unconformity, save and
   load give 0 solves and identical unit ids. Python loads the saved FDI and PLI
   models.
+  Note (spec 020, 2026-12-09): the Python load part is superseded. The model saves version 3 only.
 - **SC-006**: `an_erosional_unconformity` builds from the recipe to unit ids
   with no Python.
 
@@ -234,3 +241,9 @@ Specs 016 (recipe model) and 017 (foliation build).
   separate query of the cuts of a feature.
 - **Q** Two adjacent column markers? **A** Compare only the marker immediately
   below the group.
+
+2026-12-09, cascade from spec 020 (geological history):
+
+- The decision on relations, story 1 scenario 7, FR-006, SC-004 and SC-005
+  have notes. In spec 020 the unconformity surfaces follow its FR-027. The
+  code changes are in the plan of spec 020. This spec gets no new task.

@@ -28,15 +28,15 @@ pub enum ModelError {
     Edit { reason: String },
     /// `users` need the item `name`.
     InUse { name: String, users: Vec<String> },
-    /// The engine cannot make the build instructions of a feature.
+    /// The model cannot make the build instructions of a feature.
     Instructions { feature: String, reason: String },
-    /// The model has events that the engine cannot build.
+    /// The model has events that the model cannot build.
     UnsupportedEvents { events: Vec<String> },
     /// The solve of a feature did not converge.
     NoConvergence { feature: String },
     /// The model has edits that no update has applied.
     PendingEdits,
-    /// The engine cannot build these features.
+    /// The model cannot build these features.
     Blocked { features: Vec<String> },
     /// An error of the core crate.
     Core(CoreError),
@@ -48,6 +48,15 @@ impl fmt::Display for ModelError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             ModelError::Recipe { path, reason } => write!(f, "recipe error at {path}: {reason}"),
+            ModelError::RecipeVersion {
+                found: 2,
+                supported,
+            } => {
+                write!(
+                    f,
+                    "recipe version 2 is not supported (supported: {supported}); convert it with: cargo run -p loop-model-core --example convert_recipe -- IN OUT"
+                )
+            }
             ModelError::RecipeVersion { found, supported } => {
                 write!(
                     f,

@@ -20,7 +20,7 @@ use loop_model_core::model::constraints::{
 use loop_model_core::model::restore_data::{
     gradient_from_tetrahedron, regular_tetrahedron, restore_data,
 };
-use loop_model_core::model::{Feature, Model};
+use loop_model_core::model::{Feature, ModelSnapshot};
 use std::sync::Arc;
 
 const N: usize = 11;
@@ -75,8 +75,8 @@ fn chain(faults: Vec<Fault>) -> FaultChain {
     }
 }
 
-fn model(chain: FaultChain, features: Vec<Option<Arc<Feature>>>) -> Model {
-    Model {
+fn model(chain: FaultChain, features: Vec<Option<Arc<Feature>>>) -> ModelSnapshot {
+    ModelSnapshot {
         chain,
         features,
         groups: Arc::new(vec![]),
@@ -84,6 +84,7 @@ fn model(chain: FaultChain, features: Vec<Option<Arc<Feature>>>) -> Model {
             origin: [-5.0; 3],
             maximum: [5.0; 3],
         },
+        basement: None,
     }
 }
 

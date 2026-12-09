@@ -71,42 +71,44 @@ def report_surfe_error():
     print(f"\nMEASURED maximum world error of the Surfe cells: {worst:.3e}")
 
 
-class _RecordingProblem:
-    """Stand-in for the core class ``Problem``. It records every call."""
+class _RecordingInterpolator:
+    """Stand-in for the shared binding that records the observations."""
 
     instances: list = []
     field: np.ndarray | None = None
 
+    @classmethod
+    def from_grid(cls, origin, nsteps, step_vector):
+        return cls(origin, nsteps, step_vector)
+
     def __init__(self, origin, nsteps, step_vector):
         self.args = (origin, nsteps, step_vector)
-        self.calls: list[tuple[str, tuple]] = []
+        self.observations = []
         type(self).instances.append(self)
 
-    def __getattr__(self, name):
-        if name.startswith("_"):
-            raise AttributeError(name)
+    def add_observation(self, kind, **data):
+        self.observations.append((kind, data))
 
-        def _record(*args):
-            self.calls.append((name, args))
+    def set_setting(self, name, value):
+        pass
 
-        return _record
+    def solve(self):
+        return {"converged": True, "iterations": 1, "residual": 0.0}
 
-    def solve(self, settings):
-        self.calls.append(("solve", (settings,)))
-        return type(self).field.copy(), {"converged": True, "iterations": 1, "residual": 0.0}
-
-    def named(self, name: str) -> list[tuple]:
-        return [args for call, args in self.calls if call == name]
+    def values(self):
+        return type(self).field.copy()
 
 
 @pytest.fixture
 def stub_core(monkeypatch):
     """Put a recording module ``loop_interpolation_core`` in ``sys.modules``."""
-    problem_class = type("Problem", (_RecordingProblem,), {"instances": [], "field": None})
+    interpolator_class = type(
+        "Interpolator", (_RecordingInterpolator,), {"instances": [], "field": None}
+    )
     module = types.ModuleType("loop_interpolation_core")
-    module.Problem = problem_class
+    module.Interpolator = interpolator_class
     monkeypatch.setitem(sys.modules, "loop_interpolation_core", module)
-    return problem_class
+    return interpolator_class
 
 
 _ABSENT = object()
@@ -204,16 +206,16 @@ def test_native_adapter_sends_local_rows_and_grid(stub_core, anchor_index, rotat
 
     world_points = observations[["X", "Y", "Z"]].to_numpy()
     expected_points = interp.bounding_box.project(world_points)
-    (sent_points, sent_values, _), = problem.named("add_value")
-    sent_points = sent_points.reshape(-1, 3)
+    (value,) = [data for kind, data in problem.observations if kind == "value"]
+    sent_points = value["points"].reshape(-1, 3)
     assert sent_points.shape == (27, 3)
     limit = tp(LENGTH, _width(anchor))
     assert np.max(np.abs(sent_points - expected_points)) <= limit
-    np.testing.assert_allclose(sent_values, observations["val"].to_numpy(), rtol=0, atol=limit)
+    np.testing.assert_allclose(value["values"], observations["val"].to_numpy(), rtol=0, atol=limit)
 
-    (grad_points, grad_vectors, _), = problem.named("add_gradient")
-    grad_points = grad_points.reshape(-1, 3)
-    grad_vectors = grad_vectors.reshape(-1, 3)
+    (gradient,) = [data for kind, data in problem.observations if kind == "gradient"]
+    grad_points = gradient["points"].reshape(-1, 3)
+    grad_vectors = gradient["vectors"].reshape(-1, 3)
     assert grad_vectors.shape == (4, 3)
     expected_vectors = interp.world_to_local_vectors(np.tile(UNIT_GRADIENT, (4, 1)))
     assert np.max(np.abs(grad_vectors - expected_vectors)) <= 1e-12
@@ -267,7 +269,8 @@ def _region(interp):
 def _p1(_interp):
     interp, _ = r1_interpolator("pli", ANCHORS[1], 30.0, exact=True)
     assert isinstance(interp, P1Interpolator)
-    return interp, "interpolator class"
+    interp._setup_kwargs = {"use_regularisation_weight_scale": True}
+    return interp, "use_regularisation_weight_scale"
 
 
 @pytest.mark.parametrize("make", [_rotated_support, _region, _p1], ids=["rotation", "region", "p1"])

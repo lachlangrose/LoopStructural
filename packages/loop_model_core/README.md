@@ -174,3 +174,48 @@ that is not known raises `ValueError` with the key name.
 A feature that the native build does not support uses the Python build.
 This includes regions, inequality data, interface data, a constant fold
 normal, a plain P2 interpolator and a fault frame on a mesh.
+
+## Recipe version 3
+
+A recipe of version 3 describes a model and its geological history. The
+model reads and saves version 3 only.
+
+The recipe has these parts:
+
+- `model.history`: the events of the model. The list is ordered from the
+  oldest event to the newest event. Each event has a `kind`:
+  - `basement`: the basement of the model.
+  - `unit`: a stratigraphic unit.
+  - `unconformity`: an unconformity. Its `type` is `erode` or `onlap`.
+  - `fault`: a fault.
+  - `fold`: a fold.
+  - `intrusion`: an intrusion.
+- `features`: the features that the recipe declares.
+- The group block. It has these keys: `name`, `feature`, `settings`,
+  `mode`, `base_value` and `exclude`.
+- The observation columns. Each observation has these columns: `unit`
+  and `kind`. The `kind` is one of `top`, `base`, `inside`, `orientation`,
+  `thickness` or `value`.
+
+The recipe has two modes for the observations: values mode and interfaces
+mode.
+
+### Convert a version 2 recipe
+
+To convert a version 2 recipe to version 3, run this command in the
+package folder:
+
+```
+cargo run --release --example convert_recipe -- <v2 recipe> <v3 recipe> [--accept-differences]
+```
+
+The converter prints notes. It writes the version 3 recipe. Then it runs
+a relation check (R9). The exit codes are:
+
+- `0`: the conversion is complete.
+- `1`: the relation check found a difference, and `--accept-differences`
+  is not given.
+- `2`: an error.
+
+If the model gets a version 2 recipe, it fails with
+`RecipeVersion { found: 2, supported: 3 }`.

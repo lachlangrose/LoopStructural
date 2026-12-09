@@ -1,4 +1,4 @@
-//! Tests of the instructions that the `Engine` makes from a recipe (spec 017).
+//! Tests of the instructions that the `Model` makes from a recipe (spec 017).
 
 #![cfg(feature = "recipe")]
 
@@ -13,13 +13,13 @@ use loop_common_core::mesh::{BARY_TOL, Order, TetraSupport};
 use loop_common_core::transform::RigidTransform;
 use loop_interpolation_core::StandardFactory;
 use loop_model_core::Extent;
-use loop_model_core::api::{Engine, LoadOptions};
+use loop_model_core::api::{LoadOptions, Model};
 use loop_model_core::error::ModelError;
 use loop_model_core::mesh::search::Search;
 use loop_model_core::model::build::{Job, Table};
 use serde_json::{Value, json};
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 
 /// Return `n` points in the box (a fixed linear congruential generator), 3 values for each.
 fn random_points(n: usize, origin: [f64; 3], size: [f64; 3]) -> Vec<f64> {
@@ -144,13 +144,25 @@ fn foliation(name: &str, settings: Value, rows: &[Value]) -> String {
     .to_string()
 }
 
+/// Add a fault event to the history of a recipe text for each fault name. A fault feature
+/// needs its event in the history.
+fn with_fault_events(text: &str, faults: &[&str]) -> String {
+    let events: Vec<String> = faults
+        .iter()
+        .map(|f| format!(r#"{{"kind":"fault","feature":"{f}","acts_on":[]}}"#))
+        .collect();
+    let key = r#""history":[]"#;
+    assert!(text.contains(key));
+    text.replacen(key, &format!(r#""history":[{}]"#, events.join(",")), 1)
+}
+
 /// Make an engine with the factory that panics.
-fn engine(text: &str) -> Engine {
+fn engine(text: &str) -> Model {
     let opts = LoadOptions {
         solved_fields: false,
         threads: 1,
     };
-    Engine::from_recipe_str(text, true, None, Arc::new(PanicFactory), opts).expect("engine")
+    Model::from_recipe_str(text, true, None, Arc::new(PanicFactory), opts).expect("engine")
 }
 
 /// Return the result of the instructions for the one feature "a".
@@ -518,7 +530,8 @@ fn rules_pair_rows() {
             row(5.0, Value::Null),
         ],
     );
-    let ids: Vec<f64> = table(&fdi.data.inequality_pairs, 4)
+    // A pair row has x y z, the pair id and the chain flag.
+    let ids: Vec<f64> = table(&fdi.data.inequality_pairs, 5)
         .iter()
         .map(|r| r[3])
         .collect();
@@ -753,7 +766,7 @@ fn rules_a_blocked_foliation_gives_blocked() {
             json!([{"feature": "linked", "keep": "below", "value": 0.0}]),
         ),
     ]);
-    let engine = engine(&text);
+    let engine = engine(&with_fault_events(&text, &["f"]));
     for name in [
         "linked",
         "region",
@@ -787,12 +800,13 @@ fn rules_a_blocked_foliation_gives_blocked() {
 fn rules_extents_errors() {
     // `PanicFactory` stops the test if the engine calls it.
     // The fault "f" has a link to "g", so "f" is blocked.
-    let engine = engine(&recipe_text_raw(&[
+    let text = recipe_text_raw(&[
         r#"{"kind":"fault","name":"f","displacement":1.0,"faults":["g"]}"#.to_string(),
         r#"{"kind":"fault","name":"g","displacement":1.0}"#.to_string(),
         with_key("faulted", "faults", json!(["f"])),
         foliation("free", json!({}), &point_rows()),
-    ]));
+    ]);
+    let engine = engine(&with_fault_events(&text, &["f", "g"]));
     match engine.extents("nothing") {
         Err(ModelError::UnknownFeature { name }) => assert_eq!(name, "nothing"),
         other => panic!("not UnknownFeature: {other:?}"),
@@ -815,12 +829,13 @@ fn rules_extents_errors() {
 #[test]
 fn rules_a_fault_and_an_unknown_name_give_their_errors() {
     // A fault with a link is blocked. A fault with no link and no data gives "no data".
-    let engine = engine(&recipe_text_raw(&[
+    let text = recipe_text_raw(&[
         r#"{"kind":"fault","name":"north_fault","displacement":1.0,"faults":["south_fault"]}"#
             .to_string(),
         r#"{"kind":"fault","name":"south_fault","displacement":1.0}"#.to_string(),
         foliation("a", json!({}), &point_rows()),
-    ]));
+    ]);
+    let engine = engine(&with_fault_events(&text, &["north_fault", "south_fault"]));
     match engine.instructions("north_fault") {
         Err(ModelError::UnsupportedEvents { events }) => {
             assert!(
@@ -1086,6 +1101,13 @@ fn same_inputs(job: &Job, expected: &Value) {
     }
 }
 
+/// Convert a version 2 recipe file. The tests run in parallel and convert one at a time.
+fn convert_once(v2_path: &Path) -> PathBuf {
+    static CONVERT: Mutex<()> = Mutex::new(());
+    let _guard = CONVERT.lock().unwrap_or_else(|e| e.into_inner());
+    common::v3::v3_recipe(v2_path)
+}
+
 /// Compare the instructions of the golden case `case` with the Python job (SC-001).
 /// The recipe folder is the part of `case` before `__`.
 fn golden(case: &str) {
@@ -1095,11 +1117,13 @@ fn golden(case: &str) {
         .join("../../tests/model_golden/cases")
         .join(folder)
         .join("recipe.yaml");
+    // The case recipe has version 2 text. The test uses the version 3 recipe of the converter.
+    let recipe = convert_once(&recipe);
     let opts = LoadOptions {
         solved_fields: false,
         threads: 1,
     };
-    let engine = Engine::from_recipe_file(&recipe, Arc::new(PanicFactory), opts).expect("engine");
+    let engine = Model::from_recipe_file(&recipe, Arc::new(PanicFactory), opts).expect("engine");
     let feature = expected["feature"].as_str().expect("feature");
     let job = engine
         .instructions(feature)
@@ -1194,7 +1218,17 @@ fn golden_cuts_ex_basic_5_using_stratigraphic_column_strati2() {
 #[test]
 fn golden_rotated_box() {
     let expected = reference("rotated_box");
-    let engine = engine(&expected["recipe"].to_string());
+    // The reference holds a version 2 recipe. Convert it to a version 3 recipe.
+    let folder = Path::new(env!("CARGO_TARGET_TMPDIR")).join("v2/rotated_box");
+    std::fs::create_dir_all(&folder).expect("folder");
+    let v2_path = folder.join("recipe.json");
+    std::fs::write(&v2_path, expected["recipe"].to_string()).expect("version 2 recipe");
+    let opts = LoadOptions {
+        solved_fields: false,
+        threads: 1,
+    };
+    let engine = Model::from_recipe_file(&convert_once(&v2_path), Arc::new(PanicFactory), opts)
+        .expect("engine");
     let feature = expected["feature"].as_str().expect("feature");
     let job = engine
         .instructions(feature)
@@ -1299,8 +1333,8 @@ fn golden_p2_builds() {
         threads: 1,
     };
     let text = recipe_text_raw(&[foliation("a", settings, &rows)]);
-    let mut engine = Engine::from_recipe_str(&text, true, None, Arc::new(StandardFactory), opts)
-        .expect("engine");
+    let mut engine =
+        Model::from_recipe_str(&text, true, None, Arc::new(StandardFactory), opts).expect("engine");
     let report = engine.update().expect("build");
     assert_eq!(report.built, ["a"]);
     assert!(report.reports.iter().all(|r| r.converged));
@@ -1331,7 +1365,7 @@ fn golden_p2_builds_with_the_default_size() {
         threads: 1,
     };
     let mut engine =
-        Engine::from_recipe_str(&text, false, Some(&case), Arc::new(StandardFactory), opts)
+        Model::from_recipe_str(&text, false, Some(&case), Arc::new(StandardFactory), opts)
             .expect("engine");
     let job = engine.instructions("strati").expect("job");
     let nodes = job.mesh.as_ref().expect("mesh").support.nodes().len();

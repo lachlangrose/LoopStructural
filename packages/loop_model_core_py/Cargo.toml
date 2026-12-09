@@ -9,9 +9,7 @@ crate-type = ["cdylib"]
 
 [dependencies]
 loop-common-core.workspace = true
-loop-interpolation-core = { workspace = true, features = ["parallel"] }
-# The feature `loop-interpolation-core` keeps the mesh rows until spec 015.
-loop-model-core = { workspace = true, features = ["parallel", "loop-interpolation-core"] }
+loop-model-core = { workspace = true, features = ["parallel"] }
 pyo3.workspace = true
 numpy.workspace = true
 rayon.workspace = true

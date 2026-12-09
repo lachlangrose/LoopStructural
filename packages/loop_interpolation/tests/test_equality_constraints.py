@@ -30,14 +30,12 @@ def test_native_setup_sends_equality_as_node_values():
     _native.check_supported(interpolator, interpolator._setup_kwargs, {})
     calls = []
 
-    class Problem:
-        def add_value(self, points, values, weights):
+    class RecordingInterpolator:
+        def add_observation(self, kind, *, points, values, weights):
+            assert kind == "value"
             calls.append((points, values, weights))
 
-        def __getattr__(self, name):
-            return lambda *args, **kwargs: None
-
-    _native._add_data(Problem(), interpolator)
+    _native._add_data(RecordingInterpolator(), interpolator)
     points, values, weights = calls[-1]
     np.testing.assert_allclose(points.reshape(-1, 3), interpolator.support.nodes[[0, 5]])
     np.testing.assert_allclose(values, [100.0, 50.0])
