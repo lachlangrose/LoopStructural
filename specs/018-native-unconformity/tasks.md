@@ -140,7 +140,7 @@
     For `sign` true: [0.0, 2.0, 0.0] has a value, [2.0, 2.0, 0.0] is NaN. For false: the opposite.
     For both signs, with a source grid `grid(|_, _, _| f64::NAN)`: the value is NaN.
 
-- [ ] T010 [P] [US1] [M] Make `extents_of` and `apply_extents` (plan D2, FR-001, FR-002).
+- [x] T010 [P] [US1] [M] Make `extents_of` and `apply_extents` (plan D2, FR-001, FR-002).
   - Files: `packages/loop_model_core/src/extents.rs`
   - Needs: T008
   - Wave: 6
@@ -165,7 +165,7 @@
     `SetUnconformity` does not change the `keep` side of a cut: keep this.
     Update the doc comments of `from_recipe_file` and `update`. Rules: `///` docs; clippy, fmt.
 
-- [ ] T012 [P] [US1] [M] Test: golden points with no value and reference unit ids (SC-001, SC-002, SC-006).
+- [x] T012 [P] [US1] [M] Test: golden points with no value and reference unit ids (SC-001, SC-002, SC-006).
   - Files: `packages/loop_model_core/tests/unconformity.rs`
   - Needs: T008
   - Wave: 6

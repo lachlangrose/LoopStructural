@@ -14,8 +14,11 @@ pub mod common;
 use common::recipe_text_raw;
 use loop_interpolation_core::StandardFactory;
 use loop_model_core::error::ModelError;
-use loop_model_core::recipe::{CutEntry, Keep, UnconformityType};
+use loop_model_core::fault::Region;
+use loop_model_core::mesh::field::{FieldEval, SupportField};
+use loop_model_core::recipe::{CutEntry, Feature, Keep, UnconformityType};
 use loop_model_core::{Edit, Engine, LoadOptions, Relationship, UpdateReport};
+use std::io::Read;
 use std::path::Path;
 use std::sync::Arc;
 
@@ -548,4 +551,185 @@ fn us1_flat_data_gives_a_flat_field_with_each_method() {
     assert_extent(&engine, "fdi", 100.0, |_| true);
     assert_extent(&engine, "pli", 400.0, |_| true);
     assert_extent(&engine, "p2", 400.0, |_| true);
+}
+
+// ---------------------------------------------------------------- golden cases
+
+/// The grid of `GRID_CELLS` in `tests/model_golden/measures.py`.
+const CELLS: [usize; 3] = [100, 100, 50];
+
+/// Read the array `name` of an npz file. The array is in C order with the shape `CELLS`.
+fn reference<T: npyz::Deserialize>(path: &Path, name: &str) -> Vec<T> {
+    let file = std::fs::File::open(path).expect("npz file");
+    let mut archive = zip::ZipArchive::new(file).expect("zip");
+    let mut bytes = Vec::new();
+    archive
+        .by_name(&format!("{name}.npy"))
+        .expect(name)
+        .read_to_end(&mut bytes)
+        .expect("bytes of the array");
+    let npy = npyz::NpyFile::new(bytes.as_slice()).expect("npy");
+    assert_eq!(npy.shape(), CELLS.map(|n| n as u64));
+    assert_eq!(npy.order(), npyz::Order::C);
+    npy.into_vec::<T>().expect("values")
+}
+
+/// Set `left_out` for each point that is at a distance of `margin` or less from the surface
+/// `field = value`. The distance is `|v - value| / |grad v|`.
+fn leave_out_near(
+    left_out: &mut [bool],
+    points: &[f64],
+    field: &SupportField,
+    value: f64,
+    margin: f64,
+) {
+    for (out, &p) in left_out.iter_mut().zip(points.as_chunks::<3>().0) {
+        let g = field.gradient(p);
+        let norm = g.iter().map(|c| c * c).sum::<f64>().sqrt();
+        *out |= (field.value(p) - value).abs() / norm <= margin;
+    }
+}
+
+/// Check that the comparison has points and that no more than half of them are left out.
+fn check_left_out(what: &str, left_out: &[bool]) {
+    let out = left_out.iter().filter(|&&o| o).count();
+    let compared = left_out.len() - out;
+    println!("{what}: compared={compared} left_out={out}");
+    assert!(compared > 0, "{what}: no point is compared");
+    assert!(
+        2 * out <= left_out.len(),
+        "{what}: {out} of {} points are left out",
+        left_out.len()
+    );
+}
+
+/// SC-001 and SC-002: build a golden case. The points with no value of each foliation must be
+/// those of the reference. With `ids`, the unit ids must also agree.
+fn golden(case: &str, ids: bool) {
+    let dir = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../tests/model_golden/cases")
+        .join(case);
+    let options = LoadOptions {
+        solved_fields: false,
+        threads: 1,
+    };
+    let mut engine =
+        Engine::from_recipe_file(&dir.join("recipe.yaml"), Arc::new(StandardFactory), options)
+            .expect("engine");
+    let report = engine.update().expect("update");
+    assert!(report.blocked.is_empty(), "blocked: {:?}", report.blocked);
+
+    let model = &engine.recipe().model;
+    let origin = model.bounding_box.origin;
+    let side: [f64; 3] = std::array::from_fn(|a| model.bounding_box.maximum[a] - origin[a]);
+    let margin = 1e-3 * side.into_iter().fold(0.0, f64::max);
+    // The cell centres, x slowest.
+    let centre = |a: usize, i: usize| origin[a] + (i as f64 + 0.5) * (side[a] / CELLS[a] as f64);
+    let mut points = Vec::with_capacity(3 * CELLS.iter().product::<usize>());
+    for i in 0..CELLS[0] {
+        for j in 0..CELLS[1] {
+            for k in 0..CELLS[2] {
+                points.extend([centre(0, i), centre(1, j), centre(2, k)]);
+            }
+        }
+    }
+    let n = points.len() / 3;
+
+    // Leave out the points near the surface of a region of any built foliation.
+    let mut left_out = vec![false; n];
+    for feature in engine.model().features.iter().flatten() {
+        for region in &feature.regions {
+            let Region::Unconformity {
+                field,
+                faults,
+                value,
+                ..
+            } = region
+            else {
+                panic!("{case}: {} has a region of a fault", feature.name);
+            };
+            // The field reads the point as it is only if no fault moves it.
+            assert!(faults.is_empty(), "{case}: {} has faults", feature.name);
+            leave_out_near(&mut left_out, &points, field, *value, margin);
+        }
+    }
+    check_left_out(case, &left_out);
+
+    let npz = dir.join("reference.npz");
+    let (mut with_no_value, mut failures) = (0, Vec::new());
+    for entry in model.features.iter().flatten() {
+        let Feature::Foliation(foliation) = entry else {
+            continue;
+        };
+        let name = foliation.name.as_str();
+        let values = engine.evaluate_feature(name, &points).expect("values");
+        let expected = reference::<bool>(&npz, &format!("nan::{name}"));
+        assert_eq!(values.len(), n);
+        assert_eq!(expected.len(), n);
+        let mut different = 0;
+        for ((v, &nan), &out) in values.iter().zip(&expected).zip(&left_out) {
+            if !out {
+                with_no_value += usize::from(nan);
+                different += usize::from(v.is_nan() != nan);
+            }
+        }
+        if different > 0 {
+            failures.push(format!("{name}: {different} points with no value differ"));
+        }
+    }
+    println!("{case}: compared with no value={with_no_value}");
+    assert!(with_no_value > 0, "{case}: no point with no value");
+    assert!(failures.is_empty(), "{case}: {failures:?}");
+
+    if !ids {
+        return;
+    }
+    // Also leave out the points near a unit boundary. The field of a group is the raw field:
+    // it has no region.
+    let snapshot = engine.model();
+    for group in snapshot.groups.iter() {
+        let Some(index) = group.feature else { continue };
+        let feature = snapshot.features[index].as_ref().expect("a group field");
+        assert!(feature.order.is_empty(), "{case}: a group has faults");
+        for value in group.units.iter().flat_map(|u| [u.min, u.max]) {
+            if value.is_finite() {
+                leave_out_near(&mut left_out, &points, &feature.field, value, margin);
+            }
+        }
+    }
+    check_left_out(&format!("{case} ids"), &left_out);
+
+    let found = engine.evaluate_ids(&points).expect("ids");
+    let expected = reference::<i32>(&npz, "ids");
+    assert_eq!(found.len(), n);
+    assert_eq!(expected.len(), n);
+    let different = found
+        .iter()
+        .zip(&expected)
+        .zip(&left_out)
+        .filter(|((id, reference), out)| !**out && **id != i64::from(**reference))
+        .count();
+    assert_eq!(different, 0, "{case}: {different} unit ids differ");
+}
+
+#[test]
+fn golden_an_erosional_unconformity() {
+    golden("an_erosional_unconformity", true);
+}
+
+/// The reference ids of this case are all -1. Thus the test does not compare them.
+#[test]
+fn golden_ex_basic_4_multiple_groups() {
+    golden("ex_basic_4_multiple_groups", false);
+}
+
+/// The reference ids of this case are all -1. Thus the test does not compare them.
+#[test]
+fn golden_ex_basic_5_using_stratigraphic_column() {
+    golden("ex_basic_5_using_stratigraphic_column", false);
+}
+
+#[test]
+fn golden_ex_advanced_1_map_processor() {
+    golden("ex_advanced_1_map_processor", true);
 }
