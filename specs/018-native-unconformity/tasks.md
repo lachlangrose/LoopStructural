@@ -153,7 +153,7 @@
     Add the comment `shortcut: each update clones each source field; add a cache only if a measurement shows a need.`
     Rules: `///` docs; clippy, fmt; layer check words of T005.
 
-- [ ] T011 [P] [US1] [M] Remove the unconformity cases of the blocked rule and apply the extents in `update` (plan D2 to D4, FR-004, FR-007, FR-010).
+- [x] T011 [P] [US1] [M] Remove the unconformity cases of the blocked rule and apply the extents in `update` (plan D2 to D4, FR-004, FR-007, FR-010).
   - Files: `packages/loop_model_core/src/instructions/mod.rs`, `packages/loop_model_core/src/api.rs`
   - Needs: T006, T007, T010, T013
   - Wave: 8
@@ -190,7 +190,7 @@
 
 ## Phase 5: Column disagreements (user story 1)
 
-- [ ] T014 [P] [US1] [M] Test: column disagreements in the update report (FR-006, SC-004).
+- [x] T014 [P] [US1] [M] Test: column disagreements in the update report (FR-006, SC-004).
   - Files: `packages/loop_model_core/tests/unconformity.rs`
   - Needs: T013
   - Wave: 8

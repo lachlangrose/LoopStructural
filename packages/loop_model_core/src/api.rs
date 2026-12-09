@@ -76,7 +76,7 @@ mod engine {
     use crate::fields_file::{FieldGrid, FieldSupport, SolvedField, write_solved_fields};
     use crate::groups::{column_disagreements, column_groups};
     use crate::impact::{Effect, Impact};
-    use crate::instructions::{blocked_foliations, make_job};
+    use crate::instructions::{blocked_foliations, buildable_foliation, make_job};
     use crate::load::{empty_model, model_from_fields, recipe_digest};
     use crate::mesh::field::SupportField;
     use crate::mesh::search::Search;
@@ -164,11 +164,22 @@ mod engine {
             .collect()
     }
 
-    /// Return the names of the events that are not foliations. The engine cannot build them.
+    /// Return the names of the events that the engine cannot build.
+    ///
+    /// A foliation event is not in the result. An unconformity event is not in the result if
+    /// its base is a foliation that is not blocked.
     fn unsupported_events(def: &Definition) -> Vec<String> {
+        let blocked = blocked_foliations(def.recipe());
+        let mut built = foliations(def);
+        built.retain(|n| !blocked.contains(n));
         let mut names: Vec<String> = Vec::new();
         for event in def.events() {
-            if event.kind != EventKind::Foliation && !names.contains(&event.name) {
+            let supported = match event.kind {
+                EventKind::Foliation => true,
+                EventKind::Unconformity => built.contains(&event.name),
+                _ => false,
+            };
+            if !supported && !names.contains(&event.name) {
                 names.push(event.name);
             }
         }
@@ -297,8 +308,10 @@ mod engine {
         ///
         /// With the option `solved_fields`, and if the file `<stem>.fields.npz` is next to the
         /// recipe, the engine reads the solved fields and makes the snapshot from them. It
-        /// builds nothing. The features that the file cannot give (folds, cuts, regions,
-        /// cubic profiles with constraints, features that need a solve) stay stale.
+        /// builds nothing. It applies the cuts and base restrictions of the unconformities to
+        /// the loaded foliations. The features that the file cannot give (folds, faulted
+        /// foliations, regions, blocked foliations, cubic profiles with constraints,
+        /// features that need a solve) stay stale.
         pub fn from_recipe_file(
             path: &std::path::Path,
             factory: Arc<dyn MethodFactory>,
@@ -525,7 +538,7 @@ mod engine {
         ///
         /// All checks run before any file changes. Pending edits, or a stale foliation that is
         /// not blocked, give `PendingEdits`. A blocked foliation gives `Blocked`. An event that
-        /// is not a foliation gives `UnsupportedEvents`.
+        /// the engine cannot build gives `UnsupportedEvents`.
         ///
         /// Then the engine does `save`, which removes the old fields file, and writes the new
         /// one. If the write of the fields fails, the definition stays saved with no fields
@@ -562,7 +575,7 @@ mod engine {
         /// refusals of `save_with_fields`.
         fn solved_fields(&self) -> Result<Vec<SolvedField>, ModelError> {
             let foliations = foliations(&self.definition);
-            let blocked = blocked_foliations(&self.definition);
+            let blocked = blocked_foliations(self.recipe());
             let stale = |n: &String| self.stale.contains(n) && !blocked.contains(n);
             if self.has_pending_edits() || foliations.iter().any(stale) {
                 return Err(ModelError::PendingEdits);
@@ -605,14 +618,11 @@ mod engine {
 
         /// The cuts and base restrictions of a foliation. It solves nothing.
         ///
-        /// This is a stub: it always returns an `Instructions` error.
+        /// A name that the recipe does not have gives `UnknownFeature`. A feature that is not
+        /// a foliation gives `UnsupportedEvents`. A blocked foliation gives `Blocked`.
         pub fn extents(&self, feature: &str) -> Result<Vec<Extent>, ModelError> {
-            // The stub does not give this list to the caller.
-            let _ = extents_of(self.recipe(), feature);
-            Err(ModelError::Instructions {
-                feature: feature.to_string(),
-                reason: "the engine cannot give the extents yet".to_string(),
-            })
+            buildable_foliation(self.recipe(), feature)?;
+            Ok(extents_of(self.recipe(), feature))
         }
 
         /// Return the gradient of a feature at each world point. The result is NaN outside
@@ -788,6 +798,11 @@ mod engine {
         /// field of each blocked or removed feature, and makes the bounds and the
         /// stratigraphic groups again. Other recipe features stay stale. A solve that does
         /// not converge gives `NoConvergence`.
+        ///
+        /// Also with no job source, each update applies the cuts and base restrictions of the
+        /// unconformities after the solves (see `extents`). It does this also when it builds
+        /// nothing, so an edit of only the extents needs no solve. With a job source, the
+        /// jobs give the regions.
         pub fn update(&mut self) -> Result<UpdateReport, ModelError> {
             let result = self.build();
             match result {
@@ -832,7 +847,7 @@ mod engine {
                 }
             } else {
                 report.not_built_events = unsupported_events(&self.definition);
-                blocked = blocked_foliations(&self.definition);
+                blocked = blocked_foliations(self.recipe());
                 let foliations = foliations(&self.definition);
                 // The build accepts new slots only in sequence from the end of the list.
                 let mut next = self.model.features.len();
@@ -974,8 +989,8 @@ mod engine {
 
         /// Return the unit id for each of 3n world values.
         ///
-        /// With no job source, a definition that has events that are not foliations gives
-        /// `UnsupportedEvents`.
+        /// With no job source, a definition that has events that the engine cannot build
+        /// gives `UnsupportedEvents`.
         pub fn evaluate_ids(&self, points: &[f64]) -> Result<Vec<i64>, ModelError> {
             if self.job_source.is_none() {
                 let events = unsupported_events(&self.definition);

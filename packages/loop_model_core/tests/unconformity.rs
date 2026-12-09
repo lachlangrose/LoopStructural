@@ -10,10 +10,12 @@
 //! Thus the surface of a source at the value `v` is at `z = level + v`.
 //!
 //! The `us2_` tests edit a built model and check the update.
+//!
+//! The `dis_` tests check the column disagreements of the update report.
 
 pub mod common;
 
-use common::recipe_text_raw;
+use common::{FlatJobs, make_engine, recipe_text_raw};
 use loop_interpolation_core::StandardFactory;
 use loop_model_core::data::{CellValue, DataTarget};
 use loop_model_core::error::ModelError;
@@ -21,7 +23,7 @@ use loop_model_core::fault::Region;
 use loop_model_core::mesh::field::{FieldEval, SupportField};
 use loop_model_core::recipe::{CutEntry, Feature, Keep, UnconformityType};
 use loop_model_core::{
-    Edit, Engine, LoadOptions, Relationship, RowEdit, SettingsBlock, UpdateReport,
+    Disagreement, Edit, Engine, LoadOptions, Relationship, RowEdit, SettingsBlock, UpdateReport,
 };
 use std::io::Read;
 use std::path::Path;
@@ -852,6 +854,289 @@ fn us2_a_failed_update_keeps_the_extents_from_before() {
     assert!(report.built.is_empty(), "built: {:?}", report.built);
     assert_eq!(extents(&engine), before_extents);
     assert_eq!(bits(&engine), before_bits);
+}
+
+// ---------------------------------------------------------------- column disagreements
+
+/// A column marker with a name.
+fn named_marker(name: &str, kind: &str) -> String {
+    format!(r#"{{"name":"{name}","unconformity_type":"{kind}"}}"#)
+}
+
+/// A column unit with the id `id`.
+fn dis_unit(id: u32) -> String {
+    unit(&format!("u{id}"), &format!(r#","id":{id}"#))
+}
+
+fn disagreement(marker: &str, onlap: bool, feature: &str) -> Disagreement {
+    Disagreement {
+        marker: marker.to_string(),
+        onlap,
+        feature: feature.to_string(),
+    }
+}
+
+/// The recipe text of a model with a column. `elements` is in the order from the bottom.
+fn dis_text(
+    features: &[String],
+    list: &[(&str, &str, f64)],
+    elements: &[String],
+    mapping: &str,
+) -> String {
+    let text = with_unconformities(&recipe_text_raw(features), list);
+    with_column(&text, elements, mapping)
+}
+
+/// Build the model. No foliation is blocked. Return the disagreements of the report.
+fn disagreements(
+    features: &[String],
+    list: &[(&str, &str, f64)],
+    elements: &[String],
+    mapping: &str,
+) -> Vec<Disagreement> {
+    built(&dis_text(features, list, elements, mapping))
+        .1
+        .disagreements
+}
+
+#[test]
+fn dis_an_erode_marker_over_an_onlap_entry_is_reported() {
+    let features = [flat("old", 0.0, ""), flat("cover", 0.0, "")];
+    let elements = [dis_unit(1), marker("erode"), dis_unit(2)];
+    let mapping = r#""Group_0":"cover","Group_1":"old""#;
+    let list = [("cover", "onlap", 500.0)];
+    let (engine, report) = built(&dis_text(&features, &list, &elements, mapping));
+
+    assert_eq!(report.disagreements, [disagreement("unc", false, "cover")]);
+    // A disagreement does not stop the build. The list entry applies, not the marker.
+    assert_eq!(sorted(report.built), names(&["cover", "old"]));
+    assert_extent(&engine, "cover", 0.0, |z| z <= 500.0);
+}
+
+#[test]
+fn dis_an_onlap_marker_over_erosional_entries_is_reported_once() {
+    let features = [flat("old", 0.0, ""), flat("cover", 0.0, "")];
+    let elements = [dis_unit(1), marker("onlap"), dis_unit(2)];
+    let mapping = r#""Group_0":"cover","Group_1":"old""#;
+    let list = [("cover", "erosional", 300.0), ("cover", "erosional", 500.0)];
+    let found = disagreements(&features, &list, &elements, mapping);
+    assert_eq!(found, [disagreement("unc", true, "cover")]);
+}
+
+/// The order of the list is the order of the groups: from the top. The bottom group has no
+/// marker below it. Thus its entry is not compared.
+#[test]
+fn dis_2_disagreements_are_in_the_order_of_the_groups() {
+    let features = [
+        flat("bottom", 0.0, ""),
+        flat("middle", 0.0, ""),
+        flat("top", 0.0, ""),
+    ];
+    let elements = [
+        dis_unit(1),
+        named_marker("low", "erode"),
+        dis_unit(2),
+        named_marker("high", "onlap"),
+        dis_unit(3),
+    ];
+    let mapping = r#""Group_0":"top","Group_1":"middle","Group_2":"bottom""#;
+    let list = [
+        ("bottom", "onlap", 500.0),
+        ("middle", "onlap", 500.0),
+        ("top", "erosional", 500.0),
+    ];
+    let found = disagreements(&features, &list, &elements, mapping);
+    let expected = [
+        disagreement("high", true, "top"),
+        disagreement("low", false, "middle"),
+    ];
+    assert_eq!(found, expected);
+}
+
+/// Only "bad" does not agree with its marker.
+#[test]
+fn dis_matching_types_are_not_reported() {
+    let features = [
+        flat("base", 0.0, ""),
+        flat("eroding", 0.0, ""),
+        flat("onlapping", 0.0, ""),
+        flat("bad", 0.0, ""),
+    ];
+    let elements = [
+        dis_unit(1),
+        named_marker("m1", "erode"),
+        dis_unit(2),
+        named_marker("m2", "onlap"),
+        dis_unit(3),
+        named_marker("m3", "erode"),
+        dis_unit(4),
+    ];
+    let mapping = r#""Group_0":"bad","Group_1":"onlapping","Group_2":"eroding","Group_3":"base""#;
+    let list = [
+        ("eroding", "erosional", 500.0),
+        ("onlapping", "onlap", 500.0),
+        ("bad", "onlap", 500.0),
+    ];
+    let found = disagreements(&features, &list, &elements, mapping);
+    assert_eq!(found, [disagreement("m3", false, "bad")]);
+}
+
+/// A cut is not an entry. "target" has a cut and no entry. "source" is the source of the
+/// cut and has no entry. A marker is below each of these 2 groups.
+#[test]
+fn dis_a_feature_with_no_entry_is_not_reported() {
+    let features = [
+        flat("base", 0.0, ""),
+        flat("source", 0.0, ""),
+        flat("bad", 0.0, ""),
+        flat("target", 0.0, &cut_by(&[("source", "above", 500.0)])),
+    ];
+    let elements = [
+        dis_unit(1),
+        named_marker("m1", "erode"),
+        dis_unit(2),
+        named_marker("m2", "onlap"),
+        dis_unit(3),
+        named_marker("m3", "erode"),
+        dis_unit(4),
+    ];
+    let mapping = r#""Group_0":"target","Group_1":"bad","Group_2":"source","Group_3":"base""#;
+    let list = [("bad", "erosional", 500.0)];
+    let found = disagreements(&features, &list, &elements, mapping);
+    assert_eq!(found, [disagreement("m2", true, "bad")]);
+}
+
+/// The entries of "mixed_a" and "mixed_b" have the 2 types, in the 2 orders.
+#[test]
+fn dis_one_entry_of_each_type_is_not_reported() {
+    let features = [
+        flat("base", 0.0, ""),
+        flat("mixed_a", 0.0, ""),
+        flat("mixed_b", 0.0, ""),
+        flat("bad", 0.0, ""),
+    ];
+    let elements = [
+        dis_unit(1),
+        named_marker("m1", "erode"),
+        dis_unit(2),
+        named_marker("m2", "onlap"),
+        dis_unit(3),
+        named_marker("m3", "erode"),
+        dis_unit(4),
+    ];
+    let mapping = r#""Group_0":"bad","Group_1":"mixed_b","Group_2":"mixed_a","Group_3":"base""#;
+    let list = [
+        ("mixed_a", "onlap", 700.0),
+        ("mixed_a", "erosional", 300.0),
+        ("mixed_b", "erosional", 300.0),
+        ("mixed_b", "onlap", 700.0),
+        ("bad", "onlap", 500.0),
+    ];
+    let found = disagreements(&features, &list, &elements, mapping);
+    assert_eq!(found, [disagreement("m3", false, "bad")]);
+}
+
+/// The marker "top" has no unit above it. It does not agree with the entry of the group
+/// below it. Thus an engine that compares it with that group fails.
+#[test]
+fn dis_a_marker_with_no_unit_above_is_not_reported() {
+    let features = [flat("old", 0.0, ""), flat("bad", 0.0, "")];
+    let elements = [
+        dis_unit(1),
+        named_marker("low", "erode"),
+        dis_unit(2),
+        named_marker("top", "erode"),
+    ];
+    let mapping = r#""Group_0":"bad","Group_1":"old""#;
+    let list = [("bad", "onlap", 500.0)];
+    let found = disagreements(&features, &list, &elements, mapping);
+    assert_eq!(found, [disagreement("low", false, "bad")]);
+}
+
+/// The top group has no mapping and no feature has the name `Group_0`. The group below it
+/// maps to a fault, which has an entry. A fault is not a foliation.
+#[test]
+fn dis_a_group_with_no_foliation_is_not_reported() {
+    let features = [fault("f"), flat("old", 0.0, ""), flat("bad", 0.0, "")];
+    let elements = [
+        dis_unit(1),
+        named_marker("m1", "erode"),
+        dis_unit(2),
+        named_marker("m2", "erode"),
+        dis_unit(3),
+        named_marker("m3", "erode"),
+        dis_unit(4),
+    ];
+    let mapping = r#""Group_1":"f","Group_2":"bad","Group_3":"old""#;
+    let list = [("f", "onlap", 500.0), ("bad", "onlap", 500.0)];
+    let found = disagreements(&features, &list, &elements, mapping);
+    assert_eq!(found, [disagreement("m1", false, "bad")]);
+}
+
+#[test]
+fn dis_a_group_with_no_mapping_uses_the_feature_with_its_name() {
+    let features = [flat("old", 0.0, ""), flat("Group_0", 0.0, "")];
+    let elements = [dis_unit(1), marker("erode"), dis_unit(2)];
+    let list = [("Group_0", "onlap", 500.0)];
+    let found = disagreements(&features, &list, &elements, r#""Group_1":"old""#);
+    assert_eq!(found, [disagreement("unc", false, "Group_0")]);
+}
+
+/// Only the marker immediately below the lowest unit of a group is compared. Each group
+/// above the bottom group has 2 markers below it, and the group of "bad" has 2 units.
+#[test]
+fn dis_of_2_adjacent_markers_only_the_upper_one_is_compared() {
+    let features = [
+        flat("base", 0.0, ""),
+        flat("bad", 0.0, ""),
+        flat("good", 0.0, ""),
+    ];
+    let elements = [
+        dis_unit(1),
+        named_marker("bad_low", "onlap"),
+        named_marker("bad_high", "erode"),
+        dis_unit(2),
+        dis_unit(3),
+        named_marker("good_low", "erode"),
+        named_marker("good_high", "onlap"),
+        dis_unit(4),
+    ];
+    let mapping = r#""Group_0":"good","Group_1":"bad","Group_2":"base""#;
+    let list = [("bad", "onlap", 500.0), ("good", "onlap", 500.0)];
+    let found = disagreements(&features, &list, &elements, mapping);
+    assert_eq!(found, [disagreement("bad_high", false, "bad")]);
+}
+
+#[test]
+fn dis_a_second_update_with_no_edit_reports_the_same_list() {
+    let features = [flat("old", 0.0, ""), flat("cover", 0.0, "")];
+    let elements = [dis_unit(1), marker("erode"), dis_unit(2)];
+    let mapping = r#""Group_0":"cover","Group_1":"old""#;
+    let list = [("cover", "onlap", 500.0)];
+    let (mut engine, first) = built(&dis_text(&features, &list, &elements, mapping));
+
+    let second = engine.update().expect("second update");
+
+    assert!(second.built.is_empty(), "built: {:?}", second.built);
+    let expected = [disagreement("unc", false, "cover")];
+    assert_eq!(first.disagreements, expected);
+    assert_eq!(second.disagreements, expected);
+}
+
+#[test]
+fn dis_an_update_with_a_job_source_reports_the_list() {
+    // `FlatJobs` makes the data of each feature. Thus the recipe has none.
+    let features = ["old", "cover"].map(|n| format!(r#"{{"kind":"foliation","name":"{n}"}}"#));
+    let elements = [dis_unit(1), marker("erode"), dis_unit(2)];
+    let mapping = r#""Group_0":"cover","Group_1":"old""#;
+    let list = [("cover", "onlap", 500.0)];
+    let mut engine = make_engine(&dis_text(&features, &list, &elements, mapping), 1);
+    engine.set_job_source(FlatJobs::new(&["old", "cover"], 0.0));
+
+    let report = engine.update().expect("update");
+
+    assert_eq!(report.built, names(&["old", "cover"]));
+    assert_eq!(report.disagreements, [disagreement("unc", false, "cover")]);
 }
 
 // ---------------------------------------------------------------- golden cases
