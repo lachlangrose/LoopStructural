@@ -226,7 +226,7 @@
     One test: a cut foliation with no value left is saved and loaded.
     Use a temporary folder and remove it.
 
-- [ ] T017 [US3] [M] Load the foliations with unconformities and apply their extents (plan D6, FR-008).
+- [x] T017 [US3] [M] Load the foliations with unconformities and apply their extents (plan D6, FR-008).
   - Files: `packages/loop_model_core/src/load.rs`
   - Needs: T011, T016
   - Wave: 10

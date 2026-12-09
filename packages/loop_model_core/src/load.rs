@@ -1,10 +1,12 @@
 //! The load of a model from a recipe: the recipe digest and the model from solved fields.
 
 use crate::error::ModelError;
+use crate::extents::apply_extents;
 use crate::fault::profile::{Profile, Profile1};
 use crate::fault::{BlockSettings, Extension, Fault, FaultChain, GridField};
 use crate::fields_file::{FieldGrid, FieldSupport, SolvedField, SolvedFields};
 use crate::groups::column_groups;
+use crate::instructions::blocked_foliations;
 use crate::mesh::field::{SupportField, TetraField};
 use crate::mesh::search::Search;
 use crate::model::{Feature, Model};
@@ -565,11 +567,14 @@ fn none<T>(list: &Option<Vec<T>>) -> bool {
 
 /// Make the model of the solved fields. `order` is the build order of the recipe.
 ///
-/// The load makes a fault that has no cutter, region, abut or splay, with a profile that it
-/// can make, and a foliation that has no fault, cut, region or fold. A fault needs structured
-/// grids. A foliation can have a structured grid or a tetrahedral mesh. Any other feature is
-/// not in the model: the caller keeps it stale. The stratigraphic groups come from the recipe
-/// column; a group whose feature is not in the model has no unit.
+/// The load makes a fault that has no cutter, region, fault, abut or splay, with a profile
+/// that it can make, and a foliation that is not blocked (see `blocked_foliations`). A fault
+/// needs structured grids. A foliation can have a structured grid or a tetrahedral mesh.
+///
+/// The load then applies the cuts and base restrictions of the unconformities to the
+/// foliations. A foliation whose cut source has no field is not loaded. Any feature that is
+/// not loaded is not in `Loaded::indices`: the caller keeps it stale. The stratigraphic
+/// groups come from the recipe column; a group whose feature is not loaded has no unit.
 pub(crate) fn model_from_fields(
     recipe: &Recipe,
     order: &[String],
@@ -586,6 +591,7 @@ pub(crate) fn model_from_fields(
         .flatten()
         .map(|f| (f.name(), f))
         .collect();
+    let blocked = blocked_foliations(recipe);
     let mut indices = HashMap::new();
     model.features = vec![None; order.len()];
     for (index, name) in order.iter().enumerate() {
@@ -631,26 +637,25 @@ pub(crate) fn model_from_fields(
                     _ => None,
                 }
             }
-            recipe::Feature::Foliation(e)
-                if none(&e.cut_by) && none(&e.regions) && none(&e.faults) && e.fold.is_none() =>
-            {
-                field(name)
-                    .map(|f| support_field(f, frame))
-                    .transpose()?
-                    .flatten()
-                    .map(|field| Feature {
-                        name: name.clone(),
-                        field,
-                        order: Vec::new(),
-                        regions: Vec::new(),
-                    })
-            }
+            recipe::Feature::Foliation(_) if !blocked.contains(name) => field(name)
+                .map(|f| support_field(f, frame))
+                .transpose()?
+                .flatten()
+                .map(|field| Feature {
+                    name: name.clone(),
+                    field,
+                    order: Vec::new(),
+                    regions: Vec::new(),
+                }),
             _ => None,
         };
         if let Some(feature) = built {
             model.features[index] = Some(Arc::new(feature));
             indices.insert(name.clone(), index);
         }
+    }
+    for name in apply_extents(recipe, &blocked, &indices, &mut model) {
+        indices.remove(&name);
     }
     // `indices` has only the features that have a field.
     model.groups = Arc::new(column_groups(recipe, &indices)?);
@@ -746,6 +751,39 @@ model:
         let values = nodes.iter().map(|p| p[2]).collect();
         let loaded = load(FieldSupport::P2 { support_json }, values).expect("load");
         check_z(&loaded);
+    }
+
+    #[test]
+    fn a_target_of_a_cut_source_with_no_field_is_not_loaded() {
+        let text = r#"
+schema: LoopStructural.GeologicalModelRecipe
+version: 2
+model:
+  bounding_box: {origin: [0, 10, 20], maximum: [2, 14, 26], nsteps: [3, 3, 3]}
+  features:
+    - {kind: foliation, name: a}
+    - {kind: foliation, name: b, cut_by: [{feature: a, keep: above, value: 0}]}
+  stratigraphic_column:
+    elements:
+      - {name: low, id: 1}
+    group_mapping: {Group_0: b}
+"#;
+        let recipe = recipe::parse(text, false).expect("recipe");
+        // The file has the field of the target `b`, but not the field of its source `a`.
+        let fields = SolvedFields {
+            fields: vec![SolvedField {
+                name: "b".to_string(),
+                support: FieldSupport::Tet(tet_grid([3, 3, 3])),
+                values: vec![0.0; 27],
+            }],
+        };
+        let order = ["a".to_string(), "b".to_string()];
+        let loaded = model_from_fields(&recipe, &order, &fields).expect("load");
+        assert!(loaded.indices.is_empty());
+        assert!(loaded.model.features.iter().all(Option::is_none));
+        let groups = &loaded.model.groups;
+        assert_eq!(groups.len(), 1);
+        assert!(groups[0].feature.is_none() && groups[0].units.is_empty());
     }
 
     /// Check that the load of a bad field is a recipe error.
