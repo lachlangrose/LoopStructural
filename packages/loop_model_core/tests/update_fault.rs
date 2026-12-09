@@ -32,8 +32,11 @@ fn options() -> LoadOptions {
 }
 
 /// Make an engine with the real methods and no job source.
+///
+/// Each declared fault with no history event gets an event that acts on no group.
 fn engine(text: &str) -> Model {
-    Model::from_recipe_str(text, true, None, Arc::new(StandardFactory), options()).expect("engine")
+    let text = common::with_fault_events(text);
+    Model::from_recipe_str(&text, true, None, Arc::new(StandardFactory), options()).expect("engine")
 }
 
 /// Make an engine and do the first update.
@@ -64,7 +67,11 @@ fn cross(a: [f64; 3], b: [f64; 3]) -> [f64; 3] {
 /// unit vectors at right angles. The data has 9 value rows on the plane and 1 normal row.
 /// The profile moves the side of the positive normal by `THROW` along the slip vector.
 fn fault(name: &str, normal: [f64; 3], slip: [f64; 3]) -> String {
-    let center = [500.0, 500.0, 500.0];
+    fault_at(name, [500.0, 500.0, 500.0], normal, slip)
+}
+
+/// The fault of `fault` with a plane through `center`.
+fn fault_at(name: &str, center: [f64; 3], normal: [f64; 3], slip: [f64; 3]) -> String {
     let across = cross(normal, slip);
     let mut rows = Vec::new();
     for s in [-300.0, 0.0, 300.0] {
@@ -74,7 +81,7 @@ fn fault(name: &str, normal: [f64; 3], slip: [f64; 3]) -> String {
         }
     }
     rows.push(json!([
-        500.0, 500.0, 500.0, null, normal[0], normal[1], normal[2], 0.0
+        center[0], center[1], center[2], null, normal[0], normal[1], normal[2], 0.0
     ]));
     let entry = json!({
         "kind": "fault",
@@ -269,21 +276,56 @@ fn s3_first_update_builds_each_fault_once_before_its_foliations() {
 
 #[test]
 fn s3_unit_ids_work_with_a_fault() {
-    let elements = [
-        r#"{"name":"lower","uuid":"u1","id":1,"max_value":300}"#,
-        r#"{"name":"upper","uuid":"u2","id":2,"min_value":300}"#,
-    ];
-    let features = [fault_a(), plain("A", &["a"])];
-    let column = format!(
-        r#""stratigraphic_column":{{"elements":[{}],"group_mapping":{{"Group_0":"A"}}}}"#,
-        elements.join(",")
+    // Spec 020: the group "A" of the history has the units "lower" (id 1, from 0 to 300) and
+    // "upper" (id 2). Its rows are in the model table, with the value z. The fault event is
+    // after the group, so the fault acts on "A".
+    let mut rows = Vec::new();
+    for p in data_points() {
+        let unit = if p[2] < 300.0 { "lower" } else { "upper" };
+        rows.push(json!([
+            unit, "value", p[0], p[1], p[2], p[2], null, null, null
+        ]));
+        rows.push(json!([
+            unit,
+            "orientation",
+            p[0],
+            p[1],
+            p[2],
+            null,
+            0,
+            0,
+            1
+        ]));
+    }
+    let mut root: serde_json::Value =
+        serde_json::from_str(&recipe_text_raw(&[fault_a()])).expect("recipe text");
+    root["model"]["history"] = json!([
+        {"kind": "unit", "name": "lower", "id": 1, "thickness": 300.0, "group": {
+            "name": "A", "mode": "values", "base_value": 0.0,
+            "settings": {"nelements": 1000, "interpolatortype": "FDI"}}},
+        {"kind": "unit", "name": "upper", "id": 2},
+        {"kind": "fault", "feature": "a"},
+    ]);
+    root["model"]["data_source"] = json!({"kind": "inline", "dataframe": {
+        "columns": ["unit", "kind", "X", "Y", "Z", "val", "nx", "ny", "nz"],
+        "data": rows,
+    }});
+    let engine = built(&root.to_string());
+    let faults = engine
+        .recipe()
+        .model
+        .features
+        .iter()
+        .flatten()
+        .find_map(|f| match f {
+            loop_model_core::recipe::Feature::Foliation(e) if e.name == "A" => e.faults.clone(),
+            _ => None,
+        });
+    assert_eq!(
+        faults,
+        Some(names(&["a"])),
+        "the history gives the fault to A"
     );
-    let text = recipe_text_raw(&features).replacen(
-        r#""stratigraphic_column":{"elements":[],"group_mapping":{}}"#,
-        &column,
-        1,
-    );
-    let engine = built(&text);
 
     let points = [
         [300.0, 500.0, 150.0],
@@ -470,8 +512,7 @@ fn s3_the_order_of_the_faults_of_a_foliation_is_the_order_of_its_list() {
 
 #[test]
 fn s3_an_fault_throw_builds_from_the_recipe_to_values() {
-    let path = Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../../tests/model_golden/cases/an_fault_throw/recipe.yaml");
+    let path = v3_recipe_of("an_fault_throw");
     let mut engine = Model::from_recipe_file(&path, Arc::new(StandardFactory), options())
         .expect("engine of the golden recipe");
 
@@ -564,7 +605,13 @@ fn assert_fault_blocked(engine: &Model, fault: &str) {
 /// blocked: they build too.
 #[track_caller]
 fn assert_blocks(features: &[String], faults: &[&str], foliations: &[&str], free: &[&str]) {
-    let mut engine = engine(&recipe_text_raw(features));
+    assert_blocks_text(&recipe_text_raw(features), faults, foliations, free);
+}
+
+/// `assert_blocks` for the recipe text `text`.
+#[track_caller]
+fn assert_blocks_text(text: &str, faults: &[&str], foliations: &[&str], free: &[&str]) {
+    let mut engine = engine(text);
     let report = engine.update().expect("the update builds the rest");
     assert_eq!(
         sorted(report.built.clone()),
@@ -648,32 +695,38 @@ fn s3_a_domain_fault_is_blocked() {
 }
 
 #[test]
-fn s3_a_fault_cut_by_a_source_that_is_no_foliation_is_blocked() {
+fn s3_a_declared_cut_of_a_fault_is_a_load_error() {
+    // Spec 020: the history gives the cuts of a fault (an erode after the fault). A fault
+    // with a `cut_by` list is refused, so a fault cut by a source that is no foliation (for
+    // example a fault) cannot be made. The blocked rule keeps this condition (plan D5).
     let cut = json!({"cut_by": [{"feature": "g", "keep": "below", "value": 0.0}]});
     let features = [
         with_keys(fault("f", [1.0, 0.0, 0.0], [0.0, 0.0, 1.0]), cut),
         fault("g", [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]),
-        fault_c(),
-        plain("A", &["c"]),
-        plain("B", &["f"]),
     ];
-    // "g" is only a cut source. No link names it, so D5 does not block it.
-    assert_blocks(&features, &["f"], &["B"], &["g"]);
+    let text = common::with_fault_events(&recipe_text_raw(&features));
+    let result = Model::from_recipe_str(&text, true, None, Arc::new(StandardFactory), options());
+    match result {
+        Err(ModelError::Recipe { reason, .. }) => assert!(reason.contains("cut_by"), "{reason}"),
+        other => panic!("a Recipe error is expected, found {:?}", other.map(|_| ())),
+    }
 }
 
 #[test]
 fn s3_a_fault_cut_by_a_blocked_source_is_blocked() {
-    // The region blocks "S", and "S" blocks the cut of "f".
-    let region = json!({"regions": [{"kind": "positive", "feature": "A"}]});
-    let cut = json!({"cut_by": [{"feature": "S", "keep": "below", "value": 0.0}]});
+    // The group "S" is in interfaces mode with a mesh method, so it is blocked (spec 020).
+    // The erode after "f" cuts "f" by "S", so "f" is blocked too.
     let features = [
-        with_keys(plain("S", &[]), region),
-        with_keys(fault("f", [1.0, 0.0, 0.0], [0.0, 0.0, 1.0]), cut),
+        fault("f", [1.0, 0.0, 0.0], [0.0, 0.0, 1.0]),
         fault_c(),
         plain("A", &["c"]),
         plain("B", &["f"]),
     ];
-    assert_blocks(&features, &["f"], &["S", "B"], &[]);
+    let mut root: serde_json::Value = serde_json::from_str(&cut_text(&features)).expect("cut text");
+    let group = &mut root["model"]["history"][2]["group"];
+    group["mode"] = json!("interfaces");
+    group["settings"]["interpolatortype"] = json!("PLI");
+    assert_blocks_text(&root.to_string(), &["f"], &["S", "B"], &[]);
 }
 
 // A fault cut by a surface that it moves is a cycle of relations (the fault is in the list
@@ -682,13 +735,13 @@ fn s3_a_fault_cut_by_a_blocked_source_is_blocked() {
 
 #[test]
 fn s3_a_fault_cut_by_a_surface_that_it_moves_is_a_load_error() {
-    let cut = json!({"cut_by": [{"feature": "S", "keep": "below", "value": 0.0}]});
-    let features = [
-        with_keys(fault("f", [1.0, 0.0, 0.0], [0.0, 0.0, 1.0]), cut),
-        plain("S", &["f"]),
-    ];
+    // The erode after "f" cuts "f" by the group function "S", and "f" acts on "S".
+    let mut root: serde_json::Value =
+        serde_json::from_str(&cut_text(&[fault("f", [1.0, 0.0, 0.0], [0.0, 0.0, 1.0])]))
+            .expect("cut text");
+    root["model"]["history"][0]["acts_on"] = json!(["S"]);
     let result = Model::from_recipe_str(
-        &recipe_text_raw(&features),
+        &root.to_string(),
         true,
         None,
         Arc::new(StandardFactory),
@@ -968,7 +1021,7 @@ impl MethodFactory for Counting {
 #[test]
 fn s3_instructions_call_no_method_factory() {
     let calls = Arc::new(AtomicUsize::new(0));
-    let text = recipe_text_raw(&[fault_a(), plain("A", &["a"])]);
+    let text = common::with_fault_events(&recipe_text_raw(&[fault_a(), plain("A", &["a"])]));
     let mut engine = Model::from_recipe_str(
         &text,
         true,
@@ -1004,6 +1057,14 @@ const UNCUT_CASES: [&str; 8] = [
     "ex_fault_4_minor_axis_6",
 ];
 
+/// Return the version 3 recipe of the golden case `case`. The tests run in parallel and
+/// convert one at a time.
+fn v3_recipe_of(case: &str) -> std::path::PathBuf {
+    static CONVERT: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    let _guard = CONVERT.lock().unwrap_or_else(|e| e.into_inner());
+    common::v3::v3_recipe(&case_dir(case).join("recipe.yaml"))
+}
+
 fn case_dir(case: &str) -> std::path::PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("../../tests/model_golden/cases")
@@ -1011,13 +1072,12 @@ fn case_dir(case: &str) -> std::path::PathBuf {
 }
 
 /// Make an engine from a golden recipe, with no solved fields, and do the first update.
+///
+/// The case recipe has version 2 text. The test uses the version 3 recipe of the converter.
 fn golden(case: &str) -> Model {
-    let mut engine = Model::from_recipe_file(
-        &case_dir(case).join("recipe.yaml"),
-        Arc::new(StandardFactory),
-        options(),
-    )
-    .expect("engine of the golden recipe");
+    let mut engine =
+        Model::from_recipe_file(&v3_recipe_of(case), Arc::new(StandardFactory), options())
+            .expect("engine of the golden recipe");
     engine.update().expect("update");
     engine
 }
@@ -1205,7 +1265,7 @@ fn gold_uncut_advanced_1_gives_the_reference_unit_ids() {
     let npy = npyz::NpyFile::new(bytes.as_slice()).expect("npy");
     assert_eq!(npy.shape(), CELLS.map(|n| n as u64));
     assert_eq!(npy.order(), npyz::Order::C);
-    let expected = npy.into_vec::<i32>().expect("int32 values");
+    let mut expected = npy.into_vec::<i32>().expect("int32 values");
     assert_eq!(ids.len(), expected.len());
 
     // The cut of the model is the unconformity at 0, which is also a unit boundary.
@@ -1244,6 +1304,40 @@ fn gold_uncut_advanced_1_gives_the_reference_unit_ids() {
     let strati = distances("supergroup_0");
     let fault_distance: Vec<Vec<(f64, f64)>> = FAULTS.iter().map(|f| distances(f)).collect();
 
+    // Spec 020 changed the reference ids of this column (see `unconformity.rs`,
+    // `golden_ex_advanced_1_map_processor`): "Pyradie_Formation" is the basement, and the top
+    // unit is open above. Also, the basement id is the id where no group has a value (see the
+    // table "Changed references" of `specs/020-geological-history/verification.md`). Thus the
+    // reference id -1 below the value 0 or with no value is the basement id, and the
+    // reference id -1 above the top boundary is the id of the top unit.
+    let history = engine.history();
+    let group = history
+        .groups
+        .iter()
+        .find(|g| g.function == "supergroup_0")
+        .expect("the group of supergroup_0");
+    let basement = history.basement.as_ref().expect("a basement").id;
+    let top_unit = group.units.last().expect("a top unit").id;
+    let top = *levels
+        .iter()
+        .max_by(|a, b| a.total_cmp(b))
+        .expect("a top boundary");
+    let (mut below, mut above) = (0, 0);
+    for (id, (value, _)) in expected.iter_mut().zip(&strati) {
+        if *id != -1 {
+            continue;
+        }
+        if value.is_nan() || *value < 0.0 {
+            *id = i32::try_from(basement).expect("an i32 id");
+            below += 1;
+        } else if *value > top {
+            *id = i32::try_from(top_unit).expect("an i32 id");
+            above += 1;
+        }
+    }
+    println!("changed reference ids: below={below} above={above}");
+    assert!(below > 0 && above > 0, "the change has no point");
+
     let (mut compared, mut different) = (0, 0);
     for i in 0..ids.len() {
         let (value, norm) = strati[i];
@@ -1263,11 +1357,10 @@ fn gold_uncut_advanced_1_gives_the_reference_unit_ids() {
 
 // ---- spec 019 S4: cut faults and faulted bases (FR-007, FR-014) ----
 
-/// A fault on the plane x = 500 that is kept where the field of `source` is at or below
-/// `level`. The slip is vertical.
-fn cut_fault(name: &str, source: &str, level: f64) -> String {
-    let cut = json!({"cut_by": [{"feature": source, "keep": "below", "value": level}]});
-    with_keys(fault(name, [1.0, 0.0, 0.0], [0.0, 0.0, 1.0]), cut)
+/// The fault "f" on the plane x = 500. The slip is vertical. The history of `cut_text` cuts
+/// it.
+fn cut_fault() -> String {
+    fault("f", [1.0, 0.0, 0.0], [0.0, 0.0, 1.0])
 }
 
 /// The text of `entry` with the cut of `source` at `level` (keep below).
@@ -1276,24 +1369,64 @@ fn cut_by(entry: String, source: &str, level: f64) -> String {
     with_keys(entry, cut)
 }
 
+/// The rows of the model table for the unit "s1" of the group "S": the value is `z` and the
+/// normal points up.
+fn source_rows() -> Vec<serde_json::Value> {
+    let mut rows = Vec::new();
+    for p in data_points() {
+        rows.push(json!([
+            "s1", "value", p[0], p[1], p[2], p[2], null, null, null
+        ]));
+        rows.push(json!([
+            "s1",
+            "orientation",
+            p[0],
+            p[1],
+            p[2],
+            null,
+            0,
+            0,
+            1
+        ]));
+    }
+    rows
+}
+
+/// The recipe text of `features` with the history of the cut (spec 020): the fault "f"
+/// (the oldest event, it acts on no group), an erode and the group "S" in values mode with
+/// the base value `CUT_LEVEL`. The erode cuts "f" by "S": "f" is kept where the field of "S"
+/// is at or below `CUT_LEVEL`. The field of "S" has the value z.
+fn cut_text(features: &[String]) -> String {
+    let mut root: serde_json::Value =
+        serde_json::from_str(&recipe_text_raw(features)).expect("recipe text");
+    root["model"]["history"] = json!([
+        {"kind": "fault", "feature": "f", "acts_on": []},
+        {"kind": "unconformity", "name": "e", "type": "erode"},
+        {"kind": "unit", "name": "s1", "id": 1, "thickness": 1000.0, "group": {
+            "name": "S", "mode": "values", "base_value": CUT_LEVEL,
+            "settings": {"nelements": 1000, "interpolatortype": "FDI"}}},
+    ]);
+    root["model"]["data_source"] = json!({"kind": "inline", "dataframe": {
+        "columns": ["unit", "kind", "X", "Y", "Z", "val", "nx", "ny", "nz"],
+        "data": source_rows(),
+    }});
+    root.to_string()
+}
+
 /// The model of the tests of the cut: the source "S" has the value z, so it is 650 on the
 /// plane z = 650. The fault "f" is kept below it. "A" is moved by "f". "B" has no fault.
-fn cut_model() -> Vec<String> {
+fn cut_model() -> String {
     let chain = cut_chain();
-    vec![
-        plain("S", &[]),
-        cut_fault("f", "S", CUT_LEVEL),
+    cut_text(&[
+        cut_fault(),
         restored_plain(&chain, "A", &["f"]),
         plain("B", &[]),
-    ]
+    ])
 }
 
 /// The source "S" and the cut fault "f" alone. The fault has the index 0 in the chain.
 fn cut_chain() -> Model {
-    built(&recipe_text_raw(&[
-        plain("S", &[]),
-        cut_fault("f", "S", CUT_LEVEL),
-    ]))
+    built(&cut_text(&[cut_fault()]))
 }
 
 /// A foliation with the faults `list`. Its data are consistent with the restore through the
@@ -1313,7 +1446,7 @@ const CUT_LEVEL: f64 = 650.0;
 
 #[test]
 fn s4_a_cut_fault_moves_points_only_where_the_cut_keeps_it() {
-    let engine = built(&recipe_text_raw(&cut_model()));
+    let engine = built(&cut_model());
     let point = |x: f64, z: f64| [x, 500.0, z];
     for z in KEPT {
         let d = engine
@@ -1345,7 +1478,7 @@ fn s4_a_cut_fault_moves_points_only_where_the_cut_keeps_it() {
 
 #[test]
 fn s4_the_field_of_a_cut_fault_has_no_value_outside_the_cut() {
-    let engine = built(&recipe_text_raw(&cut_model()));
+    let engine = built(&cut_model());
     let v = values(
         &engine,
         "f",
@@ -1357,8 +1490,17 @@ fn s4_the_field_of_a_cut_fault_has_no_value_outside_the_cut() {
 
 #[test]
 fn s4_a_change_of_the_data_of_a_cut_source_builds_the_source_and_the_users_of_the_fault() {
-    let mut engine = built(&recipe_text_raw(&cut_model()));
-    engine.edit(set_cell("S", 0, "val", 230.0)).expect("edit");
+    let mut engine = built(&cut_model());
+    // The rows of "S" are in the model table (spec 020).
+    let edit = Edit::Data {
+        target: DataTarget::Model,
+        rows: RowEdit::Set {
+            row: 0,
+            column: "val".to_string(),
+            value: CellValue::Float(230.0),
+        },
+    };
+    engine.edit(edit).expect("edit");
     let report = engine.update().expect("update");
     // The fault frame has no new solve: its 3 jobs are not in the reports.
     assert_eq!(sorted(report.built.clone()), names(&["A", "S"]));
@@ -1375,7 +1517,7 @@ fn s4_a_change_of_the_data_of_a_cut_source_builds_the_source_and_the_users_of_th
 
 #[test]
 fn s4_a_change_of_the_data_of_a_cut_fault_builds_the_fault_and_its_users() {
-    let mut engine = built(&recipe_text_raw(&cut_model()));
+    let mut engine = built(&cut_model());
     engine.edit(set_cell("f", 0, "Z", 210.0)).expect("edit");
     let report = engine.update().expect("update");
     assert_eq!(sorted(report.built.clone()), names(&["A", "f"]));
@@ -1428,11 +1570,10 @@ fn s4_a_faulted_foliation_that_is_cut_by_a_foliation_has_no_value_outside_the_cu
     // "F" has a cut fault and a cut by "S". It is NaN above the level of "S".
     let chain = cut_chain();
     let features = [
-        plain("S", &[]),
-        cut_fault("f", "S", CUT_LEVEL),
+        cut_fault(),
         cut_by(restored_plain(&chain, "F", &["f"]), "S", CUT_LEVEL),
     ];
-    let engine = built(&recipe_text_raw(&features));
+    let engine = built(&cut_text(&features));
     let v = values(
         &engine,
         "F",
@@ -1469,13 +1610,14 @@ fn temp_dir(tag: &str) -> std::path::PathBuf {
 // This test needs the save and the load of the fields of cut faults (T035): it fails until then.
 #[test]
 fn s4_a_load_of_a_saved_model_keeps_the_cuts() {
-    let mut features = cut_model();
-    features.push(cut_by(
-        restored_plain(&cut_chain(), "F", &["f"]),
-        "S",
-        500.0,
-    ));
-    let engine = built(&recipe_text_raw(&features));
+    let chain = cut_chain();
+    let features = [
+        cut_fault(),
+        restored_plain(&chain, "A", &["f"]),
+        plain("B", &[]),
+        cut_by(restored_plain(&chain, "F", &["f"]), "S", 500.0),
+    ];
+    let engine = built(&cut_text(&features));
     let dir = temp_dir("cuts");
     let path = dir.join("model.json");
     engine.save_with_fields(&path).expect("save with fields");
@@ -1748,13 +1890,29 @@ fn gold_cut_cases_give_the_reference_unit_ids() {
         if failed {
             continue;
         }
-        let (mut compared, mut different) = (0, 0);
+        // Spec 020 changed the reference ids of these cases (see the table "Changed
+        // references" of `specs/020-geological-history/verification.md`): `series4` is
+        // dropped, the top unit is open above, and the basement fills the space below. Thus a
+        // reference id that has no unit in the history (-1 or the id of `series4`) is not
+        // compared.
+        let history = engine.history();
+        let known: std::collections::BTreeSet<i64> = history
+            .groups
+            .iter()
+            .flat_map(|g| g.units.iter())
+            .chain(history.basement.iter())
+            .map(|u| u.id)
+            .collect();
+        let (mut compared, mut different, mut unknown) = (0, 0, 0);
         for i in 0..ids.len() {
-            if !near[i] {
+            if !known.contains(&i64::from(expected[i])) {
+                unknown += 1;
+            } else if !near[i] {
                 compared += 1;
                 different += usize::from(ids[i] != i64::from(expected[i]));
             }
         }
+        println!("{case}: {unknown} reference ids have no unit in the history");
         if compared == 0 {
             failures.push(format!("{case}: no point is compared"));
         } else if different != 0 {
@@ -2259,4 +2417,58 @@ fn s6_a_save_with_a_blocked_fault_is_refused() {
         }
         other => panic!("Blocked or UnsupportedEvents is expected, found {other}"),
     }
+}
+
+// ---- spec 020 OP10: two faults of one history level that intersect ----
+
+/// The part of the text of the warning for two faults of one level.
+const LEVEL_WARNING: &str = "intersect, but no relation is stated";
+
+/// The recipe text of `features` with the history `events`.
+fn with_events(features: &[String], events: serde_json::Value) -> String {
+    let history = format!(r#""history":{events}"#);
+    recipe_text_raw(features).replacen(r#""history":[]"#, &history, 1)
+}
+
+/// The warnings of the report about two faults of one level.
+fn level_warnings(report: &loop_model_core::UpdateReport) -> Vec<String> {
+    let warnings = report.warnings.iter();
+    warnings
+        .filter(|w| w.contains(LEVEL_WARNING))
+        .cloned()
+        .collect()
+}
+
+#[test]
+fn op10_two_intersecting_faults_of_one_level_with_no_relation_give_a_warning() {
+    // The 2 fault events are next to each other, so they are one level.
+    let events = json!([
+        {"kind": "fault", "feature": "a"},
+        {"kind": "fault", "feature": "b"},
+    ]);
+    let mut engine = engine(&with_events(&[fault_a(), fault_b()], events));
+    let report = engine.update().expect("update");
+    assert_eq!(sorted(report.built.clone()), names(&["a", "b"]));
+    let warnings = level_warnings(&report);
+    assert_eq!(warnings.len(), 1, "{:?}", report.warnings);
+    assert!(warnings[0].contains("faults a and b"), "{}", warnings[0]);
+    // An update that builds no frame gives no warning.
+    let report = engine.update().expect("second update");
+    assert!(report.built.is_empty(), "{:?}", report.built);
+    assert!(level_warnings(&report).is_empty(), "{:?}", report.warnings);
+}
+
+#[test]
+fn op10_two_faults_of_one_level_that_do_not_intersect_give_no_warning() {
+    // "a" is on the plane x = 500. "p" is on the plane x = 200: the 2 surfaces are parallel.
+    let parallel = fault_at("p", [200.0, 500.0, 500.0], [1.0, 0.0, 0.0], [0.0, 0.0, 1.0]);
+    let events = json!([
+        {"kind": "fault", "feature": "a"},
+        {"kind": "fault", "feature": "p"},
+    ]);
+    let report = engine(&with_events(&[fault_a(), parallel], events))
+        .update()
+        .expect("update");
+    assert_eq!(sorted(report.built.clone()), names(&["a", "p"]));
+    assert!(level_warnings(&report).is_empty(), "{:?}", report.warnings);
 }

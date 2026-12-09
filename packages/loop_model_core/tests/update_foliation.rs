@@ -243,7 +243,7 @@ fn us1_a_fault_blocks_its_foliation_and_the_report_names_both() {
         flat("faulted", 0.0, r#","faults":["f"]"#, false),
         flat("clean", 0.0, "", false),
     ];
-    let mut engine = engine(&with_fault(&features));
+    let mut engine = engine(&common::with_fault_events(&with_fault(&features)));
 
     let report = engine.update().expect("update");
     assert_eq!(report.built, names(&["clean"]));

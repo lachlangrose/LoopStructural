@@ -2,6 +2,8 @@
 
 #![cfg(feature = "recipe")]
 
+pub mod common;
+
 use loop_common_core::error::CoreError;
 use loop_common_core::factory::{MethodFactory, SupportSpec};
 use loop_common_core::grid::StructuredGrid3D;
@@ -280,13 +282,21 @@ fn recipe_of(case: &str) -> PathBuf {
         .join("recipe.yaml")
 }
 
+/// Return the version 3 recipe of the golden case `case`. The tests run in parallel and
+/// convert one at a time.
+fn v3_recipe_of(case: &str) -> PathBuf {
+    static CONVERT: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    let _guard = CONVERT.lock().unwrap_or_else(|e| e.into_inner());
+    common::v3::v3_recipe(&recipe_of(case))
+}
+
 /// Load the engine of a golden recipe. No solve is possible, because the factory panics.
 fn engine_of(case: &str) -> Model {
     let opts = LoadOptions {
         solved_fields: false,
         threads: 1,
     };
-    Model::from_recipe_file(&recipe_of(case), Arc::new(PanicFactory), opts)
+    Model::from_recipe_file(&v3_recipe_of(case), Arc::new(PanicFactory), opts)
         .unwrap_or_else(|e| panic!("{case}: {e}"))
 }
 
@@ -642,21 +652,38 @@ fn rename_fault(recipe: &mut Value, name: &str) {
     }
 }
 
-/// Return the result of the instructions of the fault `fault` of a recipe. The factory
-/// panics.
-fn fault_result(recipe: &Value, fault: &str) -> Result<FaultInstructions, ModelError> {
+/// Convert a version 2 recipe (JSON) to version 3 and load it. The factory panics.
+///
+/// The converter writes the recipe and its model table into a new temporary folder. The load
+/// reads all data, so the folder is removed after the load.
+fn v3_engine(recipe: &Value) -> Result<Model, ModelError> {
+    static COUNTER: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+    let count = COUNTER.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    let folder = std::env::temp_dir().join(format!("loop_ifault_{}_{count}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&folder);
+    std::fs::create_dir_all(&folder).expect("temporary folder");
+    let converted =
+        common::v3::convert::convert(&recipe.to_string(), true, None).map_err(|reason| {
+            ModelError::Recipe {
+                path: "conversion to version 3".to_string(),
+                reason,
+            }
+        })?;
+    let path = folder.join("recipe.json");
+    common::v3::convert::write(&converted, &path).expect("write the version 3 recipe");
     let opts = LoadOptions {
         solved_fields: false,
         threads: 1,
     };
-    let engine = Model::from_recipe_str(
-        &recipe.to_string(),
-        true,
-        None,
-        Arc::new(PanicFactory),
-        opts,
-    )?;
-    engine.fault_instructions(fault)
+    let engine = Model::from_recipe_file(&path, Arc::new(PanicFactory), opts);
+    let _ = std::fs::remove_dir_all(&folder);
+    engine
+}
+
+/// Return the result of the instructions of the fault `fault` of a version 2 recipe. The
+/// factory panics.
+fn fault_result(recipe: &Value, fault: &str) -> Result<FaultInstructions, ModelError> {
+    v3_engine(recipe)?.fault_instructions(fault)
 }
 
 /// Return the instructions of the fault "fault" of a recipe.
@@ -1169,7 +1196,9 @@ fault_extents! {
 struct CaseFolder(PathBuf);
 
 impl CaseFolder {
-    /// Copy `recipe.yaml`, `data.csv` and the fields file of the faults of `case`.
+    /// Copy the version 3 recipe of `case`, its data files and the fields file of the faults
+    /// of `case`. The fields file of the faults is for the version 2 text, so the copy gets
+    /// the digest of the version 3 text.
     fn new(case: &str, feature: &str) -> CaseFolder {
         // A counter makes the folder name unique for each test in this process.
         static COUNTER: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
@@ -1180,15 +1209,29 @@ impl CaseFolder {
         ));
         let _ = std::fs::remove_dir_all(&folder);
         std::fs::create_dir_all(&folder).expect("temporary folder");
-        let source = recipe_of(case);
-        let source = source.parent().expect("case folder");
-        for file in ["recipe.yaml", "data.csv"] {
-            std::fs::copy(source.join(file), folder.join(file)).expect(file);
+        let v3 = v3_recipe_of(case);
+        let source = v3.parent().expect("folder of the version 3 recipe");
+        for file in std::fs::read_dir(source).expect("version 3 folder") {
+            let file = file.expect("entry").path();
+            if file.is_file() {
+                let name = file.file_name().expect("file name");
+                std::fs::copy(&file, folder.join(name)).expect("copy");
+            }
         }
+        let v2_text = std::fs::read_to_string(recipe_of(case)).expect("version 2 recipe");
+        let v3_text = std::fs::read_to_string(&v3).expect("version 3 recipe");
+        let v2_digest = loop_model_core::recipe_digest(&v2_text, false).expect("v2 digest");
+        let v3_digest = loop_model_core::recipe_digest(&v3_text, false).expect("v3 digest");
         let fields = Path::new(env!("CARGO_MANIFEST_DIR"))
             .join("tests/data/instructions")
             .join(format!("{case}__faults.fields.npz"));
-        std::fs::copy(fields, folder.join("recipe.fields.npz")).expect("fields file");
+        let fields = loop_model_core::load_solved_fields(&fields, &v2_digest).expect("fields");
+        loop_model_core::write_solved_fields(
+            &folder.join("recipe.fields.npz"),
+            &v3_digest,
+            &fields.fields,
+        )
+        .expect("fields file");
         CaseFolder(folder)
     }
 }

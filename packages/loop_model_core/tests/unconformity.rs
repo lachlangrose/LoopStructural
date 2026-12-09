@@ -564,7 +564,7 @@ fn us1_a_blocked_base_blocks_a_chain_of_2_cuts() {
         flat("ok", 0.0, &on_free),
     ];
     let text = with_unconformities(&recipe_text_raw(&features), &[("base", "erosional", 500.0)]);
-    let mut engine = engine(&with_history(&text, fault_events(&["f"])));
+    let mut engine = engine(&with_history(&text, fault_events(&["f", "g"])));
 
     let report = engine.update().expect("update");
     assert_eq!(sorted(report.blocked), names(&["base", "m", "n"]));
@@ -977,17 +977,17 @@ fn history_replace_of_a_contact_type_changes_the_extents_and_solves_nothing() {
 }
 
 #[test]
-fn history_move_of_a_contact_changes_the_cut_of_a_fault_and_solves_nothing() {
+fn history_move_of_a_contact_changes_the_cut_of_a_fault_and_solves_only_its_foliation() {
     // The erosional contact truncates each fault that is older than it. The fault f is
-    // younger than `unc`, thus the contact does not cut it. The fault f acts on "base". On
-    // this branch a group with a list of faults is blocked: "base" builds nothing, so the
-    // test checks the cuts and the extent of "cover" only.
+    // younger than `unc`, thus the contact does not cut it. The fault f acts on "base".
+    // Spec 019 builds the fault and "base" with its fault.
     let mut events = history_events("erode");
     events.insert(2, serde_json::json!({"kind": "fault", "feature": "f"}));
     let text = history_model(events, &[fault("f")]);
     let mut engine = engine(&text);
     let report = engine.update().expect("update");
-    assert_eq!(report.blocked, names(&["base"]), "blocked");
+    assert!(report.blocked.is_empty(), "blocked: {:?}", report.blocked);
+    assert_eq!(sorted(report.built), names(&["base", "cover", "f"]));
     let cuts_fault = |engine: &Model| {
         engine.definition().relationships().iter().any(|r| {
             matches!(r, Relationship::Cut { target, entry }
@@ -1014,8 +1014,9 @@ fn history_move_of_a_contact_changes_the_cut_of_a_fault_and_solves_nothing() {
     let report = engine.update().expect("update");
 
     assert!(cuts_fault(&engine), "the contact does not cut the fault");
-    assert!(report.built.is_empty(), "built: {:?}", report.built);
-    assert!(report.reports.is_empty());
+    // Spec 019: the new cut changes where the fault moves the points of "base", thus "base"
+    // solves again. The fault and "cover" do not solve.
+    assert_eq!(report.built, names(&["base"]), "built: {:?}", report.built);
     assert_extent(&engine, "cover", 0.0, |z| z >= 500.0);
     assert_eq!(raw(&engine), before, "a raw field changed");
 }

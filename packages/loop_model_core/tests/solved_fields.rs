@@ -1018,7 +1018,8 @@ fn fault_fields_file_has_3_members_for_each_fault_also_for_an_unused_fault() {
         fault_entry("unused"),
         curved("foliation", "FDI", r#","faults":["a"]"#),
     ];
-    let mut engine = real_engine(&recipe_text_raw(&features));
+    let text = common::with_fault_events(&recipe_text_raw(&features));
+    let mut engine = real_engine(&text);
     engine.update().expect("update");
     let dir = folder("fault_members");
     let path = dir.join("m.json");

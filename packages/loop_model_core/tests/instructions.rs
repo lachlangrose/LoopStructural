@@ -766,7 +766,7 @@ fn rules_a_blocked_foliation_gives_blocked() {
             json!([{"feature": "linked", "keep": "below", "value": 0.0}]),
         ),
     ]);
-    let engine = engine(&with_fault_events(&text, &["f"]));
+    let engine = engine(&with_fault_events(&text, &["f", "lf", "lg"]));
     for name in [
         "linked",
         "region",
