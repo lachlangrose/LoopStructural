@@ -1076,6 +1076,10 @@ mod engine {
                     .collect();
                 model
             };
+            if self.job_source.is_none() {
+                let warnings = self.level_warnings(&model, &fault_indices, &report.built);
+                report.warnings.extend(warnings);
+            }
             let mut boundaries = self.boundaries.clone();
             if self.job_source.is_none() {
                 let bbox = &self.recipe().model.bounding_box;
@@ -1324,6 +1328,109 @@ mod engine {
                 report.built.push(name.clone());
             }
             Ok(model)
+        }
+
+        /// Return a warning for each 2 faults of one history level that intersect and have no
+        /// stated relation (`faults`, `abuts` or `splays`). At least one of the 2 faults is in
+        /// `built`, so a warning comes after a build of a frame.
+        ///
+        /// The 2 faults intersect if one cell of a grid of 16 x 16 x 16 cells on the model box
+        /// holds a part of the 2 fault surfaces (coordinate 0 changes sign in the cell) and a
+        /// point of the cell where each fault has a displacement other than 0.
+        fn level_warnings(
+            &self,
+            model: &ModelSnapshot,
+            fault_indices: &HashMap<String, usize>,
+            built: &[String],
+        ) -> Vec<String> {
+            const CELLS: usize = 16;
+            let entry = |name: &str| {
+                let mut features = self.recipe().model.features.iter().flatten();
+                features.find_map(|f| match f {
+                    Feature::Fault(e) if e.name == name => Some(e),
+                    _ => None,
+                })
+            };
+            let related = |a: &str, b: &str| {
+                entry(a).is_some_and(|e| {
+                    e.faults.iter().flatten().any(|n| n == b)
+                        || e.abuts.iter().flatten().any(|x| x.fault == b)
+                        || e.splays.iter().flatten().any(|n| n == b)
+                })
+            };
+            let bbox = &self.recipe().model.bounding_box;
+            let n = CELLS + 1;
+            let mut points = Vec::with_capacity(n * n * n);
+            for i in 0..n {
+                for j in 0..n {
+                    for k in 0..n {
+                        let t = [i, j, k].map(|v| v as f64 / CELLS as f64);
+                        points.push(std::array::from_fn(|a| {
+                            bbox.origin[a] + t[a] * (bbox.maximum[a] - bbox.origin[a])
+                        }));
+                    }
+                }
+            }
+            let node = |i: usize, j: usize, k: usize| (i * n + j) * n + k;
+            // For each fault: the value of coordinate 0 and the displacement at each node.
+            let sample = |index: usize| -> (Vec<f64>, Vec<f64>) {
+                let fault = &model.chain.faults[index];
+                let values = points.iter().map(|&p| fault.frame[0].value(p)).collect();
+                (values, model.chain.displacement(index, &points))
+            };
+            let mut warnings = Vec::new();
+            for level in &self.definition.history().levels {
+                let faults: Vec<(&String, usize)> = level
+                    .iter()
+                    .filter_map(|name| fault_indices.get(name).map(|&i| (name, i)))
+                    .collect();
+                for (x, &(a, ia)) in faults.iter().enumerate() {
+                    for &(b, ib) in &faults[x + 1..] {
+                        let new = built.contains(a) || built.contains(b);
+                        if !new || related(a, b) || related(b, a) {
+                            continue;
+                        }
+                        let (sa, sb) = (sample(ia), sample(ib));
+                        let crosses = |values: &[f64], corners: &[usize]| {
+                            let v: Vec<f64> = corners.iter().map(|&c| values[c]).collect();
+                            v.iter().all(|x| x.is_finite())
+                                && v.iter().any(|&x| x <= 0.0)
+                                && v.iter().any(|&x| x >= 0.0)
+                        };
+                        let moves = |d: &[f64], corners: &[usize]| {
+                            corners.iter().any(|&c| d[c].is_finite() && d[c] != 0.0)
+                        };
+                        let mut meet = false;
+                        'cells: for i in 0..CELLS {
+                            for j in 0..CELLS {
+                                for k in 0..CELLS {
+                                    let corners: Vec<usize> = (0..8)
+                                        .map(|c| {
+                                            node(i + (c >> 2), j + ((c >> 1) & 1), k + (c & 1))
+                                        })
+                                        .collect();
+                                    if crosses(&sa.0, &corners)
+                                        && crosses(&sb.0, &corners)
+                                        && moves(&sa.1, &corners)
+                                        && moves(&sb.1, &corners)
+                                    {
+                                        meet = true;
+                                        break 'cells;
+                                    }
+                                }
+                            }
+                        }
+                        if meet {
+                            let reason = "no relation is stated (faults, abuts or splays)";
+                            warnings.push(format!(
+                                "the faults {a} and {b} are in one level of the history and \
+                                 intersect, but {reason}"
+                            ));
+                        }
+                    }
+                }
+            }
+            warnings
         }
 
         /// Find the boundary values of each group in interfaces mode whose function is
