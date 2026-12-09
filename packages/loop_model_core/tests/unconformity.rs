@@ -8,16 +8,21 @@
 //! - Both sides keep a point on the value (`model_eval.rs` has the test of this rule).
 //!
 //! Thus the surface of a source at the value `v` is at `z = level + v`.
+//!
+//! The `us2_` tests edit a built model and check the update.
 
 pub mod common;
 
 use common::recipe_text_raw;
 use loop_interpolation_core::StandardFactory;
+use loop_model_core::data::{CellValue, DataTarget};
 use loop_model_core::error::ModelError;
 use loop_model_core::fault::Region;
 use loop_model_core::mesh::field::{FieldEval, SupportField};
 use loop_model_core::recipe::{CutEntry, Feature, Keep, UnconformityType};
-use loop_model_core::{Edit, Engine, LoadOptions, Relationship, UpdateReport};
+use loop_model_core::{
+    Edit, Engine, LoadOptions, Relationship, RowEdit, SettingsBlock, UpdateReport,
+};
 use std::io::Read;
 use std::path::Path;
 use std::sync::Arc;
@@ -551,6 +556,280 @@ fn us1_flat_data_gives_a_flat_field_with_each_method() {
     assert_extent(&engine, "fdi", 100.0, |_| true);
     assert_extent(&engine, "pli", 400.0, |_| true);
     assert_extent(&engine, "p2", 400.0, |_| true);
+}
+
+// ---------------------------------------------------------------- user story 2
+
+/// The model of the edit tests. The value of "old" and of "base" is `z`. With `listed`, the
+/// list has an erosional entry of "base" at 500. With `cut`, "base" cuts "old" (keep below
+/// 500). The group of "old" is below the marker and the group of "base" is above it.
+fn edit_model(listed: bool, cut: bool) -> String {
+    let cuts = if cut {
+        cut_by(&[("base", "below", 500.0)])
+    } else {
+        String::new()
+    };
+    let features = [flat("old", 0.0, &cuts), flat("base", 0.0, "")];
+    let mut text = recipe_text_raw(&features);
+    if listed {
+        text = with_unconformities(&text, &[("base", "erosional", 500.0)]);
+    }
+    let elements = [
+        unit("o1", r#","id":1,"max_value":300"#),
+        unit("o2", r#","id":2,"min_value":300"#),
+        marker("erode"),
+        unit("b0", r#","id":5,"min_value":100,"max_value":200"#),
+        unit("b1", r#","id":3,"min_value":600,"max_value":700"#),
+        unit("b2", r#","id":4,"min_value":700"#),
+    ];
+    with_column(&text, &elements, r#""Group_0":"base","Group_1":"old""#)
+}
+
+/// The levels of the unit id checks.
+const ID_LEVELS: [f64; 6] = [150.0, 250.0, 400.0, 550.0, 650.0, 850.0];
+
+/// The expected state of the model of `edit_model`.
+struct State {
+    /// The level of "base": its value is `z - base_level`.
+    base_level: f64,
+    /// True at each `z` where "base" has a value.
+    base: fn(f64) -> bool,
+    /// True at each `z` where "old" has a value.
+    old: fn(f64) -> bool,
+    /// The unit ids at `ID_LEVELS`. The group of "base" has priority.
+    ids: [i64; 6],
+}
+
+/// "base" keeps z >= 500 and "old" keeps z <= 500.
+const LISTED_AND_CUT: State = State {
+    base_level: 0.0,
+    base: |z| z >= 500.0,
+    old: |z| z <= 500.0,
+    ids: [1, 1, 2, -1, 3, 4],
+};
+
+/// No list entry: "base" keeps each point. "old" keeps z <= 500.
+const CUT_ONLY: State = State {
+    base_level: 0.0,
+    base: |_| true,
+    old: |z| z <= 500.0,
+    ids: [5, 1, 2, -1, 3, 4],
+};
+
+/// No cut: "old" keeps each point. "base" keeps z >= 500.
+const LISTED_ONLY: State = State {
+    base_level: 0.0,
+    base: |z| z >= 500.0,
+    old: |_| true,
+    ids: [1, 1, 2, 2, 3, 4],
+};
+
+fn assert_state(engine: &Engine, state: &State) {
+    assert_extent(engine, "base", state.base_level, state.base);
+    assert_extent(engine, "old", 0.0, state.old);
+    let ids = engine
+        .evaluate_ids(&column_points(&ID_LEVELS))
+        .expect("ids");
+    assert_eq!(ids, state.ids);
+}
+
+/// The values of a feature at the lattice of `LEVELS`.
+fn values(engine: &Engine, feature: &str) -> Vec<f64> {
+    engine
+        .evaluate_feature(feature, &lattice(&LEVELS))
+        .expect("values")
+}
+
+/// A point stays if it has a value before and after. Its value must have the same bits.
+fn assert_stays(before: &[f64], after: &[f64]) {
+    let mut stayed = 0;
+    for (a, b) in before.iter().zip(after) {
+        if !a.is_nan() && !b.is_nan() {
+            assert_eq!(a.to_bits(), b.to_bits(), "{a} changed to {b}");
+            stayed += 1;
+        }
+    }
+    assert!(stayed > 0, "no point stays");
+}
+
+/// Build the model, apply an edit of extents and update. The update must solve nothing.
+fn check_extent_edit(text: &str, before: &State, edit: Edit, after: &State) {
+    let (mut engine, _) = built(text);
+    assert_state(&engine, before);
+    let (base, old) = (values(&engine, "base"), values(&engine, "old"));
+
+    engine.edit(edit).expect("a valid edit");
+    let report = engine.update().expect("update");
+
+    assert!(report.built.is_empty(), "built: {:?}", report.built);
+    assert!(report.reports.is_empty());
+    assert!(report.blocked.is_empty(), "blocked: {:?}", report.blocked);
+    assert_state(&engine, after);
+    assert_stays(&base, &values(&engine, "base"));
+    assert_stays(&old, &values(&engine, "old"));
+}
+
+/// The list entry of `edit_model`.
+fn base_entry() -> Relationship {
+    Relationship::UnconformityBase {
+        feature: "base".to_string(),
+        value: 500.0,
+        kind: UnconformityType::Erosional,
+    }
+}
+
+/// The cut of `edit_model`.
+fn base_cut() -> Relationship {
+    Relationship::Cut {
+        target: "old".to_string(),
+        entry: CutEntry {
+            feature: "base".to_string(),
+            keep: Keep::Below,
+            value: 500.0,
+        },
+    }
+}
+
+/// Change the list entry of `edit_model`.
+fn set_base(new_value: f64, kind: UnconformityType) -> Edit {
+    Edit::SetUnconformity {
+        feature: "base".to_string(),
+        value: 500.0,
+        new_value,
+        kind,
+    }
+}
+
+#[test]
+fn us2_a_new_unconformity_value_solves_nothing() {
+    // The list entry and the cut get the value 700.
+    let after = State {
+        base_level: 0.0,
+        base: |z| z >= 700.0,
+        old: |z| z <= 700.0,
+        ids: [1, 1, 2, 2, 2, 4],
+    };
+    let edit = set_base(700.0, UnconformityType::Erosional);
+    check_extent_edit(&edit_model(true, true), &LISTED_AND_CUT, edit, &after);
+}
+
+#[test]
+fn us2_a_new_unconformity_type_moves_only_the_restriction_of_the_base() {
+    // An onlap base keeps z <= 500. The cut keeps its side.
+    let after = State {
+        base_level: 0.0,
+        base: |z| z <= 500.0,
+        old: |z| z <= 500.0,
+        ids: [5, 1, 2, -1, -1, -1],
+    };
+    let edit = set_base(500.0, UnconformityType::Onlap);
+    check_extent_edit(&edit_model(true, true), &LISTED_AND_CUT, edit, &after);
+}
+
+#[test]
+fn us2_an_added_unconformity_solves_nothing() {
+    let edit = Edit::AddRelationship(base_entry());
+    check_extent_edit(&edit_model(false, true), &CUT_ONLY, edit, &LISTED_AND_CUT);
+}
+
+#[test]
+fn us2_a_removed_unconformity_solves_nothing() {
+    let edit = Edit::RemoveRelationship(base_entry());
+    check_extent_edit(&edit_model(true, true), &LISTED_AND_CUT, edit, &CUT_ONLY);
+}
+
+#[test]
+fn us2_an_added_cut_solves_nothing() {
+    let edit = Edit::AddRelationship(base_cut());
+    check_extent_edit(
+        &edit_model(true, false),
+        &LISTED_ONLY,
+        edit,
+        &LISTED_AND_CUT,
+    );
+}
+
+#[test]
+fn us2_a_removed_cut_solves_nothing() {
+    let edit = Edit::RemoveRelationship(base_cut());
+    check_extent_edit(&edit_model(true, true), &LISTED_AND_CUT, edit, &LISTED_ONLY);
+}
+
+#[test]
+fn us2_a_data_edit_of_a_base_builds_the_base_and_moves_the_cut() {
+    let (mut engine, _) = built(&edit_model(true, true));
+    assert_state(&engine, &LISTED_AND_CUT);
+    let old = values(&engine, "old");
+
+    // The value rows of `flat` are the even rows. Their z has the sequence 200, 500, 800.
+    // The new value is z - 200. Thus the value 500 moves to z = 700.
+    for k in 0..27 {
+        let z = [200.0, 500.0, 800.0][k % 3];
+        let edit = Edit::Data {
+            target: DataTarget::Feature("base".to_string()),
+            rows: RowEdit::Set {
+                row: 2 * k,
+                column: "val".to_string(),
+                value: CellValue::Float(z - 200.0),
+            },
+        };
+        engine.edit(edit).expect("a valid edit");
+    }
+    let report = engine.update().expect("update");
+
+    assert_eq!(report.built, names(&["base"]));
+    assert_eq!(report.reports.len(), 1);
+    // z = 850: the value of "base" is 650, in the unit 3.
+    let after = State {
+        base_level: 200.0,
+        base: |z| z >= 700.0,
+        old: |z| z <= 700.0,
+        ids: [1, 1, 2, 2, 2, 3],
+    };
+    assert_state(&engine, &after);
+    assert_stays(&old, &values(&engine, "old"));
+}
+
+#[test]
+fn us2_a_failed_update_keeps_the_extents_from_before() {
+    let (mut engine, _) = built(&edit_model(true, true));
+    let definition = engine.definition().clone();
+    let extents = |engine: &Engine| ["base", "old"].map(|n| engine.extents(n).expect("extents"));
+    let bits = |engine: &Engine| {
+        ["base", "old"].map(|n| values(engine, n).into_iter().map(f64::to_bits).collect())
+    };
+    let before_extents = extents(&engine);
+    let before_bits: [Vec<u64>; 2] = bits(&engine);
+
+    // The first edit moves the extents. The second one makes the solve of "base" fail.
+    engine
+        .edit(set_base(700.0, UnconformityType::Onlap))
+        .expect("a valid edit");
+    let setting = Edit::Setting {
+        feature: "base".to_string(),
+        block: SettingsBlock::Main,
+        key: "solver_kwargs".to_string(),
+        value: Some(serde_json::json!({"maxiter": 1})),
+    };
+    engine.edit(setting).expect("a valid edit");
+    match engine.update() {
+        Err(ModelError::NoConvergence { feature }) => assert_eq!(feature, "base"),
+        other => panic!("NoConvergence is expected, found {other:?}"),
+    }
+
+    assert!(
+        *engine.definition() == definition,
+        "the edits are not undone"
+    );
+    assert_eq!(extents(&engine), before_extents);
+    assert_eq!(bits(&engine), before_bits);
+    assert_state(&engine, &LISTED_AND_CUT);
+
+    // No edit is pending.
+    let report = engine.update().expect("update after the failure");
+    assert!(report.built.is_empty(), "built: {:?}", report.built);
+    assert_eq!(extents(&engine), before_extents);
+    assert_eq!(bits(&engine), before_bits);
 }
 
 // ---------------------------------------------------------------- golden cases

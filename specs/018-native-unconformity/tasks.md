@@ -177,7 +177,7 @@
 
 ## Phase 4: User story 2, edit and update (P1)
 
-- [ ] T013 [US2] [M] Test: edits of extents solve nothing (FR-007, SC-003).
+- [x] T013 [US2] [M] Test: edits of extents solve nothing (FR-007, SC-003).
   - Files: `packages/loop_model_core/tests/unconformity.rs`
   - Needs: T012
   - Wave: 7
