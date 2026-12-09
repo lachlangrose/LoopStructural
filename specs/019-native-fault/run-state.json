@@ -123,9 +123,16 @@
     {
       "wave": 18,
       "base": "4966a5e6",
+      "commit": "bf7dd103",
+      "review": "pass",
+      "checkpoint": "S6: all non-golden tests pass"
+    },
+    {
+      "wave": 19,
+      "base": "bf7dd103",
       "commit": "pending",
       "review": "pending",
-      "checkpoint": "S6: all non-golden tests pass"
+      "checkpoint": "S6 pass: s6_ 4, pytest 82"
     }
   ],
   "runs": {
@@ -374,10 +381,16 @@
         "model": "sonnet",
         "result": "pass"
       }
+    ],
+    "T036": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
     ]
   },
   "findings": {
-    "found": 31,
+    "found": 32,
     "rejected": 0,
     "dropped": 0,
     "fixed": 2,
@@ -406,7 +419,8 @@
       "W16 T030: refresh_faults makes a new Arc<Fault> on every update for faults with cuts (cost only; doc rule)",
       "W16 T030: a fault lost by apply_extents (cut source lost) stays in fault_indices; evaluate_displacement still moves points (short-lived)",
       "W16 T029: NaN-edge filter also removes the margin shell at the box faces (wider than the stated reason)",
-      "W17 T034: edited-displacement test uses literal 1e-8*1000.0 not the computed box side"
+      "W17 T034: edited-displacement test uses literal 1e-8*1000.0 not the computed box side",
+      "W18 T035: doc of save_with_fields (api.rs:561) says 'stale foliation' only; code also checks stale faults (fix in final pass)"
     ]
   },
   "open_decisions": [

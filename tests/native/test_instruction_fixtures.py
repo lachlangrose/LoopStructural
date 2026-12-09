@@ -264,6 +264,59 @@ def test_python_loads_the_built_model(
         )
 
 
+def test_python_loads_a_faulted_model(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Python loads the faulted model that the Rust engine builds and saves (SC-005).
+
+    The case is ``ex_basic_7_fault_parameters_a``. Python does not solve: its foliation
+    values and fault displacements come from the saved fields. NaN equals NaN. The test
+    skips only if cargo is not on the PATH.
+
+    Parameters
+    ----------
+    tmp_path : pathlib.Path
+        The folder of the saved files.
+    monkeypatch : pytest.MonkeyPatch
+        Makes a build in Python an error.
+    """
+    cargo = shutil.which("cargo")
+    if cargo is None:
+        pytest.skip("cargo is not on the PATH")
+    from LoopStructural import GeologicalModel
+    from LoopStructural.modelling.features.builders import GeologicalFeatureBuilder
+
+    saved = tmp_path / "recipe.yaml"
+    command = [cargo, "run", "--release", "-p", "loop-model-core", "--example", "build_recipe"]
+    command += ["--", fixtures.CASE_FOLDER / "ex_basic_7_fault_parameters_a" / "recipe.yaml", saved]
+    subprocess.run(command, cwd=fixtures.ROOT, check=True)
+    rust = json.loads(saved.with_name("recipe.yaml.values.json").read_text(encoding="utf-8"))
+
+    def no_build(*args: object, **kwargs: object) -> None:
+        """Fail the test: the saved fields make a build unnecessary."""
+        pytest.fail("Python built a feature")
+
+    monkeypatch.setattr(GeologicalFeatureBuilder, "build", no_build)
+    model = GeologicalModel.load_recipe(saved)
+    points = np.array(rust["points"]).reshape(-1, 3)
+    atol = 1e-8 * rust["size"]
+    assert rust["features"] and rust["displacement"]
+    finite = 0
+    for feature, values in rust["features"].items():
+        expected = np.array(values, dtype=float)  # null becomes NaN
+        actual = np.asarray(model.evaluate_feature_value(feature, points), dtype=float)
+        assert np.array_equal(np.isnan(actual), np.isnan(expected)), feature
+        np.testing.assert_allclose(actual, expected, rtol=0, atol=atol, err_msg=feature)
+        finite += int(np.isfinite(expected).sum())
+    assert finite > 0
+    largest = 0.0
+    for fault, values in rust["displacement"].items():
+        expected = np.array(values, dtype=float)
+        actual = np.asarray(model[fault].evaluate_displacement(points), dtype=float)
+        assert np.array_equal(np.isnan(actual), np.isnan(expected)), fault
+        np.testing.assert_allclose(actual, expected, rtol=0, atol=atol, err_msg=fault)
+        largest = max(largest, float(np.nanmax(np.abs(expected))))
+    assert largest > 0.0
+
+
 @pytest.mark.parametrize("interpolator", ["FDI", "PLI"])
 def test_python_loads_an_unconformity_model(
     interpolator: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch

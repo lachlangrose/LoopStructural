@@ -442,7 +442,7 @@
     Python reads the fields of its builders and ignores an extra array. The format does not change.
     Rules: `///` docs; clippy, fmt.
 
-- [ ] T036 [US5] [M] Check that Python loads a saved faulted model (SC-005).
+- [x] T036 [US5] [M] Check that Python loads a saved faulted model (SC-005).
   - Files: `packages/loop_model_core/examples/build_recipe.rs`, `tests/native/test_instruction_fixtures.py`
   - Needs: T035
   - Wave: 19

@@ -4,6 +4,7 @@
 //! The load does not read the solved fields of the input.
 //! The file `OUTPUT.values.json` holds the engine value of each built feature at fixed
 //! points: the cell centres of the model box.
+//! The key `displacement` of this file holds the fault displacement at the same points.
 //! Exit code: 0 done, 2 usage, load, build or save error.
 use loop_model_core::api::{Engine, LoadOptions};
 use std::path::Path;
@@ -47,7 +48,19 @@ fn main() {
         points.extend((0..3).map(|a| origin[a] + (c[a] as f64 + 0.5) * step(a)));
     }
     let mut features = serde_json::Map::new();
+    let mut displacement = serde_json::Map::new();
     for name in &report.built {
+        let is_fault =
+            engine.recipe().model.features.iter().flatten().any(|f| {
+                f.name() == name && matches!(f, loop_model_core::recipe::Feature::Fault(_))
+            });
+        if is_fault {
+            let values = engine
+                .evaluate_fault_displacement(name, &points)
+                .unwrap_or_else(|e| fail(format!("cannot evaluate displacement '{name}': {e}")));
+            displacement.insert(name.clone(), serde_json::json!(values));
+            continue;
+        }
         let values = engine
             .evaluate_feature(name, &points)
             .unwrap_or_else(|e| fail(format!("cannot evaluate '{name}': {e}")));
@@ -55,7 +68,7 @@ fn main() {
         features.insert(name.clone(), serde_json::json!(values));
     }
     let size = (0..3).map(|a| maximum[a] - origin[a]).fold(0.0, f64::max);
-    let text = serde_json::json!({"size": size, "points": points, "features": features});
+    let text = serde_json::json!({"size": size, "points": points, "features": features, "displacement": displacement});
     let path = format!("{output}.values.json");
     std::fs::write(&path, text.to_string())
         .unwrap_or_else(|e| fail(format!("cannot write {path}: {e}")));
