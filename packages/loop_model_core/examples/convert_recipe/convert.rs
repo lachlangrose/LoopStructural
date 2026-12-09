@@ -5,12 +5,14 @@
 
 use loop_model_core::ContactType;
 use loop_model_core::HistoryRecipe;
+use loop_model_core::data::CellValue;
 use loop_model_core::history::{
-    BasementEvent, GroupBlock, HistoryEvent, HistorySection, UnconformityEvent, UnitEvent,
+    BasementEvent, FaultEvent, GroupBlock, HistoryEvent, HistorySection, UnconformityEvent,
+    UnitEvent,
 };
 use loop_model_core::recipe::{
-    ColumnElement, ColumnEntry, CutEntry, Feature, Keep, ModelSection, UnconformityEntry,
-    UnconformityType, UnitEntry,
+    ColumnElement, ColumnEntry, CutEntry, DataSource, Feature, Keep, ModelSection,
+    ReferenceDataSource, UnconformityEntry, UnconformityType, UnitEntry,
 };
 use std::collections::BTreeSet;
 use std::path::Path;
@@ -53,7 +55,6 @@ struct KeptGroup {
 /// `json` is true for JSON text and false for YAML text. `folder` is the folder
 /// that holds the data files of the source, if known.
 pub fn convert(v2_text: &str, json: bool, folder: Option<&Path>) -> Result<Converted, String> {
-    let _ = folder;
     // A YAML reader reads JSON text too, but a JSON reader gives better messages.
     let root: serde_yaml_ng::Value = if json {
         serde_json::from_str(v2_text).map_err(|e| e.to_string())?
@@ -85,9 +86,22 @@ pub fn convert(v2_text: &str, json: bool, folder: Option<&Path>) -> Result<Conve
     let mut notes = Vec::new();
     let mut features = model.features.clone().unwrap_or_default();
     let entries = model.unconformities.clone().unwrap_or_default();
-    let column_groups = column_groups(&model.stratigraphic_column, &features)?;
+    let column_groups = column_groups(&model.stratigraphic_column, &features, &mut notes)?;
     let ordered = age_order(column_groups, &features)?;
     let (kept, basement) = keep_groups(ordered, &entries, &mut notes);
+
+    // The version 2 faults of each kept group, before the declared features change.
+    let group_faults: Vec<Vec<String>> = kept
+        .iter()
+        .map(|g| faults_of(&model.features, &g.feature))
+        .collect();
+    let fault_cuts: Vec<(String, Vec<CutEntry>)> = model
+        .features
+        .iter()
+        .flatten()
+        .filter(|f| matches!(f, Feature::Fault(_)))
+        .map(|f| (feature_name(f).to_string(), cuts_of(f).to_vec()))
+        .collect();
 
     // Rule R2: the declared features. A group that stays a group of a foliation has no
     // declared feature. Its group block holds the settings.
@@ -97,7 +111,21 @@ pub fn convert(v2_text: &str, json: bool, folder: Option<&Path>) -> Result<Conve
     for feature in &mut features {
         let name = feature_name(feature).to_string();
         if kept_names.contains(name.as_str()) {
+            // The history gives the faults and the cuts of a group function.
+            if let Feature::FoldedFoliation(e) = feature {
+                if e.data_source.is_some() {
+                    return Err(format!(
+                        "the group function {name} has a data_source key: the converter does not move it"
+                    ));
+                }
+                e.cut_by = None;
+                e.faults = None;
+            }
             continue;
+        }
+        if let Feature::Fault(e) = feature {
+            // The history derives the cuts of a fault (rule R7).
+            e.cut_by = None;
         }
         if let Some(entry) = entries.iter().find(|e| e.feature == name) {
             let cut = CutEntry {
@@ -116,6 +144,114 @@ pub fn convert(v2_text: &str, json: bool, folder: Option<&Path>) -> Result<Conve
             }
         }
     }
+    for group in &kept {
+        let source = model
+            .features
+            .iter()
+            .flatten()
+            .find(|f| matches!(f, Feature::Foliation(_)) && feature_name(f) == group.feature);
+        if let Some(Feature::Foliation(e)) = source
+            && e.data_source.is_some()
+        {
+            return Err(format!(
+                "the group function {} has a data_source key: the converter does not move it",
+                group.feature
+            ));
+        }
+    }
+
+    // Rule R6: the place of each fault. `place[i]` is the index of the youngest kept group
+    // that lists the fault, or `None` for a fault after the last group.
+    let fault_names: Vec<&str> = fault_cuts.iter().map(|(n, _)| n.as_str()).collect();
+    let place_of = |name: &str| {
+        group_faults
+            .iter()
+            .rposition(|l| l.iter().any(|f| f == name))
+    };
+    // The faults of each place, in the order of the history.
+    let mut at_group: Vec<Vec<&str>> = vec![Vec::new(); kept.len()];
+    let mut at_end: Vec<&str> = Vec::new();
+    for (g, list) in group_faults.iter().enumerate() {
+        for name in list.iter().rev() {
+            let name = name.as_str();
+            if fault_names.contains(&name)
+                && place_of(name) == Some(g)
+                && !at_group[g].contains(&name)
+            {
+                at_group[g].push(name);
+            }
+        }
+    }
+    for name in &fault_names {
+        if place_of(name).is_none() {
+            at_end.push(name);
+        }
+    }
+
+    // Rule R7: the explicit lists.
+    let mut acts_on: Vec<(&str, Option<Vec<String>>)> = Vec::new();
+    for (g, names) in at_group.iter().enumerate() {
+        for &name in names {
+            // The derived set is each group up to `g`.
+            let derived: Vec<usize> = (0..=g).collect();
+            acts_on.push((
+                name,
+                acts_on_list(name, &derived, &kept, &group_faults, &mut notes),
+            ));
+        }
+    }
+    for &name in &at_end {
+        let derived: Vec<usize> = (0..kept.len()).collect();
+        acts_on.push((
+            name,
+            acts_on_list(name, &derived, &kept, &group_faults, &mut notes),
+        ));
+    }
+    // The faults that each erode truncates in version 2. A cut must name the group function
+    // above an erode and the fault must be before that erode.
+    let before_erode = |g: usize| -> Vec<&str> {
+        at_group[..g.min(at_group.len())]
+            .iter()
+            .flatten()
+            .copied()
+            .collect()
+    };
+    for (fault, cuts) in &fault_cuts {
+        for cut in cuts {
+            let erode = kept
+                .iter()
+                .position(|g| g.feature == cut.feature && g.contact == Some(ContactType::Erode));
+            let valid = cut.keep == Keep::Below
+                && erode.is_some_and(|g| before_erode(g).contains(&fault.as_str()));
+            if !valid {
+                return Err(format!(
+                    "the cut of the fault {fault} by {} cannot come from an erode of the history",
+                    cut.feature
+                ));
+            }
+        }
+    }
+    let truncates_of = |g: usize, notes: &mut Vec<String>| -> Option<Vec<String>> {
+        let derived = before_erode(g);
+        let wanted: Vec<&str> = derived
+            .iter()
+            .copied()
+            .filter(|name| {
+                fault_cuts
+                    .iter()
+                    .any(|(n, c)| n == name && c.iter().any(|c| c.feature == kept[g].feature))
+            })
+            .collect();
+        (wanted != derived).then(|| {
+            let list: Vec<String> = wanted.iter().map(|n| (*n).to_string()).collect();
+            notes.push(format!(
+                "the erode of group {} has an explicit truncates list: {}",
+                kept[g].feature,
+                list.join(", ")
+            ));
+            list
+        })
+    };
 
     let mut history = Vec::new();
     if let Some(unit) = basement {
@@ -127,12 +263,26 @@ pub fn convert(v2_text: &str, json: bool, folder: Option<&Path>) -> Result<Conve
             data_source: None,
         }));
     }
-    for group in &kept {
+    let fault_event = |name: &str| {
+        let list = acts_on
+            .iter()
+            .find(|(n, _)| *n == name)
+            .and_then(|(_, l)| l.clone());
+        HistoryEvent::Fault(FaultEvent {
+            feature: name.to_string(),
+            acts_on: list,
+        })
+    };
+    for (g, group) in kept.iter().enumerate() {
         if let Some(kind) = group.contact {
+            let truncates = match kind {
+                ContactType::Erode => truncates_of(g, &mut notes),
+                ContactType::Onlap => None,
+            };
             history.push(HistoryEvent::Unconformity(UnconformityEvent {
                 name: format!("{}_unconformity", group.feature),
                 kind,
-                truncates: None,
+                truncates,
             }));
         }
         let (block_feature, block_settings) = block_keys(&model, &group.feature);
@@ -153,15 +303,29 @@ pub fn convert(v2_text: &str, json: bool, folder: Option<&Path>) -> Result<Conve
                 }),
             }));
         }
+        history.extend(at_group[g].iter().map(|name| fault_event(name)));
     }
+    history.extend(at_end.iter().map(|name| fault_event(name)));
     rename_duplicates(&mut history, &mut notes);
+
+    // Rule R8: the model table.
+    let mut tables = Vec::new();
+    let mut data_source = model.data_source;
+    if let Some(source) = &data_source {
+        let names = final_unit_names(&history, &kept);
+        let (name, rows) = convert_table(source, folder, &kept, &names, &mut notes)?;
+        data_source = Some(DataSource::Reference(ReferenceDataSource {
+            path: name.clone(),
+        }));
+        tables.push((name, rows));
+    }
 
     let recipe = HistoryRecipe {
         schema: SCHEMA_NAME.to_string(),
         version: 3,
         model: HistorySection {
             bounding_box: model.bounding_box,
-            data_source: model.data_source,
+            data_source,
             position_tolerance: model.position_tolerance,
             history,
             features: (!features.is_empty()).then_some(features),
@@ -169,9 +333,206 @@ pub fn convert(v2_text: &str, json: bool, folder: Option<&Path>) -> Result<Conve
     };
     Ok(Converted {
         recipe,
-        tables: Vec::new(),
+        tables,
         notes,
     })
+}
+
+/// The `faults` list of a foliation or folded foliation.
+fn faults_of(features: &Option<Vec<Feature>>, name: &str) -> Vec<String> {
+    for feature in features.iter().flatten() {
+        match feature {
+            Feature::Foliation(e) if e.name == name => return e.faults.clone().unwrap_or_default(),
+            Feature::FoldedFoliation(e) if e.name == name => {
+                return e.faults.clone().unwrap_or_default();
+            }
+            _ => {}
+        }
+    }
+    Vec::new()
+}
+
+/// Rule R7: the `acts_on` list of a fault. `derived` holds the indexes of the groups on
+/// which the history makes the fault act. The result is `None` if version 2 has the same set.
+fn acts_on_list(
+    fault: &str,
+    derived: &[usize],
+    kept: &[KeptGroup],
+    group_faults: &[Vec<String>],
+    notes: &mut Vec<String>,
+) -> Option<Vec<String>> {
+    let wanted: Vec<usize> = (0..kept.len())
+        .filter(|&g| group_faults[g].iter().any(|f| f == fault))
+        .collect();
+    if wanted == derived {
+        return None;
+    }
+    let list: Vec<String> = wanted.iter().map(|&g| kept[g].feature.clone()).collect();
+    notes.push(format!(
+        "the fault {fault} has an explicit acts_on list: {}",
+        list.join(", ")
+    ));
+    Some(list)
+}
+
+/// The final names of the units of each kept group, after the renames.
+fn final_unit_names(history: &[HistoryEvent], kept: &[KeptGroup]) -> Vec<Vec<String>> {
+    let mut names = history.iter().filter_map(|e| match e {
+        HistoryEvent::Unit(u) => Some(u.name.clone()),
+        _ => None,
+    });
+    kept.iter()
+        .map(|g| names.by_ref().take(g.units.len()).collect())
+        .collect()
+}
+
+/// The text of a cell, as a CSV file has it.
+fn cell_text(cell: &CellValue) -> String {
+    match cell {
+        CellValue::Null => String::new(),
+        CellValue::Bool(b) => b.to_string(),
+        CellValue::Int(i) => i.to_string(),
+        CellValue::Float(f) if f.is_nan() => String::new(),
+        CellValue::Float(f) => f.to_string(),
+        CellValue::Text(t) => t.clone(),
+    }
+}
+
+/// The rows of a table with a header row. The cells are text.
+fn read_rows(
+    source: &DataSource,
+    folder: Option<&Path>,
+) -> Result<(String, Vec<Vec<String>>), String> {
+    match source {
+        DataSource::Inline(inline) => {
+            let frame = &inline.dataframe;
+            let mut rows = vec![frame.columns.clone()];
+            rows.extend(
+                frame
+                    .data
+                    .iter()
+                    .map(|row| row.iter().map(cell_text).collect()),
+            );
+            Ok(("model_data.csv".to_string(), rows))
+        }
+        DataSource::Reference(reference) => {
+            let path = match folder {
+                Some(folder) => folder.join(&reference.path),
+                None => Path::new(&reference.path).to_path_buf(),
+            };
+            let mut reader = csv::ReaderBuilder::new()
+                .has_headers(false)
+                .flexible(true)
+                .from_path(&path)
+                .map_err(|e| format!("cannot read {}: {e}", path.display()))?;
+            let mut rows = Vec::new();
+            for record in reader.records() {
+                let record = record.map_err(|e| format!("cannot read {}: {e}", path.display()))?;
+                rows.push(record.iter().map(str::to_string).collect());
+            }
+            let name = Path::new(&reference.path).file_name().map_or_else(
+                || "model_data.csv".to_string(),
+                |n| n.to_string_lossy().into(),
+            );
+            Ok((name, rows))
+        }
+    }
+}
+
+/// The columns that a row of a group function must not have.
+const UNSUPPORTED_COLUMNS: [&str; 5] = ["tangent", "interface", "l", "u", "pair_id"];
+/// The columns of an orientation.
+const VECTOR_COLUMNS: [&str; 9] = [
+    "nx", "ny", "nz", "gx", "gy", "gz", "strike", "dip", "polarity",
+];
+
+/// True if the cell has a number.
+fn has_number(cell: &str) -> bool {
+    cell.trim().parse::<f64>().is_ok_and(|v| !v.is_nan())
+}
+
+/// Rule R8: the model table. A row of a group function gets the columns `unit` and `kind` and
+/// no `feature_name`. The other rows stay as written. Returns the file name and the rows.
+fn convert_table(
+    source: &DataSource,
+    folder: Option<&Path>,
+    kept: &[KeptGroup],
+    unit_names: &[Vec<String>],
+    notes: &mut Vec<String>,
+) -> Result<(String, Vec<Vec<String>>), String> {
+    let (name, mut rows) = read_rows(source, folder)?;
+    let Some(header) = rows.first().cloned() else {
+        return Ok((name, rows));
+    };
+    let column = |n: &str| header.iter().position(|h| h == n);
+    let feature_column = column("feature_name");
+    let val_column = column("val");
+    let vector_columns: Vec<usize> = VECTOR_COLUMNS.iter().filter_map(|n| column(n)).collect();
+    let unsupported: Vec<usize> = UNSUPPORTED_COLUMNS
+        .iter()
+        .filter_map(|n| column(n))
+        .collect();
+    let unit_column = header.len();
+    let mut out = vec![header.clone()];
+    out[0].extend(["unit".to_string(), "kind".to_string()]);
+    for (number, row) in rows.drain(..).enumerate().skip(1) {
+        let group = feature_column
+            .and_then(|c| row.get(c))
+            .and_then(|f| kept.iter().position(|g| g.feature == *f));
+        let (Some(group), Some(feature_column)) = (group, feature_column) else {
+            let mut row = row;
+            row.resize(unit_column, String::new());
+            row.extend([String::new(), String::new()]);
+            out.push(row);
+            continue;
+        };
+        let cell = |c: usize| row.get(c).map_or("", String::as_str);
+        if let Some(&c) = unsupported.iter().find(|&&c| !cell(c).trim().is_empty()) {
+            return Err(format!(
+                "row {number} of the model table has a value in the column {}: the converter does not support it",
+                header[c]
+            ));
+        }
+        let value = val_column.filter(|&c| has_number(cell(c)));
+        let has_vector = vector_columns.iter().any(|&c| has_number(cell(c)));
+        if value.is_none() && !has_vector {
+            notes.push(format!(
+                "dropped row {number} of the model table: the row of group {} has no val and no vector",
+                kept[group].feature
+            ));
+            continue;
+        }
+        let units = &kept[group].units;
+        let names = &unit_names[group];
+        let mut base = row.clone();
+        base.resize(unit_column, String::new());
+        base[feature_column] = String::new();
+        if let Some(c) = value {
+            let val: f64 = cell(c).trim().parse().unwrap_or(f64::NAN);
+            let at = units
+                .iter()
+                .position(|u| {
+                    u.min_value.unwrap_or(f64::NEG_INFINITY) <= val
+                        && val < u.max_value.unwrap_or(f64::INFINITY)
+                })
+                .unwrap_or(0);
+            let mut line = base.clone();
+            for &v in &vector_columns {
+                line[v] = String::new();
+            }
+            line.extend([names[at].clone(), "value".to_string()]);
+            out.push(line);
+        }
+        if has_vector {
+            let mut line = base;
+            if let Some(c) = val_column {
+                line[c] = String::new();
+            }
+            line.extend([names[0].clone(), "orientation".to_string()]);
+            out.push(line);
+        }
+    }
+    Ok((name, out))
 }
 
 /// The name of a feature.
@@ -236,7 +597,11 @@ fn block_keys(
 ///
 /// The column rule of version 2: split the elements at the unconformity elements, reverse
 /// the parts, drop the empty parts and number them `Group_0` (top) and up.
-fn column_groups(column: &ColumnEntry, features: &[Feature]) -> Result<Vec<ColumnGroup>, String> {
+fn column_groups(
+    column: &ColumnEntry,
+    features: &[Feature],
+    notes: &mut Vec<String>,
+) -> Result<Vec<ColumnGroup>, String> {
     let mut parts: Vec<Vec<UnitEntry>> = vec![Vec::new()];
     for element in &column.elements {
         match element {
@@ -263,9 +628,13 @@ fn column_groups(column: &ColumnEntry, features: &[Feature]) -> Result<Vec<Colum
                 && feature_name(f) == feature
         });
         if !is_group_feature {
-            return Err(format!(
-                "the feature {feature} of a group of the column is not a foliation"
+            // Version 2 gives no unit to a group with no built foliation.
+            let names: Vec<&str> = units.iter().map(|u| u.name.as_str()).collect();
+            notes.push(format!(
+                "the feature {feature} of a group of the column is not a foliation: the group has no unit and its units are dropped: {}",
+                names.join(", ")
             ));
+            continue;
         }
         groups.push(ColumnGroup { feature, units });
     }

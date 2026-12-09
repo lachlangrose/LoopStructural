@@ -44,7 +44,13 @@
     },
     {
       "wave": 7,
-      "base": "89e15922b473d5fec19f190d33e3cadd87e52f3f"
+      "base": "89e15922b473d5fec19f190d33e3cadd87e52f3f",
+      "commit": "b36bafd854ffff3b581cde7a9c2e718d3cad3326",
+      "review": "pass"
+    },
+    {
+      "wave": 8,
+      "base": "b36bafd854ffff3b581cde7a9c2e718d3cad3326"
     }
   ],
   "runs": {
@@ -161,10 +167,28 @@
         "model": "sonnet",
         "result": "pass (blocked on T013 fixture fault, then passed)"
       }
+    ],
+    "T011": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T015": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T018": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
     ]
   },
   "findings": {
-    "found": 8,
+    "found": 12,
     "rejected": 0,
     "dropped": 1,
     "fixed": 1,
@@ -175,7 +199,16 @@
       "T009: a trailing onlap with no group above sets group.above and makes the top unit need a thickness (resolve.rs split_groups/derive_group)",
       "T009: names of unconformities/placeholders are not checked against unit and fault names; positions can be overwritten (resolve.rs check_events)",
       "T013: groups_lowest_open_unit_becomes_the_basement depends on base_value 0 for a -inf lowest unit (fragile)",
-      "T013: no test for R1 folded foliation -> block feature, or settings"
+      "T013: no test for R1 folded foliation -> block feature, or settings",
+      "T014: convert.rs:347 note text has 26 spaces in 'free feature' (string joined without continuation)",
+      "T014: convert.rs cut_by_mut None branch is dead code",
+      "T017: no observation test with polarity, strike/dip, or non-default w/coord",
+      "T010: relations_abuts_an_earlier_level_is_accepted expects the default order, so it does not prove the abuts edge is used"
     ]
+  },
+  "checkpoints": {
+    "S1": "pass",
+    "S2": "pass",
+    "S3": "pass"
   }
 }

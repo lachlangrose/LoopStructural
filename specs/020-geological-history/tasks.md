@@ -181,7 +181,7 @@
     Restore order: edges from `faults` (displaces), `abuts`, `splays`; no edge: larger position first. Two faults of one level with no stated relation give no relation (scenario 3). A cycle gives the 016 cycle error with the names; a fault that abuts or splays from a fault of a later level gives an error with the two names.
     A free feature keeps its own lists. A NaN derived value (interfaces mode) gives a `CutSlot` with its target, place, group and boundary index.
 
-- [ ] T011 [US2] [M] Implement relations and resolve steps 7 to 9 (plan D3, D4).
+- [x] T011 [US2] [M] Implement relations and resolve steps 7 to 9 (plan D3, D4).
   - Files: `packages/loop_model_core/src/history/resolve.rs`
   - Needs: T010, T004
   - Wave: 8
@@ -227,7 +227,7 @@
     R1 to R5 and R10 as in plan D6. Each change goes in `notes`: dropped unit, renamed unit, group made a free feature, explicit list written.
     Rules: no panic on bad input (return `Err(String)`); clippy, fmt.
 
-- [ ] T015 [US1] [M] Implement the converter rules R6 to R8, and convert all golden cases (plan D6).
+- [x] T015 [US1] [M] Implement the converter rules R6 to R8, and convert all golden cases (plan D6).
   - Files: `packages/loop_model_core/examples/convert_recipe/convert.rs`
   - Needs: T014
   - Wave: 8
@@ -264,7 +264,7 @@
     Report: 3 thickness observations give count 3, median and spread `max - min`; `value_rows`; a mesh group in interfaces mode is blocked. Model table rows and unit table rows are both used (scenario 12).
     `boundary_reports`: hand field `|p| p.z`; boundary value = median at the contacts; spread; no point gives NaN.
 
-- [ ] T018 [US1] [M] Implement `group_rows` and `boundary_reports` (plan D9).
+- [x] T018 [US1] [M] Implement `group_rows` and `boundary_reports` (plan D9).
   - Files: `packages/loop_model_core/src/observations.rs`
   - Needs: T017
   - Wave: 8

@@ -56,6 +56,13 @@ and the converter makes them and reports each change.
 `HistoryGroup::above`, the `String` is the name of the unconformity event (not
 the name of the neighbour group). The history order gives the neighbour group.
 
+2026-12-09, orchestrator (build of T015; for maintainer review): R1 addition.
+A column group whose mapped feature is not a foliation or folded foliation of
+the recipe (for example `an_dipping_plane`: only a Basement unit and an
+unmapped `Group_0`) is skipped: its units are dropped and a note names them.
+Version 2 gives no unit to such a group (`src/groups.rs`), so the result does
+not change. Without this, 24 golden cases do not convert.
+
 ## Summary
 
 A version 3 recipe has one ordered history (`model.history`, oldest first)

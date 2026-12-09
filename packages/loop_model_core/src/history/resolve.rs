@@ -6,7 +6,8 @@ use std::sync::Arc;
 use crate::data::{CellValue, DataTarget, RawColumn, RawTable};
 use crate::error::ModelError;
 use crate::recipe::{
-    Colour, ColumnEntry, DataSource, Feature, FoliationEntry, ModelSection, Recipe,
+    Colour, ColumnEntry, CutEntry, DataSource, FaultEntry, Feature, FoliationEntry, Keep,
+    ModelSection, Recipe, UnconformityEntry, UnconformityType,
 };
 
 use super::{
@@ -755,10 +756,416 @@ fn derive_group(
     }
 }
 
+/// An unconformity event with the groups next to it.
+struct Contact<'a> {
+    /// The index in the history.
+    pos: usize,
+    /// The type of the contact.
+    kind: ContactType,
+    /// The faults that the event names, if it names any.
+    truncates: Option<&'a [String]>,
+    /// The index of the group directly below.
+    below: Option<usize>,
+    /// The index of the group directly above.
+    above: Option<usize>,
+}
+
+/// The result of steps 7 and 8, except the changes in the features.
+struct Relations {
+    /// The structural events of each level, oldest level first.
+    levels: Vec<Vec<String>>,
+    /// The own restrictions of the group functions.
+    unconformities: Vec<UnconformityEntry>,
+    /// The cut slots.
+    slots: Vec<CutSlot>,
+    /// The derived `faults` and `cut_by` lists of each feature.
+    lists: BTreeMap<String, (Vec<String>, Vec<CutEntry>)>,
+}
+
+/// The first and the last history index of the units of each group.
+fn group_spans(planned: &[Planned<'_>]) -> Vec<(usize, usize)> {
+    planned
+        .iter()
+        .map(|g| {
+            let first = g.units.iter().map(|u| u.0).min().unwrap_or(0);
+            let last = g.units.iter().map(|u| u.0).max().unwrap_or(0);
+            (first, last)
+        })
+        .collect()
+}
+
+/// The levels, and the level of each structural event name.
+///
+/// A level is a run of consecutive structural events. A unit, a basement or an
+/// unconformity ends the run.
+fn find_levels(history: &[HistoryEvent]) -> (Vec<Vec<String>>, BTreeMap<String, usize>) {
+    let mut levels: Vec<Vec<String>> = Vec::new();
+    let mut level_of: BTreeMap<String, usize> = BTreeMap::new();
+    let mut open = false;
+    for event in history {
+        let name = match event {
+            HistoryEvent::Fault(f) => Some(f.feature.as_str()),
+            HistoryEvent::Fold(f) => Some(f.name.as_str()),
+            HistoryEvent::Intrusion(i) => Some(i.name.as_str()),
+            _ => None,
+        };
+        let Some(name) = name else {
+            open = false;
+            continue;
+        };
+        if !open {
+            levels.push(Vec::new());
+            open = true;
+        }
+        level_of.insert(name.to_string(), levels.len().saturating_sub(1));
+        if let Some(level) = levels.last_mut() {
+            level.push(name.to_string());
+        }
+    }
+    (levels, level_of)
+}
+
+/// The unconformity events and the groups next to them.
+fn find_contacts<'a>(history: &'a [HistoryEvent], spans: &[(usize, usize)]) -> Vec<Contact<'a>> {
+    history
+        .iter()
+        .enumerate()
+        .filter_map(|(pos, event)| match event {
+            HistoryEvent::Unconformity(u) => Some(Contact {
+                pos,
+                kind: u.kind,
+                truncates: u.truncates.as_deref(),
+                below: (0..spans.len()).rev().find(|&g| spans[g].1 < pos),
+                above: (0..spans.len()).find(|&g| spans[g].0 > pos),
+            }),
+            _ => None,
+        })
+        .collect()
+}
+
+/// Check that an `acts_on` list and a `truncates` list name known items.
+fn check_names(
+    history: &[HistoryEvent],
+    groups: &[HistoryGroup],
+    faults: &BTreeSet<&str>,
+) -> Result<(), ModelError> {
+    for (i, event) in history.iter().enumerate() {
+        match event {
+            HistoryEvent::Fault(f) => {
+                for name in f.acts_on.iter().flatten() {
+                    if !groups.iter().any(|g| &g.name == name) {
+                        let reason = format!(
+                            "the fault '{}' acts on the group '{name}', which does not exist",
+                            f.feature
+                        );
+                        return Err(history_error(i, reason));
+                    }
+                }
+            }
+            HistoryEvent::Unconformity(u) => {
+                for name in u.truncates.iter().flatten() {
+                    if !faults.contains(name.as_str()) {
+                        let reason = format!(
+                            "the unconformity '{}' truncates '{name}', which is not a fault of the history",
+                            u.name
+                        );
+                        return Err(history_error(i, reason));
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+    Ok(())
+}
+
+/// Check that no fault abuts or splays from a fault of a later level (FR-015).
+fn check_levels(
+    history: &[HistoryEvent],
+    declared: &BTreeMap<&str, &FaultEntry>,
+    level_of: &BTreeMap<String, usize>,
+) -> Result<(), ModelError> {
+    for (i, event) in history.iter().enumerate() {
+        let HistoryEvent::Fault(f) = event else {
+            continue;
+        };
+        let Some(entry) = declared.get(f.feature.as_str()) else {
+            continue;
+        };
+        let abuts = entry
+            .abuts
+            .iter()
+            .flatten()
+            .map(|a| ("abuts", a.fault.as_str()));
+        let splays = entry
+            .splays
+            .iter()
+            .flatten()
+            .map(|s| ("splays from", s.as_str()));
+        for (verb, other) in abuts.chain(splays) {
+            let own = level_of.get(f.feature.as_str());
+            if level_of.get(other).zip(own).is_some_and(|(o, l)| o > l) {
+                let reason = format!(
+                    "the fault '{}' {verb} the fault '{other}', which is in a later level",
+                    f.feature
+                );
+                return Err(history_error(i, reason));
+            }
+        }
+    }
+    Ok(())
+}
+
+/// Sort faults into the restore order: a topological sort.
+///
+/// `before(a, b)` is true when the model restores `a` before `b`. Among the faults with no
+/// edge left, the fault with the larger history index comes first.
+fn restore_order(
+    nodes: &[(&str, usize)],
+    before: &dyn Fn(&str, &str) -> bool,
+) -> Result<Vec<String>, ModelError> {
+    let mut left: Vec<usize> = (0..nodes.len()).collect();
+    let mut order = Vec::with_capacity(nodes.len());
+    while !left.is_empty() {
+        let pick = left
+            .iter()
+            .copied()
+            .filter(|&b| {
+                !left
+                    .iter()
+                    .any(|&a| a != b && before(nodes[a].0, nodes[b].0))
+            })
+            .max_by_key(|&k| nodes[k].1);
+        let Some(k) = pick else {
+            let names: Vec<&str> = left.iter().map(|&k| nodes[k].0).collect();
+            return Err(ModelError::Recipe {
+                path: "model.features".to_string(),
+                reason: format!("cycle of relations among {}", names.join(", ")),
+            });
+        };
+        order.push(nodes[k].0.to_string());
+        left.retain(|&x| x != k);
+    }
+    Ok(order)
+}
+
+/// The builder of the cut entries and of the cut slots.
+struct CutBuilder<'a> {
+    /// The derived groups.
+    groups: &'a [HistoryGroup],
+    /// The slots of the entries with a NaN value.
+    slots: Vec<CutSlot>,
+}
+
+impl CutBuilder<'_> {
+    /// The value of a boundary. NaN when the boundary does not exist.
+    fn value(&self, group: usize, boundary: usize) -> f64 {
+        self.groups
+            .get(group)
+            .and_then(|g| g.boundaries.get(boundary))
+            .copied()
+            .unwrap_or(f64::NAN)
+    }
+
+    /// The index of the top boundary of a group.
+    fn top(&self, group: usize) -> usize {
+        self.groups.get(group).map_or(0, |g| g.units.len())
+    }
+
+    /// The function name of a group.
+    fn function(&self, group: usize) -> String {
+        self.groups
+            .get(group)
+            .map_or_else(String::new, |g| g.function.clone())
+    }
+
+    /// Record a slot when the value is NaN.
+    fn slot(&mut self, target: &str, place: CutPlace, group: usize, boundary: usize) {
+        if self.value(group, boundary).is_nan() {
+            let group = self
+                .groups
+                .get(group)
+                .map_or_else(String::new, |g| g.name.clone());
+            self.slots.push(CutSlot {
+                target: target.to_string(),
+                place,
+                group,
+                boundary,
+            });
+        }
+    }
+
+    /// Add a cut of `target` by a boundary of a group.
+    fn cut(
+        &mut self,
+        target: &str,
+        list: &mut Vec<CutEntry>,
+        (group, boundary): (usize, usize),
+        keep: Keep,
+    ) {
+        self.slot(target, CutPlace::CutBy(list.len()), group, boundary);
+        list.push(CutEntry {
+            feature: self.function(group),
+            keep,
+            value: self.value(group, boundary),
+        });
+    }
+
+    /// Add an own restriction of a group function.
+    fn restriction(
+        &mut self,
+        list: &mut Vec<UnconformityEntry>,
+        (group, boundary): (usize, usize),
+        kind: UnconformityType,
+    ) {
+        let target = self.function(group);
+        self.slot(&target, CutPlace::Unconformity(list.len()), group, boundary);
+        list.push(UnconformityEntry {
+            feature: target,
+            kind,
+            value: self.value(group, boundary),
+        });
+    }
+}
+
+/// Steps 7 and 8: the relations that the history gives (plan D4).
+fn derive_relations(
+    source: &HistoryRecipe,
+    groups: &[HistoryGroup],
+    spans: &[(usize, usize)],
+) -> Result<Relations, ModelError> {
+    let history = &source.model.history;
+    let declared = source.model.features.as_deref().unwrap_or(&[]);
+    let entries: BTreeMap<&str, &FaultEntry> = declared
+        .iter()
+        .filter_map(|f| match f {
+            Feature::Fault(e) => Some((e.name.as_str(), &**e)),
+            _ => None,
+        })
+        .collect();
+    let (levels, level_of) = find_levels(history);
+    let contacts = find_contacts(history, spans);
+    let fault_events: Vec<(usize, &str, Option<&[String]>)> = history
+        .iter()
+        .enumerate()
+        .filter_map(|(i, e)| match e {
+            HistoryEvent::Fault(f) => Some((i, f.feature.as_str(), f.acts_on.as_deref())),
+            _ => None,
+        })
+        .collect();
+    let fault_names: BTreeSet<&str> = fault_events.iter().map(|f| f.1).collect();
+    check_names(history, groups, &fault_names)?;
+    check_levels(history, &entries, &level_of)?;
+    // `a` is restored before `b` when `a` displaces `b`, or `a` abuts or splays from `b`.
+    let before = |a: &str, b: &str| {
+        let displaces = entries
+            .get(b)
+            .is_some_and(|e| e.faults.iter().flatten().any(|f| f == a));
+        let joins = entries.get(a).is_some_and(|e| {
+            e.abuts.iter().flatten().any(|x| x.fault == b)
+                || e.splays.iter().flatten().any(|s| s == b)
+        });
+        displaces || joins
+    };
+    let mut builder = CutBuilder {
+        groups,
+        slots: Vec::new(),
+    };
+    let mut lists: BTreeMap<String, (Vec<String>, Vec<CutEntry>)> = BTreeMap::new();
+    for (g, group) in groups.iter().enumerate() {
+        let last = spans.get(g).map_or(0, |s| s.1);
+        let acting: Vec<(&str, usize)> = fault_events
+            .iter()
+            .filter(|(i, _, acts_on)| match acts_on {
+                Some(list) => list.contains(&group.name),
+                None => *i > last,
+            })
+            .map(|&(i, name, _)| (name, i))
+            .collect();
+        let faults = restore_order(&acting, &before)?;
+        let mut cuts: Vec<CutEntry> = Vec::new();
+        for contact in contacts.iter().filter(|c| c.pos > last) {
+            match (contact.kind, contact.above, contact.below) {
+                (ContactType::Erode, Some(a), _) => {
+                    builder.cut(&group.function, &mut cuts, (a, 0), Keep::Below);
+                }
+                (ContactType::Onlap, _, below) => {
+                    if let Some(b) = below.filter(|&b| b != g) {
+                        let top = builder.top(b);
+                        builder.cut(&group.function, &mut cuts, (b, top), Keep::Below);
+                    }
+                    break;
+                }
+                _ => {}
+            }
+        }
+        let below_onlap = contacts
+            .iter()
+            .find(|c| c.above == Some(g) && c.kind == ContactType::Onlap);
+        if let Some(b) = below_onlap.and_then(|c| c.below) {
+            let top = builder.top(b);
+            builder.cut(&group.function, &mut cuts, (b, top), Keep::Above);
+        }
+        lists.insert(group.function.clone(), (faults, cuts));
+    }
+    for &(pos, name, _) in &fault_events {
+        let mut cuts: Vec<CutEntry> = Vec::new();
+        for contact in contacts.iter().filter(|c| c.kind == ContactType::Erode) {
+            let truncated = match contact.truncates {
+                Some(list) => list.iter().any(|f| f == name),
+                None => contact.pos > pos,
+            };
+            if let (true, Some(a)) = (truncated, contact.above) {
+                builder.cut(name, &mut cuts, (a, 0), Keep::Below);
+            }
+        }
+        lists.insert(name.to_string(), (Vec::new(), cuts));
+    }
+    let mut unconformities: Vec<UnconformityEntry> = Vec::new();
+    for contact in &contacts {
+        match (contact.kind, contact.above, contact.below) {
+            (ContactType::Erode, Some(a), _) => {
+                builder.restriction(&mut unconformities, (a, 0), UnconformityType::Erosional);
+            }
+            (ContactType::Onlap, _, Some(b)) => {
+                let top = builder.top(b);
+                builder.restriction(&mut unconformities, (b, top), UnconformityType::Onlap);
+            }
+            _ => {}
+        }
+    }
+    Ok(Relations {
+        levels,
+        unconformities,
+        slots: builder.slots,
+        lists,
+    })
+}
+
+/// Write the derived `faults` and `cut_by` lists into a feature.
+///
+/// A fault gets its `cut_by` list only. A feature of another kind is not changed.
+fn set_relations(feature: &mut Feature, faults: Vec<String>, cuts: Vec<CutEntry>) {
+    let faults = (!faults.is_empty()).then_some(faults);
+    let cuts = (!cuts.is_empty()).then_some(cuts);
+    match feature {
+        Feature::Foliation(e) => {
+            e.faults = faults;
+            e.cut_by = cuts;
+        }
+        Feature::FoldedFoliation(e) => {
+            e.faults = faults;
+            e.cut_by = cuts;
+        }
+        Feature::Fault(e) => e.cut_by = cuts,
+        _ => {}
+    }
+}
+
 /// Resolve a history into a recipe and a derived history.
 ///
-/// The function does steps 1 to 6 of the resolve. The `levels` of the history are empty, the
-/// recipe has no derived relation and `slots` is empty.
+/// The function does steps 1 to 9 of the resolve. The recipe has the relations that the
+/// history gives, and `slots` holds the cut entries with a NaN value.
 // A later task calls it.
 #[allow(dead_code)]
 pub(crate) fn resolve_history(
@@ -779,8 +1186,16 @@ pub(crate) fn resolve_history(
             derive_group(group, &events.ids, &counts, extra)
         })
         .collect();
+    let spans = group_spans(&planned);
+    let relations = derive_relations(source, &groups, &spans)?;
     let mut features = declared.to_vec();
     features.extend(planned.into_iter().filter_map(|g| g.new_feature));
+    let mut lists = relations.lists;
+    for feature in &mut features {
+        if let Some((faults, cuts)) = lists.remove(feature.name()) {
+            set_relations(feature, faults, cuts);
+        }
+    }
     let recipe = Recipe {
         model: ModelSection {
             bounding_box: source.model.bounding_box.clone(),
@@ -796,20 +1211,25 @@ pub(crate) fn resolve_history(
                 elements: Vec::new(),
                 group_mapping: BTreeMap::new(),
             },
-            unconformities: None,
+            unconformities: if relations.unconformities.is_empty() {
+                None
+            } else {
+                Some(relations.unconformities)
+            },
         },
         schema: source.schema.clone(),
         version: RESOLVED_VERSION,
     };
+    recipe.build_order()?;
     Ok(Resolved {
         recipe,
         history: History {
             groups,
             basement: events.basement,
-            levels: Vec::new(),
+            levels: relations.levels,
             positions: events.positions,
         },
-        slots: Vec::new(),
+        slots: relations.slots,
     })
 }
 
