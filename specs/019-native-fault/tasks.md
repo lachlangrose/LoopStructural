@@ -432,7 +432,7 @@
     Refusals before any file changes, as in 017: pending edits or a stale fault that is not blocked (`PendingEdits`); a blocked fault (`Blocked` or `UnsupportedEvents`).
     A save after an edit of the displacement only, with an update, loads the new displacement.
 
-- [ ] T035 [US5] [M] Write the fault fields in `save_with_fields` (plan D11, save).
+- [x] T035 [US5] [M] Write the fault fields in `save_with_fields` (plan D11, save).
   - Files: `packages/loop_model_core/src/api.rs`
   - Needs: T034
   - Wave: 18

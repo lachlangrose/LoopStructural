@@ -119,6 +119,13 @@
       "commit": "56a8ed33",
       "review": "pass",
       "checkpoint": "S5: s5_ pass; s4_ load, s6_ (3), fault_fields (1) fail until T035"
+    },
+    {
+      "wave": 18,
+      "base": "4966a5e6",
+      "commit": "pending",
+      "review": "pending",
+      "checkpoint": "S6: all non-golden tests pass"
     }
   ],
   "runs": {
@@ -360,6 +367,12 @@
       {
         "model": "sonnet",
         "result": "pass (tests fail until T035)"
+      }
+    ],
+    "T035": [
+      {
+        "model": "sonnet",
+        "result": "pass"
       }
     ]
   },

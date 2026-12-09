@@ -596,13 +596,20 @@ mod engine {
             written
         }
 
-        /// Return the solved field of each foliation, in build order. The errors are the
-        /// refusals of `save_with_fields`.
+        /// Return the solved fields in build order. A foliation gives one field. A fault gives
+        /// its 3 frame fields. The errors are the refusals of `save_with_fields`.
         fn solved_fields(&self) -> Result<Vec<SolvedField>, ModelError> {
             let foliations = foliations(&self.definition);
+            let faults: HashSet<String> = self
+                .definition
+                .events()
+                .into_iter()
+                .filter(|e| e.kind == EventKind::Fault)
+                .map(|e| e.name)
+                .collect();
             let blocked = blocked_features(self.recipe());
             let stale = |n: &String| self.stale.contains(n) && !blocked.contains(n);
-            if self.has_pending_edits() || foliations.iter().any(stale) {
+            if self.has_pending_edits() || foliations.iter().chain(&faults).any(stale) {
                 return Err(ModelError::PendingEdits);
             }
             if !blocked.is_empty() {
@@ -615,18 +622,28 @@ mod engine {
             if !events.is_empty() {
                 return Err(ModelError::UnsupportedEvents { events });
             }
-            self.order
-                .iter()
-                .filter(|n| foliations.contains(*n))
-                .map(|name| {
-                    let slot = self.indices.get(name);
-                    let feature = slot
-                        .and_then(|&i| self.model.features.get(i))
-                        .and_then(Option::as_ref)
-                        .ok_or_else(|| not_built(name))?;
-                    solved_field(name, &feature.field)
-                })
-                .collect()
+            let mut out = Vec::new();
+            for name in self.order.iter().filter(|n| foliations.contains(*n)) {
+                let slot = self.indices.get(name);
+                let feature = slot
+                    .and_then(|&i| self.model.features.get(i))
+                    .and_then(Option::as_ref)
+                    .ok_or_else(|| not_built(name))?;
+                out.push(solved_field(name, &feature.field)?);
+            }
+            // A fault is saved as its 3 frame fields. Its slot in `features` is not saved.
+            for name in self.order.iter().filter(|n| faults.contains(*n)) {
+                let fault = self
+                    .fault_indices
+                    .get(name)
+                    .and_then(|&i| self.model.chain.faults.get(i))
+                    .ok_or_else(|| not_built(name))?;
+                for (k, frame) in fault.frame.iter().enumerate() {
+                    let field = SupportField::Grid(frame.clone());
+                    out.push(solved_field(&format!("{name}__{k}"), &field)?);
+                }
+            }
+            Ok(out)
         }
 
         /// Return the build job of a feature. It solves nothing.
