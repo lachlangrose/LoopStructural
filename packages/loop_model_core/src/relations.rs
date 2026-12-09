@@ -2,6 +2,7 @@
 
 use crate::definition::Definition;
 use crate::error::ModelError;
+use crate::history::{FoldPlaceholder, HistoryEvent, IntrusionPlaceholder};
 use crate::recipe::{AbutEntry, CutEntry, Feature, RegionEntry, UnconformityType};
 
 /// The kind of an event.
@@ -21,6 +22,10 @@ pub enum EventKind {
     FoldedFoldFrame,
     /// An unconformity.
     Unconformity,
+    /// A fold placeholder of the history. The model does not build it.
+    Fold,
+    /// An intrusion placeholder of the history. The model does not build it.
+    Intrusion,
 }
 
 /// One geological event of a model.
@@ -75,7 +80,8 @@ fn unconformity(feature: &str, value: f64, contact: Option<UnconformityType>) ->
 impl Definition {
     /// Return the events of the model.
     ///
-    /// There is one event for each feature, then one for each distinct pair of
+    /// There is one event for each feature, then one for each fold and
+    /// intrusion placeholder of the history, then one for each distinct pair of
     /// base feature and value of the `unconformities` list and of the cuts.
     pub fn events(&self) -> Vec<Event> {
         let features = || self.recipe.model.features.iter().flatten();
@@ -95,6 +101,23 @@ impl Definition {
                 frame_block: matches!(f, Feature::Foliation(e) if e.frame.is_some()),
             })
             .collect();
+        // The placeholders keep the order of the history.
+        events.extend(self.source.model.history.iter().filter_map(|event| {
+            let (name, kind) = match event {
+                HistoryEvent::Fold(FoldPlaceholder { name, .. }) => (name, EventKind::Fold),
+                HistoryEvent::Intrusion(IntrusionPlaceholder { name }) => {
+                    (name, EventKind::Intrusion)
+                }
+                _ => return None,
+            };
+            Some(Event {
+                name: name.clone(),
+                kind,
+                value: None,
+                contact: None,
+                frame_block: false,
+            })
+        }));
         // The list is first, so that a matched cut keeps the type of the list.
         let listed = self.recipe.model.unconformities.iter().flatten();
         let cuts = features().flat_map(|f| f.cuts_and_regions().0);

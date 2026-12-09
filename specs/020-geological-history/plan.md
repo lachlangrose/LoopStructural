@@ -68,6 +68,10 @@ not change. Without this, 24 golden cases do not convert.
 source) and the derives `Debug, Clone` of `CutSlot` and `CutPlace` in
 `src/history/resolve.rs`.
 
+2026-12-09, orchestrator (default answer, build of T028): the lib test
+`json_save_writes_null_for_a_missing_number_after_an_edit` fails from T028
+until T027 moves the data edits to the version 3 source. T027 must make it pass.
+
 ## Summary
 
 A version 3 recipe has one ordered history (`model.history`, oldest first)

@@ -312,7 +312,7 @@
     User answer (2026-12-09): the lib test modules of `instructions/mod.rs` and `save.rs` call `Definition::load` with a version 2 `Recipe`; T021 makes their helpers load a version 3 source, so that `cargo test --release --lib` compiles and passes. `CutSlot` and `CutPlace` derive `Debug, Clone` (no manual impls).
     `edit.rs` keeps working on `def.recipe` until T027. Rules: `///` docs; clippy (`--lib`), fmt.
 
-- [ ] T022 [US2] [S] Add the placeholder events `EventKind::Fold` and `EventKind::Intrusion` (FR-018, plan D10).
+- [x] T022 [US2] [S] Add the placeholder events `EventKind::Fold` and `EventKind::Intrusion` (FR-018, plan D10).
   - Files: `packages/loop_model_core/src/relations.rs`
   - Needs: T021
   - Wave: 10
@@ -322,7 +322,7 @@
     `unsupported_events` of `api.rs` gives `false` for these kinds already (`_ => false`), so they are in `not_built_events`. Do not change `api.rs`.
     Rules: `///` docs; clippy, fmt.
 
-- [ ] T023 [P] [US1] [M] Test: the unit lookup on hand-made snapshots (FR-011 to FR-013, FR-020; story 1 scenarios 7 and 8).
+- [x] T023 [P] [US1] [M] Test: the unit lookup on hand-made snapshots (FR-011 to FR-013, FR-020; story 1 scenarios 7 and 8).
   - Files: `packages/loop_model_core/tests/unit_lookup.rs`
   - Needs: T021
   - Wave: 10
@@ -342,7 +342,7 @@
     `api.rs`: `evaluate_ids` calls `lookup_units`; the update calls `snapshot_groups` with values-mode boundaries only (T026 adds the interfaces mode); `disagreements` stays an empty list until T026; `from_recipe_file` passes `&engine.definition` to `model_from_fields`.
     Rules: `///` docs; no panic on a bad file; clippy (`--lib`), fmt.
 
-- [ ] T025 [US1] [M] Test: update with observations, the report and the boundary values through `Model` (story 1 scenarios 2 to 6, 9 to 12; FR-008 to FR-010, FR-013, FR-031, FR-033).
+- [x] T025 [US1] [M] Test: update with observations, the report and the boundary values through `Model` (story 1 scenarios 2 to 6, 9 to 12; FR-008 to FR-010, FR-013, FR-031, FR-033).
   - Files: `packages/loop_model_core/tests/observations.rs`
   - Needs: T021
   - Wave: 10
@@ -368,13 +368,14 @@
   - Wave: 13
   - Done when: `cargo check --lib` and `cargo test --release --lib` pass in `packages/loop_model_core`.
   - Context: Remove `Edit::Column`, `Edit::SetUnconformity`, `ColumnEdit`, `column_group_units`, `group_rows`, `update_unit_values`, `remap` and the other column helpers. `lib.rs`: remove `ColumnEdit` from `pub use edit::{..}`.
+    From T028: the lib test `save::tests::json_save_writes_null_for_a_missing_number_after_an_edit` fails until the data edits change `def.source` (the save writes the source). It must pass after this task; it is part of `cargo test --release --lib`.
     Each edit changes `def.source` (and the tables), then calls `resolve_history` again; on an error the definition does not change.
     `Setting` of a group function that the history makes changes `GroupBlock::settings`; of a declared feature, the entry in `source.model.features`. `Data` accepts `DataTarget::Unit` (the `data_source` of that unit or basement event; replace the temporary arm of T003).
     `AddFeature` of a fault gives `ModelError::Edit` ("insert a fault event"); `RemoveFeature` of a fault also removes its event; of a group function gives `InUse`.
     `AddRelationship` / `RemoveRelationship` of `UnconformityBase`, or of `FaultActs` or `Cut` on a group function, give `Edit` ("the history gives this relation"). Other relations change the declared feature.
     Rules: `///` docs; clippy (`--lib`), fmt.
 
-- [ ] T028 [US1] [M] Save the version 3 source and the unit tables (plan D11 save).
+- [x] T028 [US1] [M] Save the version 3 source and the unit tables (plan D11 save).
   - Files: `packages/loop_model_core/src/save.rs`
   - Needs: T021, T003
   - Wave: 10

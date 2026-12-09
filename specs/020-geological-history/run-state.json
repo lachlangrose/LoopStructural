@@ -56,7 +56,13 @@
     },
     {
       "wave": 9,
-      "base": "99dda6c7c71eee7c0d4ec4daa8e0b612c5775733"
+      "base": "99dda6c7c71eee7c0d4ec4daa8e0b612c5775733",
+      "commit": "09f329184dc3747b3011980f4733bf2f9c49f1e3",
+      "review": "pass"
+    },
+    {
+      "wave": 10,
+      "base": "09f329184dc3747b3011980f4733bf2f9c49f1e3"
     }
   ],
   "runs": {
@@ -201,10 +207,34 @@
         "model": "sonnet",
         "result": "pass"
       }
+    ],
+    "T022": [
+      {
+        "model": "haiku",
+        "result": "pass"
+      }
+    ],
+    "T023": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T025": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T028": [
+      {
+        "model": "sonnet",
+        "result": "pass (one lib test waits for T027; default answer)"
+      }
     ]
   },
   "findings": {
-    "found": 14,
+    "found": 16,
     "rejected": 0,
     "dropped": 2,
     "fixed": 1,
@@ -220,7 +250,9 @@
       "T014: convert.rs cut_by_mut None branch is dead code",
       "T017: no observation test with polarity, strike/dip, or non-default w/coord",
       "T010: relations_abuts_an_earlier_level_is_accepted expects the default order, so it does not prove the abuts edge is used",
-      "T015: convert_table duplicates a unit/kind column that exists, and truncates rows longer than the header without a note"
+      "T015: convert_table duplicates a unit/kind column that exists, and truncates rows longer than the header without a note",
+      "T021: no unit tests for check_model_table, recipe_with, group branch of prepared_data (definition.rs)",
+      "T021: nameless basement table key Unit(\"basement\") can clash with a unit named basement (definition.rs)"
     ]
   },
   "checkpoints": {
