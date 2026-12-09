@@ -12,7 +12,7 @@ use crate::definition::{
     Definition, file_key, fill_missing, owners, resolve, row_count, source_of, source_of_mut,
 };
 use crate::error::ModelError;
-use crate::history::resolve::resolve_history;
+use crate::history::resolve::resolve_history_keeping;
 use crate::history::{GroupBlock, HistoryEvent, HistorySection};
 pub use crate::history_edit::HistoryEdit;
 use crate::history_edit::apply_history;
@@ -89,7 +89,9 @@ type Effects = Vec<(String, Effect)>;
 /// On an error, `def` can have a part of the change. The caller must discard it.
 pub(crate) fn apply(def: &mut Definition, edit: Edit) -> Result<Effects, ModelError> {
     let effects = change(def, edit)?;
-    let resolved = resolve_history(&def.source, &def.tables)?;
+    // A basement with no event keeps its id.
+    let kept = def.history.basement.as_ref().map(|b| b.id);
+    let resolved = resolve_history_keeping(&def.source, &def.tables, kept)?;
     def.recipe = resolved.recipe;
     def.history = resolved.history;
     def.slots = resolved.slots;

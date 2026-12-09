@@ -4,8 +4,8 @@
 
 ## Conditions
 
-- Worktree: `LoopStructural.rs-020`, branch HEAD `c582c335` (wave 20). The base
-  of `baseline.md` is `4a3ecc47`. No code was changed for this task.
+- Worktree: `LoopStructural.rs-020`, branch HEAD `1f3ee7b6` (after the fixes T056 to T058 of the spec end review). The base
+  of `baseline.md` is `4a3ecc47`. No code was changed for this task. The commands ran again after T056, T057 and T058.
 - Date: 2026-12-10.
 - Computer: Intel Core i7-12700H (14 cores, 20 threads), 31.7 GB RAM, Windows 11.
 - rustc 1.95.0. System Python (3.14). The native modules of this repository
@@ -20,8 +20,8 @@
 | `cargo fmt --all --check` | pass: no output, exit code 0 |
 | `cargo clippy --workspace --all-targets -- -D warnings` | pass: no warning |
 | `cargo clippy --workspace --all-targets --features parallel -- -D warnings` | pass: no warning |
-| `cargo test --workspace --release` | pass: 997 passed, 0 failed, 20 ignored (83 test binaries) |
-| `cargo test --workspace --release --features parallel` | pass: 997 passed, 0 failed, 20 ignored (83 test binaries) |
+| `cargo test --workspace --release` | pass: 1003 passed, 0 failed, 20 ignored (83 test binaries) |
+| `cargo test --workspace --release --features parallel` | pass: 1003 passed, 0 failed, 20 ignored (83 test binaries) |
 | `python packages/loop_common_core/tools/check_layers.py` | pass: exit code 0 |
 | `cargo run -p loop-model-core --release --example convert_recipe -- tests/native/data/example.recipe.yaml <out>` | pass: exit code 0. One note: the feature `Group_0` is not a foliation, its group has no unit, and the unit `Basement` is dropped (R1 addition of the plan). The converter wrote `<out>` and `<out>.fields.npz` |
 | `cargo run -p loop-model-core --release --example evaluate_recipe -- <out>` | pass: `feature fault: 8000 points, max difference 0e0, tolerance 1e-4: pass` |
@@ -33,7 +33,7 @@
 | `pytest` (full) | not run, same as baseline (no native module in the local Python; the orchestrator decided not to run it, see `baseline.md`) |
 
 Compare with `baseline.md`: `cargo test` 838 passed, 0 failed, 18 ignored at the
-base. Now 997 passed (159 more), 0 failed, 20 ignored (the two SC-006 timed
+base. Now 1003 passed (165 more), 0 failed, 20 ignored (the two SC-006 timed
 tests are the 2 new ignored tests). Layer check: pass in both. Ruff: 38 errors in
 both. There is no new failed test and no new ruff error.
 
@@ -70,7 +70,7 @@ From "Requirement coverage" of `plan.md`. All test files are in
 | FR-013 | `unit_lookup.rs` (scenario 9) |
 | FR-014 | `history_relations.rs` |
 | FR-015 | `history_relations.rs` |
-| FR-016 | `history_relations.rs`, SC-002 |
+| FR-016 | the unit tests in `src/history/resolve.rs` prove it (the test model states no relation between faults) |
 | FR-017 | `history_read.rs` |
 | FR-018 | `history_relations.rs` (scenario 7) |
 | FR-019 | `history_edit.rs` |
@@ -91,7 +91,7 @@ From "Requirement coverage" of `plan.md`. All test files are in
 | SC-001 | `convert_v2.rs::sc001_converted_golden_cases_have_the_prepared_data_of_python`, `instructions.rs` (golden cases) |
 | SC-002 | `convert_v2.rs::sc002_converted_faulted_golden_cases_keep_the_relations` |
 | SC-003 | `unit_lookup.rs::sc003_an_flat_layers_has_no_point_with_the_id_minus_one`, `sc003_an_erosional_unconformity_has_no_point_with_the_id_minus_one` |
-| SC-004 | `history_relations.rs` (file header names SC-004), `history_edit.rs::sc004_history_colour_edit_is_fast` |
+| SC-004 | `history_relations.rs::relations_of_the_test_model` (spec 020 SC-004: the derived relations equal a hand-written list). `history_edit.rs::sc004_history_colour_edit_is_fast` replaces the timing test of spec 017 SC-004 |
 | SC-005 | `history_edit.rs` (scenarios 1 to 5 and following tests) |
 | SC-006 | `observations.rs::sc006_constraints_of_a_million_observations`, `unit_lookup.rs::sc006_lookup_overhead` (timed, ignored by default) |
 
@@ -108,9 +108,28 @@ changed values. All passed.
 | `unconformity.rs` | `ex_advanced_1_map_processor` (018 SC-006): `Pyradie_Formation` is the basement; above 3200.5 is `Turee_Creek_Group` | `unconformity.rs`, `unit_lookup.rs` |
 | `unconformity.rs` | disagreement tests (018 SC-004): removed | removed (no test) |
 | `unconformity.rs` | list edits and `SetUnconformity`: replaced by history edits | `history_edit.rs` |
-| `ex_basic_4`, `ex_basic_5` | basement id where no group has a value | `unit_lookup.rs`, `unconformity.rs` |
+| `ex_basic_4`, `ex_basic_5` | basement id where no group has a value | no test (the golden test skips the ids) |
 | `ex_basic_6`, `ex_basic_7_a` to `d` | `series4` is dropped (`strati4` is a free feature) | `convert_v2.rs` |
 | `model_eval.rs`, `solved_fields.rs` | `Group` literals and `lookup_units` | `model_eval.rs`, `solved_fields.rs` |
+
+## Spec end review
+
+Review range `4a3ecc47..dddac9d8` (opus): 1 blocker, 2 major, 5 minor. Each fix
+task adds its own test. All of them pass in the runs above (1003 tests).
+
+| Finding | Fix task | New test |
+|---|---|---|
+| Blocker 1: unit ids change after a resolve (FR-006) | T056 | `history_edit.rs::edit_stable_ids_without_explicit_ids` |
+| Major 2: basement rows are not data of the lowest group in the effect rules | T057 | `impact.rs::impact_basement_top_row_edit_names_the_lowest_group`, `impact.rs::impact_basement_event_replace_names_the_lowest_group` |
+| Major 3: the resolve counts do not use the row rules of `group_data` | T058 | `observations.rs::us1_a_filter_that_removes_each_orientation_blocks_an_interfaces_group`, `us1_a_filter_that_removes_thickness_rows_changes_the_median`, `us1_the_top_of_the_top_unit_of_a_group_under_an_erode_is_excluded_in_interfaces_mode` |
+| Minor 4: the row of `ex_basic_4` and `ex_basic_5` names tests that do not compare the ids | this file | fixed in "Changed references" |
+| Minor 5: the SC-004 and FR-016 rows name the wrong tests | this file | fixed in "Requirement coverage" |
+| Minor 6: a `truncates` list on an onlap is accepted and ignored | none | open (maintainer) |
+| Minor 7: the SC-002 `faults` check does not fail when a feature with a `faults` list is missing | T057 | the check in `convert_v2.rs` (SC-002) now fails in this case |
+| Minor 8: see major 3 (the counts of the resolve) | T058 | same tests as major 3 |
+
+What stays open: minor 6 only. A `truncates` list on an onlap is accepted and
+ignored.
 
 ## Gaps and limits
 

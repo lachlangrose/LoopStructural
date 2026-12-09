@@ -132,6 +132,12 @@ erode: the impact names the new users with `NewSolve` (no update after it).
 - A basement with no event gets the smallest id that no event has (0 when
   free), in place of `max(all ids) + 1`; the old rule changed after the ids
   were written back (T056; `load.rs` test `check_z` expects 0).
+- Recheck (opus): a `Replace` whose event has no `id` keeps the old id; only
+  an explicit different id is an error. The definition keeps the id of a
+  basement with no event and gives it to `assign_ids`, so a remove or insert
+  cannot change it (no event is added to the saved text). The resolve counts
+  also apply the values-mode open top (top unit with no thickness and no onlap
+  above) and the mesh `inside` rule, as `select` does.
 - Open (maintainer): a `truncates` list on an onlap is accepted and ignored.
 
 ## Summary

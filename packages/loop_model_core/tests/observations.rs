@@ -696,3 +696,52 @@ fn sc006_constraints_of_a_million_observations() {
         );
     }
 }
+
+#[test]
+fn us1_a_values_group_with_only_open_top_rows_is_blocked() {
+    let mut rows = plane("b", "top", 300.0);
+    rows.extend(plane("c1", "base", 600.0));
+    rows.extend(normals("c1"));
+    let text = recipe(
+        vec![
+            unit("a", Some(10.0), Some(block("g0")), &[]),
+            unit("b", None, None, &[]),
+            erode(),
+            unit("c1", Some(5.0), Some(block("g1")), &[]),
+            unit("d1", None, None, &[]),
+        ],
+        &rows,
+        vec![],
+    );
+    let mut engine = model(&text);
+    let (data, report) = engine.constraints("g0").expect("constraints");
+    assert_eq!(report.mode, GroupMode::Values);
+    assert_eq!(col(&data, "X").len(), 0, "rows kept");
+    assert!(report.blocked.is_some(), "the group is not blocked");
+    let update = engine.update().expect("update");
+    assert!(update.blocked.contains(&"g0".to_string()));
+}
+
+#[test]
+fn us1_a_mesh_group_with_only_inside_rows_is_blocked() {
+    let rows = plane("a", "inside", 5.0);
+    let mesh = json!({
+        "name": "g0",
+        "settings": {"nelements": 1000, "interpolatortype": "PLI"},
+    });
+    let text = recipe(
+        vec![
+            unit("a", Some(10.0), Some(mesh), &[]),
+            unit("b", Some(20.0), None, &[]),
+        ],
+        &rows,
+        vec![],
+    );
+    let mut engine = model(&text);
+    let (data, report) = engine.constraints("g0").expect("constraints");
+    assert_eq!(report.mode, GroupMode::Values);
+    assert_eq!(col(&data, "X").len(), 0, "rows kept");
+    assert!(report.blocked.is_some(), "the group is not blocked");
+    let update = engine.update().expect("update");
+    assert!(update.blocked.contains(&"g0".to_string()));
+}

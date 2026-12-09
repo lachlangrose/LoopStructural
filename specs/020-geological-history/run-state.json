@@ -137,7 +137,8 @@
     },
     {
       "wave": 23,
-      "base": "f0b3e769d820bb02f35cbeb0beb54ed62905863a"
+      "base": "f0b3e769d820bb02f35cbeb0beb54ed62905863a",
+      "commit": "1f3ee7b60fee22ffbf5633efe2fe08060fff1d82"
     }
   ],
   "runs": {
@@ -533,32 +534,48 @@
       {
         "model": "sonnet",
         "result": "pass"
+      },
+      {
+        "model": "sonnet",
+        "result": "pass (verification.md after the spec review)"
       }
     ],
     "T056": [
       {
         "model": "sonnet",
         "result": "pass"
+      },
+      {
+        "model": "sonnet",
+        "result": "pass (recheck: replace keeps id, kept basement id)"
       }
     ],
     "T057": [
       {
         "model": "sonnet",
         "result": "pass"
+      },
+      {
+        "model": "haiku",
+        "result": "pass (recheck minors 4, 5)"
       }
     ],
     "T058": [
       {
         "model": "sonnet",
         "result": "pass"
+      },
+      {
+        "model": "sonnet",
+        "result": "pass (recheck: values open top and mesh inside in RowRules)"
       }
     ]
   },
   "findings": {
-    "found": 55,
+    "found": 60,
     "rejected": 1,
     "dropped": 2,
-    "fixed": 24,
+    "fixed": 31,
     "open_minor": [
       "T005: #[allow(clippy::large_enum_variant)] on HistoryEvent (history/mod.rs) keeps the plan D2 types; a Box would change them. User decision.",
       "T012: examples/convert_recipe/main.rs duplicates convert::is_json",
@@ -613,6 +630,12 @@
       "blocker": 1,
       "major": 2,
       "minor": 5
+    },
+    "recheck1": {
+      "model": "opus",
+      "verdict": "changes needed",
+      "major": 3,
+      "minor": 2
     }
   }
 }

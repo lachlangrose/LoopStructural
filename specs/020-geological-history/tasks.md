@@ -680,7 +680,7 @@ Review range 4a3ecc47..dddac9d8 (opus). The reviewer's scratch tests are in
 the scratchpad copy `zz_review_scratch.rs`; each fix adds its own test.
 
 - [x] T056 [Fix] [M] Keep the unit ids after a resolve (FR-006, blocker 1).
-  - Files: `packages/loop_model_core/src/history/resolve.rs` (`assign_ids` and its callers only), `packages/loop_model_core/src/history_edit.rs`, `packages/loop_model_core/src/load.rs`, `packages/loop_model_core/src/api.rs`, `packages/loop_model_core/tests/history_edit.rs`
+  - Files: `packages/loop_model_core/src/history/resolve.rs` (`assign_ids` and its callers only), `packages/loop_model_core/src/history_edit.rs`, `packages/loop_model_core/src/load.rs`, `packages/loop_model_core/src/api.rs`, `packages/loop_model_core/tests/history_edit.rs`, `packages/loop_model_core/src/definition.rs` (recheck), `packages/loop_model_core/src/edit.rs` (`apply`: resolve with the kept basement id, recheck), `packages/loop_model_core/tests/impact.rs` (the hand-set basement id only, recheck)
   - Needs: T055
   - Wave: 22
   - Done when: `cargo test --release --test history_edit edit_stable_ids` passes in `packages/loop_model_core`.

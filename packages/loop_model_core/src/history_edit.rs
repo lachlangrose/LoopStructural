@@ -7,7 +7,7 @@ use crate::data::{CellValue, DataTarget, RawColumn, RawTable, to_inline};
 use crate::definition::{Definition, fill_missing};
 use crate::edit::{edit_error, push, read_source, set_table, source_slot, typed};
 use crate::error::ModelError;
-use crate::history::resolve::{resolve_history, write_ids};
+use crate::history::resolve::{resolve_history_keeping, write_ids};
 use crate::history::{GroupBlock, HistoryEvent};
 use crate::recipe::{DataSource, Feature, InlineDataSource};
 
@@ -55,10 +55,16 @@ pub(crate) fn apply_history(
     write_group_names(&mut next);
     let changed = change(&mut next, edit)?;
     // A recipe error of the new history is an edit error.
-    let resolved = resolve_history(&next.source, &next.tables).map_err(|e| match e {
-        ModelError::Recipe { .. } => edit_error(e.to_string()),
-        other => other,
-    })?;
+    // A basement with no event keeps its id.
+    let kept = match next.source.model.history.first() {
+        Some(HistoryEvent::Basement(_)) => None,
+        _ => def.history.basement.as_ref().map(|b| b.id),
+    };
+    let resolved =
+        resolve_history_keeping(&next.source, &next.tables, kept).map_err(|e| match e {
+            ModelError::Recipe { .. } => edit_error(e.to_string()),
+            other => other,
+        })?;
     next.recipe = resolved.recipe;
     next.history = resolved.history;
     write_ids(&mut next.source, &next.history);
@@ -371,12 +377,18 @@ fn replace(
     if event_name(&event) != name {
         return Err(edit_error("a replace cannot change the name of the event"));
     }
-    let new_id = match &event {
+    let old_id = match &old {
         HistoryEvent::Basement(b) => b.id,
         HistoryEvent::Unit(u) => u.id,
         _ => None,
     };
-    let old_id = match &old {
+    // A new event with no id keeps the id of the old event.
+    match &mut event {
+        HistoryEvent::Basement(b) if b.id.is_none() => b.id = old_id,
+        HistoryEvent::Unit(u) if u.id.is_none() => u.id = old_id,
+        _ => {}
+    }
+    let new_id = match &event {
         HistoryEvent::Basement(b) => b.id,
         HistoryEvent::Unit(u) => u.id,
         _ => None,

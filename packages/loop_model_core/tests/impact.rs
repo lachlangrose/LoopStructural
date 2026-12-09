@@ -799,9 +799,6 @@ fn impact_basement_event_replace_names_the_lowest_group() {
         let mut e = basement_model();
         e.set_job_source(FlatJobs::new(&[function.as_str()], 0.0));
         e.update().expect("update");
-        // A replace keeps the id of the unit.
-        let mut event = event;
-        event["id"] = json!(e.history().basement.as_ref().expect("basement").id);
         let event = serde_json::from_value(event).expect("event");
         let edit = Edit::History(HistoryEdit::Replace {
             name: "basement".into(),

@@ -6,15 +6,15 @@ use std::sync::Arc;
 use crate::data::{DataTarget, RawColumn, RawTable};
 use crate::error::ModelError;
 use crate::recipe::{
-    Colour, CutEntry, DataSource, FaultEntry, Feature, FoliationEntry, Keep, ModelSection, Recipe,
-    UnconformityEntry, UnconformityType,
+    Colour, CutEntry, DataSource, FaultEntry, Feature, FoliationEntry, InterpolatorType, Keep,
+    ModelSection, Recipe, UnconformityEntry, UnconformityType,
 };
 
 use super::{
     ContactType, GroupBlock, GroupMode, HistoryEvent, HistoryRecipe, ObservationFilter,
     UnconformityEvent, UnitDataKind, UnitEvent,
 };
-use crate::observations::{RowColumns, RowRules, kind_name};
+use crate::observations::{MethodClass, RowColumns, RowRules, kind_name, parse_kind};
 
 /// The version of the recipe that `resolve_history` makes.
 const RESOLVED_VERSION: u32 = 2;
@@ -154,8 +154,9 @@ fn next_id(top: &mut i64, index: usize) -> Result<i64, ModelError> {
 /// The id of each event, and the id of a basement that has no event.
 ///
 /// An event with no `id` gets the largest id of the history plus 1, in the order of the
-/// history. A basement with no event gets the smallest id that no event has.
-fn assign_ids(history: &[HistoryEvent]) -> Result<(Vec<i64>, i64), ModelError> {
+/// history. A basement with no event gets `kept`, if it is given. Otherwise it gets the
+/// smallest id that no event has. A kept id that an event has is an error.
+fn assign_ids(history: &[HistoryEvent], kept: Option<i64>) -> Result<(Vec<i64>, i64), ModelError> {
     let mut ids = vec![0; history.len()];
     let mut seen: BTreeMap<i64, usize> = BTreeMap::new();
     for (i, event) in history.iter().enumerate() {
@@ -177,9 +178,20 @@ fn assign_ids(history: &[HistoryEvent]) -> Result<(Vec<i64>, i64), ModelError> {
     let absent = if matches!(history.first(), Some(HistoryEvent::Basement(_))) {
         0
     } else {
-        // The smallest id that no event has. An edit adds ids above the largest id, so the
-        // id of the absent basement does not change.
-        let free = (0..).find(|id| !seen.contains_key(id)).unwrap_or(0);
+        let free = match kept {
+            Some(id) => {
+                if let Some(&first) = seen.get(&id) {
+                    let reason = format!(
+                        "the {} has the id {id}, and the basement that has no event has the same id",
+                        event_label(&history[first])
+                    );
+                    return Err(history_error(first, reason));
+                }
+                id
+            }
+            // The smallest id that no event has.
+            None => (0..).find(|id| !seen.contains_key(id)).unwrap_or(0),
+        };
         top = top.max(free);
         free
     };
@@ -232,10 +244,10 @@ struct Events {
 }
 
 /// Step 1: check the events and give the unit ids.
-fn check_events(source: &HistoryRecipe) -> Result<Events, ModelError> {
+fn check_events(source: &HistoryRecipe, kept: Option<i64>) -> Result<Events, ModelError> {
     let history = &source.model.history;
     let declared = source.model.features.as_deref().unwrap_or(&[]);
-    let (ids, absent_id) = assign_ids(history)?;
+    let (ids, absent_id) = assign_ids(history, kept)?;
     let mut positions: BTreeMap<String, usize> = BTreeMap::new();
     let mut unit_names: BTreeSet<&str> = BTreeSet::new();
     let mut other_names: BTreeSet<&str> = BTreeSet::new();
@@ -620,12 +632,37 @@ struct UnitCounts {
 }
 
 impl UnitCounts {
-    /// The number of rows of all kinds that a group in this mode uses.
-    fn total(&self, mode: GroupMode) -> usize {
-        let all: usize = self.kinds.values().sum();
+    /// The number of rows of all kinds that a group uses.
+    ///
+    /// `place` is the index of the unit in the group, `None` for the basement. The rows that
+    /// `select` leaves out are not in the number: the open top rows in interfaces mode, the
+    /// `inside` rows of a method on a mesh, and in values mode the rows of a boundary with no
+    /// value. `boundaries` are the boundary values of the group.
+    fn total(
+        &self,
+        place: Option<usize>,
+        mode: GroupMode,
+        method: MethodClass,
+        boundaries: &[f64],
+    ) -> usize {
+        let kept: usize = self
+            .kinds
+            .iter()
+            .filter_map(|(name, &n)| Some((parse_kind(name)?, n)))
+            .filter(|&(kind, _)| {
+                RowRules::method_reason(kind, method).is_none()
+                    && (mode != GroupMode::Values
+                        || RowRules::boundary_reason(
+                            RowRules::boundary_of(kind, place.is_none(), place.unwrap_or(0)),
+                            boundaries,
+                        )
+                        .is_none())
+            })
+            .map(|(_, n)| n)
+            .sum();
         match mode {
-            GroupMode::Interfaces => all - self.open_tops,
-            GroupMode::Values => all,
+            GroupMode::Interfaces => kept.saturating_sub(self.open_tops),
+            GroupMode::Values => kept,
         }
     }
 
@@ -706,6 +743,23 @@ fn count_observations(
     result
 }
 
+/// The class of the method of the function of a group. A function with no type uses FDI.
+fn method_of(group: &Planned<'_>, declared: &[Feature]) -> MethodClass {
+    let feature = group
+        .new_feature
+        .as_ref()
+        .or_else(|| declared.iter().find(|f| f.name() == group.function));
+    let method = match feature {
+        Some(Feature::Foliation(e)) => e.settings.as_ref().and_then(|s| s.interpolatortype),
+        Some(Feature::FoldedFoliation(e)) => e.settings.as_ref().and_then(|s| s.interpolatortype),
+        _ => None,
+    };
+    match method {
+        None | Some(InterpolatorType::FDI) => MethodClass::Grid,
+        Some(_) => MethodClass::Mesh,
+    }
+}
+
 /// The median of the finite values above 0. An even count gives the mean of the two middle
 /// values. No such value gives `None`.
 fn median_thickness(values: &[f64]) -> Option<f64> {
@@ -729,6 +783,7 @@ fn derive_group(
     ids: &[i64],
     counts: &BTreeMap<String, UnitCounts>,
     extra_unit: Option<&str>,
+    method: MethodClass,
 ) -> HistoryGroup {
     let units: Vec<HistoryUnit> = group
         .units
@@ -763,13 +818,26 @@ fn derive_group(
     } else {
         GroupMode::Interfaces
     });
+    let mut boundaries = vec![f64::NAN; units.len() + 1];
+    if mode == GroupMode::Values {
+        boundaries[0] = group.base_value;
+        for k in 0..units.len() {
+            boundaries[k + 1] = match thicknesses[k] {
+                Some(t) => boundaries[k] + t,
+                None => f64::NAN,
+            };
+        }
+    }
     let forced = group.mode.is_some();
     let observed = |name: &str| counts.get(name);
     let any_observation = units
         .iter()
-        .map(|u| u.name.as_str())
-        .chain(extra_unit)
-        .any(|n| observed(n).is_some_and(|c| c.total(mode) > 0));
+        .enumerate()
+        .map(|(k, u)| (u.name.as_str(), Some(k)))
+        .chain(extra_unit.map(|n| (n, None)))
+        .any(|(n, place)| {
+            observed(n).is_some_and(|c| c.total(place, mode, method, &boundaries) > 0)
+        });
     let any_orientation = units
         .iter()
         .any(|u| observed(&u.name).is_some_and(|c| c.count("orientation") > 0));
@@ -785,16 +853,6 @@ fn derive_group(
         )),
         _ => None,
     };
-    let mut boundaries = vec![f64::NAN; units.len() + 1];
-    if mode == GroupMode::Values {
-        boundaries[0] = group.base_value;
-        for k in 0..units.len() {
-            boundaries[k + 1] = match thicknesses[k] {
-                Some(t) => boundaries[k] + t,
-                None => f64::NAN,
-            };
-        }
-    }
     HistoryGroup {
         name: group.name.clone(),
         function: group.function.clone(),
@@ -1227,7 +1285,19 @@ pub(crate) fn resolve_history(
     source: &HistoryRecipe,
     tables: &BTreeMap<DataTarget, Arc<RawTable>>,
 ) -> Result<Resolved, ModelError> {
-    let events = check_events(source)?;
+    resolve_history_keeping(source, tables, None)
+}
+
+/// Resolve a history, and keep the id of a basement that has no event.
+///
+/// `kept` is the id that the basement had in the last resolve. `None` gives the basement the
+/// smallest id that no event has.
+pub(crate) fn resolve_history_keeping(
+    source: &HistoryRecipe,
+    tables: &BTreeMap<DataTarget, Arc<RawTable>>,
+    kept: Option<i64>,
+) -> Result<Resolved, ModelError> {
+    let events = check_events(source, kept)?;
     let declared = source.model.features.as_deref().unwrap_or(&[]);
     let raw = split_groups(&source.model.history)?;
     let planned = plan_groups(&source.model.history, declared, raw)?;
@@ -1238,7 +1308,13 @@ pub(crate) fn resolve_history(
         .enumerate()
         .map(|(index, group)| {
             let extra = if index == 0 { basement_name } else { None };
-            derive_group(group, &events.ids, &counts[index], extra)
+            derive_group(
+                group,
+                &events.ids,
+                &counts[index],
+                extra,
+                method_of(group, declared),
+            )
         })
         .collect();
     let spans = group_spans(&planned);

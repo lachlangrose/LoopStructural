@@ -92,7 +92,8 @@ fn raise(effects: &mut BTreeMap<String, Effect>, name: &str, effect: Effect) -> 
 ///
 /// A feature that is new, or that has other settings, `faults`, data or group values, needs a
 /// new solve. A feature with other `cut_by` or `regions` only has a new extent. A change of the
-/// colour, the name or the basement has no effect. `changed_units` holds the units whose
+/// colour or the name has no effect. A change of the basement gives the lowest group a new
+/// solve. `changed_units` holds the units whose
 /// observations changed. The list is in the order of the features of `new`.
 pub(crate) fn history_effects(
     old: &Definition,

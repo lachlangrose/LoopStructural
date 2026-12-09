@@ -247,7 +247,7 @@ fn number_at(values: Option<&[f64]>, row: usize) -> f64 {
 }
 
 /// The kind that a text names.
-fn parse_kind(text: &str) -> Option<UnitDataKind> {
+pub(crate) fn parse_kind(text: &str) -> Option<UnitDataKind> {
     match text {
         "top" => Some(UnitDataKind::Top),
         "base" => Some(UnitDataKind::Base),
@@ -444,6 +444,32 @@ impl<'a> RowRules<'a> {
         }
         Ok((unit, basement, kind))
     }
+
+    /// The boundary of the group that a row of this kind sets, if it sets one.
+    ///
+    /// `unit` is the index of the unit in the group. A basement row sets the boundary 0.
+    pub(crate) fn boundary_of(kind: UnitDataKind, basement: bool, unit: usize) -> Option<usize> {
+        match (kind, basement) {
+            (UnitDataKind::Top, true) => Some(0),
+            (UnitDataKind::Top, false) => Some(unit + 1),
+            (UnitDataKind::Base, _) => Some(unit),
+            _ => None,
+        }
+    }
+
+    /// The reason that the method leaves out a row of this kind, if it does.
+    pub(crate) fn method_reason(kind: UnitDataKind, method: MethodClass) -> Option<String> {
+        (kind == UnitDataKind::Inside && method == MethodClass::Mesh)
+            .then(|| "a method on a mesh does not use inside rows".to_string())
+    }
+
+    /// The reason that a group in values mode leaves out a row that sets `boundary`, if it
+    /// does. `boundaries` are the boundary values of the group.
+    pub(crate) fn boundary_reason(boundary: Option<usize>, boundaries: &[f64]) -> Option<String> {
+        boundary
+            .is_some_and(|b| boundaries.get(b).is_none_or(|v| v.is_nan()))
+            .then(|| "the boundary of the row has no value".to_string())
+    }
 }
 
 /// Choose the rows that a group uses (steps 1 and 2 of the plan D9).
@@ -512,19 +538,16 @@ fn select<'a>(
             let verdict: Result<Kept, String> = (|| {
                 let (unit, basement, kind) =
                     rules.check(&columns, fixed, name, row, !values_mode)?;
-                if kind == UnitDataKind::Inside && method == MethodClass::Mesh {
-                    return Err("a method on a mesh does not use inside rows".into());
+                if let Some(reason) = RowRules::method_reason(kind, method) {
+                    return Err(reason);
                 }
-                let boundary = match (kind, basement) {
-                    (UnitDataKind::Top, true) => Some(0),
-                    (UnitDataKind::Top, false) => Some(unit + 1),
-                    (UnitDataKind::Base, _) => Some(unit),
-                    _ => None,
-                };
                 if values_mode
-                    && boundary.is_some_and(|b| this.boundaries.get(b).is_none_or(|v| v.is_nan()))
+                    && let Some(reason) = RowRules::boundary_reason(
+                        RowRules::boundary_of(kind, basement, unit),
+                        &this.boundaries,
+                    )
                 {
-                    return Err("the boundary of the row has no value".into());
+                    return Err(reason);
                 }
                 Ok(Kept {
                     row,

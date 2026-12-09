@@ -927,3 +927,32 @@ fn sc004_history_colour_edit_is_fast() {
         );
     }
 }
+
+#[test]
+fn edit_stable_basement_id_after_a_remove() {
+    let history = vec![
+        fault_event("f"),
+        unit_event("b1", 0, 100.0, Some(("g", 0.0))),
+        unit_event("b2", 1, 100.0, None),
+        unit_event("c1", 2, 100.0, None),
+    ];
+    let (mut model, _) = load(history);
+    let before = model.history().basement.as_ref().expect("basement").id;
+    model.edit(remove("c1")).expect("remove");
+    let after = model.history().basement.as_ref().expect("basement").id;
+    assert_eq!(before, after, "the basement id changed after a remove");
+}
+
+#[test]
+fn edit_valid_replace_with_no_id_keeps_the_id() {
+    let history = vec![
+        fault_event("f"),
+        json!({"kind": "unit", "name": "b1", "thickness": 100.0,
+            "group": {"settings": {"nelements": 1000}}}),
+        json!({"kind": "unit", "name": "b2", "thickness": 100.0}),
+        json!({"kind": "unit", "name": "c1", "thickness": 100.0}),
+    ];
+    let (mut model, _) = load(history);
+    let new = event(json!({"kind": "unit", "name": "c1", "thickness": 150.0}));
+    model.edit(replace("c1", new)).expect("replace with no id");
+}
