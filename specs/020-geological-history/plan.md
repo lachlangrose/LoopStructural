@@ -113,6 +113,12 @@ Scenario 3 starts with the fault directly after the units of `base` (it acts
 on `base`, so `base` is blocked) and moves it to index 0: `base` is then the
 old user, gets `NewSolve`, and builds.
 
+2026-12-10, orchestrator (default answer, wave 18 review): `update` keeps a
+fault stale ("Other recipe features stay stale", earlier spec). The history
+edit tests compare the stale list with the stale list before the edit, not
+with an empty list. Scenario 3 also moves the fault from first to after the
+erode: the impact names the new users with `NewSolve` (no update after it).
+
 ## Summary
 
 A version 3 recipe has one ordered history (`model.history`, oldest first)

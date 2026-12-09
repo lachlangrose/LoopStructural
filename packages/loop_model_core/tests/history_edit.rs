@@ -353,10 +353,12 @@ fn scenario_1_a_colour_edit_solves_nothing() {
     let (mut model, count) = built(events());
     let colour = changed(&model, "b2", |v| v["colour"] = json!("red"));
 
+    // `update` removes only built foliations: other features stay stale. Compare with this list.
+    let before = model.stale();
     let impact = model.edit(replace("b2", colour)).expect("edit");
 
     assert!(impact.features.is_empty(), "impact: {impact:?}");
-    assert!(model.stale().is_empty(), "stale: {:?}", model.stale());
+    assert_eq!(model.stale(), before, "the edit made a feature stale");
     let report = model.update().expect("update");
     assert!(report.built.is_empty(), "built: {:?}", report.built);
     assert_eq!(solves(&count), 0);
@@ -375,6 +377,7 @@ fn scenario_2_a_thickness_edit_makes_only_its_group_function_stale() {
     let (mut model, count) = built(events());
     let thicker = changed(&model, "b2", |v| v["thickness"] = json!(250.0));
 
+    let before = model.stale();
     let impact = model.edit(replace("b2", thicker)).expect("edit");
 
     assert!(
@@ -383,7 +386,12 @@ fn scenario_2_a_thickness_edit_makes_only_its_group_function_stale() {
             .contains(&("base".to_string(), Effect::NewSolve)),
         "impact: {impact:?}"
     );
-    assert_eq!(model.stale(), names(&["base"]));
+    let new_stale: Vec<String> = model
+        .stale()
+        .into_iter()
+        .filter(|n| !before.contains(n))
+        .collect();
+    assert_eq!(new_stale, names(&["base"]));
     let report = model.update().expect("update");
     assert_eq!(report.built, names(&["base"]));
     assert_eq!(solves(&count), 1);
@@ -418,6 +426,7 @@ fn scenario_3_a_fault_moved_earlier_names_its_old_user() {
     assert!(!relations.contains(&acts("cover", "f")));
 
     // The fault is now the oldest event: it acts on no group.
+    let before = model.stale();
     let impact = model.edit(move_to("f", 0)).expect("edit");
 
     let report_names = impact_names(&impact);
@@ -429,10 +438,9 @@ fn scenario_3_a_fault_moved_earlier_names_its_old_user() {
     );
     let relations = model.definition().relationships();
     assert!(!relations.contains(&acts("base", "f")));
-    assert!(model.stale().contains(&"base".to_string()));
-    for name in model.stale() {
+    for name in model.stale().iter().filter(|n| !before.contains(n)) {
         assert!(
-            report_names.contains(&name),
+            report_names.contains(name),
             "{name} is stale, not in the report"
         );
     }
@@ -449,11 +457,39 @@ fn scenario_3_a_fault_moved_earlier_names_its_old_user() {
 }
 
 #[test]
+fn scenario_3b_a_fault_moved_later_names_its_new_users() {
+    // The fault f is the oldest event in `events()`: it acts on no group. The fault moves to the place after the contact e1: it acts on both groups.
+    // Do not run an update after this move: a group with a list of faults is blocked on this
+    // branch until spec 019.
+    let (mut model, _) = built(events());
+    let relations = model.definition().relationships();
+    assert!(!relations.contains(&acts("base", "f")));
+    assert!(!relations.contains(&acts("cover", "f")));
+
+    let impact = model.edit(move_to("f", 3)).expect("edit");
+
+    assert_eq!(source_names(&model), names(&["b1", "b2", "e1", "f", "c1"]));
+    assert!(
+        impact
+            .features
+            .contains(&("base".to_string(), Effect::NewSolve)),
+        "the new user base is not in {impact:?}"
+    );
+    assert!(
+        impact
+            .features
+            .contains(&("cover".to_string(), Effect::NewSolve)),
+        "the new user cover is not in {impact:?}"
+    );
+}
+
+#[test]
 fn scenario_4_an_unconformity_in_a_group_gives_one_more_group_function() {
     let (mut model, count) = built(events());
     let old = functions(&model);
     assert_eq!(old, names(&["base", "cover"]));
 
+    let before = model.stale();
     let inserted = insert(2, event(contact("e0", "erode")));
     let impact = model.edit(inserted).expect("edit");
 
@@ -468,6 +504,12 @@ fn scenario_4_an_unconformity_in_a_group_gives_one_more_group_function() {
         "the new function {} is not in {impact:?}",
         new[0]
     );
+    let new_stale: Vec<String> = model
+        .stale()
+        .into_iter()
+        .filter(|n| !before.contains(n))
+        .collect();
+    assert!(new_stale.contains(new[0]), "stale: {new_stale:?}");
     let report = model.update().expect("update");
     assert!(report.built.contains(new[0]), "built: {:?}", report.built);
     assert!(solves(&count) >= 1);
@@ -497,9 +539,11 @@ fn scenario_5_a_rename_changes_each_use_of_the_name_and_solves_nothing() {
     );
     assert_eq!(excluded_units(&model, "b1"), names(&["b2"]));
 
+    let before = model.stale();
     let impact = model.edit(rename("b2", "b2x")).expect("edit");
 
     assert!(impact.features.is_empty(), "impact: {impact:?}");
+    assert_eq!(model.stale(), before, "the rename made a feature stale");
     let cells = unit_cells(&model);
     assert!(!cells.contains(&"b2".to_string()));
     assert_eq!(cells.iter().filter(|u| *u == "b2x").count(), rows);
@@ -647,6 +691,20 @@ fn edit_valid_rename_unit() {
 }
 
 // ---------------------------------------------------------------- refused edits
+
+#[test]
+fn edit_valid_remove_first_unit_keeps_the_group_name() {
+    // The block of b1 has only `exclude`: it has no name.
+    let mut history = events();
+    history[1]["group"] = json!({"exclude": {"units": ["b2"]}});
+    let (mut model, _) = load(history);
+    let old = functions(&model);
+
+    model.edit(remove("b1")).expect("remove");
+
+    assert_eq!(unit_names(&model), names(&["b2", "c1"]));
+    assert_eq!(functions(&model), old);
+}
 
 #[test]
 fn edit_invalid_insert() {

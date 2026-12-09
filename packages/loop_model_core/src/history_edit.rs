@@ -78,17 +78,22 @@ fn write_group_names(def: &mut Definition) {
         });
         let first = units.next();
         if let Some(first) = first
-            && first.group.is_none()
             && units.all(|u| u.group.is_none())
         {
-            first.group = Some(GroupBlock {
-                name: Some(group.name.clone()),
-                feature: None,
-                settings: None,
-                mode: None,
-                base_value: None,
-                exclude: None,
-            });
+            match &mut first.group {
+                None => {
+                    first.group = Some(GroupBlock {
+                        name: Some(group.name.clone()),
+                        feature: None,
+                        settings: None,
+                        mode: None,
+                        base_value: None,
+                        exclude: None,
+                    });
+                }
+                Some(block) if block.name.is_none() => block.name = Some(group.name.clone()),
+                Some(_) => {}
+            }
         }
     }
 }
@@ -330,10 +335,15 @@ fn join_groups(def: &mut Definition, at: usize) {
     if !before {
         return;
     }
-    let next = history.iter_mut().skip(at + 1).find_map(|e| match e {
-        HistoryEvent::Unit(u) => Some(u),
-        _ => None,
-    });
+    // The search stops at the next unconformity: a unit after it starts its own group.
+    let next = history
+        .iter_mut()
+        .skip(at + 1)
+        .take_while(|e| !matches!(e, HistoryEvent::Unconformity(_)))
+        .find_map(|e| match e {
+            HistoryEvent::Unit(u) => Some(u),
+            _ => None,
+        });
     if let Some(next) = next {
         next.group = None;
     }

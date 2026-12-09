@@ -110,7 +110,13 @@
     },
     {
       "wave": 18,
-      "base": "405852b314f882c6b30aa595fdfa53d800cbd798"
+      "base": "405852b314f882c6b30aa595fdfa53d800cbd798",
+      "commit": "ae95f1d4946810fedd5e9c4fa513bd1237aaa0c6",
+      "review": "changes needed, fixed, recheck by orchestrator pass"
+    },
+    {
+      "wave": 19,
+      "base": null
     }
   ],
   "runs": {
@@ -452,6 +458,10 @@
       {
         "model": "sonnet",
         "result": "pass (fix: fault first, groups unfaulted on this branch)"
+      },
+      {
+        "model": "sonnet",
+        "result": "pass (fix: wave 18 review A, B)"
       }
     ],
     "T050": [
@@ -464,6 +474,10 @@
       {
         "model": "sonnet",
         "result": "blocked (test model faulted groups), pass after T047 fix"
+      },
+      {
+        "model": "sonnet",
+        "result": "pass (fix: wave 18 review C, D)"
       }
     ],
     "T052": [
@@ -474,10 +488,10 @@
     ]
   },
   "findings": {
-    "found": 39,
+    "found": 44,
     "rejected": 1,
     "dropped": 2,
-    "fixed": 14,
+    "fixed": 18,
     "open_minor": [
       "T005: #[allow(clippy::large_enum_variant)] on HistoryEvent (history/mod.rs) keeps the plan D2 types; a Box would change them. User decision.",
       "T012: examples/convert_recipe/main.rs duplicates convert::is_json",
@@ -505,7 +519,8 @@
       "wave 17 review 4: T047 scenario_4 relies on group defaults of a group with no block; check at T049",
       "T048: #[allow(clippy::large_enum_variant)] on Edit (same reason as T005: a Box changes the D12 types); maintainer decision",
       "T048: a history edit resolves the source twice (apply_history, then apply)",
-      "T047: scenario_3 has no new user, and the unconformity history_move test keeps base blocked, because faulted foliations are blocked until spec 019"
+      "T047: scenario_3 has no new user, and the unconformity history_move test keeps base blocked, because faulted foliations are blocked until spec 019",
+      "wave 18 review 5: Edit::History could hold a Box<HistoryEdit> in place of the allow; HistoryEdit is re-exported from edit and lib"
     ]
   },
   "checkpoints": {
