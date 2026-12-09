@@ -4,7 +4,7 @@
 //! Jacobi CG on `(N + rho Q^T Q) x = rhs + rho Q^T (z - u)`.
 
 use crate::admm::{STALL_OUTER, VIOLATION_LIMIT};
-use crate::cg::conjugate_gradient_preconditioned;
+use crate::cg::{check_stop_settings, conjugate_gradient_preconditioned, ignored_stop_warning};
 use crate::error::{BoundKind, CoreError, ViolatedConstraint};
 use crate::report::SolveReport;
 use crate::settings::{Precision, Settings};
@@ -66,6 +66,7 @@ impl SparseProblem {
                 setting: "precision".into(),
             });
         }
+        check_stop_settings(s)?;
         if self.n_rows() == 0 {
             return Err(CoreError::NoConstraints);
         }
@@ -191,6 +192,7 @@ impl SparseProblem {
         let peak_bytes = (self.row_bytes() * 3 + m * 8 * 4 + dof * 8 * 12) as u64;
         drop(data);
         let mut warnings = self.warnings().to_vec();
+        warnings.extend(ignored_stop_warning(s));
         if !converged {
             warnings.push(format!("admm did not converge: outer_iterations={outer}"));
         }

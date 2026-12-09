@@ -258,6 +258,8 @@ impl MeshMethod {
         }
         let mut settings = vec![
             setting::TOL,
+            setting::RTOL,
+            setting::ATOL,
             setting::MAX_ITER,
             setting::RIDGE_FACTOR,
             setting::REGULARISATION,
@@ -422,6 +424,12 @@ impl Interpolator for MeshMethod {
         let cfg = &mut self.cfg;
         match (name, value) {
             (setting::TOL, SettingValue::Float(v)) => cfg.solver.tol = v,
+            (setting::RTOL, SettingValue::Float(v)) if non_negative(v) => {
+                cfg.solver.rtol = Some(v);
+            }
+            (setting::ATOL, SettingValue::Float(v)) if non_negative(v) => {
+                cfg.solver.atol = Some(v);
+            }
             (setting::MAX_ITER, SettingValue::Int(v)) if v > 0 => {
                 cfg.solver.max_iter = v as usize;
             }

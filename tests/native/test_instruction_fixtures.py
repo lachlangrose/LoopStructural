@@ -13,6 +13,8 @@ import numpy as np
 import pytest
 import yaml
 
+from LoopStructural.modelling.core._recipe_io import read_recipe_file, recipe_digest
+
 for _package in ("loop_common_core", "loop_interpolation_core", "loop_model_core"):
     pytest.importorskip(_package)
 
@@ -167,6 +169,33 @@ def test_the_inline_recipe_is_in_the_file(name: str, key: str, value: object) ->
     assert content["recipe"]["model"]["data_source"]["kind"] == "inline"
     assert content["recipe"]["model"]["features"][0]["settings"][key] == value
     assert len(content["jobs"]) == 3
+
+
+def test_there_is_one_fields_file_for_each_faulted_case() -> None:
+    """Each faulted case has a fields file with the digest of its recipe (SC-001).
+
+    The file holds only the fields of the faults and of the sources of their cuts.
+    The faulted foliations have the names of their faults in ``order``.
+    """
+    assert len(fixtures.FAULTED_CASES) == 13
+    for case, features in fixtures.FAULTED_CASES.items():
+        recipe = read_recipe_file(fixtures.CASE_FOLDER / case / "recipe.yaml")
+        with np.load(fixtures.OUT / f"{case}__faults.fields.npz") as archive:
+            metadata = json.loads(str(archive["__metadata__"]))
+        assert metadata["recipe_sha256"] == recipe_digest(recipe), case
+        names = set(metadata["fields"])
+        assert {f"{fault}__{c}" for fault in fixtures.FAULT_CASES[case] for c in range(3)} <= names
+        assert not names & set(features), case
+        for item in recipe["model"]["features"]:
+            if item["name"] in features:
+                assert _read(f"{case}__{item['name']}")["order"] == item["faults"], case
+
+
+def test_the_pli_file_has_a_mesh_support() -> None:
+    """The PLI reference of ``an_fault_throw`` has a mesh support and the fault order."""
+    content = _read("an_fault_throw__strati_pli")
+    assert content["method"] == "pli" and content["support"] == "tetra_p1"
+    assert content["order"] == ["fault"]
 
 
 @pytest.mark.parametrize("name", fixtures.NAMES)

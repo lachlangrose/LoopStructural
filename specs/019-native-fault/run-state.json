@@ -22,6 +22,12 @@
       "base": "1874a9bc",
       "commit": "1f055def",
       "review": "pass"
+    },
+    {
+      "wave": 4,
+      "base": "7a2cdcf7",
+      "commit": "pending",
+      "review": "pending"
     }
   ],
   "runs": {
@@ -62,6 +68,24 @@
       }
     ],
     "T008": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T004": [
+      {
+        "model": "sonnet",
+        "result": "pass (asked once, mesh_constraints.rs test added to Files)"
+      }
+    ],
+    "T010": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T016": [
       {
         "model": "sonnet",
         "result": "pass"

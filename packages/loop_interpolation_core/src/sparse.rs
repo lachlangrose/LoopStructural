@@ -6,7 +6,7 @@
 //! rows `lower <= q . x <= upper`.
 
 use crate::PAR_MIN_LEN;
-use crate::cg::conjugate_gradient_preconditioned;
+use crate::cg::{conjugate_gradient_preconditioned, stop_limit};
 use crate::error::CoreError;
 use crate::par::*;
 use crate::report::SolveReport;
@@ -445,15 +445,17 @@ impl SparseProblem {
         let nnz = self.cols.len();
         let operator = NormalOperator::from_problem(&self);
         let diag = operator.diag();
+        let b = operator.rhs();
+        let limit = stop_limit(s, b.iter().map(|v| v * v).sum::<f64>().sqrt())?;
         let apply = |x: &[f64], out: &mut [f64]| operator.apply(x, out);
         let precondition = |r: &[f64], out: &mut [f64]| jacobi(diag, r, out);
         let cg = conjugate_gradient_preconditioned(
             apply,
             precondition,
-            operator.rhs(),
+            b,
             self.start.clone(),
             s.max_iter,
-            s.tol,
+            limit,
         );
         let peak_bytes =
             (self.row_ptr.len() * 8 + nnz * 24 + n_rows * 24 + (dof + 1) * 8 + dof * 8 * 7) as u64;

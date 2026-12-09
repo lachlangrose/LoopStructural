@@ -79,8 +79,8 @@
     A loose `rtol` gives fewer iterations than `tol = 1e-12`; a large `atol` stops at iteration 0 or near it; the f32 session accepts a residual below the limit.
     A negative or not finite value gives an error. A solve with inequality rows (ADMM, dense and sparse) gives a report with a warning that names `rtol` or `atol`, and the same values as with none.
 
-- [ ] T004 [US1] [M] Implement the `rtol`/`atol` stop rule (plan D1).
-  - Files: `packages/loop_interpolation_core/src/cg.rs`, `packages/loop_interpolation_core/src/session.rs`, `packages/loop_interpolation_core/src/sparse.rs`, `packages/loop_interpolation_core/src/sparse_admm.rs`, `packages/loop_interpolation_core/src/fdi_method.rs`, `packages/loop_interpolation_core/src/mesh_method/method.rs`
+- [x] T004 [US1] [M] Implement the `rtol`/`atol` stop rule (plan D1).
+  - Files: `packages/loop_interpolation_core/src/cg.rs`, `packages/loop_interpolation_core/src/session.rs`, `packages/loop_interpolation_core/src/sparse.rs`, `packages/loop_interpolation_core/src/sparse_admm.rs`, `packages/loop_interpolation_core/src/fdi_method.rs`, `packages/loop_interpolation_core/src/mesh_method/method.rs`, `packages/loop_interpolation_core/tests/mesh_constraints.rs`
   - Needs: T003
   - Wave: 4
   - Done when: `cargo test --release` passes in `packages/loop_interpolation_core`.
@@ -146,7 +146,7 @@
     `Reference::Direction([f64; 3])` (world vector). `model/constraints.rs`: it is the gradient at each point. `model/build.rs`: no dependency, always valid. `model/fold.rs`: NaN. Python binding: passes through the index maps; do not parse it.
     Stubs return `ModelError::Instructions`, never panic. Rules: `///` docs; clippy, fmt; layer check.
 
-- [ ] T010 [US1] [M] Test: the fault instructions of the golden cases and the cubic profile (FR-001, SC-001, SC-009).
+- [x] T010 [US1] [M] Test: the fault instructions of the golden cases and the cubic profile (FR-001, SC-001, SC-009).
   - Files: `packages/loop_model_core/tests/instructions_fault.rs`
   - Needs: T008, T009
   - Wave: 4
@@ -220,7 +220,7 @@
 
 ## Phase 4: Stage S3, update with uncut faults (needs spec 018)
 
-- [ ] T016 [US1] [M] Write the Python fault fields files and the faulted foliation references (SC-001).
+- [x] T016 [US1] [M] Write the Python fault fields files and the faulted foliation references (SC-001).
   - Files: `tests/native/make_instruction_fixtures.py`, `tests/native/test_instruction_fixtures.py`, `packages/loop_model_core/tests/data/instructions/`
   - Needs: T008
   - Wave: 4

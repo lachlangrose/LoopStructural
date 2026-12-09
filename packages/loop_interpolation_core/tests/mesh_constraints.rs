@@ -62,6 +62,8 @@ fn constructors_reject_a_mesh_of_the_wrong_order() {
 fn capabilities_list_the_kinds_and_settings() {
     let pli_settings = [
         setting::TOL,
+        setting::RTOL,
+        setting::ATOL,
         setting::MAX_ITER,
         setting::RIDGE_FACTOR,
         setting::REGULARISATION,

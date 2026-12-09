@@ -13,6 +13,7 @@ use crate::error::CoreError;
 use crate::memory::MemTracker;
 use crate::par::*;
 use crate::scalar::Scalar;
+use crate::settings::Settings;
 use std::any::Any;
 
 use crate::PAR_MIN_LEN;
@@ -22,6 +23,49 @@ pub struct CgResult {
     pub iterations: usize,
     pub residual_norm: f64,
     pub converged: bool,
+}
+
+/// Return the relative limit of the stop rule: the solve stops when
+/// `norm(r) / norm(b) <= limit`. With `rtol` and `atol` both `None` the limit
+/// is `tol`. Else it is `max(rtol, atol / norm(b))`, with `rtol = 1e-8` and
+/// `atol = tol` if one is absent.
+pub(crate) fn relative_limit(tol: f64, rtol: Option<f64>, atol: Option<f64>, b_norm: f64) -> f64 {
+    match (rtol, atol) {
+        (None, None) => tol,
+        _ => rtol
+            .unwrap_or(1e-8)
+            .max(atol.unwrap_or(tol) / b_norm.max(1e-300)),
+    }
+}
+
+/// Return an error if `rtol` or `atol` is negative or not finite.
+pub(crate) fn check_stop_settings(s: &Settings) -> Result<(), CoreError> {
+    for (name, v) in [("rtol", s.rtol), ("atol", s.atol)] {
+        if let Some(v) = v
+            && !(v.is_finite() && v >= 0.0)
+        {
+            return Err(CoreError::InvalidInput {
+                constraint: name.into(),
+                reason: "must be finite and not negative".into(),
+            });
+        }
+    }
+    Ok(())
+}
+
+/// Return the relative limit of the stop rule for the settings `s` and the
+/// norm `b_norm` of the right-hand side. Return an error for a bad `rtol` or `atol`.
+pub(crate) fn stop_limit(s: &Settings, b_norm: f64) -> Result<f64, CoreError> {
+    check_stop_settings(s)?;
+    Ok(relative_limit(s.tol, s.rtol, s.atol, b_norm))
+}
+
+/// Return the warning for a solve that ignores `rtol` and `atol`, or `None`
+/// if none is given.
+pub(crate) fn ignored_stop_warning(s: &Settings) -> Option<String> {
+    (s.rtol.is_some() || s.atol.is_some()).then(|| {
+        "The solve has inequality rows (ADMM). The settings rtol and atol have no effect.".into()
+    })
 }
 
 #[inline]
@@ -282,6 +326,11 @@ impl<S: Scalar> CgState<S> {
             since_best: 0,
             reason: None,
         })
+    }
+
+    /// Return the relative limit of the stop rule that the state uses.
+    pub(crate) fn limit(&self) -> f64 {
+        self.tol
     }
 
     /// Start from `x0` and not from zero. Call it before the first `step`.

@@ -9,6 +9,15 @@ file has the key ``cuts``: for each region of the foliation, in order, the
 ``source`` feature, the ``value`` and the side to ``keep`` (``above`` or
 ``below``). The script removes the regions before it makes the job.
 
+For each foliation of ``FAULTED_CASES`` it writes ``<case>__<feature>.json`` with the key
+``order`` (the fault names) and ``cuts``. The script solves the faults, and the sources
+of their cuts, with Python and writes only their fields to
+``<case>__faults.fields.npz`` (the format of ``save_solved_fields``, with the digest of
+the recipe). If this file exists, the script loads it and does not solve. The job of the
+foliation is made with those fields. The regions of the faults stay, because the domain
+growth reads them. The ``settings`` of the job also hold ``rtol`` and ``atol`` of the
+recipe. ``an_fault_throw__strati_pli`` is the same foliation with the method PLI.
+
 For each fault of ``FAULT_CASES`` it writes ``<case>__<fault>.json``. The script
 makes the fault jobs with ``make_fault_jobs`` (no solve). The keys are:
 
@@ -25,7 +34,7 @@ makes the fault jobs with ``make_fault_jobs`` (no solve). The keys are:
   The ``settings`` of a job also hold ``rtol`` and ``atol`` of the recipe
   ``solver_kwargs``. The Python native jobs drop them.
 
-The script also writes 5 files of ``EXTRA_CASES`` for the cases that no golden recipe
+The script also writes 6 files of ``EXTRA_CASES`` for the cases that no golden recipe
 gives (SC-004, SC-009):
 
 - ``ex_fault_3_drag_displacement__profile.json``: ``feature``, ``displacement``, the
@@ -79,7 +88,11 @@ import numpy as np
 import pandas as pd
 
 from LoopStructural.modelling.core import _native_build
-from LoopStructural.modelling.core._recipe_io import read_recipe_file
+from LoopStructural.modelling.core._recipe_io import (
+    _structured_info,
+    read_recipe_file,
+    recipe_digest,
+)
 from LoopStructural.modelling.core._recipe_loader import model_from_recipe
 from LoopStructural.modelling.core.geological_model import GeologicalModel
 from LoopStructural.modelling.features.fault._fault_function import CubicFunction
@@ -127,8 +140,25 @@ FAULT_CASES = {
     "ex_basic_7_fault_parameters_c": ["fault"],
     "ex_basic_7_fault_parameters_d": ["fault"],
 }
+#: Name of the case folder -> names of the foliations that have faults.
+FAULTED_CASES = {
+    "an_fault_throw": ["strati"],
+    "an_fault_tip": ["strati"],
+    "ex_fault_1_faulted_intrusion": ["strati"],
+    "ex_fault_3_default_displacement": ["strati"],
+    "ex_fault_3_drag_displacement": ["strati"],
+    "ex_fault_4_minor_axis_3": ["strati"],
+    "ex_fault_4_minor_axis_6": ["strati"],
+    "ex_advanced_1_map_with_faults": ["supergroup_0"],
+    "ex_basic_6_unconformities_and_faults": ["strati", "strati3", "nconf", "strati4"],
+    "ex_basic_7_fault_parameters_a": ["strati", "strati3", "nconf", "strati4"],
+    "ex_basic_7_fault_parameters_b": ["strati", "strati3", "nconf", "strati4"],
+    "ex_basic_7_fault_parameters_c": ["strati", "strati3", "nconf", "strati4"],
+    "ex_basic_7_fault_parameters_d": ["strati", "strati3", "nconf", "strati4"],
+}
 #: Names of the files that no golden recipe gives.
 EXTRA_CASES = (
+    "an_fault_throw__strati_pli",
     "ex_fault_3_drag_displacement__profile",
     "an_fault_throw__anisotropy",
     "ex_fault_4_minor_axis_3__updates",
@@ -139,6 +169,7 @@ NAMES = sorted(
     [*CASES, *EXTRA_CASES, "rotated_box"]
     + [f"{case}__{feature}" for case, features in CUT_CASES.items() for feature in features]
     + [f"{case}__{fault}" for case, faults in FAULT_CASES.items() for fault in faults]
+    + [f"{case}__{feature}" for case, features in FAULTED_CASES.items() for feature in features]
 )
 
 
@@ -223,7 +254,7 @@ def _tables(job: dict) -> dict:
     }
 
 
-def _job(model: GeologicalModel, feature: str) -> dict:
+def _job(model: GeologicalModel, feature: str, faults: tuple = ()) -> dict:
     """Make the job of one foliation of a model that is not built.
 
     Parameters
@@ -232,13 +263,16 @@ def _job(model: GeologicalModel, feature: str) -> dict:
         The model.
     feature : str
         Name of the foliation.
+    faults : tuple of str, optional
+        Names of the built faults of the model. Their model index is the index in the job.
 
     Returns
     -------
     dict
         The job.
     """
-    return _native_build.make_job(model[feature], None, model.feature_name_index[feature])
+    pending = {id(model[f]): (model[f], model.feature_name_index[f]) for f in faults}
+    return _native_build.make_job(model[feature], None, model.feature_name_index[feature], pending)
 
 
 def _load(name: str) -> GeologicalModel:
@@ -294,7 +328,7 @@ def _content(job: dict, feature: str) -> dict:
     )
 
 
-def _reference(model: GeologicalModel, feature: str) -> dict:
+def _reference(model: GeologicalModel, feature: str, faults: tuple = ()) -> dict:
     """Make the reference job of one foliation.
 
     Parameters
@@ -303,13 +337,15 @@ def _reference(model: GeologicalModel, feature: str) -> dict:
         The model.
     feature : str
         Name of the foliation.
+    faults : tuple of str, optional
+        Names of the built faults of the model.
 
     Returns
     -------
     dict
         The content of the JSON file.
     """
-    return _content(_job(model, feature), feature)
+    return _content(_job(model, feature, faults), feature)
 
 
 def build_case(name: str) -> dict:
@@ -465,6 +501,172 @@ def build_fault_case(name: str, fault: str) -> dict:
         The content of the JSON file.
     """
     return _fault_reference(_load(name), fault)
+
+
+def _field_builders(model: GeologicalModel, faults: list) -> dict:
+    """Return the builders of the faults and of the sources of their cuts.
+
+    The sources of the cuts of a source are also in the result.
+
+    Parameters
+    ----------
+    model : GeologicalModel
+        The model.
+    faults : list of str
+        Names of the faults.
+
+    Returns
+    -------
+    dict
+        Name of the builder -> the builder.
+    """
+    builders: dict = {}
+    todo = [model[fault][c] for fault in faults for c in range(3)]
+    while todo:
+        feature = todo.pop()
+        builder = getattr(feature, "builder", None)
+        if builder is None or builder.name in builders:
+            continue
+        builders[builder.name] = builder
+        todo.extend(region.parent for region in feature.regions)
+    return builders
+
+
+def _fault_fields(case: str, faults: list, path: pathlib.Path) -> None:
+    """Solve the faults and the sources of their cuts with Python and write their fields.
+
+    The file has the format of ``save_solved_fields`` but only the fields of the
+    faults and of the sources of their cuts. If the file exists, nothing is done.
+
+    Parameters
+    ----------
+    case : str
+        Name of the case folder.
+    faults : list of str
+        Names of the faults.
+    path : pathlib.Path
+        The ``.fields.npz`` file.
+    """
+    if path.exists():
+        return
+    model = _load(case)
+    for builder in _field_builders(model, faults).values():
+        builder.update()
+    arrays: dict = {}
+    fields: dict = {}
+    for name, builder in _field_builders(model, faults).items():
+        arrays[name] = np.asarray(builder.interpolator.c, dtype=np.float64)
+        fields[name] = {
+            "support_type": type(builder.interpolator.support).__name__,
+            **_structured_info(builder.interpolator.support, arrays[name]),
+        }
+    metadata = {
+        "schema": "LoopStructural.SolvedFields",
+        "version": 1,
+        "recipe_sha256": recipe_digest(read_recipe_file(CASE_FOLDER / case / "recipe.yaml")),
+        "fields": fields,
+        "folds": {},
+    }
+    arrays["__metadata__"] = np.asarray(json.dumps(metadata))
+    np.savez_compressed(path, **arrays)
+
+
+def _faulted_model(case: str, recipe: dict | None = None) -> GeologicalModel:
+    """Load a model and set the fields of its faults from the fields file.
+
+    Parameters
+    ----------
+    case : str
+        Name of the case folder.
+    recipe : dict, optional
+        A recipe for the model. The default is the recipe of the case. The fields
+        file is always the one of the case recipe.
+
+    Returns
+    -------
+    GeologicalModel
+        The model. Its faults and their cut sources are built, the other features
+        are not.
+    """
+    folder = CASE_FOLDER / case
+    original = read_recipe_file(folder / "recipe.yaml")
+    model = model_from_recipe(GeologicalModel, recipe or original, base_path=folder)
+    path = OUT / f"{case}__faults.fields.npz"
+    _fault_fields(case, FAULT_CASES[case], path)
+    with np.load(path) as archive:
+        metadata = json.loads(str(archive["__metadata__"]))
+        assert metadata["recipe_sha256"] == recipe_digest(original), path
+        for name, builder in _field_builders(model, FAULT_CASES[case]).items():
+            interpolator = builder.interpolator
+            info, support = metadata["fields"][name], interpolator.support
+            support._origin = np.asarray(info["origin"], dtype=float)
+            support._step_vector = np.asarray(info["step_vector"], dtype=float)
+            support._nsteps = np.asarray(info["nsteps"], dtype=np.int64)
+            if hasattr(support, "rotation_xy"):
+                support.rotation_xy = np.asarray(info["rotation_xy"], dtype=float)
+            support.onGeometryChange()
+            interpolator.c = np.asarray(archive[name], dtype=np.float64)
+            interpolator.up_to_date = True
+            builder._up_to_date = True
+    return model
+
+
+def _faulted_reference(model: GeologicalModel, case: str, feature: str) -> dict:
+    """Make the reference job, the fault order and the cuts of a faulted foliation.
+
+    The job holds no region of a cut. The regions of the faults stay.
+
+    Parameters
+    ----------
+    model : GeologicalModel
+        The model, with the fields of its faults.
+    case : str
+        Name of the case folder.
+    feature : str
+        Name of the foliation.
+
+    Returns
+    -------
+    dict
+        The content of the JSON file.
+    """
+    order = [fault.name for fault in model[feature].builder.faults]
+    content = _reference(model, feature, tuple(FAULT_CASES[case]))
+    kwargs = model[feature].builder.build_arguments.get("solver_kwargs") or {}
+    content["settings"].update({k: kwargs[k] for k in ("rtol", "atol") if k in kwargs})
+    return {**content, "order": order}
+
+
+def build_faulted_case(name: str, feature: str, pli: bool = False) -> dict:
+    """Make the reference job of one faulted foliation.
+
+    Parameters
+    ----------
+    name : str
+        Name of the case folder.
+    feature : str
+        Name of the foliation.
+    pli : bool, optional
+        If true, the foliation uses the method PLI.
+
+    Returns
+    -------
+    dict
+        The content of the JSON file.
+    """
+    recipe = None
+    if pli:
+        recipe = read_recipe_file(CASE_FOLDER / name / "recipe.yaml")
+        item = next(i for i in recipe["model"]["features"] if i["name"] == feature)
+        item["settings"].update({"interpolatortype": "PLI", "nelements": 2000})
+    model = _faulted_model(name, recipe)
+    regions = model[feature].regions
+    cuts = [
+        {"source": r.parent.name, "value": r.value, "keep": "below" if r.sign else "above"}
+        for r in regions
+    ]
+    regions.clear()
+    return {**_faulted_reference(model, name, feature), "cuts": _plain(cuts)}
 
 
 def _fault_recipe(case: str, settings: dict) -> dict:
@@ -656,6 +858,8 @@ def build_extra(name: str) -> dict:
     dict
         The content of the JSON file.
     """
+    if name == "an_fault_throw__strati_pli":
+        return build_faulted_case("an_fault_throw", "strati", pli=True)
     if name == "ex_fault_3_drag_displacement__profile":
         return build_profile_case()
     if name == "an_fault_throw__anisotropy":
@@ -746,6 +950,8 @@ def build(name: str) -> dict:
         case, feature = name.split("__")
         if feature in FAULT_CASES.get(case, ()):
             return build_fault_case(case, feature)
+        if feature in FAULTED_CASES.get(case, ()):
+            return build_faulted_case(case, feature)
         return build_cut_case(case, feature)
     return build_case(name)
 
