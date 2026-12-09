@@ -182,6 +182,10 @@
       {
         "model": "sonnet",
         "result": "pass"
+      },
+      {
+        "model": "sonnet",
+        "result": "pass after review fix (fault helper data)"
       }
     ],
     "T021": [
@@ -198,10 +202,10 @@
     ]
   },
   "findings": {
-    "found": 8,
+    "found": 11,
     "rejected": 0,
     "dropped": 0,
-    "fixed": 0,
+    "fixed": 1,
     "open_minor": [
       "W3 T008: dip direction assertion in test_instruction_fixtures.py cannot fail (or endswith dip_anisotropy)",
       "W3 T008: anisotropy scale only checked >0, not min(step)/10",
@@ -210,7 +214,9 @@
       "W7 T015: fault centre mean filters NaN then pairwise_sum; np.nanmean differs for >7 rows with NaN (fault.rs ~401)",
       "W7 T015: rows.rs data_tables doc comment awkward after data_tables_with ref",
       "W7 T015: settings.tol negative value not rejected (fault.rs ~700); plan silent",
-      "W8 T017: stub evaluate_fault_displacement returns UnknownFeature for a real fault; T027 replaces it. Dead_code on refresh_faults/link_faults must clear by T027, no allow"
+      "W8 T017: stub evaluate_fault_displacement returns UnknownFeature for a real fault; T027 replaces it. Dead_code on refresh_faults/link_faults must clear by T027, no allow",
+      "W9 T020: unconformity.rs us1_a_cut_of_a_fault_stays_an_unsupported_event now blocked by link, not by the cut; add a test for a fault cut by a foliation if the plan blocks it (T019/T030)",
+      "W9 T018: SC-008 tolerance 5.0 in update_fault.rs not explained; tighten or comment after T027"
     ]
   }
 }

@@ -132,9 +132,32 @@ fn flat_method(name: &str, level: f64, extra: &str, method: &str, nelements: u32
     )
 }
 
-/// The smallest fault entry that the recipe reader accepts.
+/// A fault entry with data: 9 points on the plane x = 500, a normal row and a slip row.
+/// `extra` is more JSON keys, with a comma at the start.
+fn fault_with(name: &str, extra: &str) -> String {
+    let mut rows = Vec::new();
+    for y in [100.0, 500.0, 900.0] {
+        for z in [200.0, 500.0, 800.0] {
+            rows.push(format!("[500,{y},{z},0,null,null,null,0]"));
+        }
+    }
+    rows.push("[500,500,500,null,1,0,0,0]".to_string());
+    rows.push("[500,500,500,null,0,0,1,1]".to_string());
+    format!(
+        concat!(
+            r#"{{"kind":"fault","name":"{}","displacement":50.0,"#,
+            r#""data_source":{{"kind":"inline","dataframe":{{"#,
+            r#""columns":["X","Y","Z","val","nx","ny","nz","coord"],"data":[{}]}}}}{}}}"#
+        ),
+        name,
+        rows.join(","),
+        extra
+    )
+}
+
+/// A fault entry with data and no link.
 fn fault(name: &str) -> String {
-    format!(r#"{{"kind":"fault","name":"{name}","displacement":50.0}}"#)
+    fault_with(name, "")
 }
 
 /// The `cut_by` key of a feature, with a leading comma. Each cut is (source, keep, value).
@@ -461,7 +484,7 @@ fn us1_a_blocked_base_blocks_a_chain_of_2_cuts() {
     let on_m = cut_by(&[("m", "below", 500.0)]);
     let on_free = cut_by(&[("free", "below", 500.0)]);
     let features = [
-        fault("f").replacen('}', r#","faults":["g"]}"#, 1),
+        fault_with("f", r#","faults":["g"]"#),
         fault("g"),
         // The sources come last. Thus one pass of the blocked rule is not sufficient.
         flat("n", 0.0, &on_m),
@@ -506,12 +529,8 @@ fn us1_a_cut_from_a_fault_blocks_the_foliation() {
 fn us1_a_cut_of_a_fault_stays_an_unsupported_event() {
     // A fault with a cut is an event that the engine cannot build only if it is blocked. So
     // "f" has a link to "g" (spec 019).
-    let extra = cut_by(&[("base", "below", 500.0)]) + r#","faults":["g"]}"#;
-    let features = [
-        flat("base", 0.0, ""),
-        fault("f").replacen('}', &extra, 1),
-        fault("g"),
-    ];
+    let extra = cut_by(&[("base", "below", 500.0)]) + r#","faults":["g"]"#;
+    let features = [flat("base", 0.0, ""), fault_with("f", &extra), fault("g")];
     let (engine, report) = built(&recipe_text_raw(&features));
     assert_eq!(report.built, names(&["base"]));
     // The unconformity of "base" is supported. The 2 blocked faults are not.

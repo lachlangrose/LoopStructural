@@ -55,9 +55,32 @@ fn flat(name: &str, level: f64, extra: &str, zero_normal: bool) -> String {
     )
 }
 
-/// The smallest fault entry that the recipe reader accepts.
+/// A fault entry with data: 9 points on the plane x = 500, a normal row and a slip row.
+/// `extra` is more JSON keys, with a comma at the start.
+fn fault_with(name: &str, extra: &str) -> String {
+    let mut rows = Vec::new();
+    for y in [100.0, 500.0, 900.0] {
+        for z in [200.0, 500.0, 800.0] {
+            rows.push(format!("[500,{y},{z},0,null,null,null,0]"));
+        }
+    }
+    rows.push("[500,500,500,null,1,0,0,0]".to_string());
+    rows.push("[500,500,500,null,0,0,1,1]".to_string());
+    format!(
+        concat!(
+            r#"{{"kind":"fault","name":"{}","displacement":50.0,"#,
+            r#""data_source":{{"kind":"inline","dataframe":{{"#,
+            r#""columns":["X","Y","Z","val","nx","ny","nz","coord"],"data":[{}]}}}}{}}}"#
+        ),
+        name,
+        rows.join(","),
+        extra
+    )
+}
+
+/// A fault entry with data and no link.
 fn fault(name: &str) -> String {
-    format!(r#"{{"kind":"fault","name":"{name}","displacement":50.0}}"#)
+    fault_with(name, "")
 }
 
 /// The JSON text of a column unit. `keys` is the JSON text of more keys, each with a comma.
@@ -168,7 +191,7 @@ fn us1_the_report_counts_each_excluded_row_of_a_feature() {
 fn us1_a_fault_blocks_its_foliation_and_the_report_names_both() {
     // A fault is blocked only if it has a link (spec 019). "f" has a link to "g". So "f" and
     // "g" are blocked, and the foliation that lists "f" is blocked.
-    let linked = fault("f").replacen('}', r#","faults":["g"]}"#, 1);
+    let linked = fault_with("f", r#","faults":["g"]"#);
     let features = [
         linked,
         fault("g"),
