@@ -331,8 +331,8 @@
     Cases (name `lookup_<case>`): outside `bounds` gives -1; above the top boundary gives the top unit (open above); below the base gives the basement id; basement `None` gives the lowest unit in a higher group and -1 below the lowest group with no group value; a value on a contact gives the unit above (FR-012); the youngest group with a value wins; a group with no feature or a NaN value is skipped; a NaN boundary between two finite boundaries that hold the value gives -1; no group has a value gives the basement id, else -1.
     Two groups: G1 above G0 with an erode; points where G1 has a value use G1. With `threads` 1 and 4 the result is equal.
 
-- [ ] T024 [US1] [M] Make the snapshot groups and the unit lookup; load the groups from the fields (plan D7, D11 load).
-  - Files: `packages/loop_model_core/src/model/mod.rs`, `packages/loop_model_core/src/model/eval.rs`, `packages/loop_model_core/src/groups.rs`, `packages/loop_model_core/src/load.rs`, `packages/loop_model_core/src/api.rs`
+- [x] T024 [US1] [M] Make the snapshot groups and the unit lookup; load the groups from the fields (plan D7, D11 load).
+  - Files: `packages/loop_model_core/src/model/mod.rs`, `packages/loop_model_core/src/model/eval.rs`, `packages/loop_model_core/src/groups.rs`, `packages/loop_model_core/src/load.rs`, `packages/loop_model_core/src/api.rs`, `packages/loop_model_core/src/model/fold.rs` (the `ModelSnapshot` literal of its tests only)
   - Needs: T021, T023
   - Wave: 11
   - Done when: `cargo test --release --test unit_lookup lookup_` and `cargo test --release --lib groups load` pass in `packages/loop_model_core`.
@@ -510,7 +510,7 @@
   - Done when: `cargo check --examples` passes in `packages/loop_model_core`.
   - Context: In the `//!` header of each file, say that the RECIPE argument is a version 3 recipe, and that `convert_recipe` converts a version 2 recipe: `cargo run -p loop-model-core --example convert_recipe -- IN OUT`. Change only comments.
 
-- [ ] T043 [Finish] [S] Remove the Python tests that load a model that Rust saved (cascade C3).
+- [x] T043 [Finish] [S] Remove the Python tests that load a model that Rust saved (cascade C3).
   - Files: `tests/native/test_recipe_model_fixtures.py`, `tests/native/test_instruction_fixtures.py`
   - Needs: T028
   - Wave: 11

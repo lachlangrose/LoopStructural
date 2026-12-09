@@ -72,6 +72,10 @@ source) and the derives `Debug, Clone` of `CutSlot` and `CutPlace` in
 `json_save_writes_null_for_a_missing_number_after_an_edit` fails from T028
 until T027 moves the data edits to the version 3 source. T027 must make it pass.
 
+2026-12-09, orchestrator (default answer, build of T024): T024 also owns the
+`ModelSnapshot` literal in the tests of `src/model/fold.rs` (new field
+`basement`).
+
 ## Summary
 
 A version 3 recipe has one ordered history (`model.history`, oldest first)

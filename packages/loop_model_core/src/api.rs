@@ -69,13 +69,13 @@ pub use engine::Model;
 #[cfg(feature = "recipe")]
 mod engine {
     use super::{FeatureCallback, JobSource, LoadOptions, UpdateReport};
-    use crate::definition::Definition;
+    use crate::definition::{BoundaryValues, Definition};
     use crate::edit::Edit;
     use crate::error::ModelError;
     use crate::extents::{Extent, apply_extents, extents_of};
     use crate::fields_file::{FieldGrid, FieldSupport, SolvedField, write_solved_fields};
-    use crate::groups::{column_disagreements, column_groups};
-    use crate::history::{History, HistoryRecipe, parse_history};
+    use crate::groups::snapshot_groups;
+    use crate::history::{GroupMode, History, HistoryRecipe, parse_history};
     use crate::impact::{Effect, Impact};
     use crate::instructions::{blocked_foliations, buildable_foliation, make_job};
     use crate::load::{empty_model, model_from_fields, recipe_digest};
@@ -330,7 +330,7 @@ mod engine {
             if opts.solved_fields && fields_path.exists() {
                 let digest = recipe_digest(&text, json)?;
                 let fields = crate::fields_file::load_solved_fields(&fields_path, &digest)?;
-                let loaded = model_from_fields(engine.recipe(), &engine.order, &fields)?;
+                let loaded = model_from_fields(&engine.definition, &engine.order, &fields)?;
                 engine.stale.retain(|n| !loaded.indices.contains_key(n));
                 engine.snapshot = Arc::new(loaded.model);
                 engine.committed.indices = loaded.indices.clone();
@@ -842,7 +842,8 @@ mod engine {
                 not_built_events: Vec::new(),
                 blocked: Vec::new(),
                 excluded_rows: Vec::new(),
-                disagreements: column_disagreements(self.recipe()),
+                // Spec 020 T026 adds the disagreements of the interfaces mode.
+                disagreements: Vec::new(),
             };
             let mut jobs: Vec<Job> = Vec::new();
             let mut indices = self.indices.clone();
@@ -937,7 +938,15 @@ mod engine {
                 // A group takes only a feature that has a field.
                 let mut fields = indices.clone();
                 fields.retain(|_, i| has_field(&model, *i));
-                model.groups = Arc::new(column_groups(self.recipe(), &fields)?);
+                let history = self.definition.history();
+                let values: BoundaryValues = history
+                    .groups
+                    .iter()
+                    .filter(|g| g.mode == GroupMode::Values)
+                    .map(|g| (g.name.clone(), g.boundaries.clone()))
+                    .collect();
+                model.groups = Arc::new(snapshot_groups(history, &values, &fields));
+                model.basement = history.basement.as_ref().map(|u| u.id);
             }
             // No step after this line can fail.
             if self.job_source.is_some() {
@@ -1015,7 +1024,7 @@ mod engine {
             let pts = to_points(points, "points")?;
             let model = &self.snapshot;
             let threads = self.threads;
-            self.run(|| model.model_ids(&pts, threads))
+            self.run(|| model.lookup_units(&pts, threads))
                 .map_err(|reason| ModelError::Recipe {
                     path: "points".to_string(),
                     reason,

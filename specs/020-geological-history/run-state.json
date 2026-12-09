@@ -62,7 +62,13 @@
     },
     {
       "wave": 10,
-      "base": "09f329184dc3747b3011980f4733bf2f9c49f1e3"
+      "base": "09f329184dc3747b3011980f4733bf2f9c49f1e3",
+      "commit": "0db07a87862673fef85d1cbb85d159fc04915f87",
+      "review": "pass"
+    },
+    {
+      "wave": 11,
+      "base": "0db07a87862673fef85d1cbb85d159fc04915f87"
     }
   ],
   "runs": {
@@ -230,6 +236,18 @@
       {
         "model": "sonnet",
         "result": "pass (one lib test waits for T027; default answer)"
+      }
+    ],
+    "T024": [
+      {
+        "model": "sonnet",
+        "result": "pass (fold.rs test literal added, default answer)"
+      }
+    ],
+    "T043": [
+      {
+        "model": "haiku",
+        "result": "pass"
       }
     ]
   },
