@@ -6,7 +6,7 @@ use loop_model_core::fault::profile::{Profile, Profile1};
 use loop_model_core::fault::{
     BlockSettings, Extension, Fault, FaultChain, GridField, Region, Side,
 };
-use loop_model_core::model::{Feature, Group, ModelSnapshot, Unit};
+use loop_model_core::model::{Feature, Group, ModelSnapshot};
 use std::sync::Arc;
 
 const N: usize = 11;
@@ -79,11 +79,17 @@ fn model(
             origin: [-5.0; 3],
             maximum: [5.0; 3],
         },
+        basement: None,
     }
 }
 
-fn unit(min: f64, max: f64, id: i64) -> Unit {
-    Unit { min, max, id }
+fn group(feature: Option<usize>, ids: Vec<i64>, boundaries: Vec<f64>) -> Group {
+    Group {
+        name: "g".into(),
+        feature,
+        ids,
+        boundaries,
+    }
 }
 
 /// Points with all coordinates inside the grid, and a few outside it.
@@ -205,33 +211,47 @@ fn unconformity_region_keeps_both_sides_on_the_value() {
 }
 
 #[test]
-fn model_ids_later_group_wins_and_nan_gives_minus_one() {
+fn lookup_units_youngest_group_with_a_value_wins() {
     let features = vec![
         Some(feature(grid(|x, _, _| x), vec![], vec![])),
         Some(feature(grid(|_, y, _| y), vec![], vec![])),
     ];
     let groups = vec![
-        Group {
-            feature: Some(0),
-            units: vec![unit(-2.0, 2.0, 1)],
-        },
-        Group {
-            feature: None,
-            units: vec![unit(-100.0, 100.0, 9)],
-        },
-        Group {
-            feature: Some(1),
-            units: vec![unit(0.0, 2.0, 2)],
-        },
+        group(Some(0), vec![1], vec![-2.0, 2.0]),
+        group(None, vec![9], vec![-100.0, 100.0]),
+        group(Some(1), vec![2], vec![0.0, 2.0]),
     ];
     let m = model(chain(vec![]), features, groups);
     let pts = [
-        [1.0, 1.0, 0.0],  // both groups contain it: the later one wins
-        [1.0, -1.0, 0.0], // only group 0
-        [4.0, -1.0, 0.0], // none
-        [f64::NAN, 1.0, 0.0],
+        [1.0, 1.0, 0.0], // the youngest group has a value: its unit
+        // spec 020: the youngest group with a value decides. A value below its base gives its
+        // lowest unit (the basement is off). It does not fall back to an older group.
+        [1.0, -1.0, 0.0],
+        [4.0, -1.0, 0.0],
+        [f64::NAN, 1.0, 0.0], // the point has no value: -1
     ];
-    assert_eq!(m.model_ids(&pts, 1).unwrap(), vec![2, 1, -1, -1]);
+    assert_eq!(m.lookup_units(&pts, 1).unwrap(), vec![2, 2, 2, -1]);
+}
+
+#[test]
+fn lookup_units_boundary_rules_and_basement() {
+    let features = vec![Some(feature(grid(|x, _, _| x), vec![], vec![]))];
+    let groups = vec![group(Some(0), vec![1, 2], vec![-2.0, 0.0, 2.0])];
+    let mut m = model(chain(vec![]), features, groups);
+    // A contact value gives the unit above. The top unit is open above.
+    let pts = [
+        [-2.0, 0.0, 0.0],
+        [0.0, 0.0, 0.0],
+        [2.0, 0.0, 0.0],
+        [4.0, 0.0, 0.0],
+    ];
+    // A value below the base gives the lowest unit when the basement is off.
+    let below = [[-4.0, 0.0, 0.0]];
+    assert_eq!(m.lookup_units(&pts, 1).unwrap(), vec![1, 2, 2, 2]);
+    assert_eq!(m.lookup_units(&below, 1).unwrap(), vec![1]);
+    // A value below the base gives the basement when it is on.
+    m.basement = Some(0);
+    assert_eq!(m.lookup_units(&below, 1).unwrap(), vec![0]);
 }
 
 #[test]
@@ -240,10 +260,7 @@ fn unfaulted_gradient_equals_field_gradient() {
     let m = model(
         chain(vec![]),
         vec![Some(feature(field, vec![], vec![]))],
-        vec![Group {
-            feature: Some(0),
-            units: vec![unit(-100.0, 100.0, 1)],
-        }],
+        vec![group(Some(0), vec![1], vec![-100.0, 100.0])],
     );
     let pts = [[0.3, 0.2, 0.1], [-1.5, 2.5, 3.5]];
     let (g, count) = m.feature_gradients(0, &pts, 1.0, 1).unwrap();
@@ -270,16 +287,16 @@ fn thread_count_does_not_change_results() {
             vec![0],
             vec![],
         ))],
-        vec![Group {
-            feature: Some(0),
-            units: vec![unit(-3.0, 3.0, 4)],
-        }],
+        vec![group(Some(0), vec![4], vec![-3.0, 3.0])],
     );
     let pts = points(2000);
     let a = m.feature_values(0, &pts, 0).unwrap();
     let b = m.feature_values(0, &pts, 1).unwrap();
     assert!(same(&a, &b));
-    assert_eq!(m.model_ids(&pts, 0).unwrap(), m.model_ids(&pts, 1).unwrap());
+    assert_eq!(
+        m.lookup_units(&pts, 0).unwrap(),
+        m.lookup_units(&pts, 1).unwrap()
+    );
 }
 
 #[test]

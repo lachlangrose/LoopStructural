@@ -1,6 +1,6 @@
 //! Tests of the unit lookup on hand-made snapshots.
 
-mod common;
+pub mod common;
 
 use loop_common_core::bbox::BoundingBox;
 use loop_common_core::grid::StructuredGrid3D;
@@ -268,8 +268,8 @@ fn lookup_result_does_not_depend_on_the_thread_count() {
     let a = m.lookup_units(&pts, 1).unwrap();
     let b = m.lookup_units(&pts, 4).unwrap();
     assert_eq!(a, b);
-    assert!(a.iter().any(|&id| id == 3));
-    assert!(a.iter().any(|&id| id == -1));
+    assert!(a.contains(&3));
+    assert!(a.contains(&-1));
 }
 
 /// SC-003: no point of a regular grid of cell centres has the unit id -1.
@@ -326,4 +326,66 @@ fn sc003_an_flat_layers_has_no_point_with_the_id_minus_one() {
 #[test]
 fn sc003_an_erosional_unconformity_has_no_point_with_the_id_minus_one() {
     assert_no_missing_id("an_erosional_unconformity");
+}
+
+/// SC-006: the lookup of unit ids costs at most 10 % more than the evaluation of the group
+/// functions alone. The ratio is printed. It is a limit only when the variable
+/// `LOOP_TIMING_ASSERT` is set.
+#[test]
+#[ignore = "timed test: run with --release and --include-ignored"]
+fn sc006_lookup_overhead() {
+    const POINTS: usize = 1_000_000;
+    let folder = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../tests/model_golden/cases")
+        .join("an_erosional_unconformity");
+    let recipe = common::v3::v3_recipe(&folder.join("recipe.yaml"));
+    let options = LoadOptions {
+        solved_fields: false,
+        threads: 1,
+    };
+    let mut engine =
+        Model::from_recipe_file(&recipe, Arc::new(StandardFactory), options).expect("engine");
+    engine.update().expect("update");
+
+    let bounds = &engine.recipe().model.bounding_box;
+    let (origin, maximum) = (bounds.origin, bounds.maximum);
+    let mut points = Vec::with_capacity(3 * POINTS);
+    for i in 0..POINTS {
+        for a in 0..3 {
+            let t = ((i * (7 + 2 * a) + 13 * a) % POINTS) as f64 / POINTS as f64;
+            points.push(origin[a] + t * (maximum[a] - origin[a]));
+        }
+    }
+
+    let snapshot = engine.snapshot();
+    assert!(snapshot.groups.len() >= 2, "the model has 2 groups");
+    let names: Vec<String> = snapshot
+        .groups
+        .iter()
+        .filter_map(|g| g.feature)
+        .filter_map(|i| snapshot.features[i].as_ref())
+        .map(|f| f.name.clone())
+        .collect();
+    assert!(names.len() >= 2, "the groups have features");
+
+    let start = std::time::Instant::now();
+    let mut sum = 0.0;
+    for name in &names {
+        let values = engine.evaluate_feature(name, &points).expect("values");
+        sum += values.iter().filter(|v| v.is_finite()).sum::<f64>();
+    }
+    let functions = start.elapsed();
+
+    let start = std::time::Instant::now();
+    let ids = engine.evaluate_ids(&points).expect("ids");
+    let lookup = start.elapsed();
+
+    assert_eq!(ids.len(), POINTS);
+    let ratio = lookup.as_secs_f64() / functions.as_secs_f64();
+    println!(
+        "sc006 group functions {functions:?} (sum {sum}), evaluate_ids {lookup:?}, ratio {ratio:.3}"
+    );
+    if std::env::var_os("LOOP_TIMING_ASSERT").is_some() {
+        assert!(ratio < 1.10, "the ratio is {ratio:.3}");
+    }
 }

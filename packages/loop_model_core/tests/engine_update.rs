@@ -8,7 +8,6 @@ use loop_model_core::api::{FeatureCallback, JobSource, LoadOptions, Model};
 use loop_model_core::error::ModelError;
 use loop_model_core::model::ModelSnapshot;
 use loop_model_core::model::build::Job;
-use loop_model_core::recipe;
 use loop_model_core::{Edit, SettingsBlock};
 use std::sync::Arc;
 
@@ -97,8 +96,11 @@ fn names(list: &[&str]) -> Vec<String> {
 
 #[test]
 fn the_test_recipe_is_valid_and_has_the_expected_build_order() {
-    let parsed = recipe::parse(&recipe_text(&FEATURES), true).expect("parse");
-    assert_eq!(parsed.build_order().expect("order"), names(&NAMES));
+    let order = make_engine(&recipe_text(&FEATURES), 1);
+    assert_eq!(
+        order.definition().build_order().expect("order"),
+        names(&NAMES)
+    );
 }
 
 #[test]
@@ -191,8 +193,11 @@ fn check_update_of_stale_set(text: &str, all: &[&str], changed: &str, stale: &[&
 #[test]
 fn the_stale_set_follows_a_chain_of_depth_3() {
     let text = recipe_text(&CHAIN);
-    let parsed = recipe::parse(&text, true).expect("parse");
-    assert_eq!(parsed.build_order().expect("order"), names(&CHAIN_NAMES));
+    let order = make_engine(&text, 1);
+    assert_eq!(
+        order.definition().build_order().expect("order"),
+        names(&CHAIN_NAMES)
+    );
     check_update_of_stale_set(&text, &CHAIN_NAMES, "a", &["a", "b", "c"]);
     check_update_of_stale_set(&text, &CHAIN_NAMES, "b", &["b", "c"]);
     check_update_of_stale_set(&text, &CHAIN_NAMES, "c", &["c"]);
@@ -206,9 +211,9 @@ fn the_stale_set_follows_a_region_edge() {
         foliation_with_region("upper", "base"),
         recipe_entry("other"),
     ]);
-    let parsed = recipe::parse(&text, true).expect("parse");
+    let order = make_engine(&text, 1);
     assert_eq!(
-        parsed.build_order().expect("order"),
+        order.definition().build_order().expect("order"),
         names(&["base", "upper", "other"])
     );
     check_update_of_stale_set(
@@ -229,10 +234,14 @@ fn the_stale_set_follows_a_faults_edge() {
         foliation_with_fault("layer", "f"),
         fault_entry("f"),
         recipe_entry("other"),
-    ]);
-    let parsed = recipe::parse(&text, true).expect("parse");
+    ])
+    .replace(
+        r#""history":[]"#,
+        r#""history":[{"kind":"fault","feature":"f"}]"#,
+    );
+    let order = make_engine(&text, 1);
     assert_eq!(
-        parsed.build_order().expect("order"),
+        order.definition().build_order().expect("order"),
         names(&["f", "layer", "other"]),
         "the fault is built before the foliation that lists it"
     );
@@ -323,11 +332,28 @@ fn a_failure_after_a_good_job_keeps_the_last_good_snapshot() {
 
 #[test]
 fn the_example_recipe_loads_its_solved_fields_and_has_no_stale_feature() {
-    let path = std::path::Path::new(concat!(
+    let v2_path = std::path::Path::new(concat!(
         env!("CARGO_MANIFEST_DIR"),
         "/../../tests/native/data/example.recipe.yaml"
     ));
-    let mut engine = Model::from_recipe_file(path, Arc::new(TestFactory), LoadOptions::default())
+    let path = common::v3::v3_recipe(v2_path);
+    // The fields file of the example is for the version 2 text. Write a copy for the version 3 text.
+    let v2_text = std::fs::read_to_string(v2_path).expect("read the version 2 recipe");
+    let v3_text = std::fs::read_to_string(&path).expect("read the version 3 recipe");
+    let v2_digest = loop_model_core::recipe_digest(&v2_text, false).expect("version 2 digest");
+    let v3_digest = loop_model_core::recipe_digest(&v3_text, false).expect("version 3 digest");
+    let fields = loop_model_core::load_solved_fields(
+        &v2_path.with_file_name("example.recipe.fields.npz"),
+        &v2_digest,
+    )
+    .expect("fields");
+    loop_model_core::write_solved_fields(
+        &path.with_file_name("recipe.fields.npz"),
+        &v3_digest,
+        &fields.fields,
+    )
+    .expect("write fields");
+    let mut engine = Model::from_recipe_file(&path, Arc::new(TestFactory), LoadOptions::default())
         .expect("example engine");
     assert!(engine.stale().is_empty());
     // The example recipe has one feature, `fault`, so it has no descendant.
@@ -450,9 +476,9 @@ fn an_external_feature_stays_after_a_failed_update() {
 #[test]
 fn a_nan_value_in_the_recipe_is_not_a_pending_edit() {
     // YAML, because JSON has no NaN.
-    let text = recipe_text_raw(&[with_data("a")]).replace(
-        r#""elements":[]"#,
-        r#""elements":[{"name":"u","id":1,"max_value":.nan}]"#,
+    let text = recipe_text_raw(&[with_data("a"), with_data("b")]).replace(
+        r#""name":"b","#,
+        r#""name":"b","cut_by":[{"feature":"a","keep":"below","value":.nan}],"#,
     );
     let mut engine = data_engine(&text, false);
     assert!(engine.definition() != &engine.definition().clone());

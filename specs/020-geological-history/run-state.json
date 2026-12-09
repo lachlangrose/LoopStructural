@@ -92,7 +92,13 @@
     },
     {
       "wave": 15,
-      "base": "cab5a4b07d377c7142926ea8c475295997e10fd4"
+      "base": "cab5a4b07d377c7142926ea8c475295997e10fd4",
+      "commit": "f06c3e42edc2ec566c80f53513b06929e45fbdbe",
+      "review": "pass"
+    },
+    {
+      "wave": 16,
+      "base": "f06c3e42edc2ec566c80f53513b06929e45fbdbe"
     }
   ],
   "runs": {
@@ -162,6 +168,10 @@
       {
         "model": "sonnet",
         "result": "pass"
+      },
+      {
+        "model": "sonnet",
+        "result": "pass (fix: v3_recipe race and converter hash in cache path)"
       }
     ],
     "T016": [
@@ -329,13 +339,87 @@
         "model": "sonnet",
         "result": "blocked (found SC-003 fault in T024 unit_of), then pass"
       }
+    ],
+    "T032": [
+      {
+        "model": "sonnet",
+        "result": "pass (plus R4 addition for the lowest group)"
+      }
+    ],
+    "T036": [
+      {
+        "model": "sonnet",
+        "result": "blocked (converter R4 gap), pass after T032 fix"
+      }
+    ],
+    "T040": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T033": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T037": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T038": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T041": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T034": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T035": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      },
+      {
+        "model": "sonnet",
+        "result": "pass (fix: build order check kept the order, not only the set)"
+      }
+    ],
+    "T039": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      },
+      {
+        "model": "haiku",
+        "result": "pass (fix: basement in fold_build and test_interpolator, Checkpoint S4)"
+      }
+    ],
+    "T051": [
+      {
+        "model": "sonnet",
+        "result": "pass (plus pub mod common answer)"
+      }
     ]
   },
   "findings": {
-    "found": 22,
+    "found": 28,
     "rejected": 0,
     "dropped": 2,
-    "fixed": 2,
+    "fixed": 7,
     "open_minor": [
       "T005: #[allow(clippy::large_enum_variant)] on HistoryEvent (history/mod.rs) keeps the plan D2 types; a Box would change them. User decision.",
       "T012: examples/convert_recipe/main.rs duplicates convert::is_json",
@@ -355,12 +439,18 @@
       "T026: a target blocked by a NaN CutSlot stays in report.built and blocked has no reason (api.rs:1033)",
       "T026: report.groups has no GroupReport for a blocked group (design note, matches D8)",
       "T027: two use lines for crate::recipe in edit.rs",
-      "T027: no direct test of the new edit paths (group Setting, Unit data edit, fault Add/Remove errors) - check T030-T041 cover them"
+      "T027: no direct test of the new edit paths (group Setting, Unit data edit, fault Add/Remove errors) - check T030-T041 cover them",
+      "T046: sc003 helper uses StandardFactory, not the FDI factory that the Context names",
+      "T036, T035: Mutex workarounds around v3_recipe in instructions.rs and recipe_read.rs are no longer needed after the T012 fix"
     ]
   },
   "checkpoints": {
     "S1": "pass",
     "S2": "pass",
-    "S3": "pass"
+    "S3": "pass",
+    "S4": {
+      "result": "pass",
+      "note": "35 test targets ok (587 passed, 5 ignored); --features parallel ok; clippy --all-targets ok; fmt ok"
+    }
   }
 }

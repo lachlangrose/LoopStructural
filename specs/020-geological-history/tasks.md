@@ -413,8 +413,8 @@
     Tests `check_<case>`: a converted golden case with faults (`ex_basic_6_unconformities_and_faults`) gives no difference; a converted text with one `acts_on` entry removed, and one with a `truncates` list changed, give one difference each, which names the feature.
     Write the changed texts with `convert::write` into `env!("CARGO_TARGET_TMPDIR")`, then call `check`. The exit codes of the main program are checked by hand in T032.
 
-- [ ] T032 [US2] [M] Implement the converter check R9 (plan D6).
-  - Files: `packages/loop_model_core/examples/convert_recipe/convert.rs`, `packages/loop_model_core/examples/convert_recipe/main.rs`
+- [x] T032 [US2] [M] Implement the converter check R9 (plan D6).
+  - Files: `packages/loop_model_core/examples/convert_recipe/convert.rs`, `packages/loop_model_core/examples/convert_recipe/main.rs`, `packages/loop_model_core/tests/convert_v2.rs` (one `groups_` test of the R4 addition, orchestrator answer)
   - Needs: T031
   - Wave: 16
   - Done when: `cargo test --release --test convert_v2` passes in `packages/loop_model_core`, and `cargo run --release --example convert_recipe -- ../../tests/model_golden/cases/ex_basic_6_unconformities_and_faults/recipe.yaml <tmp>/recipe.yaml` exits 0.
@@ -422,7 +422,7 @@
     `main.rs`: after `write`, call `check`; add each difference to the notes; exit 1 when there is a difference and no `--accept-differences`.
     Rules: no panic; clippy, fmt.
 
-- [ ] T033 [P] [US1] [M] Rework `tests/data_read.rs` and `tests/data_prepare.rs` for version 3.
+- [x] T033 [P] [US1] [M] Rework `tests/data_read.rs` and `tests/data_prepare.rs` for version 3.
   - Files: `packages/loop_model_core/tests/data_read.rs`, `packages/loop_model_core/tests/data_prepare.rs`
   - Needs: T030, T015
   - Wave: 16
@@ -431,7 +431,7 @@
     The prepared data of a free feature and of a fault keeps the 016 rule. The prepared data of a group function now comes from observations: where a test expected the 016 rows of a group function, compare the families after `v3_recipe` (the converter writes kind `value` and `orientation`).
     Add a test: a model table row with both `unit` and `feature_name` gives `ModelError::Data`. Do not change `src/`. If a test needs a change of `src/`, stop and report.
 
-- [ ] T034 [P] [US2] [M] Rework `tests/relations.rs` and `tests/impact.rs` for version 3.
+- [x] T034 [P] [US2] [M] Rework `tests/relations.rs` and `tests/impact.rs` for version 3.
   - Files: `packages/loop_model_core/tests/relations.rs`, `packages/loop_model_core/tests/impact.rs`
   - Needs: T030, T015
   - Wave: 16
@@ -440,7 +440,7 @@
     `impact.rs`: replace column and `SetUnconformity` edits by 016 edits on version 3 text (history edits come in T047). Keep the expected impacts of the other tests.
     Do not change `src/`. If a test needs a change of `src/`, stop and report.
 
-- [ ] T035 [P] [US1] [M] Rework `tests/save.rs`, `tests/recipe_read.rs` and `tests/recipe_digest.rs` for version 3.
+- [x] T035 [P] [US1] [M] Rework `tests/save.rs`, `tests/recipe_read.rs` and `tests/recipe_digest.rs` for version 3.
   - Files: `packages/loop_model_core/tests/save.rs`, `packages/loop_model_core/tests/recipe_read.rs`, `packages/loop_model_core/tests/recipe_digest.rs`
   - Needs: T030, T015
   - Wave: 16
@@ -450,7 +450,7 @@
     `recipe_digest.rs`: the digest function does not change; keep its tests, and use version 3 text where it loads a model.
     Do not change `src/`. If a test needs a change of `src/`, stop and report.
 
-- [ ] T036 [P] [US1] [M] Rework `tests/instructions.rs` and `tests/golden_pli.rs` for version 3 (SC-001 part).
+- [x] T036 [P] [US1] [M] Rework `tests/instructions.rs` and `tests/golden_pli.rs` for version 3 (SC-001 part).
   - Files: `packages/loop_model_core/tests/instructions.rs`, `packages/loop_model_core/tests/golden_pli.rs`
   - Needs: T030, T015
   - Wave: 16
@@ -459,7 +459,7 @@
     Hand cases with version 2 text: use version 3 text. A group function now gets rows from observations; an interfaces-mode group gets pair rows with the chain rule.
     Do not change a tolerance. If a golden job differs, STOP and report the case, the family and the largest difference. Do not change `src/`.
 
-- [ ] T037 [P] [US2] [M] Rework `tests/unconformity.rs` for version 3 (changed references of 018).
+- [x] T037 [P] [US2] [M] Rework `tests/unconformity.rs` for version 3 (changed references of 018).
   - Files: `packages/loop_model_core/tests/unconformity.rs`
   - Needs: T030, T015
   - Wave: 16
@@ -468,7 +468,7 @@
     Remove the disagreement tests (018 SC-004) and the tests of list edits and `SetUnconformity` (T047 adds history-edit versions). The NaN comparison of the extents on the converted cases stays (FR-027).
     Record each changed expected value in a comment with "spec 020". Do not change `src/`. If a test needs a change of `src/`, stop and report.
 
-- [ ] T038 [P] [US1] [M] Rework `tests/update_foliation.rs` and `tests/solved_fields.rs` for version 3.
+- [x] T038 [P] [US1] [M] Rework `tests/update_foliation.rs` and `tests/solved_fields.rs` for version 3.
   - Files: `packages/loop_model_core/tests/update_foliation.rs`, `packages/loop_model_core/tests/solved_fields.rs`
   - Needs: T030, T015
   - Wave: 16
@@ -477,8 +477,8 @@
     `solved_fields.rs`: `Group { name, feature, ids, boundaries }` literals; `lookup_units`; save and load of a model with an interfaces-mode group gives equal boundary values and ids.
     Record each changed expected value in a comment with "spec 020". Do not change `src/`. If a test needs a change of `src/`, stop and report.
 
-- [ ] T039 [P] [US1] [M] Rework `tests/model_eval.rs` and `tests/model_build.rs` for the new `Group`.
-  - Files: `packages/loop_model_core/tests/model_eval.rs`, `packages/loop_model_core/tests/model_build.rs`
+- [x] T039 [P] [US1] [M] Rework `tests/model_eval.rs` and `tests/model_build.rs` for the new `Group`.
+  - Files: `packages/loop_model_core/tests/model_eval.rs`, `packages/loop_model_core/tests/model_build.rs`, `packages/loop_model_core/tests/fold_build.rs` and `packages/loop_model_core/tests/test_interpolator.rs` (the `ModelSnapshot` literals only, orchestrator answer at Checkpoint S4)
   - Needs: T030, T015
   - Wave: 16
   - Done when: `cargo test --release --test model_eval --test model_build` passes in `packages/loop_model_core`.
@@ -486,7 +486,7 @@
     For a test that used `Unit { min, max, id }` intervals: `boundaries` are the `min` of each unit and the `max` of the top unit. The new rules: a contact value gives the unit above; the top unit is open above; below the base gives the basement (or the lowest unit, or -1, plan D7). Change an expected value only where these rules differ, with a comment "spec 020".
     Do not change `src/`. If a test needs a change of `src/`, stop and report.
 
-- [ ] T040 [P] [US1] [M] Rework `tests/engine_update.rs`, `tests/engine_callback.rs` and `tests/engine_isolation.rs` for version 3.
+- [x] T040 [P] [US1] [M] Rework `tests/engine_update.rs`, `tests/engine_callback.rs` and `tests/engine_isolation.rs` for version 3.
   - Files: `packages/loop_model_core/tests/engine_update.rs`, `packages/loop_model_core/tests/engine_callback.rs`, `packages/loop_model_core/tests/engine_isolation.rs`
   - Needs: T030, T015
   - Wave: 16
@@ -494,7 +494,7 @@
   - Context: Use version 3 text (`common::recipe_text`, which is version 3 after T030) or `common::v3::v3_recipe` for golden cases. `UpdateReport::disagreements` does not exist; `UpdateReport::groups` holds the group reports.
     Keep the intent and the expected values of each test. Do not change `src/`. If a test needs a change of `src/`, stop and report.
 
-- [ ] T041 [P] [US3] [M] Rework `tests/edit.rs` for version 3.
+- [x] T041 [P] [US3] [M] Rework `tests/edit.rs` for version 3.
   - Files: `packages/loop_model_core/tests/edit.rs`
   - Needs: T030, T015
   - Wave: 16
@@ -591,7 +591,7 @@
     `sc002_`: for the faulted cases, `check` (T032) gives no difference; also the derived `FaultActs` and `Cut` relations and own restrictions equal the fixture `relationships` as sets (a self cut of a free feature counts as `UnconformityBase`), and the derived `faults` order equals the version 2 `faults` list (story 2 scenario 8).
     Not verified (plan): that the fixtures hold the prepared data of each foliation of these cases.
 
-- [ ] T051 [US1] [M] Test: the timed tests of SC-006 (`#[ignore]`).
+- [x] T051 [US1] [M] Test: the timed tests of SC-006 (`#[ignore]`).
   - Files: `packages/loop_model_core/tests/observations.rs`, `packages/loop_model_core/tests/unit_lookup.rs`
   - Needs: T046, T025
   - Wave: 16

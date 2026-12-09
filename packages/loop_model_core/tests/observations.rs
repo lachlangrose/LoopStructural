@@ -586,3 +586,53 @@ fn us1_a_placeholder_does_not_make_the_lookup_of_ids_fail() {
     assert_eq!(ids.len(), 3);
     assert_eq!(ids, without.evaluate_ids(&points).expect("ids"));
 }
+
+/// SC-006: the constraints of a group from one million observation rows. The time is printed.
+/// The time is a limit only when the variable `LOOP_TIMING_ASSERT` is set.
+#[test]
+#[ignore = "timed test: run with --release and --include-ignored"]
+fn sc006_constraints_of_a_million_observations() {
+    use std::fmt::Write as _;
+
+    const ROWS: usize = 1_000_000;
+    let folder = std::path::Path::new(env!("CARGO_TARGET_TMPDIR")).join("observations_sc006");
+    let _ = std::fs::remove_dir_all(&folder);
+    std::fs::create_dir_all(&folder).expect("temporary folder");
+
+    let units = ["a", "b", "c1", "d1"];
+    let kinds = ["top", "base", "inside"];
+    let mut csv = String::from("unit,kind,X,Y,Z,nx,ny,nz,thickness\n");
+    csv.reserve(ROWS * 40);
+    for i in 0..ROWS {
+        let x = 1.0 + (i % 997) as f64;
+        let y = 1.0 + ((i / 997) % 991) as f64;
+        let z = 1.0 + (i % 983) as f64;
+        writeln!(csv, "{},{},{x},{y},{z},,,,", units[i % 4], kinds[i % 3]).expect("row");
+    }
+    std::fs::write(folder.join("data.csv"), csv).expect("write CSV");
+
+    let mut recipe: Value = serde_json::from_str(&two_groups(block("g0"), block("g1"), &[]))
+        .expect("recipe text is JSON");
+    recipe["model"]["data_source"] = json!({"kind": "reference", "path": "data.csv"});
+    let engine = Model::from_recipe_str(
+        &recipe.to_string(),
+        true,
+        Some(&folder),
+        Arc::new(StandardFactory),
+        options(),
+    )
+    .expect("model");
+
+    let start = std::time::Instant::now();
+    let (data, report) = engine.constraints("g0").expect("constraints");
+    let elapsed = start.elapsed();
+    println!("sc006 constraints of {ROWS} observations: {elapsed:?}");
+    assert_eq!(report.group, "g0");
+    assert!(!data.columns.is_empty());
+    if std::env::var_os("LOOP_TIMING_ASSERT").is_some() {
+        assert!(
+            elapsed < std::time::Duration::from_secs(1),
+            "the constraints took {elapsed:?}"
+        );
+    }
+}

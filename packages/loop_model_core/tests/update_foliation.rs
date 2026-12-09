@@ -7,25 +7,24 @@ pub mod common;
 use std::io::Read;
 use std::path::Path;
 use std::sync::Arc;
-use std::time::Instant;
 
 use common::recipe_text_raw;
 use loop_interpolation_core::StandardFactory;
 use loop_model_core::api::{LoadOptions, Model};
 use loop_model_core::error::ModelError;
-use loop_model_core::recipe::{
-    BoundingBoxEntry, ColumnElement, CutEntry, Feature, Keep, RegionEntry, RegionKind, UnitEntry,
-};
-use loop_model_core::{
-    CellValue, ColumnEdit, DataTarget, Edit, Relationship, RowEdit, SettingsBlock,
-};
+use loop_model_core::recipe::{BoundingBoxEntry, CutEntry, Feature, Keep, RegionEntry, RegionKind};
+use loop_model_core::{CellValue, DataTarget, Edit, Relationship, RowEdit, SettingsBlock};
 use serde_json::{Value, json};
 
-/// The empty column of `recipe_text_raw`.
-const NO_COLUMN: &str = r#""stratigraphic_column":{"elements":[],"group_mapping":{}}"#;
+/// The columns of the table of the model that the group tests use.
+const MODEL_COLUMNS: &str =
+    r#""columns":["unit","kind","X","Y","Z","val","nx","ny","nz","thickness"]"#;
 
-/// A column marker that separates two groups.
-const MARKER: &str = r#"{"name":"unc","unconformity_type":"erode"}"#;
+/// An erosional unconformity event.
+const ERODE: &str = r#"{"kind":"unconformity","name":"unc","type":"erode"}"#;
+
+/// The event of the fault "f".
+const FAULT_EVENT: &str = r#"{"kind":"fault","feature":"f"}"#;
 
 /// The JSON text of a foliation with flat layers: the value is `z - level` and the normal
 /// points up. `extra` is the JSON text of more keys, each with a leading comma. With
@@ -60,18 +59,64 @@ fn fault(name: &str) -> String {
     format!(r#"{{"kind":"fault","name":"{name}","displacement":50.0}}"#)
 }
 
-/// The JSON text of a column unit. `keys` is the JSON text of more keys, each with a comma.
-fn unit(name: &str, keys: &str) -> String {
-    format!(r#"{{"name":"{name}"{keys}}}"#)
+/// The JSON text of a foliation that a group can use as its function: it has no data.
+fn declared(name: &str) -> String {
+    format!(r#"{{"kind":"foliation","name":"{name}","settings":{{"nelements":1000}}}}"#)
 }
 
-/// The recipe text with a column. `elements` is in the order from the bottom.
-fn with_column(features: &[String], elements: &[String], mapping: &str) -> String {
-    let column = format!(
-        r#""stratigraphic_column":{{"elements":[{}],"group_mapping":{{{mapping}}}}}"#,
-        elements.join(",")
-    );
-    recipe_text_raw(features).replacen(NO_COLUMN, &column, 1)
+/// The JSON text of a unit event. `keys` is the JSON text of more keys, each with a comma.
+fn unit(name: &str, id: i64, keys: &str) -> String {
+    format!(r#"{{"kind":"unit","name":"{name}","id":{id}{keys}}}"#)
+}
+
+/// The keys of a unit that start a group with the declared function `feature`.
+fn group_of(feature: &str) -> String {
+    format!(r#","group":{{"feature":"{feature}"}}"#)
+}
+
+/// The rows of the table of the model for a flat group: the value is `z - level` and the
+/// normal points up. All rows are rows of the unit `unit`.
+fn flat_rows(unit: &str, level: f64) -> Vec<String> {
+    let mut rows = Vec::new();
+    for x in [100.0, 500.0, 900.0] {
+        for y in [100.0, 500.0, 900.0] {
+            for z in [200.0, 500.0, 800.0] {
+                let value = z - level;
+                rows.push(format!(
+                    r#"["{unit}","value",{x},{y},{z},{value},null,null,null,null]"#
+                ));
+                rows.push(format!(
+                    r#"["{unit}","orientation",{x},{y},{z},null,0,0,1,null]"#
+                ));
+            }
+        }
+    }
+    rows
+}
+
+/// A row of the table of the model with the thickness of the unit `unit`.
+fn thickness_row(unit: &str, thickness: f64) -> String {
+    format!(r#"["{unit}","thickness",null,null,null,null,null,null,null,{thickness}]"#)
+}
+
+/// The recipe text with a history. `events` are the JSON texts of the events, oldest first.
+/// `rows` are the JSON texts of the rows of the table of the model.
+fn with_history(features: &[String], events: &[String], rows: &[String]) -> String {
+    let history = format!(r#""history":[{}]"#, events.join(","));
+    let mut text = recipe_text_raw(features).replacen(r#""history":[]"#, &history, 1);
+    if !rows.is_empty() {
+        let table = format!(
+            r#""model":{{"data_source":{{"kind":"inline","dataframe":{{{MODEL_COLUMNS},"data":[{}]}}}},"#,
+            rows.join(",")
+        );
+        text = text.replacen(r#""model":{"#, &table, 1);
+    }
+    text
+}
+
+/// The recipe text of the features and the event of the fault "f".
+fn with_fault(features: &[String]) -> String {
+    with_history(features, &[FAULT_EVENT.to_string()], &[])
 }
 
 fn options() -> LoadOptions {
@@ -171,7 +216,7 @@ fn us1_a_fault_blocks_its_foliation_and_the_report_names_both() {
         flat("faulted", 0.0, r#","faults":["f"]"#, false),
         flat("clean", 0.0, "", false),
     ];
-    let mut engine = engine(&recipe_text_raw(&features));
+    let mut engine = engine(&with_fault(&features));
 
     let report = engine.update().expect("update");
     assert_eq!(report.built, names(&["clean"]));
@@ -193,16 +238,28 @@ fn us1_a_fault_blocks_its_foliation_and_the_report_names_both() {
 
 #[test]
 fn us1_the_base_of_an_unconformity_is_built_with_values_on_its_side_only() {
-    let features = [flat("base", 0.0, "", false), flat("clean", 0.0, "", false)];
-    let text = recipe_text_raw(&features).replacen(
-        r#""model":{"#,
-        r#""model":{"unconformities":[{"feature":"base","type":"erosional","value":500.0}],"#,
-        1,
-    );
-    let mut engine = engine(&text);
+    // Spec 020: the recipe has no `unconformities` list. The group "base" starts above an
+    // erode event. Its base value is 500 and its function has values at or above 500 only.
+    let features = [
+        declared("old"),
+        declared("base"),
+        flat("clean", 0.0, "", false),
+    ];
+    let events = [
+        unit("lower", 1, &group_of("old")),
+        ERODE.to_string(),
+        unit(
+            "cover",
+            2,
+            r#","group":{"feature":"base","base_value":500.0}"#,
+        ),
+    ];
+    let mut rows = flat_rows("lower", 0.0);
+    rows.extend(flat_rows("cover", 0.0));
+    let mut engine = engine(&with_history(&features, &events, &rows));
 
     let report = engine.update().expect("update");
-    assert_eq!(sorted(report.built), names(&["base", "clean"]));
+    assert_eq!(sorted(report.built), names(&["base", "clean", "old"]));
     assert!(report.blocked.is_empty(), "blocked: {:?}", report.blocked);
     assert!(report.not_built_events.is_empty());
     // The value of `base` is z. An erosional base keeps the points at or above 500.
@@ -218,26 +275,29 @@ fn us1_the_base_of_an_unconformity_is_built_with_values_on_its_side_only() {
         }
     }
     assert_flat(&engine, "clean", 0.0);
-    // The recipe has no column, so no point has a unit.
+    // Spec 020: the reference was -1 for all points (no column). Now the groups give ids.
     assert_eq!(
         engine.evaluate_ids(&column_points(&z)).expect("ids"),
-        vec![-1; z.len()]
+        vec![1, 1, 2, 2]
     );
 }
 
 #[test]
-fn us1_groups_take_the_mapped_feature_and_the_younger_group_wins() {
-    let features = [flat("old", 0.0, "", false), flat("young", 500.0, "", false)];
-    // The old unit "lower" has no `min_value` (0). "upper" and "cover" have no `max_value`
-    // (infinity). "cover" has no `min_value` (0).
-    let elements = [
-        unit("lower", r#","id":1,"max_value":300"#),
-        unit("upper", r#","id":2,"min_value":300"#),
-        MARKER.to_string(),
-        unit("cover", r#","id":10"#),
+fn us1_groups_take_their_function_and_the_younger_group_wins() {
+    // Spec 020: the column and its mapping are gone. The history gives the groups. The old
+    // unit "lower" has the thickness 300 and "upper" has none (open above). "cover" is the
+    // only unit of the younger group.
+    let features = [declared("old"), declared("young")];
+    let events = [
+        unit("lower", 1, &group_of("old")),
+        unit("upper", 2, ""),
+        ERODE.to_string(),
+        unit("cover", 10, &group_of("young")),
     ];
-    let mapping = r#""Group_0":"young","Group_1":"old""#;
-    let mut engine = engine(&with_column(&features, &elements, mapping));
+    let mut rows = flat_rows("lower", 0.0);
+    rows.extend(flat_rows("cover", 500.0));
+    rows.push(thickness_row("lower", 300.0));
+    let mut engine = engine(&with_history(&features, &events, &rows));
     engine.update().expect("update");
 
     let mut points = column_points(&[150.0, 420.0, 730.0]);
@@ -250,45 +310,81 @@ fn us1_groups_take_the_mapped_feature_and_the_younger_group_wins() {
 }
 
 #[test]
-fn us1_a_group_with_no_mapping_takes_the_feature_of_its_name() {
-    let features = [flat("Group_0", 0.0, "", false)];
-    let elements = [unit("all", r#","id":4"#)];
-    let mut engine = engine(&with_column(&features, &elements, ""));
-    engine.update().expect("update");
+fn us1_a_group_with_no_declared_feature_gets_a_function_of_its_name() {
+    // Spec 020: the group "Group_0" names no feature, so the history makes the foliation
+    // "Group_0" for it.
+    let events = [unit(
+        "all",
+        4,
+        r#","group":{"name":"Group_0","settings":{"nelements":1000}}"#,
+    )];
+    let mut engine = engine(&with_history(&[], &events, &flat_rows("all", 0.0)));
+    let report = engine.update().expect("update");
+    assert_eq!(report.built, names(&["Group_0"]));
 
     let points = column_points(&[420.0]);
     assert_eq!(engine.evaluate_ids(&points).expect("ids"), vec![4]);
 }
 
 #[test]
-fn us1_a_group_with_no_feature_gives_no_id() {
-    let features = [flat("a", 0.0, "", false)];
-    let elements = [unit("all", r#","id":4"#)];
-    let mut engine = engine(&with_column(&features, &elements, ""));
+fn us1_a_group_with_no_observation_is_blocked_and_blocks_the_ids() {
+    // Spec 020: the lookup of ids gives `Blocked` for a group with no function field. The
+    // top unit of a group is open above and the basement is below, so a built group gives ids
+    // and a blocked group gives none.
+    let features = [flat("a", 0.0, "", false), declared("g")];
+    let events = [unit("all", 4, &group_of("g"))];
+    let mut engine = engine(&with_history(&features, &events, &[]));
 
-    // No group names "a": it is built and it gives no id.
     let report = engine.update().expect("update");
     assert_eq!(report.built, names(&["a"]));
+    assert_eq!(report.blocked, names(&["g"]));
     assert_flat(&engine, "a", 0.0);
     let points = column_points(&[150.0, 730.0]);
-    assert_eq!(engine.evaluate_ids(&points).expect("ids"), vec![-1, -1]);
+    match engine.evaluate_ids(&points) {
+        Err(ModelError::Blocked { features }) => assert_eq!(features, names(&["g"])),
+        other => panic!("Blocked is expected, found {other:?}"),
+    }
 }
 
 #[test]
-fn us1_a_unit_with_no_id_is_an_error() {
-    let features = [flat("a", 0.0, "", false)];
-    let mapping = r#""Group_0":"a""#;
+fn us1_the_top_unit_is_open_above_and_the_basement_is_below() {
+    // Spec 020: the old expected id -1 (no unit) is now the id of the basement below the
+    // lowest unit, and the top unit has no upper limit.
+    let events = [
+        r#"{"kind":"basement","id":0}"#.to_string(),
+        unit("lower", 1, &group_of("old")),
+        unit("upper", 2, ""),
+    ];
+    let mut rows = flat_rows("lower", 300.0);
+    rows.push(thickness_row("lower", 200.0));
+    let mut engine = engine(&with_history(&[declared("old")], &events, &rows));
+    engine.update().expect("update");
 
-    let good = [unit("all", r#","id":0"#)];
-    engine(&with_column(&features, &good, mapping))
+    // The value is z - 300. The lower unit is from 0 to 200 in value: z from 300 to 500.
+    let points = column_points(&[150.0, 420.0, 730.0, 990.0]);
+    assert_eq!(engine.evaluate_ids(&points).expect("ids"), vec![0, 1, 2, 2]);
+}
+
+#[test]
+fn us1_two_units_with_the_same_id_are_an_error() {
+    // Spec 020: a unit with no id gets an id from the history. Two equal ids are an error.
+    let features = [declared("a")];
+    let rows = flat_rows("one", 0.0);
+    let good = [unit("one", 1, &group_of("a")), unit("two", 2, "")];
+    engine(&with_history(&features, &good, &rows))
         .update()
-        .expect("a unit with an id");
+        .expect("units with different ids");
 
-    let bad = [unit("all", "")];
+    let bad = [unit("one", 1, &group_of("a")), unit("two", 1, "")];
     assert!(
-        engine(&with_column(&features, &bad, mapping))
-            .update()
-            .is_err()
+        Model::from_recipe_str(
+            &with_history(&features, &bad, &rows),
+            true,
+            None,
+            Arc::new(StandardFactory),
+            options()
+        )
+        .is_err()
     );
 }
 
@@ -334,12 +430,9 @@ fn us1_an_flat_layers_gives_the_reference_unit_ids() {
     const CELLS: [usize; 3] = [100, 100, 50];
     let case =
         Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/model_golden/cases/an_flat_layers");
-    let mut engine = Model::from_recipe_file(
-        &case.join("recipe.yaml"),
-        Arc::new(StandardFactory),
-        options(),
-    )
-    .expect("engine");
+    let recipe = common::v3::v3_recipe(&case.join("recipe.yaml"));
+    let mut engine =
+        Model::from_recipe_file(&recipe, Arc::new(StandardFactory), options()).expect("engine");
     let report = engine.update().expect("update");
     assert_eq!(report.built, names(&["strati"]));
 
@@ -348,19 +441,15 @@ fn us1_an_flat_layers_gives_the_reference_unit_ids() {
     let side: [f64; 3] = std::array::from_fn(|a| model.bounding_box.maximum[a] - origin[a]);
     let margin = 1e-3 * side.into_iter().fold(0.0, f64::max);
     // The value of this model is z, so each unit boundary is a level of z.
-    let boundaries: Vec<f64> = model
-        .stratigraphic_column
-        .elements
+    let snapshot = engine.snapshot();
+    let boundaries: Vec<f64> = snapshot
+        .groups
         .iter()
-        .filter_map(|e| match e {
-            ColumnElement::Unit(u) => Some([u.min_value, u.max_value]),
-            ColumnElement::Unconformity(_) => None,
-        })
-        .flatten()
-        .flatten()
+        .flat_map(|g| g.boundaries.iter().copied())
         .filter(|v| v.is_finite())
         .collect();
     assert!(!boundaries.is_empty());
+    let basement = snapshot.basement.expect("the history has a basement");
 
     // The cell centres, x slowest.
     let centre = |a: usize, i: usize| origin[a] + (i as f64 + 0.5) * (side[a] / CELLS[a] as f64);
@@ -380,7 +469,13 @@ fn us1_an_flat_layers_gives_the_reference_unit_ids() {
     for ((p, &id), &reference) in points.as_chunks::<3>().0.iter().zip(&ids).zip(&expected) {
         if boundaries.iter().all(|b| (p[2] - b).abs() > margin) {
             compared += 1;
-            different += usize::from(id != i64::from(reference));
+            // Spec 020: the reference is -1 below `unit_0`. Version 3 gives the basement id.
+            let expected = if reference == -1 {
+                basement
+            } else {
+                i64::from(reference)
+            };
+            different += usize::from(id != expected);
         }
     }
     assert!(compared > 0, "no point is compared");
@@ -465,36 +560,28 @@ fn cut_of_a() -> Relationship {
     }
 }
 
-/// One group of the feature "A": the unit 1 from 0 to 300 and the unit 2 above 300.
+/// One group with the function "A": the unit 1 from 0 to 300 and the unit 2 above 300. The
+/// thickness of the unit 1 is the row 54 of the table of the model.
 fn two_units() -> String {
-    let elements = [
-        unit("lower", r#","uuid":"u1","id":1,"max_value":300"#),
-        unit("upper", r#","uuid":"u2","id":2,"min_value":300"#),
-    ];
-    let features = [flat("A", 0.0, "", false)];
-    with_column(&features, &elements, r#""Group_0":"A""#)
+    let events = [unit("lower", 1, &group_of("A")), unit("upper", 2, "")];
+    let mut rows = flat_rows("lower", 0.0);
+    rows.push(thickness_row("lower", 300.0));
+    with_history(&[declared("A")], &events, &rows)
 }
 
+/// The row of the thickness in the table of `two_units`.
+const THICKNESS_ROW: usize = 54;
+
 /// Move the boundary of the units of `two_units` to `level`.
-fn move_boundary(level: f64) -> [Edit; 2] {
-    let replace = |name: &str, uuid: &str, id: i64, min: Option<f64>, max: Option<f64>| {
-        Edit::Column(ColumnEdit::Replace {
-            uuid: uuid.to_string(),
-            element: ColumnElement::Unit(UnitEntry {
-                colour: None,
-                id: Some(id),
-                max_value: max,
-                min_value: min,
-                name: name.to_string(),
-                thickness: None,
-                uuid: Some(uuid.to_string()),
-            }),
-        })
-    };
-    [
-        replace("lower", "u1", 1, None, Some(level)),
-        replace("upper", "u2", 2, Some(level), None),
-    ]
+fn move_boundary(level: f64) -> [Edit; 1] {
+    [Edit::Data {
+        target: DataTarget::Model,
+        rows: RowEdit::Set {
+            row: THICKNESS_ROW,
+            column: "thickness".to_string(),
+            value: CellValue::Float(level),
+        },
+    }]
 }
 
 #[test]
@@ -529,7 +616,9 @@ fn us2_a_data_edit_builds_only_the_edited_foliation() {
 }
 
 #[test]
-fn us2_a_unit_value_edit_builds_nothing_and_gives_new_ids() {
+fn us2_a_thickness_edit_builds_the_group_function_and_gives_new_ids() {
+    // Spec 020: the column edit is gone. A change of a thickness row is a change of the data
+    // of the group, so the function of the group is built again.
     let mut engine = built(&two_units());
     let points = column_points(&[150.0, 420.0, 730.0]);
     assert_eq!(engine.evaluate_ids(&points).expect("ids"), vec![1, 2, 2]);
@@ -537,26 +626,15 @@ fn us2_a_unit_value_edit_builds_nothing_and_gives_new_ids() {
 
     apply(&mut engine, move_boundary(600.0));
     let report = engine.update().expect("update");
-    assert!(report.built.is_empty(), "built: {:?}", report.built);
-    assert!(report.reports.is_empty(), "a column edit solves nothing");
+    assert_eq!(report.built, names(&["A"]));
     assert_eq!(engine.evaluate_ids(&points).expect("ids"), vec![1, 1, 2]);
+    // The thickness is not a constraint of the solve, so the field does not change.
     assert_eq!(bits(&engine, "A"), a);
 }
 
-/// SC-004. Run with `--release -- --ignored`. The reference computer is an Apple M2 Pro.
-#[test]
-#[ignore = "a time limit that depends on the computer"]
-fn us2_unit_edit_is_fast() {
-    let mut engine = built(&two_units());
-    apply(&mut engine, move_boundary(600.0));
-
-    let start = Instant::now();
-    let report = engine.update().expect("update");
-    let time = start.elapsed();
-    println!("update after a unit value edit: {time:?}");
-    assert!(report.built.is_empty());
-    assert!(time.as_secs_f64() < 0.010, "{time:?}");
-}
+// Spec 020: the test `us2_unit_edit_is_fast` (SC-004 of spec 017) is removed. An edit of the
+// boundary of a unit is now an edit of the history or of a thickness row, and a thickness
+// row builds the function again. Task T047 adds the history edits.
 
 #[test]
 fn us2_an_added_foliation_is_the_only_build() {
@@ -572,30 +650,33 @@ fn us2_an_added_foliation_is_the_only_build() {
 }
 
 #[test]
-fn us2_the_points_of_a_removed_foliation_of_a_group_have_no_id() {
-    // "A" is the older group. The unit of "B" starts at z = 500.
-    let features = [flat("A", 0.0, "", false), flat("B", 500.0, "", false)];
-    let elements = [
-        unit("old", r#","id":1"#),
-        MARKER.to_string(),
-        unit("young", r#","id":10"#),
+fn us2_the_function_of_a_group_cannot_be_removed() {
+    // Spec 020: a group names its function, so the removal of the function is refused. The
+    // old test removed the function and expected the id -1.
+    let features = [declared("A"), declared("B")];
+    let events = [
+        unit("old", 1, &group_of("A")),
+        ERODE.to_string(),
+        unit("young", 10, &group_of("B")),
     ];
-    let mapping = r#""Group_0":"B","Group_1":"A""#;
-    let mut engine = built(&with_column(&features, &elements, mapping));
+    let mut rows = flat_rows("old", 0.0);
+    rows.extend(flat_rows("young", 500.0));
+    let mut engine = built(&with_history(&features, &events, &rows));
     let points = column_points(&[150.0, 730.0]);
     assert_eq!(engine.evaluate_ids(&points).expect("ids"), vec![1, 10]);
     let b = bits(&engine, "B");
 
-    apply(&mut engine, [remove("A")]);
+    match engine.edit(remove("A")) {
+        Err(ModelError::InUse { name, users }) => {
+            assert_eq!(name, "A");
+            assert_eq!(users, names(&["old"]));
+        }
+        other => panic!("InUse is expected, found {other:?}"),
+    }
     let report = engine.update().expect("update");
     assert!(report.built.is_empty(), "built: {:?}", report.built);
-    assert_eq!(engine.evaluate_ids(&points).expect("ids"), vec![-1, 10]);
+    assert_eq!(engine.evaluate_ids(&points).expect("ids"), vec![1, 10]);
     assert_eq!(bits(&engine, "B"), b);
-    assert!(
-        engine
-            .evaluate_feature("A", &column_points(&[500.0]))
-            .is_err()
-    );
 }
 
 #[test]
@@ -664,7 +745,7 @@ fn three_foliations_and_a_fault(extra: &str) -> Vec<String> {
 #[test]
 fn us2_a_blocked_foliation_has_no_values_and_the_removal_of_its_cut_builds_it() {
     // "B" and "C" have no relationship.
-    let mut engine = built(&recipe_text_raw(&three_foliations_and_a_fault("")));
+    let mut engine = built(&with_fault(&three_foliations_and_a_fault("")));
     let (a, b, c) = (bits(&engine, "A"), bits(&engine, "B"), bits(&engine, "C"));
 
     // "A" was built before. It is now blocked: it has a cut by a fault. This is not a
@@ -693,7 +774,7 @@ fn us2_a_blocked_foliation_has_no_values_and_the_removal_of_its_cut_builds_it() 
 #[test]
 fn us2_the_removal_of_the_last_cut_of_a_new_engine_builds_the_foliation() {
     let cut = r#","cut_by":[{"feature":"f","keep":"below","value":0.0}]"#;
-    let mut engine = engine(&recipe_text_raw(&three_foliations_and_a_fault(cut)));
+    let mut engine = engine(&with_fault(&three_foliations_and_a_fault(cut)));
     let report = engine.update().expect("first update");
     assert_eq!(sorted(report.built), names(&["B", "C"]));
     assert_eq!(report.blocked, names(&["A"]));
@@ -710,15 +791,19 @@ fn us2_the_removal_of_the_last_cut_of_a_new_engine_builds_the_foliation() {
 }
 
 #[test]
-fn us2_the_points_of_a_blocked_foliation_of_a_group_have_no_id() {
-    // "A" is the older group. The unit of "B" starts at z = 500. "C" is in no group.
-    let elements = [
-        unit("old", r#","id":1"#),
-        MARKER.to_string(),
-        unit("young", r#","id":10"#),
+fn us2_the_points_of_a_blocked_group_function_have_no_id() {
+    // Spec 020: "A" is the function of the older group. "C" is in no group. The old test
+    // expected the id -1 for the points of the blocked "A". Now the lookup of ids gives
+    // `Blocked`.
+    let events = [
+        unit("old", 1, &group_of("A")),
+        ERODE.to_string(),
+        unit("young", 10, &group_of("B")),
     ];
-    let mapping = r#""Group_0":"B","Group_1":"A""#;
-    let mut engine = built(&with_column(&three_foliations(""), &elements, mapping));
+    let features = [declared("A"), declared("B"), flat("C", 250.0, "", false)];
+    let mut rows = flat_rows("old", 0.0);
+    rows.extend(flat_rows("young", 500.0));
+    let mut engine = built(&with_history(&features, &events, &rows));
     let points = column_points(&[150.0, 730.0]);
     assert_eq!(engine.evaluate_ids(&points).expect("ids"), vec![1, 10]);
     let (b, c) = (bits(&engine, "B"), bits(&engine, "C"));
@@ -738,7 +823,10 @@ fn us2_the_points_of_a_blocked_foliation_of_a_group_have_no_id() {
     assert!(report.built.is_empty(), "built: {:?}", report.built);
     assert_eq!(report.blocked, names(&["A"]));
     assert!(report.not_built_events.is_empty());
-    assert_eq!(engine.evaluate_ids(&points).expect("ids"), vec![-1, 10]);
+    match engine.evaluate_ids(&points) {
+        Err(ModelError::Blocked { features }) => assert_eq!(features, names(&["A"])),
+        other => panic!("Blocked is expected, found {other:?}"),
+    }
     assert_no_values(&engine, &["A"]);
     assert_eq!(bits(&engine, "B"), b);
     assert_eq!(bits(&engine, "C"), c);

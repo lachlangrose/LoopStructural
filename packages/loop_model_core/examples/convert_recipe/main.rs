@@ -2,7 +2,7 @@
 //! Use: convert_recipe IN OUT [--accept-differences]
 //! If `<stem>.fields.npz` is next to IN, the program copies the solved fields to the
 //! fields file of OUT.
-//! Exit code: 0 done, 2 usage or error.
+//! Exit code: 0 done, 1 differences without the flag, 2 usage or error.
 use loop_model_core::{load_solved_fields, recipe_digest, write_solved_fields};
 use std::path::{Path, PathBuf};
 
@@ -24,13 +24,15 @@ fn fields_path(recipe: &Path) -> PathBuf {
     recipe.with_file_name(format!("{stem}.fields.npz"))
 }
 
-fn run(input: &Path, output: &Path) -> Result<(), String> {
+/// Convert the file. Return the differences that the check of the result finds.
+fn run(input: &Path, output: &Path) -> Result<Vec<String>, String> {
     let v2_text = std::fs::read_to_string(input)
         .map_err(|e| format!("cannot read {}: {e}", input.display()))?;
     let (in_json, out_json) = (is_json(input), is_json(output));
     let converted = convert::convert(&v2_text, in_json, input.parent())?;
     convert::write(&converted, output)?;
-    for note in &converted.notes {
+    let differences = convert::check(&v2_text, in_json, output)?;
+    for note in converted.notes.iter().chain(&differences) {
         println!("{note}");
     }
     let in_fields = fields_path(input);
@@ -43,7 +45,7 @@ fn run(input: &Path, output: &Path) -> Result<(), String> {
         write_solved_fields(&fields_path(output), &new_digest, &fields.fields)
             .map_err(|e| e.to_string())?;
     }
-    Ok(())
+    Ok(differences)
 }
 
 fn main() {
@@ -53,12 +55,12 @@ fn main() {
         .iter()
         .filter(|a| *a != "--accept-differences")
         .collect();
-    // T032 adds the check of the differences. It uses this flag.
-    let _ = accept;
     if paths.len() != 2 {
         fail("use: convert_recipe IN OUT [--accept-differences]".to_string());
     }
-    if let Err(message) = run(Path::new(paths[0]), Path::new(paths[1])) {
-        fail(message);
+    match run(Path::new(paths[0]), Path::new(paths[1])) {
+        Ok(differences) if !differences.is_empty() && !accept => std::process::exit(1),
+        Ok(_) => {}
+        Err(message) => fail(message),
     }
 }

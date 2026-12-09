@@ -3,8 +3,12 @@
 //! The module has no state. The tests include this file with `#[path]`.
 #![allow(dead_code)]
 
+use loop_common_core::error::CoreError;
+use loop_common_core::factory::{MethodFactory, SupportSpec};
+use loop_common_core::interpolator::Interpolator;
 use loop_model_core::ContactType;
 use loop_model_core::HistoryRecipe;
+use loop_model_core::api::{LoadOptions, Model};
 use loop_model_core::data::CellValue;
 use loop_model_core::history::{
     BasementEvent, FaultEvent, GroupBlock, HistoryEvent, HistorySection, UnconformityEvent,
@@ -17,6 +21,7 @@ use loop_model_core::recipe::{
 use serde::Deserialize;
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
+use std::sync::Arc;
 
 /// The schema name of a recipe file.
 const SCHEMA_NAME: &str = "LoopStructural.GeologicalModelRecipe";
@@ -105,6 +110,8 @@ struct KeptGroup {
     contact: Option<ContactType>,
     /// The base value of the group.
     base: Option<f64>,
+    /// True if an onlap event goes directly above the units of the group.
+    onlap_above: bool,
     /// The units of the group, the oldest first.
     units: Vec<UnitEntry>,
 }
@@ -360,6 +367,13 @@ pub fn convert(v2_text: &str, json: bool, folder: Option<&Path>) -> Result<Conve
                     base_value: group.base,
                     exclude: None,
                 }),
+            }));
+        }
+        if group.onlap_above {
+            history.push(HistoryEvent::Unconformity(UnconformityEvent {
+                name: format!("{}_onlap", group.feature),
+                kind: ContactType::Onlap,
+                truncates: None,
             }));
         }
         history.extend(at_group[g].iter().map(|name| fault_event(name)));
@@ -762,7 +776,18 @@ fn keep_groups(
         };
         let mut erode_value = None;
         let contact = match kept.last() {
-            None => None,
+            None => {
+                // The lowest group: an erosional entry gives an erode below its units.
+                let entry = entry_of(&group.feature, UnconformityType::Erosional);
+                entry.map(|entry| {
+                    erode_value = Some(entry.value);
+                    notes.push(format!(
+                        "the list entry of {} gives an erode event below its units",
+                        group.feature
+                    ));
+                    ContactType::Erode
+                })
+            }
             Some(below) => {
                 if let Some(entry) = entry_of(&group.feature, UnconformityType::Erosional) {
                     erode_value = Some(entry.value);
@@ -832,8 +857,21 @@ fn keep_groups(
             feature: group.feature,
             contact,
             base,
+            onlap_above: false,
             units,
         });
+    }
+    // The highest group: an onlap entry gives an onlap above its units.
+    if let Some(top) = kept.last_mut()
+        && entries
+            .iter()
+            .any(|e| e.feature == top.feature && e.kind == UnconformityType::Onlap)
+    {
+        top.onlap_above = true;
+        notes.push(format!(
+            "the list entry of {} gives an onlap event above its units",
+            top.feature
+        ));
     }
     (kept, basement)
 }
@@ -857,12 +895,23 @@ fn rename_duplicates(history: &mut [HistoryEvent], notes: &mut Vec<String>) {
         .iter()
         .filter_map(|e| match e {
             HistoryEvent::Unit(u) => Some(u.name.clone()),
+            HistoryEvent::Basement(b) => b.name.clone(),
             _ => None,
         })
         .collect();
     let mut number = 0;
     for event in history.iter_mut() {
-        if let HistoryEvent::Unit(unit) = event {
+        if let HistoryEvent::Basement(basement) = event
+            && let Some(name) = &basement.name
+            && names.iter().filter(|n| *n == name).count() > 1
+        {
+            let suffix = basement
+                .id
+                .map_or_else(|| "basement".to_string(), |id| id.to_string());
+            let new_name = format!("{name}_{suffix}");
+            notes.push(format!("renamed unit {name} to {new_name}"));
+            basement.name = Some(new_name);
+        } else if let HistoryEvent::Unit(unit) = event {
             number += 1;
             if names.iter().filter(|n| **n == unit.name).count() > 1 {
                 let suffix = unit
@@ -908,4 +957,168 @@ pub fn write(converted: &Converted, recipe_path: &Path) -> Result<(), String> {
 /// True if the path has the extension `json`.
 fn is_json(path: &Path) -> bool {
     path.extension().is_some_and(|e| e == "json")
+}
+
+/// A factory that makes no method. The check builds nothing, so it needs none.
+struct NoSolve;
+
+impl MethodFactory for NoSolve {
+    fn create(
+        &self,
+        method: &str,
+        _support: &SupportSpec,
+    ) -> Result<Box<dyn Interpolator>, CoreError> {
+        Err(CoreError::UnsupportedSetting {
+            setting: "method".to_string(),
+            method: method.to_string(),
+        })
+    }
+}
+
+/// The relations of one feature, as text. The check compares them.
+#[derive(Default)]
+struct Relations {
+    /// True for a fault or a domain fault.
+    fault: bool,
+    /// The `faults` list, in order.
+    faults: Vec<String>,
+    /// The `cut_by` entries of other features.
+    cuts: BTreeSet<String>,
+    /// The own restrictions: the list entries and the self cuts.
+    own: BTreeSet<String>,
+}
+
+/// The text of a number of a recipe value.
+fn number_text(value: Option<&serde_yaml_ng::Value>) -> String {
+    value
+        .and_then(serde_yaml_ng::Value::as_f64)
+        .map_or_else(|| "?".to_string(), |v| v.to_string())
+}
+
+/// The text of a string key of a recipe value.
+fn key_text<'a>(value: &'a serde_yaml_ng::Value, key: &str) -> &'a str {
+    value
+        .get(key)
+        .and_then(serde_yaml_ng::Value::as_str)
+        .unwrap_or("?")
+}
+
+/// The relations of each feature of a recipe value (version 2 or the derived recipe).
+fn relations_of(model: &serde_yaml_ng::Value) -> BTreeMap<String, Relations> {
+    let mut result: BTreeMap<String, Relations> = BTreeMap::new();
+    let mut moves: Vec<(String, String)> = Vec::new();
+    let list = |value: Option<&serde_yaml_ng::Value>| -> Vec<serde_yaml_ng::Value> {
+        value
+            .and_then(serde_yaml_ng::Value::as_sequence)
+            .cloned()
+            .unwrap_or_default()
+    };
+    for feature in list(model.get("features")) {
+        let name = key_text(&feature, "name").to_string();
+        let entry = result.entry(name.clone()).or_default();
+        entry.fault = matches!(key_text(&feature, "kind"), "fault" | "domain_fault");
+        for fault in list(feature.get("faults")) {
+            entry.faults.push(fault.as_str().unwrap_or("?").to_string());
+        }
+        for cut in list(feature.get("cut_by")) {
+            let keep = key_text(&cut, "keep");
+            let value = number_text(cut.get("value"));
+            if key_text(&cut, "feature") == name {
+                entry.own.insert(format!("{keep} at {value}"));
+            } else if !entry.fault && keep == "below" {
+                moves.push((
+                    key_text(&cut, "feature").to_string(),
+                    format!("above at {value}"),
+                ));
+            } else {
+                entry
+                    .cuts
+                    .insert(format!("{} {keep} at {value}", key_text(&cut, "feature")));
+            }
+        }
+    }
+    for item in list(model.get("unconformities")) {
+        let keep = match key_text(&item, "type") {
+            "erosional" => "above",
+            "onlap" => "below",
+            other => other,
+        };
+        let value = number_text(item.get("value"));
+        result
+            .entry(key_text(&item, "feature").to_string())
+            .or_default()
+            .own
+            .insert(format!("{keep} at {value}"));
+    }
+    // A foliation that a feature cuts from above is the way of the derived recipe to give
+    // the own restriction of the cutter. Version 2 gives it in the list of unconformities.
+    for (cutter, text) in moves {
+        result.entry(cutter).or_default().own.insert(text);
+    }
+    result
+}
+
+/// The text of a set or list, for a message.
+fn join_text<'a>(items: impl IntoIterator<Item = &'a String>) -> String {
+    let items: Vec<&str> = items.into_iter().map(String::as_str).collect();
+    format!("[{}]", items.join(", "))
+}
+
+/// Rule R9: check the converted recipe against the version 2 text.
+///
+/// The function loads the recipe at `v3_path` and compares the `faults`, the `cut_by`
+/// entries, the own restrictions and the order of the `faults` of each feature of the
+/// derived recipe with the version 2 text. Each difference is one text that names the
+/// feature. An empty list means no difference.
+pub fn check(v2_text: &str, json: bool, v3_path: &Path) -> Result<Vec<String>, String> {
+    let root: serde_yaml_ng::Value = if json {
+        serde_json::from_str(v2_text).map_err(|e| e.to_string())?
+    } else {
+        serde_yaml_ng::from_str(v2_text).map_err(|e| e.to_string())?
+    };
+    let v2_model = root.get("model").ok_or("the key model is missing")?;
+    let options = LoadOptions {
+        solved_fields: false,
+        threads: 1,
+    };
+    let model = Model::from_recipe_file(v3_path, Arc::new(NoSolve), options)
+        .map_err(|e| format!("cannot load {}: {e}", v3_path.display()))?;
+    let v3_model = serde_yaml_ng::to_value(&model.recipe().model).map_err(|e| e.to_string())?;
+    let old = relations_of(v2_model);
+    let new = relations_of(&v3_model);
+    let empty = Relations::default();
+    let mut differences = Vec::new();
+    for (name, now) in &new {
+        let was = old.get(name).unwrap_or(&empty);
+        let faults_was: BTreeSet<&String> = was.faults.iter().collect();
+        let faults_now: BTreeSet<&String> = now.faults.iter().collect();
+        if faults_was != faults_now {
+            differences.push(format!(
+                "feature {name}: the faults changed from {} to {}",
+                join_text(&was.faults),
+                join_text(&now.faults)
+            ));
+        } else if was.faults != now.faults {
+            differences.push(format!(
+                "feature {name}: the order of the faults changed from {} to {}",
+                join_text(&was.faults),
+                join_text(&now.faults)
+            ));
+        }
+        if was.cuts != now.cuts {
+            differences.push(format!(
+                "feature {name}: the cut_by entries changed from {} to {}",
+                join_text(&was.cuts),
+                join_text(&now.cuts)
+            ));
+        }
+        if was.own != now.own {
+            differences.push(format!(
+                "feature {name}: the own restrictions changed from {} to {}",
+                join_text(&was.own),
+                join_text(&now.own)
+            ));
+        }
+    }
+    Ok(differences)
 }

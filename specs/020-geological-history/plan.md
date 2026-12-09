@@ -94,6 +94,17 @@ a top unit with no thickness (NaN top boundary). D7 step 2, OP3 and FR-011:
 the top unit is open above. T024 got the fix and the regression test
 `lookup_top_unit_with_no_top_boundary_is_open_above`.
 
+2026-12-09, orchestrator (default answer, build of T036): R4 addition. A
+column group with an `Erosional` list entry and no group below gets an erode
+event directly below its units (after the basement); its `base_value` is the
+list value (R5). A group with an `Onlap` list entry and no group above gets an
+onlap event directly above its units. Case: `ex_advanced_1_map_processor`
+(`supergroup_0`, erosional at 0.0). T032 (owner of `convert.rs`) makes it.
+
+2026-12-09, orchestrator (default answer, Checkpoint S4): `tests/fold_build.rs`
+and `tests/test_interpolator.rs` build a `ModelSnapshot` literal and no task
+owned them. T039 owns them now, for `basement: None` only.
+
 ## Summary
 
 A version 3 recipe has one ordered history (`model.history`, oldest first)

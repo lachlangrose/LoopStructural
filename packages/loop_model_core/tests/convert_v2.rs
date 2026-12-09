@@ -395,6 +395,30 @@ fn groups_lowest_open_unit_becomes_the_basement() {
 }
 
 #[test]
+fn groups_lowest_group_erosional_entry_gives_an_erode_below_its_units() {
+    let body = "  stratigraphic_column:
+    elements:
+    - {name: Basement, id: 0, colour: grey, min_value: -.inf, max_value: 0.0}
+    - {name: lo, id: 1, min_value: 0.0, max_value: 10.0}
+    group_mapping: {Group_0: old}
+  features:
+  - {kind: foliation, name: old}
+  unconformities:
+  - {feature: old, type: erosional, value: 0.0}
+";
+    let c = convert_ok(body);
+    let list = events(&c);
+    assert!(matches!(list[0], HistoryEvent::Basement(_)));
+    match &list[1] {
+        HistoryEvent::Unconformity(u) => assert_eq!(u.kind, ContactType::Erode),
+        other => panic!("expected an unconformity event, got {other:?}"),
+    }
+    assert!(matches!(list[2], HistoryEvent::Unit(_)));
+    let group = units(&c)[0].group.as_ref().expect("a group block");
+    assert_eq!(group.base_value, Some(0.0));
+}
+
+#[test]
 fn groups_no_basement_in_the_column_gives_no_basement_event() {
     let body = "\x20 stratigraphic_column:
     elements:
