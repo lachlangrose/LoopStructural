@@ -214,3 +214,102 @@ displacement). So these two numbers are not recorded here.
 25. W17 T034: the edited-displacement test uses the literal `1e-8*1000.0`.
 26. W18 T035: the doc of `save_with_fields` (`api.rs:561`) says "stale
     foliation" only; the code also checks stale faults.
+
+## Port onto spec 020 (2026-12-10)
+
+Spec 019 is merged with `feat/020-geological-history` (recipe version 3, the
+geological history). Merge commit: `71df6fa0`. Commits after the merge:
+`b7690020`, `d63ab753`, `fdec4038`, `9dcd6ade`, `f36597b6`.
+
+### What changed
+
+- The history gives the faults of a group function (restore order: the
+  younger fault first) and the cuts of a fault (from the erode events). A
+  free feature keeps its declared `faults` and `cut_by`.
+- A declared `cut_by` of a fault is a load error of spec 020. Thus the case
+  "a fault cut by a source that is no foliation" (FR-008) cannot occur. The
+  test `s3_a_fault_cut_by_a_source_that_is_no_foliation_is_blocked` is
+  replaced by `s3_a_declared_cut_of_a_fault_is_a_load_error`.
+- Each declared fault must have a fault event in the history. The hand
+  recipes of the tests get fault events (`common::with_fault_events`).
+- The blocked rule is one function, `blocked_features(recipe, seeds)`. It has
+  the fault conditions of spec 019 and the blocked groups of spec 020.
+- The load of solved fields repeats its pass until no more features load. A
+  group function comes after the declared features in the build order, so a
+  fault can come before its cut source (`b7690020`).
+- The assembled solve of spec 020 now uses the `rtol` and `atol` stop rule of
+  spec 019 (`9dcd6ade`). Before this fix,
+  `cg_tolerance.rs::methods_accept_rtol_and_atol_and_stop_by_them` failed
+  after the merge (PLI: 107 iterations with and without `rtol`). The test does
+  not exist on the 020 branch, so it cannot fail there.
+- OP10: the update report has a warning for 2 faults of one history level
+  that intersect and have no stated relation (`faults`, `abuts` or `splays`).
+  The warning is in `UpdateReport::warnings` (`d63ab753`). Tests:
+  `op10_two_intersecting_faults_of_one_level_with_no_relation_give_a_warning`,
+  `op10_two_faults_of_one_level_that_do_not_intersect_give_no_warning`.
+- The golden tests load the version 3 recipe of the converter
+  (`common::v3::v3_recipe`). No tolerance and no margin changed.
+- The unit ids of the golden faulted cases use the changed references of
+  spec 020 (table "Changed references" of
+  `specs/020-geological-history/verification.md`):
+  - `ex_advanced_1_map_with_faults`: the reference id -1 below the value 0 or
+    with no value is the basement id 0 (304520 points). The reference id -1
+    above the top boundary is the top unit id 11 (2150 points).
+  - The 5 cut cases: the reference id -1 above the top boundary of the
+    youngest group is its top unit id. A reference id with no unit in the
+    history (the other -1 ids and the id 5 of `series4`) is not compared.
+- 020 tests that expected a blocked fault now expect a built fault:
+  `history_edit.rs` scenario 3, `unconformity.rs`
+  `history_move_of_a_contact_changes_the_cut_of_a_fault_and_solves_only_its_foliation`
+  (the new cut of the fault solves "base" again; the fault and "cover" do not
+  solve).
+- The Python load test T036 and the `NativeModel` binding are removed
+  (spec 020 removed the binding).
+
+### Test counts
+
+| Command | Result |
+|---|---|
+| `cargo fmt --all --check` | pass |
+| `cargo clippy --workspace --all-targets -- -D warnings` | pass |
+| `cargo check --all-targets` in `packages/loop_model_core_py` | pass |
+| `cargo test --workspace --release --no-fail-fast` | 1218 passed, 1 failed (known, OP8), 20 ignored (86 test binaries) |
+| `python packages/loop_common_core/tools/check_layers.py` | pass (exit code 0) |
+
+Compare: spec 019 before the port: 1046 passed, 1 failed (OP8), 18 ignored.
+Spec 020: 1003 passed, 0 failed, 20 ignored (83 binaries). The only failure
+is `gold_uncut_advanced_1_gives_the_reference_unit_ids`, with `390 of 464829
+ids are different`. This is the same number as before the port (OP8). The
+test does not exist on the 020 branch, thus it cannot fail there.
+
+Golden ids after the port (`cargo test --release --test update_fault gold_
+-- --nocapture`):
+
+| Case | Compared | Differing |
+|---|---|---|
+| `ex_advanced_1_map_with_faults` | 464829 | 390 (OP8, as before) |
+| `ex_basic_6_unconformities_and_faults` | 281116 (56.2 %) | 0 |
+| `ex_basic_7_fault_parameters_a` | 281116 (56.2 %) | 0 |
+| `ex_basic_7_fault_parameters_b` | 281404 (56.3 %) | 0 |
+| `ex_basic_7_fault_parameters_c` | 279546 (55.9 %) | 0 |
+| `ex_basic_7_fault_parameters_d` | 274998 (55.0 %) | 0 |
+
+`gold_uncut_displacements_are_the_reference` (8 faults) and
+`gold_cut_displacements_are_the_reference` (5 faults) pass.
+
+### Open items
+
+- OP8 stays open (390 ids of `ex_advanced_1_map_with_faults`).
+- The gold cut cases compare 55 % to 56 % of the grid, not 90 % to 92 %. The
+  points with the reference id of `series4` or with an other id -1 (about
+  190000 for each case) have no unit in the version 3 history.
+- The OP10 warning uses a grid of 16 x 16 x 16 cells. Two faults that meet
+  only in a region smaller than one cell can give no warning. On
+  `ex_advanced_1_map_with_faults` it gives 5 warnings (the 6 faults are in
+  one level and have no relation).
+- A fault that becomes blocked late (a NaN boundary of its cut) keeps its
+  entry in the fault chain (review finding 23 is the same type of item).
+- Version 3 cannot state a declared cut of a fault. A test of FR-008 for a
+  cut by a source that is no foliation is not possible.
+- The Python load of a faulted model (T036) is removed. No Python test loads
+  a faulted model.
