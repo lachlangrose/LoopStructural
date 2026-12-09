@@ -257,7 +257,7 @@
   - Done when: `git diff ROADMAP.md` shows only changes about step 3 (`specs/018-native-unconformity`) of the Rust-only workflow sequence.
   - Context: In the numbered list of the Rust-only workflow, change item "3. Unconformity: erode and onlap." in the style of item 2. Say that it is built (`specs/018-native-unconformity`, branch `feat/018-native-unconformity`): `loop-model-core` applies the cuts and base restrictions of unconformities for FDI, PLI and P2 foliations after the solves, an edit of extents solves nothing, the update report names column disagreements, and the solved fields keep the cuts. Faults and cuts of faults are step 4 (spec 019). `regions` entries are a later spec. Simplified Technical English. Change no other step.
 
-- [ ] T020 [Finish] [M] Run the final checks and write `verification.md`.
+- [x] T020 [Finish] [M] Run the final checks and write `verification.md`.
   - Files: `specs/018-native-unconformity/verification.md`
   - Needs: T009, T019
   - Wave: 13
