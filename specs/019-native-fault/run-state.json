@@ -63,6 +63,13 @@
       "commit": "743b116a",
       "review": "pass (after 1 fix round)",
       "note": "expected failures until T027/T023/T030: update_fault s3_ (9), instructions_fault faulted_/extents_ (49), engine_update 1, instructions rules_a_blocked 1"
+    },
+    {
+      "wave": 10,
+      "base": "5183d45b",
+      "commit": "pending",
+      "review": "pending",
+      "note": "update_fault s3_ 22 expected failures until T027"
     }
   ],
   "runs": {
@@ -195,6 +202,12 @@
       }
     ],
     "T022": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T019": [
       {
         "model": "sonnet",
         "result": "pass"

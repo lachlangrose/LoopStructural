@@ -257,7 +257,7 @@
     SC-008: `an_fault_throw` to values; they differ by the throw across the fault.
     `instructions` of a faulted foliation with an unbuilt or stale fault: error "fault X is not built; call update".
 
-- [ ] T019 [US3] [M] Test: blocked faults, failures, edge cases and the displacement query (FR-008, FR-011, FR-013).
+- [x] T019 [US3] [M] Test: blocked faults, failures, edge cases and the displacement query (FR-008, FR-011, FR-013).
   - Files: `packages/loop_model_core/tests/update_fault.rs`
   - Needs: T018
   - Wave: 10

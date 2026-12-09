@@ -7,8 +7,12 @@ pub mod common;
 
 use std::path::Path;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
 
 use common::recipe_text_raw;
+use loop_common_core::error::CoreError;
+use loop_common_core::factory::{MethodFactory, SupportSpec};
+use loop_common_core::interpolator::Interpolator;
 use loop_interpolation_core::StandardFactory;
 use loop_model_core::api::{Engine, LoadOptions};
 use loop_model_core::error::ModelError;
@@ -486,4 +490,431 @@ fn s3_an_fault_throw_builds_from_the_recipe_to_values() {
             "at z = {z}: the 2 sides differ by {jump}, the throw is {throw}"
         );
     }
+}
+
+// ---- blocked faults (FR-008, FR-013) ----
+
+/// The text of `entry` with more keys. `keys` is a JSON object.
+fn with_keys(entry: String, keys: serde_json::Value) -> String {
+    let mut value: serde_json::Value = serde_json::from_str(&entry).expect("entry");
+    let map = value.as_object_mut().expect("object");
+    for (key, item) in keys.as_object().expect("keys") {
+        map.insert(key.clone(), item.clone());
+    }
+    value.to_string()
+}
+
+/// A fault with a name, a displacement and the normal (0, 1, 0). It has no link.
+fn fault_c() -> String {
+    fault("c", [0.0, 1.0, 0.0], [0.0, 0.0, 1.0])
+}
+
+/// The result of `fault_instructions` must be `Blocked` and name `fault`.
+#[track_caller]
+fn assert_fault_blocked(engine: &Engine, fault: &str) {
+    match engine.fault_instructions(fault) {
+        Err(ModelError::Blocked { features }) => assert!(
+            features.contains(&fault.to_string()),
+            "the fault {fault} is not in {features:?}"
+        ),
+        other => panic!(
+            "Blocked is expected for the fault {fault}, found {:?}",
+            other.map(|_| ())
+        ),
+    }
+}
+
+/// Update a model with the blocked faults `faults` and the blocked foliations `foliations`.
+/// The fault "c" and the foliation "A" (with the list ["c"]) are free: they build. Each
+/// blocked item must give the errors of FR-008 and FR-013.
+#[track_caller]
+fn assert_blocks(features: &[String], faults: &[&str], foliations: &[&str]) {
+    let mut engine = engine(&recipe_text_raw(features));
+    let report = engine.update().expect("the update builds the rest");
+    assert_eq!(
+        sorted(report.built.clone()),
+        names(&["A", "c"]),
+        "blocked: {:?}",
+        report.blocked
+    );
+    for name in foliations {
+        assert!(
+            report.blocked.contains(&name.to_string()),
+            "{name} is not in the blocked list {:?}",
+            report.blocked
+        );
+        assert!(
+            matches!(
+                engine.instructions(name),
+                Err(ModelError::Blocked { ref features }) if features.contains(&name.to_string())
+            ),
+            "instructions of {name} must give Blocked"
+        );
+    }
+    for name in faults {
+        assert_fault_blocked(&engine, name);
+    }
+    engine.fault_instructions("c").expect("the free fault");
+
+    let point = [300.0, 500.0, 500.0];
+    match engine.evaluate_ids(&point) {
+        Err(ModelError::UnsupportedEvents { events }) => {
+            for name in faults {
+                assert!(events.contains(&name.to_string()), "events: {events:?}");
+            }
+        }
+        other => panic!("UnsupportedEvents is expected, found {other:?}"),
+    }
+    assert!(
+        matches!(
+            engine.evaluate_displacement(&point),
+            Err(ModelError::UnsupportedEvents { .. })
+        ),
+        "the sum of the displacements of a model with a blocked fault is not complete"
+    );
+}
+
+#[test]
+fn s3_a_fault_with_a_link_is_blocked_with_the_other_end_and_the_dependents() {
+    let links = [
+        json!({"faults": ["g"]}),
+        json!({"abuts": [{"fault": "g", "side": 1}]}),
+        json!({"splays": ["g"]}),
+        json!({"regions": [{"kind": "positive", "feature": "g"}]}),
+    ];
+    for link in links {
+        // "B" has the blocked fault "f" in its list. "A" has the free fault "c".
+        let features = [
+            with_keys(fault("f", [1.0, 0.0, 0.0], [0.0, 0.0, 1.0]), link.clone()),
+            fault("g", [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]),
+            fault_c(),
+            plain("A", &["c"]),
+            plain("B", &["f"]),
+        ];
+        println!("link: {link}");
+        assert_blocks(&features, &["f", "g"], &["B"]);
+    }
+}
+
+#[test]
+fn s3_a_domain_fault_is_blocked() {
+    let features = [
+        r#"{"kind":"domain_fault","name":"d"}"#.to_string(),
+        fault_c(),
+        plain("A", &["c"]),
+    ];
+    assert_blocks(&features, &["d"], &[]);
+}
+
+#[test]
+fn s3_a_fault_cut_by_a_source_that_is_no_foliation_is_blocked() {
+    let cut = json!({"cut_by": [{"feature": "g", "keep": "below", "value": 0.0}]});
+    let features = [
+        with_keys(fault("f", [1.0, 0.0, 0.0], [0.0, 0.0, 1.0]), cut),
+        fault("g", [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]),
+        fault_c(),
+        plain("A", &["c"]),
+        plain("B", &["f"]),
+    ];
+    assert_blocks(&features, &["f"], &["B"]);
+}
+
+#[test]
+fn s3_a_fault_cut_by_a_blocked_source_is_blocked() {
+    // The region blocks "S", and "S" blocks the cut of "f".
+    let region = json!({"regions": [{"kind": "positive", "feature": "A"}]});
+    let cut = json!({"cut_by": [{"feature": "S", "keep": "below", "value": 0.0}]});
+    let features = [
+        with_keys(plain("S", &[]), region),
+        with_keys(fault("f", [1.0, 0.0, 0.0], [0.0, 0.0, 1.0]), cut),
+        fault_c(),
+        plain("A", &["c"]),
+        plain("B", &["f"]),
+    ];
+    assert_blocks(&features, &["f"], &["S", "B"]);
+}
+
+// A fault cut by a surface that it moves is a cycle of relations (the fault is in the list
+// of the surface, and the surface is a cut source of the fault). The load of the recipe
+// rejects it, so no test of the update can make it.
+
+// A fault that a foliation cuts is not blocked by this cut (plan D5): it is blocked only if
+// the source depends on the fault. The test of the cut by a free foliation is in spec 019 S4.
+
+// ---- a failed solve ----
+
+#[test]
+fn s3_a_failed_fault_solve_restores_the_model_and_names_the_coordinate() {
+    let features = [fault_a(), plain("A", &["a"])];
+    let mut engine = built(&recipe_text_raw(&features));
+    let probes = [[300.0, 500.0, 500.0], [700.0, 500.0, 500.0]];
+    let flat: Vec<f64> = probes.iter().flatten().copied().collect();
+    let definition = engine.definition().clone();
+    let bits = |engine: &Engine| -> Vec<u64> {
+        let mut all = engine.evaluate_feature("A", &flat).expect("values");
+        all.extend(
+            engine
+                .evaluate_fault_displacement("a", &flat)
+                .expect("shift"),
+        );
+        all.iter().map(|v| v.to_bits()).collect()
+    };
+    let before = bits(&engine);
+    let faults = engine.model().chain.faults.len();
+
+    // A good edit and a setting that stops the solve of the fault after 1 iteration.
+    engine.edit(set_cell("A", 0, "val", 123.0)).expect("edit");
+    engine
+        .edit(Edit::Setting {
+            feature: "a".to_string(),
+            block: loop_model_core::SettingsBlock::Main,
+            key: "solver_kwargs".to_string(),
+            value: Some(json!({"maxiter": 1})),
+        })
+        .expect("edit");
+    match engine.update() {
+        Err(ModelError::NoConvergence { feature }) => assert_eq!(feature, "a__0"),
+        other => panic!("NoConvergence is expected, found {:?}", other.map(|_| ())),
+    }
+
+    assert!(
+        *engine.definition() == definition,
+        "the edits are not undone"
+    );
+    assert!(engine.stale().is_empty(), "stale: {:?}", engine.stale());
+    assert_eq!(engine.model().chain.faults.len(), faults);
+    assert_eq!(bits(&engine), before);
+    let report = engine.update().expect("update after the failure");
+    assert!(report.built.is_empty(), "built: {:?}", report.built);
+}
+
+// ---- edge cases ----
+
+#[test]
+fn s3_the_removal_of_1_of_2_faults_compacts_the_indices() {
+    let features = [fault_a(), fault_b(), plain("A", &["a"]), plain("B", &["b"])];
+    let mut engine = built(&recipe_text_raw(&features));
+    for name in ["A", "a"] {
+        engine
+            .edit(Edit::RemoveFeature {
+                name: name.to_string(),
+            })
+            .expect("remove");
+    }
+    engine.update().expect("update");
+    assert_eq!(engine.model().chain.faults.len(), 1);
+
+    let fresh = built(&recipe_text_raw(&[fault_b(), plain("B", &["b"])]));
+    let probes = [
+        [300.0, 500.0, 500.0],
+        [700.0, 540.0, 500.0],
+        [700.0, 460.0, 300.0],
+    ];
+    let flat: Vec<f64> = probes.iter().flatten().copied().collect();
+    for name in ["B"] {
+        let (a, b) = (
+            engine.evaluate_feature(name, &flat).expect("values"),
+            fresh.evaluate_feature(name, &flat).expect("values"),
+        );
+        for (x, y) in a.iter().zip(&b) {
+            assert!((x - y).abs() < 1e-9, "{name}: {a:?} and {b:?}");
+        }
+    }
+    let a = engine
+        .evaluate_fault_displacement("b", &flat)
+        .expect("shift");
+    let b = fresh
+        .evaluate_fault_displacement("b", &flat)
+        .expect("shift");
+    assert_eq!(a, b);
+    assert!(matches!(
+        engine.evaluate_fault_displacement("a", &flat),
+        Err(ModelError::UnknownFeature { .. })
+    ));
+}
+
+#[test]
+fn s3_a_fault_that_no_foliation_uses_is_built_and_evaluated() {
+    let engine = built(&recipe_text_raw(&[fault_a()]));
+    assert_eq!(engine.model().chain.faults.len(), 1);
+    let d = engine
+        .evaluate_fault_displacement("a", &[700.0, 500.0, 500.0])
+        .expect("shift");
+    assert_eq!(d.len(), 1);
+    assert!(d[0].abs() > 1.0, "the displacement is {}", d[0]);
+}
+
+#[test]
+fn s3_a_fault_with_displacement_0_is_built_and_moves_nothing() {
+    let zero = with_keys(fault_c(), json!({"displacement": 0.0}));
+    let with = [zero, plain("A", &["c"])];
+    let engine = built(&recipe_text_raw(&with));
+    let without = built(&recipe_text_raw(&[plain("A", &[])]));
+
+    assert_eq!(engine.model().chain.faults.len(), 1, "the frame is built");
+    let job = engine.instructions("A").expect("instructions");
+    assert!(job.order.is_empty(), "order: {:?}", job.order);
+
+    let probes = [[300.0, 500.0, 500.0], [700.0, 540.0, 300.0]];
+    let (a, b) = (
+        values(&engine, "A", &probes),
+        values(&without, "A", &probes),
+    );
+    for (x, y) in a.iter().zip(&b) {
+        assert!((x - y).abs() < 1e-9, "{a:?} and {b:?}");
+    }
+    let flat: Vec<f64> = probes.iter().flatten().copied().collect();
+    assert_eq!(
+        engine
+            .evaluate_fault_displacement("c", &flat)
+            .expect("shift"),
+        vec![0.0; 2]
+    );
+}
+
+#[test]
+fn s3_a_fault_with_too_little_data_has_zero_coordinates_and_a_warning() {
+    // 1 value row, 1 normal row, no trace and no settings: this is the fallback. The
+    // coordinates 1 and 2 have no data.
+    let rows = [
+        json!([500.0, 500.0, 500.0, 0.0, null, null, null, 0]),
+        json!([500.0, 500.0, 500.0, null, 1.0, 0.0, 0.0, 0]),
+    ];
+    let bare = json!({
+        "kind": "fault",
+        "name": "a",
+        "displacement": THROW,
+        "data_source": {
+            "kind": "inline",
+            "dataframe": {
+                "columns": ["X", "Y", "Z", "val", "nx", "ny", "nz", "coord"],
+                "data": rows,
+            },
+        },
+    })
+    .to_string();
+    let mut engine = engine(&recipe_text_raw(&[bare]));
+    let report = engine.update().expect("update");
+    assert!(
+        report
+            .warnings
+            .iter()
+            .any(|w| w.contains("fault a") && w.contains("major axis")),
+        "warnings: {:?}",
+        report.warnings
+    );
+
+    let chain = &engine.model().chain;
+    let n = chain.faults.len();
+    assert_eq!(n, 1);
+    for c in [1, 2] {
+        for p in [[500.0, 500.0, 500.0], [300.0, 400.0, 600.0]] {
+            let v = chain.frame_value(0, c, p, &vec![Side::Free; n], &vec![false; n]);
+            assert!(v.abs() < 1e-6, "coordinate {c} at {p:?} is {v}");
+        }
+    }
+}
+
+// ---- the displacement query (FR-011) ----
+
+#[test]
+fn s3_the_displacement_has_the_size_and_sign_of_the_throw() {
+    let engine = built(&recipe_text_raw(&[fault_a()]));
+    // The positive side moves by `THROW` (the profile is 1 there). The negative side and a
+    // point outside the model have 0.
+    let points = [
+        700.0, 500.0, 500.0, //
+        300.0, 500.0, 500.0, //
+        5000.0, 5000.0, 5000.0,
+    ];
+    let d = engine
+        .evaluate_fault_displacement("a", &points)
+        .expect("shift");
+    assert_eq!(d.len(), 3);
+    assert!((d[0] - THROW).abs() < 1.0, "positive side: {}", d[0]);
+    assert!(d[1].abs() < 1.0, "negative side: {}", d[1]);
+    assert_eq!(d[2], 0.0, "no fault acts outside the model");
+    let sum = engine.evaluate_displacement(&points).expect("sum");
+    assert_eq!(sum, d);
+}
+
+#[test]
+fn s3_the_total_displacement_is_the_sum_over_the_faults_with_a_displacement() {
+    let zero = with_keys(fault_c(), json!({"displacement": 0.0}));
+    let engine = built(&recipe_text_raw(&[fault_a(), fault_b(), zero]));
+    let points = [
+        700.0, 540.0, 500.0, 700.0, 460.0, 300.0, 300.0, 540.0, 650.0,
+    ];
+    let a = engine.evaluate_fault_displacement("a", &points).expect("a");
+    let b = engine.evaluate_fault_displacement("b", &points).expect("b");
+    let sum = engine.evaluate_displacement(&points).expect("sum");
+    assert_eq!(sum.len(), 3);
+    assert!(a.iter().any(|v| v.abs() > 1.0) && b.iter().any(|v| v.abs() > 1.0));
+    for i in 0..3 {
+        assert!((sum[i] - (a[i] + b[i])).abs() < 1e-9, "point {i}");
+    }
+}
+
+#[test]
+fn s3_the_displacement_query_has_the_layout_and_errors_of_evaluate_feature() {
+    let mut engine = engine(&recipe_text_raw(&[fault_a(), plain("A", &["a"])]));
+    // Before the first update the fault has no field.
+    assert!(
+        engine
+            .evaluate_fault_displacement("a", &[1.0, 2.0, 3.0])
+            .is_err()
+    );
+    engine.update().expect("update");
+
+    assert_eq!(
+        engine.evaluate_displacement(&[]).expect("empty"),
+        Vec::<f64>::new()
+    );
+    assert!(matches!(
+        engine.evaluate_displacement(&[1.0, 2.0, 3.0, 4.0]),
+        Err(ModelError::Recipe { .. })
+    ));
+    assert!(matches!(
+        engine.evaluate_fault_displacement("a", &[1.0, 2.0]),
+        Err(ModelError::Recipe { .. })
+    ));
+    assert!(matches!(
+        engine.evaluate_fault_displacement("none", &[1.0, 2.0, 3.0]),
+        Err(ModelError::UnknownFeature { .. })
+    ));
+}
+
+/// A factory that counts its calls.
+struct Counting(Arc<AtomicUsize>);
+
+impl MethodFactory for Counting {
+    fn create(
+        &self,
+        method: &str,
+        support: &SupportSpec,
+    ) -> Result<Box<dyn Interpolator>, CoreError> {
+        self.0.fetch_add(1, Ordering::SeqCst);
+        StandardFactory.create(method, support)
+    }
+}
+
+#[test]
+fn s3_instructions_call_no_method_factory() {
+    let calls = Arc::new(AtomicUsize::new(0));
+    let text = recipe_text_raw(&[fault_a(), plain("A", &["a"])]);
+    let mut engine = Engine::from_recipe_str(
+        &text,
+        true,
+        None,
+        Arc::new(Counting(calls.clone())),
+        options(),
+    )
+    .expect("engine");
+    engine.update().expect("update");
+    let used = calls.load(Ordering::SeqCst);
+    assert!(used > 0, "the update calls the factory");
+
+    engine.instructions("A").expect("instructions");
+    engine.fault_instructions("a").expect("fault instructions");
+    assert_eq!(calls.load(Ordering::SeqCst), used);
 }
