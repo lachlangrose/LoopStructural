@@ -123,7 +123,7 @@
     `error.rs`: the `Display` text of `RecipeVersion { found: 2, .. }` names the converter: `cargo run -p loop-model-core --example convert_recipe -- IN OUT`. Other versions keep the present text.
     Allow `dead_code` only on the stubs, with a comment. Rules: `///` docs on each public item; clippy, fmt.
 
-- [ ] T006 [US1] [M] Test: the version 3 reader (FR-001, FR-002, FR-021; story 1 scenario 16).
+- [x] T006 [US1] [M] Test: the version 3 reader (FR-001, FR-002, FR-021; story 1 scenario 16).
   - Files: `packages/loop_model_core/tests/history_read.rs`
   - Needs: T005
   - Wave: 4
@@ -145,7 +145,7 @@
     Not verified: that the path goes through the tagged `HistoryEvent`. If it stops at `model.history[i]`, that is accepted; if it is empty, stop and report.
     Rules: `///` docs; no panic on bad input; clippy, fmt.
 
-- [ ] T008 [US1] [M] Test: resolve steps 1 to 6, as unit tests in `resolve.rs` (FR-003 to FR-006, FR-009, FR-017, FR-020, FR-024, FR-029, FR-030, FR-033).
+- [x] T008 [US1] [M] Test: resolve steps 1 to 6, as unit tests in `resolve.rs` (FR-003 to FR-006, FR-009, FR-017, FR-020, FR-024, FR-029, FR-030, FR-033).
   - Files: `packages/loop_model_core/src/history/resolve.rs`
   - Needs: T005, T003
   - Wave: 4
@@ -163,6 +163,7 @@
   - Wave: 6
   - Done when: `cargo test --release --lib history::resolve::tests::resolve_` passes in `packages/loop_model_core`.
   - Context: Follow plan D3 steps 1 to 6 in that order: events, groups, group blocks, counts (one pass over the observation rows of all tables: the model table rows with a `unit` cell and each `DataTarget::Unit` table), thickness and mode, boundaries.
+    Orchestrator decision (plan "Answers"): the `String` of `HistoryGroup::below` and `above` is the name of the unconformity event. The T008 tests assert this.
     Each error is `ModelError::Recipe { path: format!("model.history[{i}]"), reason }` with the names. Derived-key errors use the path `model.features[{j}]` and name the feature.
     The median of an even count is the mean of the two middle values. Use only finite thickness observations above 0.
     Fill `History { groups, basement, levels: Vec::new(), positions }`; T011 fills `levels`. For now `Resolved.recipe` holds the declared features plus the new group functions, with no derived lists, and `slots` is empty.
@@ -194,7 +195,7 @@
 
 ## Phase 3: Stage S2, converter
 
-- [ ] T012 [Found] [M] Add the converter program, its stub and the test helper `v3_recipe` (plan D6).
+- [x] T012 [Found] [M] Add the converter program, its stub and the test helper `v3_recipe` (plan D6).
   - Files: `packages/loop_model_core/Cargo.toml`, `packages/loop_model_core/examples/convert_recipe/main.rs`, `packages/loop_model_core/examples/convert_recipe/convert.rs`, `packages/loop_model_core/tests/common/v3.rs`, `packages/loop_model_core/tests/common/mod.rs`
   - Needs: T005, T002
   - Wave: 4
@@ -239,7 +240,7 @@
 
 ## Phase 4: Stage S3, observations to constraints
 
-- [ ] T016 [Found] [M] Add `src/observations.rs`: the report types, `OPEN_BOUND`, `MethodClass` and the stubs (plan D8, D9).
+- [x] T016 [Found] [M] Add `src/observations.rs`: the report types, `OPEN_BOUND`, `MethodClass` and the stubs (plan D8, D9).
   - Files: `packages/loop_model_core/src/observations.rs`, `packages/loop_model_core/src/lib.rs`
   - Needs: T005, T003
   - Wave: 4

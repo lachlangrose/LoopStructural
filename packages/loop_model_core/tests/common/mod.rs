@@ -4,6 +4,9 @@
 //! `TestFactory` and `TestMethod` are a copy of the helper of `test_interpolator.rs`.
 //! The factory accepts the method names "fdi" and "test" for a grid support without a frame.
 
+#[allow(dead_code)]
+pub mod v3;
+
 use loop_common_core::error::CoreError;
 use loop_common_core::factory::{MethodFactory, SupportSpec};
 use loop_common_core::grid::StructuredGrid3D;

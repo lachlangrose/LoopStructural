@@ -19,7 +19,13 @@
     },
     {
       "wave": 3,
-      "base": "ea943b8525ec8e2e1db7f78505b119e40f9db067"
+      "base": "ea943b8525ec8e2e1db7f78505b119e40f9db067",
+      "commit": "ed722f25eefdcd21a4a642335ceb76a7b1b84b7a",
+      "review": "pass"
+    },
+    {
+      "wave": 4,
+      "base": "ed722f25eefdcd21a4a642335ceb76a7b1b84b7a"
     }
   ],
   "runs": {
@@ -60,6 +66,30 @@
       }
     ],
     "T020": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T006": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T008": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T012": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T016": [
       {
         "model": "sonnet",
         "result": "pass"

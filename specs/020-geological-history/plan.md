@@ -52,6 +52,10 @@ add the observation kind `value`. OP3: the top unit of a group needs no
 thickness, except under an onlap. OP5 and OP6: free features are permitted,
 and the converter makes them and reports each change.
 
+2026-12-09, orchestrator (build of T008): in `HistoryGroup::below` and
+`HistoryGroup::above`, the `String` is the name of the unconformity event (not
+the name of the neighbour group). The history order gives the neighbour group.
+
 ## Summary
 
 A version 3 recipe has one ordered history (`model.history`, oldest first)

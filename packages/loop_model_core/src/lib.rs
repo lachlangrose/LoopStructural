@@ -26,6 +26,8 @@ pub mod load;
 pub mod mesh;
 pub mod model;
 #[cfg(feature = "recipe")]
+pub mod observations;
+#[cfg(feature = "recipe")]
 pub mod recipe;
 #[cfg(feature = "recipe")]
 pub mod relations;
@@ -57,6 +59,10 @@ pub use history::{
 pub use impact::{Effect, Impact};
 #[cfg(feature = "recipe")]
 pub use load::recipe_digest;
+#[cfg(feature = "recipe")]
+pub use observations::{
+    BoundaryReport, ExcludedObservation, GroupReport, OPEN_BOUND, ThicknessReport,
+};
 #[cfg(feature = "recipe")]
 pub use recipe::Recipe;
 #[cfg(feature = "recipe")]
