@@ -31,7 +31,8 @@ These facts are from the branch of pull request 16 (spec 017).
   - **base**: the foliation whose surface at one value is the unconformity.
   - **cut foliation**: a foliation that a cut or a base restriction limits.
   - **disagreement**: the foliation of the group immediately above a column
-    marker has an unconformity entry of the other type (erode against onlap).
+    marker has unconformity entries, and none of them has the type of the marker
+    (erode against onlap).
 
 ## Decisions before this spec
 
@@ -76,6 +77,8 @@ stored references.
    **then** the restriction of the base applies.
 7. **Given** a column marker that disagrees with the list, **when** the model is
    updated, **then** the model builds and the report names the disagreement.
+8. **Given** a built model, **when** the user asks for gradients at points where
+   a cut foliation has no value, **then** there is no gradient there.
 
 ### User story 2: Edit and update (priority: P1)
 
@@ -88,14 +91,15 @@ unconformity and check the update report.
 
 **Acceptance scenarios**:
 
-1. **Given** a built model, **when** the value, the type or the side of a cut or
-   unconformity changes, **then** the update solves nothing and the values and
+1. **Given** a built model, **when** the value or the type of an unconformity of
+   a foliation changes, **then** the update solves nothing and the values and
    unit ids follow the change.
 2. **Given** a built model, **when** a data value of a base changes, **then**
    the update solves the base only, and each foliation that it cuts has the new
    extent.
-3. **Given** a built model, **when** a cut or an unconformity is added or
-   removed, **then** the update solves nothing and the extents change.
+3. **Given** a built model, **when** an unconformity, or a cut of a foliation,
+   is added or removed, **then** the update solves nothing and the extents
+   change.
 4. **Given** an edit that makes the build fail, **when** the model is updated,
    **then** all pending edits are undone (spec 017).
 
@@ -116,11 +120,15 @@ A user saves a built model and loads it again without a solve.
 ### Edge cases
 
 - A cut foliation with no point left that has a value: the update succeeds.
-- A base that is blocked (a fault, a region, a frame block or a fold block):
-  each foliation that it cuts is blocked, and the report names them.
+- A base that is blocked (a fault, a region, a frame block, a fold block, or a
+  cut by a blocked foliation): each foliation that it cuts is blocked, and the
+  report names them.
+- A cut whose source is not a foliation: the cut foliation is blocked, and the
+  report names it.
 - A foliation with a `regions` entry stays blocked.
-- A point where the base has no value is outside the cut foliation, for both
-  sides of the cut.
+- A cut reads the solved field of the base before each cut and restriction of
+  the base. A point where that field is undefined is outside the cut foliation,
+  for both sides of the cut.
 - A foliation with several cuts has a value only where all of them keep it.
 - A point exactly on the unconformity value is kept by both sides.
 
@@ -138,35 +146,44 @@ A user saves a built model and loads it again without a solve.
   blocked for that reason.
 - **FR-005** (story 1): The engine MUST give field values, gradients and unit
   ids that follow the cuts and the column.
-- **FR-006** (story 1): The engine MUST report each disagreement between a
-  column marker and the list of unconformities. A disagreement MUST NOT stop a
-  build. A marker or an entry with no partner is not a disagreement.
+- **FR-006** (story 1): The report of an update MUST name each disagreement
+  between a column marker and the list of unconformities. A disagreement MUST
+  NOT stop a build. A marker or an entry with no partner, and a group with no
+  foliation, are not disagreements.
 - **FR-007** (story 2): An edit that changes only extents MUST give an update
   with 0 solves.
 - **FR-008** (story 3): The engine MUST save and read the solved fields of a
   model with unconformities. A loaded model MUST have each cut and each base
   restriction.
 - **FR-009** (story 1): The Rust path MUST NOT need Python.
+- **FR-010** (story 1): An unconformity that the engine can build MUST NOT be
+  an unsupported event of spec 017. Thus unit ids and a save of solved fields
+  work. A blocked base and a cut of a fault stay unsupported.
 
 ## Success criteria
 
 - **SC-001**: For `an_erosional_unconformity`, `ex_basic_4_multiple_groups`,
   `ex_basic_5_using_stratigraphic_column` and `ex_advanced_1_map_processor`,
   the instructions of each foliation are equal to the Python job, with "equal"
-  as in SC-001 of spec 017. The points with no value agree with Python for the
-  reference points that are farther than 1e-3 times the largest box side from a
-  cut.
+  as in SC-001 of spec 017. "Equal" also includes the source, the value and the
+  side of each cut and base restriction. It does not include the solved values
+  of a base. For each foliation, the points with no value agree with Python for
+  the reference points that are farther than 1e-3 times the largest box side
+  from a cut.
 - **SC-002**: For `an_erosional_unconformity` and
   `ex_advanced_1_map_processor`, 100 % of the unit ids agree with the stored
   reference ids, for the reference points that are farther than 1e-3 times the
   largest box side from a unit boundary or a cut.
-- **SC-003**: Each kind of edit that changes only extents has 1 test with 0
-  solves.
+- **SC-003**: Each of these edits has 1 test with 0 solves: change the value of
+  an unconformity, change its type, add and remove an unconformity, and add and
+  remove a cut of a foliation.
 - **SC-004**: At least 1 test for each of these, with a stated expected result:
   an onlap, a PLI base, a P2 base, and a column disagreement.
 - **SC-005**: For 1 FDI, 1 PLI and 1 P2 model with an unconformity, save and
   load give 0 solves and identical unit ids. Python loads the saved FDI and PLI
   models.
+- **SC-006**: `an_erosional_unconformity` builds from the recipe to unit ids
+  with no Python.
 
 ## Risks
 
@@ -185,6 +202,10 @@ A user saves a built model and loads it again without a solve.
 - A Python object over the engine, a command line, surfaces, block model export
   and intrusions.
 
+## Dependencies
+
+Specs 016 (recipe model) and 017 (foliation build).
+
 ## Clarifications
 
 2026-12-09, maintainer:
@@ -197,6 +218,11 @@ A user saves a built model and loads it again without a solve.
   reference unit ids, and stated tests where Python has no job.
 - **Q** A column marker and the list do not agree? **A** Report it and build.
 
-Assumption of the author, not yet confirmed: "do not agree" means a
-disagreement as defined in "Context". A one-to-one match is not required,
-because most golden cases have a marker with no entry.
+2026-12-09, after the review:
+
+- **Q** With which group is a marker compared? **A** The group above it.
+- **Q** What is a disagreement? **A** A type conflict only. This confirms the
+  earlier assumption of the author.
+- **Q** Where is it reported? **A** In the report of an update.
+- **Q** A cut whose source is not a foliation? **A** Report the cut foliation as
+  blocked.

@@ -91,6 +91,11 @@ each part and check the update report.
    changes, **then** the update solves that foliation only.
 3. **Given** a built model, **when** a fault is added to or removed from a
    foliation, **then** that foliation is solved again.
+4. **Given** a built model, **when** the displacement, the profile or the steps
+   of a fault change, **then** the update solves the features that the fault acts
+   on, and not the fault frame.
+5. **Given** a built model, **when** the geometry updates of a fault change,
+   **then** the update solves the fault frame and those features.
 
 ### User story 3: Several independent faults, and cut faults (priority: P2)
 
@@ -105,7 +110,8 @@ unconformity cuts.
 **Acceptance scenarios**:
 
 1. **Given** a foliation with several independent faults, **when** it is built,
-   **then** the faults apply in the order that Python uses for the same recipe.
+   **then** the faults apply in the order of the fault list of the foliation, as
+   in Python.
 2. **Given** a fault with a cut, **when** the model is updated, **then** the
    fault acts only where the cut keeps it.
 3. **Given** a change of the surface that cuts a fault, **when** the model is
@@ -136,6 +142,8 @@ geometry updates.
 
 ### User story 5: Save and load (priority: P2)
 
+A user saves a built faulted model and loads it again without a solve.
+
 **Why this priority**: a user can solve again until this works.
 
 **Independent test**: save, load and compare.
@@ -160,9 +168,14 @@ geometry updates.
 ### Edge cases
 
 - A fault with zero displacement moves nothing, as in Python.
-- A fault with too little data to find its geometry, and no explicit geometry:
-  an error names the fault and the missing item.
-- A coordinate of the frame with no data: the engine does what Python does.
+- A fault with too little data to find its geometry (no trace length and no
+  major axis), and no explicit geometry: as in Python, the engine builds from
+  the raw data only, and the report has a warning that names the fault.
+- A coordinate of the frame with no data: as in Python. Coordinate 2 is the
+  cross product of the other two, and a coordinate that Python makes a zero
+  field is a zero field.
+- A fault with a `regions` entry, or cut by a source that is blocked or is not a
+  foliation: the fault is blocked, with each feature that depends on it.
 - A point where no fault acts has displacement zero.
 - A fault frame solve that fails: all pending edits are undone, and the error
   names the fault and the coordinate.
@@ -182,6 +195,10 @@ geometry updates.
      geometry update. Python uses 1.0 after a geometry change.
   2. The fallback normal row of the fault surface coordinate has the length
      2 / minor axis, as the data rows have. Python uses 0.5 / minor axis.
+  3. A geometry update changes only the items that it names. Each other recipe
+     setting stays, also a recipe value of the anisotropy. The support comes from
+     the new geometry and does not accumulate. Python also changes other
+     settings and appears to grow the support.
 
   A further difference MUST be accepted by the maintainer and added to this
   list.
@@ -190,9 +207,16 @@ geometry updates.
 - **FR-004** (story 1): The engine MUST restore the data of a faulted foliation
   and build it, for FDI, PLI and P2.
 - **FR-005** (story 1): A setting that the engine cannot build MUST give an
-  error that names it.
+  error that names it. The plan MUST list the supported fault settings.
+  The engine MUST accept `solver_kwargs.rtol` and `atol` and give them to the
+  solve, for faults and foliations. This changes spec 017, which rejects them.
 - **FR-006** (story 2): An update MUST solve only the features that the pending
   edits affect with a new solve (spec 016).
+- **FR-015** (story 2): The engine MUST accept edits of the displacement, the
+  profile, the steps and the geometry updates of a fault. An edit of the
+  displacement, the profile or the steps MUST NOT solve the fault frame again.
+  It solves the features that the fault acts on. An edit of the geometry updates
+  solves the frame and those features.
 - **FR-007** (story 3): The engine MUST build independent faults, and faults
   with a cut.
 - **FR-008** (story 3): A fault with a stated link to another fault MUST be
@@ -202,7 +226,15 @@ geometry updates.
 - **FR-010** (story 5): The engine MUST save and read the solved fields of a
   model with faults.
 - **FR-011** (story 6): The engine MUST give the fault displacement at points.
+  It is one scalar at each point, summed over the active faults, with the sign
+  that Python uses.
 - **FR-012** (story 1): The Rust path MUST NOT need Python.
+- **FR-013** (story 1): A fault that the engine can build MUST NOT be an
+  unsupported event of spec 017. Thus unit ids work, and a save holds the solved
+  fields of the faults.
+- **FR-014** (story 3): A faulted foliation MUST be able to be a base and to be
+  cut (spec 018). A cut MUST read the surface of a faulted base with the faults
+  of the base applied.
 
 ## Success criteria
 
@@ -212,8 +244,13 @@ geometry updates.
   `ex_fault_4_minor_axis_6`, `ex_advanced_1_map_with_faults`,
   `ex_basic_6_unconformities_and_faults` and `ex_basic_7_fault_parameters_a` to
   `d`, the instructions are equal to those of Python ("equal" as in SC-001 of
-  spec 017), except for the differences of FR-002.
-- **SC-002**: For `an_fault_throw` and `ex_basic_6_unconformities_and_faults`,
+  spec 017), except for the differences of FR-002. For a fault, "equal" also
+  includes the derived geometry, the jobs of the three coordinates and their
+  solve order, the orthogonality rows, the order of the faults of a feature, the
+  cuts, the displacement, the profile and the steps. The jobs of faulted
+  foliations are included.
+- **SC-002**: For `ex_basic_6_unconformities_and_faults`,
+  `ex_basic_7_fault_parameters_a` to `d` and `ex_advanced_1_map_with_faults`,
   100 % of the unit ids agree with the stored reference ids, for the reference
   points that are farther than 1e-3 times the largest box side from a unit
   boundary, a cut or a fault.
@@ -225,13 +262,31 @@ geometry updates.
 - **SC-005**: For 1 faulted model, save and load give 0 solves, identical unit
   ids, and each value and displacement within 1e-8 times the largest box side.
   Python loads the saved model.
+- **SC-006**: A faulted PLI foliation and a faulted P2 foliation have at least 1
+  test each with a stated expected result.
+- **SC-007**: A foliation with 2 independent faults has at least 1 test of the
+  order of the faults with a stated expected result.
+- **SC-008**: `an_fault_throw` builds from the recipe to values with no Python.
+- **SC-009**: Each value of the cubic profile of `ex_fault_3_drag_displacement`
+  differs from Python by at most 1e-8 times the fault displacement.
+- **SC-010**: For the SC-001 cases that store fault displacements, each solved
+  displacement differs from the reference by at most 1e-3 times the fault
+  displacement, for the points that are farther than 1e-3 times the largest box
+  side from a fault surface.
+- **SC-011**: Each edit of FR-015 has 1 test of the features that are solved.
 
 ## Risks
 
-- The two differences of FR-002 can move unit ids from the stored references. A
-  case where SC-002 fails for this reason needs a decision of the maintainer.
+- Difference 2 of FR-002 applies to a fault with no normal data, as the 6 faults
+  of `ex_advanced_1_map_with_faults`. It can move results from the stored
+  references. Such a failure needs a decision of the maintainer. No golden case
+  has a geometry update, so difference 1 moves none.
 - Past golden gates failed on some faulted models between the native solver and
   the Python solver (specs 010 and 011). SC-002 can show the same.
+- Python builds a coordinate 2 with no data only on its Python path. The engine
+  has no field of this kind today.
+- `ex_basic_7_fault_parameters_b` had a failure of the golden gate in specs 010
+  and 011.
 - Python gives no gradient at some points of two of the SC-001 cases (a known
   defect recorded for spec 008).
 - Cubic profile solving is new in Rust.
@@ -273,3 +328,22 @@ Spec 018 (unconformities), for cut faults.
 - **Q** How is the work organised? **A** PLI and P2 fault frames move to the
   next spec. This spec is FDI faults. This changes the earlier answer on
   methods.
+
+2026-12-09, after the review:
+
+- **Q** Which cases prove unit ids? **A** `ex_basic_6`, `ex_basic_7` a to d and
+  `ex_advanced_1_map_with_faults`.
+- **Q** A fault with too little data? **A** Do as Python.
+- **Q** Which side effects of a Python geometry update does the engine copy?
+  **A** None. An update changes only what it lists.
+
+Consequence of the answer for spec 018 on a cut from a source that is not a
+foliation, applied here by the author: such a fault is blocked.
+- **Q** `rtol` and `atol`? The maintainer first asked to remove them from the
+  examples. Their removal makes the solves of the golden cases less tight.
+  **A** Support them in the engine. The examples do not change.
+- **Q** Which fault edits? **A** Displacement, profile, steps and geometry
+  updates, each with the smallest necessary solve.
+- **Q** What does the displacement query give? **A** The same as Python.
+- **Q** Which tolerances? **A** 1e-8 for the profile and 1e-3 for solved
+  displacements, both relative to the fault displacement.
