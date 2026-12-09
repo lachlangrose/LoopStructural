@@ -18,6 +18,8 @@ mod groups;
 #[cfg(feature = "recipe")]
 pub mod history;
 #[cfg(feature = "recipe")]
+mod history_edit;
+#[cfg(feature = "recipe")]
 pub mod impact;
 #[cfg(feature = "recipe")]
 mod instructions;
@@ -55,6 +57,8 @@ pub use history::{
     ContactType, GroupMode, History, HistoryEvent, HistoryGroup, HistoryRecipe, HistoryUnit,
     UnitDataKind,
 };
+#[cfg(feature = "recipe")]
+pub use history_edit::HistoryEdit;
 #[cfg(feature = "recipe")]
 pub use impact::{Effect, Impact};
 #[cfg(feature = "recipe")]

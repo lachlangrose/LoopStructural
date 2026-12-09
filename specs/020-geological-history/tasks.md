@@ -557,7 +557,7 @@
     Timing (wave 16 review): one `#[ignore]` test `sc004_history_colour_edit_is_fast` replaces the removed 017 SC-004 test `us2_unit_edit_is_fast`: a colour edit of a unit, then `update()` takes under 10 ms (print the time; assert only when `LOOP_TIMING_ASSERT` is set, as in the SC-006 tests).
     `unconformity.rs`: tests `history_<case>` replace the removed list edits: `Replace` of an unconformity type (erode to onlap) and `Move` of an unconformity change the extents and solve nothing new where only extents change.
 
-- [ ] T048 [US3] [M] Apply the history edits (plan D12).
+- [x] T048 [US3] [M] Apply the history edits (plan D12).
   - Files: `packages/loop_model_core/src/history_edit.rs`, `packages/loop_model_core/src/edit.rs`, `packages/loop_model_core/src/lib.rs`
   - Needs: T047
   - Wave: 18
@@ -601,7 +601,7 @@
     `unit_lookup.rs` `sc006_lookup_overhead`: a built 2-group model; on 1 000 000 points time the sum of the group function evaluations and `evaluate_ids`; print the ratio; assert `< 1.10` only with `LOOP_TIMING_ASSERT`.
     Both tests are `#[ignore]`. The memory edge case: the million rows convert with no error.
 
-- [ ] T052 [Finish] [S] Run the SC-006 tests in CI (print only).
+- [x] T052 [Finish] [S] Run the SC-006 tests in CI (print only).
   - Files: `.github/workflows/native.yml`
   - Needs: T044, T051
   - Wave: 18

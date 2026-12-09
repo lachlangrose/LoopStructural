@@ -104,7 +104,13 @@
     },
     {
       "wave": 17,
-      "base": "4f8dacb2713acd0d89725d245f6c4f7a44824821"
+      "base": "4f8dacb2713acd0d89725d245f6c4f7a44824821",
+      "commit": "405852b314f882c6b30aa595fdfa53d800cbd798",
+      "review": "pass"
+    },
+    {
+      "wave": 18,
+      "base": "405852b314f882c6b30aa595fdfa53d800cbd798"
     }
   ],
   "runs": {
@@ -438,6 +444,14 @@
       {
         "model": "sonnet",
         "result": "pass (fails to compile as expected before T048)"
+      },
+      {
+        "model": "sonnet",
+        "result": "pass (fix: review assertions)"
+      },
+      {
+        "model": "sonnet",
+        "result": "pass (fix: fault first, groups unfaulted on this branch)"
       }
     ],
     "T050": [
@@ -445,13 +459,25 @@
         "model": "sonnet",
         "result": "pass (allow removed after orchestrator answer: pub mod convert)"
       }
+    ],
+    "T048": [
+      {
+        "model": "sonnet",
+        "result": "blocked (test model faulted groups), pass after T047 fix"
+      }
+    ],
+    "T052": [
+      {
+        "model": "haiku",
+        "result": "pass"
+      }
     ]
   },
   "findings": {
-    "found": 33,
+    "found": 39,
     "rejected": 1,
     "dropped": 2,
-    "fixed": 11,
+    "fixed": 14,
     "open_minor": [
       "T005: #[allow(clippy::large_enum_variant)] on HistoryEvent (history/mod.rs) keeps the plan D2 types; a Box would change them. User decision.",
       "T012: examples/convert_recipe/main.rs duplicates convert::is_json",
@@ -474,7 +500,12 @@
       "T027: no direct test of the new edit paths (group Setting, Unit data edit, fault Add/Remove errors) - check T030-T041 cover them",
       "T046: sc003 helper uses StandardFactory, not the FDI factory that the Context names",
       "T036, T035: Mutex workarounds around v3_recipe in instructions.rs and recipe_read.rs are no longer needed after the T012 fix",
-      "wave 16 review 1 (rejected): build_order has no cut_by edges, so recipe_read cannot assert cut sources first; comment fixed by T035"
+      "wave 16 review 1 (rejected): build_order has no cut_by edges, so recipe_read cannot assert cut sources first; comment fixed by T035",
+      "wave 17 review 3: T047 undo test needs a failing solve (solver_kwargs maxiter 1); check at T049",
+      "wave 17 review 4: T047 scenario_4 relies on group defaults of a group with no block; check at T049",
+      "T048: #[allow(clippy::large_enum_variant)] on Edit (same reason as T005: a Box changes the D12 types); maintainer decision",
+      "T048: a history edit resolves the source twice (apply_history, then apply)",
+      "T047: scenario_3 has no new user, and the unconformity history_move test keeps base blocked, because faulted foliations are blocked until spec 019"
     ]
   },
   "checkpoints": {

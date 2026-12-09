@@ -105,6 +105,14 @@ onlap event directly above its units. Case: `ex_advanced_1_map_processor`
 and `tests/test_interpolator.rs` build a `ModelSnapshot` literal and no task
 owned them. T039 owns them now, for `basement: None` only.
 
+2026-12-10, orchestrator (default answer, build of T048): on this branch
+`blocked_foliations` blocks each foliation with a `faults` list (spec 019
+adds the fault conditions). So the T047 test model must build with no
+faulted group: its fault is the oldest event (it acts on no group).
+Scenario 3 starts with the fault directly after the units of `base` (it acts
+on `base`, so `base` is blocked) and moves it to index 0: `base` is then the
+old user, gets `NewSolve`, and builds.
+
 ## Summary
 
 A version 3 recipe has one ordered history (`model.history`, oldest first)

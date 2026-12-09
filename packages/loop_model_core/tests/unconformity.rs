@@ -946,11 +946,15 @@ fn history_replace_of_a_contact_type_changes_the_extents_and_solves_nothing() {
 #[test]
 fn history_move_of_a_contact_changes_the_cut_of_a_fault_and_solves_nothing() {
     // The erosional contact truncates each fault that is older than it. The fault f is
-    // younger than `unc`, thus the contact does not cut it.
+    // younger than `unc`, thus the contact does not cut it. The fault f acts on "base". On
+    // this branch a group with a list of faults is blocked: "base" builds nothing, so the
+    // test checks the cuts and the extent of "cover" only.
     let mut events = history_events("erode");
     events.insert(2, serde_json::json!({"kind": "fault", "feature": "f"}));
     let text = history_model(events, &[fault("f")]);
-    let (mut engine, _) = built(&text);
+    let mut engine = engine(&text);
+    let report = engine.update().expect("update");
+    assert_eq!(report.blocked, names(&["base"]), "blocked");
     let cuts_fault = |engine: &Model| {
         engine.definition().relationships().iter().any(|r| {
             matches!(r, Relationship::Cut { target, entry }
@@ -958,8 +962,8 @@ fn history_move_of_a_contact_changes_the_cut_of_a_fault_and_solves_nothing() {
         })
     };
     assert!(!cuts_fault(&engine));
-    assert_history_extents(&engine, |z| z <= 500.0, |z| z >= 500.0);
-    let raw = |engine: &Model| ["base", "cover"].map(|n| raw_bits(engine, n));
+    assert_extent(&engine, "cover", 0.0, |z| z >= 500.0);
+    let raw = |engine: &Model| raw_bits(engine, "cover");
     let before = raw(&engine);
 
     // The contact moves after the fault. The list after the removal of `unc` is [b1, f, c1].
@@ -979,7 +983,7 @@ fn history_move_of_a_contact_changes_the_cut_of_a_fault_and_solves_nothing() {
     assert!(cuts_fault(&engine), "the contact does not cut the fault");
     assert!(report.built.is_empty(), "built: {:?}", report.built);
     assert!(report.reports.is_empty());
-    assert_history_extents(&engine, |z| z <= 500.0, |z| z >= 500.0);
+    assert_extent(&engine, "cover", 0.0, |z| z >= 500.0);
     assert_eq!(raw(&engine), before, "a raw field changed");
 }
 

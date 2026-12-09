@@ -91,6 +91,9 @@ jobs:
         run: cargo test --manifest-path "$MANIFEST" --workspace --release
       - name: Large data test
         run: cargo test --manifest-path "$MANIFEST" -p loop-model-core --release --test data_read -- --include-ignored million_rows_bad_last_row
+      # Print only. This step does not assert the timing.
+      - name: Timing of spec 020 (print only)
+        run: cargo test --manifest-path "$MANIFEST" -p loop-model-core --release --test observations --test unit_lookup -- --include-ignored --nocapture sc006_
       - name: Test, parallel
         run: cargo test --manifest-path "$MANIFEST" --workspace --release --features parallel
 

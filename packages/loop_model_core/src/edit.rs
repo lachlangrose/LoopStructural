@@ -14,6 +14,8 @@ use crate::definition::{
 use crate::error::ModelError;
 use crate::history::resolve::resolve_history;
 use crate::history::{GroupBlock, HistoryEvent, HistorySection};
+pub use crate::history_edit::HistoryEdit;
+use crate::history_edit::apply_history;
 use crate::impact::Effect;
 use crate::recipe::Recipe;
 use crate::recipe::{
@@ -23,6 +25,8 @@ use crate::relations::Relationship;
 
 /// A change of a model definition.
 #[derive(Debug, Clone, PartialEq)]
+// The tests and the callers build `History` with the edit as it is. The size difference is small.
+#[allow(clippy::large_enum_variant)]
 pub enum Edit {
     /// Change the rows of a data table.
     Data { target: DataTarget, rows: RowEdit },
@@ -46,6 +50,8 @@ pub enum Edit {
     AddRelationship(Relationship),
     /// Remove a relationship.
     RemoveRelationship(Relationship),
+    /// Change the history of the geological events.
+    History(HistoryEdit),
 }
 
 /// A change of the rows of a table.
@@ -112,11 +118,28 @@ fn change(def: &mut Definition, edit: Edit) -> Result<Effects, ModelError> {
         Edit::RemoveFeature { name } => remove_feature(def, &name),
         Edit::AddRelationship(relationship) => add_relationship(def, relationship),
         Edit::RemoveRelationship(relationship) => remove_relationship(def, relationship),
+        Edit::History(edit) => edit_history(def, &edit),
     }
 }
 
+/// Apply a history edit. The direct effects are the group functions that hold a changed unit,
+/// in the old groups or in the new groups.
+fn edit_history(def: &mut Definition, edit: &HistoryEdit) -> Result<Effects, ModelError> {
+    let old = def.history.groups.clone();
+    let units = apply_history(def, edit)?;
+    let mut effects = Effects::new();
+    for group in old.iter().chain(&def.history.groups) {
+        let has_unit = group.units.iter().any(|u| units.contains(&u.name));
+        let exists = is_group_function(def, &group.function);
+        if has_unit && exists && !effects.iter().any(|(name, _)| *name == group.function) {
+            effects.push((group.function.clone(), Effect::NewSolve));
+        }
+    }
+    Ok(effects)
+}
+
 /// Make the error of an edit.
-fn edit_error(reason: impl Into<String>) -> ModelError {
+pub(crate) fn edit_error(reason: impl Into<String>) -> ModelError {
     ModelError::Edit {
         reason: reason.into(),
     }
@@ -150,7 +173,7 @@ fn check_finite(item: &impl Serialize) -> Result<(), ModelError> {
 /// Return the declared entry of the feature `name`.
 ///
 /// A group function that the history makes has no declared entry.
-fn feature_mut<'a>(
+pub(crate) fn feature_mut<'a>(
     section: &'a mut HistorySection,
     name: &str,
 ) -> Result<&'a mut Feature, ModelError> {
@@ -163,13 +186,13 @@ fn feature_mut<'a>(
 }
 
 /// Return `true` if the resolved recipe has a feature `name`.
-fn has_feature(recipe: &Recipe, name: &str) -> bool {
+pub(crate) fn has_feature(recipe: &Recipe, name: &str) -> bool {
     let mut features = recipe.model.features.iter().flatten();
     features.any(|f| f.name() == name)
 }
 
 /// Return the place of the data source of a unit or of the basement.
-fn unit_slot<'a>(
+pub(crate) fn unit_slot<'a>(
     section: &'a mut HistorySection,
     name: &str,
 ) -> Option<&'a mut Option<DataSource>> {
@@ -185,7 +208,7 @@ fn unit_slot<'a>(
 // ---------------------------------------------------------------- data
 
 /// Check the shape of a table and give each column the type that its name needs.
-fn typed(table: &RawTable) -> Result<RawTable, ModelError> {
+pub(crate) fn typed(table: &RawTable) -> Result<RawTable, ModelError> {
     let rows = row_count(table);
     let same_length = table.columns.iter().all(|column| match column {
         RawColumn::Number(values) => values.len() == rows,
@@ -375,20 +398,30 @@ fn edit_data(
     }
     let table = Arc::new(table);
     for target in shared {
-        let section = &mut def.source.model;
-        let source = match &target {
-            DataTarget::Model => section.data_source.as_mut(),
-            DataTarget::Feature(name) => {
-                source_slot(feature_mut(section, name)?).and_then(Option::as_mut)
-            }
-            DataTarget::Unit(name) => unit_slot(section, name).and_then(Option::as_mut),
-        };
-        if let Some(DataSource::Inline(inline)) = source {
-            inline.dataframe = to_inline(&table);
-        }
-        def.tables.insert(target, table.clone());
+        set_table(def, target, &table)?;
     }
     Ok(effects)
+}
+
+/// Give `target` the table `table`. An inline source of the target holds the new rows.
+pub(crate) fn set_table(
+    def: &mut Definition,
+    target: DataTarget,
+    table: &Arc<RawTable>,
+) -> Result<(), ModelError> {
+    let section = &mut def.source.model;
+    let source = match &target {
+        DataTarget::Model => section.data_source.as_mut(),
+        DataTarget::Feature(name) => {
+            source_slot(feature_mut(section, name)?).and_then(Option::as_mut)
+        }
+        DataTarget::Unit(name) => unit_slot(section, name).and_then(Option::as_mut),
+    };
+    if let Some(DataSource::Inline(inline)) = source {
+        inline.dataframe = to_inline(table);
+    }
+    def.tables.insert(target, table.clone());
+    Ok(())
 }
 
 // ---------------------------------------------------------------- settings
@@ -519,7 +552,7 @@ fn edit_setting(
 // ---------------------------------------------------------------- features
 
 /// Return the place of the data source of a feature. A domain fault has none.
-fn source_slot(feature: &mut Feature) -> Option<&mut Option<DataSource>> {
+pub(crate) fn source_slot(feature: &mut Feature) -> Option<&mut Option<DataSource>> {
     match feature {
         Feature::Foliation(e) => Some(&mut e.data_source),
         Feature::Fault(e) => Some(&mut e.data_source),
@@ -534,7 +567,10 @@ fn source_slot(feature: &mut Feature) -> Option<&mut Option<DataSource>> {
 ///
 /// A reference to a file that a source already uses shares its table. `def` records a table
 /// that comes from the disk, so that a save does not write it again.
-fn read_source(def: &mut Definition, source: &DataSource) -> Result<Arc<RawTable>, ModelError> {
+pub(crate) fn read_source(
+    def: &mut Definition,
+    source: &DataSource,
+) -> Result<Arc<RawTable>, ModelError> {
     let reference = match source {
         DataSource::Inline(inline) => return Ok(Arc::new(from_inline(&inline.dataframe)?)),
         DataSource::Reference(reference) => reference,
@@ -745,7 +781,7 @@ fn regions_slot(feature: &mut Feature) -> &mut Option<Vec<RegionEntry>> {
 }
 
 /// Add `item` to an optional list.
-fn push<T>(list: &mut Option<Vec<T>>, item: T) {
+pub(crate) fn push<T>(list: &mut Option<Vec<T>>, item: T) {
     list.get_or_insert_with(Vec::new).push(item);
 }
 

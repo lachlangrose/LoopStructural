@@ -71,14 +71,16 @@ fn fault_event(feature: &str) -> Value {
     json!({"kind": "fault", "feature": feature})
 }
 
-/// The history of the test model: base (b1, b2), the contact e1, cover (c1) and the fault f.
+/// The history of the test model: the fault f, base (b1, b2), the contact e1 and cover (c1).
+/// The fault is the oldest event: it acts on no group. On this branch the first update blocks
+/// each foliation that has a list of faults, so the base model must have no such foliation.
 fn events() -> Vec<Value> {
     vec![
+        fault_event("f"),
         unit_event("b1", 1, 300.0, Some(("base", 0.0))),
         unit_event("b2", 2, 200.0, None),
         contact("e1", "erode"),
         unit_event("c1", 3, 100.0, Some(("cover", 500.0))),
-        fault_event("f"),
     ]
 }
 
@@ -329,6 +331,7 @@ fn assert_refused(model: &mut Model, edit: Edit) -> ModelError {
     let stale = model.stale();
     let source = model.source().clone();
     let error = model.edit(edit).expect_err("the edit must be refused");
+    assert!(matches!(error, ModelError::Edit { .. }), "error: {error:?}");
     assert!(*model.definition() == definition, "the definition changed");
     assert!(*model.source() == source, "the source changed");
     assert_eq!(model.stale(), stale, "the stale features changed");
@@ -389,39 +392,59 @@ fn scenario_2_a_thickness_edit_makes_only_its_group_function_stale() {
 }
 
 #[test]
-fn scenario_3_a_fault_moved_earlier_names_its_new_and_old_users() {
-    let (mut model, count) = built(events());
-    // At the end of the history the fault acts on the two groups.
-    let relations = model.definition().relationships();
-    assert!(relations.contains(&acts("base", "f")));
-    assert!(relations.contains(&acts("cover", "f")));
-
-    // The fault is now older than the contact e1: it acts on the group "base" only.
-    let impact = model.edit(move_to("f", 2)).expect("edit");
-
-    let report_names = impact_names(&impact);
+fn scenario_3_a_fault_moved_earlier_names_its_old_user() {
+    // The fault f comes directly after the units of "base": it acts on "base" only.
+    // On this branch a foliation with a list of faults is blocked, so "base" is blocked at the
+    // first update. The fault has no new user on this branch: no group is older than the
+    // start of the history.
+    let history = vec![
+        unit_event("b1", 1, 300.0, Some(("base", 0.0))),
+        unit_event("b2", 2, 200.0, None),
+        fault_event("f"),
+        contact("e1", "erode"),
+        unit_event("c1", 3, 100.0, Some(("cover", 500.0))),
+    ];
+    let (mut model, count) = load(history);
+    let first = model.update().expect("first update");
     assert!(
-        report_names.contains(&"cover".to_string()),
-        "the old user cover is not in {impact:?}"
+        first.blocked.contains(&"base".to_string()),
+        "blocked: {:?}",
+        first.blocked
     );
+    assert!(!first.blocked.contains(&"cover".to_string()));
+    solves(&count);
     let relations = model.definition().relationships();
     assert!(relations.contains(&acts("base", "f")));
     assert!(!relations.contains(&acts("cover", "f")));
-    assert!(model.stale().contains(&"cover".to_string()));
+
+    // The fault is now the oldest event: it acts on no group.
+    let impact = model.edit(move_to("f", 0)).expect("edit");
+
+    let report_names = impact_names(&impact);
+    assert!(
+        impact
+            .features
+            .contains(&("base".to_string(), Effect::NewSolve)),
+        "the old user base is not in {impact:?}"
+    );
+    let relations = model.definition().relationships();
+    assert!(!relations.contains(&acts("base", "f")));
+    assert!(model.stale().contains(&"base".to_string()));
     for name in model.stale() {
         assert!(
             report_names.contains(&name),
             "{name} is stale, not in the report"
         );
     }
-    assert_eq!(source_names(&model), names(&["b1", "b2", "f", "e1", "c1"]));
+    assert_eq!(source_names(&model), names(&["f", "b1", "b2", "e1", "c1"]));
 
     let report = model.update().expect("update");
     assert!(
-        report.built.contains(&"cover".to_string()),
+        report.built.contains(&"base".to_string()),
         "{:?}",
         report.built
     );
+    assert!(report.blocked.is_empty(), "blocked: {:?}", report.blocked);
     assert!(solves(&count) >= 1);
 }
 
@@ -431,7 +454,7 @@ fn scenario_4_an_unconformity_in_a_group_gives_one_more_group_function() {
     let old = functions(&model);
     assert_eq!(old, names(&["base", "cover"]));
 
-    let inserted = insert(1, event(contact("e0", "erode")));
+    let inserted = insert(2, event(contact("e0", "erode")));
     let impact = model.edit(inserted).expect("edit");
 
     let now = functions(&model);
@@ -454,7 +477,7 @@ fn scenario_4_an_unconformity_in_a_group_gives_one_more_group_function() {
 fn scenario_5_a_rename_changes_each_use_of_the_name_and_solves_nothing() {
     // The unit b2 has a table of its own and the group "base" leaves its data out.
     let mut history = events();
-    history[1]["data_source"] = json!({"kind": "inline", "dataframe": {
+    history[2]["data_source"] = json!({"kind": "inline", "dataframe": {
         "columns": ["kind", "X", "Y", "Z", "val", "nx", "ny", "nz"],
         "data": [
             ["value", 100.0, 100.0, 200.0, 200.0, null, null, null],
@@ -462,7 +485,7 @@ fn scenario_5_a_rename_changes_each_use_of_the_name_and_solves_nothing() {
             ["value", 900.0, 900.0, 800.0, 800.0, null, null, null]
         ]
     }});
-    history[0]["group"]["exclude"] = json!({"units": ["b2"]});
+    history[1]["group"]["exclude"] = json!({"units": ["b2"]});
     let (mut model, count) = built(history);
     let rows = unit_cells(&model).iter().filter(|u| *u == "b2").count();
     assert!(rows > 0);
@@ -504,11 +527,11 @@ fn edit_valid_insert() {
 
     // A unit inside the group "base", between b1 and b2.
     let unit = event(json!({"kind": "unit", "name": "m", "thickness": 50.0}));
-    model.edit(insert(1, unit)).expect("insert a unit");
+    model.edit(insert(2, unit)).expect("insert a unit");
     assert_eq!(unit_names(&model), names(&["b1", "m", "b2", "c1"]));
     assert_eq!(
         source_names(&model),
-        names(&["b1", "m", "b2", "e1", "c1", "f"])
+        names(&["f", "b1", "m", "b2", "e1", "c1"])
     );
     let report = model.update().expect("update");
     assert_eq!(report.built, names(&["base"]));
@@ -519,7 +542,8 @@ fn edit_valid_insert() {
 fn edit_valid_insert_fault() {
     let (mut model, _) = built(events());
 
-    // A new fault event with its declared fault.
+    // A new fault event with its declared fault. It is the newest event: it acts on the two
+    // groups, so the update blocks them. The test checks the edit, not the build.
     let feature: Feature = serde_json::from_value(json!({
         "kind": "fault", "name": "g", "displacement": 50.0
     }))
@@ -585,12 +609,12 @@ fn edit_valid_remove_fault() {
 fn edit_valid_move() {
     let (mut model, _) = built(events());
 
-    model.edit(move_to("f", 0)).expect("move to the start");
-    assert_eq!(source_names(&model), names(&["f", "b1", "b2", "e1", "c1"]));
-    assert_eq!(model.history().positions.get("f"), Some(&0));
     // The index is in the list after the removal: the last index is the length of that list.
     model.edit(move_to("f", 4)).expect("move to the end");
     assert_eq!(source_names(&model), names(&["b1", "b2", "e1", "c1", "f"]));
+    model.edit(move_to("f", 0)).expect("move to the start");
+    assert_eq!(source_names(&model), names(&["f", "b1", "b2", "e1", "c1"]));
+    assert_eq!(model.history().positions.get("f"), Some(&0));
     model.update().expect("update");
 }
 
@@ -603,7 +627,7 @@ fn edit_valid_replace() {
     let report = model.update().expect("update");
     assert!(report.built.is_empty(), "built: {:?}", report.built);
     assert_eq!(solves(&count), 0);
-    match &model.source().model.history[2] {
+    match &model.source().model.history[3] {
         HistoryEvent::Unconformity(u) => {
             assert_eq!(serde_json::to_value(u.kind).expect("kind"), json!("onlap"))
         }
@@ -617,7 +641,7 @@ fn edit_valid_rename_unit() {
 
     model.edit(rename("c1", "c2")).expect("rename");
     assert_eq!(unit_names(&model), names(&["b1", "b2", "c2"]));
-    assert_eq!(source_names(&model), names(&["b1", "b2", "e1", "c2", "f"]));
+    assert_eq!(source_names(&model), names(&["f", "b1", "b2", "e1", "c2"]));
     assert!(!unit_cells(&model).contains(&"c1".to_string()));
     assert_nothing_to_build(&mut model, &count);
 }
@@ -639,7 +663,7 @@ fn edit_invalid_insert_a_name_in_use() {
     let (mut model, count) = built(events());
 
     let unit = event(json!({"kind": "unit", "name": "b2", "thickness": 50.0}));
-    assert_refused(&mut model, insert(1, unit));
+    assert_refused(&mut model, insert(2, unit));
     assert_nothing_to_build(&mut model, &count);
 }
 
@@ -655,7 +679,7 @@ fn edit_invalid_remove() {
 fn edit_invalid_remove_leaves_two_unconformities_together() {
     // The group of b2 has only one unit. Without it, e0 and e1 are side by side.
     let mut history = events();
-    history.insert(1, contact("e0", "erode"));
+    history.insert(2, contact("e0", "erode"));
     let (mut model, count) = built(history);
 
     let error = assert_refused(&mut model, remove("b2"));
@@ -738,7 +762,7 @@ fn edit_stable_ids_when_a_unit_is_inserted_below_another() {
 
     // The new unit is older than b2 and younger than b1.
     let unit = event(json!({"kind": "unit", "name": "m", "thickness": 50.0}));
-    model.edit(insert(1, unit)).expect("insert");
+    model.edit(insert(2, unit)).expect("insert");
 
     let after = unit_ids(&model);
     assert_eq!(after.len(), 4);
