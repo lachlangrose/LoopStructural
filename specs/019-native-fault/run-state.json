@@ -14,8 +14,8 @@
     {
       "wave": 2,
       "base": "0c8ec610",
-      "commit": "pending",
-      "review": "pending"
+      "commit": "8d8a4b4e",
+      "review": "pass"
     }
   ],
   "runs": {
@@ -51,10 +51,12 @@
     ]
   },
   "findings": {
-    "found": 0,
+    "found": 1,
     "rejected": 0,
     "dropped": 0,
     "fixed": 0,
-    "open_minor": []
+    "open_minor": [
+      "W2 T009: remove #[allow(dead_code)] in profile.rs and #[allow(unused_imports)] on profile_of in instructions/mod.rs when first used"
+    ]
   }
 }
