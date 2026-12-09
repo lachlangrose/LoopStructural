@@ -157,7 +157,7 @@
     Thickness and mode (OP3): history value; else median of 3 observations (even count: mean of the two middle); missing below the top unit gives interfaces; top unit needs none, except under an onlap; forced values with a missing thickness is blocked with the unit name; no observation is blocked; interfaces with no orientation is blocked (FR-033).
     Boundaries: values mode `[base_value, base_value + t0, ...]` (default `base_value` 0.0; NaN where a thickness is missing); interfaces mode all NaN. Basement: absent event gives `Some` with name `basement`; `enabled: false` gives `None`.
 
-- [ ] T009 [US1] [M] Implement resolve steps 1 to 6 (plan D3).
+- [x] T009 [US1] [M] Implement resolve steps 1 to 6 (plan D3).
   - Files: `packages/loop_model_core/src/history/resolve.rs`
   - Needs: T008, T007
   - Wave: 6
@@ -206,7 +206,7 @@
     `tests/common/v3.rs`: `#[path = "../../examples/convert_recipe/convert.rs"] mod convert;` and `pub fn v3_recipe(v2_path: &Path) -> PathBuf`: convert one time into `env!("CARGO_TARGET_TMPDIR")/v3/<case>/recipe.<ext>` (write to a temporary folder, then rename; a second call reuses it). The data file paths of the source stay readable (copy or absolute path).
     `tests/common/mod.rs`: `pub mod v3;` with `#[allow(dead_code)]` as the other helpers. Rules: `///` docs; clippy, fmt.
 
-- [ ] T013 [US1] [M] Test: the converter rules R1 to R8 and R10, and the conversion of all golden cases (FR-022, FR-023).
+- [x] T013 [US1] [M] Test: the converter rules R1 to R8 and R10, and the conversion of all golden cases (FR-022, FR-023).
   - Files: `packages/loop_model_core/tests/convert_v2.rs`
   - Needs: T012, T007
   - Wave: 6

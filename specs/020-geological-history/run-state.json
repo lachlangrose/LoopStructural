@@ -32,7 +32,13 @@
     },
     {
       "wave": 5,
-      "base": "5b3c4bc2ec33e8a3ebaa7be72da5176bbdaee927"
+      "base": "5b3c4bc2ec33e8a3ebaa7be72da5176bbdaee927",
+      "commit": "e0e8d31358e1423ca2172363c503161f403e92e0",
+      "review": "pass"
+    },
+    {
+      "wave": 6,
+      "base": "e0e8d31358e1423ca2172363c503161f403e92e0"
     }
   ],
   "runs": {
@@ -115,16 +121,29 @@
         "model": "sonnet",
         "result": "pass (test fixture of T006 fixed)"
       }
+    ],
+    "T009": [
+      {
+        "model": "sonnet",
+        "result": "pass (one wrong T008 test input fixed with orchestrator consent)"
+      }
+    ],
+    "T013": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
     ]
   },
   "findings": {
-    "found": 3,
+    "found": 4,
     "rejected": 0,
     "dropped": 1,
     "fixed": 1,
     "open_minor": [
       "T005: #[allow(clippy::large_enum_variant)] on HistoryEvent (history/mod.rs) keeps the plan D2 types; a Box would change them. User decision.",
-      "T012: examples/convert_recipe/main.rs duplicates convert::is_json"
+      "T012: examples/convert_recipe/main.rs duplicates convert::is_json",
+      "T007: history/mod.rs at/recipe_error/yaml_error repeat recipe.rs helpers (T029 removes old reader)"
     ]
   }
 }

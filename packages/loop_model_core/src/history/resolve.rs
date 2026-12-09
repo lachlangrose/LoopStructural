@@ -1,13 +1,22 @@
 //! The derived view of a history: groups, units and levels.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
-use crate::data::{DataTarget, RawTable};
+use crate::data::{CellValue, DataTarget, RawColumn, RawTable};
 use crate::error::ModelError;
-use crate::recipe::{Colour, Recipe};
+use crate::recipe::{
+    Colour, ColumnEntry, DataSource, Feature, FoliationEntry, ModelSection, Recipe,
+};
 
-use super::{ContactType, GroupMode, HistoryRecipe};
+use super::{
+    ContactType, GroupBlock, GroupMode, HistoryEvent, HistoryRecipe, UnconformityEvent, UnitEvent,
+};
+
+/// The version of the recipe that `resolve_history` makes.
+const RESOLVED_VERSION: u32 = 2;
+/// The name of the basement when the history gives none.
+const BASEMENT_NAME: &str = "basement";
 
 /// The groups, units and levels that the history gives.
 #[derive(Debug, Clone, PartialEq)]
@@ -100,16 +109,707 @@ pub(crate) enum CutPlace {
     Unconformity(usize),
 }
 
+/// Make the error of a history event.
+fn history_error(index: usize, reason: String) -> ModelError {
+    ModelError::Recipe {
+        path: format!("model.history[{index}]"),
+        reason,
+    }
+}
+
+/// The text that names an event, for an error.
+fn event_label(event: &HistoryEvent) -> String {
+    match event {
+        HistoryEvent::Basement(_) => "basement".to_string(),
+        HistoryEvent::Unit(u) => format!("unit '{}'", u.name),
+        HistoryEvent::Unconformity(u) => format!("unconformity '{}'", u.name),
+        HistoryEvent::Fault(f) => format!("fault '{}'", f.feature),
+        HistoryEvent::Fold(f) => format!("fold '{}'", f.name),
+        HistoryEvent::Intrusion(i) => format!("intrusion '{}'", i.name),
+    }
+}
+
+/// The id that an event writes, if it writes one.
+fn explicit_id(event: &HistoryEvent) -> Option<i64> {
+    match event {
+        HistoryEvent::Basement(b) => b.id,
+        HistoryEvent::Unit(u) => u.id,
+        _ => None,
+    }
+}
+
+/// The next free id after `top`.
+fn next_id(top: &mut i64, index: usize) -> Result<i64, ModelError> {
+    *top = top
+        .checked_add(1)
+        .ok_or_else(|| history_error(index, "the next unit id is too large".into()))?;
+    Ok(*top)
+}
+
+/// The id of each event, and the id of a basement that has no event.
+///
+/// An event with no `id` gets the largest id of the history plus 1, in the order of the
+/// history. A basement with no event gets its id first.
+fn assign_ids(history: &[HistoryEvent]) -> Result<(Vec<i64>, i64), ModelError> {
+    let mut ids = vec![0; history.len()];
+    let mut seen: BTreeMap<i64, usize> = BTreeMap::new();
+    for (i, event) in history.iter().enumerate() {
+        let Some(id) = explicit_id(event) else {
+            continue;
+        };
+        if let Some(&first) = seen.get(&id) {
+            let reason = format!(
+                "the {} has the id {id}, and the {} has the same id",
+                event_label(event),
+                event_label(&history[first])
+            );
+            return Err(history_error(i, reason));
+        }
+        seen.insert(id, i);
+        ids[i] = id;
+    }
+    let mut top = seen.keys().next_back().copied().unwrap_or(-1);
+    let absent = if matches!(history.first(), Some(HistoryEvent::Basement(_))) {
+        0
+    } else {
+        next_id(&mut top, 0)?
+    };
+    for (i, event) in history.iter().enumerate() {
+        let is_unit = matches!(event, HistoryEvent::Basement(_) | HistoryEvent::Unit(_));
+        if is_unit && explicit_id(event).is_none() {
+            ids[i] = next_id(&mut top, i)?;
+        }
+    }
+    Ok((ids, absent))
+}
+
+/// The result of step 1.
+struct Events {
+    /// The index of each event name.
+    positions: BTreeMap<String, usize>,
+    /// The id of each event. It is 0 for an event that is not a unit.
+    ids: Vec<i64>,
+    /// The basement, if it is on.
+    basement: Option<HistoryUnit>,
+}
+
+/// Step 1: check the events and give the unit ids.
+fn check_events(source: &HistoryRecipe) -> Result<Events, ModelError> {
+    let history = &source.model.history;
+    let declared = source.model.features.as_deref().unwrap_or(&[]);
+    let (ids, absent_id) = assign_ids(history)?;
+    let mut positions: BTreeMap<String, usize> = BTreeMap::new();
+    let mut unit_names: BTreeSet<&str> = BTreeSet::new();
+    let mut other_names: BTreeSet<&str> = BTreeSet::new();
+    let mut fault_events: BTreeMap<&str, usize> = BTreeMap::new();
+    let mut basement = None;
+    if !matches!(history.first(), Some(HistoryEvent::Basement(_))) {
+        unit_names.insert(BASEMENT_NAME);
+        basement = Some(HistoryUnit {
+            name: BASEMENT_NAME.to_string(),
+            id: absent_id,
+            colour: None,
+            thickness: None,
+        });
+    }
+    for (i, event) in history.iter().enumerate() {
+        match event {
+            HistoryEvent::Basement(b) => {
+                if i != 0 {
+                    return Err(history_error(
+                        i,
+                        "a basement event must be the first event of the history".into(),
+                    ));
+                }
+                if b.enabled != Some(false) {
+                    let name = b.name.as_deref().unwrap_or(BASEMENT_NAME);
+                    unit_names.insert(name);
+                    positions.entry(name.to_string()).or_insert(i);
+                    basement = Some(HistoryUnit {
+                        name: name.to_string(),
+                        id: ids[i],
+                        colour: b.colour.clone(),
+                        thickness: None,
+                    });
+                }
+            }
+            HistoryEvent::Unit(u) => {
+                if let Some(t) = u.thickness
+                    && !(t.is_finite() && t > 0.0)
+                {
+                    let reason = format!(
+                        "the thickness of the unit '{}' is {t}; it must be finite and above 0",
+                        u.name
+                    );
+                    return Err(history_error(i, reason));
+                }
+                if !unit_names.insert(&u.name) {
+                    let reason = format!("the unit name '{}' is used twice", u.name);
+                    return Err(history_error(i, reason));
+                }
+                positions.entry(u.name.clone()).or_insert(i);
+            }
+            HistoryEvent::Unconformity(_) | HistoryEvent::Fold(_) | HistoryEvent::Intrusion(_) => {
+                let name = match event {
+                    HistoryEvent::Unconformity(u) => &u.name,
+                    HistoryEvent::Fold(f) => &f.name,
+                    HistoryEvent::Intrusion(n) => &n.name,
+                    _ => continue,
+                };
+                if !other_names.insert(name) {
+                    let reason = format!("the event name '{name}' is used twice");
+                    return Err(history_error(i, reason));
+                }
+                positions.insert(name.clone(), i);
+            }
+            HistoryEvent::Fault(f) => {
+                let known = declared
+                    .iter()
+                    .any(|d| matches!(d, Feature::Fault(_)) && d.name() == f.feature);
+                if !known {
+                    let reason = format!(
+                        "the fault event names '{}', but the recipe declares no fault with this name",
+                        f.feature
+                    );
+                    return Err(history_error(i, reason));
+                }
+                if fault_events.insert(&f.feature, i).is_some() {
+                    let reason = format!("the fault '{}' has two fault events", f.feature);
+                    return Err(history_error(i, reason));
+                }
+                positions.entry(f.feature.clone()).or_insert(i);
+            }
+        }
+    }
+    for (j, feature) in declared.iter().enumerate() {
+        if !matches!(feature, Feature::Fault(_)) {
+            continue;
+        }
+        let Some(&at) = fault_events.get(feature.name()) else {
+            return Err(ModelError::Recipe {
+                path: format!("model.features[{j}]"),
+                reason: format!(
+                    "the fault '{}' has no fault event in the history",
+                    feature.name()
+                ),
+            });
+        };
+        if !feature.cuts_and_regions().0.is_empty() {
+            let reason = format!(
+                "the fault '{}' has a cut_by list, but the history derives it",
+                feature.name()
+            );
+            return Err(history_error(at, reason));
+        }
+    }
+    Ok(Events {
+        positions,
+        ids,
+        basement,
+    })
+}
+
+/// A run of units before the group blocks are read.
+struct RawGroup {
+    /// The indexes in the history of the units, oldest first.
+    units: Vec<usize>,
+    /// The unconformity below, and its type.
+    below: Option<(String, ContactType)>,
+    /// The unconformity above, and its type.
+    above: Option<(String, ContactType)>,
+}
+
+/// Step 2: split the units into groups.
+fn split_groups(history: &[HistoryEvent]) -> Result<Vec<RawGroup>, ModelError> {
+    let mut groups: Vec<RawGroup> = Vec::new();
+    let mut open = false;
+    let mut pending: Option<usize> = None;
+    let mut last: Option<(usize, &UnconformityEvent)> = None;
+    for (i, event) in history.iter().enumerate() {
+        match event {
+            HistoryEvent::Basement(_) => {}
+            HistoryEvent::Unit(u) => {
+                match groups.last_mut() {
+                    Some(group) if open => {
+                        if let Some(p) = pending {
+                            let before = match &history[group.units[group.units.len() - 1]] {
+                                HistoryEvent::Unit(b) => b.name.as_str(),
+                                _ => "",
+                            };
+                            let reason = format!(
+                                "the {} lies between the units '{before}' and '{}' of one group; \
+                                 add an unconformity between them, or move the event",
+                                event_label(&history[p]),
+                                u.name
+                            );
+                            return Err(history_error(p, reason));
+                        }
+                        group.units.push(i);
+                    }
+                    _ => {
+                        groups.push(RawGroup {
+                            units: vec![i],
+                            below: last.map(|(_, c)| (c.name.clone(), c.kind)),
+                            above: None,
+                        });
+                        open = true;
+                    }
+                }
+                pending = None;
+                last = None;
+            }
+            HistoryEvent::Unconformity(c) => {
+                if let Some((_, before)) = last {
+                    let reason = format!(
+                        "the unconformities '{}' and '{}' have no unit between them",
+                        before.name, c.name
+                    );
+                    return Err(history_error(i, reason));
+                }
+                if c.kind == ContactType::Onlap && groups.is_empty() {
+                    let reason = format!("the onlap '{}' has no group below it", c.name);
+                    return Err(history_error(i, reason));
+                }
+                if let Some(group) = groups.last_mut()
+                    && open
+                {
+                    group.above = Some((c.name.clone(), c.kind));
+                    open = false;
+                }
+                pending = None;
+                last = Some((i, c));
+            }
+            HistoryEvent::Fault(_) | HistoryEvent::Fold(_) | HistoryEvent::Intrusion(_) => {
+                if open && pending.is_none() {
+                    pending = Some(i);
+                }
+            }
+        }
+    }
+    if let Some((i, c)) = last
+        && c.kind == ContactType::Erode
+    {
+        let reason = format!("the erode '{}' has no group above it", c.name);
+        return Err(history_error(i, reason));
+    }
+    Ok(groups)
+}
+
+/// A group after step 3.
+struct Planned<'a> {
+    /// The name of the group.
+    name: String,
+    /// The feature name of the group function.
+    function: String,
+    /// True when the function is a declared feature.
+    declared: bool,
+    /// The function that the group makes, when it names no feature.
+    new_feature: Option<Feature>,
+    /// The forced mode.
+    mode: Option<GroupMode>,
+    /// The base value.
+    base_value: f64,
+    /// The index in the history of the event that names the group.
+    anchor: usize,
+    /// The units, oldest first.
+    units: Vec<(usize, &'a UnitEvent)>,
+    /// The unconformity below, and its type.
+    below: Option<(String, ContactType)>,
+    /// The unconformity above, and its type.
+    above: Option<(String, ContactType)>,
+}
+
+/// The table that a feature reads, if it has one.
+fn data_source_of(feature: &Feature) -> Option<&DataSource> {
+    match feature {
+        Feature::Foliation(e) => e.data_source.as_ref(),
+        Feature::Fault(e) => e.data_source.as_ref(),
+        Feature::DomainFault(_) => None,
+        Feature::FoldFrame(e) => e.data_source.as_ref(),
+        Feature::FoldedFoliation(e) => e.data_source.as_ref(),
+        Feature::FoldedFoldFrame(e) => e.data_source.as_ref(),
+    }
+}
+
+/// Check that a declared feature can be the function of a group.
+fn check_group_function(feature: &Feature, anchor: usize) -> Result<(), ModelError> {
+    let name = feature.name();
+    if !matches!(feature, Feature::Foliation(_) | Feature::FoldedFoliation(_)) {
+        let reason = format!("the feature '{name}' is not a foliation or a folded foliation");
+        return Err(history_error(anchor, reason));
+    }
+    let key = if data_source_of(feature).is_some() {
+        Some("data_source")
+    } else if !feature.faults_and_frame().0.is_empty() {
+        Some("faults")
+    } else if !feature.cuts_and_regions().0.is_empty() {
+        Some("cut_by")
+    } else {
+        None
+    };
+    match key {
+        Some(key) => {
+            let reason = format!(
+                "the group function '{name}' has a {key} key, but the history gives this value"
+            );
+            Err(history_error(anchor, reason))
+        }
+        None => Ok(()),
+    }
+}
+
+/// Step 3: read the group blocks and choose the group functions.
+fn plan_groups<'a>(
+    history: &'a [HistoryEvent],
+    declared: &[Feature],
+    raw: Vec<RawGroup>,
+) -> Result<Vec<Planned<'a>>, ModelError> {
+    let mut used: BTreeSet<&str> = BTreeSet::new();
+    let mut group_names: BTreeSet<String> = BTreeSet::new();
+    let mut planned = Vec::with_capacity(raw.len());
+    for group in raw {
+        let units: Vec<(usize, &UnitEvent)> = group
+            .units
+            .iter()
+            .filter_map(|&i| match &history[i] {
+                HistoryEvent::Unit(u) => Some((i, u)),
+                _ => None,
+            })
+            .collect();
+        let blocks: Vec<(usize, &UnitEvent, &GroupBlock)> = units
+            .iter()
+            .filter_map(|&(i, u)| u.group.as_ref().map(|b| (i, u, b)))
+            .collect();
+        if let Some((i, u, _)) = blocks.get(1) {
+            let reason = format!(
+                "the unit '{}' has a group block, but the group has one already",
+                u.name
+            );
+            return Err(history_error(*i, reason));
+        }
+        let block = blocks.first().map(|b| b.2);
+        let first = units
+            .first()
+            .ok_or_else(|| history_error(0, "a group has no unit".to_string()))?;
+        let anchor = blocks.first().map_or(first.0, |b| b.0);
+        let name = block
+            .and_then(|b| b.name.clone())
+            .unwrap_or_else(|| first.1.name.clone());
+        if !group_names.insert(name.clone()) {
+            let reason = format!("the group name '{name}' is used twice");
+            return Err(history_error(anchor, reason));
+        }
+        let (function, is_declared, new_feature) = match block.and_then(|b| b.feature.as_deref()) {
+            Some(feature_name) => {
+                if block.is_some_and(|b| b.settings.is_some()) {
+                    let reason = format!(
+                        "the group '{name}' names the feature '{feature_name}' and has settings"
+                    );
+                    return Err(history_error(anchor, reason));
+                }
+                let Some(feature) = declared.iter().find(|f| f.name() == feature_name) else {
+                    let reason = format!(
+                        "the group '{name}' names the feature '{feature_name}', which is not declared"
+                    );
+                    return Err(history_error(anchor, reason));
+                };
+                check_group_function(feature, anchor)?;
+                if !used.insert(feature.name()) {
+                    let reason = format!(
+                        "the feature '{feature_name}' serves one group only, but the group '{name}' names it too"
+                    );
+                    return Err(history_error(anchor, reason));
+                }
+                (feature_name.to_string(), true, None)
+            }
+            None => {
+                let entry = FoliationEntry {
+                    cut_by: None,
+                    data_source: None,
+                    faults: None,
+                    fold: None,
+                    frame: None,
+                    name: name.clone(),
+                    regions: None,
+                    settings: block.and_then(|b| b.settings.clone()),
+                };
+                (
+                    name.clone(),
+                    false,
+                    Some(Feature::Foliation(Box::new(entry))),
+                )
+            }
+        };
+        planned.push(Planned {
+            name,
+            function,
+            declared: is_declared,
+            new_feature,
+            mode: block.and_then(|b| b.mode),
+            base_value: block.and_then(|b| b.base_value).unwrap_or(0.0),
+            anchor,
+            units,
+            below: group.below,
+            above: group.above,
+        });
+    }
+    for group in &planned {
+        let taken = declared.iter().any(|f| f.name() == group.name);
+        if taken && (!group.declared || !used.contains(group.name.as_str())) {
+            let reason = format!(
+                "the group name '{}' is the name of a declared feature that no group names",
+                group.name
+            );
+            return Err(history_error(group.anchor, reason));
+        }
+    }
+    Ok(planned)
+}
+
+/// The observations of one unit.
+#[derive(Default)]
+struct UnitCounts {
+    /// The number of rows of each kind.
+    kinds: BTreeMap<String, usize>,
+    /// The thickness values of the rows of the kind `thickness`.
+    thicknesses: Vec<f64>,
+}
+
+impl UnitCounts {
+    /// The number of rows of all kinds.
+    fn total(&self) -> usize {
+        self.kinds.values().sum()
+    }
+
+    /// The number of rows of one kind.
+    fn count(&self, kind: &str) -> usize {
+        self.kinds.get(kind).copied().unwrap_or(0)
+    }
+}
+
+/// The column of a table with this name.
+fn column<'a>(table: &'a RawTable, name: &str) -> Option<&'a RawColumn> {
+    table
+        .names
+        .iter()
+        .zip(&table.columns)
+        .find(|(n, _)| *n == name)
+        .map(|(_, c)| c)
+}
+
+/// The number of rows of a table.
+fn row_count(table: &RawTable) -> usize {
+    table.columns.first().map_or(0, |c| match c {
+        RawColumn::Number(v) => v.len(),
+        RawColumn::Value(v) => v.len(),
+    })
+}
+
+/// The text of a cell. An empty text and a cell of another type give `None`.
+fn text_at(column: Option<&RawColumn>, row: usize) -> Option<&str> {
+    match column {
+        Some(RawColumn::Value(cells)) => match cells.get(row) {
+            Some(CellValue::Text(t)) if !t.is_empty() => Some(t.as_str()),
+            _ => None,
+        },
+        _ => None,
+    }
+}
+
+/// Step 4: count the observation rows of each unit name.
+fn count_observations(
+    tables: &BTreeMap<DataTarget, Arc<RawTable>>,
+) -> BTreeMap<String, UnitCounts> {
+    let mut counts: BTreeMap<String, UnitCounts> = BTreeMap::new();
+    for (target, table) in tables {
+        let fixed = match target {
+            DataTarget::Model => None,
+            DataTarget::Unit(name) => Some(name.as_str()),
+            DataTarget::Feature(_) => continue,
+        };
+        let unit_column = column(table, "unit");
+        let kind_column = column(table, "kind");
+        let thickness_column = match column(table, "thickness") {
+            Some(RawColumn::Number(values)) => Some(values),
+            _ => None,
+        };
+        for row in 0..row_count(table) {
+            let Some(unit) = fixed.or_else(|| text_at(unit_column, row)) else {
+                continue;
+            };
+            let kind = text_at(kind_column, row).unwrap_or("");
+            let entry = counts.entry(unit.to_string()).or_default();
+            *entry.kinds.entry(kind.to_string()).or_insert(0) += 1;
+            if kind == "thickness"
+                && let Some(&value) = thickness_column.and_then(|v| v.get(row))
+            {
+                entry.thicknesses.push(value);
+            }
+        }
+    }
+    counts
+}
+
+/// The median of the finite values above 0. An even count gives the mean of the two middle
+/// values. No such value gives `None`.
+fn median_thickness(values: &[f64]) -> Option<f64> {
+    let mut good: Vec<f64> = values
+        .iter()
+        .copied()
+        .filter(|v| v.is_finite() && *v > 0.0)
+        .collect();
+    good.sort_by(f64::total_cmp);
+    let n = good.len();
+    match n {
+        0 => None,
+        _ if n % 2 == 1 => Some(good[n / 2]),
+        _ => Some((good[n / 2 - 1] + good[n / 2]) / 2.0),
+    }
+}
+
+/// Steps 5 and 6: the thickness, the mode, the blocked reason and the boundaries of a group.
+fn derive_group(
+    group: &Planned<'_>,
+    ids: &[i64],
+    counts: &BTreeMap<String, UnitCounts>,
+    extra_unit: Option<&str>,
+) -> HistoryGroup {
+    let units: Vec<HistoryUnit> = group
+        .units
+        .iter()
+        .map(|&(i, u)| HistoryUnit {
+            name: u.name.clone(),
+            id: ids[i],
+            colour: u.colour.clone(),
+            thickness: u.thickness,
+        })
+        .collect();
+    let thicknesses: Vec<Option<f64>> = units
+        .iter()
+        .map(|u| {
+            u.thickness.or_else(|| {
+                counts
+                    .get(&u.name)
+                    .and_then(|c| median_thickness(&c.thicknesses))
+            })
+        })
+        .collect();
+    // Values mode needs the thickness of each unit, but the top unit when nothing lies on it.
+    let top_needed = matches!(group.above, Some((_, ContactType::Onlap)));
+    let needed = if top_needed {
+        units.len()
+    } else {
+        units.len().saturating_sub(1)
+    };
+    let missing = (0..needed).find(|&k| thicknesses[k].is_none());
+    let mode = group.mode.unwrap_or(if missing.is_none() {
+        GroupMode::Values
+    } else {
+        GroupMode::Interfaces
+    });
+    let forced = group.mode.is_some();
+    let observed = |name: &str| counts.get(name);
+    let any_observation = units
+        .iter()
+        .map(|u| u.name.as_str())
+        .chain(extra_unit)
+        .any(|n| observed(n).is_some_and(|c| c.total() > 0));
+    let any_orientation = units
+        .iter()
+        .any(|u| observed(&u.name).is_some_and(|c| c.count("orientation") > 0));
+    let blocked = match (mode, missing) {
+        (GroupMode::Values, Some(k)) if forced => Some(format!(
+            "the group '{}' uses values mode, but the unit '{}' has no thickness",
+            group.name, units[k].name
+        )),
+        _ if !any_observation => Some(format!("the group '{}' has no observation", group.name)),
+        (GroupMode::Interfaces, _) if !any_orientation => Some(format!(
+            "the group '{}' uses interfaces mode, but it has no orientation observation",
+            group.name
+        )),
+        _ => None,
+    };
+    let mut boundaries = vec![f64::NAN; units.len() + 1];
+    if mode == GroupMode::Values {
+        boundaries[0] = group.base_value;
+        for k in 0..units.len() {
+            boundaries[k + 1] = match thicknesses[k] {
+                Some(t) => boundaries[k] + t,
+                None => f64::NAN,
+            };
+        }
+    }
+    HistoryGroup {
+        name: group.name.clone(),
+        function: group.function.clone(),
+        declared: group.declared,
+        units,
+        mode,
+        forced,
+        thicknesses,
+        base_value: group.base_value,
+        boundaries,
+        below: group.below.clone(),
+        above: group.above.clone(),
+        blocked,
+    }
+}
+
 /// Resolve a history into a recipe and a derived history.
-// The body is a stub. A later task writes it.
-#[allow(dead_code, unused_variables)]
+///
+/// The function does steps 1 to 6 of the resolve. The `levels` of the history are empty, the
+/// recipe has no derived relation and `slots` is empty.
+// A later task calls it.
+#[allow(dead_code)]
 pub(crate) fn resolve_history(
     source: &HistoryRecipe,
     tables: &BTreeMap<DataTarget, Arc<RawTable>>,
 ) -> Result<Resolved, ModelError> {
-    Err(ModelError::Recipe {
-        path: String::new(),
-        reason: "not implemented".into(),
+    let events = check_events(source)?;
+    let declared = source.model.features.as_deref().unwrap_or(&[]);
+    let raw = split_groups(&source.model.history)?;
+    let planned = plan_groups(&source.model.history, declared, raw)?;
+    let counts = count_observations(tables);
+    let basement_name = events.basement.as_ref().map(|b| b.name.as_str());
+    let groups: Vec<HistoryGroup> = planned
+        .iter()
+        .enumerate()
+        .map(|(index, group)| {
+            let extra = if index == 0 { basement_name } else { None };
+            derive_group(group, &events.ids, &counts, extra)
+        })
+        .collect();
+    let mut features = declared.to_vec();
+    features.extend(planned.into_iter().filter_map(|g| g.new_feature));
+    let recipe = Recipe {
+        model: ModelSection {
+            bounding_box: source.model.bounding_box.clone(),
+            data_source: source.model.data_source.clone(),
+            features: if features.is_empty() {
+                None
+            } else {
+                Some(features)
+            },
+            position_tolerance: source.model.position_tolerance,
+            // The field is removed by a later task.
+            stratigraphic_column: ColumnEntry {
+                elements: Vec::new(),
+                group_mapping: BTreeMap::new(),
+            },
+            unconformities: None,
+        },
+        schema: source.schema.clone(),
+        version: RESOLVED_VERSION,
+    };
+    Ok(Resolved {
+        recipe,
+        history: History {
+            groups,
+            basement: events.basement,
+            levels: Vec::new(),
+            positions: events.positions,
+        },
+        slots: Vec::new(),
     })
 }
 
@@ -515,7 +1215,10 @@ mod tests {
 
     #[test]
     fn resolve_error_group_function_with_data_source() {
-        let fol = foliation_feature("fol", r#","data_source":{"path":"x.csv"}"#);
+        let fol = foliation_feature(
+            "fol",
+            r#","data_source":{"kind":"reference","path":"x.csv"}"#,
+        );
         let src = source(
             &[unit_group("unit_alpha", Some(1.0), r#"{"feature":"fol"}"#)],
             &[&fol],
