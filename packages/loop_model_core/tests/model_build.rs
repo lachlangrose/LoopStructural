@@ -649,10 +649,12 @@ fn own_unconformity_region_reads_the_new_field_and_others_stay() {
     let m = model(chain(vec![]), vec![None]);
     let known = grid_field(|x, _, _| x);
     let own = |values: Vec<f64>| Region::Unconformity {
-        field: GridField {
-            values,
-            ..known.clone()
-        },
+        field: Arc::new(loop_model_core::mesh::field::SupportField::Grid(
+            GridField {
+                values,
+                ..known.clone()
+            },
+        )),
         faults: vec![],
         value: 0.0,
         sign: true,
@@ -665,7 +667,10 @@ fn own_unconformity_region_reads_the_new_field_and_others_stay() {
     let (built, _) = m.build_features(vec![j], vec![], 1, factory()).unwrap();
     let f = built.features[0].as_ref().unwrap();
     let field = |r: &Region| match r {
-        Region::Unconformity { field, .. } => field.clone(),
+        Region::Unconformity { field, .. } => match field.as_ref() {
+            loop_model_core::mesh::field::SupportField::Grid(g) => g.clone(),
+            _ => unreachable!(),
+        },
         _ => unreachable!(),
     };
     let (a, b) = (field(&f.regions[0]), field(&f.regions[1]));

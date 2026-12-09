@@ -138,7 +138,9 @@ fn faulted_values_equal_restored_field_values() {
 #[test]
 fn unconformity_region_masks_values() {
     let region = Region::Unconformity {
-        field: grid(|x, _, _| x),
+        field: Arc::new(loop_model_core::mesh::field::SupportField::Grid(grid(
+            |x, _, _| x,
+        ))),
         faults: vec![],
         value: 0.5,
         sign: true,

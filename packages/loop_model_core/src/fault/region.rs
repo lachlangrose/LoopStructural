@@ -1,7 +1,9 @@
 //! Regions in which a fault is active.
 
 use super::restore::force_side;
-use super::{FaultChain, GridField, Side};
+use super::{FaultChain, Side};
+use crate::mesh::field::{FieldEval, SupportField};
+use std::sync::Arc;
 
 /// A region of space in which a fault is active.
 #[derive(Debug, Clone)]
@@ -19,13 +21,14 @@ pub enum Region {
     },
     /// The side of an unconformity surface.
     Unconformity {
-        /// The field of the unconformity.
-        field: GridField,
+        /// The field of the unconformity. It can be on any support.
+        field: Arc<SupportField>,
         /// The indices of the faults that restore the point, in restore order.
         faults: Vec<usize>,
         /// The field value of the unconformity surface.
         value: f64,
-        /// True if the region has field values at or below `value`.
+        /// True if the region has field values at or below `value`, false if at or above.
+        /// A NaN field value is outside the region in the two cases.
         sign: bool,
     },
 }

@@ -263,7 +263,7 @@ fn parse_region(ctx: &str, v: &Bound<'_, PyAny>, nfaults: usize, own: bool) -> P
                     if !has && !own {
                         return Err(bad(ctx, "the unconformity grid needs 'values'"));
                     }
-                    parse_grid_with(ctx, &g, has)?
+                    Arc::new(SupportField::Grid(parse_grid_with(ctx, &g, has)?))
                 },
                 faults: indices(ctx, "faults", &need(ctx, "faults", &d[2])?, nfaults)?,
                 value: float(ctx, "value", &need(ctx, "value", &d[3])?)?,

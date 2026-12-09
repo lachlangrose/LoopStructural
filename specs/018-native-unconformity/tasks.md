@@ -71,7 +71,7 @@
 
 ## Phase 2: Foundation
 
-- [ ] T004 [Found] [M] Make `Region::Unconformity` hold a field of any support (plan D1, FR-003).
+- [x] T004 [Found] [M] Make `Region::Unconformity` hold a field of any support (plan D1, FR-003).
   - Files: `packages/loop_model_core/src/fault/region.rs`, `packages/loop_model_core/src/model/build.rs`, `packages/loop_model_core_py/src/lib.rs`, `packages/loop_model_core/tests/model_eval.rs`, `packages/loop_model_core/tests/fault_restore.rs`, `packages/loop_model_core/tests/model_build.rs`
   - Needs: T003
   - Wave: 3
