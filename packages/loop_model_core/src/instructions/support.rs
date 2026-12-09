@@ -49,23 +49,22 @@ fn enclosure(
     (low, high)
 }
 
-/// Return the support grid of a bounding box, in the local frame of the box. `buffer` is a
-/// fraction of the largest side. `nelements` is the target number of cells. `nsteps` of the
-/// grid counts nodes.
+/// The error of a setting or a box that cannot make a grid.
+fn invalid(constraint: &str, reason: &str) -> ModelError {
+    ModelError::Core(CoreError::InvalidInput {
+        constraint: constraint.into(),
+        reason: reason.into(),
+    })
+}
+
+/// The grid of a bounding box with its buffer, before the domain growth: the frame of the box,
+/// the local origin, the cell counts and the steps.
+type BaseGrid = (Option<RigidTransform>, [f64; 3], [f64; 3], [f64; 3]);
+
+/// Return the grid of `buffer` and `nelements` with no domain growth.
 ///
-/// The steps and their rounding are the steps of the Python support factory, then the
-/// domain growth of the Python feature builder.
-pub(crate) fn support_geometry(
-    bbox: &BoundingBoxEntry,
-    buffer: f64,
-    nelements: f64,
-) -> Result<StructuredGrid3D, ModelError> {
-    let invalid = |constraint: &str, reason: &str| {
-        ModelError::Core(CoreError::InvalidInput {
-            constraint: constraint.into(),
-            reason: reason.into(),
-        })
-    };
+/// The steps and their rounding are the steps of the Python support factory.
+fn base_grid(bbox: &BoundingBoxEntry, buffer: f64, nelements: f64) -> Result<BaseGrid, ModelError> {
     let frame = RigidTransform::from_optional(bbox.local_origin, bbox.local_rotation)?;
     let (origin, maximum) = grow(bbox.origin, bbox.maximum, buffer);
     let side: [f64; 3] = std::array::from_fn(|k| maximum[k] - origin[k]);
@@ -89,6 +88,21 @@ pub(crate) fn support_geometry(
         (world * local[k] / side[k] - 1e-9).ceil().max(1.0)
     });
     let step: [f64; 3] = std::array::from_fn(|k| local[k] / cells[k]);
+    Ok((frame, low, cells, step))
+}
+
+/// Return the support grid of a bounding box, in the local frame of the box. `buffer` is a
+/// fraction of the largest side. `nelements` is the target number of cells. `nsteps` of the
+/// grid counts nodes.
+///
+/// The steps and their rounding are the steps of the Python support factory, then the
+/// domain growth of the Python feature builder.
+pub(crate) fn support_geometry(
+    bbox: &BoundingBoxEntry,
+    buffer: f64,
+    nelements: f64,
+) -> Result<StructuredGrid3D, ModelError> {
+    let (frame, low, cells, step) = base_grid(bbox, buffer, nelements)?;
 
     // Domain growth. The step does not change.
     let domain = grow(bbox.origin, bbox.maximum, DOMAIN_BUFFER);
@@ -112,6 +126,142 @@ pub(crate) fn support_geometry(
         nodes.map(|n| n as usize),
         step,
     ))
+}
+
+/// The settings of the support of a fault.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(crate) struct FaultSupportSettings {
+    /// The `buffer` of the grid of the model.
+    pub buffer: f64,
+    /// The `nelements` of the grid of the model.
+    pub nelements: f64,
+    /// The `fault_buffer`: the fraction of the largest side added to the fault box.
+    pub fault_buffer: f64,
+    /// The `fault_bounding_box_buffer`: the fraction of the largest side of the model box
+    /// that the fault box can not go out of.
+    pub fault_bounding_box_buffer: f64,
+    /// The `force_mesh_geometry` setting: use the model box for the fault box.
+    pub force_mesh_geometry: bool,
+}
+
+/// Return the number of cells that cover `length` with `step`.
+///
+/// A count of 0 becomes 2. A negative count is an error.
+fn cells_for_length(length: [f64; 3], step: [f64; 3]) -> Result<[f64; 3], ModelError> {
+    let mut cells = [0.0; 3];
+    for k in 0..3 {
+        let count = (length[k] / step[k] - 1e-9).ceil();
+        if count < 0.0 || count.is_nan() {
+            return Err(invalid(
+                "fault support",
+                "the number of cells of the fault support must not be negative",
+            ));
+        }
+        cells[k] = if count == 0.0 { 2.0 } else { count };
+    }
+    Ok(cells)
+}
+
+/// Return the support grid of a fault. The 3 coordinates of the fault use this grid.
+///
+/// `geometry_points` are the world points of the edges, the tips, the depth and all the data,
+/// in this order. A set can be empty. The box is the box of these points, grown and cut to the
+/// model box with `fault_bounding_box_buffer`. The steps are the steps of the Python fault
+/// builder and of the Python grid.
+pub(crate) fn fault_support(
+    bbox: &BoundingBoxEntry,
+    frame: Option<&RigidTransform>,
+    geometry_points: &[Vec<[f64; 3]>],
+    opts: &FaultSupportSettings,
+) -> Result<StructuredGrid3D, ModelError> {
+    let (_, g0_low, g0_cells, g0_step) = base_grid(bbox, opts.buffer, opts.nelements)?;
+    let n0: f64 = g0_cells.iter().product();
+    let g0_high: [f64; 3] = std::array::from_fn(|k| g0_low[k] + g0_cells[k] * g0_step[k]);
+
+    // The box of the points. A NaN is no value, as in `nanmin` and `nanmax`.
+    let (limit_low, limit_high) = grow(bbox.origin, bbox.maximum, opts.fault_bounding_box_buffer);
+    let mut low = [f64::NAN; 3];
+    let mut high = [f64::NAN; 3];
+    if !opts.force_mesh_geometry {
+        for set in geometry_points.iter().filter(|set| !set.is_empty()) {
+            for k in 0..3 {
+                let (mut set_low, mut set_high) = (f64::INFINITY, f64::NEG_INFINITY);
+                for p in set {
+                    set_low = set_low.min(p[k]);
+                    set_high = set_high.max(p[k]);
+                }
+                low[k] = if low[k].is_nan() {
+                    set_low
+                } else {
+                    low[k].min(set_low)
+                };
+                high[k] = if high[k].is_nan() {
+                    set_high
+                } else {
+                    high[k].max(set_high)
+                };
+            }
+            for k in 0..3 {
+                low[k] -= 0.1 * (high[k] - low[k]);
+            }
+            for k in 0..3 {
+                high[k] += 0.1 * (high[k] - low[k]);
+            }
+            for k in 0..3 {
+                low[k] = low[k].max(limit_low[k]);
+                high[k] = high[k].min(limit_high[k]);
+            }
+        }
+    }
+    if low.iter().chain(&high).any(|v| v.is_nan()) {
+        (low, high) = (bbox.origin, bbox.maximum);
+    }
+
+    // The fault buffer, then the local box of the 8 corners.
+    let length = (0..3).fold(f64::NEG_INFINITY, |l, k| l.max(high[k] - low[k]));
+    let (low, high) = enclosure(
+        (
+            low.map(|v| v - length * opts.fault_buffer),
+            high.map(|v| v + length * opts.fault_buffer),
+        ),
+        frame,
+    );
+
+    // The origin, then the maximum, with the step of the model grid.
+    let mut step = g0_step;
+    let extent: [f64; 3] = std::array::from_fn(|k| g0_high[k] - low[k]);
+    cells_for_length(extent, step)?;
+    let extent: [f64; 3] = std::array::from_fn(|k| high[k] - low[k]);
+    let mut cells = cells_for_length(extent, step)?;
+
+    // At least 100 nodes. The extent does not change.
+    while cells.iter().map(|c| c + 1.0).product::<f64>() < 100.0 {
+        let extent: [f64; 3] = std::array::from_fn(|k| cells[k] * step[k]);
+        step = step.map(|s| s * 0.9);
+        cells = cells_for_length(extent, step)?;
+    }
+
+    // The target number of cells of the model grid.
+    if cells.iter().product::<f64>() != n0 {
+        let extent: [f64; 3] = std::array::from_fn(|k| cells[k] * step[k]);
+        let volume: f64 = extent.iter().product();
+        let size = (volume / n0).powf(1.0 / 3.0);
+        for k in 0..3 {
+            let nodes = (extent[k] / size).ceil().max(2.0);
+            step[k] = extent[k] / (nodes - 1.0);
+            cells[k] = nodes - 1.0;
+        }
+    }
+
+    let nodes = cells.map(|c| c + 1.0);
+    let total = nodes[0] * nodes[1] * nodes[2];
+    if total.is_nan() || total > f64::from(u32::MAX) {
+        return Err(ModelError::Core(CoreError::GridTooLarge {
+            nodes: total as u64,
+            max_nodes: u64::from(u32::MAX),
+        }));
+    }
+    Ok(StructuredGrid3D::new(low, nodes.map(|n| n as usize), step))
 }
 
 /// Return the 3 quadrature points of each shared face of a P2 mesh.
@@ -228,6 +378,135 @@ mod tests {
                 .expect("box");
         let grid = support_geometry(&bbox, 0.3, 2000.0).expect("grid");
         check(&grid, &expected);
+    }
+
+    /// Return the 4 point sets of a fault fixture and its settings: the edges, the tips, the
+    /// depth and all the data, as the Python fault builder gives them.
+    fn fault_inputs(
+        fixture: &Value,
+        recipe: &str,
+        fault: &str,
+    ) -> (BoundingBoxEntry, Vec<Vec<[f64; 3]>>, FaultSupportSettings) {
+        let recipe = crate::recipe::parse(recipe, false).expect("recipe");
+        let settings = recipe
+            .model
+            .features
+            .iter()
+            .flatten()
+            .find_map(|feature| match feature {
+                crate::recipe::Feature::Fault(entry) if entry.name == fault => {
+                    Some(entry.settings.clone())
+                }
+                _ => None,
+            })
+            .expect("fault");
+        let vector = |name: &str| -> [f64; 3] {
+            std::array::from_fn(|k| fixture["geometry"][name][k].as_f64().expect("number"))
+        };
+        let (center, normal, slip, strike) = (
+            vector("center"),
+            vector("normal"),
+            vector("slip"),
+            vector("strike"),
+        );
+        let axis = |name: &str| fixture["geometry"][name].as_f64().expect("number");
+        let pair = |direction: [f64; 3], length: f64| {
+            vec![
+                std::array::from_fn(|k| center[k] + direction[k] * length),
+                std::array::from_fn(|k| center[k] - direction[k] * length),
+            ]
+        };
+        let mut data = Vec::new();
+        for job in fixture["jobs"].as_array().expect("jobs") {
+            for table in job["data"].as_object().expect("data").values() {
+                let cols = table["cols"].as_u64().expect("cols") as usize;
+                let values: Vec<f64> = table["values"]
+                    .as_array()
+                    .expect("values")
+                    .iter()
+                    .map(|v| v.as_f64().expect("number"))
+                    .collect();
+                data.extend(values.chunks(cols).map(|row| [row[0], row[1], row[2]]));
+            }
+        }
+        let sets = vec![
+            pair(normal, axis("minor_axis")),
+            pair(strike, 0.5 * axis("major_axis")),
+            pair(slip, axis("intermediate_axis")),
+            data,
+        ];
+        let opts = FaultSupportSettings {
+            buffer: settings.as_ref().and_then(|s| s.buffer).unwrap_or(0.2),
+            nelements: settings
+                .as_ref()
+                .and_then(|s| s.nelements)
+                .unwrap_or(10_000.0),
+            fault_buffer: settings
+                .as_ref()
+                .and_then(|s| s.fault_buffer)
+                .unwrap_or(0.2),
+            fault_bounding_box_buffer: settings
+                .as_ref()
+                .and_then(|s| s.fault_bounding_box_buffer)
+                .unwrap_or(0.2),
+            force_mesh_geometry: settings
+                .as_ref()
+                .and_then(|s| s.force_mesh_geometry)
+                .unwrap_or(false),
+        };
+        (recipe.model.bounding_box, sets, opts)
+    }
+
+    /// Compare `fault_support` with the support of the first job of a fault fixture.
+    fn check_fault(fixture: &str, recipe: &str, fault: &str) {
+        let fixture = reference(fixture);
+        let (bbox, sets, opts) = fault_inputs(&fixture, recipe, fault);
+        let frame =
+            RigidTransform::from_optional(bbox.local_origin, bbox.local_rotation).expect("frame");
+        let grid = fault_support(&bbox, frame.as_ref(), &sets, &opts).expect("grid");
+        check(&grid, &fixture["jobs"][0]);
+    }
+
+    #[test]
+    fn fault_support_of_a_fault_with_a_tip() {
+        check_fault(
+            include_str!("../../tests/data/instructions/an_fault_tip__fault.json"),
+            include_str!("../../../../tests/model_golden/cases/an_fault_tip/recipe.yaml"),
+            "fault",
+        );
+    }
+
+    #[test]
+    fn fault_support_of_a_fault_with_a_drag_displacement() {
+        check_fault(
+            include_str!("../../tests/data/instructions/ex_fault_3_drag_displacement__fault.json"),
+            include_str!(
+                "../../../../tests/model_golden/cases/ex_fault_3_drag_displacement/recipe.yaml"
+            ),
+            "fault",
+        );
+    }
+
+    #[test]
+    fn fault_support_of_a_fault_with_a_minor_axis() {
+        check_fault(
+            include_str!("../../tests/data/instructions/ex_fault_4_minor_axis_3__fault.json"),
+            include_str!(
+                "../../../../tests/model_golden/cases/ex_fault_4_minor_axis_3/recipe.yaml"
+            ),
+            "fault",
+        );
+    }
+
+    #[test]
+    fn fault_support_of_a_fault_with_parameters() {
+        check_fault(
+            include_str!("../../tests/data/instructions/ex_basic_7_fault_parameters_a__fault.json"),
+            include_str!(
+                "../../../../tests/model_golden/cases/ex_basic_7_fault_parameters_a/recipe.yaml"
+            ),
+            "fault",
+        );
     }
 
     #[test]

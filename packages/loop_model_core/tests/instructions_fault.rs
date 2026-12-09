@@ -526,3 +526,581 @@ fn cubic_profile_values() {
         );
     }
 }
+
+// ---------------------------------------------------------------------------------------
+// Rules: settings errors, listed differences, anisotropy, geometry updates and the
+// fallback (spec 019, FR-002, FR-003, FR-005, FR-009, SC-004). Each test name starts with
+// `rules_`.
+// ---------------------------------------------------------------------------------------
+
+use loop_model_core::ModelError;
+use loop_model_core::model::build::Orthogonal;
+use serde_json::json;
+
+/// The columns of the inline data of the recipes that these tests make.
+const COLUMNS: [&str; 9] = [
+    "X",
+    "Y",
+    "Z",
+    "val",
+    "nx",
+    "ny",
+    "nz",
+    "coord",
+    "feature_name",
+];
+
+/// The message of the stub. A test must not pass because of it.
+const STUB: &str = "the fault instructions are not built yet";
+
+/// Return the recipe of the update fixture. It has a box of 10, explicit geometry items
+/// (minor axis 4, centre 5 5 4) and anisotropy 0.
+fn base_recipe() -> Value {
+    reference("ex_fault_4_minor_axis_3__updates")["recipe"].clone()
+}
+
+/// Return the entry of the fault of a recipe.
+fn fault_entry(recipe: &mut Value) -> &mut Value {
+    recipe["model"]["features"]
+        .as_array_mut()
+        .expect("features")
+        .iter_mut()
+        .find(|f| f["kind"] == "fault")
+        .expect("fault entry")
+}
+
+/// Set a setting of the fault.
+fn set_setting(recipe: &mut Value, key: &str, value: Value) {
+    fault_entry(recipe)["settings"][key] = value;
+}
+
+/// Remove settings of the fault.
+fn remove_settings(recipe: &mut Value, keys: &[&str]) {
+    let settings = fault_entry(recipe)["settings"]
+        .as_object_mut()
+        .expect("settings");
+    for key in keys {
+        settings.remove(*key);
+    }
+}
+
+/// Set the geometry updates of the fault.
+fn set_updates(recipe: &mut Value, updates: Value) {
+    fault_entry(recipe)["geometry_updates"] = updates;
+}
+
+/// A data row of the fault. `val` is the value; `normal` and `coord` can be absent.
+fn fault_row(p: [f64; 3], val: f64, normal: Option<[f64; 3]>, coord: Option<f64>) -> Value {
+    let n = |k: usize| normal.map_or(Value::Null, |v| json!(v[k]));
+    json!([
+        p[0],
+        p[1],
+        p[2],
+        val,
+        n(0),
+        n(1),
+        n(2),
+        coord.map_or(Value::Null, |c| json!(c)),
+        "fault"
+    ])
+}
+
+/// Replace the data of the recipe by the rows of the fault and 1 row of the foliation.
+fn set_rows(recipe: &mut Value, rows: &[Value]) {
+    let mut data = rows.to_vec();
+    data.push(json!([8, 5, 5, 0, 0, 0, 1, null, "strati"]));
+    recipe["model"]["data_source"] = json!({
+        "kind": "inline",
+        "dataframe": {"columns": COLUMNS, "data": data},
+    });
+}
+
+/// Give the fault another name in the entries, in the foliation and in the data.
+fn rename_fault(recipe: &mut Value, name: &str) {
+    for feature in recipe["model"]["features"]
+        .as_array_mut()
+        .expect("features")
+    {
+        if feature["name"] == "fault" {
+            feature["name"] = json!(name);
+        }
+        if let Some(faults) = feature["faults"].as_array_mut() {
+            for f in faults.iter_mut().filter(|f| *f == "fault") {
+                *f = json!(name);
+            }
+        }
+    }
+    let frame = &mut recipe["model"]["data_source"]["dataframe"];
+    let column = frame["columns"]
+        .as_array()
+        .and_then(|c| c.iter().position(|n| n == "feature_name"))
+        .expect("feature_name column");
+    for row in frame["data"].as_array_mut().expect("data") {
+        if row[column] == "fault" {
+            row[column] = json!(name);
+        }
+    }
+}
+
+/// Return the result of the instructions of the fault `fault` of a recipe. The factory
+/// panics.
+fn fault_result(recipe: &Value, fault: &str) -> Result<FaultInstructions, ModelError> {
+    let opts = LoadOptions {
+        solved_fields: false,
+        threads: 1,
+    };
+    let engine = Engine::from_recipe_str(
+        &recipe.to_string(),
+        true,
+        None,
+        Arc::new(PanicFactory),
+        opts,
+    )?;
+    engine.fault_instructions(fault)
+}
+
+/// Return the instructions of the fault "fault" of a recipe.
+fn built(recipe: &Value) -> FaultInstructions {
+    fault_result(recipe, "fault").unwrap_or_else(|e| panic!("fault instructions: {e}"))
+}
+
+/// Check for an `Instructions` error of the fault `fault` and return its reason.
+fn failure(recipe: &Value, fault: &str) -> String {
+    match fault_result(recipe, fault) {
+        Err(ModelError::Instructions { feature, reason }) => {
+            assert_eq!(feature, fault, "{reason}");
+            assert_ne!(reason, STUB, "the stub is not a reason");
+            reason
+        }
+        Err(other) => panic!("not an instructions error: {other}"),
+        Ok(_) => panic!("the instructions did not fail"),
+    }
+}
+
+/// True if a warning has the text.
+fn has_warning(instructions: &FaultInstructions, text: &str) -> bool {
+    instructions.warnings.iter().any(|w| w.contains(text))
+}
+
+/// Return the entries of the job 0 with a constant direction.
+fn directions(instructions: &FaultInstructions) -> Vec<([f64; 3], &Orthogonal)> {
+    instructions.jobs[0]
+        .orthogonal
+        .iter()
+        .filter_map(|o| match o.reference {
+            Reference::Direction(d) => Some((d, o)),
+            _ => None,
+        })
+        .collect()
+}
+
+/// The recipe of the anisotropy fixture (trace weight 1.0, dip weight 0.5).
+fn anisotropy_recipe() -> Value {
+    reference("an_fault_throw__anisotropy")["recipe"].clone()
+}
+
+// ---- errors that name the setting ----
+
+#[test]
+fn rules_fault_method_pli_and_p2_give_an_error_with_the_fault_and_the_method() {
+    for method in ["PLI", "P2"] {
+        let mut recipe = base_recipe();
+        set_setting(&mut recipe, "interpolatortype", json!(method));
+        let text = failure(&recipe, "fault");
+        for part in ["interpolatortype", "fault", method] {
+            assert!(text.contains(part), "{method}: {part} is not in {text}");
+        }
+    }
+}
+
+#[test]
+fn rules_fault_position_tolerance_gives_an_error_with_the_name() {
+    let mut as_setting = base_recipe();
+    set_setting(&mut as_setting, "position_tolerance", json!(1.0));
+    let text = failure(&as_setting, "fault");
+    assert!(text.contains("position_tolerance"), "{text}");
+
+    let mut as_model = base_recipe();
+    as_model["model"]["position_tolerance"] = json!(1.0);
+    let text = failure(&as_model, "fault");
+    assert!(text.contains("position_tolerance"), "{text}");
+}
+
+#[test]
+fn rules_fault_orthogonal_sample_rule_gives_an_error_with_the_name() {
+    for rule in ["centroid", "gauss4"] {
+        let mut recipe = base_recipe();
+        set_setting(&mut recipe, "orthogonal_sample_rule", json!(rule));
+        let text = failure(&recipe, "fault");
+        assert!(text.contains("orthogonal_sample_rule"), "{rule}: {text}");
+    }
+}
+
+#[test]
+fn rules_fault_cubic_profile_with_fewer_than_3_constraints_gives_an_error() {
+    let mut recipe = base_recipe();
+    fault_entry(&mut recipe)["profile"] = json!({
+        "type": "displacement",
+        "gx": {
+            "type": "composite",
+            "negative": {
+                "type": "cubic",
+                "constraints": [
+                    {"type": "value", "x": 0.0, "y": -1.0},
+                    {"type": "gradient", "x": 0.0, "y": 0.0},
+                ],
+                "lim": [-1, 1],
+                "max": 999999,
+                "min": -1,
+            },
+            "positive": {"type": "ones"},
+        },
+        "gy": {"type": "ones"},
+        "gz": {"type": "ones"},
+        "scale": 0.5,
+    });
+    // The error can come from the load or from the instructions.
+    match fault_result(&recipe, "fault") {
+        Err(ModelError::Instructions { reason, .. }) => {
+            assert_ne!(reason, STUB, "the stub is not a reason");
+            let text = reason.to_lowercase();
+            assert!(
+                text.contains("constraint") || text.contains("underdetermined"),
+                "{reason}"
+            );
+        }
+        other => panic!("not an instructions error: {:?}", other.map(|_| ())),
+    }
+}
+
+#[test]
+fn rules_fault_instructions_do_not_call_the_method_factory() {
+    // `PanicFactory` stops the test if the engine calls it.
+    let instructions = built(&base_recipe());
+    assert_eq!(instructions.jobs.len(), 3);
+}
+
+// ---- anisotropy ----
+
+#[test]
+fn rules_fault_anisotropy_entries_equal_the_reference() {
+    let expected = reference("an_fault_throw__anisotropy");
+    let instructions = built(&anisotropy_recipe());
+    let entries = directions(&instructions);
+    let wanted = list(&expected["anisotropy"]);
+    assert_eq!(entries.len(), wanted.len(), "number of entries");
+    assert_eq!(
+        instructions.jobs[0].orthogonal.len(),
+        entries.len(),
+        "job 0 has only direction entries"
+    );
+    let grid = &instructions.jobs[0].grid;
+    let cells: usize = grid.nsteps.iter().map(|n| n - 1).product();
+    for ((direction, o), w) in entries.iter().zip(wanted) {
+        let name = w["name"].as_str().expect("name");
+        same_list(&format!("{name} direction"), direction, &w["direction"]);
+        same_numbers(
+            &format!("{name} weight and scale"),
+            &[o.weight, o.scale],
+            &[number(&w["weight"]), number(&w["scale"])],
+        );
+        // Step 1: the points are all the cell centres of the support.
+        assert_eq!(w["step"].as_u64(), Some(1), "{name}: step");
+        assert_eq!(o.points.len(), 3 * cells, "{name}: points");
+    }
+}
+
+#[test]
+fn rules_fault_anisotropy_weight_0_gives_no_entry() {
+    let mut recipe = anisotropy_recipe();
+    set_setting(&mut recipe, "fault_trace_anisotropy", json!(0.0));
+    let instructions = built(&recipe);
+    let entries = directions(&instructions);
+    assert_eq!(entries.len(), 1, "only the dip entry");
+    assert_eq!(entries[0].1.weight, 0.5);
+
+    set_setting(&mut recipe, "fault_dip_anisotropy", json!(0.0));
+    assert!(directions(&built(&recipe)).is_empty());
+}
+
+#[test]
+fn rules_fault_anisotropy_default_is_0_also_after_a_geometry_update() {
+    let mut recipe = base_recipe();
+    remove_settings(
+        &mut recipe,
+        &["fault_trace_anisotropy", "fault_dip_anisotropy"],
+    );
+    assert!(directions(&built(&recipe)).is_empty(), "no update");
+    set_updates(&mut recipe, json!([{"fault_minor_axis": 3.0}]));
+    assert!(directions(&built(&recipe)).is_empty(), "after an update");
+}
+
+#[test]
+fn rules_fault_anisotropy_of_the_recipe_stays_after_an_update() {
+    let before = built(&anisotropy_recipe());
+    let mut recipe = anisotropy_recipe();
+    set_updates(&mut recipe, json!([{"fault_minor_axis": 500.0}]));
+    let after = built(&recipe);
+    let (before, after) = (directions(&before), directions(&after));
+    assert_eq!(after.len(), 2);
+    for ((d_before, o_before), (d_after, o_after)) in before.iter().zip(&after) {
+        same_numbers("direction", d_after, d_before);
+        assert_eq!(o_after.weight, o_before.weight);
+    }
+    assert_eq!([after[0].1.weight, after[1].1.weight], [1.0, 0.5]);
+}
+
+// ---- geometry updates ----
+
+#[test]
+fn rules_fault_geometry_updates_equal_the_reference() {
+    let expected = reference("ex_fault_4_minor_axis_3__updates");
+    // The explicit recipe of the reference.
+    same_fault(&built(&expected["recipe"]), &expected, false);
+
+    // The recipe with the old items and the 2 updates.
+    let mut recipe = base_recipe();
+    set_setting(&mut recipe, "minor_axis", json!(3.0));
+    remove_settings(&mut recipe, &["fault_center"]);
+    set_updates(&mut recipe, expected["updates"].clone());
+    same_fault(&built(&recipe), &expected, false);
+}
+
+#[test]
+fn rules_fault_two_updates_of_one_item_the_last_wins() {
+    let mut recipe = base_recipe();
+    set_updates(
+        &mut recipe,
+        json!([{"fault_minor_axis": 3.0}, {"fault_minor_axis": 4.0}]),
+    );
+    let last_4 = built(&recipe);
+    assert_eq!(last_4.geometry.minor_axis, Some(4.0));
+    set_updates(
+        &mut recipe,
+        json!([{"fault_minor_axis": 4.0}, {"fault_minor_axis": 3.0}]),
+    );
+    assert_eq!(built(&recipe).geometry.minor_axis, Some(3.0));
+}
+
+#[test]
+fn rules_fault_an_update_changes_only_the_items_that_it_names() {
+    let plain = built(&base_recipe());
+    let mut recipe = base_recipe();
+    set_updates(&mut recipe, json!([{"fault_major_axis": 12.0}]));
+    let updated = built(&recipe);
+    assert_eq!(updated.geometry.major_axis, Some(12.0));
+    assert_eq!(updated.geometry.minor_axis, plain.geometry.minor_axis);
+    same_numbers("center", &updated.geometry.center, &plain.geometry.center);
+    same_numbers("normal", &updated.geometry.normal, &plain.geometry.normal);
+    same_numbers("slip", &updated.geometry.slip, &plain.geometry.slip);
+}
+
+#[test]
+fn rules_fault_the_support_does_not_accumulate_over_updates() {
+    let mut one = base_recipe();
+    set_updates(&mut one, json!([{"fault_centre": [5.0, 5.0, 4.0]}]));
+    let mut two = base_recipe();
+    set_updates(
+        &mut two,
+        json!([{"fault_centre": [2.0, 2.0, 2.0]}, {"fault_centre": [5.0, 5.0, 4.0]}]),
+    );
+    let (one, two) = (built(&one), built(&two));
+    for (a, b) in one.jobs.iter().zip(&two.jobs) {
+        same_numbers("origin", &a.grid.origin, &b.grid.origin);
+        same_numbers("step", &a.grid.step_vector, &b.grid.step_vector);
+        assert_eq!(a.grid.nsteps, b.grid.nsteps);
+    }
+}
+
+#[test]
+fn rules_fault_the_strike_vector_update_has_no_effect_and_gives_a_warning() {
+    let mut plain = base_recipe();
+    rename_fault(&mut plain, "ridge");
+    let plain = fault_result(&plain, "ridge").expect("plain");
+
+    let mut recipe = base_recipe();
+    set_updates(
+        &mut recipe,
+        json!([{"fault_strike_vector": [0.0, 1.0, 0.0]}]),
+    );
+    rename_fault(&mut recipe, "ridge");
+    let updated = fault_result(&recipe, "ridge").expect("updated");
+
+    same_numbers("strike", &updated.geometry.strike, &plain.geometry.strike);
+    same_numbers("normal", &updated.geometry.normal, &plain.geometry.normal);
+    same_numbers("slip", &updated.geometry.slip, &plain.geometry.slip);
+    assert!(
+        updated
+            .warnings
+            .iter()
+            .any(|w| w.contains("ridge") && w.contains("fault_strike_vector")),
+        "{:?}",
+        updated.warnings
+    );
+    assert!(plain.warnings.is_empty(), "{:?}", plain.warnings);
+}
+
+// ---- the sign of a computed normal ----
+
+#[test]
+fn rules_fault_computed_normal_has_a_positive_largest_component() {
+    let cases = [
+        [-0.6, 0.0, 0.8],
+        [0.3, 0.4, -0.866_025_403_784_438_6],
+        [0.8, 0.1, -0.5],
+    ];
+    for n in cases {
+        let norm = n.iter().map(|c| c * c).sum::<f64>().sqrt();
+        let n = n.map(|c| c / norm);
+        // The plane through the centre, with 2 orthonormal vectors.
+        let cross = |a: [f64; 3], b: [f64; 3]| {
+            [
+                a[1] * b[2] - a[2] * b[1],
+                a[2] * b[0] - a[0] * b[2],
+                a[0] * b[1] - a[1] * b[0],
+            ]
+        };
+        let u = cross(n, [0.0, 0.0, 1.0]);
+        let len = u.iter().map(|c| c * c).sum::<f64>().sqrt();
+        let u = u.map(|c| c / len);
+        let v = cross(n, u);
+        let centre = [5.0, 5.0, 5.0];
+        let mut rows = vec![];
+        for a in [-3.0, 0.0, 3.0] {
+            for b in [-3.0, 0.0, 3.0] {
+                let p = std::array::from_fn(|k| centre[k] + a * u[k] + b * v[k]);
+                rows.push(fault_row(p, 0.0, None, Some(0.0)));
+            }
+        }
+        let mut recipe = base_recipe();
+        remove_settings(
+            &mut recipe,
+            &["fault_center", "fault_normal_vector", "fault_slip_vector"],
+        );
+        set_rows(&mut recipe, &rows);
+        let instructions = built(&recipe);
+
+        let largest = (0..3)
+            .max_by(|&i, &j| n[i].abs().total_cmp(&n[j].abs()))
+            .expect("component");
+        let sign = n[largest].signum();
+        let wanted = n.map(|c| c * sign);
+        let normal = &instructions.geometry.normal;
+        assert!(normal[largest] > 0.0, "{n:?}: {normal:?}");
+        for k in 0..3 {
+            assert!((normal[k] - wanted[k]).abs() < 1e-8, "{n:?}: {normal:?}");
+        }
+    }
+}
+
+// ---- the fallback and the coordinates with no data ----
+
+/// The recipe of a fault with 1 normal row, no trace and no major axis.
+fn fallback_recipe() -> Value {
+    let mut recipe = base_recipe();
+    remove_settings(
+        &mut recipe,
+        &[
+            "fault_center",
+            "fault_normal_vector",
+            "fault_slip_vector",
+            "major_axis",
+            "minor_axis",
+            "intermediate_axis",
+        ],
+    );
+    let h = std::f64::consts::FRAC_1_SQRT_2;
+    let row = fault_row([5.0, 5.0, 5.0], 0.0, Some([h, 0.0, h]), Some(0.0));
+    set_rows(&mut recipe, &[row]);
+    recipe
+}
+
+/// The length of the vector of row `i` of a normal table.
+fn normal_length(job: &Job, i: usize) -> f64 {
+    let row = &job.data.normal.values[i * 7..i * 7 + 7];
+    row[3..6].iter().map(|c| c * c).sum::<f64>().sqrt()
+}
+
+#[test]
+fn rules_fault_fallback_gives_a_warning_and_the_raw_rows() {
+    let mut recipe = fallback_recipe();
+    // The anisotropy gives no entry in the fallback.
+    set_setting(&mut recipe, "fault_trace_anisotropy", json!(1.0));
+    let instructions = built(&recipe);
+    assert!(
+        has_warning(&instructions, "no trace length and no major axis"),
+        "{:?}",
+        instructions.warnings
+    );
+    let job = &instructions.jobs[0];
+    // The row has a value and a normal. It stays in both tables, without a rescale.
+    assert_eq!(job.data.value.values.len(), 5, "value table");
+    assert_eq!(job.data.normal.values.len(), 7, "normal table");
+    same_numbers("raw row", &job.data.normal.values[..3], &[5.0, 5.0, 5.0]);
+    assert!((normal_length(job, 0) - 1.0).abs() < 1e-6, "no rescale");
+    assert!(job.orthogonal.is_empty(), "no anisotropy in the fallback");
+}
+
+#[test]
+fn rules_fault_fallback_coordinates_1_and_2_have_one_value_row() {
+    let instructions = built(&fallback_recipe());
+    for coordinate in [1, 2] {
+        let job = &instructions.jobs[coordinate];
+        assert_eq!(job.inputs.value.rows, [0], "coordinate {coordinate}");
+        assert_eq!(job.data.value.values.len(), 5, "coordinate {coordinate}");
+        assert!(job.data.normal.values.is_empty(), "coordinate {coordinate}");
+        assert!(
+            job.data.gradient.values.is_empty(),
+            "coordinate {coordinate}"
+        );
+        assert!(job.orthogonal.is_empty(), "coordinate {coordinate}");
+        let g = &job.grid;
+        let node: [f64; 3] =
+            std::array::from_fn(|k| g.origin[k] + (g.nsteps[k] / 2) as f64 * g.step_vector[k]);
+        same_numbers("node", &job.data.value.values[..3], &node);
+        same_numbers(
+            "value and weight",
+            &job.data.value.values[3..5],
+            &[0.0, 1.0],
+        );
+    }
+}
+
+#[test]
+fn rules_fault_a_named_major_axis_removes_the_fallback() {
+    let mut recipe = fallback_recipe();
+    set_updates(&mut recipe, json!([{"fault_major_axis": 10.0}]));
+    let instructions = built(&recipe);
+    assert!(
+        !has_warning(&instructions, "no trace length"),
+        "{:?}",
+        instructions.warnings
+    );
+    assert_eq!(instructions.geometry.major_axis, Some(10.0));
+    // The normal row is divided by 0.5 * minor axis (5): the length is 0.4, not 1.
+    assert!((normal_length(&instructions.jobs[0], 0) - 0.4).abs() < 1e-6);
+    // Coordinate 2 has its 3 value rows.
+    assert_eq!(instructions.jobs[2].data.value.values.len(), 3 * 5);
+}
+
+#[test]
+fn rules_fault_coordinate_0_with_no_data_gives_the_error_no_data() {
+    let mut recipe = base_recipe();
+    set_rows(&mut recipe, &[]);
+    let text = failure(&recipe, "fault");
+    assert!(text.contains("no data"), "{text}");
+}
+
+// ---- the inline fixtures ----
+
+#[test]
+fn rules_fault_points_with_a_pitch_equal_the_reference() {
+    let expected = reference("inline_fault_points_pitch");
+    same_fault(&built(&expected["recipe"]), &expected, false);
+}
+
+#[test]
+fn rules_fault_force_mesh_geometry_equals_the_reference() {
+    let expected = reference("inline_fault_force_mesh");
+    same_fault(&built(&expected["recipe"]), &expected, false);
+}

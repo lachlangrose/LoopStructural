@@ -152,14 +152,6 @@ pub(crate) fn make_job(
     let unsupported = [
         (order.is_none() && settings.cgw.is_some(), "cgw"),
         (order.is_some() && settings.ipw.is_some(), "ipw"),
-        (
-            kwargs.is_some_and(|k| k.rtol.is_some()),
-            "solver_kwargs.rtol",
-        ),
-        (
-            kwargs.is_some_and(|k| k.atol.is_some()),
-            "solver_kwargs.atol",
-        ),
         (settings.position_tolerance.is_some(), "position_tolerance"),
         (
             model.position_tolerance.is_some(),
@@ -263,6 +255,16 @@ pub(crate) fn make_job(
         .map(|n| ("max_iter".to_string(), SettingValue::Int(n)))
         .into_iter()
         .chain([("tol".to_string(), tol)])
+        .chain(
+            kwargs
+                .and_then(|k| k.rtol)
+                .map(|v| ("rtol".to_string(), SettingValue::Float(v))),
+        )
+        .chain(
+            kwargs
+                .and_then(|k| k.atol)
+                .map(|v| ("atol".to_string(), SettingValue::Float(v))),
+        )
         .collect();
 
     let job = Job {

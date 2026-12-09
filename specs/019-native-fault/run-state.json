@@ -28,6 +28,13 @@
       "base": "7a2cdcf7",
       "commit": "055e93d2",
       "review": "pass"
+    },
+    {
+      "wave": 5,
+      "base": "ced5869b",
+      "commit": "pending",
+      "review": "pending",
+      "note": "clippy fails with 3 dead_code errors in support.rs (fault_support unused) until T015; no allow added"
     }
   ],
   "runs": {
@@ -90,6 +97,34 @@
         "model": "sonnet",
         "result": "pass"
       }
+    ],
+    "T006": [
+      {
+        "model": "haiku",
+        "result": "pass"
+      }
+    ],
+    "T011": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T012": [
+      {
+        "model": "sonnet",
+        "result": "fail (allow added)"
+      },
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T013": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
     ]
   },
   "findings": {
@@ -102,7 +137,8 @@
       "W3 T008: dip direction assertion in test_instruction_fixtures.py cannot fail (or endswith dip_anisotropy)",
       "W3 T008: anisotropy scale only checked >0, not min(step)/10",
       "W3 T003: cg_tolerance methods test covers fdi and pli, not p2",
-      "W4 note: legacy dense CG calls in loop_common_core interpolator.rs (~2370,2402,2564,3016) still use tol/inner_tol; outside T004 scope"
+      "W4 note: legacy dense CG calls in loop_common_core interpolator.rs (~2370,2402,2564,3016) still use tol/inner_tol; outside T004 scope",
+      "W5: remove stale #[allow(unused_imports)] on profile_of re-export in instructions/mod.rs (load.rs uses it now)"
     ]
   }
 }

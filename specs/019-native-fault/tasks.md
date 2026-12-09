@@ -100,7 +100,7 @@
     Add test `rules_rtol_and_atol_are_job_settings`: for methods `FDI`, `PLI`, `P2` with settings `{"solver_kwargs": {"rtol": 1e-5, "atol": 1e-6}}`, the job `inputs.settings` has `("rtol", SettingValue::Float(1e-5))` and `("atol", SettingValue::Float(1e-6))`. With neither given, the job has no `rtol` and no `atol` entry.
     Use the helpers of the file: `job(settings, rows)`, `setting(&job, name)`, `point_rows()`.
 
-- [ ] T006 [US1] [S] Write `solver_kwargs.rtol` and `atol` into the foliation job settings.
+- [x] T006 [US1] [S] Write `solver_kwargs.rtol` and `atol` into the foliation job settings.
   - Files: `packages/loop_model_core/src/instructions/mod.rs`
   - Needs: T004, T005
   - Wave: 5
@@ -157,7 +157,7 @@
     `scaled_fallback_row` is true only for the 6 faults of `ex_advanced_1_map_with_faults`.
     `cubic_`: `shell.profile.eval(gx, 0.0, 0.0) * displacement` equals the stored 81 values within `1e-8 * abs(displacement)`.
 
-- [ ] T011 [US4] [M] Test: settings errors, listed differences, anisotropy, geometry updates and fallback (FR-002, FR-003, FR-005, FR-009, SC-004).
+- [x] T011 [US4] [M] Test: settings errors, listed differences, anisotropy, geometry updates and fallback (FR-002, FR-003, FR-005, FR-009, SC-004).
   - Files: `packages/loop_model_core/tests/instructions_fault.rs`
   - Needs: T010
   - Wave: 5
@@ -169,7 +169,7 @@
     Fallback (1 normal row, no trace, no major axis): warning "no trace length and no major axis", raw rows only, coordinates 1 and 2 are jobs with 1 value row 0 and no orthogonality. Coordinate 0 with no data: error "no data". A value row with a normal stays in both tables.
     Also the 2 inline fixtures (`points` with `fault_pitch`, `force_mesh_geometry`).
 
-- [ ] T012 [P] [US4] [M] Make the profile from the recipe, with the cubic solve (plan D2).
+- [x] T012 [P] [US4] [M] Make the profile from the recipe, with the cubic solve (plan D2).
   - Files: `packages/loop_model_core/src/instructions/profile.rs`, `packages/loop_model_core/src/load.rs`
   - Needs: T010
   - Wave: 5
@@ -179,7 +179,7 @@
     Cubic part: `lim` default `[-1, 1]`, `max` 999999, `min` -99999, `value_points` = the value constraints.
     The load now gives `ModelError::Instructions` for a bad profile. No new dependency.
 
-- [ ] T013 [P] [US1] [M] Make the fault support (plan D3, "Support").
+- [x] T013 [P] [US1] [M] Make the fault support (plan D3, "Support").
   - Files: `packages/loop_model_core/src/instructions/support.rs`
   - Needs: T010
   - Wave: 5

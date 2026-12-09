@@ -2,15 +2,14 @@
 
 use crate::error::ModelError;
 use crate::extents::apply_extents;
-use crate::fault::profile::{Profile, Profile1};
 use crate::fault::{BlockSettings, Extension, Fault, FaultChain, GridField};
 use crate::fields_file::{FieldGrid, FieldSupport, SolvedField, SolvedFields};
 use crate::groups::column_groups;
-use crate::instructions::blocked_foliations;
+use crate::instructions::{blocked_foliations, profile_of};
 use crate::mesh::field::{SupportField, TetraField};
 use crate::mesh::search::Search;
 use crate::model::{Feature, Model};
-use crate::recipe::{self, FaultEntry, FunctionSpec, Recipe};
+use crate::recipe::{self, Recipe};
 use loop_common_core::bbox::BoundingBox;
 use loop_common_core::grid::StructuredGrid3D;
 use loop_common_core::mesh::{Order, Orientation, TetraSupport};
@@ -226,88 +225,6 @@ pub(crate) fn empty_model(recipe: &Recipe) -> Result<Model, ModelError> {
         groups: Arc::new(Vec::new()),
         bounds: BoundingBox::new(b.origin, b.maximum)?,
     })
-}
-
-/// A cubic part of a built-in profile.
-fn cubic(w: [f64; 4], lim: [f64; 2], min: f64, max: f64, points: [(f64, f64); 2]) -> Profile1 {
-    Profile1::Cubic {
-        w,
-        lim,
-        min,
-        max,
-        value_points: points.to_vec(),
-    }
-}
-
-/// The profile `BaseFault` (`three` is false) or `BaseFault3D` (`three` is true) of the Python code.
-fn base_profile(three: bool) -> Profile {
-    let (a, b) = (
-        [
-            1.9999999999998892,
-            -2.999999999999839,
-            -2.8257447813134585e-16,
-            0.9999999999999727,
-        ],
-        [
-            1.9999999999998892,
-            2.999999999999839,
-            -2.8257447813134585e-16,
-            -0.9999999999999727,
-        ],
-    );
-    let (pos_lim, neg_lim) = if three {
-        ([-1.0, 1.0], [-1.0, 1.0])
-    } else {
-        ([0.0, 1.0], [-1.0, 0.0])
-    };
-    let (pos_max, neg_min) = if three {
-        (1.0, -1.0)
-    } else {
-        (999999.0, -99999.0)
-    };
-    let positive = cubic(a, pos_lim, -99999.0, pos_max, [(0.0, 1.0), (1.0, 0.0)]);
-    let negative = cubic(b, neg_lim, neg_min, 999999.0, [(0.0, -1.0), (-1.0, 0.0)]);
-    Profile {
-        scale: 0.5,
-        gx: Profile1::Composite {
-            positive: Box::new(positive),
-            negative: Box::new(negative),
-        },
-        gy: if three {
-            Profile1::SmoothPeak
-        } else {
-            Profile1::Ones
-        },
-        gz: Profile1::SmoothPeak,
-    }
-}
-
-/// Make a profile part from a function entry. A cubic with constraints is not supported.
-fn part(f: &FunctionSpec) -> Option<Profile1> {
-    Some(match f {
-        FunctionSpec::Ones(_) => Profile1::Ones,
-        FunctionSpec::Zeros(_) => Profile1::Zeros,
-        FunctionSpec::SmoothPeak(_) => Profile1::SmoothPeak,
-        FunctionSpec::Cubic(_) => return None,
-        FunctionSpec::Composite(c) => Profile1::Composite {
-            positive: Box::new(part(&c.positive)?),
-            negative: Box::new(part(&c.negative)?),
-        },
-    })
-}
-
-/// Make the profile of a fault entry, or `None` if the load cannot make it.
-fn profile_of(entry: &FaultEntry) -> Option<Profile> {
-    match entry.profile.as_ref() {
-        None | Some(recipe::Profile::BaseFault(_)) => Some(base_profile(false)),
-        Some(recipe::Profile::BaseFault3D(_)) => Some(base_profile(true)),
-        Some(recipe::Profile::Displacement(d)) => Some(Profile {
-            scale: d.scale,
-            gx: part(&d.gx)?,
-            gy: part(&d.gy)?,
-            gz: part(&d.gz)?,
-        }),
-    }
 }
 
 /// Make a field on a grid from the values of a solved field.
@@ -608,8 +525,9 @@ pub(crate) fn model_from_fields(
                     && none(&e.faults)
                     && none(&e.abuts)
                     && none(&e.splays);
-                match (simple, profile_of(e), members) {
-                    (true, Some(profile), Some(m)) if m.len() == 3 => {
+                let profile = profile_of(e)?;
+                match (simple, members) {
+                    (true, Some(m)) if m.len() == 3 => {
                         let mut it = m.into_iter();
                         let (Some(a), Some(b), Some(c)) = (it.next(), it.next(), it.next()) else {
                             continue;
