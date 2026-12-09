@@ -98,7 +98,13 @@
     },
     {
       "wave": 16,
-      "base": "f06c3e42edc2ec566c80f53513b06929e45fbdbe"
+      "base": "f06c3e42edc2ec566c80f53513b06929e45fbdbe",
+      "commit": "4f8dacb2713acd0d89725d245f6c4f7a44824821",
+      "review": "pass"
+    },
+    {
+      "wave": 17,
+      "base": "4f8dacb2713acd0d89725d245f6c4f7a44824821"
     }
   ],
   "runs": {
@@ -344,6 +350,10 @@
       {
         "model": "sonnet",
         "result": "pass (plus R4 addition for the lowest group)"
+      },
+      {
+        "model": "sonnet",
+        "result": "pass (fix: check reports dropped features)"
       }
     ],
     "T036": [
@@ -396,6 +406,10 @@
       {
         "model": "sonnet",
         "result": "pass (fix: build order check kept the order, not only the set)"
+      },
+      {
+        "model": "haiku",
+        "result": "pass (fix: build order comment)"
       }
     ],
     "T039": [
@@ -413,13 +427,31 @@
         "model": "sonnet",
         "result": "pass (plus pub mod common answer)"
       }
+    ],
+    "T044": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T047": [
+      {
+        "model": "sonnet",
+        "result": "pass (fails to compile as expected before T048)"
+      }
+    ],
+    "T050": [
+      {
+        "model": "sonnet",
+        "result": "pass (allow removed after orchestrator answer: pub mod convert)"
+      }
     ]
   },
   "findings": {
-    "found": 28,
-    "rejected": 0,
+    "found": 33,
+    "rejected": 1,
     "dropped": 2,
-    "fixed": 7,
+    "fixed": 11,
     "open_minor": [
       "T005: #[allow(clippy::large_enum_variant)] on HistoryEvent (history/mod.rs) keeps the plan D2 types; a Box would change them. User decision.",
       "T012: examples/convert_recipe/main.rs duplicates convert::is_json",
@@ -441,7 +473,8 @@
       "T027: two use lines for crate::recipe in edit.rs",
       "T027: no direct test of the new edit paths (group Setting, Unit data edit, fault Add/Remove errors) - check T030-T041 cover them",
       "T046: sc003 helper uses StandardFactory, not the FDI factory that the Context names",
-      "T036, T035: Mutex workarounds around v3_recipe in instructions.rs and recipe_read.rs are no longer needed after the T012 fix"
+      "T036, T035: Mutex workarounds around v3_recipe in instructions.rs and recipe_read.rs are no longer needed after the T012 fix",
+      "wave 16 review 1 (rejected): build_order has no cut_by edges, so recipe_read cannot assert cut sources first; comment fixed by T035"
     ]
   },
   "checkpoints": {

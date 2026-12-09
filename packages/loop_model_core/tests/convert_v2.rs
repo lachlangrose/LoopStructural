@@ -5,15 +5,20 @@
 
 #![cfg(feature = "recipe")]
 
-#[path = "../examples/convert_recipe/convert.rs"]
-mod convert;
+pub mod common;
 
+use common::v3::convert;
+
+use common::TestFactory;
 use convert::Converted;
+use loop_model_core::Relationship;
+use loop_model_core::api::{LoadOptions, Model};
 use loop_model_core::history::{
     ContactType, FaultEvent, GroupBlock, HistoryEvent, UnconformityEvent, UnitEvent, parse_history,
 };
-use loop_model_core::recipe::{Feature, FoliationEntry, Keep};
-use std::path::Path;
+use loop_model_core::recipe::{Feature, FoliationEntry, Keep, UnconformityType};
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
 /// The head of a version 2 recipe, up to the `model` keys.
 const HEAD: &str = "\
@@ -813,4 +818,358 @@ fn check_truncates_list_changed_gives_one_difference() {
         "difference: {}",
         differences[0]
     );
+}
+
+#[test]
+fn groups_highest_group_onlap_entry_gives_an_onlap_above_its_units() {
+    // `young` is the highest group. The entry of `old` keeps `young` and gives the onlap
+    // between the two groups. The entry of `young` gives the onlap above its units.
+    let body = format!(
+        "{TWO_GROUPS}  unconformities:
+  - {{feature: old, type: onlap, value: 0.0}}
+  - {{feature: young, type: onlap, value: 0.0}}
+"
+    );
+    let c = convert_ok(&body);
+    assert_eq!(group_names(&c), ["old", "young"]);
+    let list = unconformities(&c);
+    assert_eq!(list.len(), 2);
+    assert!(list.iter().all(|u| u.kind == ContactType::Onlap));
+    // The last onlap is directly after the units of the highest group.
+    assert!(matches!(
+        events(&c)[unit_index(&c, "up") + 1],
+        HistoryEvent::Unconformity(_)
+    ));
+    assert_eq!(unit_index(&c, "up") + 2, events(&c).len());
+}
+
+/// The golden cases of SC-001. The fixture of each case is the file with the same name.
+const SC001_CASES: [&str; 10] = [
+    "an_flat_layers",
+    "an_erosional_unconformity",
+    "ex_basic_4_multiple_groups",
+    "ex_basic_5_using_stratigraphic_column",
+    "ex_basic_6_unconformities_and_faults",
+    "ex_advanced_1_map_with_faults",
+    "ex_basic_7_fault_parameters_a",
+    "ex_basic_7_fault_parameters_b",
+    "ex_basic_7_fault_parameters_c",
+    "ex_basic_7_fault_parameters_d",
+];
+
+/// The faulted golden cases of SC-002.
+const SC002_CASES: [&str; 6] = [
+    "ex_basic_6_unconformities_and_faults",
+    "ex_advanced_1_map_with_faults",
+    "ex_basic_7_fault_parameters_a",
+    "ex_basic_7_fault_parameters_b",
+    "ex_basic_7_fault_parameters_c",
+    "ex_basic_7_fault_parameters_d",
+];
+
+/// The folder of the version 2 recipe of a golden case.
+fn case_folder(case: &str) -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../tests/model_golden/cases")
+        .join(case)
+}
+
+/// The fixture of a case. The cases `_b`, `_c` and `_d` of the fault parameters use the
+/// fixture of `_a`, because their data files are the same.
+fn fixture_of(case: &str) -> serde_json::Value {
+    let name = match case {
+        "ex_basic_7_fault_parameters_b"
+        | "ex_basic_7_fault_parameters_c"
+        | "ex_basic_7_fault_parameters_d" => "ex_basic_7_fault_parameters_a",
+        other => other,
+    };
+    let path = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("tests/data/recipe_model")
+        .join(format!("{name}.json"));
+    let text = std::fs::read_to_string(&path)
+        .unwrap_or_else(|e| panic!("cannot read {}: {e}", path.display()));
+    serde_json::from_str(&text).expect("valid JSON")
+}
+
+/// Load the version 3 recipe that the converter makes from a golden case.
+fn load_case(case: &str) -> Model {
+    let recipe = common::v3::v3_recipe(&case_folder(case).join("recipe.yaml"));
+    let options = LoadOptions {
+        solved_fields: false,
+        threads: 1,
+    };
+    Model::from_recipe_file(&recipe, Arc::new(TestFactory), options)
+        .unwrap_or_else(|e| panic!("{case}: {e}"))
+}
+
+/// A number of a fixture. A null is a NaN.
+fn fixture_number(value: &serde_json::Value) -> f64 {
+    match value {
+        serde_json::Value::Null => f64::NAN,
+        serde_json::Value::String(s) if s == "inf" => f64::INFINITY,
+        serde_json::Value::String(s) if s == "-inf" => f64::NEG_INFINITY,
+        other => other.as_f64().expect("a number"),
+    }
+}
+
+/// The families of rows of the prepared data. Each family has the columns that it compares
+/// and the columns that select its rows (a row is in the family if one of them is a number).
+const FAMILIES: [(&str, &[&str], &[&str]); 7] = [
+    ("value", &["X", "Y", "Z", "val", "w"], &["val"]),
+    (
+        "gradient",
+        &["X", "Y", "Z", "gx", "gy", "gz", "w", "polarity"],
+        &["gx", "gy", "gz"],
+    ),
+    (
+        "normal",
+        &["X", "Y", "Z", "nx", "ny", "nz", "w", "polarity"],
+        &["nx", "ny", "nz"],
+    ),
+    (
+        "tangent",
+        &["X", "Y", "Z", "tx", "ty", "tz", "w"],
+        &["tx", "ty", "tz"],
+    ),
+    (
+        "interface",
+        &["X", "Y", "Z", "interface", "w"],
+        &["interface"],
+    ),
+    ("inequality", &["X", "Y", "Z", "l", "u", "w"], &["l", "u"]),
+    ("pairs", &["X", "Y", "Z", "pair_id", "w"], &["pair_id"]),
+];
+
+/// Compare two numbers. A NaN is equal to a NaN. The tolerance is `1e-12 * max(1, |expected|)`.
+fn same_number(actual: f64, expected: f64) -> bool {
+    if expected.is_nan() {
+        actual.is_nan()
+    } else if expected.is_infinite() {
+        actual == expected
+    } else {
+        (actual - expected).abs() <= 1e-12 * expected.abs().max(1.0)
+    }
+}
+
+/// Compare the families of the prepared data of one foliation with the fixture. Add one
+/// text to `failures` for each family that differs.
+fn compare_families(
+    case: &str,
+    feature: &str,
+    actual: &loop_model_core::data::PreparedData,
+    expected: &serde_json::Value,
+    failures: &mut Vec<String>,
+) {
+    let columns = expected["columns"].as_object().expect("columns");
+    let wanted = |name: &str| -> Vec<f64> {
+        columns
+            .get(name)
+            .unwrap_or_else(|| panic!("{case}, {feature}: the fixture has no column {name}"))
+            .as_array()
+            .expect("a column")
+            .iter()
+            .map(fixture_number)
+            .collect()
+    };
+    let found = |name: &str| -> Vec<f64> {
+        actual
+            .columns
+            .iter()
+            .find(|(n, _)| *n == name)
+            .unwrap_or_else(|| panic!("{case}, {feature}: no column {name}"))
+            .1
+            .clone()
+    };
+    for (family, names, selectors) in FAMILIES {
+        let rows = |get: &dyn Fn(&str) -> Vec<f64>| -> Vec<Vec<f64>> {
+            let selected: Vec<Vec<f64>> = selectors.iter().map(|n| get(n)).collect();
+            let values: Vec<Vec<f64>> = names.iter().map(|n| get(n)).collect();
+            let count = values[0].len();
+            (0..count)
+                .filter(|&row| selected.iter().any(|c| !c[row].is_nan()))
+                .map(|row| values.iter().map(|c| c[row]).collect())
+                .collect()
+        };
+        let (a, e) = (rows(&found), rows(&wanted));
+        if a.len() != e.len() {
+            failures.push(format!(
+                "{case}, {feature}, family {family}: {} rows, expected {}",
+                a.len(),
+                e.len()
+            ));
+            continue;
+        }
+        let mut worst: Option<(f64, usize, &str)> = None;
+        for (row, (ra, re)) in a.iter().zip(&e).enumerate() {
+            for (k, (&x, &y)) in ra.iter().zip(re).enumerate() {
+                if !same_number(x, y) {
+                    let difference = if x.is_nan() || y.is_nan() {
+                        f64::INFINITY
+                    } else {
+                        (x - y).abs()
+                    };
+                    if worst.is_none_or(|(w, _, _)| difference > w) {
+                        worst = Some((difference, row, names[k]));
+                    }
+                }
+            }
+        }
+        if let Some((difference, row, name)) = worst {
+            failures.push(format!(
+                "{case}, {feature}, family {family}: largest difference {difference:e} in column {name}, row {row}"
+            ));
+        }
+    }
+}
+
+/// SC-001: the prepared data of each foliation of a converted golden case is that of Python.
+#[test]
+fn sc001_converted_golden_cases_have_the_prepared_data_of_python() {
+    let mut failures = Vec::new();
+    for case in SC001_CASES {
+        let fixture = fixture_of(case);
+        let model = load_case(case);
+        let features = fixture["prepared"].as_object().expect("prepared data");
+        assert!(!features.is_empty(), "{case}: no feature");
+        for (feature, expected) in features {
+            match model.definition().prepared_data(feature) {
+                Ok(data) => compare_families(case, feature, &data, expected, &mut failures),
+                Err(e) => failures.push(format!("{case}, {feature}: {e}")),
+            }
+        }
+    }
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
+}
+
+/// Read a value of the fixture.
+fn read_value<T: serde::de::DeserializeOwned>(value: &serde_json::Value) -> T {
+    serde_json::from_value(value.clone()).unwrap_or_else(|e| panic!("{value}: {e}"))
+}
+
+/// Read one relationship of the fixture. `None` for a kind that SC-002 does not compare.
+fn fixture_relationship(item: &serde_json::Value) -> Option<Relationship> {
+    let text = |key: &str| item[key].as_str().expect("a string").to_string();
+    match item["type"].as_str().expect("a type") {
+        "FaultActs" => Some(Relationship::FaultActs {
+            target: text("target"),
+            fault: text("fault"),
+        }),
+        "Cut" => Some(Relationship::Cut {
+            target: text("target"),
+            entry: read_value(&item["entry"]),
+        }),
+        "UnconformityBase" => Some(Relationship::UnconformityBase {
+            feature: text("feature"),
+            value: item["value"].as_f64().expect("a value"),
+            kind: read_value(&item["kind"]),
+        }),
+        _ => None,
+    }
+}
+
+/// The `faults` lists of the features of a model value, in order.
+fn faults_lists(model: &serde_yaml_ng::Value) -> std::collections::BTreeMap<String, Vec<String>> {
+    model
+        .get("features")
+        .and_then(serde_yaml_ng::Value::as_sequence)
+        .into_iter()
+        .flatten()
+        .map(|feature| {
+            let name = feature["name"].as_str().expect("a name").to_string();
+            let faults = feature
+                .get("faults")
+                .and_then(serde_yaml_ng::Value::as_sequence)
+                .into_iter()
+                .flatten()
+                .map(|f| f.as_str().expect("a fault name").to_string())
+                .collect();
+            (name, faults)
+        })
+        .collect()
+}
+
+/// SC-002: the converted faulted golden cases keep the relations of the version 2 recipe.
+#[test]
+fn sc002_converted_faulted_golden_cases_keep_the_relations() {
+    let mut failures = Vec::new();
+    for case in SC002_CASES {
+        let folder = case_folder(case);
+        let v2_path = folder.join("recipe.yaml");
+        let v2_text = std::fs::read_to_string(&v2_path).expect("read the recipe");
+        let v3_path = common::v3::v3_recipe(&v2_path);
+        // R9: the check gives no difference.
+        match convert::check(&v2_text, false, &v3_path) {
+            Ok(differences) => failures.extend(
+                differences
+                    .into_iter()
+                    .map(|d| format!("{case}: check: {d}")),
+            ),
+            Err(e) => failures.push(format!("{case}: check failed: {e}")),
+        }
+
+        let model = load_case(case);
+        // The relations are equal to the fixture as sets. A self cut of a free feature is
+        // the base of an unconformity.
+        let fixture = fixture_of(case);
+        let expected: Vec<Relationship> = fixture["relationships"]
+            .as_array()
+            .expect("relationships")
+            .iter()
+            .filter_map(fixture_relationship)
+            .collect();
+        let actual: Vec<Relationship> = model
+            .definition()
+            .relationships()
+            .into_iter()
+            .filter_map(|r| match r {
+                Relationship::Cut { target, entry } if target == entry.feature => {
+                    let kind = expected
+                        .iter()
+                        .find_map(|e| match e {
+                            Relationship::UnconformityBase {
+                                feature,
+                                value,
+                                kind,
+                            } if *feature == target && *value == entry.value => Some(*kind),
+                            _ => None,
+                        })
+                        .unwrap_or(UnconformityType::Erosional);
+                    Some(Relationship::UnconformityBase {
+                        feature: target,
+                        value: entry.value,
+                        kind,
+                    })
+                }
+                r @ (Relationship::FaultActs { .. }
+                | Relationship::Cut { .. }
+                | Relationship::UnconformityBase { .. }) => Some(r),
+                _ => None,
+            })
+            .collect();
+        for relation in &expected {
+            if !actual.contains(relation) {
+                failures.push(format!("{case}: the relation is missing: {relation:?}"));
+            }
+        }
+        for relation in &actual {
+            if !expected.contains(relation) {
+                failures.push(format!("{case}: the relation is extra: {relation:?}"));
+            }
+        }
+
+        // The `faults` lists, in order, are those of the version 2 recipe.
+        let v2: serde_yaml_ng::Value = serde_yaml_ng::from_str(&v2_text).expect("YAML");
+        let v3 = serde_yaml_ng::to_value(&model.recipe().model).expect("the model value");
+        let was = faults_lists(&v2["model"]);
+        let now = faults_lists(&v3);
+        for (name, faults) in &now {
+            let before = was.get(name).cloned().unwrap_or_default();
+            if *faults != before {
+                failures.push(format!(
+                    "{case}: feature {name}: the faults are {faults:?}, version 2 has {before:?}"
+                ));
+            }
+        }
+    }
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
 }

@@ -987,7 +987,7 @@ Ids change where the version 2 rule gave -1 or where R5 changed the units:
 |---|---|
 | `update_foliation.rs`, ids of `an_flat_layers` (017 SC-002) | points with reference -1 below `unit_0` expect the basement id |
 | `update_foliation.rs`, hand cases near lines 188 to 274 that expect -1 | top unit open above, basement below, `Blocked` for a group with no function field |
-| `unconformity.rs`, ids of `an_erosional_unconformity` (018 SC-002) | -1 below 0 expects the basement; `upper_0` is dropped (it is under the erosion) |
+| `unconformity.rs`, ids of `an_erosional_unconformity` (018 SC-002) | no change: the group `lower` starts at value 0 and the converted model has no basement, so no reference id changes (wave 16 review) |
 | `unconformity.rs`, ids of `ex_advanced_1_map_processor` (018 SC-006) | `Pyradie_Formation` is the basement: -1 below 0 expects id 0; above 3200.5 expects `Turee_Creek_Group` |
 | `unconformity.rs`, disagreement tests (018 SC-004) | removed |
 | `unconformity.rs`, edits of the list and `SetUnconformity` | replaced by history edits of the unconformity type and position |

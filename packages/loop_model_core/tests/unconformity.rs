@@ -27,12 +27,14 @@ use loop_common_core::factory::{MethodFactory, SupportSpec};
 use loop_common_core::interpolator::Interpolator;
 use loop_interpolation_core::StandardFactory;
 use loop_model_core::data::{CellValue, DataTarget};
+use loop_model_core::edit::HistoryEdit;
 use loop_model_core::error::ModelError;
 use loop_model_core::fault::Region;
+use loop_model_core::history::HistoryEvent;
 use loop_model_core::mesh::field::{FieldEval, SupportField};
 use loop_model_core::recipe::{CutEntry, Feature, Keep};
 use loop_model_core::{
-    Edit, LoadOptions, Model, Relationship, RowEdit, SettingsBlock, UpdateReport,
+    Edit, Effect, LoadOptions, Model, Relationship, RowEdit, SettingsBlock, UpdateReport,
 };
 use std::io::Read;
 use std::path::Path;
@@ -870,6 +872,115 @@ fn us2_a_failed_update_keeps_the_extents_from_before() {
     assert!(report.built.is_empty(), "built: {:?}", report.built);
     assert_eq!(extents(&engine), before_extents);
     assert_eq!(bits(&engine), before_bits);
+}
+
+// ---------------------------------------------------------------- history edits (spec 020)
+
+/// The text of a recipe with two groups: "base" with the unit b1 (thickness 300) and "cover" with the unit
+/// c1. The group "cover" has the base value 500, thus the cover starts at `z = 500`. The two
+/// groups are in values mode and the contact `unc` has the type `kind`.
+fn history_model(events: Vec<serde_json::Value>, features: &[String]) -> String {
+    let rows = [flat_rows("b1", 0.0), flat_rows("c1", 0.0)].concat();
+    let text = with_table(&recipe_text_raw(features), rows);
+    with_history(&text, serde_json::Value::Array(events))
+}
+
+/// The events of `history_model` with no fault.
+fn history_events(kind: &str) -> Vec<serde_json::Value> {
+    vec![
+        unit_event("b1", 1, 300.0, Some(("base", 0.0))),
+        unconformity_event("unc", kind),
+        unit_event("c1", 2, 100.0, Some(("cover", 500.0))),
+    ]
+}
+
+/// The edit `Replace` of the contact `unc`, with the type `kind`.
+fn history_contact(kind: &str) -> Edit {
+    let event = serde_json::json!({"kind": "unconformity", "name": "unc", "type": kind});
+    Edit::History(HistoryEdit::Replace {
+        name: "unc".to_string(),
+        event: serde_json::from_value::<HistoryEvent>(event).expect("an event"),
+    })
+}
+
+/// Check "base" and "cover" at the lattice of `LEVELS`. Both fields are `z`.
+fn assert_history_extents(engine: &Model, base: fn(f64) -> bool, cover: fn(f64) -> bool) {
+    assert_extent(engine, "base", 0.0, base);
+    assert_extent(engine, "cover", 0.0, cover);
+}
+
+#[test]
+fn history_replace_of_a_contact_type_changes_the_extents_and_solves_nothing() {
+    // An erosional contact is at the base of the cover: z = 500.
+    let text = history_model(history_events("erode"), &[]);
+    let (mut engine, _) = built(&text);
+    assert_history_extents(&engine, |z| z <= 500.0, |z| z >= 500.0);
+    let raw = |engine: &Model| ["base", "cover"].map(|n| raw_bits(engine, n));
+    let before = raw(&engine);
+
+    // An onlap contact is at the top of the group below: z = 300.
+    let impact = engine.edit(history_contact("onlap")).expect("a valid edit");
+    assert!(
+        impact
+            .features
+            .iter()
+            .all(|(_, effect)| *effect == Effect::ExtentOnly),
+        "impact: {impact:?}"
+    );
+    let report = engine.update().expect("update");
+
+    assert!(report.built.is_empty(), "built: {:?}", report.built);
+    assert!(report.reports.is_empty());
+    assert!(report.blocked.is_empty(), "blocked: {:?}", report.blocked);
+    assert_history_extents(&engine, |z| z <= 300.0, |z| z >= 300.0);
+    assert_eq!(raw(&engine), before, "a raw field changed");
+
+    // The edit back to erode gives the first extents again.
+    engine.edit(history_contact("erode")).expect("a valid edit");
+    let report = engine.update().expect("update");
+    assert!(report.built.is_empty(), "built: {:?}", report.built);
+    assert_history_extents(&engine, |z| z <= 500.0, |z| z >= 500.0);
+    assert_eq!(raw(&engine), before, "a raw field changed");
+}
+
+#[test]
+fn history_move_of_a_contact_changes_the_cut_of_a_fault_and_solves_nothing() {
+    // The erosional contact truncates each fault that is older than it. The fault f is
+    // younger than `unc`, thus the contact does not cut it.
+    let mut events = history_events("erode");
+    events.insert(2, serde_json::json!({"kind": "fault", "feature": "f"}));
+    let text = history_model(events, &[fault("f")]);
+    let (mut engine, _) = built(&text);
+    let cuts_fault = |engine: &Model| {
+        engine.definition().relationships().iter().any(|r| {
+            matches!(r, Relationship::Cut { target, entry }
+                if target == "f" && entry.feature == "cover")
+        })
+    };
+    assert!(!cuts_fault(&engine));
+    assert_history_extents(&engine, |z| z <= 500.0, |z| z >= 500.0);
+    let raw = |engine: &Model| ["base", "cover"].map(|n| raw_bits(engine, n));
+    let before = raw(&engine);
+
+    // The contact moves after the fault. The list after the removal of `unc` is [b1, f, c1].
+    let edit = Edit::History(HistoryEdit::Move {
+        name: "unc".to_string(),
+        index: 2,
+    });
+    let impact = engine.edit(edit).expect("a valid edit");
+    assert!(
+        impact
+            .features
+            .contains(&("f".to_string(), Effect::ExtentOnly)),
+        "impact: {impact:?}"
+    );
+    let report = engine.update().expect("update");
+
+    assert!(cuts_fault(&engine), "the contact does not cut the fault");
+    assert!(report.built.is_empty(), "built: {:?}", report.built);
+    assert!(report.reports.is_empty());
+    assert_history_extents(&engine, |z| z <= 500.0, |z| z >= 500.0);
+    assert_eq!(raw(&engine), before, "a raw field changed");
 }
 
 // ---------------------------------------------------------------- golden cases

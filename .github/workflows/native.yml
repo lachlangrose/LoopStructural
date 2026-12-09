@@ -83,7 +83,9 @@ jobs:
       - name: Example with no Python
         run: |
           env -i PATH="$HOME/.cargo/bin:/usr/bin:/bin" HOME="$HOME" \
-            cargo run -p loop-model-core --release --example evaluate_recipe -- tests/native/data/example.recipe.yaml
+            cargo run -p loop-model-core --release --example convert_recipe -- tests/native/data/example.recipe.yaml "$RUNNER_TEMP/example.recipe.yaml"
+          env -i PATH="$HOME/.cargo/bin:/usr/bin:/bin" HOME="$HOME" \
+            cargo run -p loop-model-core --release --example evaluate_recipe -- "$RUNNER_TEMP/example.recipe.yaml"
       # Use --release. Debug test runs take many minutes.
       - name: Test, no features
         run: cargo test --manifest-path "$MANIFEST" --workspace --release

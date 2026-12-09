@@ -1,7 +1,7 @@
 //! Helper to make a version 3 recipe from a version 2 recipe file.
 
 #[path = "../../examples/convert_recipe/convert.rs"]
-mod convert;
+pub mod convert;
 
 use std::hash::{DefaultHasher, Hash, Hasher};
 use std::path::{Path, PathBuf};

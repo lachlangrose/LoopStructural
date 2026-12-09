@@ -162,9 +162,10 @@ fn build_order_equals_python_or_follows_the_history() {
             assert_eq!(order, expected, "build order of {file}");
         } else {
             // The history gives the order of the groups, so the order can differ from Python.
-            // For example, in basic_6 the history lists the group of `strati` after the
-            // unconformity group, so `strati` is last here, but Python puts it before the
-            // groups `strati2` to `strati4`.
+            // For example, in basic_6 Python builds `strati2` first, then `fault`, then
+            // `strati`, `strati3`, `nconf` and `strati4`. Rust builds `fault` first, then
+            // `strati2`, `strati3`, `nconf`, `strati4` and `strati` last. `build_order` has
+            // no edge for a plain `cut_by` source, so both orders are valid.
             let mut names = order.clone();
             let mut expected = expected;
             names.sort();

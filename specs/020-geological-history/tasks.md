@@ -518,7 +518,7 @@
   - Context: Remove `test_python_loads_the_saved_recipe` and the fixture that only it uses from `test_recipe_model_fixtures.py`. Remove `test_python_loads_the_built_model` and `test_python_loads_an_unconformity_model` from `test_instruction_fixtures.py`, and each helper or import that only they use.
     Reason (spec 020, Risks): Rust saves version 3 only; Python 1.x cannot read it. Change no other test. Rules: `black`, ruff.
 
-- [ ] T044 [Finish] [M] Convert the example recipe in the CI step "Example with no Python".
+- [x] T044 [Finish] [M] Convert the example recipe in the CI step "Example with no Python".
   - Files: `.github/workflows/native.yml`
   - Needs: T032
   - Wave: 17
@@ -546,7 +546,7 @@
 
 ## Phase 6: Stage S5, history edits and impact
 
-- [ ] T047 [US3] [M] Test: the history edits and their impact (FR-006, FR-019, FR-032; story 3; SC-005).
+- [x] T047 [US3] [M] Test: the history edits and their impact (FR-006, FR-019, FR-032; story 3; SC-005).
   - Files: `packages/loop_model_core/tests/history_edit.rs`, `packages/loop_model_core/tests/unconformity.rs`
   - Needs: T037, T030
   - Wave: 17
@@ -554,6 +554,7 @@
   - Context: `Edit::History(HistoryEdit)` with `HistoryEdit::{Insert { index, event, feature: Option<Box<Feature>>, data: Option<RawTable> }, Remove { name }, Move { name, index }, Replace { name, event }, RenameUnit { name, new_name }}` (plan D12). Model: 2 groups, 1 fault, built with a counting factory.
     Tests `scenario_<n>` (SC-005, one each): 1 colour: 0 solves; 2 thickness in values mode: only that group function is stale; 3 fault moved earlier: the impact report names its new and old users; 4 unconformity inserted in a group: one more group function, named in the impact; 5 rename: the `unit` cells of the model table, the unit table key and the `exclude` names change, 0 solves.
     Tests `edit_valid_<variant>` and `edit_invalid_<variant>` for each variant: unknown name, index out of range, `Replace` of another kind or of a unit `id` (`Edit`), a remove that leaves two unconformities together. A refused edit leaves the model unchanged. Stable ids: a unit inserted below another keeps all other ids (scenario 15). Undo after a failed update restores the boundaries.
+    Timing (wave 16 review): one `#[ignore]` test `sc004_history_colour_edit_is_fast` replaces the removed 017 SC-004 test `us2_unit_edit_is_fast`: a colour edit of a unit, then `update()` takes under 10 ms (print the time; assert only when `LOOP_TIMING_ASSERT` is set, as in the SC-006 tests).
     `unconformity.rs`: tests `history_<case>` replace the removed list edits: `Replace` of an unconformity type (erode to onlap) and `Move` of an unconformity change the extents and solve nothing new where only extents change.
 
 - [ ] T048 [US3] [M] Apply the history edits (plan D12).
@@ -580,12 +581,12 @@
 
 ## Phase 7: Stage S6, success criteria and documents
 
-- [ ] T050 [US1] [M] Test: SC-001 and SC-002 on the converted golden cases.
-  - Files: `packages/loop_model_core/tests/convert_v2.rs`
+- [x] T050 [US1] [M] Test: SC-001 and SC-002 on the converted golden cases.
+  - Files: `packages/loop_model_core/tests/convert_v2.rs`, `packages/loop_model_core/tests/common/v3.rs` (`pub mod convert` only, wave 17 orchestrator answer)
   - Needs: T032, T015
   - Wave: 17
-  - Done when: `cargo test --release --test convert_v2 sc001_ sc002_` passes in `packages/loop_model_core`. If a case fails, STOP and report the case, the feature, the family and the largest difference. Do not change a tolerance.
-  - Context: Cases: `an_flat_layers`, `an_erosional_unconformity`, `ex_basic_4_multiple_groups`, `ex_basic_5_using_stratigraphic_column`, `ex_basic_6_unconformities_and_faults`, `ex_advanced_1_map_with_faults`, `ex_basic_7_fault_parameters_a` to `_d`.
+  - Done when: `cargo test --release --test convert_v2 -- sc001_ sc002_` passes in `packages/loop_model_core`. If a case fails, STOP and report the case, the feature, the family and the largest difference. Do not change a tolerance.
+  - Context: Also (wave 16 review) one test `groups_highest_group_onlap_entry_gives_an_onlap_above_its_units`: a version 2 recipe whose highest column group has an `Onlap` list entry converts to an onlap unconformity event directly after the units of that group (the R4 addition in plan "Answers"). This test passes with no new code. Cases: `an_flat_layers`, `an_erosional_unconformity`, `ex_basic_4_multiple_groups`, `ex_basic_5_using_stratigraphic_column`, `ex_basic_6_unconformities_and_faults`, `ex_advanced_1_map_with_faults`, `ex_basic_7_fault_parameters_a` to `_d`.
     `sc001_`: convert with `common::v3::v3_recipe`, load, and for each foliation compare the families (value, gradient, normal, tangent, interface, inequality, pairs) of `model.definition().prepared_data(name)` with `prepared[name]` (`rows`, `columns`) of `tests/data/recipe_model/<case>.json`, in row order, each number and weight within `1e-12 * max(1, |x|)`, NaN equals NaN.
     `_b`, `_c`, `_d` have no fixture; their `data.csv` is byte-equal to that of `_a`: use the `_a` fixture. If a foliation of these cases is not in it, STOP and report.
     `sc002_`: for the faulted cases, `check` (T032) gives no difference; also the derived `FaultActs` and `Cut` relations and own restrictions equal the fixture `relationships` as sets (a self cut of a free feature counts as `UnconformityBase`), and the derived `faults` order equals the version 2 `faults` list (story 2 scenario 8).

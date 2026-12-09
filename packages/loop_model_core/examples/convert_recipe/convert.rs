@@ -1120,5 +1120,11 @@ pub fn check(v2_text: &str, json: bool, v3_path: &Path) -> Result<Vec<String>, S
             ));
         }
     }
+    // A feature of the version 2 text that the converted recipe does not hold.
+    for name in old.keys().filter(|name| !new.contains_key(*name)) {
+        differences.push(format!(
+            "feature {name}: the feature is in the version 2 recipe and not in the converted recipe"
+        ));
+    }
     Ok(differences)
 }
