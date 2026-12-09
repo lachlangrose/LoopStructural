@@ -74,8 +74,8 @@
     {
       "wave": 11,
       "base": "6364a520",
-      "commit": "pending",
-      "review": "pending",
+      "commit": "ddcf959a",
+      "review": "pass",
       "note": "expected failures until T027/T030: faulted_ (30), gold_uncut_ (2), s3_ (22), engine_update 1; clippy dead_code refresh_faults/link_faults until T027"
     }
   ],
