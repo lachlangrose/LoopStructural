@@ -152,8 +152,7 @@ fn has_note(c: &Converted, texts: &[&str]) -> bool {
 
 /// A column of two parts. The lower group is `old` (with `lo`), the upper group is
 /// `young` (with `up`). The marker between them is an erode.
-const TWO_GROUPS: &str = "\
-  stratigraphic_column:
+const TWO_GROUPS: &str = "\x20 stratigraphic_column:
     elements:
     - {name: lo, id: 1, min_value: 0.0, max_value: 10.0, thickness: 10.0}
     - {name: marker, unconformity_type: erode}
@@ -186,8 +185,7 @@ fn groups_two_parts_give_two_groups() {
 
 #[test]
 fn groups_default_names_come_from_the_top() {
-    let body = "\
-  stratigraphic_column:
+    let body = "\x20 stratigraphic_column:
     elements:
     - {name: lo, id: 1, min_value: 0.0, max_value: 10.0}
     - {name: marker, unconformity_type: erode}
@@ -240,8 +238,7 @@ fn groups_free_feature_onlap_entry_keeps_below() {
 fn groups_age_order_follows_the_cuts() {
     // The column says that `b` is the top group, thus the youngest. But `a` cuts `b` and
     // `b` keeps the part below, so `b` is older. The history has `b` first.
-    let body = "\
-  stratigraphic_column:
+    let body = "\x20 stratigraphic_column:
     elements:
     - {name: ua, id: 1, min_value: 0.0, max_value: 10.0}
     - {name: marker, unconformity_type: erode}
@@ -311,8 +308,7 @@ fn groups_no_unconformity_makes_a_free_feature() {
 
 #[test]
 fn groups_base_value_comes_from_the_list_entry() {
-    let body = "\
-  stratigraphic_column:
+    let body = "\x20 stratigraphic_column:
     elements:
     - {name: lo, id: 1, min_value: 0.0, max_value: 10.0}
     - {name: marker, unconformity_type: erode}
@@ -337,8 +333,7 @@ fn groups_base_value_comes_from_the_list_entry() {
 
 #[test]
 fn groups_base_value_defaults_to_the_lowest_min_value() {
-    let body = "\
-  stratigraphic_column:
+    let body = "\x20 stratigraphic_column:
     elements:
     - {name: lo, id: 1, min_value: 0.0, max_value: 10.0}
     - {name: marker, unconformity_type: onlap}
@@ -357,8 +352,7 @@ fn groups_base_value_defaults_to_the_lowest_min_value() {
 
 #[test]
 fn groups_units_below_the_base_value_are_dropped() {
-    let body = "\
-  stratigraphic_column:
+    let body = "\x20 stratigraphic_column:
     elements:
     - {name: lo, id: 1, min_value: 0.0, max_value: 10.0}
     - {name: marker, unconformity_type: erode}
@@ -379,8 +373,7 @@ fn groups_units_below_the_base_value_are_dropped() {
 
 #[test]
 fn groups_lowest_open_unit_becomes_the_basement() {
-    let body = "\
-  stratigraphic_column:
+    let body = "\x20 stratigraphic_column:
     elements:
     - {name: Basement, id: 0, colour: grey, min_value: -.inf, max_value: 0.0}
     - {name: lo, id: 1, min_value: 0.0, max_value: 10.0}
@@ -403,8 +396,7 @@ fn groups_lowest_open_unit_becomes_the_basement() {
 
 #[test]
 fn groups_no_basement_in_the_column_gives_no_basement_event() {
-    let body = "\
-  stratigraphic_column:
+    let body = "\x20 stratigraphic_column:
     elements:
     - {name: lo, id: 1, min_value: 0.0, max_value: 10.0}
     group_mapping: {Group_0: old}
@@ -421,8 +413,7 @@ fn groups_no_basement_in_the_column_gives_no_basement_event() {
 
 #[test]
 fn groups_duplicate_unit_names_get_the_id() {
-    let body = "\
-  stratigraphic_column:
+    let body = "\x20 stratigraphic_column:
     elements:
     - {name: s, id: 3, min_value: 0.0, max_value: 10.0}
     - {name: marker, unconformity_type: erode}
@@ -453,8 +444,7 @@ fn groups_notes_list_the_free_feature_and_the_dropped_units() {
 /// Two groups with an erode, and the faults of the lists `old_faults` and `young_faults`.
 fn with_faults(old_faults: &str, young_faults: &str, faults: &str, extra: &str) -> String {
     format!(
-        "\
-  stratigraphic_column:
+        "\x20 stratigraphic_column:
     elements:
     - {{name: lo, id: 1, min_value: 0.0, max_value: 10.0}}
     - {{name: marker, unconformity_type: erode}}
@@ -556,8 +546,7 @@ fn faults_cut_that_no_erode_gives_is_an_error() {
 /// the inline table `rows` with these columns. The group has a lower group `old`.
 fn with_rows(columns: &str, rows: &str) -> String {
     format!(
-        "\
-  data_source:
+        "\x20 data_source:
     kind: inline
     dataframe:
       columns: [{columns}]

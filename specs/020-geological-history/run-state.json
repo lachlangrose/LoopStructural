@@ -38,7 +38,13 @@
     },
     {
       "wave": 6,
-      "base": "e0e8d31358e1423ca2172363c503161f403e92e0"
+      "base": "e0e8d31358e1423ca2172363c503161f403e92e0",
+      "commit": "89e15922b473d5fec19f190d33e3cadd87e52f3f",
+      "review": "pass"
+    },
+    {
+      "wave": 7,
+      "base": "89e15922b473d5fec19f190d33e3cadd87e52f3f"
     }
   ],
   "runs": {
@@ -132,18 +138,44 @@
       {
         "model": "sonnet",
         "result": "pass"
+      },
+      {
+        "model": "sonnet",
+        "result": "pass (fixture indent fix)"
+      }
+    ],
+    "T010": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T017": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T014": [
+      {
+        "model": "sonnet",
+        "result": "pass (blocked on T013 fixture fault, then passed)"
       }
     ]
   },
   "findings": {
-    "found": 4,
+    "found": 8,
     "rejected": 0,
     "dropped": 1,
     "fixed": 1,
     "open_minor": [
       "T005: #[allow(clippy::large_enum_variant)] on HistoryEvent (history/mod.rs) keeps the plan D2 types; a Box would change them. User decision.",
       "T012: examples/convert_recipe/main.rs duplicates convert::is_json",
-      "T007: history/mod.rs at/recipe_error/yaml_error repeat recipe.rs helpers (T029 removes old reader)"
+      "T007: history/mod.rs at/recipe_error/yaml_error repeat recipe.rs helpers (T029 removes old reader)",
+      "T009: a trailing onlap with no group above sets group.above and makes the top unit need a thickness (resolve.rs split_groups/derive_group)",
+      "T009: names of unconformities/placeholders are not checked against unit and fault names; positions can be overwritten (resolve.rs check_events)",
+      "T013: groups_lowest_open_unit_becomes_the_basement depends on base_value 0 for a -inf lowest unit (fragile)",
+      "T013: no test for R1 folded foliation -> block feature, or settings"
     ]
   }
 }

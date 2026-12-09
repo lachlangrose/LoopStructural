@@ -1539,4 +1539,367 @@ mod tests {
         let r = ok(&src, &inside(&["a"]));
         assert!(r.history.basement.is_none());
     }
+
+    // Tests of the relations that the history gives (plan D4).
+
+    use crate::recipe::{CutEntry, Keep, UnconformityEntry, UnconformityType};
+
+    fn cut(feature: &str, keep: Keep, value: f64) -> CutEntry {
+        CutEntry {
+            feature: feature.to_string(),
+            keep,
+            value,
+        }
+    }
+
+    fn fault_acts_on(feature: &str, groups: &[&str]) -> String {
+        let list: Vec<String> = groups.iter().map(|g| format!("\"{g}\"")).collect();
+        format!(
+            r#"{{"kind":"fault","feature":"{feature}","acts_on":[{}]}}"#,
+            list.join(",")
+        )
+    }
+
+    /// An erode with an optional list of the faults that it truncates.
+    fn erode_truncating(name: &str, truncates: Option<&[&str]>) -> String {
+        match truncates {
+            None => unconformity(name, "erode"),
+            Some(list) => {
+                let list: Vec<String> = list.iter().map(|f| format!("\"{f}\"")).collect();
+                format!(
+                    r#"{{"kind":"unconformity","name":"{name}","type":"erode","truncates":[{}]}}"#,
+                    list.join(",")
+                )
+            }
+        }
+    }
+
+    /// The model of story 2. The history is:
+    /// 0 a, 1 b (group G0), 2 erode E1, 3 c, 4 d (group G1), 5 fault F1, 6 fault F2,
+    /// 7 onlap O1, 8 e (group G2), 9 fault F3.
+    /// The base values of the groups are 0, 100 and 200. The boundaries are
+    /// G0 `[0, 10, 30]`, G1 `[100, 130, 170]` and G2 `[200, 250]`.
+    /// `f1_event` is the fault event of F1.
+    fn story_events(f1_event: String) -> Vec<String> {
+        vec![
+            unit_group("a", Some(10.0), r#"{"name":"G0"}"#),
+            unit("b", Some(20.0), ""),
+            unconformity("E1", "erode"),
+            unit_group("c", Some(30.0), r#"{"name":"G1","base_value":100.0}"#),
+            unit("d", Some(40.0), ""),
+            f1_event,
+            fault_event("F2"),
+            unconformity("O1", "onlap"),
+            unit_group("e", Some(50.0), r#"{"name":"G2","base_value":200.0}"#),
+            fault_event("F3"),
+        ]
+    }
+
+    fn story_source(events: &[String], faults: [&str; 3], free: &[&str]) -> HistoryRecipe {
+        let mut features = vec![
+            fault_feature("F1", faults[0]),
+            fault_feature("F2", faults[1]),
+            fault_feature("F3", faults[2]),
+        ];
+        features.extend(free.iter().map(|f| f.to_string()));
+        let refs: Vec<&str> = features.iter().map(String::as_str).collect();
+        source(events, &refs)
+    }
+
+    fn story(faults: [&str; 3]) -> HistoryRecipe {
+        story_source(&story_events(fault_event("F1")), faults, &[])
+    }
+
+    fn story_tables() -> Tables {
+        inside(&["a", "b", "c", "d", "e"])
+    }
+
+    fn find<'a>(r: &'a Resolved, name: &str) -> &'a Feature {
+        let features = r.recipe.model.features.as_deref().unwrap_or(&[]);
+        match features.iter().find(|f| f.name() == name) {
+            Some(f) => f,
+            None => panic!("the resolved recipe has no feature '{name}'"),
+        }
+    }
+
+    fn faults_of(r: &Resolved, name: &str) -> Vec<String> {
+        find(r, name).faults_and_frame().0.to_vec()
+    }
+
+    fn cuts_of(r: &Resolved, name: &str) -> Vec<CutEntry> {
+        find(r, name).cuts_and_regions().0.to_vec()
+    }
+
+    fn restricted(r: &Resolved) -> Vec<UnconformityEntry> {
+        let mut list = r.recipe.model.unconformities.clone().unwrap_or_default();
+        list.sort_by(|a, b| a.value.total_cmp(&b.value));
+        list
+    }
+
+    fn strings(items: &[&str]) -> Vec<String> {
+        items.iter().map(|s| s.to_string()).collect()
+    }
+
+    #[test]
+    fn relations_levels_and_positions() {
+        let r = ok(&story(["", "", ""]), &story_tables());
+        assert_eq!(r.history.levels, [strings(&["F1", "F2"]), strings(&["F3"])]);
+        let positions = &r.history.positions;
+        assert_eq!(positions["E1"], 2);
+        assert_eq!(positions["F1"], 5);
+        assert_eq!(positions["F2"], 6);
+        assert_eq!(positions["O1"], 7);
+        assert_eq!(positions["F3"], 9);
+    }
+
+    #[test]
+    fn relations_fault_acts_on_the_groups_before_it() {
+        let r = ok(&story(["", "", ""]), &story_tables());
+        // The restore order with no stated relation: the larger position first.
+        assert_eq!(faults_of(&r, "G0"), strings(&["F3", "F2", "F1"]));
+        assert_eq!(faults_of(&r, "G1"), strings(&["F3", "F2", "F1"]));
+        assert_eq!(faults_of(&r, "G2"), strings(&["F3"]));
+    }
+
+    #[test]
+    fn relations_two_faults_of_one_level_have_no_relation() {
+        let r = ok(&story(["", "", ""]), &story_tables());
+        for name in ["F1", "F2", "F3"] {
+            assert!(faults_of(&r, name).is_empty(), "{name} has a faults list");
+            assert!(cuts_of(&r, name).is_empty(), "{name} has a cut_by list");
+        }
+    }
+
+    #[test]
+    fn relations_acts_on_replaces_the_position() {
+        let events = story_events(fault_acts_on("F1", &["G1"]));
+        let r = ok(&story_source(&events, ["", "", ""], &[]), &story_tables());
+        assert_eq!(faults_of(&r, "G0"), strings(&["F3", "F2"]));
+        assert_eq!(faults_of(&r, "G1"), strings(&["F3", "F2", "F1"]));
+        assert_eq!(faults_of(&r, "G2"), strings(&["F3"]));
+    }
+
+    #[test]
+    fn relations_displaces_sets_the_restore_order() {
+        // F1 is in F2.faults: F1 displaces F2, so the model restores F1 before F2.
+        let r = ok(&story(["", r#","faults":["F1"]"#, ""]), &story_tables());
+        assert_eq!(faults_of(&r, "G0"), strings(&["F3", "F1", "F2"]));
+        assert_eq!(faults_of(&r, "G1"), strings(&["F3", "F1", "F2"]));
+        assert_eq!(faults_of(&r, "G2"), strings(&["F3"]));
+        assert_eq!(faults_of(&r, "F2"), strings(&["F1"]));
+    }
+
+    #[test]
+    fn relations_abuts_sets_the_restore_order() {
+        let abuts = r#","abuts":[{"fault":"F2","side":1}]"#;
+        let r = ok(&story([abuts, "", ""]), &story_tables());
+        assert_eq!(faults_of(&r, "G0"), strings(&["F3", "F1", "F2"]));
+        assert_eq!(faults_of(&r, "G1"), strings(&["F3", "F1", "F2"]));
+    }
+
+    #[test]
+    fn relations_splays_sets_the_restore_order() {
+        let splays = r#","splays":["F2"]"#;
+        let r = ok(&story([splays, "", ""]), &story_tables());
+        assert_eq!(faults_of(&r, "G0"), strings(&["F3", "F1", "F2"]));
+        assert_eq!(faults_of(&r, "G1"), strings(&["F3", "F1", "F2"]));
+    }
+
+    #[test]
+    fn relations_abuts_an_earlier_level_is_accepted() {
+        let abuts = r#","abuts":[{"fault":"F1","side":-1}]"#;
+        let r = ok(&story(["", "", abuts]), &story_tables());
+        assert_eq!(faults_of(&r, "G0"), strings(&["F3", "F2", "F1"]));
+    }
+
+    #[test]
+    fn relations_error_cycle_of_faults() {
+        let src = story([r#","faults":["F2"]"#, r#","faults":["F1"]"#, ""]);
+        let (_, reason) = err(&src, &story_tables());
+        assert!(reason.contains("cycle"), "reason: {reason}");
+        assert!(reason.contains("F1") && reason.contains("F2"), "{reason}");
+    }
+
+    #[test]
+    fn relations_error_abuts_a_later_level() {
+        let abuts = r#","abuts":[{"fault":"F3","side":1}]"#;
+        let (_, reason) = err(&story([abuts, "", ""]), &story_tables());
+        assert!(reason.contains("F1") && reason.contains("F3"), "{reason}");
+    }
+
+    #[test]
+    fn relations_error_splays_from_a_later_level() {
+        let splays = r#","splays":["F3"]"#;
+        let (_, reason) = err(&story(["", splays, ""]), &story_tables());
+        assert!(reason.contains("F2") && reason.contains("F3"), "{reason}");
+    }
+
+    #[test]
+    fn relations_cuts_of_the_group_functions() {
+        let r = ok(&story(["", "", ""]), &story_tables());
+        // G0: the erode E1 adds a cut. The onlap O1 is not directly above G0,
+        // so it adds the cut of the group below it, and the walk stops.
+        assert_eq!(
+            cuts_of(&r, "G0"),
+            [cut("G1", Keep::Below, 100.0), cut("G1", Keep::Below, 170.0)]
+        );
+        // G1: the onlap O1 is directly above G1. Its own restriction covers it.
+        assert!(cuts_of(&r, "G1").is_empty());
+        // G2: the onlap O1 is directly below G2.
+        assert_eq!(cuts_of(&r, "G2"), [cut("G1", Keep::Above, 170.0)]);
+    }
+
+    #[test]
+    fn relations_own_restrictions_of_the_unconformities() {
+        let r = ok(&story(["", "", ""]), &story_tables());
+        let entry = |value: f64, kind: UnconformityType| UnconformityEntry {
+            feature: "G1".to_string(),
+            kind,
+            value,
+        };
+        assert_eq!(
+            restricted(&r),
+            [
+                entry(100.0, UnconformityType::Erosional),
+                entry(170.0, UnconformityType::Onlap)
+            ]
+        );
+    }
+
+    #[test]
+    fn relations_no_cut_slot_when_all_values_are_known() {
+        let r = ok(&story(["", "", ""]), &story_tables());
+        assert!(r.slots.is_empty());
+    }
+
+    /// The model of the truncation tests. The history is:
+    /// 0 a (group G0), 1 fault F1, 2 erode E1, 3 c (group G1), 4 fault F2,
+    /// 5 erode E2, 6 d (group G2). The base values are 0, 100 and 200.
+    fn truncation(e1: &str, e2: &str) -> HistoryRecipe {
+        let events = [
+            unit_group("a", Some(10.0), r#"{"name":"G0"}"#),
+            fault_event("F1"),
+            e1.to_string(),
+            unit_group("c", Some(20.0), r#"{"name":"G1","base_value":100.0}"#),
+            fault_event("F2"),
+            e2.to_string(),
+            unit_group("d", Some(30.0), r#"{"name":"G2","base_value":200.0}"#),
+        ];
+        let features = [fault_feature("F1", ""), fault_feature("F2", "")];
+        let refs: Vec<&str> = features.iter().map(String::as_str).collect();
+        source(&events, &refs)
+    }
+
+    fn truncation_tables() -> Tables {
+        inside(&["a", "c", "d"])
+    }
+
+    #[test]
+    fn relations_erode_truncates_the_older_faults() {
+        let src = truncation(&erode_truncating("E1", None), &erode_truncating("E2", None));
+        let r = ok(&src, &truncation_tables());
+        // The nearest erode is first.
+        assert_eq!(
+            cuts_of(&r, "F1"),
+            [cut("G1", Keep::Below, 100.0), cut("G2", Keep::Below, 200.0)]
+        );
+        assert_eq!(cuts_of(&r, "F2"), [cut("G2", Keep::Below, 200.0)]);
+        assert_eq!(faults_of(&r, "G0"), strings(&["F2", "F1"]));
+        assert_eq!(faults_of(&r, "G1"), strings(&["F2"]));
+        assert!(faults_of(&r, "G2").is_empty());
+    }
+
+    #[test]
+    fn relations_truncates_replaces_the_position() {
+        let src = truncation(
+            &erode_truncating("E1", Some(&[])),
+            &erode_truncating("E2", Some(&["F2"])),
+        );
+        let r = ok(&src, &truncation_tables());
+        assert!(cuts_of(&r, "F1").is_empty());
+        assert_eq!(cuts_of(&r, "F2"), [cut("G2", Keep::Below, 200.0)]);
+    }
+
+    #[test]
+    fn relations_onlap_truncates_no_fault() {
+        let src = truncation(&unconformity("E1", "onlap"), &unconformity("E2", "onlap"));
+        let r = ok(&src, &truncation_tables());
+        assert!(cuts_of(&r, "F1").is_empty());
+        assert!(cuts_of(&r, "F2").is_empty());
+    }
+
+    #[test]
+    fn relations_free_feature_keeps_its_own_lists() {
+        let free = foliation_feature(
+            "free",
+            r#","faults":["F1"],"cut_by":[{"feature":"G0","keep":"below","value":1.0}]"#,
+        );
+        let src = story_source(&story_events(fault_event("F1")), ["", "", ""], &[&free]);
+        let r = ok(&src, &story_tables());
+        assert_eq!(faults_of(&r, "free"), strings(&["F1"]));
+        assert_eq!(cuts_of(&r, "free"), [cut("G0", Keep::Below, 1.0)]);
+        // The group functions do not list the free feature.
+        assert!(!faults_of(&r, "G0").contains(&"free".to_string()));
+    }
+
+    #[test]
+    fn relations_nan_value_gives_a_cut_slot() {
+        // G1 has no thickness for c, so its mode is interfaces and its boundaries are NaN.
+        let events = [
+            unit_group("a", Some(10.0), r#"{"name":"G0"}"#),
+            fault_event("F1"),
+            unconformity("E1", "erode"),
+            unit_group("c", None, r#"{"name":"G1"}"#),
+            unit("d", None, ""),
+        ];
+        let features = [fault_feature("F1", "")];
+        let refs: Vec<&str> = features.iter().map(String::as_str).collect();
+        let src = source(&events, &refs);
+        let t = tables(&[
+            ("a", "inside", f64::NAN),
+            ("c", "inside", f64::NAN),
+            ("d", "orientation", f64::NAN),
+        ]);
+        let r = ok(&src, &t);
+        assert_eq!(r.history.groups[1].mode, GroupMode::Interfaces);
+        let mut slots: Vec<(String, String, usize, String, usize)> = r
+            .slots
+            .iter()
+            .map(|s| {
+                let place = match s.place {
+                    CutPlace::CutBy(i) => ("cut_by".to_string(), i),
+                    CutPlace::Unconformity(i) => ("unconformity".to_string(), i),
+                };
+                (
+                    s.target.clone(),
+                    place.0,
+                    place.1,
+                    s.group.clone(),
+                    s.boundary,
+                )
+            })
+            .collect();
+        slots.sort();
+        let expected = |target: &str, place: &str| {
+            (
+                target.to_string(),
+                place.to_string(),
+                0,
+                "G1".to_string(),
+                0,
+            )
+        };
+        assert_eq!(
+            slots,
+            [
+                expected("F1", "cut_by"),
+                expected("G0", "cut_by"),
+                expected("G1", "unconformity")
+            ]
+        );
+        let cuts = cuts_of(&r, "F1");
+        assert_eq!(cuts.len(), 1);
+        assert_eq!(cuts[0].feature, "G1");
+        assert!(cuts[0].value.is_nan());
+    }
 }

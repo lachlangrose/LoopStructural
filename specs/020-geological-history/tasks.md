@@ -170,7 +170,7 @@
     Until T029, `ModelSection` still has `stratigraphic_column`: set it to `ColumnEntry { elements: Vec::new(), group_mapping: BTreeMap::new() }`.
     Rules: `///` docs; no panic; clippy, fmt.
 
-- [ ] T010 [US2] [M] Test: relations from the history and the resolved recipe, as unit tests in `resolve.rs` (FR-014 to FR-016, FR-025 to FR-027; story 2 scenarios 1 to 6; SC-004).
+- [x] T010 [US2] [M] Test: relations from the history and the resolved recipe, as unit tests in `resolve.rs` (FR-014 to FR-016, FR-025 to FR-027; story 2 scenarios 1 to 6; SC-004).
   - Files: `packages/loop_model_core/src/history/resolve.rs`
   - Needs: T009
   - Wave: 7
@@ -217,7 +217,7 @@
     R6: fault after the youngest group of its users, in the reverse of the `faults` list. R7: `acts_on` and `truncates` written only for a difference; an impossible fault cut is an error. R8: `val` row gives kind `value` (unit of the interval, else the lowest unit); vector row gives `orientation` (lowest unit); both gives two rows, value first; `interface`, `l`, `u`, `pair_id` or `tangent` on such a row is an error.
     Golden: for each folder of `../../tests/model_golden/cases/*/recipe.yaml`, `convert` gives `Ok` and `parse_history` accepts the written text. If a case fails, the test names it.
 
-- [ ] T014 [US1] [M] Implement the converter rules R1 to R5 and R10 (plan D6).
+- [x] T014 [US1] [M] Implement the converter rules R1 to R5 and R10 (plan D6).
   - Files: `packages/loop_model_core/examples/convert_recipe/convert.rs`
   - Needs: T013
   - Wave: 7
@@ -252,7 +252,7 @@
     `pub(crate) fn boundary_reports(source: &HistoryRecipe, history: &History, tables: &BTreeMap<DataTarget, Arc<RawTable>>, group: &str, field: &dyn Fn(&[[f64; 3]]) -> Vec<f64>) -> Result<Vec<BoundaryReport>, ModelError>`.
     `lib.rs`: `#[cfg(feature = "recipe")] pub mod observations;` and re-export `GroupReport, BoundaryReport, ThicknessReport, ExcludedObservation, OPEN_BOUND`. Rules: `///` docs; clippy, fmt.
 
-- [ ] T017 [US1] [M] Test: observations to rows and the report, as unit tests in `observations.rs` (FR-007 to FR-010, FR-028, FR-029, FR-031, FR-033; OP1, OP7, OP13).
+- [x] T017 [US1] [M] Test: observations to rows and the report, as unit tests in `observations.rs` (FR-007 to FR-010, FR-028, FR-029, FR-031, FR-033; OP1, OP7, OP13).
   - Files: `packages/loop_model_core/src/observations.rs`
   - Needs: T016, T009
   - Wave: 7
