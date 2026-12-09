@@ -109,8 +109,8 @@
     {
       "wave": 16,
       "base": "58a8ad36",
-      "commit": "pending",
-      "review": "pending",
+      "commit": "264ac6d2",
+      "review": "pass",
       "checkpoint": "S4: instructions_fault pass, gold_cut_ pass; s4_ load test waits for T035"
     }
   ],
@@ -345,7 +345,7 @@
     ]
   },
   "findings": {
-    "found": 27,
+    "found": 30,
     "rejected": 0,
     "dropped": 0,
     "fixed": 2,
@@ -370,7 +370,10 @@
       "W14 T027: evaluate_displacement skips an unbuilt fault silently (evaluate_fault_displacement errors); optional not_built error",
       "W14 T027: a non-stale foliation is not rebuilt if its fault was rebuilt in the same update but not in the chain (guard: stale if any listed fault in report.built)",
       "W15 T029: gold_cut ids test ignores the value of ColumnElement::Unconformity (levels only from foliation cut values); stricter, not weaker",
-      "W15 T029: gold_cut tests take ~5 min (central differences over 500k points)"
+      "W15 T029: gold_cut tests take ~5 min (central differences over 500k points)",
+      "W16 T030: refresh_faults makes a new Arc<Fault> on every update for faults with cuts (cost only; doc rule)",
+      "W16 T030: a fault lost by apply_extents (cut source lost) stays in fault_indices; evaluate_displacement still moves points (short-lived)",
+      "W16 T029: NaN-edge filter also removes the margin shell at the box faces (wider than the stated reason)"
     ]
   },
   "open_decisions": [
