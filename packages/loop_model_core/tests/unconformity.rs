@@ -652,11 +652,34 @@ fn assert_stays(before: &[f64], after: &[f64]) {
     assert!(stayed > 0, "no point stays");
 }
 
+/// The values of the raw field of a feature at the lattice of `LEVELS`, as bits. The raw
+/// field has no region. Thus an edit of extents must not change these values.
+fn raw_bits(engine: &Engine, feature: &str) -> Vec<u64> {
+    let mut features = engine.model().features.iter().flatten();
+    let found = features
+        .find(|f| f.name == feature)
+        .expect("a built feature");
+    // The field reads the point as it is only if no fault moves it.
+    assert!(found.order.is_empty(), "{feature} has faults");
+    let values: Vec<f64> = lattice(&LEVELS)
+        .as_chunks::<3>()
+        .0
+        .iter()
+        .map(|&p| found.field.value(p))
+        .collect();
+    assert!(
+        values.iter().any(|v| v.is_finite()),
+        "{feature}: no value to compare"
+    );
+    values.into_iter().map(f64::to_bits).collect()
+}
+
 /// Build the model, apply an edit of extents and update. The update must solve nothing.
 fn check_extent_edit(text: &str, before: &State, edit: Edit, after: &State) {
     let (mut engine, _) = built(text);
     assert_state(&engine, before);
-    let (base, old) = (values(&engine, "base"), values(&engine, "old"));
+    let raw = |engine: &Engine| ["base", "old"].map(|n| raw_bits(engine, n));
+    let before_raw = raw(&engine);
 
     engine.edit(edit).expect("a valid edit");
     let report = engine.update().expect("update");
@@ -665,8 +688,7 @@ fn check_extent_edit(text: &str, before: &State, edit: Edit, after: &State) {
     assert!(report.reports.is_empty());
     assert!(report.blocked.is_empty(), "blocked: {:?}", report.blocked);
     assert_state(&engine, after);
-    assert_stays(&base, &values(&engine, "base"));
-    assert_stays(&old, &values(&engine, "old"));
+    assert_eq!(raw(&engine), before_raw, "a raw field changed");
 }
 
 /// The list entry of `edit_model`.
