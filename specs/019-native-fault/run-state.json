@@ -8,12 +8,42 @@
     {
       "wave": 1,
       "base": "36e5f12b",
-      "commit": "pending",
+      "commit": "0c8ec610",
       "review": "skipped (no code)"
+    },
+    {
+      "wave": 2,
+      "base": "0c8ec610",
+      "commit": "pending",
+      "review": "pending"
     }
   ],
   "runs": {
     "T001": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T002": [
+      {
+        "model": "haiku",
+        "result": "pass (asked once, 3rd file added)"
+      }
+    ],
+    "T005": [
+      {
+        "model": "haiku",
+        "result": "pass"
+      }
+    ],
+    "T007": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T009": [
       {
         "model": "sonnet",
         "result": "pass"

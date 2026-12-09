@@ -1601,6 +1601,7 @@ fn parse_job(i: usize, v: &Bound<'_, PyAny>, nfaults: usize) -> PyResult<Job> {
     let target = match parse_target(&format!("{ctx} key 'target'"), &k(0, "target")?)? {
         Reference::Feature(i) => Target::Feature(i),
         Reference::FaultMember { fault, coordinate } => Target::FaultMember { fault, coordinate },
+        Reference::Direction(_) => return Err(bad(&ctx, "a target cannot be a direction")),
     };
     let gf = parse_grid_with(&format!("{ctx} key 'grid'"), &k(2, "grid")?, false)?;
     let grid = gf.grid;

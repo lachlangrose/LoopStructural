@@ -107,7 +107,7 @@ fn frame_values(view: &Model, r: &Reference, p: &[V3], threads: usize) -> Vec<f6
         Reference::Feature(i) => view
             .feature_values(*i, p, threads)
             .expect("fold frame feature exists"),
-        Reference::FaultMember { .. } => vec![f64::NAN; p.len()],
+        Reference::FaultMember { .. } | Reference::Direction(_) => vec![f64::NAN; p.len()],
     }
 }
 
@@ -118,7 +118,7 @@ fn frame_gradients(view: &Model, r: &Reference, scale: f64, p: &[V3], threads: u
                 .expect("fold frame feature exists")
                 .0
         }
-        Reference::FaultMember { .. } => vec![[f64::NAN; 3]; p.len()],
+        Reference::FaultMember { .. } | Reference::Direction(_) => vec![[f64::NAN; 3]; p.len()],
     }
 }
 

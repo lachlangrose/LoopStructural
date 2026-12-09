@@ -9,6 +9,22 @@ file has the key ``cuts``: for each region of the foliation, in order, the
 ``source`` feature, the ``value`` and the side to ``keep`` (``above`` or
 ``below``). The script removes the regions before it makes the job.
 
+For each fault of ``FAULT_CASES`` it writes ``<case>__<fault>.json``. The script
+makes the fault jobs with ``make_fault_jobs`` (no solve). The keys are:
+
+- ``feature``, ``geometry`` (``center``, ``normal``, ``slip``, ``strike``,
+  ``major_axis``, ``minor_axis`` and ``intermediate_axis`` of the ``FaultBuilder``).
+- ``order``: the coordinates in solve order, from the orthogonality references.
+- ``cuts``: as for the foliations. The script removes the regions of the 3
+  members before it makes the jobs.
+- ``displacement``, ``profile`` and ``steps`` of the fault shell.
+- ``scaled_fallback_row``: true if the raw data of the fault has no coordinate 0
+  normal row. The script then multiplies ``nx, ny, nz`` of the builder table by 4.
+- ``jobs``: the 3 jobs. Each job has the keys of a foliation job file and
+  ``orthogonal``, a list of ``coordinate``, ``points``, ``weight`` and ``scale``.
+  The ``settings`` of a job also hold ``rtol`` and ``atol`` of the recipe
+  ``solver_kwargs``. The Python native jobs drop them.
+
 ``rotated_box.json`` is the support grid and the data tables of an FDI
 interpolator for a box with a rotation. It also holds the recipe of that model.
 Its keys are ``recipe``, ``feature``, the support keys and ``data``.
@@ -64,9 +80,34 @@ CUT_CASES = {
     "ex_basic_5_using_stratigraphic_column": ("strati2", "strati"),
     "ex_advanced_1_map_processor": ("supergroup_0",),
 }
+#: Name of the case folder -> names of the faults.
+FAULT_CASES = {
+    "an_fault_throw": ["fault"],
+    "an_fault_tip": ["fault"],
+    "ex_fault_1_fault_only": ["fault"],
+    "ex_fault_1_faulted_intrusion": ["fault"],
+    "ex_fault_3_default_displacement": ["fault"],
+    "ex_fault_3_drag_displacement": ["fault"],
+    "ex_fault_4_minor_axis_3": ["fault"],
+    "ex_fault_4_minor_axis_6": ["fault"],
+    "ex_advanced_1_map_with_faults": [
+        "Fault_2997",
+        "Fault_3496",
+        "Fault_3498",
+        "Fault_7439",
+        "Fault_12647",
+        "Fault_12658",
+    ],
+    "ex_basic_6_unconformities_and_faults": ["fault"],
+    "ex_basic_7_fault_parameters_a": ["fault"],
+    "ex_basic_7_fault_parameters_b": ["fault"],
+    "ex_basic_7_fault_parameters_c": ["fault"],
+    "ex_basic_7_fault_parameters_d": ["fault"],
+}
 NAMES = sorted(
     [*CASES, "rotated_box"]
     + [f"{case}__{feature}" for case, features in CUT_CASES.items() for feature in features]
+    + [f"{case}__{fault}" for case, faults in FAULT_CASES.items() for fault in faults]
 )
 
 
@@ -188,22 +229,21 @@ def _load(name: str) -> GeologicalModel:
     )
 
 
-def _reference(model: GeologicalModel, feature: str) -> dict:
-    """Make the reference job of one foliation.
+def _content(job: dict, feature: str) -> dict:
+    """Make the content of a job file from a job.
 
     Parameters
     ----------
-    model : GeologicalModel
-        The model.
+    job : dict
+        The job of ``make_job`` or ``make_fault_jobs``.
     feature : str
-        Name of the foliation.
+        Name of the feature of the job.
 
     Returns
     -------
     dict
         The content of the JSON file.
     """
-    job = _job(model, feature)
     inputs, mesh = job["inputs"], job["mesh"]
     selections = ("value", "gradient", "normal", "tangent", "interface", "value_bound")
     return _plain(
@@ -221,6 +261,24 @@ def _reference(model: GeologicalModel, feature: str) -> dict:
             "mesh_weights": None if mesh is None else mesh["weights"],
         }
     )
+
+
+def _reference(model: GeologicalModel, feature: str) -> dict:
+    """Make the reference job of one foliation.
+
+    Parameters
+    ----------
+    model : GeologicalModel
+        The model.
+    feature : str
+        Name of the foliation.
+
+    Returns
+    -------
+    dict
+        The content of the JSON file.
+    """
+    return _content(_job(model, feature), feature)
 
 
 def build_case(name: str) -> dict:
@@ -265,6 +323,100 @@ def build_cut_case(name: str, feature: str) -> dict:
     ]
     regions.clear()
     return {**_reference(model, feature), "cuts": _plain(cuts)}
+
+
+def _solve_order(jobs: list) -> list:
+    """Return the coordinates of a fault in solve order.
+
+    A coordinate comes after the coordinates of its orthogonality references.
+
+    Parameters
+    ----------
+    jobs : list of dict
+        The 3 jobs of ``make_fault_jobs``.
+
+    Returns
+    -------
+    list of int
+        The coordinates, in solve order.
+    """
+    after = {c: {o["reference"]["coordinate"] for o in jobs[c]["orthogonal"]} for c in range(3)}
+    order: list = []
+    while len(order) < 3:
+        order.append(next(c for c in range(3) if c not in order and after[c] <= set(order)))
+    return order
+
+
+def build_fault_case(name: str, fault: str) -> dict:
+    """Make the reference jobs of one fault.
+
+    The jobs hold no region: the cuts of the fault are removed first. Nothing is
+    solved.
+
+    Parameters
+    ----------
+    name : str
+        Name of the case folder.
+    fault : str
+        Name of the fault.
+
+    Returns
+    -------
+    dict
+        The content of the JSON file.
+    """
+    model = _load(name)
+    feature = model[fault]
+    builder = feature.builder
+    cuts = [
+        {"source": r.parent.name, "value": r.value, "keep": "below" if r.sign else "above"}
+        for r in feature[0].regions
+    ]
+    for coordinate in range(3):
+        feature[coordinate].regions.clear()
+    raw = model.data[model.data["feature_name"] == fault]
+    scaled = not raw["nx"].notna().any()
+    if scaled:
+        table = builder.builders[0].data
+        table[["nx", "ny", "nz"]] = table[["nx", "ny", "nz"]] * 4
+    shell, jobs = _native_build.make_fault_jobs(feature, None, model.feature_name_index[fault])
+    files = []
+    for coordinate, job in enumerate(jobs):
+        content = _content(job, job["name"])
+        kwargs = builder.builders[coordinate].build_arguments.get("solver_kwargs") or {}
+        content["settings"].update({k: kwargs[k] for k in ("rtol", "atol") if k in kwargs})
+        content["orthogonal"] = [
+            {
+                "coordinate": o["reference"]["coordinate"],
+                "points": o["points"],
+                "weight": o["weight"],
+                "scale": o["scale"],
+            }
+            for o in job["orthogonal"]
+        ]
+        files.append(content)
+    geometry = {
+        "center": builder.fault_centre,
+        "normal": builder.fault_normal_vector,
+        "slip": builder.fault_slip_vector,
+        "strike": builder.fault_strike_vector,
+        "major_axis": builder.fault_major_axis,
+        "minor_axis": builder.fault_minor_axis,
+        "intermediate_axis": builder.fault_intermediate_axis,
+    }
+    return _plain(
+        {
+            "feature": fault,
+            "geometry": geometry,
+            "order": _solve_order(jobs),
+            "cuts": cuts,
+            "displacement": shell["displacement"],
+            "profile": shell["profile"],
+            "steps": shell["steps"],
+            "scaled_fallback_row": scaled,
+            "jobs": files,
+        }
+    )
 
 
 def _rotated_recipe() -> dict:
@@ -340,7 +492,10 @@ def build(name: str) -> dict:
     if name == "rotated_box":
         return build_rotated_box()
     if "__" in name:
-        return build_cut_case(*name.split("__"))
+        case, feature = name.split("__")
+        if feature in FAULT_CASES.get(case, ()):
+            return build_fault_case(case, feature)
+        return build_cut_case(case, feature)
     return build_case(name)
 
 

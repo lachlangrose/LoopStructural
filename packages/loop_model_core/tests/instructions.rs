@@ -270,10 +270,6 @@ fn rules_settings_that_are_not_supported_give_an_error_with_the_name() {
         ("FDI", json!({"cgw": 0.1}), "cgw"),
         ("PLI", json!({"ipw": 1.0}), "ipw"),
         ("P2", json!({"ipw": 1.0}), "ipw"),
-        ("FDI", json!({"solver_kwargs": {"rtol": 1e-5}}), "rtol"),
-        ("PLI", json!({"solver_kwargs": {"rtol": 1e-5}}), "rtol"),
-        ("FDI", json!({"solver_kwargs": {"atol": 1e-5}}), "atol"),
-        ("P2", json!({"solver_kwargs": {"atol": 1e-5}}), "atol"),
         (
             "FDI",
             json!({"position_tolerance": 1.0}),
@@ -294,6 +290,30 @@ fn rules_settings_that_are_not_supported_give_an_error_with_the_name() {
     }
     for solver in ["cg", "native"] {
         job(json!({"solver": solver}), &point_rows());
+    }
+}
+
+#[test]
+fn rules_rtol_and_atol_are_job_settings() {
+    for method in ["FDI", "PLI", "P2"] {
+        let given = job(
+            json!({"interpolatortype": method, "solver_kwargs": {"rtol": 1e-5, "atol": 1e-6}}),
+            &point_rows(),
+        );
+        assert_eq!(
+            setting(&given, "rtol"),
+            Some(&SettingValue::Float(1e-5)),
+            "{method}"
+        );
+        assert_eq!(
+            setting(&given, "atol"),
+            Some(&SettingValue::Float(1e-6)),
+            "{method}"
+        );
+
+        let neither = job(json!({"interpolatortype": method}), &point_rows());
+        assert!(setting(&neither, "rtol").is_none(), "{method}");
+        assert!(setting(&neither, "atol").is_none(), "{method}");
     }
 }
 

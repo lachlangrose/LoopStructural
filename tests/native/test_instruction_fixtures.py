@@ -58,6 +58,23 @@ def test_there_is_one_file_for_each_name() -> None:
     assert {f"{name}.json" for name in fixtures.NAMES} <= {p.name for p in fixtures.OUT.iterdir()}
 
 
+def test_there_is_one_file_for_each_fault() -> None:
+    """Each fault of the 14 cases has a file with 3 jobs (SC-001).
+
+    The flag of the scaled fallback row is true only for the 6 faults of
+    ``ex_advanced_1_map_with_faults``.
+    """
+    assert len(fixtures.FAULT_CASES) == 14
+    assert len(fixtures.FAULT_CASES["ex_advanced_1_map_with_faults"]) == 6
+    for case, faults in fixtures.FAULT_CASES.items():
+        for fault in faults:
+            content = json.loads((fixtures.OUT / f"{case}__{fault}.json").read_text("utf-8"))
+            assert content["feature"] == fault
+            assert content["order"] == [0, 2, 1]
+            assert len(content["jobs"]) == 3
+            assert content["scaled_fallback_row"] == (case == "ex_advanced_1_map_with_faults")
+
+
 @pytest.mark.parametrize("name", fixtures.NAMES)
 def test_instruction_fixture_is_current(name: str) -> None:
     """The file equals a new file of the same name.

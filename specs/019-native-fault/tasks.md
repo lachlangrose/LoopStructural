@@ -60,8 +60,8 @@
 
 ## Phase 2: Stage S1, `rtol` and `atol` (no spec 018)
 
-- [ ] T002 [Found] [S] Add the setting names `rtol` and `atol` and the 2 `Settings` fields (no effect yet).
-  - Files: `packages/loop_common_core/src/interpolator.rs`, `packages/loop_interpolation_core/src/settings.rs`
+- [x] T002 [Found] [S] Add the setting names `rtol` and `atol` and the 2 `Settings` fields (no effect yet).
+  - Files: `packages/loop_common_core/src/interpolator.rs`, `packages/loop_interpolation_core/src/settings.rs`, `packages/loop_interpolation_core/tests/session_admm.rs`
   - Needs: T001
   - Wave: 2
   - Done when: `cargo check --all-targets` passes in `packages/loop_common_core` and in `packages/loop_interpolation_core`.
@@ -91,7 +91,7 @@
     ADMM (`Solver::Admm` of `session.rs`, `solve_bounded` of `sparse_admm.rs`) ignores them and adds a report warning if one is given.
     `fdi_method.rs`, `mesh_method/method.rs`: `set_setting` sets them; negative or not finite is an error; add them to the setting name lists. Rules: `///` docs; clippy, fmt.
 
-- [ ] T005 [P] [US1] [S] Test: a foliation recipe with `rtol`/`atol` gives a job with these settings (FR-005).
+- [x] T005 [P] [US1] [S] Test: a foliation recipe with `rtol`/`atol` gives a job with these settings (FR-005).
   - Files: `packages/loop_model_core/tests/instructions.rs`
   - Needs: T001
   - Wave: 2
@@ -111,7 +111,7 @@
 
 ## Phase 3: Stage S2, fault instructions and cubic profile (no spec 018)
 
-- [ ] T007 [P] [US1] [M] Write the reference files of the faults of the 14 golden cases (SC-001).
+- [x] T007 [P] [US1] [M] Write the reference files of the faults of the 14 golden cases (SC-001).
   - Files: `tests/native/make_instruction_fixtures.py`, `tests/native/test_instruction_fixtures.py`, `packages/loop_model_core/tests/data/instructions/`
   - Needs: T001
   - Wave: 2
@@ -134,7 +134,7 @@
     2 inline fixtures: `points: true` with `fault_pitch`, and `force_mesh_geometry: true`. Store each inline recipe in its JSON file.
     Rules: numpy docstrings, type hints, py39, `black`.
 
-- [ ] T009 [P] [Found] [M] Add the fault types, the `Reference::Direction` variant, the modules and failing stubs.
+- [x] T009 [P] [Found] [M] Add the fault types, the `Reference::Direction` variant, the modules and failing stubs.
   - Files: `packages/loop_model_core/src/instructions/mod.rs`, `packages/loop_model_core/src/instructions/fault.rs`, `packages/loop_model_core/src/instructions/profile.rs`, `packages/loop_model_core/src/api.rs`, `packages/loop_model_core/src/lib.rs`, `packages/loop_model_core/src/model/build.rs`, `packages/loop_model_core/src/model/constraints.rs`, `packages/loop_model_core/src/model/fold.rs`, `packages/loop_model_core_py/src/lib.rs`
   - Needs: T001
   - Wave: 2

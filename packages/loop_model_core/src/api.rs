@@ -76,7 +76,9 @@ mod engine {
     use crate::fields_file::{FieldGrid, FieldSupport, SolvedField, write_solved_fields};
     use crate::groups::{column_disagreements, column_groups};
     use crate::impact::{Effect, Impact};
-    use crate::instructions::{blocked_foliations, buildable_foliation, make_job};
+    use crate::instructions::{
+        FaultInstructions, blocked_foliations, buildable_foliation, fault_instructions, make_job,
+    };
     use crate::load::{empty_model, model_from_fields, recipe_digest};
     use crate::mesh::field::SupportField;
     use crate::mesh::search::Search;
@@ -617,6 +619,16 @@ mod engine {
             let slot = self.indices.get(feature).copied();
             let slot = slot.unwrap_or(self.model.features.len());
             make_job(&self.definition, feature, slot).map(|(job, _)| job)
+        }
+
+        /// Return the instructions of a fault. It solves nothing.
+        ///
+        /// A name that the recipe does not have gives `UnknownFeature`. A feature that is not
+        /// a fault gives `UnsupportedEvents`. A setting or data that the engine cannot use
+        /// gives `Instructions`.
+        pub fn fault_instructions(&self, fault: &str) -> Result<FaultInstructions, ModelError> {
+            let index = self.model.chain.faults.len();
+            fault_instructions(&self.definition, fault, index).map(|(instructions, _)| instructions)
         }
 
         /// The cuts and base restrictions of a foliation. It solves nothing.

@@ -1,5 +1,7 @@
 //! The build instructions that the `Engine` makes from a recipe.
 
+mod fault;
+mod profile;
 mod rows;
 mod support;
 
@@ -7,10 +9,15 @@ use crate::definition::Definition;
 use crate::error::ModelError;
 use crate::model::build::{FeatureShell, Job, MeshWeights, Target};
 use crate::recipe::{Feature, FoliationEntry, InterpolatorType, Recipe, ScalarSettings};
+pub(crate) use fault::fault_instructions;
+pub use fault::{FaultGeometry, FaultInstructions};
 use loop_common_core::grid::StructuredGrid3D;
 use loop_common_core::interpolator::SettingValue;
 use loop_common_core::mesh::Order;
 use loop_common_core::transform::RigidTransform;
+// The load, the extents and the edit use it in later tasks.
+#[allow(unused_imports)]
+pub(crate) use profile::profile_of;
 use rows::{DataWeights, data_tables, grid_inputs, mesh_inputs};
 use std::collections::BTreeSet;
 use support::{mesh_job, support_geometry};

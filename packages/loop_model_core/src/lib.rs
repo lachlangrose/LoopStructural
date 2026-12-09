@@ -49,6 +49,8 @@ pub use fields_file::{
 #[cfg(feature = "recipe")]
 pub use impact::{Effect, Impact};
 #[cfg(feature = "recipe")]
+pub use instructions::{FaultGeometry, FaultInstructions};
+#[cfg(feature = "recipe")]
 pub use load::recipe_digest;
 #[cfg(feature = "recipe")]
 pub use recipe::Recipe;
