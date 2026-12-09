@@ -1,7 +1,6 @@
 //! The edits of a model definition.
 
-use std::collections::{BTreeMap, HashSet};
-use std::hash::{BuildHasher, Hasher, RandomState};
+use std::collections::HashSet;
 use std::sync::Arc;
 
 use serde::Serialize;
@@ -13,10 +12,12 @@ use crate::definition::{
     Definition, file_key, fill_missing, owners, resolve, row_count, source_of, source_of_mut,
 };
 use crate::error::ModelError;
+use crate::history::resolve::resolve_history;
+use crate::history::{GroupBlock, HistoryEvent, HistorySection};
 use crate::impact::Effect;
+use crate::recipe::Recipe;
 use crate::recipe::{
-    BoundingBoxEntry, ColumnElement, ColumnEntry, CutEntry, DataSource, Feature, FoldBlock,
-    InlineDataSource, Recipe, RegionEntry, UnconformityEntry, UnconformityType, UnitEntry,
+    BoundingBoxEntry, CutEntry, DataSource, Feature, FoldBlock, InlineDataSource, RegionEntry,
 };
 use crate::relations::Relationship;
 
@@ -45,15 +46,6 @@ pub enum Edit {
     AddRelationship(Relationship),
     /// Remove a relationship.
     RemoveRelationship(Relationship),
-    /// Change the value and the type of an unconformity.
-    SetUnconformity {
-        feature: String,
-        value: f64,
-        new_value: f64,
-        kind: UnconformityType,
-    },
-    /// Change the stratigraphic column.
-    Column(ColumnEdit),
 }
 
 /// A change of the rows of a table.
@@ -82,35 +74,24 @@ pub enum SettingsBlock {
     Frame,
 }
 
-/// A change of the stratigraphic column.
-#[derive(Debug, Clone, PartialEq)]
-pub enum ColumnEdit {
-    /// Insert an element at `index`.
-    Insert {
-        index: usize,
-        element: ColumnElement,
-    },
-    /// Remove an element.
-    Remove { uuid: String },
-    /// Replace an element.
-    Replace {
-        uuid: String,
-        element: ColumnElement,
-    },
-    /// Set the foliation of the group of a unit.
-    MapGroup {
-        unit_uuid: String,
-        feature: Option<String>,
-    },
-}
-
 /// The direct effects of an edit. Each feature is in the list one time.
 type Effects = Vec<(String, Effect)>;
 
 /// Apply `edit` to `def`. Return the direct effects.
 ///
+/// The edit changes the source and the tables. The function then resolves the history again.
 /// On an error, `def` can have a part of the change. The caller must discard it.
 pub(crate) fn apply(def: &mut Definition, edit: Edit) -> Result<Effects, ModelError> {
+    let effects = change(def, edit)?;
+    let resolved = resolve_history(&def.source, &def.tables)?;
+    def.recipe = resolved.recipe;
+    def.history = resolved.history;
+    def.slots = resolved.slots;
+    Ok(effects)
+}
+
+/// Change the source and the tables of `def`.
+fn change(def: &mut Definition, edit: Edit) -> Result<Effects, ModelError> {
     match edit {
         Edit::Data { target, rows } => edit_data(def, &target, rows),
         Edit::Setting {
@@ -121,7 +102,7 @@ pub(crate) fn apply(def: &mut Definition, edit: Edit) -> Result<Effects, ModelEr
         } => edit_setting(def, &feature, block, &key, value),
         Edit::BoundingBox(entry) => {
             check_finite(&entry)?;
-            def.recipe.model.bounding_box = entry;
+            def.source.model.bounding_box = entry;
             let features = def.recipe.model.features.iter().flatten();
             Ok(features
                 .map(|f| (f.name().to_string(), Effect::NewSolve))
@@ -131,13 +112,6 @@ pub(crate) fn apply(def: &mut Definition, edit: Edit) -> Result<Effects, ModelEr
         Edit::RemoveFeature { name } => remove_feature(def, &name),
         Edit::AddRelationship(relationship) => add_relationship(def, relationship),
         Edit::RemoveRelationship(relationship) => remove_relationship(def, relationship),
-        Edit::SetUnconformity {
-            feature,
-            value,
-            new_value,
-            kind,
-        } => set_unconformity(def, &feature, value, new_value, kind),
-        Edit::Column(change) => edit_column(def, change),
     }
 }
 
@@ -173,18 +147,39 @@ fn check_finite(item: &impl Serialize) -> Result<(), ModelError> {
     }
 }
 
-/// Return the entry of the feature `name`.
-fn feature_mut<'a>(recipe: &'a mut Recipe, name: &str) -> Result<&'a mut Feature, ModelError> {
-    let mut features = recipe.model.features.iter_mut().flatten();
-    features
-        .find(|f| f.name() == name)
-        .ok_or_else(|| edit_error(format!("unknown feature {name}")))
+/// Return the declared entry of the feature `name`.
+///
+/// A group function that the history makes has no declared entry.
+fn feature_mut<'a>(
+    section: &'a mut HistorySection,
+    name: &str,
+) -> Result<&'a mut Feature, ModelError> {
+    let mut features = section.features.iter_mut().flatten();
+    features.find(|f| f.name() == name).ok_or_else(|| {
+        edit_error(format!(
+            "the feature {name} is unknown or the history makes it"
+        ))
+    })
 }
 
-/// Return `true` if the recipe has a feature `name`.
+/// Return `true` if the resolved recipe has a feature `name`.
 fn has_feature(recipe: &Recipe, name: &str) -> bool {
     let mut features = recipe.model.features.iter().flatten();
     features.any(|f| f.name() == name)
+}
+
+/// Return the place of the data source of a unit or of the basement.
+fn unit_slot<'a>(
+    section: &'a mut HistorySection,
+    name: &str,
+) -> Option<&'a mut Option<DataSource>> {
+    section.history.iter_mut().find_map(|event| match event {
+        HistoryEvent::Unit(u) if u.name == name => Some(&mut u.data_source),
+        HistoryEvent::Basement(b) if b.name.as_deref().unwrap_or("basement") == name => {
+            Some(&mut b.data_source)
+        }
+        _ => None,
+    })
 }
 
 // ---------------------------------------------------------------- data
@@ -283,6 +278,21 @@ fn owner_names(table: &RawTable, rows: impl IntoIterator<Item = usize>) -> HashS
         .collect()
 }
 
+/// Return the unit names in the `unit` column of `table`, for the rows `rows`.
+fn unit_names(table: &RawTable, rows: impl IntoIterator<Item = usize>) -> HashSet<&str> {
+    let i = table.names.iter().position(|n| n == "unit");
+    let column = match i.and_then(|i| table.columns.get(i)) {
+        Some(RawColumn::Value(values)) => values.as_slice(),
+        _ => &[],
+    };
+    rows.into_iter()
+        .filter_map(|row| match column.get(row) {
+            Some(CellValue::Text(name)) if !name.is_empty() => Some(name.as_str()),
+            _ => None,
+        })
+        .collect()
+}
+
 /// Change the rows of the table of `target`.
 ///
 /// Each target that shares the table gets the same new table.
@@ -322,8 +332,10 @@ fn edit_data(
         .filter(|(_, t)| Arc::ptr_eq(t, &old))
         .map(|(target, _)| target.clone())
         .collect();
-    let mut changed = owner_names(&old, before);
-    changed.extend(owner_names(&table, after));
+    let mut changed = owner_names(&old, before.iter().copied());
+    changed.extend(owner_names(&table, after.iter().copied()));
+    let mut changed_units = unit_names(&old, before);
+    changed_units.extend(unit_names(&table, after));
     let had = owner_names(&old, 0..count);
     let has = owner_names(&table, 0..row_count(&table));
     let mut effects = Effects::new();
@@ -346,15 +358,30 @@ fn edit_data(
             effects.push((name.to_string(), Effect::NewSolve));
         }
     }
+    // A change of the rows of a unit makes a new solve of the function of its group.
+    for target in &shared {
+        if let DataTarget::Unit(name) = target {
+            changed_units.insert(name.as_str());
+        }
+    }
+    for group in &def.history.groups {
+        let has_unit = group
+            .units
+            .iter()
+            .any(|u| changed_units.contains(u.name.as_str()));
+        if has_unit && !effects.iter().any(|(name, _)| *name == group.function) {
+            effects.push((group.function.clone(), Effect::NewSolve));
+        }
+    }
     let table = Arc::new(table);
     for target in shared {
+        let section = &mut def.source.model;
         let source = match &target {
-            DataTarget::Model => def.recipe.model.data_source.as_mut(),
+            DataTarget::Model => section.data_source.as_mut(),
             DataTarget::Feature(name) => {
-                source_slot(feature_mut(&mut def.recipe, name)?).and_then(Option::as_mut)
+                source_slot(feature_mut(section, name)?).and_then(Option::as_mut)
             }
-            // Unit tables: spec 020 T027/T028.
-            DataTarget::Unit(_) => None,
+            DataTarget::Unit(name) => unit_slot(section, name).and_then(Option::as_mut),
         };
         if let Some(DataSource::Inline(inline)) = source {
             inline.dataframe = to_inline(&table);
@@ -425,7 +452,42 @@ fn edit_setting(
     key: &str,
     value: Option<serde_json::Value>,
 ) -> Result<Effects, ModelError> {
-    let feature = feature_mut(&mut def.recipe, name)?;
+    let group = def
+        .history
+        .groups
+        .iter()
+        .find(|g| g.function == name && !g.declared);
+    if let Some(group) = group {
+        if !matches!(block, SettingsBlock::Main) {
+            return Err(edit_error(format!(
+                "the feature {name} has no such settings block"
+            )));
+        }
+        let names: HashSet<&str> = group.units.iter().map(|u| u.name.as_str()).collect();
+        let group_name = group.name.clone();
+        let mut units = def.source.model.history.iter_mut().filter_map(|e| match e {
+            HistoryEvent::Unit(u) if names.contains(u.name.as_str()) => Some(u),
+            _ => None,
+        });
+        let first = units
+            .next()
+            .ok_or_else(|| edit_error("the group has no unit"))?;
+        let holder = match units.find(|u| u.group.is_some()) {
+            Some(unit) => unit,
+            None => first,
+        };
+        let block = holder.group.get_or_insert(GroupBlock {
+            name: Some(group_name),
+            feature: None,
+            settings: None,
+            mode: None,
+            base_value: None,
+            exclude: None,
+        });
+        set_key(&mut block.settings, key, value)?;
+        return Ok(vec![(name.to_string(), Effect::NewSolve)]);
+    }
+    let feature = feature_mut(&mut def.source.model, name)?;
     let absent = || edit_error(format!("the feature {name} has no such settings block"));
     match block {
         SettingsBlock::Main => match feature {
@@ -480,12 +542,28 @@ fn read_source(def: &mut Definition, source: &DataSource) -> Result<Arc<RawTable
     let folder = def.folder.as_deref();
     let path = resolve(&reference.path, folder)?;
     let key = file_key(&path);
-    let model = def.recipe.model.data_source.as_ref();
-    let features = def.recipe.model.features.iter().flatten();
-    let loaded = model.map(|s| (DataTarget::Model, s)).into_iter().chain(
-        features
-            .filter_map(|f| source_of(f).map(|s| (DataTarget::Feature(f.name().to_string()), s))),
-    );
+    let section = &def.source.model;
+    let model = section.data_source.as_ref();
+    let units = section.history.iter().filter_map(|event| match event {
+        HistoryEvent::Unit(u) => u
+            .data_source
+            .as_ref()
+            .map(|s| (DataTarget::Unit(u.name.clone()), s)),
+        HistoryEvent::Basement(b) => b.data_source.as_ref().map(|s| {
+            let name = b.name.clone().unwrap_or_else(|| "basement".to_string());
+            (DataTarget::Unit(name), s)
+        }),
+        _ => None,
+    });
+    let features = section.features.iter().flatten();
+    let loaded =
+        model
+            .map(|s| (DataTarget::Model, s))
+            .into_iter()
+            .chain(units)
+            .chain(features.filter_map(|f| {
+                source_of(f).map(|s| (DataTarget::Feature(f.name().to_string()), s))
+            }));
     for (target, source) in loaded {
         if let DataSource::Reference(other) = source
             && file_key(&resolve(&other.path, folder)?) == key
@@ -521,6 +599,9 @@ fn add_feature(
     }
     if !is_finite(&settings) {
         return Err(edit_error("a number is not finite"));
+    }
+    if matches!(entry, Feature::Fault(_)) {
+        return Err(edit_error("insert a fault event"));
     }
     if let Feature::Foliation(e) = &entry
         && e.fold.is_some()
@@ -567,19 +648,29 @@ fn add_feature(
     if let Some(table) = table {
         def.tables.insert(DataTarget::Feature(name.clone()), table);
     }
-    push(&mut def.recipe.model.features, entry);
+    push(&mut def.source.model.features, entry);
     Ok(vec![(name, Effect::NewSolve)])
 }
 
-/// Remove a feature that no other feature uses. The group mapping does not change.
+/// Remove a feature that no other feature uses.
+///
+/// A fault also loses its event. A group function gives `InUse`, because its units use it.
 fn remove_feature(def: &mut Definition, name: &str) -> Result<Effects, ModelError> {
     if !has_feature(&def.recipe, name) {
         return Err(edit_error(format!("unknown feature {name}")));
     }
+    if let Some(group) = def.history.groups.iter().find(|g| g.function == name) {
+        return Err(ModelError::InUse {
+            name: name.to_string(),
+            users: group.units.iter().map(|u| u.name.clone()).collect(),
+        });
+    }
     let mut users: Vec<String> = Vec::new();
     for relationship in def.relationships() {
         let (target, source) = ends(&relationship);
-        if source == Some(name) && target != name && !users.iter().any(|u| u == target) {
+        let derived = is_group_function(def, target);
+        if source == Some(name) && target != name && !derived && !users.iter().any(|u| u == target)
+        {
             users.push(target.to_string());
         }
     }
@@ -589,13 +680,13 @@ fn remove_feature(def: &mut Definition, name: &str) -> Result<Effects, ModelErro
             users,
         });
     }
-    let model = &mut def.recipe.model;
-    if let Some(features) = &mut model.features {
+    let section = &mut def.source.model;
+    if let Some(features) = &mut section.features {
         features.retain(|f| f.name() != name);
     }
-    if let Some(list) = &mut model.unconformities {
-        list.retain(|u| u.feature != name);
-    }
+    section
+        .history
+        .retain(|e| !matches!(e, HistoryEvent::Fault(f) if f.feature == name));
     let target = DataTarget::Feature(name.to_string());
     def.tables.remove(&target);
     def.written_nan.remove(&target);
@@ -665,27 +756,14 @@ fn remove_item<T: PartialEq>(list: &mut Option<Vec<T>>, item: &T) {
     }
 }
 
-/// Return the effects of a change of the unconformity of `base` at `value`: the base and
-/// each feature that has a cut with this base and value.
-fn unconformity_effects(def: &Definition, base: &str, value: f64) -> Effects {
-    let features = def.recipe.model.features.iter().flatten();
-    let targets = features
-        .filter(|f| {
-            let (cuts, _) = f.cuts_and_regions();
-            cuts.iter().any(|c| c.feature == base && c.value == value)
-        })
-        .map(Feature::name)
-        .filter(|name| *name != base);
-    std::iter::once(base)
-        .chain(targets)
-        .map(|name| (name.to_string(), Effect::ExtentOnly))
-        .collect()
+/// Return `true` if the history makes the group function `name`.
+fn is_group_function(def: &Definition, name: &str) -> bool {
+    def.history.groups.iter().any(|g| g.function == name)
 }
 
-/// Return `true` if the list of unconformities has the base `feature` at `value`.
-fn is_listed(recipe: &Recipe, feature: &str, value: f64) -> bool {
-    let mut list = recipe.model.unconformities.iter().flatten();
-    list.any(|u| u.feature == feature && u.value == value)
+/// Return the error for a relation that the history gives.
+fn history_gives() -> ModelError {
+    edit_error("the history gives this relation")
 }
 
 /// Add a relationship to the entry of its target.
@@ -699,6 +777,16 @@ fn add_relationship(
             return Err(edit_error(format!("unknown feature {name}")));
         }
     }
+    let gives = match &relationship {
+        Relationship::UnconformityBase { .. } => true,
+        Relationship::FaultActs { target, .. } | Relationship::Cut { target, .. } => {
+            is_group_function(def, target)
+        }
+        _ => false,
+    };
+    if gives {
+        return Err(history_gives());
+    }
     let present = || edit_error("the model already has this relationship");
     if def.relationships().contains(&relationship) {
         return Err(present());
@@ -706,21 +794,21 @@ fn add_relationship(
     let wrong_kind = || edit_error("the target cannot have this relationship");
     let new_solve = |target: String| vec![(target, Effect::NewSolve)];
     let extent = |target: String| vec![(target, Effect::ExtentOnly)];
-    let recipe = &mut def.recipe;
+    let section = &mut def.source.model;
     Ok(match relationship {
         Relationship::FaultActs { target, fault } => {
-            push(faults_slot(feature_mut(recipe, &target)?), fault);
+            push(faults_slot(feature_mut(section, &target)?), fault);
             new_solve(target)
         }
         Relationship::Abut { target, entry } => {
-            let Feature::Fault(e) = feature_mut(recipe, &target)? else {
+            let Feature::Fault(e) = feature_mut(section, &target)? else {
                 return Err(wrong_kind());
             };
             push(&mut e.abuts, entry);
             new_solve(target)
         }
         Relationship::Splay { target, host } => {
-            let Feature::Fault(e) = feature_mut(recipe, &target)? else {
+            let Feature::Fault(e) = feature_mut(section, &target)? else {
                 return Err(wrong_kind());
             };
             push(&mut e.splays, host);
@@ -728,7 +816,7 @@ fn add_relationship(
         }
         Relationship::Folds { target, frame } => {
             // A folded kind always has its fold frame, so only a foliation can get one.
-            let Feature::Foliation(e) = feature_mut(recipe, &target)? else {
+            let Feature::Foliation(e) = feature_mut(section, &target)? else {
                 return Err(wrong_kind());
             };
             // A foliation cannot have a fold and a frame together.
@@ -743,31 +831,15 @@ fn add_relationship(
         }
         Relationship::Cut { target, entry } => {
             check_finite(&entry)?;
-            push(cuts_slot(feature_mut(recipe, &target)?), entry);
+            push(cuts_slot(feature_mut(section, &target)?), entry);
             extent(target)
         }
         Relationship::Region { target, entry } => {
             check_finite(&entry)?;
-            push(regions_slot(feature_mut(recipe, &target)?), entry);
+            push(regions_slot(feature_mut(section, &target)?), entry);
             extent(target)
         }
-        Relationship::UnconformityBase {
-            feature,
-            value,
-            kind,
-        } => {
-            check_finite(&value)?;
-            if is_listed(recipe, &feature, value) {
-                return Err(present());
-            }
-            let entry = UnconformityEntry {
-                feature: feature.clone(),
-                kind,
-                value,
-            };
-            push(&mut recipe.model.unconformities, entry);
-            unconformity_effects(def, &feature, value)
-        }
+        Relationship::UnconformityBase { .. } => return Err(history_gives()),
     })
 }
 
@@ -776,362 +848,54 @@ fn remove_relationship(
     def: &mut Definition,
     relationship: Relationship,
 ) -> Result<Effects, ModelError> {
+    let gives = match &relationship {
+        Relationship::UnconformityBase { .. } => true,
+        Relationship::FaultActs { target, .. } | Relationship::Cut { target, .. } => {
+            is_group_function(def, target)
+        }
+        _ => false,
+    };
+    if gives {
+        return Err(history_gives());
+    }
     if !def.relationships().contains(&relationship) {
         return Err(edit_error("the model does not have this relationship"));
     }
     let new_solve = |target: String| vec![(target, Effect::NewSolve)];
     let extent = |target: String| vec![(target, Effect::ExtentOnly)];
-    let recipe = &mut def.recipe;
+    let section = &mut def.source.model;
     Ok(match relationship {
         Relationship::FaultActs { target, fault } => {
-            remove_item(faults_slot(feature_mut(recipe, &target)?), &fault);
+            remove_item(faults_slot(feature_mut(section, &target)?), &fault);
             new_solve(target)
         }
         Relationship::Abut { target, entry } => {
-            if let Feature::Fault(e) = feature_mut(recipe, &target)? {
+            if let Feature::Fault(e) = feature_mut(section, &target)? {
                 remove_item(&mut e.abuts, &entry);
             }
             new_solve(target)
         }
         Relationship::Splay { target, host } => {
-            if let Feature::Fault(e) = feature_mut(recipe, &target)? {
+            if let Feature::Fault(e) = feature_mut(section, &target)? {
                 remove_item(&mut e.splays, &host);
             }
             new_solve(target)
         }
         Relationship::Folds { target, .. } => {
-            let Feature::Foliation(e) = feature_mut(recipe, &target)? else {
+            let Feature::Foliation(e) = feature_mut(section, &target)? else {
                 return Err(edit_error("a folded feature must have a fold frame"));
             };
             e.fold = None;
             new_solve(target)
         }
         Relationship::Cut { target, entry } => {
-            remove_item(cuts_slot(feature_mut(recipe, &target)?), &entry);
+            remove_item(cuts_slot(feature_mut(section, &target)?), &entry);
             extent(target)
         }
         Relationship::Region { target, entry } => {
-            remove_item(regions_slot(feature_mut(recipe, &target)?), &entry);
+            remove_item(regions_slot(feature_mut(section, &target)?), &entry);
             extent(target)
         }
-        Relationship::UnconformityBase {
-            feature,
-            value,
-            kind,
-        } => {
-            let entry = UnconformityEntry {
-                feature: feature.clone(),
-                kind,
-                value,
-            };
-            remove_item(&mut recipe.model.unconformities, &entry);
-            unconformity_effects(def, &feature, value)
-        }
+        Relationship::UnconformityBase { .. } => return Err(history_gives()),
     })
-}
-
-/// Change a listed unconformity and each cut that has its base and value.
-fn set_unconformity(
-    def: &mut Definition,
-    feature: &str,
-    value: f64,
-    new_value: f64,
-    kind: UnconformityType,
-) -> Result<Effects, ModelError> {
-    check_finite(&new_value)?;
-    if !is_listed(&def.recipe, feature, value) {
-        return Err(edit_error(format!(
-            "there is no unconformity of {feature} at {value}"
-        )));
-    }
-    if new_value != value && is_listed(&def.recipe, feature, new_value) {
-        return Err(edit_error(format!(
-            "there is already an unconformity of {feature} at {new_value}"
-        )));
-    }
-    // Find the targets before the cuts get the new value.
-    let effects = unconformity_effects(def, feature, value);
-    let model = &mut def.recipe.model;
-    for u in model.unconformities.iter_mut().flatten() {
-        if u.feature == feature && u.value == value {
-            (u.value, u.kind) = (new_value, kind);
-        }
-    }
-    for target in model.features.iter_mut().flatten() {
-        for cut in cuts_slot(target).iter_mut().flatten() {
-            if cut.feature == feature && cut.value == value {
-                cut.value = new_value;
-            }
-        }
-    }
-    Ok(effects)
-}
-
-// ---------------------------------------------------------------- column
-
-/// Return the groups of a column, with the rule of `get_groups` of Python.
-///
-/// The key of a group is `Group_<i>`. The groups and their units are in the order from
-/// the top. A marker closes a group that has units.
-pub(crate) fn column_group_units(column: &ColumnEntry) -> Vec<(String, Vec<&UnitEntry>)> {
-    let parts = column
-        .elements
-        .split(|e| matches!(e, ColumnElement::Unconformity(_)));
-    parts
-        .rev()
-        .map(|part| part.iter().rev().filter_map(as_unit).collect::<Vec<_>>())
-        .filter(|units| !units.is_empty())
-        .enumerate()
-        .map(|(i, units)| (format!("Group_{i}"), units))
-        .collect()
-}
-
-/// Return the unit of an element. A marker has none.
-fn as_unit(element: &ColumnElement) -> Option<&UnitEntry> {
-    match element {
-        ColumnElement::Unit(unit) => Some(unit),
-        ColumnElement::Unconformity(_) => None,
-    }
-}
-
-/// Return the groups of a column with the element index of each unit, from the top.
-fn group_rows(column: &ColumnEntry) -> Vec<(String, Vec<usize>)> {
-    let row = |unit: &UnitEntry| {
-        let mut elements = column.elements.iter();
-        elements.position(|e| as_unit(e).is_some_and(|other| std::ptr::eq(other, unit)))
-    };
-    column_group_units(column)
-        .into_iter()
-        .map(|(key, units)| (key, units.into_iter().filter_map(row).collect()))
-        .collect()
-}
-
-/// Return the group mapping of `new`, a changed copy of `old`.
-///
-/// `origin` gives the index in `old` of each element of `new`. A new element has none.
-/// The foliation of a group goes with its oldest unit that stays. A new group takes the
-/// foliation that goes with its oldest unit that was in `old`. Thus, after a split the
-/// oldest part keeps the foliation, and after a join the older group wins.
-fn remap(
-    old: &ColumnEntry,
-    new: &ColumnEntry,
-    origin: &[Option<usize>],
-) -> BTreeMap<String, String> {
-    let is_unit = |column: &ColumnEntry, row: usize| {
-        let element = column.elements.get(row);
-        element.and_then(as_unit).is_some()
-    };
-    let new_row = |old_row: usize| {
-        let row = origin.iter().position(|&o| o == Some(old_row))?;
-        is_unit(new, row).then_some(row)
-    };
-    let carried: Vec<(usize, &String)> = group_rows(old)
-        .into_iter()
-        .filter_map(|(key, rows)| {
-            let feature = old.group_mapping.get(&key)?;
-            let row = rows.into_iter().rev().find_map(new_row)?;
-            Some((row, feature))
-        })
-        .collect();
-    let was_unit = |row: &usize| {
-        let old_row = origin.get(*row).copied().flatten();
-        old_row.is_some_and(|i| is_unit(old, i))
-    };
-    group_rows(new)
-        .into_iter()
-        .filter_map(|(key, rows)| {
-            let oldest = rows.into_iter().rev().find(was_unit)?;
-            let (_, feature) = carried.iter().find(|(row, _)| *row == oldest)?;
-            Some((key, (*feature).clone()))
-        })
-        .collect()
-}
-
-/// Compute `min_value` and `max_value` of each unit, as `update_unit_values` of Python.
-///
-/// The thickness adds up from the base and starts again at each marker. An infinite unit
-/// at the base of a group lies below the value 0.
-fn update_unit_values(elements: &mut [ColumnElement]) {
-    let mut total = 0.0;
-    let mut basal = true;
-    for element in elements {
-        let ColumnElement::Unit(unit) = element else {
-            (total, basal) = (0.0, true);
-            continue;
-        };
-        let (min, max) = if basal && unit.thickness == Some(f64::INFINITY) {
-            (f64::NEG_INFINITY, 0.0)
-        } else {
-            let min = total;
-            total += unit.thickness.unwrap_or(0.0);
-            (min, total)
-        };
-        (unit.min_value, unit.max_value) = (Some(min), Some(max));
-        basal = false;
-    }
-}
-
-/// Compute the unit values after the element at `index` replaced `old`, as
-/// `update_element` of Python does.
-///
-/// A value of the new unit that differs from the old one is a direct change, and it is
-/// kept. A direct change with the same thickness computes no value.
-fn update_replaced_values(elements: &mut [ColumnElement], index: usize, old: Option<&UnitEntry>) {
-    let new = elements.get(index).and_then(as_unit);
-    let (mut min, mut max, mut same_thickness) = (None, None, false);
-    if let (Some(old), Some(new)) = (old, new) {
-        min = new.min_value.filter(|&v| Some(v) != old.min_value);
-        max = new.max_value.filter(|&v| Some(v) != old.max_value);
-        same_thickness = new.thickness == old.thickness;
-    }
-    if same_thickness && (min.is_some() || max.is_some()) {
-        return;
-    }
-    update_unit_values(elements);
-    if let Some(ColumnElement::Unit(unit)) = elements.get_mut(index) {
-        unit.min_value = min.or(unit.min_value);
-        unit.max_value = max.or(unit.max_value);
-    }
-}
-
-/// The thickness and the values of a unit can be infinite, but not NaN.
-fn check_element(element: &ColumnElement) -> Result<(), ModelError> {
-    let Some(unit) = as_unit(element) else {
-        return Ok(());
-    };
-    let values = [unit.thickness, unit.min_value, unit.max_value];
-    if values.into_iter().flatten().any(f64::is_nan) {
-        return Err(edit_error(format!(
-            "a value of the unit {} is NaN",
-            unit.name
-        )));
-    }
-    check_finite(&unit.colour)
-}
-
-/// Return the uuid of an element.
-fn element_uuid(element: &ColumnElement) -> Option<&str> {
-    match element {
-        ColumnElement::Unit(unit) => unit.uuid.as_deref(),
-        ColumnElement::Unconformity(marker) => marker.uuid.as_deref(),
-    }
-}
-
-/// Return the index of the element with `uuid`.
-fn element_index(column: &ColumnEntry, uuid: &str) -> Result<usize, ModelError> {
-    let mut elements = column.elements.iter();
-    elements
-        .position(|e| element_uuid(e) == Some(uuid))
-        .ok_or_else(|| edit_error(format!("the column has no element {uuid}")))
-}
-
-/// Return the id of a new unit, as `get_new_id` of Python.
-fn new_id(column: &ColumnEntry) -> i64 {
-    if column.elements.is_empty() {
-        return 0;
-    }
-    let ids = column.elements.iter().filter_map(|e| as_unit(e)?.id);
-    ids.max().unwrap_or(0).saturating_add(1)
-}
-
-/// Return a new random uuid of version 4.
-///
-/// The random keys of `RandomState` give the bits. They are not safe for cryptography.
-fn new_uuid() -> String {
-    let part = || u128::from(RandomState::new().build_hasher().finish());
-    let bits = (part() << 64) | part();
-    format!(
-        "{:08x}-{:04x}-4{:03x}-{:04x}-{:012x}",
-        bits >> 96,
-        (bits >> 80) & 0xffff,
-        (bits >> 64) & 0x0fff,
-        ((bits >> 48) & 0x3fff) | 0x8000,
-        bits & 0xffff_ffff_ffff,
-    )
-}
-
-/// Give a new element the keys that it does not have. Python cannot load a unit with
-/// no id.
-///
-/// `replaced` is the element that the new one replaces. Its keys stay, as in
-/// `update_element` of Python. `column` is the column before the change.
-fn fill_keys(element: &mut ColumnElement, column: &ColumnEntry, replaced: Option<&ColumnElement>) {
-    let uuid = match element {
-        ColumnElement::Unit(unit) => {
-            let old_id = replaced.and_then(as_unit).and_then(|old| old.id);
-            unit.id = unit.id.or(old_id).or_else(|| Some(new_id(column)));
-            &mut unit.uuid
-        }
-        ColumnElement::Unconformity(marker) => &mut marker.uuid,
-    };
-    if uuid.is_none() {
-        let old_uuid = replaced.and_then(element_uuid).map(String::from);
-        *uuid = Some(old_uuid.unwrap_or_else(new_uuid));
-    }
-}
-
-/// Set or remove the foliation of the group that has the unit `unit_uuid`.
-fn map_group(def: &mut Definition, uuid: &str, feature: Option<String>) -> Result<(), ModelError> {
-    if let Some(name) = &feature
-        && !has_feature(&def.recipe, name)
-    {
-        return Err(edit_error(format!("unknown feature {name}")));
-    }
-    let column = &mut def.recipe.model.stratigraphic_column;
-    let index = element_index(column, uuid)?;
-    let key = group_rows(column)
-        .into_iter()
-        .find_map(|(key, rows)| rows.contains(&index).then_some(key))
-        .ok_or_else(|| edit_error(format!("the element {uuid} is not a unit")))?;
-    match feature {
-        Some(name) => column.group_mapping.insert(key, name),
-        None => column.group_mapping.remove(&key),
-    };
-    Ok(())
-}
-
-/// Change the column. A column edit has no direct effect.
-///
-/// The unit values change as in Python: an added unit and a replaced element compute
-/// them again. An added marker and a removed element keep them.
-fn edit_column(def: &mut Definition, change: ColumnEdit) -> Result<Effects, ModelError> {
-    let column = &mut def.recipe.model.stratigraphic_column;
-    let old = column.clone();
-    let mut origin: Vec<Option<usize>> = (0..old.elements.len()).map(Some).collect();
-    match change {
-        ColumnEdit::Insert { index, mut element } => {
-            check_element(&element)?;
-            if index > column.elements.len() {
-                return Err(edit_error(format!("the column has no position {index}")));
-            }
-            fill_keys(&mut element, &old, None);
-            let is_unit = as_unit(&element).is_some();
-            column.elements.insert(index, element);
-            origin.insert(index, None);
-            if is_unit {
-                update_unit_values(&mut column.elements);
-            }
-        }
-        ColumnEdit::Remove { uuid } => {
-            let index = element_index(column, &uuid)?;
-            column.elements.remove(index);
-            origin.remove(index);
-        }
-        ColumnEdit::Replace { uuid, mut element } => {
-            check_element(&element)?;
-            let index = element_index(column, &uuid)?;
-            fill_keys(&mut element, &old, old.elements.get(index));
-            if let Some(slot) = column.elements.get_mut(index) {
-                *slot = element;
-            }
-            let replaced = old.elements.get(index).and_then(as_unit);
-            update_replaced_values(&mut column.elements, index, replaced);
-        }
-        ColumnEdit::MapGroup { unit_uuid, feature } => {
-            map_group(def, &unit_uuid, feature)?;
-            return Ok(Effects::new());
-        }
-    }
-    column.group_mapping = remap(&old, column, &origin);
-    Ok(Effects::new())
 }

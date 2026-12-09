@@ -42,7 +42,7 @@ pub use data::{CellValue, DataTarget, InlineFrame, PreparedData, RawColumn, RawT
 #[cfg(feature = "recipe")]
 pub use definition::Definition;
 #[cfg(feature = "recipe")]
-pub use edit::{ColumnEdit, Edit, RowEdit, SettingsBlock};
+pub use edit::{Edit, RowEdit, SettingsBlock};
 pub use error::ModelError;
 #[cfg(feature = "recipe")]
 pub use extents::Extent;

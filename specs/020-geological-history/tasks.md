@@ -362,7 +362,7 @@
     `extents.rs`: doc of the inputs (resolved recipe with `recipe_with`); convert the unit tests to version 3 text; add a test: a self `cut_by` entry gives the same `Extent` as the 018 list entry (Erosional = keep above, Onlap = keep below).
     `lib.rs`: remove `Disagreement` from `pub use api::{..}`. Rules: `///` docs; clippy (`--lib`), fmt.
 
-- [ ] T027 [US3] [M] Run the 016 edits on the version 3 source and remove the column edits (plan D12, first part).
+- [x] T027 [US3] [M] Run the 016 edits on the version 3 source and remove the column edits (plan D12, first part).
   - Files: `packages/loop_model_core/src/edit.rs`, `packages/loop_model_core/src/lib.rs`
   - Needs: T026, T003
   - Wave: 13

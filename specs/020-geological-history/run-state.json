@@ -74,7 +74,13 @@
     },
     {
       "wave": 12,
-      "base": "97237122e30349ea23464d1172fea7bf2e1067a8"
+      "base": "97237122e30349ea23464d1172fea7bf2e1067a8",
+      "commit": "dc21ccd1b4b591faae0c7236fb3c6a8046502c3f",
+      "review": "pass"
+    },
+    {
+      "wave": 13,
+      "base": "dc21ccd1b4b591faae0c7236fb3c6a8046502c3f"
     }
   ],
   "runs": {
@@ -265,10 +271,16 @@
         "model": "sonnet",
         "result": "pass (T025 test input fixed; load.rs line added, default answer)"
       }
+    ],
+    "T027": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
     ]
   },
   "findings": {
-    "found": 17,
+    "found": 19,
     "rejected": 0,
     "dropped": 2,
     "fixed": 1,
@@ -287,7 +299,9 @@
       "T015: convert_table duplicates a unit/kind column that exists, and truncates rows longer than the header without a note",
       "T021: no unit tests for check_model_table, recipe_with, group branch of prepared_data (definition.rs)",
       "T021: nameless basement table key Unit(\"basement\") can clash with a unit named basement (definition.rs)",
-      "T024: stale #[allow(dead_code)] and comment on interface_boundaries (observations.rs:730); load.rs now calls it"
+      "T024: stale #[allow(dead_code)] and comment on interface_boundaries (observations.rs:730); load.rs now calls it",
+      "T026: a target blocked by a NaN CutSlot stays in report.built and blocked has no reason (api.rs:1033)",
+      "T026: report.groups has no GroupReport for a blocked group (design note, matches D8)"
     ]
   },
   "checkpoints": {
