@@ -102,8 +102,8 @@
     {
       "wave": 15,
       "base": "2e538877",
-      "commit": "pending",
-      "review": "pending",
+      "commit": "c015ccb0",
+      "review": "pass",
       "note": "s4_ (8) and gold_cut_ (2) fail until T030"
     }
   ],
@@ -322,7 +322,7 @@
     ]
   },
   "findings": {
-    "found": 25,
+    "found": 27,
     "rejected": 0,
     "dropped": 0,
     "fixed": 2,
@@ -345,7 +345,9 @@
       "W13 T026: no tests for __2 Tet field, NaN field, or cut_by fault skipped",
       "W14 T018/T028: SC-008 jump tolerance loosened to 15 % of throw (compensated by Python-vertex check)",
       "W14 T027: evaluate_displacement skips an unbuilt fault silently (evaluate_fault_displacement errors); optional not_built error",
-      "W14 T027: a non-stale foliation is not rebuilt if its fault was rebuilt in the same update but not in the chain (guard: stale if any listed fault in report.built)"
+      "W14 T027: a non-stale foliation is not rebuilt if its fault was rebuilt in the same update but not in the chain (guard: stale if any listed fault in report.built)",
+      "W15 T029: gold_cut ids test ignores the value of ColumnElement::Unconformity (levels only from foliation cut values); stricter, not weaker",
+      "W15 T029: gold_cut tests take ~5 min (central differences over 500k points)"
     ]
   },
   "open_decisions": [
