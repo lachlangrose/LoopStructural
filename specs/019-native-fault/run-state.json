@@ -81,8 +81,8 @@
     {
       "wave": 12,
       "base": "195471f0",
-      "commit": "pending",
-      "review": "pending",
+      "commit": "2d27b23d",
+      "review": "pass",
       "note": "clippy dead_code (fault_entry, refresh_faults, link_faults) until T027"
     }
   ],
@@ -261,7 +261,7 @@
     ]
   },
   "findings": {
-    "found": 16,
+    "found": 18,
     "rejected": 0,
     "dropped": 0,
     "fixed": 2,
@@ -276,7 +276,10 @@
       "W8 T017: stub evaluate_fault_displacement returns UnknownFeature for a real fault; T027 replaces it. Dead_code on refresh_faults/link_faults must clear by T027, no allow",
       "W9 T020: unconformity.rs us1_a_cut_of_a_fault_stays_an_unsupported_event now blocked by link, not by the cut; add a test for a fault cut by a foliation if the plan blocks it (T019/T030)",
       "W9 T018: SC-008 tolerance 5.0 in update_fault.rs not explained; tighten or comment after T027",
-      "W10 T019: assert_blocks does not check report.blocked for blocked faults; failed-solve test relies on maxiter:1 failing (check at T027)"
+      "W10 T019: assert_blocks does not check report.blocked for blocked faults; failed-solve test relies on maxiter:1 failing (check at T027)",
+      "W12 T024: refresh_faults steps default differs from load.rs:552 (steps 0/negative should be 10); fix in the next task that edits extents.rs (T030) with a shared helper",
+      "W12 T025: doc comments in instructions/mod.rs ~175 and support_geometry too long, not STE style",
+      "W12 note: Python restore_through also restores cutter faults and orders cut faults; Rust uses list order (check with faulted_cut_ tests T030/T027)"
     ]
   }
 }
