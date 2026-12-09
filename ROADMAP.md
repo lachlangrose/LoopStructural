@@ -309,7 +309,12 @@ One spec for each step:
 8. Fold: fold frames and folded features. The rotation profile is supplied or
    fitted in Rust. This changes spec 011 C-004, which keeps the fit in Python.
 
-Steps 3 to 8 have no spec yet. Each one gets a number when it is written. The
+Step 3 is `specs/018-native-unconformity` and step 4 is `specs/019-native-fault`
+(drafts, 2026-12-09). Decision of 2026-12-09 (maintainer): step 4 solves FDI
+fault frames only. PLI and P2 fault frames are the next spec, before step 5.
+`regions` entries get a later spec.
+
+Steps 5 to 8 have no spec yet. Each one gets a number when it is written. The
 fold step does not depend on steps 5 to 7. Domain faults get their own small
 spec. Surfaces and block model export, then a Python object and a command line
 on the engine, come after these steps. `GeologicalModel` does not change in
