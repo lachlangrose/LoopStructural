@@ -41,38 +41,80 @@ const NO_SETTINGS: ScalarSettings = ScalarSettings {
 
 /// Return the names of the blocked features. The engine cannot build them.
 ///
-/// A foliation is blocked if it has a fault, a region, a `frame` block, a `fold` block, or a
-/// cut whose source is not a foliation. A foliation with a cut whose source is blocked is
-/// also blocked. A cut, or the base of an unconformity, is not a reason by itself.
+/// A fault is blocked if it has `faults`, `abuts`, `splays` or `regions`, or a cut whose
+/// source is not a foliation. A fault that such an entry names is blocked too, so both ends
+/// of a link are blocked. A domain fault, a fold frame and any other kind are blocked.
+///
+/// A foliation is blocked if it has a region, a `frame` block, a `fold` block, a name in
+/// `faults` that is not a fault, or a cut whose source is not a foliation. A cut, or the
+/// base of an unconformity, is not a reason by itself. A fault that is a cut source is not
+/// blocked for that reason: only the cutter is blocked.
+///
+/// A foliation or a fault is also blocked if a fault of its list, or the source of one of
+/// its cuts, is blocked.
+///
+/// The recipe load rejects a fault with a cut whose source depends on that fault as a cycle
+/// (plan OP7), so that case needs no rule here.
 pub(crate) fn blocked_features(recipe: &Recipe) -> BTreeSet<String> {
     let features = || recipe.model.features.iter().flatten();
-    let foliations: BTreeSet<&str> = features()
-        .filter(|f| matches!(f, Feature::Foliation(_)))
-        .map(Feature::name)
-        .collect();
-    let mut blocked: BTreeSet<String> = features()
-        .filter(|feature| {
-            let Feature::Foliation(e) = feature else {
-                return false;
-            };
-            let (cuts, regions) = feature.cuts_and_regions();
-            let (faults, fold_frame) = feature.faults_and_frame();
-            !regions.is_empty()
-                || !faults.is_empty()
-                || fold_frame.is_some()
-                || e.frame.is_some()
-                || cuts
-                    .iter()
-                    .any(|c| !foliations.contains(c.feature.as_str()))
-        })
-        .map(|f| f.name().to_string())
-        .collect();
+    let of_kind = |faults: bool| -> BTreeSet<&str> {
+        features()
+            .filter(|f| matches!(f, Feature::Fault(_)) == faults)
+            .filter(|f| faults || matches!(f, Feature::Foliation(_)))
+            .map(Feature::name)
+            .collect()
+    };
+    let (faults, foliations) = (of_kind(true), of_kind(false));
+    let mut blocked: BTreeSet<String> = BTreeSet::new();
+    for feature in features() {
+        let (cuts, regions) = feature.cuts_and_regions();
+        let (fault_list, fold_frame) = feature.faults_and_frame();
+        let own = match feature {
+            Feature::Foliation(e) => {
+                !regions.is_empty()
+                    || fold_frame.is_some()
+                    || e.frame.is_some()
+                    || fault_list.iter().any(|n| !faults.contains(n.as_str()))
+            }
+            Feature::Fault(e) => {
+                !regions.is_empty()
+                    || !fault_list.is_empty()
+                    || e.abuts.as_ref().is_some_and(|a| !a.is_empty())
+                    || e.splays.as_ref().is_some_and(|s| !s.is_empty())
+            }
+            _ => true,
+        };
+        let bad_cut = cuts
+            .iter()
+            .any(|c| !foliations.contains(c.feature.as_str()));
+        if own || bad_cut {
+            blocked.insert(feature.name().to_string());
+        }
+        // Both ends of a link are blocked. The fault of a link is blocked above.
+        if let Feature::Fault(e) = feature {
+            let named = e.faults.iter().flatten().chain(e.splays.iter().flatten());
+            let abutted = e.abuts.iter().flatten().map(|a| &a.fault);
+            let regioned = regions.iter().filter_map(|r| r.feature.as_ref());
+            blocked.extend(
+                named
+                    .chain(abutted)
+                    .chain(regioned)
+                    .filter(|n| faults.contains(n.as_str()))
+                    .cloned(),
+            );
+        }
+    }
     loop {
         let more: Vec<String> = features()
-            .filter(|f| foliations.contains(f.name()) && !blocked.contains(f.name()))
+            .filter(|f| {
+                matches!(f, Feature::Foliation(_) | Feature::Fault(_))
+                    && !blocked.contains(f.name())
+            })
             .filter(|f| {
                 let cuts = f.cuts_and_regions().0;
+                let list = f.faults_and_frame().0;
                 cuts.iter().any(|c| blocked.contains(&c.feature))
+                    || list.iter().any(|n| blocked.contains(n))
             })
             .map(|f| f.name().to_string())
             .collect();

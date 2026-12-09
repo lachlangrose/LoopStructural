@@ -546,11 +546,12 @@ fn us1_a_cut_of_a_fault_stays_an_unsupported_event() {
     std::fs::create_dir_all(&dir).expect("folder");
     let saved = engine.save_with_fields(&dir.join("m.json"));
     std::fs::remove_dir_all(&dir).expect("remove");
+    // The save gives `Blocked` for a blocked fault (spec 019): the blocked rule comes first.
     match saved {
-        Err(ModelError::UnsupportedEvents { events }) => {
-            assert_eq!(sorted(events), names(&["f", "g"]));
+        Err(ModelError::Blocked { features }) => {
+            assert_eq!(sorted(features), names(&["f", "g"]));
         }
-        other => panic!("UnsupportedEvents is expected, found {other:?}"),
+        other => panic!("Blocked is expected, found {other:?}"),
     }
 }
 

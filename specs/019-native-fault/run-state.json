@@ -70,6 +70,13 @@
       "commit": "7bc9d654",
       "review": "pass (after 1 fix round)",
       "note": "update_fault s3_ 22 expected failures until T027"
+    },
+    {
+      "wave": 11,
+      "base": "6364a520",
+      "commit": "pending",
+      "review": "pending",
+      "note": "expected failures until T027/T030: faulted_ (30), gold_uncut_ (2), s3_ (22), engine_update 1; clippy dead_code refresh_faults/link_faults until T027"
     }
   ],
   "runs": {
@@ -193,6 +200,10 @@
       {
         "model": "sonnet",
         "result": "pass after review fix (fault helper data)"
+      },
+      {
+        "model": "sonnet",
+        "result": "follow-up: stale expectations after T023"
       }
     ],
     "T021": [
@@ -215,6 +226,18 @@
       {
         "model": "sonnet",
         "result": "pass after review fix (g not blocked, OP7 load test)"
+      }
+    ],
+    "T023": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T028": [
+      {
+        "model": "sonnet",
+        "result": "pass"
       }
     ]
   },

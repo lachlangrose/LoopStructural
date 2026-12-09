@@ -808,8 +808,13 @@ fn refuse_to_save_a_model_with_an_unsupported_event() {
     ];
     let mut engine = real_engine(&with_units(&features));
     engine.update().expect("update");
+    // The save refuses a blocked fault with `Blocked` (spec 019): the blocked rule comes first.
     match refused(&engine, "event") {
-        ModelError::UnsupportedEvents { events } => assert_eq!(events, ["f", "g"]),
-        other => panic!("UnsupportedEvents is expected, found {other}"),
+        ModelError::Blocked { features } => {
+            let mut features = features;
+            features.sort();
+            assert_eq!(features, ["f", "g"]);
+        }
+        other => panic!("Blocked is expected, found {other}"),
     }
 }

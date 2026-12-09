@@ -71,6 +71,12 @@ error "cycle of relations" before any update (`build_order`). So the D5 rule
 "a fault with a cut whose source depends on the fault" can never run. T023 need
 not implement it. A test pins the load error.
 
+2026-12-10, T023 result: a save of fields for a model with blocked faults gives
+`Blocked` (the 017 check order is kept: the blocked rule runs before the
+events rule). `evaluate_ids` and the displacement sum give `UnsupportedEvents`
+for a blocked fault. `Engine::extents` and `fault_instructions` of a blocked
+fault give `Blocked`. T020 expectations follow this.
+
 ## Summary
 
 The engine makes the 3 jobs and the shell of a fault from the recipe. The

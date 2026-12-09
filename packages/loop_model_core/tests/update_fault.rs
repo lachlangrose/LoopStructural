@@ -5,6 +5,7 @@
 
 pub mod common;
 
+use std::io::Read;
 use std::path::Path;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -17,6 +18,7 @@ use loop_interpolation_core::StandardFactory;
 use loop_model_core::api::{Engine, LoadOptions};
 use loop_model_core::error::ModelError;
 use loop_model_core::fault::Side;
+use loop_model_core::recipe::ColumnElement;
 use loop_model_core::{CellValue, DataTarget, Edit, Relationship, RowEdit};
 use serde_json::json;
 
@@ -946,4 +948,220 @@ fn s3_instructions_call_no_method_factory() {
     engine.instructions("A").expect("instructions");
     engine.fault_instructions("a").expect("fault instructions");
     assert_eq!(calls.load(Ordering::SeqCst), used);
+}
+
+// ---- SC-002 and SC-010: golden displacements and unit ids of the uncut cases ----
+
+/// The grid of `DISPLACEMENT_CELLS` in `tests/model_golden/measures.py`.
+const DISP_CELLS: [usize; 3] = [20, 20, 10];
+
+/// The golden cases with no fault cut (SC-001).
+const UNCUT_CASES: [&str; 9] = [
+    "an_fault_throw",
+    "an_fault_tip",
+    "ex_fault_1_fault_only",
+    "ex_fault_1_faulted_intrusion",
+    "ex_fault_2_fault_network",
+    "ex_fault_3_default_displacement",
+    "ex_fault_3_drag_displacement",
+    "ex_fault_4_minor_axis_3",
+    "ex_fault_4_minor_axis_6",
+];
+
+fn case_dir(case: &str) -> std::path::PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../tests/model_golden/cases")
+        .join(case)
+}
+
+/// Make an engine from a golden recipe, with no solved fields, and do the first update.
+fn golden(case: &str) -> Engine {
+    let mut engine = Engine::from_recipe_file(
+        &case_dir(case).join("recipe.yaml"),
+        Arc::new(StandardFactory),
+        options(),
+    )
+    .expect("engine of the golden recipe");
+    engine.update().expect("update");
+    engine
+}
+
+/// The names of the arrays of an npz file, without the ".npy" end.
+fn npz_names(path: &Path) -> Vec<String> {
+    let file = std::fs::File::open(path).expect("npz file");
+    let archive = zip::ZipArchive::new(file).expect("zip");
+    archive
+        .file_names()
+        .filter_map(|n| n.strip_suffix(".npy").map(str::to_string))
+        .collect()
+}
+
+/// The bytes of the array `name` of an npz file.
+fn npz_bytes(path: &Path, name: &str) -> Vec<u8> {
+    let file = std::fs::File::open(path).expect("npz file");
+    let mut archive = zip::ZipArchive::new(file).expect("zip");
+    let mut bytes = Vec::new();
+    archive
+        .by_name(&format!("{name}.npy"))
+        .expect("array of the npz file")
+        .read_to_end(&mut bytes)
+        .expect("bytes of the array");
+    bytes
+}
+
+/// The cell centres of the model box, x slowest.
+fn cell_centres(engine: &Engine, cells: [usize; 3]) -> (Vec<f64>, f64) {
+    let model = &engine.recipe().model;
+    let origin = model.bounding_box.origin;
+    let side: [f64; 3] = std::array::from_fn(|a| model.bounding_box.maximum[a] - origin[a]);
+    let centre = |a: usize, i: usize| origin[a] + (i as f64 + 0.5) * (side[a] / cells[a] as f64);
+    let mut points = Vec::with_capacity(3 * cells.iter().product::<usize>());
+    for i in 0..cells[0] {
+        for j in 0..cells[1] {
+            for k in 0..cells[2] {
+                points.extend([centre(0, i), centre(1, j), centre(2, k)]);
+            }
+        }
+    }
+    (points, 1e-3 * side.into_iter().fold(0.0, f64::max))
+}
+
+/// The distance of each point to the surface of coordinate 0 of `fault`: abs(f) / norm(grad f).
+/// A distance that is not a number means that the fault has no value there.
+fn surface_distance(engine: &Engine, fault: &str, points: &[f64]) -> Vec<f64> {
+    let f = engine.evaluate_feature(fault, points).expect("fault value");
+    let g = engine
+        .evaluate_gradients(fault, points.as_chunks::<3>().0)
+        .expect("fault gradient");
+    f.iter()
+        .zip(&g)
+        .map(|(f, g)| f.abs() / (g[0] * g[0] + g[1] * g[1] + g[2] * g[2]).sqrt())
+        .collect()
+}
+
+/// SC-010: each displacement of the golden cases is equal to the reference.
+#[test]
+fn gold_uncut_displacements_are_the_reference() {
+    let mut skipped = Vec::new();
+    let mut checked = 0;
+    for case in UNCUT_CASES {
+        let npz = case_dir(case).join("reference.npz");
+        let faults: Vec<String> = npz_names(&npz)
+            .iter()
+            .filter_map(|n| n.strip_prefix("displacement::").map(str::to_string))
+            .collect();
+        if faults.is_empty() {
+            println!("{case}: the reference stores no displacement, skipped");
+            skipped.push(case);
+            continue;
+        }
+        let engine = golden(case);
+        let (points, margin) = cell_centres(&engine, DISP_CELLS);
+        for fault in faults {
+            let bytes = npz_bytes(&npz, &format!("displacement::{fault}"));
+            let npy = npyz::NpyFile::new(bytes.as_slice()).expect("npy");
+            let expected = npy.into_vec::<f64>().expect("f64 values");
+            assert_eq!(expected.len(), points.len() / 3, "{case}: {fault}");
+
+            let found = engine
+                .evaluate_fault_displacement(&fault, &points)
+                .unwrap_or_else(|e| panic!("{case}: displacement of {fault}: {e:?}"));
+            assert_eq!(found.len(), expected.len(), "{case}: {fault}");
+            let distance = surface_distance(&engine, &fault, &points);
+            let (mut compared, mut nonzero, mut wrong) = (0, 0, Vec::new());
+            for i in 0..expected.len() {
+                // A point that is near the surface, or has no value, is not compared.
+                if distance[i].is_nan() || distance[i] <= margin {
+                    continue;
+                }
+                compared += 1;
+                nonzero += usize::from(expected[i] != 0.0);
+                let error = (found[i] - expected[i]).abs();
+                if error.is_nan() || error > 1e-3 * expected[i].abs() {
+                    wrong.push((i, found[i], expected[i]));
+                }
+            }
+            assert!(compared > 0, "{case}: {fault}: no point is compared");
+            assert!(
+                nonzero > 0,
+                "{case}: {fault}: all compared references are 0"
+            );
+            assert!(
+                wrong.is_empty(),
+                "{case}: {fault}: {} of {compared} displacements differ, first: {:?}",
+                wrong.len(),
+                wrong[0]
+            );
+            checked += 1;
+        }
+    }
+    println!("compared {checked} faults, skipped cases: {skipped:?}");
+}
+
+/// SC-002: the unit ids of `ex_advanced_1_map_with_faults` are equal to the reference.
+#[test]
+fn gold_uncut_advanced_1_gives_the_reference_unit_ids() {
+    // The grid of `GRID_CELLS` in `tests/model_golden/measures.py`.
+    const CELLS: [usize; 3] = [100, 100, 50];
+    const FAULTS: [&str; 6] = [
+        "Fault_12658",
+        "Fault_12647",
+        "Fault_7439",
+        "Fault_3498",
+        "Fault_3496",
+        "Fault_2997",
+    ];
+    let case = "ex_advanced_1_map_with_faults";
+    let engine = golden(case);
+    let (points, margin) = cell_centres(&engine, CELLS);
+
+    let ids = engine.evaluate_ids(&points).expect("ids");
+    let bytes = npz_bytes(&case_dir(case).join("reference.npz"), "ids");
+    let npy = npyz::NpyFile::new(bytes.as_slice()).expect("npy");
+    assert_eq!(npy.shape(), CELLS.map(|n| n as u64));
+    assert_eq!(npy.order(), npyz::Order::C);
+    let expected = npy.into_vec::<i32>().expect("int32 values");
+    assert_eq!(ids.len(), expected.len());
+
+    // The cut of the model is the unconformity at 0, which is also a unit boundary.
+    let levels: Vec<f64> = engine
+        .recipe()
+        .model
+        .stratigraphic_column
+        .elements
+        .iter()
+        .filter_map(|e| match e {
+            ColumnElement::Unit(u) => Some([u.min_value, u.max_value]),
+            ColumnElement::Unconformity(_) => None,
+        })
+        .flatten()
+        .flatten()
+        .filter(|v| v.is_finite())
+        .collect();
+    assert!(!levels.is_empty());
+    let value = engine
+        .evaluate_feature("supergroup_0", &points)
+        .expect("values");
+    let gradient = engine
+        .evaluate_gradients("supergroup_0", points.as_chunks::<3>().0)
+        .expect("gradients");
+    let fault_distance: Vec<Vec<f64>> = FAULTS
+        .iter()
+        .map(|f| surface_distance(&engine, f, &points))
+        .collect();
+
+    let (mut compared, mut different) = (0, 0);
+    for i in 0..ids.len() {
+        let g = gradient[i];
+        let norm = (g[0] * g[0] + g[1] * g[1] + g[2] * g[2]).sqrt();
+        // A distance that is not a number is not near a boundary.
+        let near = levels.iter().any(|l| (value[i] - l).abs() / norm <= margin)
+            || fault_distance.iter().any(|d| d[i] <= margin);
+        if !near {
+            compared += 1;
+            different += usize::from(ids[i] != i64::from(expected[i]));
+        }
+    }
+    assert!(compared > 0, "no point is compared");
+    assert_eq!(different, 0, "{different} of {compared} ids are different");
 }

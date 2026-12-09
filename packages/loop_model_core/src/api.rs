@@ -175,16 +175,26 @@ mod engine {
     /// Return the names of the events that the engine cannot build.
     ///
     /// A foliation event is not in the result. An unconformity event is not in the result if
-    /// its base is a foliation that is not blocked.
+    /// its base is a foliation or a fault that is not blocked. The event of a fault that is not
+    /// blocked is not in the result. A blocked fault stays an event.
     fn unsupported_events(def: &Definition) -> Vec<String> {
         let blocked = blocked_features(def.recipe());
         let mut built = foliations(def);
         built.retain(|n| !blocked.contains(n));
+        let faults: HashSet<String> = def
+            .events()
+            .into_iter()
+            .filter(|e| e.kind == EventKind::Fault && !blocked.contains(&e.name))
+            .map(|e| e.name)
+            .collect();
         let mut names: Vec<String> = Vec::new();
         for event in def.events() {
             let supported = match event.kind {
                 EventKind::Foliation => true,
-                EventKind::Unconformity => built.contains(&event.name),
+                EventKind::Unconformity => {
+                    built.contains(&event.name) || faults.contains(&event.name)
+                }
+                EventKind::Fault => faults.contains(&event.name),
                 _ => false,
             };
             if !supported && !names.contains(&event.name) {
@@ -631,22 +641,46 @@ mod engine {
             make_job(&self.definition, feature, slot, None).map(|(job, _)| job)
         }
 
+        /// Return true if `name` is a fault of the recipe.
+        fn is_fault(&self, name: &str) -> bool {
+            let mut features = self.recipe().model.features.iter().flatten();
+            features.any(|f| f.name() == name && matches!(f, Feature::Fault(_)))
+        }
+
+        /// Return true if `name` is a fault of the recipe that is blocked.
+        fn is_blocked_fault(&self, name: &str) -> bool {
+            self.is_fault(name) && blocked_features(self.recipe()).contains(name)
+        }
+
         /// Return the instructions of a fault. It solves nothing.
         ///
         /// A name that the recipe does not have gives `UnknownFeature`. A feature that is not
-        /// a fault gives `UnsupportedEvents`. A setting or data that the engine cannot use
-        /// gives `Instructions`.
+        /// a fault gives `UnsupportedEvents`. A blocked fault gives `Blocked`. A setting or data
+        /// that the engine cannot use gives `Instructions`.
         pub fn fault_instructions(&self, fault: &str) -> Result<FaultInstructions, ModelError> {
             let index = self.model.chain.faults.len();
+            let blocked = self.is_blocked_fault(fault);
+            if blocked {
+                return Err(ModelError::Blocked {
+                    features: vec![fault.to_string()],
+                });
+            }
             fault_instructions(&self.definition, fault, index).map(|(instructions, _)| instructions)
         }
 
         /// The cuts and base restrictions of a foliation. It solves nothing.
         ///
         /// A name that the recipe does not have gives `UnknownFeature`. A feature that is not
-        /// a foliation gives `UnsupportedEvents`. A blocked foliation gives `Blocked`.
+        /// a foliation or a fault gives `UnsupportedEvents`. A blocked feature gives `Blocked`.
         pub fn extents(&self, feature: &str) -> Result<Vec<Extent>, ModelError> {
-            buildable_foliation(self.recipe(), feature)?;
+            if self.is_blocked_fault(feature) {
+                return Err(ModelError::Blocked {
+                    features: vec![feature.to_string()],
+                });
+            }
+            if !self.is_fault(feature) {
+                buildable_foliation(self.recipe(), feature)?;
+            }
             Ok(extents_of(self.recipe(), feature))
         }
 

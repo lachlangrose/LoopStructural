@@ -798,10 +798,10 @@ fn rules_extents_errors() {
         other => panic!("not UnknownFeature: {other:?}"),
     }
     match engine.extents("f") {
-        Err(ModelError::UnsupportedEvents { events }) => {
-            assert!(events.iter().any(|e| e == "f"), "{events:?}");
+        Err(ModelError::Blocked { features }) => {
+            assert!(features.iter().any(|f| f == "f"), "{features:?}");
         }
-        other => panic!("not UnsupportedEvents: {other:?}"),
+        other => panic!("not Blocked: {other:?}"),
     }
     match engine.extents("faulted") {
         Err(ModelError::Blocked { features }) => {

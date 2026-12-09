@@ -298,7 +298,7 @@
     The result is 0 where the frame has no value (outside the support or outside a region of the fault). Model units. The sign is as in Python `FaultSegment.evaluate_displacement` (`LoopStructural/modelling/features/fault/_fault_segment.py:583`).
     Rules: `///` docs; clippy, fmt.
 
-- [ ] T023 [US3] [M] Make the blocked rule, the unsupported event rule and the extents of a fault (plan D3, D5).
+- [x] T023 [US3] [M] Make the blocked rule, the unsupported event rule and the extents of a fault (plan D3, D5).
   - Files: `packages/loop_model_core/src/instructions/mod.rs`, `packages/loop_model_core/src/api.rs`, `packages/loop_model_core/src/extents.rs`
   - Needs: T019, T020
   - Wave: 11
@@ -349,7 +349,7 @@
     `instructions` of a faulted foliation with a stale or unbuilt fault: `Instructions` "fault X is not built; call update".
     `evaluate_displacement`: sum over faults with displacement != 0; `UnsupportedEvents` if a fault is blocked.
 
-- [ ] T028 [US6] [M] Test: golden displacements and unit ids of the uncut cases (SC-002, SC-010).
+- [x] T028 [US6] [M] Test: golden displacements and unit ids of the uncut cases (SC-002, SC-010).
   - Files: `packages/loop_model_core/tests/update_fault.rs`
   - Needs: T019
   - Wave: 11
