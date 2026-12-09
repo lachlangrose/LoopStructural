@@ -80,7 +80,13 @@
     },
     {
       "wave": 13,
-      "base": "dc21ccd1b4b591faae0c7236fb3c6a8046502c3f"
+      "base": "dc21ccd1b4b591faae0c7236fb3c6a8046502c3f",
+      "commit": "9ed68ff4365c25f683e121226fed7b24b6ed16f7",
+      "review": "pass"
+    },
+    {
+      "wave": 14,
+      "base": "9ed68ff4365c25f683e121226fed7b24b6ed16f7"
     }
   ],
   "runs": {
@@ -277,10 +283,16 @@
         "model": "sonnet",
         "result": "pass"
       }
+    ],
+    "T029": [
+      {
+        "model": "sonnet",
+        "result": "pass (convert.rs added, default answer)"
+      }
     ]
   },
   "findings": {
-    "found": 19,
+    "found": 21,
     "rejected": 0,
     "dropped": 2,
     "fixed": 1,
@@ -301,7 +313,9 @@
       "T021: nameless basement table key Unit(\"basement\") can clash with a unit named basement (definition.rs)",
       "T024: stale #[allow(dead_code)] and comment on interface_boundaries (observations.rs:730); load.rs now calls it",
       "T026: a target blocked by a NaN CutSlot stays in report.built and blocked has no reason (api.rs:1033)",
-      "T026: report.groups has no GroupReport for a blocked group (design note, matches D8)"
+      "T026: report.groups has no GroupReport for a blocked group (design note, matches D8)",
+      "T027: two use lines for crate::recipe in edit.rs",
+      "T027: no direct test of the new edit paths (group Setting, Unit data edit, fault Add/Remove errors) - check T030-T041 cover them"
     ]
   },
   "checkpoints": {

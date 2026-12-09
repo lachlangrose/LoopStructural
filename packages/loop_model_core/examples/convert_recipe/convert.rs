@@ -11,14 +11,73 @@ use loop_model_core::history::{
     UnitEvent,
 };
 use loop_model_core::recipe::{
-    ColumnElement, ColumnEntry, CutEntry, DataSource, Feature, Keep, ModelSection,
-    ReferenceDataSource, UnconformityEntry, UnconformityType, UnitEntry,
+    BoundingBoxEntry, Colour, CutEntry, DataSource, Feature, Keep, ReferenceDataSource,
+    UnconformityEntry, UnconformityType,
 };
-use std::collections::BTreeSet;
+use serde::Deserialize;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
 /// The schema name of a recipe file.
 const SCHEMA_NAME: &str = "LoopStructural.GeologicalModelRecipe";
+
+/// The `model` section of a version 2 recipe. The library no longer reads version 2.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct ModelSection {
+    bounding_box: BoundingBoxEntry,
+    data_source: Option<DataSource>,
+    features: Option<Vec<Feature>>,
+    position_tolerance: Option<f64>,
+    stratigraphic_column: ColumnEntry,
+    unconformities: Option<Vec<UnconformityEntry>>,
+}
+
+/// The `stratigraphic_column` of a version 2 recipe.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct ColumnEntry {
+    elements: Vec<ColumnElement>,
+    group_mapping: BTreeMap<String, String>,
+}
+
+/// An element of a version 2 column: a unit or an unconformity.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(untagged)]
+enum ColumnElement {
+    Unit(UnitEntry),
+    Unconformity(ColumnUnconformityEntry),
+}
+
+/// An unconformity of a version 2 column.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct ColumnUnconformityEntry {
+    name: String,
+    unconformity_type: ColumnUnconformityType,
+    uuid: Option<String>,
+}
+
+/// The type of an unconformity in a version 2 column.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "snake_case")]
+enum ColumnUnconformityType {
+    Erode,
+    Onlap,
+}
+
+/// A unit of a version 2 column.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct UnitEntry {
+    colour: Option<Colour>,
+    id: Option<i64>,
+    max_value: Option<f64>,
+    min_value: Option<f64>,
+    name: String,
+    thickness: Option<f64>,
+    uuid: Option<String>,
+}
 
 /// The result of a conversion.
 pub struct Converted {

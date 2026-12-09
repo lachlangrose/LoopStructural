@@ -82,6 +82,13 @@ test `us1_the_rows_of_the_model_table_and_of_a_unit_table_are_both_used` used
 the `top` row of the top unit of the model, which D9 step 2 excludes; the test
 is corrected to keep D9.
 
+2026-12-09, orchestrator (default answer, build of T029): the converter used
+the version 2 column types of `recipe.rs` (`UnitEntry`,
+`ModelSection::stratigraphic_column`). T029 also owns
+`examples/convert_recipe/convert.rs`, where it adds private copies of the
+version 2 column types that the converter reads (plan D6: the converter reads
+version 2 as a serde value).
+
 ## Summary
 
 A version 3 recipe has one ordered history (`model.history`, oldest first)

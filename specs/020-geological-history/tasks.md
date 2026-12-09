@@ -386,8 +386,8 @@
     The fields file of 017 does not change; its digest is of the saved version 3 text. Convert the unit tests of `save.rs` to version 3 text; add one: save then `parse_history` of the written text gives the same source.
     Rules: `///` docs; clippy, fmt.
 
-- [ ] T029 [Found] [M] Remove the version 2 reader and the column types (plan D1).
-  - Files: `packages/loop_model_core/src/recipe.rs`, `packages/loop_model_core/src/history/resolve.rs`
+- [x] T029 [Found] [M] Remove the version 2 reader and the column types (plan D1).
+  - Files: `packages/loop_model_core/src/recipe.rs`, `packages/loop_model_core/src/history/resolve.rs`, `packages/loop_model_core/examples/convert_recipe/convert.rs` (private copies of the version 2 column types only)
   - Needs: T024, T026, T027, T028, T004, T011
   - Wave: 14
   - Done when: `cargo check --lib`, `cargo test --release --lib` and `cargo clippy --lib -- -D warnings` pass in `packages/loop_model_core`.

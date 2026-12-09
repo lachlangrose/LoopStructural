@@ -6,8 +6,8 @@ use std::sync::Arc;
 use crate::data::{CellValue, DataTarget, RawColumn, RawTable};
 use crate::error::ModelError;
 use crate::recipe::{
-    Colour, ColumnEntry, CutEntry, DataSource, FaultEntry, Feature, FoliationEntry, Keep,
-    ModelSection, Recipe, UnconformityEntry, UnconformityType,
+    Colour, CutEntry, DataSource, FaultEntry, Feature, FoliationEntry, Keep, ModelSection, Recipe,
+    UnconformityEntry, UnconformityType,
 };
 
 use super::{
@@ -1208,11 +1208,6 @@ pub(crate) fn resolve_history(
                 Some(features)
             },
             position_tolerance: source.model.position_tolerance,
-            // The field is removed by a later task.
-            stratigraphic_column: ColumnEntry {
-                elements: Vec::new(),
-                group_mapping: BTreeMap::new(),
-            },
             unconformities: if relations.unconformities.is_empty() {
                 None
             } else {
