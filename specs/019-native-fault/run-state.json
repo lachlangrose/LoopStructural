@@ -60,8 +60,8 @@
     {
       "wave": 9,
       "base": "c9f3493d",
-      "commit": "pending",
-      "review": "pending",
+      "commit": "743b116a",
+      "review": "pass (after 1 fix round)",
       "note": "expected failures until T027/T023/T030: update_fault s3_ (9), instructions_fault faulted_/extents_ (49), engine_update 1, instructions rules_a_blocked 1"
     }
   ],
