@@ -624,7 +624,7 @@
   - Context: Two decisions of the spec: relations between faults stay explicit in the recipe; relations between faults and units, and between unconformities and faults, come from the position in the history, and an explicit list wins. Recipe version 3 replaces the stratigraphic column; the model reads and saves version 3 only; `convert_recipe` converts version 2; Python 1.x cannot read version 3.
     Stage status: `specs/020-geological-history`, built on the branch of this build. Not in this spec: the warning for two faults of one level (spec 019), folds and intrusions are placeholders. Spec 019 builds after this spec. Simplified Technical English. Change no other step.
 
-- [ ] T055 [Finish] [M] Run the final checks and write `verification.md`.
+- [x] T055 [Finish] [M] Run the final checks and write `verification.md`.
   - Files: `specs/020-geological-history/verification.md`
   - Needs: T001, T002, T003, T004, T005, T006, T007, T008, T009, T010, T011, T012, T013, T014, T015, T016, T017, T018, T019, T020, T021, T022, T023, T024, T025, T026, T027, T028, T029, T030, T031, T032, T033, T034, T035, T036, T037, T038, T039, T040, T041, T042, T043, T044, T045, T046, T047, T048, T049, T050, T051, T052, T053, T054
   - Wave: 21

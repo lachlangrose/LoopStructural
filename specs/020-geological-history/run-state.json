@@ -122,7 +122,13 @@
     },
     {
       "wave": 20,
-      "base": "4893a56b1bd32de9176193bb760b5beda3d1bbf0"
+      "base": "4893a56b1bd32de9176193bb760b5beda3d1bbf0",
+      "commit": "c582c335d6fac6d49b1a9324682de3e684783d03",
+      "review": "pass (orchestrator read, docs only)"
+    },
+    {
+      "wave": 21,
+      "base": "c582c335d6fac6d49b1a9324682de3e684783d03"
     }
   ],
   "runs": {
@@ -511,6 +517,12 @@
     "T054": [
       {
         "model": "haiku",
+        "result": "pass"
+      }
+    ],
+    "T055": [
+      {
+        "model": "sonnet",
         "result": "pass"
       }
     ]
