@@ -23,6 +23,16 @@ def test_setting_false(native_off, analytic_model):
     assert model._native is None
 
 
+def test_model_falls_back_without_native_model(analytic_model, monkeypatch):
+    monkeypatch.delattr(loop_model_core, "NativeModel", raising=False)
+    monkeypatch.setattr(LoopStructuralConfig, "native_model", True)
+    model = analytic_model("flat_layers")
+    with_native_requested = _evaluate(model)
+    assert model._native is None
+    model._native_model_enabled = False
+    np.testing.assert_allclose(with_native_requested, _evaluate(model))
+
+
 def test_environment_variable(native_on, analytic_model, monkeypatch):
     """The environment variable turns the native model off when the setting is None."""
     monkeypatch.setattr(LoopStructuralConfig, "native_model", None)

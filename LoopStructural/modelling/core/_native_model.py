@@ -116,6 +116,8 @@ def _enabled(model: object) -> bool:
         return False
     import loop_model_core
 
+    if not hasattr(loop_model_core, "NativeModel"):
+        return False
     found = getattr(loop_model_core, "NATIVE_MODEL_VERSION", None)
     if found != REQUIRED_NATIVE_MODEL_VERSION:
         if not _version_warned:
