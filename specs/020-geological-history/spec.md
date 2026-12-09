@@ -454,3 +454,28 @@ and 1 fault; check the impact report and the solved features.
 - **Q** Unit of a point on a contact? **A** The unit above (the younger unit).
 - **Q** Large-data targets? **A** The proposal: less than 1 s for 1 000 000
   observations, and less than 10 % for the lookup.
+
+2026-12-09, after the plan (the maintainer accepted the defaults OP1 to OP14
+of `plan.md`). These answers have priority over the text above:
+
+- **Q** A version 2 data value that is not a unit boundary? **A** A sixth
+  observation kind `value` gives a value row with its own value (OP1).
+- **Q** The value of the base of a group? **A** A group key `base_value`,
+  default 0. An erode cuts at this value (OP2).
+- **Q** Values mode and the top unit? **A** The top unit of a group needs no
+  thickness, except when an onlap is directly above the group (OP3).
+- **Q** A foliation that no group names? **A** Permitted as a free feature
+  with explicit faults, cuts and regions. The converter makes free features
+  where the history cannot express a group, and reports each change (OP5,
+  OP6).
+- **Q** PLI and P2? **A** `inside` rows are excluded with a reason, and a
+  group in interfaces mode is blocked (OP7).
+- **Q** Placeholders and unit ids? **A** A fold or intrusion placeholder does
+  not make the unit id query fail (OP9).
+- **Q** The warning for two faults of one level that intersect? **A** Moved
+  to spec 019, which builds the fault frames (OP10).
+- **Q** Order within one level? **A** The history order is only the
+  tie-break of the restore order (OP12).
+- **Q** Where is the observation filter kept? **A** In the group block
+  (OP13). The schema is the set of recipe types and the load checks (OP4).
+
