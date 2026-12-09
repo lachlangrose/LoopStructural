@@ -117,9 +117,32 @@ fn flat_method(name: &str, level: f64, extra: &str, method: &str, nelements: u32
     )
 }
 
-/// The smallest fault entry that the recipe reader accepts.
+/// A fault entry with data: 9 points on the plane x = 500, a normal row and a slip row.
+/// `extra` is more JSON keys, with a comma at the start.
+fn fault_with(name: &str, extra: &str) -> String {
+    let mut rows = Vec::new();
+    for y in [100.0, 500.0, 900.0] {
+        for z in [200.0, 500.0, 800.0] {
+            rows.push(format!("[500,{y},{z},0,null,null,null,0]"));
+        }
+    }
+    rows.push("[500,500,500,null,1,0,0,0]".to_string());
+    rows.push("[500,500,500,null,0,0,1,1]".to_string());
+    format!(
+        concat!(
+            r#"{{"kind":"fault","name":"{}","displacement":50.0,"#,
+            r#""data_source":{{"kind":"inline","dataframe":{{"#,
+            r#""columns":["X","Y","Z","val","nx","ny","nz","coord"],"data":[{}]}}}}{}}}"#
+        ),
+        name,
+        rows.join(","),
+        extra
+    )
+}
+
+/// A fault entry with data and no link.
 fn fault(name: &str) -> String {
-    format!(r#"{{"kind":"fault","name":"{name}","displacement":50.0}}"#)
+    fault_with(name, "")
 }
 
 /// The `cut_by` key of a feature, with a leading comma. Each cut is (source, keep, value).
@@ -525,13 +548,14 @@ fn us1_a_p2_base_cuts_a_pli_foliation() {
 
 #[test]
 fn us1_a_blocked_base_blocks_a_chain_of_2_cuts() {
-    // The fault blocks "base". It cuts "m", and "m" cuts "n". "ok" has a cut from a
-    // foliation that is not blocked.
+    // The fault "f" has a link to "g", so it is blocked. It blocks "base". "base" cuts "m",
+    // and "m" cuts "n". "ok" has a cut from a foliation that is not blocked.
     let on_base = cut_by(&[("base", "below", 500.0)]);
     let on_m = cut_by(&[("m", "below", 500.0)]);
     let on_free = cut_by(&[("free", "below", 500.0)]);
     let features = [
-        fault("f"),
+        fault_with("f", r#","faults":["g"]"#),
+        fault("g"),
         // The sources come last. Thus one pass of the blocked rule is not sufficient.
         flat("n", 0.0, &on_m),
         flat("m", 0.0, &on_base),
@@ -540,7 +564,7 @@ fn us1_a_blocked_base_blocks_a_chain_of_2_cuts() {
         flat("ok", 0.0, &on_free),
     ];
     let text = with_unconformities(&recipe_text_raw(&features), &[("base", "erosional", 500.0)]);
-    let mut engine = engine(&with_history(&text, fault_events(&["f"])));
+    let mut engine = engine(&with_history(&text, fault_events(&["f", "g"])));
 
     let report = engine.update().expect("update");
     assert_eq!(sorted(report.blocked), names(&["base", "m", "n"]));
@@ -562,7 +586,8 @@ fn us1_a_cut_from_a_fault_blocks_the_foliation() {
 
     let report = engine.update().expect("update");
     assert_eq!(report.blocked, names(&["a"]));
-    assert_eq!(sorted(report.built), names(&["ok", "source"]));
+    // The fault "f" has no link, so the engine builds it.
+    assert_eq!(sorted(report.built), names(&["f", "ok", "source"]));
     assert_extent(&engine, "ok", 0.0, |z| z <= 500.0);
     assert!(
         engine
@@ -575,31 +600,39 @@ fn us1_a_cut_from_a_fault_blocks_the_foliation() {
 #[test]
 fn us1_a_cut_of_a_fault_stays_an_unsupported_event() {
     // The unconformity truncates the fault "f". Thus the history gives the fault a cut by
-    // "cover". The fault has no event with a solve.
+    // "cover". A fault with a cut is an event that the engine cannot build only if it is
+    // blocked. So "f" has a link to "g" (spec 019).
     let rows = [flat_rows("b1", 0.0), flat_rows("c1", 0.0)].concat();
     let events = serde_json::json!([
         unit_event("b1", 1, 500.0, Some(("base", 0.0))),
+        {"kind": "fault", "feature": "g", "acts_on": []},
         {"kind": "fault", "feature": "f", "acts_on": []},
         {"kind": "unconformity", "name": "unc", "type": "erode", "truncates": ["f"]},
         unit_event("c1", 2, 100.0, Some(("cover", 500.0))),
     ]);
-    let text = with_table(&recipe_text_raw(&[fault("f")]), rows);
+    let features = [fault_with("f", r#","faults":["g"]"#), fault("g")];
+    let text = with_table(&recipe_text_raw(&features), rows);
     let (engine, report) = built(&with_history(&text, events));
     assert_eq!(sorted(report.built), names(&["base", "cover"]));
-    // The unconformity of "base" is supported. The fault is not.
-    assert_eq!(report.not_built_events, names(&["f"]));
+    // The unconformity of "base" is supported. The 2 blocked faults are not.
+    assert_eq!(sorted(report.not_built_events), names(&["f", "g"]));
 
     match engine.evaluate_ids(&column_points(&[500.0])) {
-        Err(ModelError::UnsupportedEvents { events }) => assert_eq!(events, names(&["f"])),
+        Err(ModelError::UnsupportedEvents { events }) => {
+            assert_eq!(sorted(events), names(&["f", "g"]));
+        }
         other => panic!("UnsupportedEvents is expected, found {other:?}"),
     }
     let dir = std::env::temp_dir().join(format!("loop_unconformity_{}", std::process::id()));
     std::fs::create_dir_all(&dir).expect("folder");
     let saved = engine.save_with_fields(&dir.join("m.json"));
     std::fs::remove_dir_all(&dir).expect("remove");
+    // The save gives `Blocked` for a blocked fault (spec 019): the blocked rule comes first.
     match saved {
-        Err(ModelError::UnsupportedEvents { events }) => assert_eq!(events, names(&["f"])),
-        other => panic!("UnsupportedEvents is expected, found {other:?}"),
+        Err(ModelError::Blocked { features }) => {
+            assert_eq!(sorted(features), names(&["f", "g"]));
+        }
+        other => panic!("Blocked is expected, found {other:?}"),
     }
 }
 
@@ -944,17 +977,17 @@ fn history_replace_of_a_contact_type_changes_the_extents_and_solves_nothing() {
 }
 
 #[test]
-fn history_move_of_a_contact_changes_the_cut_of_a_fault_and_solves_nothing() {
+fn history_move_of_a_contact_changes_the_cut_of_a_fault_and_solves_only_its_foliation() {
     // The erosional contact truncates each fault that is older than it. The fault f is
-    // younger than `unc`, thus the contact does not cut it. The fault f acts on "base". On
-    // this branch a group with a list of faults is blocked: "base" builds nothing, so the
-    // test checks the cuts and the extent of "cover" only.
+    // younger than `unc`, thus the contact does not cut it. The fault f acts on "base".
+    // Spec 019 builds the fault and "base" with its fault.
     let mut events = history_events("erode");
     events.insert(2, serde_json::json!({"kind": "fault", "feature": "f"}));
     let text = history_model(events, &[fault("f")]);
     let mut engine = engine(&text);
     let report = engine.update().expect("update");
-    assert_eq!(report.blocked, names(&["base"]), "blocked");
+    assert!(report.blocked.is_empty(), "blocked: {:?}", report.blocked);
+    assert_eq!(sorted(report.built), names(&["base", "cover", "f"]));
     let cuts_fault = |engine: &Model| {
         engine.definition().relationships().iter().any(|r| {
             matches!(r, Relationship::Cut { target, entry }
@@ -981,8 +1014,9 @@ fn history_move_of_a_contact_changes_the_cut_of_a_fault_and_solves_nothing() {
     let report = engine.update().expect("update");
 
     assert!(cuts_fault(&engine), "the contact does not cut the fault");
-    assert!(report.built.is_empty(), "built: {:?}", report.built);
-    assert!(report.reports.is_empty());
+    // Spec 019: the new cut changes where the fault moves the points of "base", thus "base"
+    // solves again. The fault and "cover" do not solve.
+    assert_eq!(report.built, names(&["base"]), "built: {:?}", report.built);
     assert_extent(&engine, "cover", 0.0, |z| z >= 500.0);
     assert_eq!(raw(&engine), before, "a raw field changed");
 }

@@ -104,7 +104,12 @@ pub struct Inputs {
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum Reference {
     Feature(usize),
-    FaultMember { fault: usize, coordinate: usize },
+    FaultMember {
+        fault: usize,
+        coordinate: usize,
+    },
+    /// A fixed vector in world coordinates. It is the gradient at each point.
+    Direction([f64; 3]),
 }
 
 /// Tangent rows orthogonal to the gradient of another field (frames).
@@ -507,6 +512,8 @@ fn dependencies(jobs: &[Job], j: usize) -> BTreeSet<usize> {
     for o in &job.orthogonal {
         match o.reference {
             Reference::Feature(i) => wanted.push(Target::Feature(i)),
+            // A direction has no dependency.
+            Reference::Direction(_) => {}
             // Another fault is read from the work copy, which has it only when all 3
             // members are built. The own fault is not installed yet: wait for the member only.
             Reference::FaultMember { fault, .. } if Some(fault) != own => {
@@ -600,6 +607,7 @@ impl ModelSnapshot {
             for o in &job.orthogonal {
                 let ok = match o.reference {
                     Reference::Feature(i) => i < nf_all,
+                    Reference::Direction(_) => true,
                     Reference::FaultMember { fault, coordinate } => {
                         fault_ok(fault) && coordinate < 3
                     }

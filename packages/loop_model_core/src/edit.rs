@@ -19,7 +19,8 @@ use crate::history_edit::apply_history;
 use crate::impact::{Effect, history_effects};
 use crate::recipe::Recipe;
 use crate::recipe::{
-    BoundingBoxEntry, CutEntry, DataSource, Feature, FoldBlock, InlineDataSource, RegionEntry,
+    self, BoundingBoxEntry, CutEntry, DataSource, Feature, FoldBlock, GeometryUpdate,
+    InlineDataSource, RegionEntry,
 };
 use crate::relations::Relationship;
 
@@ -52,6 +53,20 @@ pub enum Edit {
     RemoveRelationship(Relationship),
     /// Change the history of the geological events.
     History(HistoryEdit),
+    /// Change the displacement of a fault.
+    FaultDisplacement { fault: String, value: f64 },
+    /// Change the profile of a fault. `None` removes it.
+    FaultProfile {
+        fault: String,
+        profile: Option<recipe::Profile>,
+    },
+    /// Change the number of steps of a fault. `None` removes it.
+    FaultSteps { fault: String, steps: Option<i64> },
+    /// Change the geometry updates of a fault. `None` removes them.
+    GeometryUpdates {
+        fault: String,
+        updates: Option<Vec<GeometryUpdate>>,
+    },
 }
 
 /// A change of the rows of a table.
@@ -121,7 +136,46 @@ fn change(def: &mut Definition, edit: Edit) -> Result<Effects, ModelError> {
         Edit::AddRelationship(relationship) => add_relationship(def, relationship),
         Edit::RemoveRelationship(relationship) => remove_relationship(def, relationship),
         Edit::History(edit) => edit_history(def, &edit),
+        Edit::FaultDisplacement { fault, value } => {
+            check_finite(&value)?;
+            edit_fault(def, &fault, Effect::ExtentOnly, |e| e.displacement = value)
+        }
+        Edit::FaultProfile { fault, profile } => {
+            check_finite(&profile)?;
+            edit_fault(def, &fault, Effect::ExtentOnly, |e| e.profile = profile)
+        }
+        Edit::FaultSteps { fault, steps } => {
+            if steps.is_some_and(|n| n < 1) {
+                return Err(edit_error("the steps of a fault must be 1 or more"));
+            }
+            edit_fault(def, &fault, Effect::ExtentOnly, |e| e.steps = steps)
+        }
+        Edit::GeometryUpdates { fault, updates } => {
+            check_finite(&updates)?;
+            edit_fault(def, &fault, Effect::NewSolve, |e| {
+                e.geometry_updates = updates
+            })
+        }
     }
+}
+
+/// Change the entry of the fault `name` with `change`. Return the direct effect `effect`.
+///
+/// The change is checked on a copy first: a rejected edit leaves `def` as it was.
+fn edit_fault(
+    def: &mut Definition,
+    name: &str,
+    effect: Effect,
+    change: impl FnOnce(&mut recipe::FaultEntry),
+) -> Result<Effects, ModelError> {
+    let Feature::Fault(entry) = feature_mut(&mut def.source.model, name)? else {
+        return Err(edit_error(format!("{name} is not a fault")));
+    };
+    let mut changed = entry.clone();
+    change(&mut changed);
+    crate::instructions::profile_of(&changed)?;
+    *entry = changed;
+    Ok(vec![(name.to_string(), effect)])
 }
 
 /// Apply a history edit. The direct effects come from a comparison of the old and the new

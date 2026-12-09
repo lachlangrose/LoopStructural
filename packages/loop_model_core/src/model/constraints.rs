@@ -71,6 +71,11 @@ pub fn orthogonal_rows_cached(
     cache: &mut GradientCache,
 ) -> OrthogonalRows {
     let chain = &model.chain;
+    // A direction is the gradient at each point: no field and no restore.
+    if let (None, Reference::Direction(d)) = (own, spec.reference) {
+        let local: Vec<[f64; 3]> = spec.points.as_chunks::<3>().0.to_vec();
+        return tangent_rows(frame, &local, vec![d; local.len()], spec.weight);
+    }
     let (field, order): (&(dyn FieldEval + Sync), &[usize]) = match (own, spec.reference) {
         (Some(o), _) => o,
         (None, r) => match r {
@@ -84,6 +89,7 @@ pub fn orthogonal_rows_cached(
                 }
                 _ => return OrthogonalRows::default(),
             },
+            Reference::Direction(_) => return OrthogonalRows::default(),
         },
     };
     let n = chain.faults.len();
@@ -126,6 +132,17 @@ pub fn orthogonal_rows_cached(
         let prepared = cache.entry.as_ref().map(|e| &e.prepared);
         prepared.map_or_else(Vec::new, |p| finish_gradient(field, p, 0))
     };
+    tangent_rows(frame, &local, grads, spec.weight)
+}
+
+/// Make the rows of the local points from their world gradients. A gradient that is not finite
+/// or is zero leaves its point out.
+fn tangent_rows(
+    frame: &Option<RigidTransform>,
+    local: &[[f64; 3]],
+    grads: Vec<[f64; 3]>,
+    weight: f64,
+) -> OrthogonalRows {
     let mut rows = Vec::with_capacity(local.len() * 7);
     let mut excluded = 0;
     for (p, g) in local.iter().zip(grads) {
@@ -138,7 +155,7 @@ pub fn orthogonal_rows_cached(
         let v = frame.map_or(u, |f| f.vector_to_local(u));
         rows.extend_from_slice(p);
         rows.extend_from_slice(&v);
-        rows.push(spec.weight);
+        rows.push(weight);
     }
     OrthogonalRows { rows, excluded }
 }
@@ -286,7 +303,7 @@ pub(crate) fn fold_constraints(
 ) -> (Vec<SupportConstraint>, Vec<String>) {
     let missing = fold.geometry.frame.iter().any(|r| match r {
         Reference::Feature(i) => !matches!(view.features.get(*i), Some(Some(_))),
-        Reference::FaultMember { .. } => false,
+        Reference::FaultMember { .. } | Reference::Direction(_) => false,
     });
     if missing {
         let warning = "fold rows skipped: a fold frame feature is not in the model";
@@ -342,4 +359,60 @@ pub(crate) fn fold_constraints(
         }
     }
     (out, warnings)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::fault::{BlockSettings, Extension};
+    use loop_common_core::bbox::BoundingBox;
+
+    fn empty_model() -> ModelSnapshot {
+        ModelSnapshot {
+            chain: FaultChain {
+                faults: Vec::new(),
+                block: BlockSettings {
+                    side_epsilon: 1e-9,
+                    extension: Extension::Smooth,
+                    exact: 0.25,
+                    limit: 0.5,
+                    step: 1e-3,
+                },
+            },
+            features: Vec::new(),
+            groups: Arc::new(Vec::new()),
+            bounds: BoundingBox::new([0.0; 3], [1.0; 3]).unwrap(),
+            basement: None,
+        }
+    }
+
+    fn spec(direction: [f64; 3]) -> Orthogonal {
+        Orthogonal {
+            reference: Reference::Direction(direction),
+            points: vec![1.0, 2.0, 3.0, 4.0, 5.0, 6.0],
+            weight: 0.5,
+            scale: 1.0,
+        }
+    }
+
+    #[test]
+    fn direction_rows_hold_the_unit_vector_at_each_point() {
+        let model = empty_model();
+        let result = orthogonal_rows(&model, &None, &spec([0.0, 3.0, 4.0]));
+        assert_eq!(result.excluded, 0);
+        assert_eq!(
+            result.rows,
+            vec![
+                1.0, 2.0, 3.0, 0.0, 0.6, 0.8, 0.5, 4.0, 5.0, 6.0, 0.0, 0.6, 0.8, 0.5
+            ]
+        );
+    }
+
+    #[test]
+    fn a_zero_direction_leaves_out_all_points() {
+        let model = empty_model();
+        let result = orthogonal_rows(&model, &None, &spec([0.0; 3]));
+        assert!(result.rows.is_empty());
+        assert_eq!(result.excluded, 2);
+    }
 }

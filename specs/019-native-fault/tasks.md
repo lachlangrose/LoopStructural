@@ -54,7 +54,7 @@
 
 ## Phase 1: Setup
 
-- [ ] T001 [Setup] [M] Record the test results of the base before the first change.
+- [x] T001 [Setup] [M] Record the test results of the base before the first change.
   - Files: `specs/019-native-fault/baseline.md`
   - Needs: none
   - Wave: 1
@@ -66,7 +66,7 @@
 
 ## Phase 2: Stage S1, `rtol` and `atol` (no spec 018)
 
-- [ ] T002 [Found] [S] Add the setting names `rtol` and `atol` and the 2 `Settings` fields (no effect yet).
+- [x] T002 [Found] [S] Add the setting names `rtol` and `atol` and the 2 `Settings` fields (no effect yet).
   - Files: `packages/loop_common_core/src/interpolator.rs`, `packages/loop_interpolation_core/src/settings.rs`
   - Needs: T001
   - Wave: 2
@@ -76,7 +76,7 @@
     In `pub struct Settings` of `settings.rs`: `pub rtol: Option<f64>` and `pub atol: Option<f64>`, each with a `///` doc, both `None` in `impl Default`.
     All struct literals of `Settings` in the repository use `..Settings::default()`. Change no other file.
 
-- [ ] T003 [US1] [M] Test: the `rtol`/`atol` stop rule in all solve paths (FR-005, FR-002 difference 4).
+- [x] T003 [US1] [M] Test: the `rtol`/`atol` stop rule in all solve paths (FR-005, FR-002 difference 4).
   - Files: `packages/loop_interpolation_core/tests/cg_tolerance.rs`
   - Needs: T002
   - Wave: 3
@@ -87,7 +87,7 @@
     A loose `rtol` gives fewer iterations than `tol = 1e-12`; a large `atol` stops at iteration 0 or near it; the f32 session accepts a residual below the limit.
     A negative or not finite value gives an error. A solve with inequality rows (ADMM, dense and sparse) gives a report with a warning that names `rtol` or `atol`, and the same values as with none.
 
-- [ ] T004 [US1] [M] Implement the `rtol`/`atol` stop rule (plan D1).
+- [x] T004 [US1] [M] Implement the `rtol`/`atol` stop rule (plan D1).
   - Files: `packages/loop_interpolation_core/src/cg.rs`, `packages/loop_interpolation_core/src/session.rs`, `packages/loop_interpolation_core/src/sparse.rs`, `packages/loop_interpolation_core/src/sparse_admm.rs`, `packages/loop_interpolation_core/src/fdi_method.rs`, `packages/loop_interpolation_core/src/mesh_method/method.rs`
   - Needs: T003
   - Wave: 4
@@ -100,7 +100,7 @@
     ADMM (`Solver::Admm` of `session.rs`, `solve_bounded` of `sparse_admm.rs`) ignores them and adds a report warning if one is given.
     `fdi_method.rs`, `mesh_method/method.rs`: `set_setting` sets them; negative or not finite is an error; add them to the setting name lists. Rules: `///` docs; clippy, fmt.
 
-- [ ] T005 [P] [US1] [S] Test: a foliation recipe with `rtol`/`atol` gives a job with these settings (FR-005).
+- [x] T005 [P] [US1] [S] Test: a foliation recipe with `rtol`/`atol` gives a job with these settings (FR-005).
   - Files: `packages/loop_model_core/tests/instructions.rs`
   - Needs: T001
   - Wave: 2
@@ -110,7 +110,7 @@
     Add test `rules_rtol_and_atol_are_job_settings`: for methods `FDI`, `PLI`, `P2` with settings `{"solver_kwargs": {"rtol": 1e-5, "atol": 1e-6}}`, the job `inputs.settings` has `("rtol", SettingValue::Float(1e-5))` and `("atol", SettingValue::Float(1e-6))`. With neither given, the job has no `rtol` and no `atol` entry.
     Use the helpers of the file: `job(settings, rows)`, `setting(&job, name)`, `point_rows()`.
 
-- [ ] T006 [US1] [S] Write `solver_kwargs.rtol` and `atol` into the foliation job settings.
+- [x] T006 [US1] [S] Write `solver_kwargs.rtol` and `atol` into the foliation job settings.
   - Files: `packages/loop_model_core/src/instructions/mod.rs`
   - Needs: T004, T005
   - Wave: 5
@@ -122,7 +122,7 @@
 
 ## Phase 3: Stage S2, fault instructions and cubic profile (no spec 018)
 
-- [ ] T007 [P] [US1] [M] Write the reference files of the faults of the 14 golden cases (SC-001).
+- [x] T007 [P] [US1] [M] Write the reference files of the faults of the 14 golden cases (SC-001).
   - Files: `tests/native/make_instruction_fixtures.py`, `tests/native/test_instruction_fixtures.py`, `packages/loop_model_core/tests/data/instructions/`
   - Needs: T001
   - Wave: 2
@@ -135,7 +135,7 @@
     Difference 4: add the recipe `solver_kwargs.rtol`/`atol` to the job `settings` (Python native jobs drop them).
     Rules: numpy docstrings, type hints, py39, `black`.
 
-- [ ] T008 [US4] [M] Write the references of the profile, the anisotropy, the geometry updates and the unused settings (SC-004, SC-009).
+- [x] T008 [US4] [M] Write the references of the profile, the anisotropy, the geometry updates and the unused settings (SC-004, SC-009).
   - Files: `tests/native/make_instruction_fixtures.py`, `tests/native/test_instruction_fixtures.py`, `packages/loop_model_core/tests/data/instructions/`
   - Needs: T007
   - Wave: 3
@@ -147,7 +147,7 @@
     2 inline fixtures: `points: true` with `fault_pitch`, and `force_mesh_geometry: true`. Store each inline recipe in its JSON file.
     Rules: numpy docstrings, type hints, py39, `black`.
 
-- [ ] T009 [P] [Found] [M] Add the fault types, the `Reference::Direction` variant, the modules and failing stubs.
+- [x] T009 [P] [Found] [M] Add the fault types, the `Reference::Direction` variant, the modules and failing stubs.
   - Files: `packages/loop_model_core/src/instructions/mod.rs`, `packages/loop_model_core/src/instructions/fault.rs`, `packages/loop_model_core/src/instructions/profile.rs`, `packages/loop_model_core/src/api.rs`, `packages/loop_model_core/src/lib.rs`, `packages/loop_model_core/src/model/build.rs`, `packages/loop_model_core/src/model/constraints.rs`, `packages/loop_model_core/src/model/fold.rs`, `packages/loop_model_core_py/src/lib.rs`
   - Needs: T001
   - Wave: 2
@@ -160,7 +160,7 @@
     `Reference::Direction([f64; 3])` (world vector). `model/constraints.rs`: it is the gradient at each point. `model/build.rs`: no dependency, always valid. `model/fold.rs`: NaN. Python binding: passes through the index maps; do not parse it.
     Stubs return `ModelError::Instructions`, never panic. Rules: `///` docs; clippy, fmt; layer check.
 
-- [ ] T010 [US1] [M] Test: the fault instructions of the golden cases and the cubic profile (FR-001, SC-001, SC-009).
+- [x] T010 [US1] [M] Test: the fault instructions of the golden cases and the cubic profile (FR-001, SC-001, SC-009).
   - Files: `packages/loop_model_core/tests/instructions_fault.rs`
   - Needs: T008, T009
   - Wave: 4
@@ -172,7 +172,7 @@
     `scaled_fallback_row` is true only for the 6 faults of `ex_advanced_1_map_with_faults`.
     `cubic_`: `shell.profile.eval(gx, 0.0, 0.0) * displacement` equals the stored 81 values within `1e-8 * abs(displacement)`.
 
-- [ ] T011 [US4] [M] Test: settings errors, listed differences, anisotropy, geometry updates and fallback (FR-002, FR-003, FR-005, FR-009, SC-004).
+- [x] T011 [US4] [M] Test: settings errors, listed differences, anisotropy, geometry updates and fallback (FR-002, FR-003, FR-005, FR-009, SC-004).
   - Files: `packages/loop_model_core/tests/instructions_fault.rs`
   - Needs: T010
   - Wave: 5
@@ -185,7 +185,7 @@
     Fallback (1 normal row, no trace, no major axis): warning "no trace length and no major axis", raw rows only, coordinates 1 and 2 are jobs with 1 value row 0 and no orthogonality. Coordinate 0 with no data: error "no data". A value row with a normal stays in both tables.
     Also the 2 inline fixtures (`points` with `fault_pitch`, `force_mesh_geometry`).
 
-- [ ] T012 [P] [US4] [M] Make the profile from the recipe, with the cubic solve (plan D2).
+- [x] T012 [P] [US4] [M] Make the profile from the recipe, with the cubic solve (plan D2).
   - Files: `packages/loop_model_core/src/instructions/profile.rs`, `packages/loop_model_core/src/load.rs`
   - Needs: T010
   - Wave: 5
@@ -196,7 +196,7 @@
     Cubic part: `lim` default `[-1, 1]`, `max` 999999, `min` -99999, `value_points` = the value constraints.
     The load now gives `ModelError::Instructions` for a bad profile. No new dependency.
 
-- [ ] T013 [P] [US1] [M] Make the fault support (plan D3, "Support").
+- [x] T013 [P] [US1] [M] Make the fault support (plan D3, "Support").
   - Files: `packages/loop_model_core/src/instructions/support.rs`
   - Needs: T010
   - Wave: 5
@@ -211,7 +211,7 @@
     6. If the cell count differs from `N0`: `s = cbrt(volume/N0)`, `nodes = max(ceil(extent/s), 2)`, `step = extent/(nodes-1)`.
     One grid serves the 3 coordinates. Python reference: `_geological_feature_builder.py` `set_nelements` call.
 
-- [ ] T014 [US1] [M] Infer the fault geometry and apply the geometry updates (plan D3, "Geometry").
+- [x] T014 [US1] [M] Infer the fault geometry and apply the geometry updates (plan D3, "Geometry").
   - Files: `packages/loop_model_core/src/instructions/fault.rs`
   - Needs: T011
   - Wave: 6
@@ -223,7 +223,7 @@
     Updates in list order replace only the named items (`fault_centre`, `fault_normal_vector`, `fault_slip_vector`, `fault_minor_axis`, `fault_major_axis`, `fault_intermediate_axis`), then normalise, project, strike. `fault_strike_vector`: warning only.
     Errors (down or slip length below 1e-12) are `ModelError::Instructions` that name the fault. Rules: `///` docs; clippy, fmt.
 
-- [ ] T015 [US1] [M] Make the data rows, the 3 jobs, the orthogonality and anisotropy rows and the shell (plan D3, D4).
+- [x] T015 [US1] [M] Make the data rows, the 3 jobs, the orthogonality and anisotropy rows and the shell (plan D3, D4).
   - Files: `packages/loop_model_core/src/instructions/fault.rs`, `packages/loop_model_core/src/instructions/rows.rs`, `packages/loop_model_core/src/api.rs`
   - Needs: T012, T013, T014
   - Wave: 7
@@ -240,7 +240,7 @@
 
 ## Phase 4: Stage S3, update with uncut faults (needs spec 018)
 
-- [ ] T016 [US1] [M] Write the Python fault fields files and the faulted foliation references (SC-001).
+- [x] T016 [US1] [M] Write the Python fault fields files and the faulted foliation references (SC-001).
   - Files: `tests/native/make_instruction_fixtures.py`, `tests/native/test_instruction_fixtures.py`, `packages/loop_model_core/tests/data/instructions/`
   - Needs: T008
   - Wave: 4
@@ -253,7 +253,7 @@
     Also 1 reference `an_fault_throw` with the foliation method PLI (checks the domain growth of a mesh support, "Not verified" in the plan).
     Rules: numpy docstrings, type hints, py39, `black`.
 
-- [ ] T017 [Found] [M] Add the S3 names, signatures and failing stubs (plan D5, D6, D9).
+- [x] T017 [Found] [M] Add the S3 names, signatures and failing stubs (plan D5, D6, D9).
   - Files: `packages/loop_model_core/src/instructions/mod.rs`, `packages/loop_model_core/src/extents.rs`, `packages/loop_model_core/src/api.rs`, `packages/loop_model_core/src/load.rs`, `packages/loop_model_core/src/fault/restore.rs`
   - Needs: T006, T015
   - Wave: 8
@@ -266,7 +266,7 @@
     `UpdateReport::warnings: Vec<String>` (empty). `FaultChain::displacement(&self, fault: usize, world: &[[f64; 3]]) -> Vec<f64>` (stub).
     `Engine::evaluate_displacement(&self, points: &[f64])` and `evaluate_fault_displacement(&self, fault: &str, points: &[f64])`, both `Result<Vec<f64>, ModelError>`. Stubs return an error, never panic.
 
-- [ ] T018 [US1] [M] Test: update with independent uncut faults (FR-004, FR-006, FR-007, SC-003, SC-006, SC-007, SC-008).
+- [x] T018 [US1] [M] Test: update with independent uncut faults (FR-004, FR-006, FR-007, SC-003, SC-006, SC-007, SC-008).
   - Files: `packages/loop_model_core/tests/update_fault.rs`
   - Needs: T017
   - Wave: 9
@@ -280,7 +280,7 @@
     SC-008: `an_fault_throw` to values; they differ by the throw across the fault.
     `instructions` of a faulted foliation with an unbuilt or stale fault: error "fault X is not built; call update".
 
-- [ ] T019 [US3] [M] Test: blocked faults, failures, edge cases and the displacement query (FR-008, FR-011, FR-013).
+- [x] T019 [US3] [M] Test: blocked faults, failures, edge cases and the displacement query (FR-008, FR-011, FR-013).
   - Files: `packages/loop_model_core/tests/update_fault.rs`
   - Needs: T018
   - Wave: 10
@@ -292,7 +292,7 @@
     `evaluate_displacement` = sum of `evaluate_fault_displacement` over faults with displacement != 0; model units; 0 where no fault acts; a known throw has the expected size and sign (per-fault quantity of Python). `instructions` calls no method factory.
     Point layout and errors as `evaluate_feature` (3n values).
 
-- [ ] T020 [P] [US3] [M] Change the expectations of specs 017 and 018 that faults change.
+- [x] T020 [P] [US3] [M] Change the expectations of specs 017 and 018 that faults change.
   - Files: `packages/loop_model_core/tests/update_foliation.rs`, `packages/loop_model_core/tests/engine_update.rs`, `packages/loop_model_core/tests/instructions.rs`, `packages/loop_model_core/tests/solved_fields.rs`, `packages/loop_model_core/tests/unconformity.rs`
   - Needs: T017
   - Wave: 9
@@ -304,7 +304,7 @@
     Names to look at: `us1_a_fault_blocks_its_foliation_and_the_report_names_both`, `us2_*` blocked tests, `rules_a_blocked_foliation_gives_blocked` (remove `faulted`), the fault cases of `engine_update.rs`.
     Keep the intent of each test. Report each changed expectation.
 
-- [ ] T021 [P] [US1] [M] Test: faulted foliation jobs and fault cuts against Python (SC-001).
+- [x] T021 [P] [US1] [M] Test: faulted foliation jobs and fault cuts against Python (SC-001).
   - Files: `packages/loop_model_core/tests/instructions_fault.rs`
   - Needs: T016, T017
   - Wave: 9
@@ -315,7 +315,7 @@
     Names: `faulted_` for cases with no fault cut (and the PLI reference), `faulted_cut_` for `basic_6` and `basic_7` a to d.
     Test names must let a filter select each group. Without a built fault, `instructions` gives the "is not built" error.
 
-- [ ] T022 [P] [US6] [M] Implement the displacement of one fault in the kernel (plan D9).
+- [x] T022 [P] [US6] [M] Implement the displacement of one fault in the kernel (plan D9).
   - Files: `packages/loop_model_core/src/fault/restore.rs`
   - Needs: T017
   - Wave: 9
@@ -325,7 +325,7 @@
     The result is 0 where the frame has no value (outside the support or outside a region of the fault). Model units. The sign is as in Python `FaultSegment.evaluate_displacement` (`LoopStructural/modelling/features/fault/_fault_segment.py:583`).
     Rules: `///` docs; clippy, fmt.
 
-- [ ] T023 [US3] [M] Make the blocked rule, the unsupported event rule and the extents of a fault (plan D3, D5).
+- [x] T023 [US3] [M] Make the blocked rule, the unsupported event rule and the extents of a fault (plan D3, D5).
   - Files: `packages/loop_model_core/src/instructions/mod.rs`, `packages/loop_model_core/src/api.rs`, `packages/loop_model_core/src/extents.rs`
   - Needs: T019, T020
   - Wave: 11
@@ -336,7 +336,7 @@
     `unsupported_events`: also leave out the events of a fault that is not blocked and its cut events. A blocked fault stays an event.
     `Engine::extents` accepts a fault (`extents_of` already reads `cut_by`); a blocked fault gives `Blocked`. `fault_instructions` of a blocked fault gives `Blocked`.
 
-- [ ] T024 [US1] [M] Make `refresh_faults` and `link_faults` for uncut faults (plan D6).
+- [x] T024 [US1] [M] Make `refresh_faults` and `link_faults` for uncut faults (plan D6).
   - Files: `packages/loop_model_core/src/extents.rs`
   - Needs: T023
   - Wave: 12
@@ -346,7 +346,7 @@
     `link_faults`: set `Feature::order` of each built foliation: the chain indices (`fault_indices`) of its `faults` list, in list order, without the faults with displacement 0 (as Python). A fault that is not in the chain is not in the order.
     A profile error is `ModelError::Instructions`. Rules: `///` docs; clippy, fmt.
 
-- [ ] T025 [P] [US1] [M] Make the job of a faulted foliation (plan D6, "Foliation job").
+- [x] T025 [P] [US1] [M] Make the job of a faulted foliation (plan D6, "Foliation job").
   - Files: `packages/loop_model_core/src/instructions/mod.rs`, `packages/loop_model_core/src/instructions/support.rs`
   - Needs: T021, T023
   - Wave: 12
@@ -358,7 +358,7 @@
     SC-001 compares the result with Python (T021 `faulted_`). If the mesh support of the PLI reference differs, stop and report.
     Rules: `///` docs; clippy, fmt.
 
-- [ ] T026 [US1] [M] Load uncut faults from solved fields (plan D11, load).
+- [x] T026 [US1] [M] Load uncut faults from solved fields (plan D11, load).
   - Files: `packages/loop_model_core/src/load.rs`
   - Needs: T024
   - Wave: 13
@@ -369,7 +369,7 @@
     Then call `refresh_faults`, `link_faults`, `apply_extents`; remove each returned (lost) name from `indices`; then `column_groups`.
     A cut fault is not loaded here: T030 adds it. The file is not trusted: an error, never a panic.
 
-- [ ] T027 [US1] [M] Build faults and faulted foliations in `Engine::update` and add the displacement queries (plan D6, D8, D9).
+- [x] T027 [US1] [M] Build faults and faulted foliations in `Engine::update` and add the displacement queries (plan D6, D8, D9).
   - Files: `packages/loop_model_core/src/api.rs`
   - Needs: T022, T025, T026, T028
   - Wave: 14
@@ -381,7 +381,7 @@
     `instructions` of a faulted foliation with a stale or unbuilt fault: `Instructions` "fault X is not built; call update".
     `evaluate_displacement`: sum over faults with displacement != 0; `UnsupportedEvents` if a fault is blocked.
 
-- [ ] T028 [US6] [M] Test: golden displacements and unit ids of the uncut cases (SC-002, SC-010).
+- [x] T028 [US6] [M] Test: golden displacements and unit ids of the uncut cases (SC-002, SC-010).
   - Files: `packages/loop_model_core/tests/update_fault.rs`
   - Needs: T019
   - Wave: 11
@@ -396,7 +396,7 @@
 
 ## Phase 5: Stage S4, cut faults and faulted bases (needs spec 018)
 
-- [ ] T029 [US3] [M] Test: cut faults, faulted bases and the cut golden cases (FR-007, FR-014, SC-002, SC-010).
+- [x] T029 [US3] [M] Test: cut faults, faulted bases and the cut golden cases (FR-007, FR-014, SC-002, SC-010).
   - Files: `packages/loop_model_core/tests/update_fault.rs`
   - Needs: T027
   - Wave: 15
@@ -406,7 +406,7 @@
     `gold_cut_`: `ex_basic_6_unconformities_and_faults` and `ex_basic_7_fault_parameters_a` to `_d`: SC-002 unit ids and SC-010 displacements, with the rules of the `gold_uncut_` tests (also leave out points near a cut). These cases have faulted bases that cut (`strati`, `nconf`).
     `ex_basic_7_fault_parameters_b` failed a golden gate before: follow the OP8 note of `tasks.md`; do not change a tolerance.
 
-- [ ] T030 [US3] [M] Apply the cuts of faults in the update and in the load (plan D7, D11 load).
+- [x] T030 [US3] [M] Apply the cuts of faults in the update and in the load (plan D7, D11 load).
   - Files: `packages/loop_model_core/src/extents.rs`, `packages/loop_model_core/src/load.rs`, `packages/loop_model_core/src/api.rs`
   - Needs: T029
   - Wave: 16
@@ -422,7 +422,7 @@
 
 ## Phase 6: Stage S5, fault edits (needs spec 018)
 
-- [ ] T031 [P] [US2] [S] Add the 4 fault `Edit` variants as stubs.
+- [x] T031 [P] [US2] [S] Add the 4 fault `Edit` variants as stubs.
   - Files: `packages/loop_model_core/src/edit.rs`
   - Needs: T027
   - Wave: 15
@@ -433,7 +433,7 @@
     `GeometryUpdate` and `Profile` are in `crate::recipe`.
     In `apply`, the 4 arms return `Err(edit_error("not supported"))`. Change nothing else.
 
-- [ ] T032 [US2] [M] Test: the fault edits and the features that they solve (FR-006, FR-015, SC-011).
+- [x] T032 [US2] [M] Test: the fault edits and the features that they solve (FR-006, FR-015, SC-011).
   - Files: `packages/loop_model_core/tests/update_fault.rs`, `packages/loop_model_core/tests/edit.rs`
   - Needs: T029, T031
   - Wave: 16
@@ -445,7 +445,7 @@
     `edit.rs`: rejected edits leave the engine unchanged: unknown name, a name that is not a fault, a number that is not finite, `steps < 1`, a bad cubic profile (fewer than 3 constraints, `ModelError::Instructions`). `None` removes the entry.
     A failed update after an edit restores the definition and the displacement.
 
-- [ ] T033 [US2] [M] Implement the 4 fault edits (plan D10).
+- [x] T033 [US2] [M] Implement the 4 fault edits (plan D10).
   - Files: `packages/loop_model_core/src/edit.rs`
   - Needs: T032
   - Wave: 17
@@ -460,7 +460,7 @@
 
 ## Phase 7: Stage S6, save and load (needs spec 018)
 
-- [ ] T034 [US5] [M] Test: save and load of a faulted model (FR-010, FR-013, SC-005).
+- [x] T034 [US5] [M] Test: save and load of a faulted model (FR-010, FR-013, SC-005).
   - Files: `packages/loop_model_core/tests/update_fault.rs`, `packages/loop_model_core/tests/solved_fields.rs`
   - Needs: T030, T032
   - Wave: 17
@@ -471,7 +471,7 @@
     Refusals before any file changes, as in 017: pending edits or a stale fault that is not blocked (`PendingEdits`); a blocked fault (`Blocked` or `UnsupportedEvents`).
     A save after an edit of the displacement only, with an update, loads the new displacement.
 
-- [ ] T035 [US5] [M] Write the fault fields in `save_with_fields` (plan D11, save).
+- [x] T035 [US5] [M] Write the fault fields in `save_with_fields` (plan D11, save).
   - Files: `packages/loop_model_core/src/api.rs`
   - Needs: T034
   - Wave: 18
@@ -496,7 +496,7 @@
 
 ## Phase 8: Finish
 
-- [ ] T037 [Finish] [S] Record the stage status in `ROADMAP.md`.
+- [x] T037 [Finish] [S] Record the stage status in `ROADMAP.md`.
   - Files: `ROADMAP.md`
   - Needs: T033, T035
   - Wave: 19
@@ -504,7 +504,7 @@
   - Done when: `git diff ROADMAP.md` shows only the change of the 019 status in "One spec for each step".
   - Context: In the numbered list, change item 4 (Fault) to the form of items 1 and 2: `specs/019-native-fault`, "Built on branch `<the branch of this build>`". Content: FDI fault frames, independent and cut faults, faulted FDI, PLI and P2 foliations, displacement query, fault edits, solved fields. Not built: PLI and P2 fault frames (next spec), linked faults, splays, domain faults, `regions` entries. In the paragraph after the list, remove "(drafts, 2026-12-09)" for step 4 only. Simplified Technical English.
 
-- [ ] T038 [Finish] [M] Run the final checks and write `verification.md`.
+- [x] T038 [Finish] [M] Run the final checks and write `verification.md`.
   - Files: `specs/019-native-fault/verification.md`
   - Needs: T037
   - Wave: 20

@@ -115,6 +115,8 @@ impl FdiMethod {
             ],
             settings: vec![
                 setting::TOL,
+                setting::RTOL,
+                setting::ATOL,
                 setting::MAX_ITER,
                 setting::PRECISION,
                 setting::RIDGE_FACTOR,
@@ -330,6 +332,12 @@ impl Interpolator for FdiMethod {
     fn set_setting(&mut self, name: &str, value: SettingValue) -> Result<(), CoreError> {
         match (name, value) {
             (setting::TOL, SettingValue::Float(v)) => self.settings.tol = v,
+            (setting::RTOL, SettingValue::Float(v)) if v.is_finite() && v >= 0.0 => {
+                self.settings.rtol = Some(v);
+            }
+            (setting::ATOL, SettingValue::Float(v)) if v.is_finite() && v >= 0.0 => {
+                self.settings.atol = Some(v);
+            }
             (setting::MAX_ITER, SettingValue::Int(v)) if v >= 0 => {
                 self.settings.max_iter = v as usize;
             }
@@ -386,6 +394,8 @@ impl Interpolator for FdiMethod {
                 if matches!(
                     n,
                     setting::TOL
+                        | setting::RTOL
+                        | setting::ATOL
                         | setting::MAX_ITER
                         | setting::PRECISION
                         | setting::RIDGE_FACTOR

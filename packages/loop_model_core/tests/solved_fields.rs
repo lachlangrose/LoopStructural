@@ -598,9 +598,13 @@ const FAULT_EVENT: &str = r#"{"kind":"fault","feature":"f"}"#;
 /// Spec 020: the column and the mapping are gone. The data of "a" is in the table of the model.
 fn with_units_and_fault(features: &[String], fault: bool) -> String {
     // The fault event is first: a fault acts on the groups before it, so it acts on no group.
+    // Each fault of the features has an event (spec 019: "g" of `FAULT_G` too).
     let mut events = Vec::new();
     if fault {
         events.push(FAULT_EVENT.to_string());
+        if features.iter().any(|f| f == FAULT_G) {
+            events.push(r#"{"kind":"fault","feature":"g"}"#.to_string());
+        }
     }
     events.push(r#"{"kind":"unit","name":"lower","id":1,"group":{"feature":"a"}}"#.to_string());
     events.push(r#"{"kind":"unit","name":"upper","id":2}"#.to_string());
@@ -915,31 +919,122 @@ fn refuse_to_save_a_model_with_pending_edits() {
     assert_pending(refused(&engine, "thickness"));
 }
 
-/// The smallest fault entry that the recipe reader accepts.
-const FAULT: &str = r#"{"kind":"fault","name":"f","displacement":50.0}"#;
+/// A fault with a link to the fault "g". Both are blocked, so the engine does not build them.
+/// Each entry is the smallest fault entry that the recipe reader accepts.
+const LINKED_FAULT: &str = r#"{"kind":"fault","name":"f","displacement":50.0,"faults":["g"]}"#;
+const FAULT_G: &str = r#"{"kind":"fault","name":"g","displacement":50.0}"#;
 
 #[test]
 fn refuse_to_save_a_model_with_a_blocked_foliation() {
+    // The fault "f" is blocked because of its link. Thus its foliation is blocked.
     let features = [
-        FAULT.to_string(),
+        LINKED_FAULT.to_string(),
+        FAULT_G.to_string(),
         curved("faulted", "FDI", r#","faults":["f"]"#),
         curved_function("a", "FDI"),
     ];
     let mut engine = real_engine(&with_units_and_fault(&features, true));
     engine.update().expect("update");
     match refused(&engine, "blocked") {
-        ModelError::Blocked { features } => assert_eq!(features, ["faulted"]),
+        ModelError::Blocked { features } => {
+            assert!(features.iter().any(|f| f == "faulted"), "{features:?}");
+            assert!(!features.iter().any(|f| f == "a"), "{features:?}");
+        }
         other => panic!("Blocked is expected, found {other}"),
     }
 }
 
 #[test]
 fn refuse_to_save_a_model_with_an_unsupported_event() {
-    let features = [FAULT.to_string(), curved_function("a", "FDI")];
+    // A fault with a link is blocked, so it stays an event that the engine cannot save.
+    let features = [
+        LINKED_FAULT.to_string(),
+        FAULT_G.to_string(),
+        curved_function("a", "FDI"),
+    ];
     let mut engine = real_engine(&with_units_and_fault(&features, true));
     engine.update().expect("update");
+    // The save refuses a blocked fault with `Blocked` (spec 019): the blocked rule comes first.
     match refused(&engine, "event") {
-        ModelError::UnsupportedEvents { events } => assert_eq!(events, ["f"]),
-        other => panic!("UnsupportedEvents is expected, found {other}"),
+        ModelError::Blocked { features } => {
+            let mut features = features;
+            features.sort();
+            assert_eq!(features, ["f", "g"]);
+        }
+        other => panic!("Blocked is expected, found {other}"),
     }
+}
+
+/// A fault on the plane x = 500 with the data that the solve needs. Its slip is vertical.
+fn fault_entry(name: &str) -> String {
+    let mut rows = Vec::new();
+    for y in [200.0, 500.0, 800.0] {
+        for z in [200.0, 500.0, 800.0] {
+            rows.push(json!([500.0, y, z, 0.0, null, null, null, 0.0]));
+        }
+    }
+    rows.push(json!([500.0, 500.0, 500.0, null, 1.0, 0.0, 0.0, 0.0]));
+    json!({
+        "kind": "fault",
+        "name": name,
+        "displacement": 100.0,
+        "settings": {
+            "fault_buffer": 0.2,
+            "fault_center": [500.0, 500.0, 500.0],
+            "fault_dip": 90,
+            "fault_normal_vector": [1.0, 0.0, 0.0],
+            "fault_slip_vector": [0.0, 0.0, 1.0],
+            "intermediate_axis": 2000.0,
+            "major_axis": 2000.0,
+            "minor_axis": 1000.0,
+            "interpolatortype": "FDI",
+            "nelements": 1000,
+        },
+        "data_source": {
+            "kind": "inline",
+            "dataframe": {
+                "columns": ["X", "Y", "Z", "val", "nx", "ny", "nz", "coord"],
+                "data": rows,
+            },
+        },
+    })
+    .to_string()
+}
+
+/// The names of the arrays of an npz file, without the ".npy" end.
+fn array_names(path: &Path) -> Vec<String> {
+    let archive = zip::ZipArchive::new(std::fs::File::open(path).expect("open")).expect("zip");
+    archive
+        .file_names()
+        .filter_map(|n| n.strip_suffix(".npy").map(str::to_string))
+        .collect()
+}
+
+#[test]
+fn fault_fields_file_has_3_members_for_each_fault_also_for_an_unused_fault() {
+    // The fault "a" acts on the foliation "foliation". The fault "unused" acts on no foliation.
+    let features = [
+        fault_entry("a"),
+        fault_entry("unused"),
+        curved("foliation", "FDI", r#","faults":["a"]"#),
+    ];
+    let text = common::with_fault_events(&recipe_text_raw(&features));
+    let mut engine = real_engine(&text);
+    engine.update().expect("update");
+    let dir = folder("fault_members");
+    let path = dir.join("m.json");
+    engine.save_with_fields(&path).expect("save");
+
+    let names = array_names(&dir.join("m.fields.npz"));
+    for fault in ["a", "unused"] {
+        for c in 0..3 {
+            let member = format!("{fault}__{c}");
+            assert!(names.contains(&member), "{member} is not in {names:?}");
+        }
+    }
+    assert!(names.contains(&"foliation".to_string()), "{names:?}");
+    // No other member: the foliation and the 3 members of each fault.
+    let fields = names.iter().filter(|n| *n != "__metadata__").count();
+    assert_eq!(fields, 7, "{names:?}");
+    std::fs::remove_dir_all(&dir).expect("remove");
 }

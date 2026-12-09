@@ -3,7 +3,7 @@
 
 mod common;
 
-use common::{FlatJobs, PROBE, Spec, TestFactory, make_engine, recipe_text, recipe_text_raw};
+use common::{FlatJobs, PROBE, Spec, make_engine, recipe_text, recipe_text_raw};
 use loop_model_core::api::{FeatureCallback, JobSource, LoadOptions, Model};
 use loop_model_core::error::ModelError;
 use loop_model_core::model::ModelSnapshot;
@@ -353,17 +353,23 @@ fn the_example_recipe_loads_its_solved_fields_and_has_no_stale_feature() {
         &fields.fields,
     )
     .expect("write fields");
-    let mut engine = Model::from_recipe_file(&path, Arc::new(TestFactory), LoadOptions::default())
-        .expect("example engine");
+    // The fault job has a frame, which `TestFactory` does not accept.
+    let factory = Arc::new(loop_interpolation_core::StandardFactory);
+    let mut engine =
+        Model::from_recipe_file(&path, factory, LoadOptions::default()).expect("example engine");
     assert!(engine.stale().is_empty());
     // The example recipe has one feature, `fault`, so it has no descendant.
     engine.mark_changed("fault").expect("mark fault");
     assert_eq!(engine.stale(), names(&["fault"]));
-    // The engine cannot build a fault: it stays stale.
+    // The engine builds a fault that has no link (spec 019). The recipe has data for it.
     let report = engine.update().expect("update");
-    assert!(report.built.is_empty(), "built: {:?}", report.built);
-    assert_eq!(report.not_built_events, names(&["fault"]));
-    assert_eq!(engine.stale(), names(&["fault"]));
+    assert_eq!(report.built, names(&["fault"]));
+    assert!(
+        report.not_built_events.is_empty(),
+        "events: {:?}",
+        report.not_built_events
+    );
+    assert!(engine.stale().is_empty(), "stale: {:?}", engine.stale());
 }
 
 /// A foliation with three value rows.
