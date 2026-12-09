@@ -53,8 +53,8 @@
     {
       "wave": 8,
       "base": "7eb75a72",
-      "commit": "pending",
-      "review": "pending",
+      "commit": "2ebca97c",
+      "review": "pass",
       "note": "clippy dead_code only: refresh_faults, link_faults, until their tasks"
     }
   ],
@@ -167,7 +167,7 @@
     ]
   },
   "findings": {
-    "found": 7,
+    "found": 8,
     "rejected": 0,
     "dropped": 0,
     "fixed": 0,
@@ -178,7 +178,8 @@
       "W4 note: legacy dense CG calls in loop_common_core interpolator.rs (~2370,2402,2564,3016) still use tol/inner_tol; outside T004 scope",
       "W7 T015: fault centre mean filters NaN then pairwise_sum; np.nanmean differs for >7 rows with NaN (fault.rs ~401)",
       "W7 T015: rows.rs data_tables doc comment awkward after data_tables_with ref",
-      "W7 T015: settings.tol negative value not rejected (fault.rs ~700); plan silent"
+      "W7 T015: settings.tol negative value not rejected (fault.rs ~700); plan silent",
+      "W8 T017: stub evaluate_fault_displacement returns UnknownFeature for a real fault; T027 replaces it. Dead_code on refresh_faults/link_faults must clear by T027, no allow"
     ]
   }
 }
