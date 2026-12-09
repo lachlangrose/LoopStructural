@@ -287,15 +287,15 @@ mod tests {
     /// Make the definition of one foliation `a` with one value row and the settings.
     fn definition(settings: &str) -> Definition {
         let text = format!(
-            r#"{{"schema":"LoopStructural.GeologicalModelRecipe","version":2,"model":{{
-            "bounding_box":{{"origin":[0,0,0],"maximum":[1,1,1],"nsteps":[2,2,2]}},
-            "stratigraphic_column":{{"elements":[],"group_mapping":{{}}}},
-            "features":[{{"kind":"foliation","name":"a","settings":{settings},
-            "data_source":{{"kind":"inline","dataframe":{{
-            "columns":["X","Y","Z","val"],"data":[[0.5,0.5,0.5,1.0]]}}}}}}]}}}}"#
+            r#"{{"schema":"LoopStructural.GeologicalModelRecipe","version":3,"model":{{
+           "bounding_box":{{"origin":[0,0,0],"maximum":[1,1,1],"nsteps":[2,2,2]}},
+           "history":[],
+           "features":[{{"kind":"foliation","name":"a","settings":{settings},
+           "data_source":{{"kind":"inline","dataframe":{{
+           "columns":["X","Y","Z","val"],"data":[[0.5,0.5,0.5,1.0]]}}}}}}]}}}}"#
         );
         // YAML, because JSON has no value that is not finite.
-        let recipe = crate::recipe::parse(&text, false).expect("recipe");
+        let recipe = crate::history::parse_history(&text, false).expect("recipe");
         Definition::load(recipe, None).expect("definition")
     }
 

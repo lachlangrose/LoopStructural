@@ -6,6 +6,7 @@ use std::sync::Arc;
 use loop_common_core::error::CoreError;
 
 use crate::data::{DataTarget, PreparedData, RawColumn, RawTable, prepare_data};
+use crate::definition::Definition;
 use crate::error::ModelError;
 use crate::history::{
     GroupMode, History, HistoryEvent, HistoryGroup, HistoryRecipe, ObservationFilter, UnitDataKind,
@@ -15,8 +16,6 @@ use crate::history::{
 pub const OPEN_BOUND: f64 = 1.0e300;
 
 /// The class of the method that builds a group.
-// A caller in a later task uses it.
-#[allow(dead_code)]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum MethodClass {
     /// The method works on a grid.
@@ -485,8 +484,6 @@ fn median_and_spread(values: &mut [f64]) -> (f64, f64) {
 /// that has a `pair_id`. A row that the group does not use is in `GroupReport::excluded`,
 /// with the reason. A table with a column that is not a column of numbers gives an error. A
 /// failed allocation gives `ModelError::Core(CoreError::OutOfMemory { .. })`.
-// A caller in a later task uses it.
-#[allow(dead_code)]
 pub(crate) fn group_rows(
     source: &HistoryRecipe,
     history: &History,
@@ -714,6 +711,30 @@ pub(crate) fn boundary_reports(
         (report.value, report.spread) = median_and_spread(bucket);
     }
     Ok(reports)
+}
+
+/// Make the rows of a group from the tables of a definition.
+///
+/// The function is `group_rows` without the report.
+pub(crate) fn group_data(
+    def: &Definition,
+    group: &str,
+    method: MethodClass,
+) -> Result<PreparedData, ModelError> {
+    group_rows(&def.source, &def.history, &def.tables, group, method).map(|(data, _)| data)
+}
+
+/// Make the reports of the boundaries of a group of a definition from a field.
+///
+/// The function is `boundary_reports` for the tables of a definition.
+// A caller in a later task uses it.
+#[allow(dead_code)]
+pub(crate) fn interface_boundaries(
+    def: &Definition,
+    group: &str,
+    field: &dyn Fn(&[[f64; 3]]) -> Vec<f64>,
+) -> Result<Vec<BoundaryReport>, ModelError> {
+    boundary_reports(&def.source, &def.history, &def.tables, group, field)
 }
 
 #[cfg(test)]

@@ -50,7 +50,13 @@
     },
     {
       "wave": 8,
-      "base": "b36bafd854ffff3b581cde7a9c2e718d3cad3326"
+      "base": "b36bafd854ffff3b581cde7a9c2e718d3cad3326",
+      "commit": "99dda6c7c71eee7c0d4ec4daa8e0b612c5775733",
+      "review": "pass"
+    },
+    {
+      "wave": 9,
+      "base": "99dda6c7c71eee7c0d4ec4daa8e0b612c5775733"
     }
   ],
   "runs": {
@@ -185,12 +191,22 @@
         "model": "sonnet",
         "result": "pass"
       }
+    ],
+    "T021": [
+      {
+        "model": "sonnet",
+        "result": "blocked (files outside Files; user added them)"
+      },
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
     ]
   },
   "findings": {
-    "found": 12,
+    "found": 14,
     "rejected": 0,
-    "dropped": 1,
+    "dropped": 2,
     "fixed": 1,
     "open_minor": [
       "T005: #[allow(clippy::large_enum_variant)] on HistoryEvent (history/mod.rs) keeps the plan D2 types; a Box would change them. User decision.",
@@ -203,7 +219,8 @@
       "T014: convert.rs:347 note text has 26 spaces in 'free feature' (string joined without continuation)",
       "T014: convert.rs cut_by_mut None branch is dead code",
       "T017: no observation test with polarity, strike/dip, or non-default w/coord",
-      "T010: relations_abuts_an_earlier_level_is_accepted expects the default order, so it does not prove the abuts edge is used"
+      "T010: relations_abuts_an_earlier_level_is_accepted expects the default order, so it does not prove the abuts edge is used",
+      "T015: convert_table duplicates a unit/kind column that exists, and truncates rows longer than the header without a note"
     ]
   },
   "checkpoints": {

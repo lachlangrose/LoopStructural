@@ -298,8 +298,8 @@
 
 ## Phase 5: Stage S4, the switch to version 3 and the rework of the tests
 
-- [ ] T021 [Found] [M] Hold the version 3 source in `Definition`, and load version 3 (plan D5, D11 load).
-  - Files: `packages/loop_model_core/src/definition.rs`, `packages/loop_model_core/src/observations.rs`, `packages/loop_model_core/src/api.rs`
+- [x] T021 [Found] [M] Hold the version 3 source in `Definition`, and load version 3 (plan D5, D11 load).
+  - Files: `packages/loop_model_core/src/definition.rs`, `packages/loop_model_core/src/observations.rs`, `packages/loop_model_core/src/api.rs`, `packages/loop_model_core/src/instructions/mod.rs` (test module only), `packages/loop_model_core/src/save.rs` (test module only), `packages/loop_model_core/src/history/resolve.rs` (derives of `CutSlot` and `CutPlace` only)
   - Needs: T011, T018
   - Wave: 9
   - Done when: `cargo check --lib` and `cargo test --release --lib` pass in `packages/loop_model_core` (integration tests: switch window).
@@ -309,6 +309,7 @@
     `prepared_data`: a group function gives the rows of `group_data` (method class from its `interpolatortype`: FDI is `Grid`, PLI and P2 are `Mesh`); other features keep the 016 rule.
     `observations.rs`: `pub(crate) fn group_data(def: &Definition, group: &str, method: MethodClass)` and `pub(crate) fn interface_boundaries(def: &Definition, group: &str, field: &dyn Fn(&[[f64; 3]]) -> Vec<f64>) -> Result<Vec<BoundaryReport>, ModelError>`: wrappers of `group_rows` and `boundary_reports`.
     `api.rs`: `from_recipe_str` calls `parse_history` and `Definition::load(source, base)`; `order` from `def.recipe().build_order()`. New `pub fn source(&self) -> &HistoryRecipe` and `pub fn history(&self) -> &History` on `Model`.
+    User answer (2026-12-09): the lib test modules of `instructions/mod.rs` and `save.rs` call `Definition::load` with a version 2 `Recipe`; T021 makes their helpers load a version 3 source, so that `cargo test --release --lib` compiles and passes. `CutSlot` and `CutPlace` derive `Debug, Clone` (no manual impls).
     `edit.rs` keeps working on `def.recipe` until T027. Rules: `///` docs; clippy (`--lib`), fmt.
 
 - [ ] T022 [US2] [S] Add the placeholder events `EventKind::Fold` and `EventKind::Intrusion` (FR-018, plan D10).
@@ -379,6 +380,7 @@
   - Wave: 10
   - Done when: `cargo test --release --lib save` passes in `packages/loop_model_core`.
   - Context: `save` writes `def.source` (never the resolved recipe), and the model table, each unit table and each declared feature table. `with_null_cells` and the private function `source` also cover `DataTarget::Unit` (replace the temporary arm of T003).
+    From T021: the test `json_save_writes_null_for_a_missing_number_after_an_edit` in `save.rs` now only parses the saved text with `recipe::parse`. When the save writes the version 3 source, restore its reload with `Definition::load` and the check `loaded == def`.
     Rename the private function `source` to `table_source`.
     The fields file of 017 does not change; its digest is of the saved version 3 text. Convert the unit tests of `save.rs` to version 3 text; add one: save then `parse_history` of the written text gives the same source.
     Rules: `///` docs; clippy, fmt.

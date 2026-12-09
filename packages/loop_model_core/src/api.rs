@@ -75,6 +75,7 @@ mod engine {
     use crate::extents::{Extent, apply_extents, extents_of};
     use crate::fields_file::{FieldGrid, FieldSupport, SolvedField, write_solved_fields};
     use crate::groups::{column_disagreements, column_groups};
+    use crate::history::{History, HistoryRecipe, parse_history};
     use crate::impact::{Effect, Impact};
     use crate::instructions::{blocked_foliations, buildable_foliation, make_job};
     use crate::load::{empty_model, model_from_fields, recipe_digest};
@@ -82,7 +83,7 @@ mod engine {
     use crate::mesh::search::Search;
     use crate::model::ModelSnapshot;
     use crate::model::build::{Job, Target};
-    use crate::recipe::{self, Feature, Recipe};
+    use crate::recipe::{Feature, Recipe};
     use crate::relations::EventKind;
     use loop_common_core::bbox::BoundingBox;
     use loop_common_core::factory::MethodFactory;
@@ -348,11 +349,11 @@ mod engine {
             factory: Arc<dyn MethodFactory>,
             opts: LoadOptions,
         ) -> Result<Model, ModelError> {
-            let recipe = recipe::parse(text, json)?;
-            let order = recipe.build_order()?;
-            let needs = recipe_needs(&recipe);
-            let model = Arc::new(empty_model(&recipe)?);
-            let definition = Definition::load(recipe, base)?;
+            let source = parse_history(text, json)?;
+            let definition = Definition::load(source, base)?;
+            let order = definition.recipe().build_order()?;
+            let needs = recipe_needs(definition.recipe());
+            let model = Arc::new(empty_model(definition.recipe())?);
             let revisions: HashMap<String, u64> = order.iter().map(|n| (n.clone(), 0)).collect();
             Ok(Model {
                 stale: order.iter().cloned().collect(),
@@ -432,6 +433,16 @@ mod engine {
         /// Return the recipe of the model.
         pub fn recipe(&self) -> &Recipe {
             self.definition.recipe()
+        }
+
+        /// Return the version 3 source of the model.
+        pub fn source(&self) -> &HistoryRecipe {
+            self.definition.source()
+        }
+
+        /// Return the history that the resolve derives from the source.
+        pub fn history(&self) -> &History {
+            self.definition.history()
         }
 
         /// Return the definition of the model.

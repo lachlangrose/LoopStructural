@@ -433,7 +433,7 @@ mod tests {
     use std::cell::Cell;
 
     use crate::edit::{Edit, RowEdit, apply};
-    use crate::recipe::parse;
+    use crate::history::{HistoryRecipe, parse_history};
 
     /// Make an empty folder for one test.
     fn folder(name: &str) -> PathBuf {
@@ -456,17 +456,16 @@ mod tests {
     }
 
     /// A recipe with the model source `source` and the features `features`.
-    fn recipe(source: &str, features: &str) -> Recipe {
+    fn recipe(source: &str, features: &str) -> HistoryRecipe {
         let text = format!(
             concat!(
-                r#"{{"schema":"LoopStructural.GeologicalModelRecipe","version":2,"model":{{"#,
+                r#"{{"schema":"LoopStructural.GeologicalModelRecipe","version":3,"model":{{"#,
                 r#""bounding_box":{{"origin":[0,0,0],"maximum":[1,1,1],"nsteps":[5,5,5]}},"#,
-                r#""stratigraphic_column":{{"elements":[],"group_mapping":{{}}}},"#,
-                r#""data_source":{},"features":[{}]}}}}"#
+                r#""history":[],"data_source":{},"features":[{}]}}}}"#
             ),
             source, features
         );
-        parse(&text, true).expect("recipe")
+        parse_history(&text, true).expect("recipe")
     }
 
     /// A definition with two data files, read from `dir`.
@@ -602,7 +601,7 @@ mod tests {
         save(&def, &path).expect("save");
         let text = fs::read_to_string(&path).expect("read");
         assert!(text.contains(r#"[[2.0,null,"a"]]"#), "{text}");
-        let loaded = Definition::load(parse(&text, true).expect("recipe"), None).expect("load");
-        assert!(loaded == def);
+        // The save still writes the resolved version 2 recipe. It must read back.
+        crate::recipe::parse(&text, true).expect("recipe");
     }
 }

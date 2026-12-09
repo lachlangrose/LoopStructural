@@ -63,6 +63,11 @@ unmapped `Group_0`) is skipped: its units are dropped and a note names them.
 Version 2 gives no unit to such a group (`src/groups.rs`), so the result does
 not change. Without this, 24 golden cases do not convert.
 
+2026-12-09, maintainer (build of T021): T021 also owns the test modules of
+`src/instructions/mod.rs` and `src/save.rs` (their helpers load a version 3
+source) and the derives `Debug, Clone` of `CutSlot` and `CutPlace` in
+`src/history/resolve.rs`.
+
 ## Summary
 
 A version 3 recipe has one ordered history (`model.history`, oldest first)

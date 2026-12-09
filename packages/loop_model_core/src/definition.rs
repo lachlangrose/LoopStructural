@@ -1,4 +1,4 @@
-//! The definition of a model: the recipe and its raw data.
+//! The definition of a model: the source of its history, the resolved recipe and its raw data.
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::path::{Path, PathBuf};
@@ -9,15 +9,27 @@ use crate::data::{
     prepare_data, read_csv,
 };
 use crate::error::ModelError;
-use crate::recipe::{DataSource, Feature, Recipe};
+use crate::history::resolve::{CutPlace, CutSlot, resolve_history};
+use crate::history::{History, HistoryEvent, HistoryRecipe};
+use crate::observations::{MethodClass, group_data};
+use crate::recipe::{DataSource, Feature, InterpolatorType, Recipe};
 
-/// The recipe of a model and its raw data. A clone shares the tables.
+/// The values of the boundaries of the groups. The key is the name of the group.
+pub type BoundaryValues = BTreeMap<String, Vec<f64>>;
+
+/// The source of a model, its resolved recipe and its raw data. A clone shares the tables.
 ///
-/// Equality compares the recipe and the tables. It ignores the folder.
+/// Equality compares the source and the tables. It ignores the folder.
 #[derive(Debug, Clone)]
 pub struct Definition {
-    /// The recipe.
+    /// The version 3 source, as it is in the file.
+    pub(crate) source: HistoryRecipe,
+    /// The recipe that the resolve makes from the source.
     pub(crate) recipe: Recipe,
+    /// The groups, the units and the levels that the resolve derives.
+    pub(crate) history: History,
+    /// The cut entries of the recipe that take a boundary value.
+    pub(crate) slots: Vec<CutSlot>,
     /// The raw table of each data source.
     pub(crate) tables: BTreeMap<DataTarget, Arc<RawTable>>,
     /// The folder for relative paths.
@@ -31,7 +43,7 @@ pub struct Definition {
 
 impl PartialEq for Definition {
     fn eq(&self, other: &Self) -> bool {
-        self.recipe == other.recipe && self.tables == other.tables
+        self.source == other.source && self.tables == other.tables
     }
 }
 
@@ -127,20 +139,106 @@ pub(crate) fn owners(table: &RawTable) -> Option<&[CellValue]> {
     })
 }
 
+/// The cut list of a feature, to change it.
+fn cut_list_mut(feature: &mut Feature) -> Option<&mut Vec<crate::recipe::CutEntry>> {
+    match feature {
+        Feature::Foliation(e) => e.cut_by.as_mut(),
+        Feature::Fault(e) => e.cut_by.as_mut(),
+        Feature::DomainFault(e) => e.cut_by.as_mut(),
+        Feature::FoldFrame(e) => e.cut_by.as_mut(),
+        Feature::FoldedFoliation(e) => e.cut_by.as_mut(),
+        Feature::FoldedFoldFrame(e) => e.cut_by.as_mut(),
+    }
+}
+
+/// The interpolator type of a group function. A feature with no type uses FDI.
+fn interpolator_of(feature: &Feature) -> Option<InterpolatorType> {
+    match feature {
+        Feature::Foliation(e) => e.settings.as_ref().and_then(|s| s.interpolatortype),
+        Feature::FoldedFoliation(e) => e.settings.as_ref().and_then(|s| s.interpolatortype),
+        _ => None,
+    }
+}
+
+/// The text of a cell of a column, if it is a not empty text.
+fn text_cell(column: &RawColumn, row: usize) -> Option<&str> {
+    match column {
+        RawColumn::Value(values) => match values.get(row) {
+            Some(CellValue::Text(t)) if !t.is_empty() => Some(t.as_str()),
+            _ => None,
+        },
+        RawColumn::Number(_) => None,
+    }
+}
+
+/// The column of a table with this name.
+fn column_of<'a>(table: &'a RawTable, name: &str) -> Option<&'a RawColumn> {
+    let i = table.names.iter().position(|n| n == name)?;
+    table.columns.get(i)
+}
+
+/// Check the data rules of the model table.
+///
+/// The table needs the columns `unit` and `kind`, or a column `feature_name` or `type`. A row
+/// must not have both a `unit` cell and a `feature_name` cell.
+fn check_model_table(table: &RawTable, file: &str) -> Result<(), ModelError> {
+    let units = column_of(table, "unit");
+    let by_unit = units.is_some() && column_of(table, "kind").is_some();
+    if owners(table).is_none() && !by_unit {
+        return Err(source_error(
+            file.to_string(),
+            "feature_name",
+            "the model table has no columns `unit` and `kind`, and no column `feature_name` or `type`",
+        ));
+    }
+    if let (Some(units), Some(names)) = (units, column_of(table, "feature_name")) {
+        for row in 0..row_count(table) {
+            if text_cell(units, row).is_some() && text_cell(names, row).is_some() {
+                return Err(ModelError::Data {
+                    file: file.to_string(),
+                    line: row as u64 + 2,
+                    column: "unit".to_string(),
+                    reason: "a row has a `unit` cell and a `feature_name` cell".to_string(),
+                });
+            }
+        }
+    }
+    Ok(())
+}
+
 impl Definition {
-    /// Make the definition of `recipe` and read all its data.
+    /// Make the definition of a version 3 source and read all its data.
     ///
-    /// Two references to one file share one table.
-    pub(crate) fn load(mut recipe: Recipe, folder: Option<&Path>) -> Result<Self, ModelError> {
-        let model = recipe.model.data_source.as_mut();
-        let features = recipe.model.features.iter_mut().flatten();
+    /// The function reads the model table, the table of each unit and of the basement, and
+    /// the table of each declared feature. Two references to one file share one table. It
+    /// then resolves the history.
+    pub(crate) fn load(
+        mut source: HistoryRecipe,
+        folder: Option<&Path>,
+    ) -> Result<Self, ModelError> {
+        let section = &mut source.model;
+        let model = section.data_source.as_mut();
+        let units = section
+            .history
+            .iter_mut()
+            .filter_map(|event| match event {
+                HistoryEvent::Unit(u) => u.data_source.as_mut().map(|s| (u.name.clone(), s)),
+                HistoryEvent::Basement(b) => b.data_source.as_mut().map(|s| {
+                    let name = b.name.clone().unwrap_or_else(|| "basement".to_string());
+                    (name, s)
+                }),
+                _ => None,
+            })
+            .map(|(name, s)| (DataTarget::Unit(name), s));
+        let features = section.features.iter_mut().flatten().filter_map(|f| {
+            let target = DataTarget::Feature(f.name().to_string());
+            source_of_mut(f).map(|s| (target, s))
+        });
         let sources = model
             .map(|s| (DataTarget::Model, s))
             .into_iter()
-            .chain(features.filter_map(|f| {
-                let target = DataTarget::Feature(f.name().to_string());
-                source_of_mut(f).map(|s| (target, s))
-            }));
+            .chain(units)
+            .chain(features);
         let mut written_nan = BTreeSet::new();
         let mut files: HashMap<PathBuf, Arc<RawTable>> = HashMap::new();
         let mut tables = BTreeMap::new();
@@ -168,40 +266,75 @@ impl Definition {
             };
             tables.insert(target, table);
         }
-        let definition = Definition {
-            recipe,
+        check_tables(&source, &tables, folder)?;
+        let resolved = resolve_history(&source, &tables)?;
+        Ok(Definition {
+            source,
+            recipe: resolved.recipe,
+            history: resolved.history,
+            slots: resolved.slots,
             tables,
             folder: folder.map(Path::to_path_buf),
             read: files,
             written_nan,
-        };
-        definition.check_data()?;
-        Ok(definition)
+        })
     }
 
-    /// Check the data rules: the model table names the feature of each row.
+    /// Check the data rules: the model table names the unit or the feature of each row.
     pub(crate) fn check_data(&self) -> Result<(), ModelError> {
-        match self.tables.get(&DataTarget::Model) {
-            Some(table) if owners(table).is_none() => {
-                let file = match &self.recipe.model.data_source {
-                    Some(DataSource::Reference(r)) => resolve(&r.path, self.folder.as_deref())?
-                        .display()
-                        .to_string(),
-                    _ => "inline data".to_string(),
-                };
-                Err(source_error(
-                    file,
-                    "feature_name",
-                    "the model table has no column `feature_name` or `type`",
-                ))
-            }
-            _ => Ok(()),
-        }
+        check_tables(&self.source, &self.tables, self.folder.as_deref())
     }
 
-    /// Return the recipe.
+    /// Return the version 3 source.
+    pub fn source(&self) -> &HistoryRecipe {
+        &self.source
+    }
+
+    /// Return the resolved recipe. The derived boundary values that are NaN are not filled.
     pub fn recipe(&self) -> &Recipe {
         &self.recipe
+    }
+
+    /// Return the history that the resolve derives from the source.
+    pub fn history(&self) -> &History {
+        &self.history
+    }
+
+    /// Return the resolved recipe with each cut slot filled from `values`.
+    ///
+    /// `values[group][boundary]` is the value of a slot. A slot with no value in `values` keeps
+    /// its value.
+    pub fn recipe_with(&self, values: &BoundaryValues) -> Recipe {
+        let mut recipe = self.recipe.clone();
+        for slot in &self.slots {
+            let Some(value) = values
+                .get(&slot.group)
+                .and_then(|boundaries| boundaries.get(slot.boundary))
+            else {
+                continue;
+            };
+            match slot.place {
+                CutPlace::CutBy(i) => {
+                    let list = recipe
+                        .model
+                        .features
+                        .iter_mut()
+                        .flatten()
+                        .find(|f| f.name() == slot.target)
+                        .and_then(cut_list_mut);
+                    if let Some(entry) = list.and_then(|l| l.get_mut(i)) {
+                        entry.value = *value;
+                    }
+                }
+                CutPlace::Unconformity(i) => {
+                    let list = recipe.model.unconformities.as_mut();
+                    if let Some(entry) = list.and_then(|l| l.get_mut(i)) {
+                        entry.value = *value;
+                    }
+                }
+            }
+        }
+        recipe
     }
 
     /// Return the raw table of `target`, if there is one.
@@ -211,14 +344,22 @@ impl Definition {
 
     /// Return the prepared data of a feature.
     ///
-    /// A feature with its own data source uses all its rows. Each other feature uses the rows of
-    /// the model table that have its name. With no table, the result has no rows.
+    /// A group function uses the rows of its group. A feature with its own data source uses all
+    /// its rows. Each other feature uses the rows of the model table that have its name. With no
+    /// table, the result has no rows.
     pub fn prepared_data(&self, feature: &str) -> Result<PreparedData, ModelError> {
         let mut features = self.recipe.model.features.iter().flatten();
-        if !features.any(|f| f.name() == feature) {
+        let Some(entry) = features.find(|f| f.name() == feature) else {
             return Err(ModelError::UnknownFeature {
                 name: feature.to_string(),
             });
+        };
+        if let Some(group) = self.history.groups.iter().find(|g| g.function == feature) {
+            let method = match interpolator_of(entry) {
+                None | Some(InterpolatorType::FDI) => MethodClass::Grid,
+                Some(_) => MethodClass::Mesh,
+            };
+            return group_data(self, &group.name, method);
         }
         if let Some(table) = self.raw_data(&DataTarget::Feature(feature.to_string())) {
             return prepare_data(table, &(0..row_count(table)).collect::<Vec<_>>());
@@ -239,4 +380,20 @@ impl Definition {
             .collect();
         prepare_data(table, &rows)
     }
+}
+
+/// Check the data rules of the tables of a source.
+fn check_tables(
+    source: &HistoryRecipe,
+    tables: &BTreeMap<DataTarget, Arc<RawTable>>,
+    folder: Option<&Path>,
+) -> Result<(), ModelError> {
+    let Some(table) = tables.get(&DataTarget::Model) else {
+        return Ok(());
+    };
+    let file = match &source.model.data_source {
+        Some(DataSource::Reference(r)) => resolve(&r.path, folder)?.display().to_string(),
+        _ => "inline data".to_string(),
+    };
+    check_model_table(table, &file)
 }

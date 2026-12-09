@@ -89,6 +89,7 @@ pub(crate) struct Resolved {
 /// A place in the recipe where a boundary cuts a feature.
 // The fields are read by later tasks.
 #[allow(dead_code)]
+#[derive(Debug, Clone)]
 pub(crate) struct CutSlot {
     /// The name of the cut feature.
     pub target: String,
@@ -103,6 +104,7 @@ pub(crate) struct CutSlot {
 /// The list that holds a cut entry.
 // The fields are read by later tasks.
 #[allow(dead_code)]
+#[derive(Debug, Clone)]
 pub(crate) enum CutPlace {
     /// An index in the `cut_by` list.
     CutBy(usize),
