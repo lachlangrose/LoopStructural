@@ -4,7 +4,7 @@
 pub mod common;
 
 use common::TestFactory;
-use loop_model_core::api::{Engine, LoadOptions};
+use loop_model_core::api::{LoadOptions, Model};
 use loop_model_core::recipe::{ColumnElement, CutEntry, DataSource, Feature, Keep};
 use loop_model_core::{
     CellValue, ColumnEdit, DataTarget, Edit, RawColumn, RawTable, Relationship, RowEdit,
@@ -45,24 +45,24 @@ fn write(path: &Path, text: &str) {
 }
 
 /// Load an engine from a recipe file, with no solved fields.
-fn load(path: &Path) -> Engine {
+fn load(path: &Path) -> Model {
     let opts = LoadOptions {
         solved_fields: false,
         threads: 1,
     };
-    Engine::from_recipe_file(path, Arc::new(TestFactory), opts)
+    Model::from_recipe_file(path, Arc::new(TestFactory), opts)
         .unwrap_or_else(|e| panic!("load {}: {e}", path.display()))
 }
 
 /// Save an engine and stop the test on an error.
-fn save(engine: &Engine, path: &Path) {
+fn save(engine: &Model, path: &Path) {
     engine
         .save(path)
         .unwrap_or_else(|e| panic!("save {}: {e}", path.display()));
 }
 
 /// Save to `path`, load it and compare the two definitions.
-fn round_trip(engine: &Engine, path: &Path) -> Engine {
+fn round_trip(engine: &Model, path: &Path) -> Model {
     save(engine, path);
     let loaded = load(path);
     assert!(
@@ -128,7 +128,7 @@ fn set_val(value: f64) -> Edit {
 }
 
 /// Return a column of the model table.
-fn column<'a>(engine: &'a Engine, name: &str) -> &'a RawColumn {
+fn column<'a>(engine: &'a Model, name: &str) -> &'a RawColumn {
     let table = engine
         .definition()
         .raw_data(&DataTarget::Model)
@@ -205,7 +205,7 @@ fn finite_golden_cases_round_trip_as_json() {
 }
 
 /// Apply one edit to the test model, save it to a new folder and load it again.
-fn edit_round_trip(name: &str, edit: Edit) -> Engine {
+fn edit_round_trip(name: &str, edit: Edit) -> Model {
     let dir = folder(name);
     let mut engine = load(&model_in(&dir.join("in")));
     let before = engine.definition().clone();

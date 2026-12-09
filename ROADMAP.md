@@ -265,13 +265,19 @@ Python classes that are views of Rust objects:
 The tetra supports belong to spec 014. The observation classes stay numpy
 data.
 
-`Engine` API of the model crate (spec 013, Answer A13). `Engine` reads a
+`Model` API of the model crate (spec 013, Answer A13). `Model` reads a
 recipe and builds the model, or loads it from a solved-field file. It
 supports `update` and evaluation. A recipe has no entry for a feature that
 Python defines. The caller registers such a feature with
-`Engine::add_external_feature(name, depends_on)`. An external feature is not
+`Model::add_external_feature(name, depends_on)`. An external feature is not
 in the recipe. It is evaluated through the callback. A call to `update` with a
 stale external feature and no callback gives an error.
+
+Names (2026-12-09, maintainer decision). The specs 013, 016 and 017 call this
+type `Engine`. It is now `loop_model_core::Model`. The read-only result of a
+build, which the specs call `Model`, is now `loop_model_core::model::ModelSnapshot`.
+`Engine::model()` is now `Model::snapshot()`. The Python binding can export
+`Model` as `GeologicalModel`.
 
 2.0 plan. The Python modelling code is removed one stage after each gate
 (see Stage 5). `GeologicalModel` stays the entry point. A 1.x call still

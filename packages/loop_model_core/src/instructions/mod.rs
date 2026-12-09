@@ -1,4 +1,4 @@
-//! The build instructions that the `Engine` makes from a recipe.
+//! The build instructions that the `Model` makes from a recipe.
 
 mod rows;
 mod support;
@@ -34,7 +34,7 @@ const NO_SETTINGS: ScalarSettings = ScalarSettings {
     tpw: None,
 };
 
-/// Return the names of the blocked foliations. The engine cannot build them.
+/// Return the names of the blocked foliations. The model cannot build them.
 ///
 /// A foliation is blocked if it has a fault, a cut, a region, a `frame` block or a `fold`
 /// block, or if it is the base of an unconformity. A foliation can use a different feature
@@ -87,7 +87,7 @@ fn mesh_order(method: InterpolatorType) -> Result<Option<Order>, &'static str> {
 ///
 /// A name that the recipe does not have gives `UnknownFeature`. A feature that is not a
 /// foliation gives `UnsupportedEvents`. A blocked foliation gives `Blocked`. A setting or
-/// data that the engine cannot use gives `Instructions`.
+/// data that the model cannot use gives `Instructions`.
 pub(crate) fn make_job(
     def: &Definition,
     feature: &str,

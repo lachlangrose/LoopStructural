@@ -1,4 +1,4 @@
-//! Helpers for the tests of the `Engine`: a test method, a test factory, recipe text,
+//! Helpers for the tests of the `Model`: a test method, a test factory, recipe text,
 //! a job source with a call log and one engine builder.
 //!
 //! `TestFactory` and `TestMethod` are a copy of the helper of `test_interpolator.rs`.
@@ -11,9 +11,9 @@ use loop_common_core::interpolator::{Capabilities, Interpolator, SettingValue};
 use loop_common_core::observation::{Observation, ObservationKind};
 use loop_common_core::report::SolveReport;
 use loop_common_core::support_constraint::SupportConstraint;
-use loop_model_core::api::{Engine, JobSource, LoadOptions};
+use loop_model_core::api::{JobSource, LoadOptions, Model};
 use loop_model_core::error::ModelError;
-use loop_model_core::model::Model;
+use loop_model_core::model::ModelSnapshot;
 use loop_model_core::model::build::{Data, FeatureShell, Inputs, Job, Pairs, Rows, Table, Target};
 use std::sync::{Arc, Mutex};
 
@@ -322,12 +322,12 @@ pub const PROBE: [f64; 9] = [
 ];
 
 /// Make an engine from the text of a recipe. It reads no fields file and uses `threads` threads.
-pub fn make_engine(text: &str, threads: usize) -> Engine {
+pub fn make_engine(text: &str, threads: usize) -> Model {
     let opts = LoadOptions {
         solved_fields: false,
         threads,
     };
-    Engine::from_recipe_str(text, true, None, Arc::new(TestFactory), opts).expect("engine")
+    Model::from_recipe_str(text, true, None, Arc::new(TestFactory), opts).expect("engine")
 }
 
 /// A job source for flat layers. The feature at index `i` of the list is the target
@@ -362,7 +362,7 @@ fn rows(n: usize) -> Rows {
 }
 
 impl JobSource for FlatJobs {
-    fn job(&self, feature: &str, _model: &Model) -> Result<Job, ModelError> {
+    fn job(&self, feature: &str, _model: &ModelSnapshot) -> Result<Job, ModelError> {
         let index = self
             .names
             .iter()

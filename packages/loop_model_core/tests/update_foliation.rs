@@ -11,7 +11,7 @@ use std::time::Instant;
 
 use common::recipe_text_raw;
 use loop_interpolation_core::StandardFactory;
-use loop_model_core::api::{Engine, LoadOptions};
+use loop_model_core::api::{LoadOptions, Model};
 use loop_model_core::error::ModelError;
 use loop_model_core::recipe::{
     BoundingBoxEntry, ColumnElement, CutEntry, Feature, Keep, RegionEntry, RegionKind, UnitEntry,
@@ -82,8 +82,8 @@ fn options() -> LoadOptions {
 }
 
 /// Make an engine with the real methods and no job source.
-fn engine(text: &str) -> Engine {
-    Engine::from_recipe_str(text, true, None, Arc::new(StandardFactory), options()).expect("engine")
+fn engine(text: &str) -> Model {
+    Model::from_recipe_str(text, true, None, Arc::new(StandardFactory), options()).expect("engine")
 }
 
 fn names(list: &[&str]) -> Vec<String> {
@@ -101,7 +101,7 @@ fn column_points(z: &[f64]) -> Vec<f64> {
 }
 
 /// Check that a flat feature has the value `z - level`.
-fn assert_flat(engine: &Engine, feature: &str, level: f64) {
+fn assert_flat(engine: &Model, feature: &str, level: f64) {
     let z = [150.0, 420.0, 730.0];
     let values = engine
         .evaluate_feature(feature, &column_points(&z))
@@ -320,7 +320,7 @@ fn us1_an_flat_layers_gives_the_reference_unit_ids() {
     const CELLS: [usize; 3] = [100, 100, 50];
     let case =
         Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/model_golden/cases/an_flat_layers");
-    let mut engine = Engine::from_recipe_file(
+    let mut engine = Model::from_recipe_file(
         &case.join("recipe.yaml"),
         Arc::new(StandardFactory),
         options(),
@@ -381,21 +381,21 @@ fn two_foliations() -> String {
 }
 
 /// Make an engine and run its first update.
-fn built(text: &str) -> Engine {
+fn built(text: &str) -> Model {
     let mut engine = engine(text);
     engine.update().expect("first update");
     engine
 }
 
 /// Apply each edit. Each edit is valid.
-fn apply(engine: &mut Engine, edits: impl IntoIterator<Item = Edit>) {
+fn apply(engine: &mut Model, edits: impl IntoIterator<Item = Edit>) {
     for edit in edits {
         engine.edit(edit).expect("a valid edit");
     }
 }
 
 /// The bits of the values of a feature at some points.
-fn bits(engine: &Engine, feature: &str) -> Vec<u64> {
+fn bits(engine: &Model, feature: &str) -> Vec<u64> {
     engine
         .evaluate_feature(feature, &column_points(&[150.0, 420.0, 730.0]))
         .expect("values")
@@ -506,7 +506,7 @@ fn us2_a_data_edit_builds_only_the_edited_foliation() {
     std::fs::create_dir_all(&dir).expect("folder");
     let path = dir.join("model.yaml");
     engine.save(&path).expect("save");
-    let new = Engine::from_recipe_file(&path, Arc::new(StandardFactory), options()).expect("load");
+    let new = Model::from_recipe_file(&path, Arc::new(StandardFactory), options()).expect("load");
     let expected = new
         .instructions("A")
         .expect("instructions of the new engine");
@@ -620,7 +620,7 @@ fn us2_a_box_edit_builds_each_foliation() {
 }
 
 /// Check that each foliation has no values.
-fn assert_no_values(engine: &Engine, features: &[&str]) {
+fn assert_no_values(engine: &Model, features: &[&str]) {
     for feature in features {
         assert!(
             engine

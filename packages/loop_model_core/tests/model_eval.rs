@@ -6,7 +6,7 @@ use loop_model_core::fault::profile::{Profile, Profile1};
 use loop_model_core::fault::{
     BlockSettings, Extension, Fault, FaultChain, GridField, Region, Side,
 };
-use loop_model_core::model::{Feature, Group, Model, Unit};
+use loop_model_core::model::{Feature, Group, ModelSnapshot, Unit};
 use std::sync::Arc;
 
 const N: usize = 11;
@@ -66,8 +66,12 @@ fn feature(field: GridField, order: Vec<usize>, regions: Vec<Region>) -> Arc<Fea
     })
 }
 
-fn model(chain: FaultChain, features: Vec<Option<Arc<Feature>>>, groups: Vec<Group>) -> Model {
-    Model {
+fn model(
+    chain: FaultChain,
+    features: Vec<Option<Arc<Feature>>>,
+    groups: Vec<Group>,
+) -> ModelSnapshot {
+    ModelSnapshot {
         chain,
         features,
         groups: Arc::new(groups),
