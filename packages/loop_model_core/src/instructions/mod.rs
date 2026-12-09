@@ -7,6 +7,7 @@ mod support;
 
 use crate::definition::Definition;
 use crate::error::ModelError;
+use crate::fault::FaultChain;
 use crate::model::build::{FeatureShell, Job, MeshWeights, Target};
 use crate::recipe::{Feature, FoliationEntry, InterpolatorType, Recipe, ScalarSettings};
 pub(crate) use fault::fault_instructions;
@@ -38,12 +39,12 @@ const NO_SETTINGS: ScalarSettings = ScalarSettings {
     tpw: None,
 };
 
-/// Return the names of the blocked foliations. The engine cannot build them.
+/// Return the names of the blocked features. The engine cannot build them.
 ///
 /// A foliation is blocked if it has a fault, a region, a `frame` block, a `fold` block, or a
 /// cut whose source is not a foliation. A foliation with a cut whose source is blocked is
 /// also blocked. A cut, or the base of an unconformity, is not a reason by itself.
-pub(crate) fn blocked_foliations(recipe: &Recipe) -> BTreeSet<String> {
+pub(crate) fn blocked_features(recipe: &Recipe) -> BTreeSet<String> {
     let features = || recipe.model.features.iter().flatten();
     let foliations: BTreeSet<&str> = features()
         .filter(|f| matches!(f, Feature::Foliation(_)))
@@ -104,7 +105,7 @@ pub(crate) fn buildable_foliation<'a>(
             events: vec![feature.to_string()],
         });
     };
-    if blocked_foliations(recipe).contains(feature) {
+    if blocked_features(recipe).contains(feature) {
         return Err(ModelError::Blocked {
             features: vec![feature.to_string()],
         });
@@ -129,13 +130,17 @@ fn mesh_order(method: InterpolatorType) -> Result<Option<Order>, &'static str> {
 /// Return the build job of a feature and the number of excluded data rows. `slot` is the
 /// index of the feature in the model. It solves nothing.
 ///
-/// The errors of `buildable_foliation` apply. A setting or data that the engine cannot use
+/// `faults` is the chain and the chain indices of the faults of the foliation. It is not used
+/// yet. The errors of `buildable_foliation` apply. A setting or data that the engine cannot use
 /// gives `Instructions`. The job has no region: `apply_extents` sets them after the solves.
 pub(crate) fn make_job(
     def: &Definition,
     feature: &str,
     slot: usize,
+    faults: Option<(&FaultChain, &[usize])>,
 ) -> Result<(Job, usize), ModelError> {
+    // The faults of a foliation are not used yet.
+    let _ = faults;
     let model = &def.recipe().model;
     let entry = buildable_foliation(def.recipe(), feature)?;
 
@@ -314,14 +319,14 @@ mod tests {
             (r#"{"nelements":-5}"#, "nelements"),
             (r#"{"nelements":1e30}"#, "nelements"),
         ] {
-            match make_job(&definition(settings), "a", 0) {
+            match make_job(&definition(settings), "a", 0, None) {
                 Err(ModelError::Instructions { reason, .. }) => {
                     assert!(reason.contains(name), "{settings}: {reason}");
                 }
                 other => panic!("{settings}: {:?}", other.map(|(j, _)| j.name)),
             }
         }
-        assert!(make_job(&definition("{}"), "a", 0).is_ok());
+        assert!(make_job(&definition("{}"), "a", 0, None).is_ok());
     }
 
     #[test]
@@ -345,7 +350,7 @@ mod tests {
             }
         }
         for (settings, name) in cases {
-            match make_job(&definition(&settings), "a", 0) {
+            match make_job(&definition(&settings), "a", 0, None) {
                 Err(ModelError::Instructions { reason, .. }) => {
                     let start = format!("the setting {name} = ");
                     assert!(reason.starts_with(&start), "{settings}: {reason}");
@@ -359,7 +364,7 @@ mod tests {
             r#"{"interpolatortype":"PLI","regularisation":-1,"cgw":1}"#,
         ] {
             assert!(
-                make_job(&definition(settings), "a", 0).is_ok(),
+                make_job(&definition(settings), "a", 0, None).is_ok(),
                 "{settings}"
             );
         }

@@ -1,5 +1,6 @@
 //! The cuts and base restrictions of the features of a recipe.
 
+use crate::error::ModelError;
 use crate::fault::Region;
 use crate::model::Model;
 use crate::recipe::{Feature, Keep, Recipe, UnconformityType};
@@ -106,6 +107,33 @@ pub(crate) fn apply_extents(
         }
     }
     lost
+}
+
+/// Set the cut regions, profile, displacement and steps of the faults `names` from the
+/// recipe and the solved fields of their cut sources. It solves nothing. Not built yet: it
+/// always gives an error.
+pub(crate) fn refresh_faults(
+    recipe: &Recipe,
+    names: &[String],
+    indices: &HashMap<String, usize>,
+    fault_indices: &HashMap<String, usize>,
+    model: &mut Model,
+) -> Result<(), ModelError> {
+    let _ = (recipe, names, indices, fault_indices, model);
+    Err(ModelError::Edit {
+        reason: "refresh_faults is not built yet".to_string(),
+    })
+}
+
+/// Set `Feature::order` of each built foliation from its faults. Not built yet: it changes
+/// nothing.
+pub(crate) fn link_faults(
+    recipe: &Recipe,
+    indices: &HashMap<String, usize>,
+    fault_indices: &HashMap<String, usize>,
+    model: &mut Model,
+) {
+    let _ = (recipe, indices, fault_indices, model);
 }
 
 #[cfg(test)]

@@ -58,6 +58,13 @@ normal rows as for foliations); `data_tables_with(.., gradient_table)` in
 `rows.rs` does this. The fault centre uses a pairwise sum like NumPy, to
 agree with Python to 1e-12.
 
+2026-12-10, T017 result ("Not verified" of the plan): `load_solved_fields` does
+not reject a file that has only some of the fields of the recipe. It reads each
+field in the file and does not compare with the recipe. `model_from_fields`
+finds each feature by name. A fault needs its 3 members `<name>__0..2`; a
+fault with a missing member is not loaded and stays stale. A partial file is
+accepted and the other features stay stale.
+
 ## Summary
 
 The engine makes the 3 jobs and the shell of a fault from the recipe. The

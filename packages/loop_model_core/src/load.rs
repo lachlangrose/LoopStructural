@@ -5,7 +5,7 @@ use crate::extents::apply_extents;
 use crate::fault::{BlockSettings, Extension, Fault, FaultChain, GridField};
 use crate::fields_file::{FieldGrid, FieldSupport, SolvedField, SolvedFields};
 use crate::groups::column_groups;
-use crate::instructions::{blocked_foliations, profile_of};
+use crate::instructions::{blocked_features, profile_of};
 use crate::mesh::field::{SupportField, TetraField};
 use crate::mesh::search::Search;
 use crate::model::{Feature, Model};
@@ -205,6 +205,8 @@ pub(crate) struct Loaded {
     pub model: Model,
     /// The index in `Model::features` of each built feature.
     pub indices: HashMap<String, usize>,
+    /// The index in `Model::chain` of each built fault.
+    pub fault_indices: HashMap<String, usize>,
 }
 
 /// Make the model with no feature.
@@ -485,7 +487,7 @@ fn none<T>(list: &Option<Vec<T>>) -> bool {
 /// Make the model of the solved fields. `order` is the build order of the recipe.
 ///
 /// The load makes a fault that has no cutter, region, fault, abut or splay, with a profile
-/// that it can make, and a foliation that is not blocked (see `blocked_foliations`). A fault
+/// that it can make, and a foliation that is not blocked (see `blocked_features`). A fault
 /// needs structured grids. A foliation can have a structured grid or a tetrahedral mesh.
 ///
 /// The load then applies the cuts and base restrictions of the unconformities to the
@@ -508,8 +510,9 @@ pub(crate) fn model_from_fields(
         .flatten()
         .map(|f| (f.name(), f))
         .collect();
-    let blocked = blocked_foliations(recipe);
+    let blocked = blocked_features(recipe);
     let mut indices = HashMap::new();
+    let mut fault_indices = HashMap::new();
     model.features = vec![None; order.len()];
     for (index, name) in order.iter().enumerate() {
         let Some(entry) = entries.get(name.as_str()) else {
@@ -538,6 +541,7 @@ pub(crate) fn model_from_fields(
                             order: Vec::new(),
                             regions: Vec::new(),
                         };
+                        fault_indices.insert(name.clone(), model.chain.faults.len());
                         model.chain.faults.push(Arc::new(Fault {
                             frame: [a, b, c],
                             cutters: Vec::new(),
@@ -577,7 +581,11 @@ pub(crate) fn model_from_fields(
     }
     // `indices` has only the features that have a field.
     model.groups = Arc::new(column_groups(recipe, &indices)?);
-    Ok(Loaded { model, indices })
+    Ok(Loaded {
+        model,
+        indices,
+        fault_indices,
+    })
 }
 
 #[cfg(test)]

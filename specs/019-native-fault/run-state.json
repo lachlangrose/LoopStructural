@@ -49,6 +49,13 @@
       "commit": "a9967fca",
       "review": "pass",
       "checkpoint": "S2 pass"
+    },
+    {
+      "wave": 8,
+      "base": "7eb75a72",
+      "commit": "pending",
+      "review": "pending",
+      "note": "clippy dead_code only: refresh_faults, link_faults, until their tasks"
     }
   ],
   "runs": {
@@ -150,6 +157,12 @@
       {
         "model": "sonnet",
         "result": "pass (mod.rs added to Files, allow removal)"
+      }
+    ],
+    "T017": [
+      {
+        "model": "sonnet",
+        "result": "pass"
       }
     ]
   },

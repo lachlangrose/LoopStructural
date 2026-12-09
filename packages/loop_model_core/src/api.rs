@@ -61,6 +61,8 @@ pub struct UpdateReport {
     pub excluded_rows: Vec<(String, usize)>,
     /// The column markers that do not agree with the unconformities of the model.
     pub disagreements: Vec<Disagreement>,
+    /// The warnings of the update.
+    pub warnings: Vec<String>,
 }
 
 #[cfg(feature = "recipe")]
@@ -77,7 +79,7 @@ mod engine {
     use crate::groups::{column_disagreements, column_groups};
     use crate::impact::{Effect, Impact};
     use crate::instructions::{
-        FaultInstructions, blocked_foliations, buildable_foliation, fault_instructions, make_job,
+        FaultInstructions, blocked_features, buildable_foliation, fault_instructions, make_job,
     };
     use crate::load::{empty_model, model_from_fields, recipe_digest};
     use crate::mesh::field::SupportField;
@@ -100,6 +102,8 @@ mod engine {
         /// The names of the recipe features, in build order.
         order: Vec<String>,
         indices: HashMap<String, usize>,
+        /// The index in `Model::chain` of each built fault.
+        fault_indices: HashMap<String, usize>,
         /// `mark_changed` and `add_external_feature` also write here, so an undo keeps them.
         revisions: HashMap<String, u64>,
     }
@@ -125,6 +129,8 @@ mod engine {
         stale: HashSet<String>,
         /// The index in `Model::features` of each built feature.
         indices: HashMap<String, usize>,
+        /// The index in `Model::chain` of each built fault.
+        fault_indices: HashMap<String, usize>,
         /// The state of the last successful update. At load, the loaded state.
         committed: Committed,
         /// The names that pending edits newly put into `stale`.
@@ -171,7 +177,7 @@ mod engine {
     /// A foliation event is not in the result. An unconformity event is not in the result if
     /// its base is a foliation that is not blocked.
     fn unsupported_events(def: &Definition) -> Vec<String> {
-        let blocked = blocked_foliations(def.recipe());
+        let blocked = blocked_features(def.recipe());
         let mut built = foliations(def);
         built.retain(|n| !blocked.contains(n));
         let mut names: Vec<String> = Vec::new();
@@ -335,7 +341,9 @@ mod engine {
                 engine.stale.retain(|n| !loaded.indices.contains_key(n));
                 engine.model = Arc::new(loaded.model);
                 engine.committed.indices = loaded.indices.clone();
+                engine.committed.fault_indices = loaded.fault_indices.clone();
                 engine.indices = loaded.indices;
+                engine.fault_indices = loaded.fault_indices;
             }
             Ok(engine)
         }
@@ -362,6 +370,7 @@ mod engine {
                     definition: definition.clone(),
                     order: order.clone(),
                     indices: HashMap::new(),
+                    fault_indices: HashMap::new(),
                     revisions: revisions.clone(),
                 },
                 edited: BTreeSet::new(),
@@ -377,6 +386,7 @@ mod engine {
                 order,
                 needs,
                 indices: HashMap::new(),
+                fault_indices: HashMap::new(),
                 threads: opts.threads,
                 #[cfg(feature = "parallel")]
                 pools: crate::fault::pool::PoolSet::new(),
@@ -580,7 +590,7 @@ mod engine {
         /// refusals of `save_with_fields`.
         fn solved_fields(&self) -> Result<Vec<SolvedField>, ModelError> {
             let foliations = foliations(&self.definition);
-            let blocked = blocked_foliations(self.recipe());
+            let blocked = blocked_features(self.recipe());
             let stale = |n: &String| self.stale.contains(n) && !blocked.contains(n);
             if self.has_pending_edits() || foliations.iter().any(stale) {
                 return Err(ModelError::PendingEdits);
@@ -618,7 +628,7 @@ mod engine {
         pub fn instructions(&self, feature: &str) -> Result<Job, ModelError> {
             let slot = self.indices.get(feature).copied();
             let slot = slot.unwrap_or(self.model.features.len());
-            make_job(&self.definition, feature, slot).map(|(job, _)| job)
+            make_job(&self.definition, feature, slot, None).map(|(job, _)| job)
         }
 
         /// Return the instructions of a fault. It solves nothing.
@@ -759,6 +769,7 @@ mod engine {
                 definition: self.definition.clone(),
                 order: self.order[..recipe_features].to_vec(),
                 indices: self.indices.clone(),
+                fault_indices: self.fault_indices.clone(),
                 revisions: self.revisions.clone(),
             };
             self.edited.clear();
@@ -772,6 +783,7 @@ mod engine {
         fn undo(&mut self) {
             self.definition = self.committed.definition.clone();
             self.indices = self.committed.indices.clone();
+            self.fault_indices = self.committed.fault_indices.clone();
             self.revisions = self.committed.revisions.clone();
             self.order = self.committed.order.clone();
             self.order
@@ -844,6 +856,7 @@ mod engine {
                 blocked: Vec::new(),
                 excluded_rows: Vec::new(),
                 disagreements: column_disagreements(self.recipe()),
+                warnings: Vec::new(),
             };
             let mut jobs: Vec<Job> = Vec::new();
             let mut indices = self.indices.clone();
@@ -862,7 +875,7 @@ mod engine {
                 }
             } else {
                 report.not_built_events = unsupported_events(&self.definition);
-                blocked = blocked_foliations(self.recipe());
+                blocked = blocked_features(self.recipe());
                 let foliations = foliations(&self.definition);
                 // The build accepts new slots only in sequence from the end of the list.
                 let mut next = self.model.features.len();
@@ -880,7 +893,7 @@ mod engine {
                         next += 1;
                         next - 1
                     });
-                    let (job, excluded) = make_job(&self.definition, name, slot)
+                    let (job, excluded) = make_job(&self.definition, name, slot, None)
                         .map_err(|e| name_feature(e, name))?;
                     if excluded > 0 {
                         report.excluded_rows.push((name.clone(), excluded));
@@ -1000,6 +1013,30 @@ mod engine {
                     path: name.to_string(),
                     reason,
                 })
+        }
+
+        /// Return the displacement of all faults at 3n world values, in model units.
+        ///
+        /// Not built yet: it always gives an error.
+        pub fn evaluate_displacement(&self, points: &[f64]) -> Result<Vec<f64>, ModelError> {
+            let _ = points;
+            Err(ModelError::Edit {
+                reason: "the displacement query is not built yet".to_string(),
+            })
+        }
+
+        /// Return the displacement of one fault at 3n world values, in model units.
+        ///
+        /// Not built yet: it always gives an error.
+        pub fn evaluate_fault_displacement(
+            &self,
+            fault: &str,
+            points: &[f64],
+        ) -> Result<Vec<f64>, ModelError> {
+            let _ = points;
+            Err(ModelError::UnknownFeature {
+                name: fault.to_string(),
+            })
         }
 
         /// Return the unit id for each of 3n world values.

@@ -18,6 +18,13 @@ pub fn force_side(v: f64, side: Side, epsilon: f64) -> f64 {
 }
 
 impl FaultChain {
+    /// Return the displacement of one fault at world points, in model units. It is 0 where
+    /// the frame has no value. Not built yet: it returns an empty list.
+    pub fn displacement(&self, fault: usize, world: &[[f64; 3]]) -> Vec<f64> {
+        let _ = (fault, world);
+        Vec::new()
+    }
+
     /// Move the point `p` through one fault. Use `reverse` to undo the displacement.
     pub fn apply(
         &self,

@@ -232,7 +232,7 @@
     Also 1 reference `an_fault_throw` with the foliation method PLI (checks the domain growth of a mesh support, "Not verified" in the plan).
     Rules: numpy docstrings, type hints, py39, `black`.
 
-- [ ] T017 [Found] [M] Add the S3 names, signatures and failing stubs (plan D5, D6, D9).
+- [x] T017 [Found] [M] Add the S3 names, signatures and failing stubs (plan D5, D6, D9).
   - Files: `packages/loop_model_core/src/instructions/mod.rs`, `packages/loop_model_core/src/extents.rs`, `packages/loop_model_core/src/api.rs`, `packages/loop_model_core/src/load.rs`, `packages/loop_model_core/src/fault/restore.rs`
   - Needs: T006, T015
   - Wave: 8
