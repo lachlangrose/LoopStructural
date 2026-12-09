@@ -363,7 +363,7 @@
 
 ## Phase 5: Stage S4, cut faults and faulted bases (needs spec 018)
 
-- [ ] T029 [US3] [M] Test: cut faults, faulted bases and the cut golden cases (FR-007, FR-014, SC-002, SC-010).
+- [x] T029 [US3] [M] Test: cut faults, faulted bases and the cut golden cases (FR-007, FR-014, SC-002, SC-010).
   - Files: `packages/loop_model_core/tests/update_fault.rs`
   - Needs: T027
   - Wave: 15
@@ -387,7 +387,7 @@
 
 ## Phase 6: Stage S5, fault edits (needs spec 018)
 
-- [ ] T031 [P] [US2] [S] Add the 4 fault `Edit` variants as stubs.
+- [x] T031 [P] [US2] [S] Add the 4 fault `Edit` variants as stubs.
   - Files: `packages/loop_model_core/src/edit.rs`
   - Needs: T027
   - Wave: 15

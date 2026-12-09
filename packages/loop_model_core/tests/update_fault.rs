@@ -1242,3 +1242,490 @@ fn gold_uncut_advanced_1_gives_the_reference_unit_ids() {
     assert!(compared > 0, "no point is compared");
     assert_eq!(different, 0, "{different} of {compared} ids are different");
 }
+
+// ---- spec 019 S4: cut faults and faulted bases (FR-007, FR-014) ----
+
+/// A fault on the plane x = 500 that is kept where the field of `source` is at or below
+/// `level`. The slip is vertical.
+fn cut_fault(name: &str, source: &str, level: f64) -> String {
+    let cut = json!({"cut_by": [{"feature": source, "keep": "below", "value": level}]});
+    with_keys(fault(name, [1.0, 0.0, 0.0], [0.0, 0.0, 1.0]), cut)
+}
+
+/// The text of `entry` with the cut of `source` at `level` (keep below).
+fn cut_by(entry: String, source: &str, level: f64) -> String {
+    let cut = json!({"cut_by": [{"feature": source, "keep": "below", "value": level}]});
+    with_keys(entry, cut)
+}
+
+/// The model of the tests of the cut: the source "S" has the value z, so it is 500 on the
+/// plane z = 500. The fault "f" is kept below it. "A" is moved by "f". "B" has no fault.
+fn cut_model() -> Vec<String> {
+    vec![
+        plain("S", &[]),
+        cut_fault("f", "S", 500.0),
+        plain("A", &["f"]),
+        plain("B", &[]),
+    ]
+}
+
+/// Points on the positive side (x = 700) and the negative side (x = 300) of "f". The
+/// points with z up to 350 are in the cut. The points with z from 650 are outside.
+const KEPT: [f64; 2] = [250.0, 350.0];
+const OUTSIDE: [f64; 2] = [650.0, 800.0];
+
+#[test]
+fn s4_a_cut_fault_moves_points_only_where_the_cut_keeps_it() {
+    let engine = built(&recipe_text_raw(&cut_model()));
+    let point = |x: f64, z: f64| [x, 500.0, z];
+    for z in KEPT {
+        let d = engine
+            .evaluate_fault_displacement("f", &point(700.0, z))
+            .expect("displacement");
+        assert!((d[0] - THROW).abs() < 1.0, "z = {z} (in the cut): {}", d[0]);
+        let d = engine
+            .evaluate_fault_displacement("f", &point(300.0, z))
+            .expect("displacement");
+        assert!(d[0].abs() < 1.0, "z = {z}, negative side: {}", d[0]);
+    }
+    for z in OUTSIDE {
+        let flat: Vec<f64> = [point(700.0, z), point(300.0, z)].concat();
+        let d = engine.evaluate_fault_displacement("f", &flat).expect("d");
+        assert_eq!(d, vec![0.0, 0.0], "z = {z} (outside the cut)");
+    }
+
+    // The foliation "A" has the throw in the cut and no throw outside the cut.
+    for z in KEPT {
+        let v = values(&engine, "A", &[point(300.0, z), point(700.0, z)]);
+        let jump = (v[1] - v[0]).abs();
+        assert!((jump - THROW).abs() < 1.0, "z = {z}: jump {jump}");
+    }
+    for z in OUTSIDE {
+        let v = values(&engine, "A", &[point(300.0, z), point(700.0, z)]);
+        assert!((v[1] - v[0]).abs() < 1.0, "z = {z}: no jump, found {v:?}");
+    }
+}
+
+#[test]
+fn s4_the_field_of_a_cut_fault_has_no_value_outside_the_cut() {
+    let engine = built(&recipe_text_raw(&cut_model()));
+    let v = values(
+        &engine,
+        "f",
+        &[[700.0, 500.0, 250.0], [700.0, 500.0, 800.0]],
+    );
+    assert!(v[0].is_finite(), "in the cut: {}", v[0]);
+    assert!(v[1].is_nan(), "outside the cut: {}", v[1]);
+}
+
+#[test]
+fn s4_a_change_of_the_data_of_a_cut_source_builds_the_source_and_the_users_of_the_fault() {
+    let mut engine = built(&recipe_text_raw(&cut_model()));
+    engine.edit(set_cell("S", 0, "val", 230.0)).expect("edit");
+    let report = engine.update().expect("update");
+    // The fault frame has no new solve: its 3 jobs are not in the reports.
+    assert_eq!(sorted(report.built.clone()), names(&["A", "S"]));
+    assert_eq!(report.reports.len(), 2);
+    assert!(engine.stale().is_empty());
+
+    // The new cut is in use: the fault is still cut by the new field of "S".
+    let d = engine
+        .evaluate_fault_displacement("f", &[700.0, 500.0, 800.0, 700.0, 500.0, 250.0])
+        .expect("displacement");
+    assert_eq!(d[0], 0.0);
+    assert!((d[1] - THROW).abs() < 1.0, "{}", d[1]);
+}
+
+#[test]
+fn s4_a_change_of_the_data_of_a_cut_fault_builds_the_fault_and_its_users() {
+    let mut engine = built(&recipe_text_raw(&cut_model()));
+    engine.edit(set_cell("f", 0, "Z", 210.0)).expect("edit");
+    let report = engine.update().expect("update");
+    assert_eq!(sorted(report.built.clone()), names(&["A", "f"]));
+    assert_eq!(report.reports.len(), 4);
+}
+
+/// The first level of the sides of "B": a flat layer that "a" moves. Return the shift of
+/// the value at the positive side: the value there is z + shift.
+fn side_shift(engine: &Engine, fault_index: usize) -> f64 {
+    restore(engine, &[fault_index], [700.0, 500.0, 500.0])[2] - 500.0
+}
+
+#[test]
+fn s4_a_cut_by_a_faulted_foliation_has_no_value_where_the_base_with_its_faults_says_so() {
+    // "B" is a flat layer with the value z, moved by "a". "C" is cut by "B" at 500.
+    let features = [
+        fault_a(),
+        plain("B", &["a"]),
+        cut_by(plain("C", &["a"]), "B", 500.0),
+    ];
+    let engine = built(&recipe_text_raw(&features));
+    let shift = side_shift(&engine, 0);
+    assert!((shift.abs() - THROW).abs() < 1.0, "shift {shift}");
+
+    // The level 500 of "B" is at z = 500 on the negative side and at z = 500 - shift on
+    // the positive side. A base with no fault would have the level at z = 500 on both.
+    let level = 500.0 - shift;
+    let cases = [
+        ([300.0, 500.0, 450.0], false),
+        ([300.0, 500.0, 550.0], true),
+        ([700.0, 500.0, level - 50.0], false),
+        ([700.0, 500.0, level + 50.0], true),
+    ];
+    for (p, nan) in cases {
+        let c = values(&engine, "C", &[p])[0];
+        assert_eq!(c.is_nan(), nan, "C at {p:?} is {c}");
+    }
+    // The base is not cut: it has a value everywhere.
+    let b = values(
+        &engine,
+        "B",
+        &[[700.0, 500.0, 900.0], [300.0, 500.0, 900.0]],
+    );
+    assert!(b.iter().all(|v| v.is_finite()));
+}
+
+#[test]
+fn s4_a_faulted_foliation_that_is_cut_by_a_foliation_has_no_value_outside_the_cut() {
+    // "F" has a cut fault and a cut by "S". It is NaN above the level of "S".
+    let features = [
+        plain("S", &[]),
+        cut_fault("f", "S", 500.0),
+        cut_by(plain("F", &["f"]), "S", 500.0),
+    ];
+    let engine = built(&recipe_text_raw(&features));
+    let v = values(
+        &engine,
+        "F",
+        &[
+            [300.0, 500.0, 250.0],
+            [700.0, 500.0, 250.0],
+            [300.0, 500.0, 800.0],
+            [700.0, 500.0, 800.0],
+        ],
+    );
+    assert!(v[0].is_finite() && v[1].is_finite(), "{v:?}");
+    assert!(v[2].is_nan() && v[3].is_nan(), "{v:?}");
+    // The fault moves "F" in its cut.
+    assert!(((v[1] - v[0]).abs() - THROW).abs() < 1.0, "{v:?}");
+}
+
+/// A factory that must not be called.
+struct Panics;
+
+impl MethodFactory for Panics {
+    fn create(&self, _: &str, _: &SupportSpec) -> Result<Box<dyn Interpolator>, CoreError> {
+        panic!("a load of solved fields calls no method factory");
+    }
+}
+
+/// The folder of one test. The test removes it.
+fn temp_dir(tag: &str) -> std::path::PathBuf {
+    let dir = std::env::temp_dir().join(format!("update_fault_{tag}_{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).expect("folder");
+    dir
+}
+
+#[test]
+fn s4_a_load_of_a_saved_model_keeps_the_cuts() {
+    let mut features = cut_model();
+    features.push(cut_by(plain("F", &["f"]), "S", 500.0));
+    let engine = built(&recipe_text_raw(&features));
+    let dir = temp_dir("cuts");
+    let path = dir.join("model.json");
+    engine.save_with_fields(&path).expect("save with fields");
+
+    let points = [
+        700.0, 500.0, 250.0, 300.0, 500.0, 250.0, 700.0, 500.0, 800.0, 300.0, 500.0, 650.0,
+    ];
+    let expected = engine.evaluate_fault_displacement("f", &points).unwrap();
+    let loaded_options = LoadOptions {
+        solved_fields: true,
+        threads: 1,
+    };
+
+    // The fields file gives the model with no solve and no factory call.
+    let loaded = Engine::from_recipe_file(&path, Arc::new(Panics), loaded_options).expect("load");
+    assert!(loaded.stale().is_empty(), "stale: {:?}", loaded.stale());
+    let found = loaded.evaluate_fault_displacement("f", &points).unwrap();
+    for i in 0..4 {
+        assert!((found[i] - expected[i]).abs() < 1e-6, "point {i}");
+    }
+    assert!(found[0].abs() > 1.0, "the cut keeps the fault at z = 250");
+    assert_eq!(found[2], 0.0, "the cut removes the fault at z = 800");
+    for name in ["A", "F"] {
+        let a = engine.evaluate_feature(name, &points).unwrap();
+        let b = loaded.evaluate_feature(name, &points).unwrap();
+        for i in 0..4 {
+            let same = (a[i].is_nan() && b[i].is_nan()) || (a[i] - b[i]).abs() < 1e-6;
+            assert!(same, "{name} at point {i}: {} and {}", a[i], b[i]);
+        }
+    }
+
+    // The recipe file alone (no fields) also keeps the cuts: the update builds them.
+    let plain_options = LoadOptions {
+        solved_fields: false,
+        threads: 1,
+    };
+    let mut rebuilt =
+        Engine::from_recipe_file(&path, Arc::new(StandardFactory), plain_options).expect("load");
+    rebuilt.update().expect("update");
+    let found = rebuilt.evaluate_fault_displacement("f", &points).unwrap();
+    assert!(found[0].abs() > 1.0);
+    assert_eq!(found[2], 0.0);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+// ---- SC-002 and SC-010: golden cases with cut faults and faulted bases (FR-014) ----
+
+/// The golden cases with a fault cut and faulted bases that cut (`strati`, `nconf`).
+const CUT_CASES: [&str; 5] = [
+    "ex_basic_6_unconformities_and_faults",
+    "ex_basic_7_fault_parameters_a",
+    "ex_basic_7_fault_parameters_b",
+    "ex_basic_7_fault_parameters_c",
+    "ex_basic_7_fault_parameters_d",
+];
+
+/// The cuts of the fault `name` of the recipe: the source and the value of each cut.
+fn fault_cuts(engine: &Engine, name: &str) -> Vec<(String, f64)> {
+    let features = engine.recipe().model.features.as_deref().unwrap_or(&[]);
+    features
+        .iter()
+        .find_map(|f| match f {
+            loop_model_core::recipe::Feature::Fault(e) if e.name == name => Some(e),
+            _ => None,
+        })
+        .unwrap_or_else(|| panic!("fault {name} in the recipe"))
+        .cut_by
+        .iter()
+        .flatten()
+        .map(|c| (c.feature.clone(), c.value))
+        .collect()
+}
+
+/// SC-010 for the cases `CUT_CASES`: the rules of `gold_uncut_displacements_are_the_reference`.
+/// A point that is near a cut of the fault is also not compared.
+#[test]
+fn gold_cut_displacements_are_the_reference() {
+    let mut failures: Vec<String> = Vec::new();
+    let mut checked = 0;
+    for case in CUT_CASES {
+        let npz = case_dir(case).join("reference.npz");
+        let faults: Vec<String> = npz_names(&npz)
+            .iter()
+            .filter_map(|n| n.strip_prefix("displacement::").map(str::to_string))
+            .collect();
+        if faults.is_empty() {
+            failures.push(format!("{case}: the reference stores no displacement"));
+            continue;
+        }
+        let engine = golden(case);
+        let (points, margin) = cell_centres(&engine, DISP_CELLS);
+        for fault in faults {
+            let bytes = npz_bytes(&npz, &format!("displacement::{fault}"));
+            let npy = npyz::NpyFile::new(bytes.as_slice()).expect("npy");
+            let expected = npy.into_vec::<f64>().expect("f64 values");
+            assert_eq!(expected.len(), points.len() / 3, "{case}: {fault}");
+
+            let found = match engine.evaluate_fault_displacement(&fault, &points) {
+                Ok(found) => found,
+                Err(e) => {
+                    failures.push(format!("{case}: displacement of {fault}: {e:?}"));
+                    continue;
+                }
+            };
+            assert_eq!(found.len(), expected.len(), "{case}: {fault}");
+            // The distance to the surface of the fault, and to the surface of each cut.
+            let mut near = vec![false; expected.len()];
+            let mut mark = |source: &str, level: f64| match engine.evaluate_feature(source, &points)
+            {
+                Ok(f) => {
+                    let g = engine
+                        .evaluate_gradients(source, points.as_chunks::<3>().0)
+                        .expect("gradient of the cut source");
+                    for i in 0..near.len() {
+                        let n = (g[i][0].powi(2) + g[i][1].powi(2) + g[i][2].powi(2)).sqrt();
+                        near[i] |= (f[i] - level).abs() / n <= margin;
+                    }
+                }
+                Err(e) => failures.push(format!("{case}: cut source {source}: {e:?}")),
+            };
+            for (source, level) in fault_cuts(&engine, &fault) {
+                mark(&source, level);
+            }
+            let surface = surface_distance(&engine, &fault, &points);
+            let tolerance = 1e-3 * recipe_displacement(&engine, &fault).abs();
+            let (mut compared, mut nonzero, mut wrong) = (0, 0, Vec::new());
+            for i in 0..expected.len() {
+                // A point with no fault value is compared: outside a cut the displacement is 0.
+                if near[i] || surface[i] <= margin {
+                    continue;
+                }
+                compared += 1;
+                nonzero += usize::from(expected[i] != 0.0);
+                let error = (found[i] - expected[i]).abs();
+                if error.is_nan() || error > tolerance {
+                    wrong.push((i, found[i], expected[i]));
+                }
+            }
+            if compared == 0 {
+                failures.push(format!("{case}: {fault}: no point is compared"));
+            } else if nonzero == 0 {
+                failures.push(format!("{case}: {fault}: all compared references are 0"));
+            } else if !wrong.is_empty() {
+                failures.push(format!(
+                    "{case}: {fault}: {} of {compared} displacements differ (tolerance {tolerance}), first: {:?}",
+                    wrong.len(),
+                    wrong[0]
+                ));
+            }
+            checked += 1;
+        }
+    }
+    println!("compared {checked} faults");
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
+}
+
+/// The names of the foliations and of the faults of the recipe of the engine.
+fn feature_names(engine: &Engine) -> (Vec<String>, Vec<String>) {
+    use loop_model_core::recipe::Feature;
+    let mut foliations = Vec::new();
+    let mut faults = Vec::new();
+    for f in engine.recipe().model.features.iter().flatten() {
+        match f {
+            Feature::Foliation(e) => foliations.push(e.name.clone()),
+            Feature::Fault(e) => faults.push(e.name.clone()),
+            _ => {}
+        }
+    }
+    (foliations, faults)
+}
+
+/// SC-002: the unit ids of the cases `CUT_CASES` are equal to the reference. A point that
+/// is near a unit boundary, a cut, or a fault surface is not compared.
+#[test]
+fn gold_cut_cases_give_the_reference_unit_ids() {
+    // The grid of `GRID_CELLS` in `tests/model_golden/measures.py`.
+    const CELLS: [usize; 3] = [100, 100, 50];
+    let mut failures: Vec<String> = Vec::new();
+    for case in CUT_CASES {
+        let engine = golden(case);
+        let (points, margin) = cell_centres(&engine, CELLS);
+        let ids = match engine.evaluate_ids(&points) {
+            Ok(ids) => ids,
+            Err(e) => {
+                failures.push(format!("{case}: ids: {e:?}"));
+                continue;
+            }
+        };
+        let bytes = npz_bytes(&case_dir(case).join("reference.npz"), "ids");
+        let npy = npyz::NpyFile::new(bytes.as_slice()).expect("npy");
+        assert_eq!(npy.shape(), CELLS.map(|n| n as u64), "{case}");
+        let expected = npy.into_vec::<i32>().expect("int32 values");
+        assert_eq!(ids.len(), expected.len(), "{case}");
+
+        // The levels of the units and the values of the cuts, for each foliation.
+        let mut levels: Vec<f64> = engine
+            .recipe()
+            .model
+            .stratigraphic_column
+            .elements
+            .iter()
+            .filter_map(|e| match e {
+                ColumnElement::Unit(u) => Some([u.min_value, u.max_value]),
+                ColumnElement::Unconformity(_) => None,
+            })
+            .flatten()
+            .flatten()
+            .filter(|v| v.is_finite())
+            .collect();
+        let (foliations, faults) = feature_names(&engine);
+        for f in engine.recipe().model.features.iter().flatten() {
+            levels.extend(fault_or_foliation_cuts(f));
+        }
+        assert!(!levels.is_empty(), "{case}");
+
+        // Central differences give the norm of the gradient (see the uncut test).
+        let step = 0.1 * margin;
+        let distances = |feature: &str| -> Result<Vec<(f64, f64)>, ModelError> {
+            let value = engine.evaluate_feature(feature, &points)?;
+            let mut norm = vec![0.0; value.len()];
+            for axis in 0..3 {
+                let shifted = |sign: f64| {
+                    let mut p = points.clone();
+                    for q in p.as_chunks_mut::<3>().0 {
+                        q[axis] += sign * step;
+                    }
+                    engine.evaluate_feature(feature, &p)
+                };
+                let (up, down) = (shifted(1.0)?, shifted(-1.0)?);
+                for i in 0..value.len() {
+                    let d = (up[i] - down[i]) / (2.0 * step);
+                    norm[i] += d * d;
+                }
+            }
+            Ok(value
+                .into_iter()
+                .zip(norm)
+                .map(|(v, n)| (v, n.sqrt()))
+                .collect())
+        };
+        let mut near = vec![false; ids.len()];
+        let mut failed = false;
+        for (feature, is_fault) in foliations
+            .iter()
+            .map(|f| (f, false))
+            .chain(faults.iter().map(|f| (f, true)))
+        {
+            let d = match distances(feature) {
+                Ok(d) => d,
+                Err(e) => {
+                    failures.push(format!("{case}: values of {feature}: {e:?}"));
+                    failed = true;
+                    break;
+                }
+            };
+            for i in 0..near.len() {
+                let (value, norm) = d[i];
+                // A distance that is not a number is not near a boundary.
+                near[i] |= if is_fault {
+                    value.abs() / norm <= margin
+                } else {
+                    levels.iter().any(|l| (value - l).abs() / norm <= margin)
+                };
+            }
+        }
+        if failed {
+            continue;
+        }
+        let (mut compared, mut different) = (0, 0);
+        for i in 0..ids.len() {
+            if !near[i] {
+                compared += 1;
+                different += usize::from(ids[i] != i64::from(expected[i]));
+            }
+        }
+        if compared == 0 {
+            failures.push(format!("{case}: no point is compared"));
+        } else if different != 0 {
+            failures.push(format!(
+                "{case}: {different} of {compared} ids are different"
+            ));
+        }
+        println!("{case}: {different} of {compared} ids are different");
+    }
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
+}
+
+/// The values of the cuts of a feature entry.
+fn fault_or_foliation_cuts(f: &loop_model_core::recipe::Feature) -> Vec<f64> {
+    use loop_model_core::recipe::Feature;
+    let cuts = match f {
+        Feature::Foliation(e) => e.cut_by.as_ref(),
+        Feature::Fault(e) => e.cut_by.as_ref(),
+        _ => None,
+    };
+    cuts.into_iter().flatten().map(|c| c.value).collect()
+}

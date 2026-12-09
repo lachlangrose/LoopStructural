@@ -15,8 +15,9 @@ use crate::definition::{
 use crate::error::ModelError;
 use crate::impact::Effect;
 use crate::recipe::{
-    BoundingBoxEntry, ColumnElement, ColumnEntry, CutEntry, DataSource, Feature, FoldBlock,
-    InlineDataSource, Recipe, RegionEntry, UnconformityEntry, UnconformityType, UnitEntry,
+    self, BoundingBoxEntry, ColumnElement, ColumnEntry, CutEntry, DataSource, Feature, FoldBlock,
+    GeometryUpdate, InlineDataSource, Recipe, RegionEntry, UnconformityEntry, UnconformityType,
+    UnitEntry,
 };
 use crate::relations::Relationship;
 
@@ -54,6 +55,20 @@ pub enum Edit {
     },
     /// Change the stratigraphic column.
     Column(ColumnEdit),
+    /// Change the displacement of a fault.
+    FaultDisplacement { fault: String, value: f64 },
+    /// Change the profile of a fault. `None` removes it.
+    FaultProfile {
+        fault: String,
+        profile: Option<recipe::Profile>,
+    },
+    /// Change the number of steps of a fault. `None` removes it.
+    FaultSteps { fault: String, steps: Option<i64> },
+    /// Change the geometry updates of a fault. `None` removes them.
+    GeometryUpdates {
+        fault: String,
+        updates: Option<Vec<GeometryUpdate>>,
+    },
 }
 
 /// A change of the rows of a table.
@@ -138,6 +153,10 @@ pub(crate) fn apply(def: &mut Definition, edit: Edit) -> Result<Effects, ModelEr
             kind,
         } => set_unconformity(def, &feature, value, new_value, kind),
         Edit::Column(change) => edit_column(def, change),
+        Edit::FaultDisplacement { .. }
+        | Edit::FaultProfile { .. }
+        | Edit::FaultSteps { .. }
+        | Edit::GeometryUpdates { .. } => Err(edit_error("not supported")),
     }
 }
 

@@ -98,6 +98,13 @@
       "commit": "62bbe00a",
       "review": "pass",
       "checkpoint": "S3: all pass except OP8 golden gold_uncut_advanced_1 (390/464829, explained by x4) and 20 faulted_cut_* (T030)"
+    },
+    {
+      "wave": 15,
+      "base": "2e538877",
+      "commit": "pending",
+      "review": "pending",
+      "note": "s4_ (8) and gold_cut_ (2) fail until T030"
     }
   ],
   "runs": {
@@ -299,6 +306,18 @@
       {
         "model": "sonnet",
         "result": "pass (OP8 golden open, maintainer decision)"
+      }
+    ],
+    "T029": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T031": [
+      {
+        "model": "haiku",
+        "result": "pass"
       }
     ]
   },
