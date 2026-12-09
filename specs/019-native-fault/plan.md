@@ -48,6 +48,16 @@ defaults.
 - Anisotropy entry scale: Python native `_orthogonal` would give scale 1.0 for
   the analytic entries. The fixtures use the plan value `min(step)/10`.
 
+2026-12-10, T015 result: `points: true` with `fault_pitch`. Plan D3 says that
+each coordinate 0 `nx` row becomes a `gx` row. Python does not do this: pandas
+aligns the column names on the copy, the `gx` values become NaN, and the `nx`
+values are then cleared. The rows lose their vector. Decision: the engine
+copies Python (clears `nx`, `ny`, `nz`, no `gx` row), because SC-001 compares
+with Python. Fault gradient rows stay in the gradient table (not turned into
+normal rows as for foliations); `data_tables_with(.., gradient_table)` in
+`rows.rs` does this. The fault centre uses a pairwise sum like NumPy, to
+agree with Python to 1e-12.
+
 ## Summary
 
 The engine makes the 3 jobs and the shell of a fault from the recipe. The

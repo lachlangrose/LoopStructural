@@ -1,10 +1,16 @@
 //! The geometry, the data rows and the jobs of a fault.
 
+use super::profile::profile_of;
+use super::rows::{DataWeights, data_tables_with, grid_inputs};
+use super::support::{FaultSupportSettings, fault_support};
 use crate::data::PreparedData;
 use crate::definition::Definition;
 use crate::error::ModelError;
-use crate::model::build::{FaultShell, Job};
-use crate::recipe::FaultEntry;
+use crate::model::build::{FaultShell, Job, Orthogonal, Reference, Table, Target};
+use crate::recipe::{FaultEntry, FaultSettings, Feature, InterpolatorType, ScalarOrVec3};
+use loop_common_core::grid::StructuredGrid3D;
+use loop_common_core::interpolator::SettingValue;
+use loop_common_core::transform::RigidTransform;
 
 /// The geometry of a fault: the center, the directions and the axis lengths.
 #[derive(Debug, Clone, PartialEq)]
@@ -37,6 +43,42 @@ pub struct FaultInstructions {
     /// The messages about settings that have no effect.
     pub warnings: Vec<String>,
 }
+
+/// The settings of a fault that has no `settings` key.
+const NO_FAULT_SETTINGS: FaultSettings = FaultSettings {
+    buffer: None,
+    cpw: None,
+    fault_bounding_box_buffer: None,
+    fault_buffer: None,
+    fault_center: None,
+    fault_dip: None,
+    fault_dip_anisotropy: None,
+    fault_normal_vector: None,
+    fault_pitch: None,
+    fault_slip_vector: None,
+    fault_trace_anisotropy: None,
+    force_mesh_geometry: None,
+    gpw: None,
+    intermediate_axis: None,
+    interpolatortype: None,
+    ipw: None,
+    major_axis: None,
+    minor_axis: None,
+    nelements: None,
+    npw: None,
+    orthogonal_sample_rule: None,
+    points: None,
+    position_tolerance: None,
+    regularisation: None,
+    solver: None,
+    solver_kwargs: None,
+    step: None,
+    tol: None,
+    tpw: None,
+    w1: None,
+    w2: None,
+    w3: None,
+};
 
 /// A vector of 3 numbers.
 type Vec3 = [f64; 3];
@@ -144,6 +186,33 @@ fn column<'a>(data: &'a PreparedData, name: &str) -> &'a [f64] {
         .iter()
         .find(|(n, _)| *n == name)
         .map_or(&[][..], |(_, v)| v.as_slice())
+}
+
+/// Return the sum of the numbers in the order that NumPy uses: 8 partial sums for a block of up
+/// to 128 numbers, and halves for more. A different order can change the last bit.
+fn pairwise_sum(values: &[f64]) -> f64 {
+    const BLOCK: usize = 128;
+    let n = values.len();
+    if n < 8 {
+        return values.iter().fold(0.0, |s, v| s + v);
+    }
+    if n <= BLOCK {
+        let mut r: [f64; 8] = std::array::from_fn(|k| values[k]);
+        let mut i = 8;
+        while i + 8 <= n {
+            for (k, rk) in r.iter_mut().enumerate() {
+                *rk += values[i + k];
+            }
+            i += 8;
+        }
+        let mut sum = ((r[0] + r[1]) + (r[2] + r[3])) + ((r[4] + r[5]) + (r[6] + r[7]));
+        for v in &values[i..] {
+            sum += v;
+        }
+        return sum;
+    }
+    let half = n / 2 - (n / 2) % 8;
+    pairwise_sum(&values[..half]) + pairwise_sum(&values[half..])
 }
 
 /// Return the mean of the 3 columns over the rows. NaN values give a NaN mean.
@@ -329,7 +398,7 @@ pub(crate) fn fault_geometry(
                 .map(|&r| c[r])
                 .filter(|v| !v.is_nan())
                 .collect();
-            let mean = finite.iter().sum::<f64>() / finite.len() as f64;
+            let mean = pairwise_sum(&finite) / finite.len() as f64;
             if mean.is_finite() { mean } else { 0.0 }
         }),
     };
@@ -396,18 +465,467 @@ pub(crate) fn fault_geometry(
     Ok((geometry, warnings))
 }
 
+/// Return a column of the prepared data that can change.
+fn column_mut<'a>(data: &'a mut PreparedData, name: &str) -> &'a mut [f64] {
+    data.columns
+        .iter_mut()
+        .find(|(n, _)| *n == name)
+        .map_or(&mut [][..], |(_, v)| v.as_mut_slice())
+}
+
+/// Add a data row. A column that `values` does not name has no value (NaN), but the weight
+/// and the polarity are 1.
+fn push_row(data: &mut PreparedData, values: &[(&str, f64)]) {
+    for (name, column) in &mut data.columns {
+        let default = if matches!(*name, "w" | "polarity") {
+            1.0
+        } else {
+            f64::NAN
+        };
+        let value = values
+            .iter()
+            .find(|(n, _)| n == name)
+            .map_or(default, |(_, v)| *v);
+        column.push(value);
+    }
+    data.rows += 1;
+}
+
+/// Return `a + k * b`.
+fn add_scaled(a: Vec3, k: f64, b: Vec3) -> Vec3 {
+    std::array::from_fn(|i| a[i] + k * b[i])
+}
+
+/// Divide the vector columns of the rows of coordinate 0 that have a vector. If `unit`, make
+/// each vector a unit vector first.
+fn scale_vectors(data: &mut PreparedData, names: [&str; 3], divisor: f64, unit: bool) {
+    let coord = column(data, "coord").to_vec();
+    let [x, y, z] = names.map(|n| column(data, n).to_vec());
+    for r in 0..data.rows {
+        if coord[r] != 0.0 || x[r].is_nan() {
+            continue;
+        }
+        let norm = if unit {
+            length([x[r], y[r], z[r]])
+        } else {
+            1.0
+        };
+        for (name, v) in names.iter().zip([x[r], y[r], z[r]]) {
+            column_mut(data, name)[r] = v / norm / divisor;
+        }
+    }
+}
+
+/// Make the data rows of a fault from the geometry. Return the rows and the 4 sets of points
+/// for the support: edges, tips, depth and all the data.
+fn geometry_rows(
+    data: &PreparedData,
+    g: &FaultGeometry,
+    (minor, major, intermediate): (f64, f64, f64),
+    points: bool,
+) -> (PreparedData, Vec<Vec<Vec3>>) {
+    let mut data = data.clone();
+    let normal = g.normal;
+    let edges = [
+        add_scaled(g.center, minor, normal),
+        add_scaled(g.center, -minor, normal),
+    ];
+    let xyz = |p: Vec3| [("X", p[0]), ("Y", p[1]), ("Z", p[2])];
+    let row = |data: &mut PreparedData, p: Vec3, extra: &[(&str, f64)]| {
+        let values: Vec<(&str, f64)> = xyz(p).into_iter().chain(extra.iter().copied()).collect();
+        push_row(data, &values);
+    };
+
+    // 1. The edges, or the length of the normal rows.
+    let half = 0.5 * minor;
+    if points {
+        row(&mut data, edges[0], &[("val", 1.0), ("coord", 0.0)]);
+        row(&mut data, edges[1], &[("val", -1.0), ("coord", 0.0)]);
+        let coord = column(&data, "coord").to_vec();
+        let nx = column(&data, "nx").to_vec();
+        // Python copies the normals to the gradient columns with pandas, which aligns the
+        // column names and gives NaN. Then it clears the normals. The rows lose their vector.
+        for r in (0..data.rows).filter(|&r| coord[r] == 0.0 && !nx[r].is_nan()) {
+            for name in ["nx", "ny", "nz"] {
+                column_mut(&mut data, name)[r] = f64::NAN;
+            }
+        }
+        scale_vectors(&mut data, ["gx", "gy", "gz"], half, false);
+    } else {
+        scale_vectors(&mut data, ["gx", "gy", "gz"], half, true);
+        scale_vectors(&mut data, ["nx", "ny", "nz"], half, true);
+        let coord = column(&data, "coord");
+        let nx = column(&data, "nx");
+        if !(0..data.rows).any(|r| coord[r] == 0.0 && !nx[r].is_nan()) {
+            let n = g.normal.map(|c| c * 2.0 / minor);
+            let extra = [("nx", n[0]), ("ny", n[1]), ("nz", n[2]), ("coord", 0.0)];
+            row(&mut data, g.center, &extra);
+        }
+    }
+
+    // 2. Coordinate 2.
+    let s = g.strike.map(|c| c / major);
+    let extra = [("nx", s[0]), ("ny", s[1]), ("nz", s[2]), ("coord", 2.0)];
+    row(&mut data, g.center, &extra);
+    let tips = [
+        add_scaled(g.center, 0.5 * major, g.strike),
+        add_scaled(g.center, -0.5 * major, g.strike),
+    ];
+    row(&mut data, g.center, &[("val", 0.0), ("coord", 2.0)]);
+    row(&mut data, tips[1], &[("val", -0.5), ("coord", 2.0)]);
+    row(&mut data, tips[0], &[("val", 0.5), ("coord", 2.0)]);
+
+    // 3. Coordinate 1.
+    row(&mut data, g.center, &[("val", 0.0), ("coord", 1.0)]);
+    let s = g.slip.map(|c| c / intermediate);
+    let extra = [
+        ("nx", s[0]),
+        ("ny", s[1]),
+        ("nz", s[2]),
+        ("val", 0.0),
+        ("coord", 1.0),
+    ];
+    row(&mut data, g.center, &extra);
+    let depth = [
+        add_scaled(g.center, intermediate, g.slip),
+        add_scaled(g.center, -intermediate, g.slip),
+    ];
+
+    let all: Vec<Vec3> = (0..data.rows)
+        .map(|r| ["X", "Y", "Z"].map(|n| column(&data, n)[r]))
+        .collect();
+    (
+        data,
+        vec![edges.to_vec(), tips.to_vec(), depth.to_vec(), all],
+    )
+}
+
+/// Return the rows of the data that have the coordinate `c`.
+fn coordinate_rows(data: &PreparedData, c: usize) -> PreparedData {
+    let coord = column(data, "coord");
+    let keep: Vec<usize> = (0..data.rows).filter(|&r| coord[r] == c as f64).collect();
+    PreparedData {
+        rows: keep.len(),
+        columns: data
+            .columns
+            .iter()
+            .map(|(name, v)| (*name, keep.iter().map(|&r| v[r]).collect()))
+            .collect(),
+    }
+}
+
+/// Return the cell centres of a grid, in the order x, y, z, with x fastest. Take each
+/// `step`-th centre. The values are x y z for each point.
+fn cell_centres(grid: &StructuredGrid3D, step: usize) -> Vec<f64> {
+    let cells = grid.nsteps.map(|n| n.saturating_sub(1));
+    let total: usize = cells.iter().product();
+    let mut out = Vec::with_capacity(3 * total.div_ceil(step));
+    for index in (0..total).step_by(step) {
+        let ijk = [
+            index % cells[0],
+            index / cells[0] % cells[1],
+            index / (cells[0] * cells[1]),
+        ];
+        out.extend((0..3).map(|k| grid.origin[k] + (ijk[k] as f64 + 0.5) * grid.step_vector[k]));
+    }
+    out
+}
+
+/// Return the error of a setting that is not valid.
+fn invalid_setting(fault: &str, reason: String) -> ModelError {
+    ModelError::Instructions {
+        feature: fault.to_string(),
+        reason,
+    }
+}
+
 /// Return the instructions of a fault and the number of excluded data rows.
 ///
-/// This stub always gives `Instructions`.
+/// `index` is the index of the fault in the chain. A name that the recipe does not have gives
+/// `UnknownFeature`. A feature that is not a fault gives `UnsupportedEvents`. A setting or a
+/// datum that the engine cannot use gives `Instructions`.
 pub(crate) fn fault_instructions(
-    _def: &Definition,
+    def: &Definition,
     fault: &str,
-    _index: usize,
+    index: usize,
 ) -> Result<(FaultInstructions, usize), ModelError> {
-    Err(ModelError::Instructions {
-        feature: fault.to_string(),
-        reason: "the fault instructions are not built yet".to_string(),
-    })
+    let model = &def.recipe().model;
+    let feature = model
+        .features
+        .iter()
+        .flatten()
+        .find(|f| f.name() == fault)
+        .ok_or_else(|| ModelError::UnknownFeature {
+            name: fault.to_string(),
+        })?;
+    let Feature::Fault(entry) = feature else {
+        return Err(ModelError::UnsupportedEvents {
+            events: vec![fault.to_string()],
+        });
+    };
+    let error = |reason: String| invalid_setting(fault, reason);
+    let settings = entry.settings.as_ref().unwrap_or(&NO_FAULT_SETTINGS);
+    if let Some(method) = settings.interpolatortype
+        && method != InterpolatorType::FDI
+    {
+        return Err(error(format!(
+            "the setting interpolatortype = {method:?} is not supported for fault {fault}"
+        )));
+    }
+    let unsupported = [
+        (settings.position_tolerance.is_some(), "position_tolerance"),
+        (
+            model.position_tolerance.is_some(),
+            "position_tolerance of the model",
+        ),
+        (
+            settings.orthogonal_sample_rule.is_some(),
+            "orthogonal_sample_rule",
+        ),
+    ];
+    if let Some((_, name)) = unsupported.iter().find(|(given, _)| *given) {
+        return Err(error(format!("the setting {name} is not supported")));
+    }
+    if let Some(solver) = &settings.solver
+        && solver != "cg"
+        && solver != "native"
+    {
+        return Err(error(format!("the setting solver = {solver} is not valid")));
+    }
+    let regularisation = match &settings.regularisation {
+        None => [1.0; 3],
+        Some(ScalarOrVec3::Scalar(v)) => [*v; 3],
+        Some(ScalarOrVec3::Vector(v)) => *v,
+    };
+    let [w1, w2, w3] = [settings.w1, settings.w2, settings.w3].map(|w| w.unwrap_or(1.0));
+    let [cpw, npw, gpw, tpw, ipw] = [
+        settings.cpw,
+        settings.npw,
+        settings.gpw,
+        settings.tpw,
+        settings.ipw,
+    ]
+    .map(|w| w.unwrap_or(1.0));
+    let trace_weight = settings.fault_trace_anisotropy.unwrap_or(0.0);
+    let dip_weight = settings.fault_dip_anisotropy.unwrap_or(0.0);
+    let checked = [
+        ("cpw", cpw),
+        ("npw", npw),
+        ("gpw", gpw),
+        ("tpw", tpw),
+        ("ipw", ipw),
+        ("w1", w1),
+        ("w2", w2),
+        ("w3", w3),
+        ("regularisation", regularisation.iter().sum()),
+        ("tol", settings.tol.unwrap_or(0.0)),
+        ("fault_trace_anisotropy", trace_weight),
+        ("fault_dip_anisotropy", dip_weight),
+    ];
+    if let Some((name, v)) = checked.iter().find(|(_, v)| !v.is_finite()) {
+        return Err(error(format!("the setting {name} = {v} is not valid")));
+    }
+    let step = settings.step.unwrap_or(10);
+    if step < 1 {
+        return Err(error(format!("the setting step = {step} is not valid")));
+    }
+    let steps = entry.steps.unwrap_or(10);
+    let steps = usize::try_from(steps)
+        .map_err(|_| error(format!("the setting steps = {steps} is not valid")))?;
+
+    let profile = profile_of(entry)?;
+    let raw = def.prepared_data(fault)?;
+    if raw.rows == 0 {
+        return Err(error("no data".to_string()));
+    }
+    let (geometry, warnings) = fault_geometry(def, entry)?;
+
+    // The data rows and the points of the support.
+    let fallback = geometry.major_axis.is_none();
+    let (data, sets) = match (
+        geometry.major_axis,
+        geometry.minor_axis,
+        geometry.intermediate_axis,
+    ) {
+        (Some(major), Some(minor), Some(intermediate)) => geometry_rows(
+            &raw,
+            &geometry,
+            (minor, major, intermediate),
+            settings.points.unwrap_or(false),
+        ),
+        _ => (raw, Vec::new()),
+    };
+
+    let bbox = &model.bounding_box;
+    let frame = RigidTransform::from_optional(bbox.local_origin, bbox.local_rotation)?;
+    let support_settings = FaultSupportSettings {
+        buffer: settings.buffer.unwrap_or(0.2),
+        nelements: settings.nelements.unwrap_or(10_000.0),
+        fault_buffer: settings.fault_buffer.unwrap_or(0.2),
+        fault_bounding_box_buffer: settings.fault_bounding_box_buffer.unwrap_or(0.2),
+        force_mesh_geometry: fallback || settings.force_mesh_geometry.unwrap_or(false),
+    };
+    let grid = fault_support(bbox, frame.as_ref(), &sets, &support_settings).map_err(|e| {
+        error(format!(
+            "the support (nelements = {}, buffer = {}): {e}",
+            support_settings.nelements, support_settings.buffer
+        ))
+    })?;
+
+    // The tables of the 3 coordinates.
+    let mut excluded = 0;
+    let mut tables = Vec::with_capacity(3);
+    for c in 0..3 {
+        let (table, n) = data_tables_with(fault, &coordinate_rows(&data, c), frame.as_ref(), true)?;
+        excluded += n;
+        tables.push(table);
+    }
+    let has_data: Vec<bool> = tables
+        .iter()
+        .map(|t| {
+            [
+                &t.value,
+                &t.gradient,
+                &t.normal,
+                &t.tangent,
+                &t.interface,
+                &t.inequality,
+                &t.inequality_pairs,
+            ]
+            .iter()
+            .any(|t| !t.values.is_empty())
+        })
+        .collect();
+    // A coordinate with no data has one value row 0 at a node near the middle.
+    for c in 1..3 {
+        if !has_data[c] {
+            let node: Vec<f64> = (0..3)
+                .map(|k| grid.origin[k] + (grid.nsteps[k] / 2) as f64 * grid.step_vector[k])
+                .chain([0.0, 1.0])
+                .collect();
+            tables[c].value = Table {
+                cols: 5,
+                values: node,
+            };
+        }
+    }
+
+    // The settings of the solver, as for a foliation.
+    let side = (0..3).fold(0.0, |s: f64, k| s.max(bbox.maximum[k] - bbox.origin[k]));
+    let tol = SettingValue::Float(settings.tol.unwrap_or(1e-10 * side));
+    let kwargs = settings.solver_kwargs.as_ref();
+    let nodes: usize = grid.nsteps.iter().product();
+    let max_iter = kwargs.and_then(|k| k.maxiter).unwrap_or(10 * nodes as i64);
+    let solver_settings: Vec<(String, SettingValue)> =
+        [("max_iter".to_string(), SettingValue::Int(max_iter))]
+            .into_iter()
+            .chain([("tol".to_string(), tol)])
+            .chain(
+                kwargs
+                    .and_then(|k| k.rtol)
+                    .map(|v| ("rtol".to_string(), SettingValue::Float(v))),
+            )
+            .chain(
+                kwargs
+                    .and_then(|k| k.atol)
+                    .map(|v| ("atol".to_string(), SettingValue::Float(v))),
+            )
+            .collect();
+
+    // The orthogonality and the anisotropy rows.
+    let scale = (0..3)
+        .map(|k| (bbox.maximum[k] - bbox.origin[k]) / bbox.nsteps[k] as f64)
+        .fold(f64::INFINITY, f64::min)
+        / 10.0;
+    let sampled = cell_centres(&grid, step as usize);
+    let against = |c: usize, weight: f64| Orthogonal {
+        reference: Reference::FaultMember {
+            fault: index,
+            coordinate: c,
+        },
+        points: sampled.clone(),
+        weight,
+        scale,
+    };
+    let mut orthogonal: [Vec<Orthogonal>; 3] = Default::default();
+    if has_data[2] && w2 != 0.0 {
+        orthogonal[2].push(against(0, w2));
+    }
+    if has_data[1] {
+        if w1 != 0.0 {
+            orthogonal[1].push(against(0, w1));
+        }
+        if has_data[2] && w3 != 0.0 {
+            orthogonal[1].push(against(2, w3));
+        }
+    }
+    if !fallback {
+        let plane = unit([geometry.normal[0], geometry.normal[1], 0.0]);
+        let trace = [plane[1], -plane[0], 0.0];
+        let dip = unit(cross(trace, geometry.normal));
+        let centres = cell_centres(&grid, 1);
+        for (direction, weight) in [(trace, trace_weight), (dip, dip_weight)] {
+            if weight > 0.0 && direction.iter().all(|c| c.is_finite()) {
+                orthogonal[0].push(Orthogonal {
+                    reference: Reference::Direction(direction),
+                    points: centres.clone(),
+                    weight,
+                    scale,
+                });
+            }
+        }
+    }
+
+    let weights = DataWeights {
+        cpw,
+        npw,
+        gpw,
+        tpw,
+        ipw,
+    };
+    let mut jobs = Vec::with_capacity(3);
+    for (c, (table, orthogonal)) in tables.into_iter().zip(orthogonal).enumerate() {
+        let mut inputs = grid_inputs(fault, &table, &grid, &weights, regularisation[c])?;
+        inputs.ridge_factor = Some(1e-8);
+        inputs.settings = solver_settings.clone();
+        jobs.push(Job {
+            target: Target::FaultMember {
+                fault: index,
+                coordinate: c,
+            },
+            name: format!("{fault}__{c}"),
+            grid,
+            frame,
+            order: Vec::new(),
+            vector_order: Vec::new(),
+            data: table,
+            inputs,
+            orthogonal,
+            equality: Vec::new(),
+            warm_start: false,
+            feature: None,
+            mesh: None,
+            data_restored: false,
+        });
+    }
+    let Ok(jobs) = <[Job; 3]>::try_from(jobs) else {
+        unreachable!("the loop makes 3 jobs");
+    };
+    let shell = FaultShell {
+        index,
+        cutters: Vec::new(),
+        regions: Default::default(),
+        profile,
+        displacement: entry.displacement,
+        steps,
+    };
+    let instructions = FaultInstructions {
+        geometry,
+        shell,
+        jobs,
+        warnings,
+    };
+    Ok((instructions, excluded))
 }
 
 #[cfg(test)]

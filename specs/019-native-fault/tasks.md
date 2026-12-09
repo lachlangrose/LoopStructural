@@ -204,8 +204,8 @@
     Updates in list order replace only the named items (`fault_centre`, `fault_normal_vector`, `fault_slip_vector`, `fault_minor_axis`, `fault_major_axis`, `fault_intermediate_axis`), then normalise, project, strike. `fault_strike_vector`: warning only.
     Errors (down or slip length below 1e-12) are `ModelError::Instructions` that name the fault. Rules: `///` docs; clippy, fmt.
 
-- [ ] T015 [US1] [M] Make the data rows, the 3 jobs, the orthogonality and anisotropy rows and the shell (plan D3, D4).
-  - Files: `packages/loop_model_core/src/instructions/fault.rs`, `packages/loop_model_core/src/instructions/rows.rs`, `packages/loop_model_core/src/api.rs`
+- [x] T015 [US1] [M] Make the data rows, the 3 jobs, the orthogonality and anisotropy rows and the shell (plan D3, D4).
+  - Files: `packages/loop_model_core/src/instructions/fault.rs`, `packages/loop_model_core/src/instructions/rows.rs`, `packages/loop_model_core/src/api.rs`, `packages/loop_model_core/src/instructions/mod.rs`
   - Needs: T012, T013, T014
   - Wave: 7
   - Done when: `cargo test --release --test instructions_fault` and `cargo test --release --test instructions` pass in `packages/loop_model_core`.

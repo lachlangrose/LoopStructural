@@ -42,6 +42,13 @@
       "commit": "cd179b95",
       "review": "pass",
       "note": "clippy dead_code only, until T015"
+    },
+    {
+      "wave": 7,
+      "base": "2acbc612",
+      "commit": "pending",
+      "review": "pending",
+      "checkpoint": "S2 pass"
     }
   ],
   "runs": {
@@ -138,6 +145,12 @@
         "model": "sonnet",
         "result": "pass"
       }
+    ],
+    "T015": [
+      {
+        "model": "sonnet",
+        "result": "pass (mod.rs added to Files, allow removal)"
+      }
     ]
   },
   "findings": {
@@ -146,12 +159,10 @@
     "dropped": 0,
     "fixed": 0,
     "open_minor": [
-      "W2 T009: remove #[allow(dead_code)] in profile.rs and #[allow(unused_imports)] on profile_of in instructions/mod.rs when first used",
       "W3 T008: dip direction assertion in test_instruction_fixtures.py cannot fail (or endswith dip_anisotropy)",
       "W3 T008: anisotropy scale only checked >0, not min(step)/10",
       "W3 T003: cg_tolerance methods test covers fdi and pli, not p2",
-      "W4 note: legacy dense CG calls in loop_common_core interpolator.rs (~2370,2402,2564,3016) still use tol/inner_tol; outside T004 scope",
-      "W5: remove stale #[allow(unused_imports)] on profile_of re-export in instructions/mod.rs (load.rs uses it now)"
+      "W4 note: legacy dense CG calls in loop_common_core interpolator.rs (~2370,2402,2564,3016) still use tol/inner_tol; outside T004 scope"
     ]
   }
 }

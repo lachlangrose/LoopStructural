@@ -15,8 +15,6 @@ use loop_common_core::grid::StructuredGrid3D;
 use loop_common_core::interpolator::SettingValue;
 use loop_common_core::mesh::Order;
 use loop_common_core::transform::RigidTransform;
-// The load, the extents and the edit use it in later tasks.
-#[allow(unused_imports)]
 pub(crate) use profile::profile_of;
 use rows::{DataWeights, data_tables, grid_inputs, mesh_inputs};
 use std::collections::BTreeSet;
