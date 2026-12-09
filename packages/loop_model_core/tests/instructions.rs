@@ -12,6 +12,7 @@ use loop_common_core::interpolator::{Interpolator, SettingValue};
 use loop_common_core::mesh::{BARY_TOL, Order, TetraSupport};
 use loop_common_core::transform::RigidTransform;
 use loop_interpolation_core::StandardFactory;
+use loop_model_core::Extent;
 use loop_model_core::api::{Engine, LoadOptions};
 use loop_model_core::error::ModelError;
 use loop_model_core::mesh::search::Search;
@@ -716,10 +717,26 @@ fn rules_a_blocked_foliation_gives_blocked() {
         r#"{"kind":"fold_frame","name":"fold_frame"}"#.to_string(),
         with_key("folded", "fold", json!({"fold_frame": "fold_frame"})),
         plain("free"),
+        with_key(
+            "cut_by_fault",
+            "cut_by",
+            json!([{"feature": "f", "keep": "below", "value": 0.0}]),
+        ),
+        with_key(
+            "cut_by_blocked",
+            "cut_by",
+            json!([{"feature": "faulted", "keep": "below", "value": 0.0}]),
+        ),
     ]);
     let engine = engine(&text);
-    // "base" is the base of an unconformity (a cut uses it).
-    for name in ["base", "cut", "faulted", "region", "framed", "folded"] {
+    for name in [
+        "faulted",
+        "region",
+        "framed",
+        "folded",
+        "cut_by_fault",
+        "cut_by_blocked",
+    ] {
         match engine.instructions(name) {
             Err(ModelError::Blocked { features }) => {
                 assert!(features.iter().any(|f| f == name), "{name}: {features:?}");
@@ -727,7 +744,40 @@ fn rules_a_blocked_foliation_gives_blocked() {
             other => panic!("{name} is not blocked: {:?}", other.map(|j| j.name)),
         }
     }
-    assert_eq!(engine.instructions("free").expect("free").name, "free");
+    // "base" is the base of an unconformity (a cut uses it). A cut does not block.
+    for name in ["base", "cut", "free"] {
+        let job = engine
+            .instructions(name)
+            .unwrap_or_else(|e| panic!("{name}: {e}"));
+        assert_eq!(job.name, name);
+    }
+}
+
+#[test]
+fn rules_extents_errors() {
+    // `PanicFactory` stops the test if the engine calls it.
+    let engine = engine(&recipe_text_raw(&[
+        r#"{"kind":"fault","name":"f","displacement":1.0}"#.to_string(),
+        with_key("faulted", "faults", json!(["f"])),
+        foliation("free", json!({}), &point_rows()),
+    ]));
+    match engine.extents("nothing") {
+        Err(ModelError::UnknownFeature { name }) => assert_eq!(name, "nothing"),
+        other => panic!("not UnknownFeature: {other:?}"),
+    }
+    match engine.extents("f") {
+        Err(ModelError::UnsupportedEvents { events }) => {
+            assert!(events.iter().any(|e| e == "f"), "{events:?}");
+        }
+        other => panic!("not UnsupportedEvents: {other:?}"),
+    }
+    match engine.extents("faulted") {
+        Err(ModelError::Blocked { features }) => {
+            assert!(features.iter().any(|f| f == "faulted"), "{features:?}");
+        }
+        other => panic!("not Blocked: {other:?}"),
+    }
+    assert_eq!(engine.extents("free").expect("free"), []);
 }
 
 #[test]
@@ -1002,11 +1052,13 @@ fn same_inputs(job: &Job, expected: &Value) {
 }
 
 /// Compare the instructions of the golden case `case` with the Python job (SC-001).
+/// The recipe folder is the part of `case` before `__`.
 fn golden(case: &str) {
     let expected = reference(case);
+    let folder = case.split_once("__").map_or(case, |(folder, _)| folder);
     let recipe: PathBuf = Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("../../tests/model_golden/cases")
-        .join(case)
+        .join(folder)
         .join("recipe.yaml");
     let opts = LoadOptions {
         solved_fields: false,
@@ -1023,6 +1075,20 @@ fn golden(case: &str) {
     same_support(&job, &expected);
     same_data(&job, &expected["data"]);
     same_inputs(&job, &expected);
+    if let Some(cuts) = expected.get("cuts") {
+        let cuts: Vec<Extent> = list(cuts)
+            .iter()
+            .map(|cut| Extent {
+                source: cut["source"].as_str().expect("source").to_string(),
+                value: number(&cut["value"]),
+                keep: serde_json::from_value(cut["keep"].clone()).expect("keep"),
+            })
+            .collect();
+        let extents = engine
+            .extents(feature)
+            .unwrap_or_else(|e| panic!("{case}: {e}"));
+        assert_eq!(extents, cuts, "{case}");
+    }
 }
 
 #[test]
@@ -1053,6 +1119,41 @@ fn golden_ex_basic_2_surface_modelling() {
 #[test]
 fn golden_ex_fold_1_foliation() {
     golden("ex_fold_1_foliation");
+}
+
+#[test]
+fn golden_cuts_an_erosional_unconformity_lower() {
+    golden("an_erosional_unconformity__lower");
+}
+
+#[test]
+fn golden_cuts_an_erosional_unconformity_upper() {
+    golden("an_erosional_unconformity__upper");
+}
+
+#[test]
+fn golden_cuts_ex_advanced_1_map_processor_supergroup_0() {
+    golden("ex_advanced_1_map_processor__supergroup_0");
+}
+
+#[test]
+fn golden_cuts_ex_basic_4_multiple_groups_strati() {
+    golden("ex_basic_4_multiple_groups__strati");
+}
+
+#[test]
+fn golden_cuts_ex_basic_4_multiple_groups_strati2() {
+    golden("ex_basic_4_multiple_groups__strati2");
+}
+
+#[test]
+fn golden_cuts_ex_basic_5_using_stratigraphic_column_strati() {
+    golden("ex_basic_5_using_stratigraphic_column__strati");
+}
+
+#[test]
+fn golden_cuts_ex_basic_5_using_stratigraphic_column_strati2() {
+    golden("ex_basic_5_using_stratigraphic_column__strati2");
 }
 
 #[test]

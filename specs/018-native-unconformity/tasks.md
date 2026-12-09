@@ -97,7 +97,7 @@
 
 ## Phase 3: User story 1, build with unconformities (P1)
 
-- [ ] T006 [P] [US1] [M] Test: golden instructions with cuts, the blocked rule and `Engine::extents` errors (SC-001, FR-004).
+- [x] T006 [P] [US1] [M] Test: golden instructions with cuts, the blocked rule and `Engine::extents` errors (SC-001, FR-004).
   - Files: `packages/loop_model_core/tests/instructions.rs`
   - Needs: T002, T005
   - Wave: 5
@@ -106,7 +106,7 @@
     `rules_a_blocked_foliation_gives_blocked`: `base` and `cut` now give a job. Add a cut whose source is the fault `f`, and a cut whose source is a blocked foliation: both give `Blocked`. `faulted`, `region`, `framed`, `folded` stay blocked.
     New `rules_extents_errors`: `extents` gives `UnknownFeature` (unknown name), `UnsupportedEvents` (a fault), `Blocked` (a blocked foliation), and an empty list for a free foliation. It calls no method factory (`PanicFactory`).
 
-- [ ] T007 [P] [US1] [M] Test: change the 017 expectations about unconformities (FR-004, FR-010).
+- [x] T007 [P] [US1] [M] Test: change the 017 expectations about unconformities (FR-004, FR-010).
   - Files: `packages/loop_model_core/tests/update_foliation.rs`, `packages/loop_model_core/tests/engine_update.rs`
   - Needs: T005
   - Wave: 5
@@ -116,7 +116,7 @@
     `engine_update.rs` `a_stale_feature_with_no_job_source_is_an_error`: `base` is not blocked now, so the "no data" `Instructions` error names `base`. The snapshot and `stale` do not change.
     Do not weaken another assertion.
 
-- [ ] T008 [P] [US1] [M] Test: extents, edge cases, onlap, PLI and P2 (FR-001 to FR-005, FR-010, SC-004).
+- [x] T008 [P] [US1] [M] Test: extents, edge cases, onlap, PLI and P2 (FR-001 to FR-005, FR-010, SC-004).
   - Files: `packages/loop_model_core/tests/unconformity.rs`
   - Needs: T005
   - Wave: 5

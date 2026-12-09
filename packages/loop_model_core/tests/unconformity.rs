@@ -1,8 +1,21 @@
 #![cfg(feature = "recipe")]
-//! Probe: the Rust solve of the base `strati2` converges.
+//! Tests of the unconformities that the engine builds (spec 018).
+//!
+//! The `probe_` tests check that the Rust solve of the base `strati2` converges. The `us1_`
+//! tests use flat foliations, where the value is `z - level`, and these rules:
+//! - A cut with `keep: below` keeps a source value <= v. With `keep: above` it keeps >= v.
+//! - An erosional base keeps values >= its value. An onlap base keeps values <= its value.
+//! - Both sides keep a point on the value (`model_eval.rs` has the test of this rule).
+//!
+//! Thus the surface of a source at the value `v` is at `z = level + v`.
 
+pub mod common;
+
+use common::recipe_text_raw;
+use loop_interpolation_core::StandardFactory;
+use loop_model_core::error::ModelError;
 use loop_model_core::recipe::{CutEntry, Keep, UnconformityType};
-use loop_model_core::{Edit, Engine, LoadOptions, Relationship};
+use loop_model_core::{Edit, Engine, LoadOptions, Relationship, UpdateReport};
 use std::path::Path;
 use std::sync::Arc;
 
@@ -63,4 +76,450 @@ fn probe_ex_basic_4() {
 #[test]
 fn probe_ex_basic_5() {
     probe("ex_basic_5_using_stratigraphic_column");
+}
+
+// ---------------------------------------------------------------- user story 1
+
+/// The empty column of `recipe_text_raw`.
+const NO_COLUMN: &str = r#""stratigraphic_column":{"elements":[],"group_mapping":{}}"#;
+
+/// The JSON text of a foliation with flat layers: the value is `z - level` and the normal
+/// points up. The method is FDI. `extra` is the JSON text of more keys, each with a leading
+/// comma.
+fn flat(name: &str, level: f64, extra: &str) -> String {
+    let mut data = Vec::new();
+    for x in [100.0, 500.0, 900.0] {
+        for y in [100.0, 500.0, 900.0] {
+            for z in [200.0, 500.0, 800.0] {
+                data.push(format!("[{x},{y},{z},{},null,null,null]", z - level));
+                data.push(format!("[{x},{y},{z},null,0,0,1]"));
+            }
+        }
+    }
+    format!(
+        concat!(
+            r#"{{"kind":"foliation","name":"{}","settings":{{"nelements":1000}},"#,
+            r#""data_source":{{"kind":"inline","dataframe":{{"#,
+            r#""columns":["X","Y","Z","val","nx","ny","nz"],"data":[{}]}}}}{}}}"#
+        ),
+        name,
+        data.join(","),
+        extra
+    )
+}
+
+/// The same foliation as `flat`, with a different method and number of elements.
+fn flat_method(name: &str, level: f64, extra: &str, method: &str, nelements: u32) -> String {
+    flat(name, level, extra).replacen(
+        r#""nelements":1000"#,
+        &format!(r#""interpolatortype":"{method}","nelements":{nelements}"#),
+        1,
+    )
+}
+
+/// The smallest fault entry that the recipe reader accepts.
+fn fault(name: &str) -> String {
+    format!(r#"{{"kind":"fault","name":"{name}","displacement":50.0}}"#)
+}
+
+/// The `cut_by` key of a feature, with a leading comma. Each cut is (source, keep, value).
+fn cut_by(cuts: &[(&str, &str, f64)]) -> String {
+    let entries: Vec<String> = cuts
+        .iter()
+        .map(|(source, keep, value)| {
+            format!(r#"{{"feature":"{source}","keep":"{keep}","value":{value:?}}}"#)
+        })
+        .collect();
+    format!(r#","cut_by":[{}]"#, entries.join(","))
+}
+
+/// The recipe text with a list of unconformities. Each entry is (base, type, value).
+fn with_unconformities(text: &str, list: &[(&str, &str, f64)]) -> String {
+    let entries: Vec<String> = list
+        .iter()
+        .map(|(base, kind, value)| {
+            format!(r#"{{"feature":"{base}","type":"{kind}","value":{value:?}}}"#)
+        })
+        .collect();
+    let key = format!(r#""model":{{"unconformities":[{}],"#, entries.join(","));
+    text.replacen(r#""model":{"#, &key, 1)
+}
+
+/// The JSON text of a column unit. `keys` is the JSON text of more keys, each with a comma.
+fn unit(name: &str, keys: &str) -> String {
+    format!(r#"{{"name":"{name}"{keys}}}"#)
+}
+
+/// A column marker that separates two groups.
+fn marker(kind: &str) -> String {
+    format!(r#"{{"name":"unc","unconformity_type":"{kind}"}}"#)
+}
+
+/// The recipe text with a column. `elements` is in the order from the bottom.
+fn with_column(text: &str, elements: &[String], mapping: &str) -> String {
+    let column = format!(
+        r#""stratigraphic_column":{{"elements":[{}],"group_mapping":{{{mapping}}}}}"#,
+        elements.join(",")
+    );
+    text.replacen(NO_COLUMN, &column, 1)
+}
+
+/// Make an engine with the real methods and no job source.
+fn engine(text: &str) -> Engine {
+    let options = LoadOptions {
+        solved_fields: false,
+        threads: 1,
+    };
+    Engine::from_recipe_str(text, true, None, Arc::new(StandardFactory), options).expect("engine")
+}
+
+/// Make an engine, run its first update and check that no foliation is blocked.
+fn built(text: &str) -> (Engine, UpdateReport) {
+    let mut engine = engine(text);
+    let report = engine.update().expect("update");
+    assert!(report.blocked.is_empty(), "blocked: {:?}", report.blocked);
+    (engine, report)
+}
+
+fn names(list: &[&str]) -> Vec<String> {
+    list.iter().map(|s| s.to_string()).collect()
+}
+
+fn sorted(mut list: Vec<String>) -> Vec<String> {
+    list.sort();
+    list
+}
+
+/// Points on the vertical line through the middle of the box, as 3n values.
+fn column_points(z: &[f64]) -> Vec<f64> {
+    z.iter().flat_map(|&z| [450.0, 550.0, z]).collect()
+}
+
+/// Points at 9 places in x and y for each level, as 3n values.
+fn lattice(z: &[f64]) -> Vec<f64> {
+    let mut points = Vec::new();
+    for x in [150.0, 450.0, 850.0] {
+        for y in [150.0, 550.0, 850.0] {
+            points.extend(z.iter().flat_map(|&z| [x, y, z]));
+        }
+    }
+    points
+}
+
+/// The levels of the checks. Each one is 50 or more from each surface that a test uses.
+const LEVELS: [f64; 6] = [100.0, 250.0, 420.0, 580.0, 750.0, 900.0];
+
+/// Check a flat feature at the lattice of `LEVELS`. Where `keep(z)` is true, the value is
+/// `z - level`. At each other point there is no value.
+fn assert_extent(engine: &Engine, feature: &str, level: f64, keep: impl Fn(f64) -> bool) {
+    let points = lattice(&LEVELS);
+    let values = engine.evaluate_feature(feature, &points).expect("values");
+    assert_eq!(values.len(), points.len() / 3);
+    for (p, v) in points.as_chunks::<3>().0.iter().zip(values) {
+        if keep(p[2]) {
+            assert!((v - (p[2] - level)).abs() < 1.0, "{feature} at {p:?}: {v}");
+        } else {
+            assert!(v.is_nan(), "{feature} at {p:?} must have no value: {v}");
+        }
+    }
+}
+
+#[test]
+fn us1_an_onlap_base_keeps_below_and_its_cut_keeps_above_with_unit_ids() {
+    // The value of each foliation is z. The surface is at z = 500.
+    let features = [
+        flat("base", 0.0, ""),
+        flat("cover", 0.0, &cut_by(&[("base", "above", 500.0)])),
+    ];
+    let text = with_unconformities(&recipe_text_raw(&features), &[("base", "onlap", 500.0)]);
+    let elements = [
+        unit("b1", r#","id":1,"max_value":300"#),
+        unit("b2", r#","id":2,"min_value":300"#),
+        marker("onlap"),
+        unit("c0", r#","id":5,"min_value":100,"max_value":200"#),
+        unit("c1", r#","id":3,"min_value":600,"max_value":700"#),
+        unit("c2", r#","id":4,"min_value":700"#),
+    ];
+    let mapping = r#""Group_0":"cover","Group_1":"base""#;
+    let (engine, report) = built(&with_column(&text, &elements, mapping));
+    assert_eq!(sorted(report.built), names(&["base", "cover"]));
+    assert!(report.not_built_events.is_empty());
+
+    assert_extent(&engine, "base", 0.0, |z| z <= 500.0);
+    assert_extent(&engine, "cover", 0.0, |z| z >= 500.0);
+    // z = 150 and 400: "cover" has no value, so the base gives 1 and 2. With no cut, z = 150
+    // gives 5. z = 550: the base has no value and "cover" (550) is in no unit. z = 650 and
+    // 850: "cover" gives 3 and 4.
+    let points = column_points(&[150.0, 400.0, 550.0, 650.0, 850.0]);
+    let ids = engine.evaluate_ids(&points).expect("ids");
+    assert_eq!(ids, vec![1, 2, -1, 3, 4]);
+}
+
+#[test]
+fn us1_an_erosional_base_keeps_above_and_its_cut_keeps_below_with_unit_ids() {
+    // The value of each foliation is z. The surface is at z = 500.
+    let features = [
+        flat("old", 0.0, &cut_by(&[("base", "below", 500.0)])),
+        flat("base", 0.0, ""),
+    ];
+    let text = with_unconformities(&recipe_text_raw(&features), &[("base", "erosional", 500.0)]);
+    let elements = [
+        unit("o1", r#","id":1,"max_value":300"#),
+        unit("o2", r#","id":2,"min_value":300"#),
+        marker("erode"),
+        unit("b0", r#","id":5,"min_value":100,"max_value":200"#),
+        unit("b1", r#","id":3,"min_value":600,"max_value":700"#),
+        unit("b2", r#","id":4,"min_value":700"#),
+    ];
+    let mapping = r#""Group_0":"base","Group_1":"old""#;
+    let (engine, report) = built(&with_column(&text, &elements, mapping));
+    assert_eq!(sorted(report.built), names(&["base", "old"]));
+    assert!(report.not_built_events.is_empty());
+
+    assert_extent(&engine, "base", 0.0, |z| z >= 500.0);
+    assert_extent(&engine, "old", 0.0, |z| z <= 500.0);
+    // z = 150 and 400: the base has no value, so "old" gives 1 and 2. With no restriction,
+    // z = 150 gives 5. z = 550: "old" has no value and the base (550) is in no unit.
+    // z = 650 and 850: the base gives 3 and 4.
+    let points = column_points(&[150.0, 400.0, 550.0, 650.0, 850.0]);
+    let ids = engine.evaluate_ids(&points).expect("ids");
+    assert_eq!(ids, vec![1, 2, -1, 3, 4]);
+}
+
+#[test]
+fn us1_a_list_entry_with_no_cut_restricts_only_the_base() {
+    let features = [
+        // Value z - 100: the value 200 is at z = 300.
+        flat("eroding", 100.0, ""),
+        // Value z - 500: the value 200 is at z = 700.
+        flat("onlapping", 500.0, ""),
+        flat("free", 0.0, ""),
+    ];
+    let list = [
+        ("eroding", "erosional", 200.0),
+        ("onlapping", "onlap", 200.0),
+    ];
+    let (engine, _) = built(&with_unconformities(&recipe_text_raw(&features), &list));
+
+    assert_extent(&engine, "eroding", 100.0, |z| z >= 300.0);
+    assert_extent(&engine, "onlapping", 500.0, |z| z <= 700.0);
+    // No cut and no entry: the feature keeps each point.
+    assert_extent(&engine, "free", 0.0, |_| true);
+}
+
+#[test]
+fn us1_a_cut_with_no_list_entry_applies() {
+    let features = [
+        // Value z - 100: the value 200 is at z = 300.
+        flat("source", 100.0, ""),
+        flat("above", 0.0, &cut_by(&[("source", "above", 200.0)])),
+        flat("below", 0.0, &cut_by(&[("source", "below", 200.0)])),
+    ];
+    let (engine, report) = built(&recipe_text_raw(&features));
+    assert!(report.not_built_events.is_empty());
+
+    assert_extent(&engine, "above", 0.0, |z| z >= 300.0);
+    assert_extent(&engine, "below", 0.0, |z| z <= 300.0);
+    // A cut does not restrict its source. Only a list entry does.
+    assert_extent(&engine, "source", 100.0, |_| true);
+}
+
+#[test]
+fn us1_a_feature_with_2_cuts_has_values_only_where_both_keep_it() {
+    let cuts = cut_by(&[("lower", "above", 300.0), ("upper", "below", 700.0)]);
+    let features = [
+        flat("lower", 0.0, ""),
+        flat("upper", 0.0, ""),
+        flat("between", 0.0, &cuts),
+    ];
+    let (engine, _) = built(&recipe_text_raw(&features));
+
+    assert_extent(&engine, "between", 0.0, |z| (300.0..=700.0).contains(&z));
+}
+
+#[test]
+fn us1_a_cut_that_leaves_no_value_is_not_an_error() {
+    // The value of the source is z. It is never 5000 or more in the box.
+    let features = [
+        flat("source", 0.0, ""),
+        flat("empty", 0.0, &cut_by(&[("source", "above", 5000.0)])),
+    ];
+    let (engine, report) = built(&recipe_text_raw(&features));
+    assert_eq!(sorted(report.built), names(&["empty", "source"]));
+
+    assert_extent(&engine, "empty", 0.0, |_| false);
+}
+
+#[test]
+fn us1_a_cut_reads_the_raw_field_of_its_source() {
+    // "m" has no value above z = 500. "low" keeps "m" <= 700, which is z <= 700. Thus
+    // "low" has values from 500 to 700, where "m" has none.
+    let features = [
+        flat("top", 0.0, ""),
+        flat("m", 0.0, &cut_by(&[("top", "below", 500.0)])),
+        flat("low", 0.0, &cut_by(&[("m", "below", 700.0)])),
+    ];
+    let (engine, _) = built(&recipe_text_raw(&features));
+    assert_extent(&engine, "m", 0.0, |z| z <= 500.0);
+    assert_extent(&engine, "low", 0.0, |z| z <= 700.0);
+
+    // The same rule for a base restriction: "base" has no value below z = 500, and "old"
+    // keeps "base" <= 700, also below z = 500.
+    let features = [
+        flat("base", 0.0, ""),
+        flat("old", 0.0, &cut_by(&[("base", "below", 700.0)])),
+    ];
+    let text = with_unconformities(&recipe_text_raw(&features), &[("base", "erosional", 500.0)]);
+    let (engine, _) = built(&text);
+    assert_extent(&engine, "base", 0.0, |z| z >= 500.0);
+    assert_extent(&engine, "old", 0.0, |z| z <= 700.0);
+}
+
+/// A gradient is NaN at each point where the value is NaN. At each other point the gradient
+/// is (0, 0, 1).
+#[test]
+fn us1_a_gradient_is_nan_where_the_value_is_nan() {
+    let features = [
+        flat("base", 0.0, ""),
+        flat("old", 0.0, &cut_by(&[("base", "below", 500.0)])),
+    ];
+    let text = with_unconformities(&recipe_text_raw(&features), &[("base", "erosional", 500.0)]);
+    let (engine, _) = built(&text);
+
+    // The values: "base" keeps z >= 500 and "old" keeps z <= 500.
+    assert_extent(&engine, "base", 0.0, |z| z >= 500.0);
+    assert_extent(&engine, "old", 0.0, |z| z <= 500.0);
+
+    let points = lattice(&LEVELS);
+    let points = points.as_chunks::<3>().0;
+    for (feature, keeps_above) in [("base", true), ("old", false)] {
+        let gradients = engine
+            .evaluate_gradients(feature, points)
+            .expect("gradients");
+        assert_eq!(gradients.len(), points.len());
+        for (p, g) in points.iter().zip(gradients) {
+            if (p[2] > 500.0) == keeps_above {
+                for (found, expected) in g.iter().zip([0.0, 0.0, 1.0]) {
+                    assert!((found - expected).abs() < 0.01, "{feature} at {p:?}: {g:?}");
+                }
+            } else {
+                assert!(g.iter().all(|c| c.is_nan()), "{feature} at {p:?}: {g:?}");
+            }
+        }
+    }
+}
+
+/// Build an erosional base and a foliation that it cuts. Each argument is (method,
+/// nelements). The value of the base is `z - 400`, so the unconformity value 100 is at
+/// z = 500.
+fn check_mesh_methods(base: (&str, u32), cut: (&str, u32)) {
+    let cuts = cut_by(&[("base", "below", 100.0)]);
+    let features = [
+        flat_method("base", 400.0, "", base.0, base.1),
+        flat_method("old", 0.0, &cuts, cut.0, cut.1),
+    ];
+    let text = with_unconformities(&recipe_text_raw(&features), &[("base", "erosional", 100.0)]);
+    let (engine, report) = built(&text);
+    assert_eq!(sorted(report.built), names(&["base", "old"]));
+    assert!(report.not_built_events.is_empty());
+
+    // The levels are 80 or more from the surface. The cut foliation has no value above it.
+    assert_extent(&engine, "old", 0.0, |z| z < 500.0);
+    assert_extent(&engine, "base", 400.0, |z| z > 500.0);
+}
+
+#[test]
+fn us1_a_pli_base_cuts_a_p2_foliation() {
+    check_mesh_methods(("PLI", 500), ("P2", 50));
+}
+
+#[test]
+fn us1_a_p2_base_cuts_a_pli_foliation() {
+    check_mesh_methods(("P2", 50), ("PLI", 500));
+}
+
+#[test]
+fn us1_a_blocked_base_blocks_a_chain_of_2_cuts() {
+    // The fault blocks "base". It cuts "m", and "m" cuts "n". "ok" has a cut from a
+    // foliation that is not blocked.
+    let on_base = cut_by(&[("base", "below", 500.0)]);
+    let on_m = cut_by(&[("m", "below", 500.0)]);
+    let on_free = cut_by(&[("free", "below", 500.0)]);
+    let features = [
+        fault("f"),
+        flat("base", 0.0, r#","faults":["f"]"#),
+        flat("m", 0.0, &on_base),
+        flat("n", 0.0, &on_m),
+        flat("free", 0.0, ""),
+        flat("ok", 0.0, &on_free),
+    ];
+    let text = with_unconformities(&recipe_text_raw(&features), &[("base", "erosional", 500.0)]);
+    let mut engine = engine(&text);
+
+    let report = engine.update().expect("update");
+    assert_eq!(sorted(report.blocked), names(&["base", "m", "n"]));
+    assert_eq!(sorted(report.built), names(&["free", "ok"]));
+    assert_extent(&engine, "ok", 0.0, |z| z <= 500.0);
+}
+
+#[test]
+fn us1_a_cut_from_a_fault_blocks_the_foliation() {
+    // "ok" has a cut from a foliation: it is not blocked.
+    let features = [
+        fault("f"),
+        flat("a", 0.0, &cut_by(&[("f", "below", 0.0)])),
+        flat("source", 0.0, ""),
+        flat("ok", 0.0, &cut_by(&[("source", "below", 500.0)])),
+    ];
+    let mut engine = engine(&recipe_text_raw(&features));
+
+    let report = engine.update().expect("update");
+    assert_eq!(report.blocked, names(&["a"]));
+    assert_eq!(sorted(report.built), names(&["ok", "source"]));
+    assert_extent(&engine, "ok", 0.0, |z| z <= 500.0);
+    assert!(
+        engine
+            .evaluate_feature("a", &column_points(&[500.0]))
+            .is_err(),
+        "a blocked foliation has no values"
+    );
+}
+
+#[test]
+fn us1_a_cut_of_a_fault_stays_an_unsupported_event() {
+    let cuts = cut_by(&[("base", "below", 500.0)]) + "}";
+    let features = [flat("base", 0.0, ""), fault("f").replacen('}', &cuts, 1)];
+    let (engine, report) = built(&recipe_text_raw(&features));
+    assert_eq!(report.built, names(&["base"]));
+    // The unconformity of "base" is supported. The fault is not.
+    assert_eq!(report.not_built_events, names(&["f"]));
+
+    match engine.evaluate_ids(&column_points(&[500.0])) {
+        Err(ModelError::UnsupportedEvents { events }) => assert_eq!(events, names(&["f"])),
+        other => panic!("UnsupportedEvents is expected, found {other:?}"),
+    }
+    let dir = std::env::temp_dir().join(format!("loop_unconformity_{}", std::process::id()));
+    std::fs::create_dir_all(&dir).expect("folder");
+    let saved = engine.save_with_fields(&dir.join("m.json"));
+    std::fs::remove_dir_all(&dir).expect("remove");
+    match saved {
+        Err(ModelError::UnsupportedEvents { events }) => assert_eq!(events, names(&["f"])),
+        other => panic!("UnsupportedEvents is expected, found {other:?}"),
+    }
+}
+
+/// The flat data gives a linear field with each method. Thus a failure of a different test
+/// with PLI or P2 is not a failure of its data. This test has no cut.
+#[test]
+fn us1_flat_data_gives_a_flat_field_with_each_method() {
+    let features = [
+        flat("fdi", 100.0, ""),
+        flat_method("pli", 400.0, "", "PLI", 500),
+        flat_method("p2", 400.0, "", "P2", 50),
+    ];
+    let (engine, _) = built(&recipe_text_raw(&features));
+
+    assert_extent(&engine, "fdi", 100.0, |_| true);
+    assert_extent(&engine, "pli", 400.0, |_| true);
+    assert_extent(&engine, "p2", 400.0, |_| true);
 }
