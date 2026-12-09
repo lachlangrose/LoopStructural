@@ -1,0 +1,10 @@
+{
+  "spec": "019-native-fault",
+  "worktree": "/Users/lgrose/dev/LoopStructural-rs-019",
+  "branch": "feat/019-native-fault",
+  "review_mode": "wave",
+  "start_commit": "668ca2633fe8d8fd639d3df97152022b834b014a",
+  "waves": [],
+  "runs": {},
+  "findings": { "found": 0, "rejected": 0, "dropped": 0, "fixed": 0, "open_minor": [] }
+}
