@@ -20,8 +20,8 @@
     {
       "wave": 3,
       "base": "1874a9bc",
-      "commit": "pending",
-      "review": "pending"
+      "commit": "1f055def",
+      "review": "pass"
     }
   ],
   "runs": {
@@ -69,12 +69,15 @@
     ]
   },
   "findings": {
-    "found": 1,
+    "found": 4,
     "rejected": 0,
     "dropped": 0,
     "fixed": 0,
     "open_minor": [
-      "W2 T009: remove #[allow(dead_code)] in profile.rs and #[allow(unused_imports)] on profile_of in instructions/mod.rs when first used"
+      "W2 T009: remove #[allow(dead_code)] in profile.rs and #[allow(unused_imports)] on profile_of in instructions/mod.rs when first used",
+      "W3 T008: dip direction assertion in test_instruction_fixtures.py cannot fail (or endswith dip_anisotropy)",
+      "W3 T008: anisotropy scale only checked >0, not min(step)/10",
+      "W3 T003: cg_tolerance methods test covers fdi and pli, not p2"
     ]
   }
 }
