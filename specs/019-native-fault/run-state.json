@@ -67,8 +67,8 @@
     {
       "wave": 10,
       "base": "5183d45b",
-      "commit": "pending",
-      "review": "pending",
+      "commit": "7bc9d654",
+      "review": "pass (after 1 fix round)",
       "note": "update_fault s3_ 22 expected failures until T027"
     }
   ],
