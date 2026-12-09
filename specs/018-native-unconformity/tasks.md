@@ -82,7 +82,7 @@
     Tests: the same wrap; `model_build.rs` `own_unconformity_region_reads_the_new_field_and_others_stay` matches `SupportField::Grid` to read the values.
     Rules: `///` docs; clippy, fmt.
 
-- [ ] T005 [Found] [M] Add the `Extent` and `Disagreement` types, the new report field and stubs (plan D2, D5).
+- [x] T005 [Found] [M] Add the `Extent` and `Disagreement` types, the new report field and stubs (plan D2, D5).
   - Files: `packages/loop_model_core/src/extents.rs`, `packages/loop_model_core/src/api.rs`, `packages/loop_model_core/src/groups.rs`, `packages/loop_model_core/src/lib.rs`
   - Needs: T004
   - Wave: 4
@@ -129,7 +129,7 @@
     A cut from a fault source: the foliation is blocked. A cut of a fault: `evaluate_ids` and `save_with_fields` still fail.
     `evaluate_gradients` is NaN where `evaluate_feature` is NaN (FR-005).
 
-- [ ] T009 [P] [US1] [S] Test: a point on the value is kept by both sides, a NaN source by none (spec edge cases).
+- [x] T009 [P] [US1] [S] Test: a point on the value is kept by both sides, a NaN source by none (spec edge cases).
   - Files: `packages/loop_model_core/tests/model_eval.rs`
   - Needs: T004
   - Wave: 4

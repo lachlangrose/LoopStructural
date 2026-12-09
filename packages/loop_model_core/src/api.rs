@@ -35,6 +35,17 @@ impl Default for LoadOptions {
     }
 }
 
+/// A column marker that does not agree with the unconformities of the group above it.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Disagreement {
+    /// The name of the column marker.
+    pub marker: String,
+    /// True for an onlap marker, false for an erode marker.
+    pub onlap: bool,
+    /// The foliation of the group immediately above the marker.
+    pub feature: String,
+}
+
 /// The result of an update.
 #[derive(Debug, Clone)]
 pub struct UpdateReport {
@@ -48,6 +59,8 @@ pub struct UpdateReport {
     pub blocked: Vec<String>,
     /// For each feature with excluded data rows, its name and the number of these rows.
     pub excluded_rows: Vec<(String, usize)>,
+    /// The column markers that do not agree with the unconformities of the model.
+    pub disagreements: Vec<Disagreement>,
 }
 
 #[cfg(feature = "recipe")]
@@ -59,8 +72,9 @@ mod engine {
     use crate::definition::Definition;
     use crate::edit::Edit;
     use crate::error::ModelError;
+    use crate::extents::{Extent, apply_extents, extents_of};
     use crate::fields_file::{FieldGrid, FieldSupport, SolvedField, write_solved_fields};
-    use crate::groups::column_groups;
+    use crate::groups::{column_disagreements, column_groups};
     use crate::impact::{Effect, Impact};
     use crate::instructions::{blocked_foliations, make_job};
     use crate::load::{empty_model, model_from_fields, recipe_digest};
@@ -589,6 +603,18 @@ mod engine {
             make_job(&self.definition, feature, slot).map(|(job, _)| job)
         }
 
+        /// The cuts and base restrictions of a foliation. It solves nothing.
+        ///
+        /// This is a stub: it always returns an `Instructions` error.
+        pub fn extents(&self, feature: &str) -> Result<Vec<Extent>, ModelError> {
+            // The stub does not give this list to the caller.
+            let _ = extents_of(self.recipe(), feature);
+            Err(ModelError::Instructions {
+                feature: feature.to_string(),
+                reason: "the engine cannot give the extents yet".to_string(),
+            })
+        }
+
         /// Return the gradient of a feature at each world point. The result is NaN outside
         /// the feature.
         ///
@@ -787,6 +813,7 @@ mod engine {
                 not_built_events: Vec::new(),
                 blocked: Vec::new(),
                 excluded_rows: Vec::new(),
+                disagreements: column_disagreements(self.recipe()),
             };
             let mut jobs: Vec<Job> = Vec::new();
             let mut indices = self.indices.clone();
@@ -877,6 +904,7 @@ mod engine {
                 }
                 let bbox = &self.recipe().model.bounding_box;
                 model.bounds = BoundingBox::new(bbox.origin, bbox.maximum)?;
+                apply_extents(self.recipe(), &blocked, &indices, &mut model);
                 // A group takes only a feature that has a field.
                 let mut fields = indices.clone();
                 fields.retain(|_, i| has_field(&model, *i));

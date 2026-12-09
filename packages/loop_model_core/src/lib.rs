@@ -8,6 +8,8 @@ pub mod definition;
 #[cfg(feature = "recipe")]
 pub mod edit;
 pub mod error;
+#[cfg(feature = "recipe")]
+mod extents;
 pub mod fault;
 #[cfg(feature = "recipe")]
 pub mod fields_file;
@@ -30,7 +32,7 @@ mod save;
 
 #[cfg(feature = "recipe")]
 pub use api::Engine;
-pub use api::{FeatureCallback, JobSource, LoadOptions, UpdateReport};
+pub use api::{Disagreement, FeatureCallback, JobSource, LoadOptions, UpdateReport};
 #[cfg(feature = "recipe")]
 pub use data::{CellValue, DataTarget, InlineFrame, PreparedData, RawColumn, RawTable};
 #[cfg(feature = "recipe")]
@@ -38,6 +40,8 @@ pub use definition::Definition;
 #[cfg(feature = "recipe")]
 pub use edit::{ColumnEdit, Edit, RowEdit, SettingsBlock};
 pub use error::ModelError;
+#[cfg(feature = "recipe")]
+pub use extents::Extent;
 #[cfg(feature = "recipe")]
 pub use fields_file::{
     FieldGrid, FieldSupport, SolvedField, SolvedFields, load_solved_fields, write_solved_fields,

@@ -1,5 +1,6 @@
 //! The stratigraphic groups of a model, from the recipe column.
 
+use crate::api::Disagreement;
 use crate::edit::column_group_units;
 use crate::error::ModelError;
 use crate::model::{Group, Unit};
@@ -40,6 +41,12 @@ pub(crate) fn column_groups(
             Ok(Group { feature, units })
         })
         .collect()
+}
+
+/// Return the column markers that do not agree with the unconformities of the model.
+/// This is a stub: the list is empty.
+pub(crate) fn column_disagreements(_recipe: &Recipe) -> Vec<Disagreement> {
+    Vec::new()
 }
 
 #[cfg(test)]
