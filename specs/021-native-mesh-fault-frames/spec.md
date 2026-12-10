@@ -239,10 +239,9 @@ A user saves a built model with mesh faults and loads it again without a solve.
 - **FR-003** (story 1): The orthogonality constraints between the three
   coordinates MUST agree with Python on a mesh: the same pairs, weights (`w1`,
   `w2`, `w3`) and sample points (each `step`-th element).
-  [NEEDS CLARIFICATION: Does a mesh fault frame accept `orthogonal_sample_rule`
-  (`centroid`, `gauss4`)? Recommended: yes for PLI and P2, and an error for FDI,
-  because Python applies the rule, and a P2 gradient changes inside an element,
-  so the barycentre alone samples it badly.]
+  A PLI or P2 fault frame MUST accept `orthogonal_sample_rule` (`centroid` or
+  `gauss4`) and apply it as Python does. An FDI fault frame MUST refuse it with
+  an error that names the setting.
 - **FR-004** (story 1): The instructions MUST agree with Python, except for the
   differences of spec 019 FR-002. A further difference MUST be accepted by the
   maintainer and added to that list.
@@ -280,10 +279,8 @@ A user saves a built model with mesh faults and loads it again without a solve.
 - **FR-014** (story 1): The Rust path MUST NOT need Python.
 - **FR-015** (story 1): The engine MUST report the time of the build of each
   fault frame coordinate, so that the speed of a mesh fault frame can be
-  measured. [NEEDS CLARIFICATION: Does this spec have a speed target for mesh
-  fault frames? Recommended: no gate; measure the build of the SC-001 cases for
-  FDI, PLI and P2 and against Python, and record the numbers, because the speed
-  target SC-004 of spec 015 is not met and its change request is open.]
+  measured. This spec has no speed gate. The build of the SC-001 cases
+  MUST be measured for FDI, PLI, P2 and Python, and the numbers recorded.
 
 ## Success criteria
 
@@ -292,17 +289,14 @@ A user saves a built model with mesh faults and loads it again without a solve.
   differences of spec 019 FR-002. "Equal" includes the mesh (node count, element
   count and node positions within 1e-12 times the largest box side), the data
   rows, the orthogonality sample points and weights, and the solve order.
-  [NEEDS CLARIFICATION: Which cases are the reference cases? Recommended:
-  `an_fault_throw`, `an_fault_tip`, `ex_fault_1_fault_only` and
-  `ex_basic_7_fault_parameters_a`, each with the fault method set to PLI and to
-  P2 (8 cases), with new references from the Python path, because no golden case
-  has a mesh fault and the Python native build rejects mesh faults.]
+  The reference cases are `an_fault_throw`, `an_fault_tip`,
+  `ex_fault_1_fault_only` and `ex_basic_7_fault_parameters_a`, each with the
+  fault method set to PLI and to P2 (8 cases). New references come from the
+  full Python solve.
 - **SC-002**: For the reference cases, each value of each solved frame
   coordinate at the cell centres of a (20, 20, 10) grid in the fault box differs
   from Python by at most 1e-3 times the range of that coordinate.
-  [NEEDS CLARIFICATION: Is 1e-3 of the range the right tolerance for solved
-  mesh frames? Recommended: 1e-3, the tolerance of spec 019 SC-010, because the
-  Rust and Python solvers stop at different rules (spec 015, measurements).]
+  This is the tolerance of spec 019 SC-010.
 - **SC-003**: For the reference cases that have a foliation, 100 % of the unit
   ids agree with Python, for the points that are farther than 1e-3 times the
   largest box side from a unit boundary, a cut or a fault.
@@ -376,4 +370,9 @@ mesh fault frames of this spec.
 
 ## Clarifications
 
-None yet.
+### Session 2026-12-10 (gap mode)
+
+- 2026-12-10: Q: Does a mesh fault frame accept `orthogonal_sample_rule`? A: Yes for PLI and P2, as Python does; FDI refuses it with an error (FR-003).
+- 2026-12-10: Q: Does this spec have a speed target for mesh fault frames? A: No gate. Measure FDI, PLI, P2 and Python on the SC-001 cases and record the numbers, because spec 015 SC-004 is not met (FR-015).
+- 2026-12-10: Q: Which cases are the reference cases? A: The 4 cases `an_fault_throw`, `an_fault_tip`, `ex_fault_1_fault_only` and `ex_basic_7_fault_parameters_a`, each as PLI and as P2, with new Python references (SC-001).
+- 2026-12-10: Q: What tolerance applies to solved mesh frames? A: 1e-3 of the range of each coordinate, as spec 019 SC-010 (SC-002).

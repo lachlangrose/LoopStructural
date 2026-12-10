@@ -219,11 +219,9 @@ solve.
   after the restore, as in Python.
 - **FR-005** (story 2): The restore of a feature MUST go through the closure of
   its list, in the restore order of spec 020, and each fault MUST apply once.
-  [NEEDS CLARIFICATION: A fault of the closure that an explicit list of the
-  feature does not name: restore through it as Python does, or not?
-  Recommended: as Python, with a warning that names the fault, because the
-  frame of the faulted fault was built in the space that this fault restores,
-  and the golden parity needs it.]
+  A fault of the closure that an explicit list of the feature does not name
+  MUST also restore the feature, as Python does. The engine MUST give a warning
+  that names that fault.
 - **FR-006** (story 1): The engine MUST evaluate the frame of a faulted fault
   at the point restored through its chain, and MUST move a point only by the
   displacement of that fault. The displacement query of spec 019 MUST use the
@@ -232,17 +230,14 @@ solve.
   that names a displacing fault that is not built.
 - **FR-008** (story 1): A faulted fault MUST support the methods that spec 021
   supports for fault frames.
-  [NEEDS CLARIFICATION: Which methods can build a faulted fault: FDI only, or
-  FDI, PLI and P2? Recommended: FDI, PLI and P2, because the restore of the
-  data does not depend on the method, and spec 021 gives all three frames. The
-  parity with Python uses FDI; PLI and P2 have tests with a stated expected
-  result.]
+  These are FDI, PLI and P2. The parity with Python uses FDI. PLI and P2
+  have tests with a stated expected result.
 - **FR-009** (story 2): The engine MUST check each "displaces" statement
   against the history.
-  [NEEDS CLARIFICATION: A fault displaces a fault that is in a later level (an
-  older fault displaces a younger one): error, warning or accepted?
-  Recommended: an error, as for abut and splay in spec 020 FR-015, because the
-  history gives the age order. Two faults of one level stay accepted.]
+  A statement where a fault displaces a fault in a later level (an older
+  fault displaces a younger one) MUST give an error that names the two faults,
+  as for abut and splay in spec 020 FR-015. Two faults of one level stay
+  accepted.
 - **FR-010** (story 3): An edit of the data or of the settings of a displacing
   fault MUST make stale its frame, the frame of each fault of its chain that it
   displaces, and each feature that one of these faults acts on.
@@ -269,10 +264,9 @@ solve.
   each faulted fault are equal to those of Python ("equal" as in SC-001 of
   spec 019), except for the differences of spec 019 FR-002. The comparison
   uses displacing fault frames that Python solved.
-  [NEEDS CLARIFICATION: Which cases are the golden set? No golden case has a
-  faulted fault. Recommended: `cutting_faults` of the fault evaluation tests,
+  The golden set is `cutting_faults` of the fault evaluation tests,
   converted to version 3, and one new analytic case with 2 crossing planar
-  faults and a foliation, because `cutting_faults` has no crossing faults.]
+  faults and a foliation.
 - **SC-002**: For the golden set, 100 % of the unit ids agree with the stored
   reference ids, for the reference points that are farther than 1e-3 times the
   largest box side from a unit boundary, a cut or a fault.
@@ -329,4 +323,9 @@ solve.
 
 ## Clarifications
 
-None yet.
+### Session 2026-12-10 (gap mode)
+
+- 2026-12-10: Q: A fault of the closure that the explicit list of a feature does not name: restore through it? A: Yes, as Python does, with a warning that names the fault (FR-005).
+- 2026-12-10: Q: Which methods can build a faulted fault? A: FDI, PLI and P2. Python parity uses FDI; PLI and P2 have tests with a stated expected result (FR-008).
+- 2026-12-10: Q: An older fault displaces a younger one: error, warning or accepted? A: An error, as for abut and splay in spec 020 FR-015. Two faults of one level stay accepted (FR-009).
+- 2026-12-10: Q: Which cases are the golden set? A: `cutting_faults` converted to version 3, plus one new analytic case with 2 crossing planar faults and a foliation (SC-001).

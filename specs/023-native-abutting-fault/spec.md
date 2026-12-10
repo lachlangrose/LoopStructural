@@ -227,20 +227,19 @@ A user saves a built model with an abut and loads it again without a solve.
   value and the displacement is 0.
 - **FR-003** (story 1): The kept side MUST come from the side of the stated
   abut: 1 is where the abutted fault is above 0, and -1 is where it is below 0.
-  [NEEDS CLARIFICATION: Must the recipe permit an abut with no side, which the
-  engine infers from the data as Python does? Recommended: no, the side stays
-  required, because spec 020 states an abut with a side, and an inferred side
-  can change when the abutted fault is solved again.]
+  The side is required. An abut with no side MUST give an error. The engine
+  does not infer the side from the data, because an inferred side can change
+  when the abutted fault is solved again.
 - **FR-004** (story 1): Where the abutted fault has no value at a point, the
   plane through the fault centre with the fault normal of the abutted fault MUST
   give the side. The centre and the normal are those that the engine uses for
   the abutted fault (spec 019).
-  [NEEDS CLARIFICATION: Python measures the plane distance with the opposite
-  sign of the fault field, so that it keeps the other side outside the support
-  of the abutted fault. Copy this, or fix it and list it as a difference?
-  Recommended: fix it, so that the plane and the field give the same side, as
-  the rule of spec 019 for Python defects says. Measure the golden case with
-  both before the plan is accepted.]
+  The plane and the field MUST give the same side. Python measures the plane
+  distance with the opposite sign of the fault field, so it keeps the other
+  side outside the support of the abutted fault. This spec fixes that defect
+  and adds it to the list of differences of spec 019 FR-002. Before the plan
+  is accepted, the golden case MUST be measured with both signs, and a Python
+  run MUST confirm the defect.
 - **FR-005** (story 1): The abut MUST NOT change the instructions or the solve
   of the abutting fault frame, as in Python.
 - **FR-006** (story 1): The abut MUST work for fault frames of method FDI, PLI
@@ -251,12 +250,10 @@ A user saves a built model with an abut and loads it again without a solve.
 - **FR-008** (story 3): An edit of the side, or an add or a removal of an abut,
   MUST apply the new abut mask and solve the features that the abutting fault
   acts on. It MUST NOT solve a fault frame.
-  [NEEDS CLARIFICATION: When the abutted fault gets a new solve, must the
-  abutting fault frame get a new solve too, as the impact rule of spec 016
-  says, or only a new abut mask? Recommended: only a new abut mask, as for a
-  cut (spec 018), because the abut does not change the solve of the frame
-  (FR-005). This changes the impact table of spec 016, and the cascade updates
-  it.]
+  When the abutted fault gets a new solve, the abutting fault frame MUST get
+  only a new abut mask, as for a cut (spec 018), because the abut does not
+  change the solve of the frame (FR-005). This changes the impact table of
+  spec 016, and the cascade updates it.
 - **FR-009** (story 3): The engine MUST accept edits of the abuts of a fault:
   add, remove and change of the side.
 - **FR-010** (story 1): When the median of the abutted fault value at the data
@@ -291,10 +288,8 @@ A user saves a built model with an abut and loads it again without a solve.
   abutted fault and 1 foliation has at least 1 test with a stated expected
   result for each of: the displacement on the two sides, the unit ids on the
   two sides, and side 1 against side -1.
-  [NEEDS CLARIFICATION: Must this spec also add a new golden case, made by
-  Python, with an abutting fault that has a displacement and acts on a
-  foliation? Recommended: yes, because the only golden case has displacement
-  0 and does not prove the displacement or the unit ids against Python.]
+  This spec also adds a new golden case, made by Python, with an abutting
+  fault that has a displacement and acts on a foliation.
 - **SC-005**: Each edit of FR-008 and FR-009, and the data edits of story 3,
   have 1 test of the features that are solved and of the frames that are not
   solved.
@@ -342,3 +337,10 @@ A user saves a built model with an abut and loads it again without a solve.
 
 No session yet. The open items are the 4 markers above: in the side rule, the
 plane rule, the edit rule and the golden case criterion.
+
+### Session 2026-12-10 (gap mode)
+
+- 2026-12-10: Q: Must the recipe permit an abut with no side, inferred from the data? A: No. The side stays required; an abut with no side is an error (FR-003).
+- 2026-12-10: Q: Python keeps the other side outside the support of the abutted fault. Copy or fix? A: Fix it and list it as a difference from Python. Before the plan is accepted, measure the golden case with both signs and confirm the defect with a Python run (FR-004).
+- 2026-12-10: Q: When the abutted fault gets a new solve, does the abutting frame get a new solve? A: No. Only a new abut mask, as for a cut. The cascade updates the impact table of spec 016 (FR-008).
+- 2026-12-10: Q: Must this spec add a new golden case with an abutting fault that has a displacement? A: Yes, made by Python, with a foliation (SC-004).
