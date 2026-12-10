@@ -373,9 +373,8 @@ solve.
 - Spec 020 (geological history): the "displaces" statement, the restore order
   and the cycle check.
 - Spec 021 (PLI and P2 fault frames): the methods of a fault frame.
-- Spec 020 MUST get the level check of FR-009 by a cascade: spec 020 FR-015,
-  its plan D4 and its tasks. This spec depends on it. The cascade is a
-  separate step that is done later, but it is necessary.
+- Spec 020 is built. This spec builds the level check of FR-009. The FR-015
+  of spec 020 and its plan D4 have a note (cascade of 2026-12-10).
 - `ROADMAP.md` MUST record the decision of FR-009 and the warning rule
   of FR-023 when this spec is planned. The coordinator updates `ROADMAP.md`.
 
@@ -394,3 +393,5 @@ solve.
 - 2026-12-10: Q: Does the closure warning apply to the `faults` list of a faulted fault? A: No. It applies only to the explicit lists of foliations (`acts_on` and free features). A list that names only the direct displacing fault gives no warning (FR-023).
 - 2026-12-10: Q: `cutting_faults` has no version 2 recipe and no displacement references. What does the reference set use? A: A version 3 recipe exported from the Python build, and new displacement references made with Python. SC-001 to SC-003 all apply.
 - 2026-12-10: Q: Which spec builds an abutting fault that a younger fault displaces? A: Spec 023. Spec 024 builds splays. This spec still blocks both (FR-017).
+
+- 2026-12-10 (cascade): Q: Spec 020 is already built. Who builds the level check of FR-009? A: This spec. Spec 020 gets a note only. This replaces the answer above that put the check into spec 020.

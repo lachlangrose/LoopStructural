@@ -301,6 +301,10 @@ and 1 fault; check the impact report and the solved features.
   derive them from the order of the events.
 - **FR-015** (story 2): The model MUST check the stated relations between
   faults: no cycle, and no fault abuts or splays from a later fault.
+  [Amended by spec 022 (cascade), 2026-12-10: also, no fault displaces a
+  fault in an earlier level (an older fault displaces a younger one), at
+  load and at each edit. Two faults of one level stay accepted. Spec 022 has
+  the task.]
 - **FR-016** (story 2): The restore order of a feature MUST follow the stated
   relations between faults, then the order of the history.
 - **FR-017** (story 2): A structural event between two units of the same group
@@ -479,3 +483,8 @@ of `plan.md`). These answers have priority over the text above:
 - **Q** Where is the observation filter kept? **A** In the group block
   (OP13). The schema is the set of recipe types and the load checks (OP4).
 
+2026-12-10, cascade from spec 022 (faulted fault):
+
+- **Q** Who builds the check that an older fault must not displace a
+  younger one? **A** Spec 022, because this spec is built. FR-015 and plan
+  D4 get a note. This spec gets no new task.
