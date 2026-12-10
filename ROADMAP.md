@@ -332,16 +332,39 @@ Decision of 2026-12-09 (maintainer): step 4 solves FDI
 fault frames only. PLI and P2 fault frames are the next spec, before step 5.
 `regions` entries get a later spec.
 
-Draft specs for the remaining steps were written on 2026-12-10. They are not
-reviewed yet:
+Draft specs for the remaining steps were written on 2026-12-10. Specs 021 to
+023 were reviewed on 2026-12-10. Specs 024 to 028 are not reviewed yet:
 
 - PLI and P2 fault frames: `specs/021-native-mesh-fault-frames` (before step 5).
 - Steps 5 to 8: specs 022 to 025. The fold step does not depend on steps 5 to 7.
 - Domain faults and `regions` entries: `specs/026-native-domain-faults-regions`.
 - Surfaces and block model export: `specs/027-native-surfaces-block-model`.
 - A Python object and a command line on the engine:
-  `specs/028-engine-python-object-cli`. These come after the steps above. `GeologicalModel` does not change in
-specs 016 and 017.
+  `specs/028-engine-python-object-cli`. These come after the steps above.
+
+`GeologicalModel` does not change in specs 016 and 017.
+
+Decisions of 2026-12-10 (maintainer, review of specs 021 to 023):
+
+- The mesh frame instructions of spec 021 are generic. Spec 025 uses them
+  for PLI and P2 fold frames.
+- When the settings checks of faults and foliations are merged, the rule of
+  the foliation wins. A fault result that changes is listed and checked
+  again against Python.
+- An older fault that displaces a younger fault is an error at load and at
+  each edit. This changes spec 020 FR-015 (cascade into spec 020).
+- A foliation is restored through each fault of the closure of its list,
+  with a warning for a fault that its explicit list does not name. The list
+  of a faulted fault gives no warning.
+- Spec 019 FR-002 lists the differences from Python in the instructions and
+  in the evaluation. Spec 023 adds the side of the abut plane outside the
+  support of the abutted fault, if a Python run confirms the defect. If not,
+  the engine copies Python.
+- A new solve of an abutted fault, or an edit of an abut, gives the abutting
+  frame only a new abut mask, not a new solve. This changes the impact table
+  of spec 016 FR-007 (cascade into spec 016).
+- PLI and P2 fault frames are not an error after spec 021. This changes spec
+  019 FR-003 (cascade into spec 019).
 
 ## Stage sequence
 
