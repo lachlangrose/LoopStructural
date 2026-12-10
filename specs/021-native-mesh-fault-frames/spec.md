@@ -4,8 +4,8 @@
 
 **Input**: The step after spec 019 and before step 5 (faulted fault) of the
 Rust-only modelling workflow (ROADMAP decision of 2026-12-09). The engine builds
-the frame of a fault with the PLI (P1) and P2 tetrahedral mesh methods of specs
-014 and 015, for the same fault cases that spec 019 builds with FDI.
+the frame of a fault with the PLI and P2 tetrahedral mesh methods of specs 014
+and 015, for the same fault cases that spec 019 builds with FDI.
 
 <!--
 A spec says WHAT the user needs and WHY. It does not say HOW.
@@ -35,8 +35,8 @@ These facts are from the branch `feat/019-native-fault`.
   fields. It restores points, applies the displacement and gives gradients with
   these grid fields only. The engine has a separate mesh field for PLI and P2
   foliations.
-- The solved fields file can hold a field on a grid, on a tetrahedral mesh
-  (`TetMesh`) and on a quadratic mesh (`P2UnstructuredTetMesh`).
+- The solved fields file can hold a field on a grid, on a tetrahedral mesh and
+  on a quadratic mesh.
 - Python builds a fault frame on a mesh: the three coordinates share one mesh
   on the box of the fault. The orthogonality constraint samples each `step`-th
   element at its barycentre, or with the sample rule if one is given.
@@ -44,7 +44,7 @@ These facts are from the branch `feat/019-native-fault`.
   Python native jobs, which are the references of spec 019, do not exist for a
   mesh fault. A reference must come from the Python solve on the Python path.
 - No golden case has a PLI or P2 fault. All the fault cases of spec 019 use FDI.
-- Spec 015 SC-004 (the PLI solve takes at most 25 % of the Python P1 time) is
+- Spec 015 SC-004 (the PLI solve takes at most 25 % of the Python PLI time) is
   not met. The measured ratio is 0.718, with a change request open (spec 015,
   measurements).
 - The fault instructions copy the settings checks of the foliation
@@ -53,11 +53,11 @@ These facts are from the branch `feat/019-native-fault`.
   side of the model box, and the chain of `max_iter`, `tol`, `rtol` and `atol`.
   The two copies already differ. A foliation rejects `cgw` for FDI and `ipw`
   for a mesh, and checks `nelements` and `buffer`. A fault rejects
-  `orthogonal_sample_rule`, and always sets `max_iter`. The plan SHOULD merge
-  the two paths before it adds the mesh case.
+  `orthogonal_sample_rule`, and always sets `max_iter`.
 - Words used in this spec, with those of specs 016 to 020:
   - **mesh fault frame**: a fault frame that the method PLI or P2 solves.
-  - **mesh method**: PLI (also called P1) or P2.
+  - **mesh fault**: a fault with a mesh fault frame.
+  - **mesh method**: PLI or P2.
   - **mixed model**: a model where a fault and a feature that it acts on use
     different methods.
 
@@ -103,7 +103,7 @@ instructions and the values with those of Python.
    **then** the same applies with a quadratic mesh.
 3. **Given** a fault with a mesh method, **when** the user reads its
    instructions, **then** no solve runs.
-4. **Given** a mesh fault frame that acts on a foliation, **when** the model is
+4. **Given** a mesh fault that acts on a foliation, **when** the model is
    updated, **then** the fault is built first, and the foliation uses the data
    that the mesh fault frame restores.
 5. **Given** a built model with a mesh fault, **when** the user asks for values,
@@ -207,9 +207,11 @@ A user saves a built model with mesh faults and loads it again without a solve.
 - A point outside the mesh of a fault: the fault frame has no value there, and
   the fault does not move the point, as for an FDI fault outside its grid.
 - A point on a face or an edge of the mesh: the value is the value of one of
-  the tetrahedra that share it. The result does not depend on the thread count.
-- A coordinate of a mesh frame with no data: the same rule as spec 019 (one
-  value row 0 near the middle of the support, or a zero field).
+  the tetrahedra that share it. The result does not depend on the thread count
+  (SC-016).
+- A coordinate of a mesh fault frame with no data: the same rule as spec 019.
+  It has the values of Python. Where Python makes coordinate 2 a cross product,
+  the engine makes a zero field.
 - A fault with too little data to find its geometry: as spec 019, the engine
   builds from the raw data only, on a mesh of the model box with the buffer, and
   the report has a warning that names the fault.
@@ -217,8 +219,6 @@ A user saves a built model with mesh faults and loads it again without a solve.
   constraints apply on the mesh.
 - A recipe that gives a different method for each coordinate of a fault: an
   error names the fault.
-- A mesh with more nodes than the limit of the solved fields file: the save
-  gives an error that names the fault, and the build is not changed.
 - A setting that only a mesh method uses (for example `cgw`) on an FDI fault,
   or a setting that only FDI uses on a mesh fault: the same error as for a
   foliation of that method.
@@ -229,8 +229,8 @@ A user saves a built model with mesh faults and loads it again without a solve.
 
 - **FR-001** (story 1): The engine MUST make the instructions of a fault frame
   with the method PLI or P2 from the recipe and its data, with no part from the
-  caller. This includes the mesh, the data rows, the orthogonality and
-  anisotropy constraints and the solve order.
+  caller. The instructions include the mesh, the data rows, the orthogonality
+  and anisotropy constraints and the solve order.
 - **FR-002** (story 1): The mesh of a fault frame MUST cover the same box as the
   support of the FDI frame of the same fault (spec 019): the fault geometry with
   the `fault_buffer`, inside the model box with the `fault_bounding_box_buffer`.
@@ -248,12 +248,13 @@ A user saves a built model with mesh faults and loads it again without a solve.
 - **FR-005** (story 1): Fault frames MUST support the methods FDI, PLI and P2.
   Each other method MUST give an error that names the fault and the method.
   One method applies to all three coordinates. This changes spec 019 FR-003.
+  The test of spec 019 US1 scenario 5 (a PLI or P2 fault frame gives an error)
+  changes to the case of US1 scenario 6 of this spec (P2Fold).
 - **FR-006** (story 1): The engine MUST restore points, apply the displacement
   and give gradients through a mesh fault frame with the values that the mesh
   method gives in its elements, as Python does.
 - **FR-007** (story 2): A fault of each method MUST act on a foliation of each
-  method (FDI, PLI and P2). A foliation MUST accept faults of different methods.
-  The restore order MUST be that of spec 020.
+  method (FDI, PLI and P2).
 - **FR-008** (story 2): A mesh fault MUST support the cases of spec 019 for
   FDI faults: independent faults, cut faults, faulted bases and cuts, cubic
   profiles, trace and dip anisotropy, and geometry updates. A fault with a
@@ -267,11 +268,16 @@ A user saves a built model with mesh faults and loads it again without a solve.
   supported, the same check of the solver name, the same check of each weight
   and of `tol`, and the same error text. They MUST get the same default `tol`,
   `max_iter`, `rtol` and `atol`, and the same warnings. A setting that only a
-  fault has (`w1`, `w2`, `w3`, `step`, the anisotropy) keeps its own check.
+  fault has (`w1`, `w2`, `w3`, `step`, `orthogonal_sample_rule`, the
+  anisotropy) keeps its own check.
 - **FR-011** (story 4): Where the two checks of today give a different result
-  for the same setting, the plan MUST list each case and its result after this
-  spec. A change of the result for an FDI fault or a foliation MUST NOT change a
-  golden result of specs 017 to 019.
+  for the same setting, the foliation rule MUST apply to faults too. The known
+  differences are these: the fault check always sets `max_iter`; the foliation
+  check rejects `cgw` for FDI and `ipw` for a mesh; the foliation check checks
+  `nelements` and `buffer`. The plan MUST list each case and its result after
+  this spec. A result of a foliation MUST NOT change. A fault golden result
+  that changes because of this rule MUST be listed and checked again against
+  Python.
 - **FR-012** (story 5): The engine MUST save and read the solved fields of mesh
   fault frames, for PLI and P2. A load MUST NOT solve.
 - **FR-013** (story 6): The displacement query of spec 019 FR-011 MUST work for
@@ -280,66 +286,100 @@ A user saves a built model with mesh faults and loads it again without a solve.
 - **FR-015** (story 1): The engine MUST report the time of the build of each
   fault frame coordinate, so that the speed of a mesh fault frame can be
   measured. This spec has no speed gate. The build of the SC-001 cases
-  MUST be measured for FDI, PLI, P2 and Python, and the numbers recorded.
+  MUST be measured for FDI, PLI, P2 and Python. The numbers MUST be recorded in
+  the measurements of this spec (`measurements.md` in the spec folder).
+- **FR-016** (story 2): A foliation MUST accept faults of different methods.
+  The restore order MUST be that of spec 020.
+- **FR-017** (story 1): The mesh frame instructions MUST NOT depend on the
+  fault geometry. These instructions are the support, the orthogonality rows
+  and the solve order of the three coordinates. The fault supplies only the
+  box: the fault box with its buffers. Spec 025 reuses these instructions for
+  PLI and P2 fold frames.
 
 ## Success criteria
 
 - **SC-001**: For the reference cases, the instructions of each mesh fault frame
   are equal to those of Python ("equal" as in SC-001 of spec 019), except for the
   differences of spec 019 FR-002. "Equal" includes the mesh (node count, element
-  count and node positions within 1e-12 times the largest box side), the data
-  rows, the orthogonality sample points and weights, and the solve order.
-  The reference cases are `an_fault_throw`, `an_fault_tip`,
+  count and node positions within 1e-12 times the largest side of the model
+  box), the data rows, the orthogonality sample points and weights, and the
+  solve order. The reference cases are `an_fault_throw`, `an_fault_tip`,
   `ex_fault_1_fault_only` and `ex_basic_7_fault_parameters_a`, each with the
   fault method set to PLI and to P2 (8 cases). New references come from the
-  full Python solve.
+  full Python solve. A case that Python cannot build has a stated expected
+  result in place of a Python reference, and the measurements list it.
 - **SC-002**: For the reference cases, each value of each solved frame
   coordinate at the cell centres of a (20, 20, 10) grid in the fault box differs
   from Python by at most 1e-3 times the range of that coordinate.
-  This is the tolerance of spec 019 SC-010.
-- **SC-003**: For the reference cases that have a foliation, 100 % of the unit
-  ids agree with Python, for the points that are farther than 1e-3 times the
-  largest box side from a unit boundary, a cut or a fault.
+  This is a new tolerance of this spec.
+- **SC-003**: The reference cases with a foliation are `an_fault_throw`,
+  `an_fault_tip` and `ex_basic_7_fault_parameters_a`, each as PLI and as P2 (6
+  cases). For these cases, 100 % of the unit ids agree with Python. This
+  applies to the points that are farther than 1e-3 times the largest side of
+  the model box from a unit boundary, a cut or a fault.
 - **SC-004**: For the reference cases, each solved displacement differs from
-  Python by at most 1e-3 times the fault displacement, for the points that are
-  farther than 1e-3 times the largest box side from a fault surface.
+  Python by at most 1e-3 times the fault displacement. This applies to the
+  points that are farther than 1e-3 times the largest side of the model box
+  from a fault surface. This is the tolerance of spec 019 SC-010.
 - **SC-005**: The 9 pairs of a fault method and a foliation method (FDI, PLI,
   P2 each) have 1 test each. In each test, flat layers and 1 vertical fault give
-  values on the 2 sides that differ by the throw, within 1e-2 of it, at equal z
-  away from the fault surface.
+  values on the 2 sides that differ by the throw, within 1e-2 times the throw,
+  at equal z away from the fault surface.
 - **SC-006**: A foliation with 1 FDI fault and 1 PLI fault has at least 1 test
   of the order of the faults with a stated expected result.
-- **SC-007**: A mesh fault with a cut, a mesh fault with anisotropy, and a mesh
-  fault with a geometry update have 1 test each with a stated expected result.
+- **SC-007**: Each of these cases has 1 test with a stated expected result: a
+  mesh fault with a cut, a mesh fault with anisotropy, a mesh fault with a
+  geometry update, a faulted base with a mesh fault (US2 scenario 4), a mesh
+  fault with a cubic profile, independent mesh faults, and a linked mesh fault
+  that stays blocked.
 - **SC-008**: In a model with 1 mesh fault, 1 faulted foliation and 1 unfaulted
   foliation, an edit of the fault data gives 2 solved features, an edit of the
   fault method gives 2, an edit of the displacement gives 1, and an edit of the
   unfaulted foliation gives 1.
 - **SC-009**: For 1 model with a PLI fault and a P2 fault, save and load give 0
   solves, identical unit ids, and each value and displacement within 1e-8 times
-  the largest box side.
+  the largest side of the model box.
 - **SC-010**: For each shared setting of FR-010, 1 test gives the same setting
   to a fault and to a foliation, for each of the 3 methods. 100 % of the tests
   give the same result: accepted with the same solve settings, or the same
   error.
-- **SC-011**: All golden tests of specs 017, 018 and 019 pass with no change of
-  their references.
+- **SC-011**: All golden tests of foliations in specs 017, 018 and 019 pass
+  with no change of their references. Each fault golden result that changes
+  because of FR-011 is listed and checked again against Python.
+- **SC-012**: The sample rule `gauss4` has 1 test on a PLI fault frame and 1
+  test on a P2 fault frame, against a Python reference or a stated expected
+  result. 1 test shows that an FDI fault frame refuses
+  `orthogonal_sample_rule` with an error that names the setting.
+- **SC-013**: 1 test builds `an_fault_throw` with the fault method PLI from the
+  recipe to values with no Python.
+- **SC-014**: The update report gives a build time for each of the 3
+  coordinates of a fault frame. The measurements of this spec record the times
+  of the 8 reference cases for FDI, PLI, P2 and Python.
+- **SC-015**: 1 test makes a mesh fault frame solve fail. The update undoes all
+  pending edits, and the error names the fault and the coordinate.
+- **SC-016**: 1 test evaluates points on a face and on an edge of a fault mesh.
+  Each value is the value of one of the tetrahedra that share the point, and
+  the values are identical with 1 thread and with more threads.
+- **SC-017**: 1 test makes the mesh frame instructions for 2 faults with
+  different geometry and the same fault box. The support, the orthogonality
+  rows and the solve order are the same.
 
 ## Risks
 
 - No golden case has a mesh fault. The references are new, from the Python path.
   They do not use the Python native jobs. A defect in the Python mesh fault path
   becomes a defect of the reference.
-- Python may fail to build a P2 fault frame, or build it with no gradient at
-  some points. Then that case needs a stated expected result in place of a
-  Python reference. This needs a decision of the maintainer.
-- A P1 field has a constant gradient in each element. The restore of a point
+- Python may fail to build a P2 fault frame for a reference case, or build it
+  with no gradient at some points. The rule of spec 019 applies: keep the
+  tolerances, measure, and ask the maintainer. A case that Python cannot build
+  gets a stated expected result in place of a Python reference, and the
+  measurements list it.
+- A PLI field has a constant gradient in each element. The restore of a point
   near an element face can differ more from Python than on a grid. Thus the
-  criteria SC-003 and SC-004 can fail at such points.
-- The domain growth for a mesh support was not verified in spec 019 (its plan,
-  "Not verified").
-- A merge of the two settings checks can change a result of an FDI fault or a
-  foliation. SC-011 detects this.
+  criteria SC-003 and SC-004 can fail at such points. The rule of spec 019
+  applies: keep the tolerances, measure, and ask the maintainer.
+- The merge of the two settings checks can change a fault golden result
+  (FR-011). SC-011 detects this.
 - Three mesh solves for each fault, with the speed of spec 015 SC-004, can make a
   model with many faults slower than with FDI.
 
@@ -348,7 +388,8 @@ A user saves a built model with mesh faults and loads it again without a solve.
 - A different method for each coordinate of one fault frame.
 - Faulted faults, abutting faults, splays and domain faults (specs 022 to 024
   and later).
-- Folds and fold frames on a mesh.
+- Folds and fold frames on a mesh. These are spec 025, which reuses the mesh
+  frame instructions of this spec (FR-017).
 - A mesh from a generator (TetGen) as the support of a fault frame. The mesh is
   the mesh of spec 014 on the fault box.
 - The speed of the mesh methods (spec 015).
@@ -365,14 +406,31 @@ A user saves a built model with mesh faults and loads it again without a solve.
   orthogonal constraint and its sample rules).
 - Spec 018 (cut faults and faulted bases).
 
+This spec changes other documents (cascade):
+
+- Spec 019: FR-003, US1 scenario 5 and Out of scope. PLI and P2 fault frames
+  no longer give an error.
+- ROADMAP step 4: the line "Not built: PLI and P2 fault frames".
+
 The next specs (022 faulted fault, 023 abutting fault, 024 splay) build on the
-mesh fault frames of this spec.
+mesh fault frames of this spec. Spec 025 (fold) reuses the mesh frame
+instructions of this spec for PLI and P2 fold frames.
+
+Note for the plan: the fault path and the foliation path of the settings checks
+can be one path before the mesh case is added (FR-010, FR-011).
 
 ## Clarifications
 
 ### Session 2026-12-10 (gap mode)
 
-- 2026-12-10: Q: Does a mesh fault frame accept `orthogonal_sample_rule`? A: Yes for PLI and P2, as Python does; FDI refuses it with an error (FR-003).
+- 2026-12-10: Q: Does a mesh fault frame accept `orthogonal_sample_rule`? A: Yes for PLI and P2, as Python does. FDI refuses it with an error (FR-003).
 - 2026-12-10: Q: Does this spec have a speed target for mesh fault frames? A: No gate. Measure FDI, PLI, P2 and Python on the SC-001 cases and record the numbers, because spec 015 SC-004 is not met (FR-015).
 - 2026-12-10: Q: Which cases are the reference cases? A: The 4 cases `an_fault_throw`, `an_fault_tip`, `ex_fault_1_fault_only` and `ex_basic_7_fault_parameters_a`, each as PLI and as P2, with new Python references (SC-001).
-- 2026-12-10: Q: What tolerance applies to solved mesh frames? A: 1e-3 of the range of each coordinate, as spec 019 SC-010 (SC-002).
+- 2026-12-10: Q: What tolerance applies to solved mesh frames? A: 1e-3 of the range of each coordinate. This is a new tolerance of this spec. Spec 019 SC-010 is 1e-3 of the fault displacement, and SC-004 uses it (SC-002).
+
+### Session 2026-12-10 (review)
+
+- 2026-12-10: Q: Is the SC-002 tolerance the tolerance of spec 019 SC-010? A: No. Keep 1e-3 of the range of each frame coordinate as a new tolerance of this spec. SC-004 matches spec 019 SC-010 (SC-002, SC-004).
+- 2026-12-10: Q: Do the mesh frame instructions depend on the fault geometry? A: No. The support, the orthogonality rows and the solve order are generic. The fault supplies only the box. Spec 025 reuses them for PLI and P2 fold frames (FR-017, SC-017).
+- 2026-12-10: Q: Which rule wins when the fault and foliation settings checks differ? A: The foliation rule, for each known difference. Foliation results do not change. A fault golden result that changes is listed and checked again against Python (FR-011, SC-011).
+- 2026-12-10: Q: What if Python cannot build a P2 fault frame, or unit ids or displacements fail near element faces? A: Use the rule of spec 019. Keep the tolerances, measure, and ask the maintainer. A case that Python cannot build gets a stated expected result and is listed (SC-001, Risks).
