@@ -43,8 +43,8 @@ These facts are from the branch `feat/019-native-fault`.
   - The abutted fault is read at the point with its own faults and regions.
   - Where the abutted fault has no value (outside its support), the plane
     decides. The distance is (centre - point) . normal. This sign is the
-    opposite of the sign of the fault field. A read of the code shows this. No
-    run has confirmed it.
+    opposite of the sign of the fault field. A Python run on 2026-12-10
+    confirms this (see "Before the plan").
   - With no side, Python takes the median of the abutted fault value at the
     data points of the abutting fault. A median above 0 gives the positive side.
     The recipe writer always stores the side.
@@ -332,7 +332,9 @@ A user saves a built model with an abut and loads it again without a solve.
   fault that has a displacement and acts on a foliation. For this case, the
   masks of no value, the displacements, the values and the unit ids agree with
   the reference with the tolerances and the selected points of SC-002 and of
-  the criterion SC-003, with the same exclusion.
+  the criterion SC-003, with the same exclusion. The new golden case MUST have
+  grid points outside the support of the abutted fault, because
+  `ex_fault_2_fault_network` has none (see "Before the plan").
 - **SC-005**: Each edit of FR-008 and FR-009, and the data edits of story 3,
   have 1 test of the features that are solved and of the frames that are not
   solved.
@@ -371,8 +373,10 @@ A user saves a built model with an abut and loads it again without a solve.
   both faults.
 - A fix of the plane sign (FR-004) can move the mask of the golden case near
   the edge of the support of the abutted fault.
-- The behaviour of the plane sign comes from a read of the Python code. No run
-  has confirmed it. The step "Before the plan" removes this risk.
+- The golden case has no points outside the support of the abutted fault, so
+  it cannot show the plane sign. A Python run on 2026-12-10 confirms the
+  defect on a synthetic case (see "Before the plan"). The new golden case of
+  the criterion SC-004 and the test of SC-010 cover these points.
 
 ## Out of scope
 
@@ -411,7 +415,31 @@ Do this step before the plan is accepted:
    copies the plane rule of Python. The difference is not added to FR-002 of
    spec 019, and the exclusion of SC-002 and SC-003 is removed.
 
-Result: not measured yet.
+Result (2026-12-10): the run confirms the defect.
+
+- Code read: `LoopStructural/utils/regions.py` lines 76-78 calculate the
+  distance as (centre - point) . normal. `PositiveRegion` (lines 100-103) and
+  `NegativeRegion` (lines 121-124) use this distance only where the value of
+  the abutted fault is not a number. `add_abutting_fault`
+  (`_fault_segment.py` lines 880-889) gives the fault normal and the fault
+  centre of the abutted fault. The recipe loader (`_recipe_loader.py` line
+  224) maps side 1 to the positive region.
+- Golden case `ex_fault_2_fault_network` (`fault_1` abuts `fault_2` on side
+  -1), grid of 100 x 100 x 50 points: 0 of 500000 points are outside the
+  support of `fault_2`. The mask of coordinate 0 of `fault_1` has 0
+  differences from the reference with the Python sign, and 0 differences with
+  the opposite sign. Thus this case cannot show the defect.
+- Synthetic case: B is the plane x = 5 with normal +x and a short support. A
+  is the plane y = 8 and extends past the support of B. At (8, 8, 5), outside
+  the support of B and on the positive side of B, Python removes A for side 1
+  and keeps A for side -1. At (8, 4, 5), inside the support and on the same
+  side, side 1 keeps A. Thus the kept side changes at the edge of the support
+  of B.
+- Conclusion: FR-004 stays. The engine fixes the sign. The difference goes
+  into the list of spec 019 FR-002 (item 7). The golden case has no points
+  outside the support of the abutted fault, so the new golden case of SC-004
+  must have such points. The synthetic case is a test with a stated expected
+  result (SC-010).
 
 ## Clarifications
 
