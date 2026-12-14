@@ -1,7 +1,8 @@
 //! The geometry, the data rows and the jobs of a fault.
 
 use super::profile::profile_of;
-use super::rows::{DataWeights, data_tables_with, grid_inputs};
+use super::rows::{data_tables_with, grid_inputs};
+use super::settings::{SharedSettings, check_shared, solve_settings};
 use super::support::{FaultSupportSettings, fault_support};
 use crate::data::PreparedData;
 use crate::definition::Definition;
@@ -9,7 +10,6 @@ use crate::error::ModelError;
 use crate::model::build::{FaultShell, Job, Orthogonal, Reference, Table, Target};
 use crate::recipe::{FaultEntry, FaultSettings, Feature, InterpolatorType, ScalarOrVec3};
 use loop_common_core::grid::StructuredGrid3D;
-use loop_common_core::interpolator::SettingValue;
 use loop_common_core::transform::RigidTransform;
 
 /// The geometry of a fault: the center, the directions and the axis lengths.
@@ -672,57 +672,53 @@ pub(crate) fn fault_instructions(
             "the setting interpolatortype = {method:?} is not supported for fault {fault}"
         )));
     }
-    let unsupported = [
-        (settings.position_tolerance.is_some(), "position_tolerance"),
-        (
-            model.position_tolerance.is_some(),
-            "position_tolerance of the model",
-        ),
-        (
-            settings.orthogonal_sample_rule.is_some(),
-            "orthogonal_sample_rule",
-        ),
-    ];
-    if let Some((_, name)) = unsupported.iter().find(|(given, _)| *given) {
-        return Err(error(format!("the setting {name} is not supported")));
-    }
-    if let Some(solver) = &settings.solver
-        && solver != "cg"
-        && solver != "native"
-    {
-        return Err(error(format!("the setting solver = {solver} is not valid")));
-    }
     let regularisation = match &settings.regularisation {
-        None => [1.0; 3],
-        Some(ScalarOrVec3::Scalar(v)) => [*v; 3],
-        Some(ScalarOrVec3::Vector(v)) => *v,
+        None => Vec::new(),
+        Some(ScalarOrVec3::Scalar(v)) => vec![*v; 3],
+        Some(ScalarOrVec3::Vector(v)) => v.to_vec(),
+    };
+    let checked = check_shared(
+        fault,
+        &SharedSettings {
+            method: InterpolatorType::FDI,
+            cgw: None,
+            cpw: settings.cpw,
+            npw: settings.npw,
+            gpw: settings.gpw,
+            tpw: settings.tpw,
+            ipw: settings.ipw,
+            regularisation: &regularisation,
+            tol: settings.tol,
+            nelements: settings.nelements,
+            buffer: settings.buffer,
+            solver: settings.solver.as_deref(),
+            solver_kwargs: settings.solver_kwargs.as_ref(),
+            position_tolerance: settings.position_tolerance.is_some(),
+            model_position_tolerance: model.position_tolerance.is_some(),
+        },
+    )?;
+    if settings.orthogonal_sample_rule.is_some() {
+        return Err(error(
+            "the setting orthogonal_sample_rule is not supported".to_string(),
+        ));
+    }
+    let weights = checked.weights;
+    let regularisation = match checked.regularisation[..] {
+        [v] => [v; 3],
+        [a, b, c] => [a, b, c],
+        _ => [1.0; 3],
     };
     let [w1, w2, w3] = [settings.w1, settings.w2, settings.w3].map(|w| w.unwrap_or(1.0));
-    let [cpw, npw, gpw, tpw, ipw] = [
-        settings.cpw,
-        settings.npw,
-        settings.gpw,
-        settings.tpw,
-        settings.ipw,
-    ]
-    .map(|w| w.unwrap_or(1.0));
     let trace_weight = settings.fault_trace_anisotropy.unwrap_or(0.0);
     let dip_weight = settings.fault_dip_anisotropy.unwrap_or(0.0);
-    let checked = [
-        ("cpw", cpw),
-        ("npw", npw),
-        ("gpw", gpw),
-        ("tpw", tpw),
-        ("ipw", ipw),
+    let fault_only = [
         ("w1", w1),
         ("w2", w2),
         ("w3", w3),
-        ("regularisation", regularisation.iter().sum()),
-        ("tol", settings.tol.unwrap_or(0.0)),
         ("fault_trace_anisotropy", trace_weight),
         ("fault_dip_anisotropy", dip_weight),
     ];
-    if let Some((name, v)) = checked.iter().find(|(_, v)| !v.is_finite()) {
+    if let Some((name, v)) = fault_only.iter().find(|(_, v)| !v.is_finite()) {
         return Err(error(format!("the setting {name} = {v} is not valid")));
     }
     let step = settings.step.unwrap_or(10);
@@ -811,26 +807,14 @@ pub(crate) fn fault_instructions(
     }
 
     // The settings of the solver, as for a foliation.
-    let side = (0..3).fold(0.0, |s: f64, k| s.max(bbox.maximum[k] - bbox.origin[k]));
-    let tol = SettingValue::Float(settings.tol.unwrap_or(1e-10 * side));
-    let kwargs = settings.solver_kwargs.as_ref();
     let nodes: usize = grid.nsteps.iter().product();
-    let max_iter = kwargs.and_then(|k| k.maxiter).unwrap_or(10 * nodes as i64);
-    let solver_settings: Vec<(String, SettingValue)> =
-        [("max_iter".to_string(), SettingValue::Int(max_iter))]
-            .into_iter()
-            .chain([("tol".to_string(), tol)])
-            .chain(
-                kwargs
-                    .and_then(|k| k.rtol)
-                    .map(|v| ("rtol".to_string(), SettingValue::Float(v))),
-            )
-            .chain(
-                kwargs
-                    .and_then(|k| k.atol)
-                    .map(|v| ("atol".to_string(), SettingValue::Float(v))),
-            )
-            .collect();
+    let solver_settings = solve_settings(
+        settings.solver_kwargs.as_ref(),
+        settings.tol,
+        bbox,
+        None,
+        nodes,
+    );
 
     // The orthogonality and the anisotropy rows.
     let scale = (0..3)
@@ -876,13 +860,6 @@ pub(crate) fn fault_instructions(
         }
     }
 
-    let weights = DataWeights {
-        cpw,
-        npw,
-        gpw,
-        tpw,
-        ipw,
-    };
     let mut jobs = Vec::with_capacity(3);
     for (c, (table, orthogonal)) in tables.into_iter().zip(orthogonal).enumerate() {
         let mut inputs = grid_inputs(fault, &table, &grid, &weights, regularisation[c])?;

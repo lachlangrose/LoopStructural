@@ -30,8 +30,24 @@ The keys of a file are:
 The script writes nothing for a file that exists, unless you give ``--force``. If Python
 fails for a case, it writes ``<case>__<method>.failed.json`` with the error and goes on.
 
+With ``--npz`` the script writes the solved references. It builds each case and method
+once (no ``gauss4`` build) and writes ``<case>__<method>.npz`` in the same folder. It also
+writes the JSON file of a fault when that file is missing. The keys of an ``.npz`` file are:
+
+- ``points::<fault>``: the centres of the cells of a (20, 20, 10) grid in the world box of
+  the Python support of the fault, x slowest. For P2 this box is the model box with the
+  buffer.
+- ``frame::<fault>::<c>`` for c in 0, 1, 2: ``model[fault][c].evaluate_value`` at these
+  points.
+- ``model_points``: the centres of the cells of a (20, 20, 10) grid in the model box.
+- ``displacement::<fault>``: ``model[fault].evaluate_displacement(model_points)``.
+- ``ids``: ``model.evaluate_model(model_points)``, only for the cases of ``IDS_CASES``.
+
+If Python fails, the script writes ``<case>__<method>.failed.json`` and goes on. It does
+not write an ``.npz`` file that exists, unless you give ``--force``.
+
 Run it from the repository root:
-``python tests/native/make_mesh_fault_fixtures.py [--force]``
+``python tests/native/make_mesh_fault_fixtures.py [--force] [--npz]``
 """
 
 from __future__ import annotations
@@ -72,6 +88,10 @@ METHODS = ("PLI", "P2")
 GAUSS_CASE = "an_fault_throw"
 #: Mesh order of each method.
 ORDER = {"PLI": 1, "P2": 2}
+#: The cases that also have the ``ids`` of the model in the ``.npz`` file.
+IDS_CASES = ("an_fault_throw", "an_fault_tip", "ex_basic_7_fault_parameters_a")
+#: The cell count of the grids of the points of an ``.npz`` file.
+GRID = (20, 20, 10)
 
 
 @contextlib.contextmanager
@@ -381,7 +401,115 @@ def _run(case: str, method: str, sample_rule: str | None, out: pathlib.Path, for
     return 0
 
 
-def main(out: pathlib.Path = OUT, force: bool = False) -> int:
+def _grid(lower: np.ndarray, upper: np.ndarray) -> np.ndarray:
+    """Return the cell centres of a grid of ``GRID`` cells, x slowest.
+
+    Parameters
+    ----------
+    lower : numpy.ndarray
+        The lower corner of the box, shape (3,).
+    upper : numpy.ndarray
+        The upper corner of the box, shape (3,).
+
+    Returns
+    -------
+    numpy.ndarray
+        The points, shape (``prod(GRID)``, 3).
+    """
+    axes = [lo + (np.arange(n) + 0.5) * (hi - lo) / n for lo, hi, n in zip(lower, upper, GRID)]
+    x, y, z = np.meshgrid(*axes, indexing="ij")
+    return np.column_stack([x.ravel(), y.ravel(), z.ravel()])
+
+
+def _arrays(model: GeologicalModel, case: str, faults: list) -> dict:
+    """Make the arrays of the ``.npz`` file of a built case.
+
+    Parameters
+    ----------
+    model : GeologicalModel
+        The model. The faults are built.
+    case : str
+        Name of the case folder.
+    faults : list of str
+        The names of the faults.
+
+    Returns
+    -------
+    dict
+        The arrays, with the keys that the module docstring gives.
+    """
+    box = model.bounding_box
+    model_points = _grid(np.asarray(box.origin), np.asarray(box.maximum))
+    arrays = {"model_points": model_points}
+    for fault in faults:
+        # The world box of the support is the extent of its nodes. For P2 it is the model
+        # box with the buffer.
+        nodes = np.asarray(model[fault].builder.builders[0].interpolator.support.nodes)
+        points = _grid(nodes.min(axis=0), nodes.max(axis=0))
+        arrays[f"points::{fault}"] = points
+        for c in range(3):
+            arrays[f"frame::{fault}::{c}"] = np.asarray(
+                model[fault][c].evaluate_value(points), dtype=float
+            )
+        arrays[f"displacement::{fault}"] = np.asarray(
+            model[fault].evaluate_displacement(model_points), dtype=float
+        )
+    if case in IDS_CASES:
+        arrays["ids"] = np.asarray(model.evaluate_model(model_points))
+    return arrays
+
+
+def _run_npz(case: str, method: str, out: pathlib.Path, force: bool) -> int:
+    """Write the ``.npz`` file of one case and one method, and the missing JSON files.
+
+    Parameters
+    ----------
+    case : str
+        Name of the case folder.
+    method : str
+        ``PLI`` or ``P2``.
+    out : pathlib.Path
+        Output folder.
+    force : bool
+        If true, write the ``.npz`` file when it exists.
+
+    Returns
+    -------
+    int
+        1 if Python failed, else 0.
+    """
+    path = out / f"{case}__{method}.npz"
+    if path.exists() and not force:
+        return 0
+    faults = fixtures.FAULT_CASES[case]
+    try:
+        model, contents = build_case(case, method)
+        arrays = _arrays(model, case, faults)
+    except Exception as error:  # noqa: BLE001 - the error text goes in the file
+        _write(
+            out / f"{case}__{method}.failed.json",
+            {"case": case, "method": method, "error": f"{type(error).__name__}: {error}"},
+        )
+        print(f"failed {case} {method}: {error}")
+        return 1
+    for fault in faults:
+        json_path = out / f"{case}__{fault}__{method}.json"
+        if not json_path.exists():
+            _write(json_path, contents[fault])
+            print(f"wrote {json_path.name}")
+    np.savez_compressed(path, **arrays)
+    print(f"wrote {path.name}")
+    for fault in faults:
+        for c in range(3):
+            if not np.isfinite(arrays[f"frame::{fault}::{c}"]).any():
+                print(f"warning {case} {method}: no finite value for {fault} frame {c}")
+        displacement = arrays[f"displacement::{fault}"]
+        if not (np.isfinite(displacement) & (displacement != 0)).any():
+            print(f"warning {case} {method}: no displacement of {fault} is finite and not 0")
+    return 0
+
+
+def main(out: pathlib.Path = OUT, force: bool = False, npz: bool = False) -> int:
     """Write the reference files.
 
     Parameters
@@ -390,6 +518,9 @@ def main(out: pathlib.Path = OUT, force: bool = False) -> int:
         Output folder.
     force : bool, optional
         If true, write the files that exist.
+    npz : bool, optional
+        If true, write the solved ``.npz`` files (one build for each case and method) and
+        not the ``gauss4`` files.
 
     Returns
     -------
@@ -398,6 +529,11 @@ def main(out: pathlib.Path = OUT, force: bool = False) -> int:
     """
     out.mkdir(parents=True, exist_ok=True)
     failed = 0
+    if npz:
+        for case in MESH_CASES:
+            for method in METHODS:
+                failed += _run_npz(case, method, out, force)
+        return failed
     for case in MESH_CASES:
         for method in METHODS:
             failed += _run(case, method, None, out, force)
@@ -409,4 +545,6 @@ def main(out: pathlib.Path = OUT, force: bool = False) -> int:
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--force", action="store_true", help="write the files that exist")
-    sys.exit(0 if main(force=parser.parse_args().force) == 0 else 1)
+    parser.add_argument("--npz", action="store_true", help="write the solved .npz files")
+    args = parser.parse_args()
+    sys.exit(0 if main(force=args.force, npz=args.npz) == 0 else 1)

@@ -13,7 +13,13 @@
     },
     {
       "wave": 2,
-      "base": "40a876adfc1a618784dd323153897ae46395397b"
+      "base": "40a876adfc1a618784dd323153897ae46395397b",
+      "commit": "1fe91b2f9fe4c074ce4a59d958f4d2a6a0613e8f",
+      "review": "pass"
+    },
+    {
+      "wave": 3,
+      "base": "1fe91b2f9fe4c074ce4a59d958f4d2a6a0613e8f"
     }
   ],
   "runs": {
@@ -39,6 +45,11 @@
       {
         "model": "sonnet",
         "result": "pass"
+      },
+      {
+        "model": "haiku",
+        "result": "pass",
+        "note": "fix: doc line (clippy)"
       }
     ],
     "T008": [
@@ -52,13 +63,47 @@
         "model": "haiku",
         "result": "pass"
       }
+    ],
+    "T004": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T006": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T009": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T013": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T015": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
     ]
   },
   "findings": {
-    "found": 0,
+    "found": 4,
     "rejected": 0,
     "dropped": 0,
-    "fixed": 0,
-    "open_minor": []
+    "fixed": 1,
+    "open_minor": [
+      "W2 T002: allow(dead_code) on the 2 stub structs (T004 must remove all 4)",
+      "W2 T003: model position_tolerance row checks only the word, not 'position_tolerance of the model'",
+      "W2 T008: mesh_faults fixtures are 42 MB of JSON in git"
+    ]
   }
 }

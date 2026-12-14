@@ -123,7 +123,6 @@ fn data_points() -> Vec<[f64; 3]> {
 }
 
 /// The JSON text of a foliation with the faults `faults` and the method `method`. The value
-
 /// of a row is `value(p)`. The normal rows point up.
 fn layered(name: &str, method: &str, faults: &[&str], value: impl Fn([f64; 3]) -> f64) -> String {
     let mut rows = Vec::new();

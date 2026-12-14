@@ -16,12 +16,10 @@ use crate::recipe::{Feature, FoliationEntry, InterpolatorType, Recipe, ScalarSet
 pub(crate) use fault::fault_instructions;
 pub use fault::{FaultGeometry, FaultInstructions};
 use loop_common_core::grid::StructuredGrid3D;
-use loop_common_core::interpolator::SettingValue;
-use loop_common_core::mesh::Order;
 use loop_common_core::transform::RigidTransform;
 pub(crate) use profile::profile_of;
-use rows::{DataWeights, data_tables, grid_inputs, mesh_inputs};
-use settings::mesh_order;
+use rows::{data_tables, grid_inputs, mesh_inputs};
+use settings::{CheckedSettings, SharedSettings, check_shared, solve_settings};
 use std::collections::BTreeSet;
 use support::{mesh_job, support_geometry};
 
@@ -221,55 +219,37 @@ pub(crate) fn make_job(
         reason,
     };
     let settings = entry.settings.as_ref().unwrap_or(&NO_SETTINGS);
-    let order = mesh_order(settings.interpolatortype.unwrap_or(InterpolatorType::FDI))
-        .map_err(|name| error(format!("the method {name} is not supported")))?;
+    let regularisation = settings.regularisation;
+    let checked = check_shared(
+        feature,
+        &SharedSettings {
+            method: settings.interpolatortype.unwrap_or(InterpolatorType::FDI),
+            cgw: settings.cgw,
+            cpw: settings.cpw,
+            npw: settings.npw,
+            gpw: settings.gpw,
+            tpw: settings.tpw,
+            ipw: settings.ipw,
+            regularisation: regularisation.as_slice(),
+            tol: settings.tol,
+            nelements: settings.nelements,
+            buffer: settings.buffer,
+            solver: settings.solver.as_deref(),
+            solver_kwargs: settings.solver_kwargs.as_ref(),
+            position_tolerance: settings.position_tolerance.is_some(),
+            model_position_tolerance: model.position_tolerance.is_some(),
+        },
+    )?;
+    let CheckedSettings {
+        order,
+        weights,
+        cgw,
+        regularisation,
+        nelements,
+        buffer,
+    } = checked;
+    let regularisation = regularisation[0];
     let kwargs = settings.solver_kwargs.as_ref();
-    let unsupported = [
-        (order.is_none() && settings.cgw.is_some(), "cgw"),
-        (order.is_some() && settings.ipw.is_some(), "ipw"),
-        (settings.position_tolerance.is_some(), "position_tolerance"),
-        (
-            model.position_tolerance.is_some(),
-            "position_tolerance of the model",
-        ),
-    ];
-    if let Some((_, name)) = unsupported.iter().find(|(given, _)| *given) {
-        return Err(error(format!("the setting {name} is not supported")));
-    }
-    if let Some(solver) = &settings.solver
-        && solver != "cg"
-        && solver != "native"
-    {
-        return Err(error(format!("the setting solver = {solver} is not valid")));
-    }
-    // A weight that is not valid would remove data or become 0 with no message.
-    let mesh_without_cgw = order.is_some() && settings.cgw.is_none();
-    let weights = [
-        ("cpw", settings.cpw, false),
-        ("npw", settings.npw, false),
-        ("gpw", settings.gpw, false),
-        ("tpw", settings.tpw, false),
-        ("ipw", settings.ipw, false),
-        ("cgw", settings.cgw, true),
-        ("regularisation", settings.regularisation, mesh_without_cgw),
-        ("tol", settings.tol, false),
-    ];
-    for (name, value, not_negative) in weights {
-        if let Some(v) = value
-            && (!v.is_finite() || (not_negative && v < 0.0))
-        {
-            return Err(error(format!("the setting {name} = {v} is not valid")));
-        }
-    }
-    let nelements = settings.nelements.unwrap_or(10_000.0);
-    if !(nelements.is_finite() && nelements > 0.0) {
-        let reason = format!("the setting nelements = {nelements} is not valid");
-        return Err(error(reason));
-    }
-    let buffer = settings.buffer.unwrap_or(0.2);
-    if !(buffer.is_finite() && buffer >= 0.0) {
-        return Err(error(format!("the setting buffer = {buffer} is not valid")));
-    }
 
     let bbox = &model.bounding_box;
     let support_error = |e: ModelError| {
@@ -281,66 +261,33 @@ pub(crate) fn make_job(
     let support = support_geometry(bbox, buffer, nelements, faults).map_err(support_error)?;
     let (data, excluded) = data_tables(feature, &def.prepared_data(feature)?, frame.as_ref())?;
 
-    let regularisation = settings.regularisation.unwrap_or(1.0);
-    let [cpw, npw, gpw, tpw] =
-        [settings.cpw, settings.npw, settings.gpw, settings.tpw].map(|w| w.unwrap_or(1.0));
-    let mut max_iter = kwargs.and_then(|k| k.maxiter);
-    let (grid, mesh, mut inputs) = match order {
+    let bbox_nodes = |nodes: usize| solve_settings(kwargs, settings.tol, bbox, order, nodes);
+    let (grid, mesh, mut inputs, solver_settings) = match order {
         None => {
-            let weights = DataWeights {
-                cpw,
-                npw,
-                gpw,
-                tpw,
-                ipw: settings.ipw.unwrap_or(1.0),
-            };
             let inputs = grid_inputs(feature, &data, &support, &weights, regularisation)?;
             let nodes: usize = support.nsteps.iter().product();
-            max_iter = max_iter.or(Some(10 * nodes as i64));
-            (support, None, inputs)
+            (support, None, inputs, bbox_nodes(nodes))
         }
         Some(order) => {
             let inputs = mesh_inputs(feature, &data)?;
-            let weights = MeshWeights {
-                cgw: settings.cgw.unwrap_or(regularisation),
-                cpw,
-                npw,
-                gpw,
-                tpw,
+            let mesh_weights = MeshWeights {
+                cgw: cgw.unwrap_or(regularisation),
+                cpw: weights.cpw,
+                npw: weights.npw,
+                gpw: weights.gpw,
+                tpw: weights.tpw,
                 steepness: 0.01,
                 quadrature_points: None,
             };
-            let mesh = mesh_job(&support, order, frame, weights).map_err(support_error)?;
-            // A P2 solve needs more iterations than the default of the solver. A P1 job
-            // has no `max_iter`, as in Python.
-            if order == Order::P2 {
-                max_iter = max_iter.or(Some(10 * mesh.support.nodes().len() as i64));
-            }
+            let mesh = mesh_job(&support, order, frame, mesh_weights).map_err(support_error)?;
+            let solver_settings = bbox_nodes(mesh.support.nodes().len());
             // Python gives this grid to each mesh job. The mesh is the support.
             let placeholder = StructuredGrid3D::new([0.0; 3], [2; 3], [1.0; 3]);
-            (placeholder, Some(mesh), inputs)
+            (placeholder, Some(mesh), inputs, solver_settings)
         }
     };
-
-    // The default tolerance is relative to the largest side of the model box.
-    let side = (0..3).fold(0.0, |s: f64, k| s.max(bbox.maximum[k] - bbox.origin[k]));
-    let tol = SettingValue::Float(settings.tol.unwrap_or(1e-10 * side));
     inputs.ridge_factor = Some(1e-8);
-    inputs.settings = max_iter
-        .map(|n| ("max_iter".to_string(), SettingValue::Int(n)))
-        .into_iter()
-        .chain([("tol".to_string(), tol)])
-        .chain(
-            kwargs
-                .and_then(|k| k.rtol)
-                .map(|v| ("rtol".to_string(), SettingValue::Float(v))),
-        )
-        .chain(
-            kwargs
-                .and_then(|k| k.atol)
-                .map(|v| ("atol".to_string(), SettingValue::Float(v))),
-        )
-        .collect();
+    inputs.settings = solver_settings;
 
     let job = Job {
         target: Target::Feature(slot),

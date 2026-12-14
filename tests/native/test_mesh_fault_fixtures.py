@@ -7,6 +7,8 @@ import json
 import math
 from pathlib import Path
 
+import numpy as np
+
 SCRIPT = Path(__file__).resolve().parent / "make_mesh_fault_fixtures.py"
 _spec = importlib.util.spec_from_file_location("make_mesh_fault_fixtures", SCRIPT)
 fixtures = importlib.util.module_from_spec(_spec)
@@ -101,3 +103,38 @@ def test_a_new_build_gives_the_same_numbers() -> None:
     _model, contents = fixtures.build_case("an_fault_throw", "PLI")
     old = json.loads((fixtures.OUT / "an_fault_throw__fault__PLI.json").read_text())
     _compare(contents["fault"], old, "an_fault_throw__fault__PLI")
+
+
+def test_there_is_one_npz_for_each_case_and_method() -> None:
+    """Each case and method has its ``.npz`` file or a ``.failed.json`` file (SC-002)."""
+    names = {p.name for p in fixtures.OUT.iterdir()}
+    for case in fixtures.MESH_CASES:
+        for method in fixtures.METHODS:
+            assert (
+                f"{case}__{method}.npz" in names or f"{case}__{method}.failed.json" in names
+            ), f"{case} {method}"
+
+
+def test_the_npz_files_have_the_arrays_and_sizes() -> None:
+    """The arrays of each ``.npz`` file exist, their sizes agree and some values are finite."""
+    n_points = int(np.prod(fixtures.GRID))
+    for path in fixtures.OUT.glob("*.npz"):
+        case = path.name.split("__")[0]
+        with np.load(path) as data:
+            expected = {"model_points"}
+            assert data["model_points"].shape == (n_points, 3), path.name
+            for fault in fixtures.fixtures.FAULT_CASES[case]:
+                expected |= {f"points::{fault}", f"displacement::{fault}"}
+                expected |= {f"frame::{fault}::{c}" for c in range(3)}
+                assert data[f"points::{fault}"].shape == (n_points, 3), path.name
+                assert data[f"displacement::{fault}"].shape == (n_points,), path.name
+                finite = 0
+                for c in range(3):
+                    frame = data[f"frame::{fault}::{c}"]
+                    assert frame.shape == (n_points,), path.name
+                    finite += int(np.isfinite(frame).sum())
+                assert finite > 0, path.name
+            if case in fixtures.IDS_CASES:
+                expected.add("ids")
+                assert data["ids"].shape == (n_points,), path.name
+            assert set(data.files) == expected, path.name

@@ -48,6 +48,16 @@ The spec has no open `[NEEDS CLARIFICATION]` item. The decisions of the spec
   The element order of the Python mesh: cell by cell, x fastest, 5 tetrahedra
   for each cell, the centre tetrahedron first. The fixtures in
   `tests/data/mesh_faults/` are the reference.
+- Not verified item (method list error names the fault): option A, decided by
+  the managing session for the maintainer, 2026-12-14. T013 found that the load
+  error for `interpolatortype: [PLI, FDI, FDI]` gives only the index
+  ("recipe error at model.features[0]: ..."). T016 changes the error text only
+  in `src/recipe.rs` (and the v2 conversion file only if the v2 path cannot
+  carry the name without it): a load error inside a feature entry names the
+  feature, for example "recipe error at model.features[0] (fault 'fault'):
+  ...". The index and the serde detail stay in the text. If the name is not
+  known at that point, the index alone stays. No change of what the reader
+  accepts, of the schema or of the fixtures.
 - OP2: default accepted by the orchestrator, 2026-12-10.
 - OP3: default accepted by the orchestrator, 2026-12-10.
 - OP4: default accepted by the orchestrator, 2026-12-10.

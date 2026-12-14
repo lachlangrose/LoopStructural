@@ -69,7 +69,7 @@
     Expected texts (foliation rule): "the setting {name} = {v} is not valid", "the setting {name} is not supported", "the setting solver = lu is not valid". Default `max_iter` for FDI is `10 * grid nodes` (grids differ, so compare only names and the `tol`, `rtol`, `atol` values for that row).
     YAML is needed for `.nan`: use the parse helpers of `tests/instructions.rs`. Test names start with `fdi_`.
 
-- [ ] T004 [US4] [M] Implement `check_shared` and `solve_settings`, and use them in `make_job` and `fault_instructions` (plan D1).
+- [x] T004 [US4] [M] Implement `check_shared` and `solve_settings`, and use them in `make_job` and `fault_instructions` (plan D1).
   - Files: `packages/loop_model_core/src/instructions/settings.rs`, `packages/loop_model_core/src/instructions/mod.rs`, `packages/loop_model_core/src/instructions/fault.rs`
   - Needs: T002, T003
   - Wave: 3
@@ -92,7 +92,7 @@
     `s2_frame_query_errors`: unknown name gives `UnknownFeature`; a foliation name gives `UnknownFeature`; coordinate 3 gives `UnknownFeature` with name `f__3`; a fault before `update` gives the not-built error (as `evaluate_fault_displacement`).
     Signature: `pub fn evaluate_fault_frame(&self, fault: &str, coordinate: usize, points: &[f64]) -> Result<Vec<f64>, ModelError>`; field `pub build_seconds: Vec<(String, f64)>`.
 
-- [ ] T006 [US1] [M] Add `UpdateReport::build_seconds` and `Model::evaluate_fault_frame` (plan D3).
+- [x] T006 [US1] [M] Add `UpdateReport::build_seconds` and `Model::evaluate_fault_frame` (plan D3).
   - Files: `packages/loop_model_core/src/api.rs`
   - Needs: T005
   - Wave: 3
@@ -128,7 +128,7 @@
     Write nothing for a file that exists, unless `--force`. If Python fails for a case, write `<case>__<method>.failed.json` with the error and go on.
     The test: keys and sizes of each file; a new run of `an_fault_throw` PLI gives the same numbers within 1e-12. Rules: numpy docstrings, type hints, py39, `black`.
 
-- [ ] T009 [US1] [M] Write the Python solved references of the 8 mesh fault cases (SC-002, SC-003, SC-004).
+- [x] T009 [US1] [M] Write the Python solved references of the 8 mesh fault cases (SC-002, SC-003, SC-004).
   - Files: `tests/native/make_mesh_fault_fixtures.py`, `tests/native/test_mesh_fault_fixtures.py`, `packages/loop_model_core/tests/data/mesh_faults/`
   - Needs: T008
   - Wave: 3
@@ -166,7 +166,7 @@
     `mesh_frame`: `support::mesh_job(grid, order, frame, placeholder MeshWeights)`; keep `support` and `extra`; for each pair `(r, w)` of coordinate `c`: `Orthogonal { reference: reference(r), points, weight: w * factor, scale: settings.scale }` with the points of `element_samples(&support, settings.step, settings.sample_rule)`.
     Do not change `fault.rs` (T016 uses `frame_pairs` there). Rules: `///` docs; clippy, fmt.
 
-- [ ] T013 [P] [US1] [M] Test: the mesh fault instructions equal the Python references (SC-001, SC-012, SC-017, FR-003, FR-005).
+- [x] T013 [P] [US1] [M] Test: the mesh fault instructions equal the Python references (SC-001, SC-012, SC-017, FR-003, FR-005).
   - Files: `packages/loop_model_core/tests/instructions_mesh_fault.rs`
   - Needs: T008
   - Wave: 3
@@ -186,7 +186,7 @@
     Add `rules_fault_method_pli_and_p2_give_mesh_jobs`: for "PLI" and "P2", `built(&recipe)` (helper of the file) gives 3 jobs with `mesh.is_some()`; P2 jobs have `mesh.support.order() == Order::P2`.
     Use the helpers `base_recipe`, `set_setting`, `failure`, `built` of the file.
 
-- [ ] T015 [P] [US4] [M] Test: a PLI or P2 fault and a foliation of the same method get the same check of each shared setting (SC-010, mesh part).
+- [x] T015 [P] [US4] [M] Test: a PLI or P2 fault and a foliation of the same method get the same check of each shared setting (SC-010, mesh part).
   - Files: `packages/loop_model_core/tests/instructions_settings.rs`
   - Needs: T003
   - Wave: 3
@@ -197,7 +197,7 @@
     Compare the `reason` of `ModelError::Instructions`, or the `inputs.settings` of each job.
 
 - [ ] T016 [US1] [M] Implement the mesh fault instructions and the mesh count of the fault support (plan D5, OP1).
-  - Files: `packages/loop_model_core/src/instructions/fault.rs`, `packages/loop_model_core/src/instructions/support.rs`
+  - Files: `packages/loop_model_core/src/instructions/fault.rs`, `packages/loop_model_core/src/instructions/support.rs`, `packages/loop_model_core/src/recipe.rs`
   - Needs: T004, T012, T013, T014, T015
   - Wave: 8
   - Done when: `cargo test --release --test instructions_mesh_fault`, `--test instructions_fault` and `--test instructions_settings` pass in `packages/loop_model_core`, and `cargo test --release` passes.
@@ -206,6 +206,7 @@
     Job c: `target: Target::FaultMember { fault: index, coordinate: c }`, `name: "<fault>__<c>"`, `grid: StructuredGrid3D::new([0.0; 3], [2; 3], [1.0; 3])`, `mesh: Some(MeshJob { support: shared Arc, extra, weights: MeshWeights { cgw: regularisation[c], cpw, npw, gpw, tpw, steepness: 0.01, quadrature_points: None }, fold: None })`, `inputs.settings = solve_settings(.., Some(order), mesh nodes)`, `ridge_factor = Some(1e-8)`, `warm_start: false`, `feature: None`.
     The FDI path uses `frame_pairs` for its pairs (no change of result). Rules: `///` docs; clippy, fmt.
     OP1 answer (plan "Answers", from T008): copy Python, not the default rule. PLI: box = the FDI fault box, cells about `N0 = 5 * cells of G0`. P2: box = the model box with buffer 0.2 (not the fault box), elements about `N0` (cells about the cells of `G0`). Match the support numbers of the `tests/data/mesh_faults/*.json` files (`origin`, `step`, `cells`, `n_nodes`, `n_elements`).
+    Method list error (plan "Answers", option A): in `recipe.rs` change only the error text, so that a load error inside a feature entry names the feature, for example "recipe error at model.features[0] (fault 'fault'): ...". Keep the index and the serde detail. If the name is not known at that point, keep the index alone. Do not change what the reader accepts, the schema or the fixtures; if the change needs more than error text, or needs the v2 conversion file, stop and report. Test: `instructions_mesh_fault a_method_list_fails_at_the_load_with_the_fault_name`.
 
 ## Phase 5: Stage S4, build of a mesh fault (US1)
 

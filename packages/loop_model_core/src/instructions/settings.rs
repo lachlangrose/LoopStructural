@@ -7,7 +7,6 @@ use loop_common_core::interpolator::SettingValue;
 use loop_common_core::mesh::Order;
 
 /// The settings of a feature, as the recipe gives them.
-#[allow(dead_code)]
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct SharedSettings<'a> {
     pub method: InterpolatorType,
@@ -28,7 +27,6 @@ pub(crate) struct SharedSettings<'a> {
 }
 
 /// The settings after the check, with the defaults applied.
-#[allow(dead_code)]
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) struct CheckedSettings {
     pub order: Option<Order>,
@@ -55,17 +53,96 @@ pub(crate) fn mesh_order(method: InterpolatorType) -> Result<Option<Order>, &'st
 
 /// Check the settings that a fault and a foliation share. Return the settings with the
 /// defaults applied, or the error of the first setting that is not valid.
-#[allow(dead_code)]
 pub(crate) fn check_shared(
     feature: &str,
     s: &SharedSettings,
 ) -> Result<CheckedSettings, ModelError> {
-    let _ = (feature, s);
-    todo!()
+    let error = |reason: String| ModelError::Instructions {
+        feature: feature.to_string(),
+        reason,
+    };
+    // `solve_settings` reads the solver keywords. No check applies to them here.
+    let _ = s.solver_kwargs;
+    let order = mesh_order(s.method)
+        .map_err(|name| error(format!("the method {name} is not supported")))?;
+    let unsupported = [
+        (order.is_none() && s.cgw.is_some(), "cgw"),
+        (order.is_some() && s.ipw.is_some(), "ipw"),
+        (s.position_tolerance, "position_tolerance"),
+        (
+            s.model_position_tolerance,
+            "position_tolerance of the model",
+        ),
+    ];
+    if let Some((_, name)) = unsupported.iter().find(|(given, _)| *given) {
+        return Err(error(format!("the setting {name} is not supported")));
+    }
+    if let Some(solver) = s.solver
+        && solver != "cg"
+        && solver != "native"
+    {
+        return Err(error(format!("the setting solver = {solver} is not valid")));
+    }
+    // A weight that is not valid would remove data or become 0 with no message.
+    let mesh_without_cgw = order.is_some() && s.cgw.is_none();
+    let weights = [
+        ("cpw", s.cpw, false),
+        ("npw", s.npw, false),
+        ("gpw", s.gpw, false),
+        ("tpw", s.tpw, false),
+        ("ipw", s.ipw, false),
+        ("cgw", s.cgw, true),
+    ];
+    let regularisation = s
+        .regularisation
+        .iter()
+        .map(|v| ("regularisation", Some(*v), mesh_without_cgw));
+    let checked = weights
+        .into_iter()
+        .chain(regularisation)
+        .chain([("tol", s.tol, false)]);
+    for (name, value, not_negative) in checked {
+        if let Some(v) = value
+            && (!v.is_finite() || (not_negative && v < 0.0))
+        {
+            return Err(error(format!("the setting {name} = {v} is not valid")));
+        }
+    }
+    let nelements = s.nelements.unwrap_or(10_000.0);
+    if !(nelements.is_finite() && nelements > 0.0) {
+        let reason = format!("the setting nelements = {nelements} is not valid");
+        return Err(error(reason));
+    }
+    let buffer = s.buffer.unwrap_or(0.2);
+    if !(buffer.is_finite() && buffer >= 0.0) {
+        return Err(error(format!("the setting buffer = {buffer} is not valid")));
+    }
+    let [cpw, npw, gpw, tpw, ipw] = [s.cpw, s.npw, s.gpw, s.tpw, s.ipw].map(|w| w.unwrap_or(1.0));
+    let regularisation = if s.regularisation.is_empty() {
+        vec![1.0]
+    } else {
+        s.regularisation.to_vec()
+    };
+    Ok(CheckedSettings {
+        order,
+        weights: DataWeights {
+            cpw,
+            npw,
+            gpw,
+            tpw,
+            ipw,
+        },
+        cgw: s.cgw,
+        regularisation,
+        nelements,
+        buffer,
+    })
 }
 
 /// Return the solver settings of a job: the names and values for the interpolator.
-#[allow(dead_code)]
+///
+/// `nodes` is the number of nodes of the support. The default `max_iter` is 10 times
+/// `nodes` for a grid and for a P2 mesh. A P1 mesh has no default `max_iter`, as in Python.
 pub(crate) fn solve_settings(
     kwargs: Option<&SolverKwargs>,
     tol: Option<f64>,
@@ -73,6 +150,27 @@ pub(crate) fn solve_settings(
     order: Option<Order>,
     nodes: usize,
 ) -> Vec<(String, SettingValue)> {
-    let _ = (kwargs, tol, bbox, order, nodes);
-    todo!()
+    let default_max_iter = match order {
+        Some(Order::P1) => None,
+        _ => Some(10 * nodes as i64),
+    };
+    let max_iter = kwargs.and_then(|k| k.maxiter).or(default_max_iter);
+    // The default tolerance is relative to the largest side of the model box.
+    let side = (0..3).fold(0.0, |s: f64, k| s.max(bbox.maximum[k] - bbox.origin[k]));
+    let tol = SettingValue::Float(tol.unwrap_or(1e-10 * side));
+    max_iter
+        .map(|n| ("max_iter".to_string(), SettingValue::Int(n)))
+        .into_iter()
+        .chain([("tol".to_string(), tol)])
+        .chain(
+            kwargs
+                .and_then(|k| k.rtol)
+                .map(|v| ("rtol".to_string(), SettingValue::Float(v))),
+        )
+        .chain(
+            kwargs
+                .and_then(|k| k.atol)
+                .map(|v| ("atol".to_string(), SettingValue::Float(v))),
+        )
+        .collect()
 }
