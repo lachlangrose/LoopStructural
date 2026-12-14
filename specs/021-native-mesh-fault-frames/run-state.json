@@ -57,7 +57,9 @@
     },
     {
       "wave": 9,
-      "base": "e7315b29e629535cb13dabbdbe98e99d4d5980eb"
+      "base": "e7315b29e629535cb13dabbdbe98e99d4d5980eb",
+      "commit": "a8783baed5c5e940f44000237adeed1fbf13dbb4",
+      "review": "pass"
     }
   ],
   "runs": {
@@ -238,8 +240,8 @@
     ]
   },
   "findings": {
-    "found": 18,
-    "rejected": 0,
+    "found": 21,
+    "rejected": 2,
     "dropped": 0,
     "fixed": 5,
     "open_minor": [
@@ -255,7 +257,11 @@
       "W6 T020: s5_edit_ 'did change' checks use != on Vec<f64> (NaN makes them true)",
       "W7 T012: element_samples panics on step 0 (step_by(0)); caller must keep step >= 1",
       "W8 T016: P2 fault mesh is built twice (first-use, then sorted numbering)",
-      "W8 T013: chain_index by recipe position matches the engine only for faults in recipe order (one-fault fixtures today)"
+      "W8 T013: chain_index by recipe position matches the engine only for faults in recipe order (one-fault fixtures today)",
+      "W9 T018: build.rs uses the literal \"scaled_stop\", not the constant SCALED_STOP"
+    ],
+    "notes": [
+      "W9: 2 minors rejected as decided (scaled_stop not in caps.settings, accepted in plan Answers; check_frame and recipe ids test changes, decided by the managing session)"
     ]
   },
   "diagnoses": [
