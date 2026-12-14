@@ -35,6 +35,19 @@ The spec has no open `[NEEDS CLARIFICATION]` item. The decisions of the spec
 <!-- The maintainer writes the answers to OP1 to OP4 here. -->
 
 - OP1: default accepted by the orchestrator, 2026-12-10.
+- OP1, result of T008 (2026-12-14): Python differs from the default rule, so
+  copy Python (rule of OP1). Elements are always `5 * cells`. PLI: the
+  support box is the FDI fault box; the cell count is about `N0 = 5 *` the
+  cells of `G0` (elements about 25 times the FDI cells). P2: the support box is
+  the model box with the buffer 0.2 (not the fault box; the `origin` attribute
+  of the Python P2 support is stale, node 0 is the real origin); the element
+  count is about `N0`, thus the cells are about the cells of `G0`. Numbers
+  (FDI cells; PLI cells; P2 cells): an_fault_throw 10368, 41x41x31, 25x25x17;
+  an_fault_tip 9500, 44x35x33, 25x25x17; ex_fault_1_fault_only 9880,
+  44x33x35, 25x25x17; ex_basic_7_fault_parameters_a 10166, 45x39x30, 29x29x13.
+  The element order of the Python mesh: cell by cell, x fastest, 5 tetrahedra
+  for each cell, the centre tetrahedron first. The fixtures in
+  `tests/data/mesh_faults/` are the reference.
 - OP2: default accepted by the orchestrator, 2026-12-10.
 - OP3: default accepted by the orchestrator, 2026-12-10.
 - OP4: default accepted by the orchestrator, 2026-12-10.

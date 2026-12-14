@@ -3,6 +3,7 @@
 mod fault;
 mod profile;
 mod rows;
+mod settings;
 mod support;
 
 use crate::definition::Definition;
@@ -20,6 +21,7 @@ use loop_common_core::mesh::Order;
 use loop_common_core::transform::RigidTransform;
 pub(crate) use profile::profile_of;
 use rows::{DataWeights, data_tables, grid_inputs, mesh_inputs};
+use settings::mesh_order;
 use std::collections::BTreeSet;
 use support::{mesh_job, support_geometry};
 
@@ -193,20 +195,6 @@ pub(crate) fn buildable_foliation<'a>(
         });
     }
     Ok(entry)
-}
-
-/// Return the order of the mesh of a method. `None` is the finite difference grid. The
-/// error is the name of a method that is not supported.
-fn mesh_order(method: InterpolatorType) -> Result<Option<Order>, &'static str> {
-    match method {
-        InterpolatorType::FDI => Ok(None),
-        InterpolatorType::PLI | InterpolatorType::P1 => Ok(Some(Order::P1)),
-        InterpolatorType::P2 => Ok(Some(Order::P2)),
-        InterpolatorType::P2Fold => Err("P2Fold"),
-        InterpolatorType::DFI => Err("DFI"),
-        InterpolatorType::FdiCn => Err("FDI_CN"),
-        InterpolatorType::P1Cn => Err("P1_CN"),
-    }
 }
 
 /// Return the build job of a feature and the number of excluded data rows. `slot` is the

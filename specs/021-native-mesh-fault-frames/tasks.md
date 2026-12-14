@@ -48,7 +48,7 @@
 
 ## Phase 2: Stage S1, one settings check (US4)
 
-- [ ] T002 [Found] [M] Add `instructions/settings.rs` with the types and failing stubs.
+- [x] T002 [Found] [M] Add `instructions/settings.rs` with the types and failing stubs.
   - Files: `packages/loop_model_core/src/instructions/settings.rs`, `packages/loop_model_core/src/instructions/mod.rs`, `packages/loop_model_core/src/instructions/rows.rs`
   - Needs: T001
   - Wave: 2
@@ -59,7 +59,7 @@
     `mod.rs`: `mod settings;`. Move `mesh_order` into `settings.rs` as `pub(crate) fn mesh_order` and import it in `mod.rs`. `rows.rs`: `DataWeights` gets `#[derive(Debug, Clone, Copy, PartialEq)]` (keep the present derives).
     Do not change `make_job` or `fault_instructions` yet. Rules: `///` docs; `#[allow(dead_code)]` only on the stubs; clippy, fmt.
 
-- [ ] T003 [P] [US4] [M] Test: an FDI fault and an FDI foliation get the same check of each shared setting (FR-010, FR-011, SC-010 FDI part).
+- [x] T003 [P] [US4] [M] Test: an FDI fault and an FDI foliation get the same check of each shared setting (FR-010, FR-011, SC-010 FDI part).
   - Files: `packages/loop_model_core/tests/instructions_settings.rs`
   - Needs: T001
   - Wave: 2
@@ -81,7 +81,7 @@
 
 ## Phase 3: Stage S2, frame fields on a mesh, build time, frame query
 
-- [ ] T005 [P] [US1] [M] Test: `UpdateReport::build_seconds` and `Model::evaluate_fault_frame` for an FDI fault (FR-015, FR-006).
+- [x] T005 [P] [US1] [M] Test: `UpdateReport::build_seconds` and `Model::evaluate_fault_frame` for an FDI fault (FR-015, FR-006).
   - Files: `packages/loop_model_core/tests/update_mesh_fault.rs`
   - Needs: T001
   - Wave: 2
@@ -117,7 +117,7 @@
 
 ## Phase 4: Stage S3, mesh frame and mesh fault instructions (US1)
 
-- [ ] T008 [P] [US1] [M] Write the Python instruction references of the 8 mesh fault cases and the `gauss4` cases (SC-001, SC-012).
+- [x] T008 [P] [US1] [M] Write the Python instruction references of the 8 mesh fault cases and the `gauss4` cases (SC-001, SC-012).
   - Files: `tests/native/make_mesh_fault_fixtures.py`, `tests/native/test_mesh_fault_fixtures.py`, `packages/loop_model_core/tests/data/mesh_faults/`
   - Needs: T001
   - Wave: 2
@@ -177,7 +177,7 @@
     FR-005: `P2Fold` gives `Instructions` that names the fault and `P2Fold`. A recipe with `interpolatortype: [PLI, FDI, FDI]` fails at the load with a text that names the fault; if the text does not name it, STOP and report.
     If a `.failed.json` exists for a case, skip that case with a message (the measurements list it).
 
-- [ ] T014 [P] [US1] [S] Change the spec 019 test of a PLI or P2 fault frame to the P2Fold case (FR-005, spec 019 US1 scenario 5).
+- [x] T014 [P] [US1] [S] Change the spec 019 test of a PLI or P2 fault frame to the P2Fold case (FR-005, spec 019 US1 scenario 5).
   - Files: `packages/loop_model_core/tests/instructions_fault.rs`
   - Needs: T001
   - Wave: 2
@@ -205,6 +205,7 @@
     Mesh path: tables as FDI; `mesh_inputs(fault, &table)`; the no-data value row of spec 019 D4; `mesh_frame(&grid, order, frame, has_data, &FrameOrthogonality { w1, w2, w3, step, sample_rule, scale }, |c| Reference::FaultMember { fault: index, coordinate: c })`; anisotropy on coordinate 0 with `element_samples(&support, 1, None)` and `Reference::Direction`.
     Job c: `target: Target::FaultMember { fault: index, coordinate: c }`, `name: "<fault>__<c>"`, `grid: StructuredGrid3D::new([0.0; 3], [2; 3], [1.0; 3])`, `mesh: Some(MeshJob { support: shared Arc, extra, weights: MeshWeights { cgw: regularisation[c], cpw, npw, gpw, tpw, steepness: 0.01, quadrature_points: None }, fold: None })`, `inputs.settings = solve_settings(.., Some(order), mesh nodes)`, `ridge_factor = Some(1e-8)`, `warm_start: false`, `feature: None`.
     The FDI path uses `frame_pairs` for its pairs (no change of result). Rules: `///` docs; clippy, fmt.
+    OP1 answer (plan "Answers", from T008): copy Python, not the default rule. PLI: box = the FDI fault box, cells about `N0 = 5 * cells of G0`. P2: box = the model box with buffer 0.2 (not the fault box), elements about `N0` (cells about the cells of `G0`). Match the support numbers of the `tests/data/mesh_faults/*.json` files (`origin`, `step`, `cells`, `n_nodes`, `n_elements`).
 
 ## Phase 5: Stage S4, build of a mesh fault (US1)
 
