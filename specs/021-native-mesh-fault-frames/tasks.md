@@ -147,7 +147,7 @@
     Stubs (`todo!()`, `///` doc each): `pub(crate) fn frame_pairs(has_data: [bool; 3], w: &FrameOrthogonality) -> [Vec<(usize, f64)>; 3]`; `pub(crate) fn element_samples(support: &TetraSupport, step: usize, rule: Option<SampleRule>) -> (Vec<f64>, f64)`; `pub(crate) fn mesh_frame(grid: &StructuredGrid3D, order: Order, frame: Option<RigidTransform>, has_data: [bool; 3], settings: &FrameOrthogonality, reference: impl Fn(usize) -> Reference) -> Result<MeshFrame, ModelError>`.
     `mod.rs`: `mod frame;`. The module reads no fault type. Rules: `#[allow(dead_code)]` only on the stubs; clippy, fmt.
 
-- [ ] T011 [US1] [S] Test: `frame_pairs` and `element_samples` (FR-003, FR-017).
+- [x] T011 [US1] [S] Test: `frame_pairs` and `element_samples` (FR-003, FR-017).
   - Files: `packages/loop_model_core/src/instructions/frame.rs`
   - Needs: T010
   - Wave: 6
@@ -244,7 +244,7 @@
     SC-003: for the 3 foliation cases and both methods, `evaluate_ids(model_points)` against `ids` away from unit boundaries, cuts and faults (`1e-3 *` largest side; filter of `tests/update_fault.rs`). SC-004: `evaluate_fault_displacement` against `displacement::<fault>` within `1e-3 * |displacement|` away from the fault surface; fail if no point is compared.
     Skip a case with `.failed.json`. Tolerance rule: report; do not change it.
 
-- [ ] T020 [US3] [M] Test: edits of a model with a mesh fault and a failed mesh solve (SC-008, SC-015, US3).
+- [x] T020 [US3] [M] Test: edits of a model with a mesh fault and a failed mesh solve (SC-008, SC-015, US3).
   - Files: `packages/loop_model_core/tests/update_mesh_fault.rs`
   - Needs: T019
   - Wave: 6

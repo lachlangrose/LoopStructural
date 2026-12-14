@@ -72,3 +72,140 @@ pub(crate) fn mesh_frame(
     let _ = (grid, order, frame, has_data, settings, reference);
     todo!()
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The tolerance of the value checks.
+    const TOL: f64 = 1e-12;
+    /// The weight of the own corner in a Gauss point.
+    const GAUSS_OWN: f64 = 0.5854101966249685;
+    /// The weight of each other corner in a Gauss point.
+    const GAUSS_OTHER: f64 = 0.1381966011250105;
+    /// The step-10 elements of a 40 element support.
+    const STEP10: [usize; 4] = [0, 10, 20, 30];
+
+    /// Return the frame settings with the weight `w1`, and `w2` 2, `w3` 3.
+    fn settings(w1: f64) -> FrameOrthogonality {
+        FrameOrthogonality {
+            w1,
+            w2: 2.0,
+            w3: 3.0,
+            step: 1,
+            sample_rule: None,
+            scale: 1.0,
+        }
+    }
+
+    /// Return the support of a grid of 8 cells. It has 40 elements.
+    fn support(order: Order) -> TetraSupport {
+        let grid = StructuredGrid3D::new([0.0; 3], [3; 3], [1.0; 3]);
+        TetraSupport::from_grid(&grid, order, None).unwrap()
+    }
+
+    /// Return the 4 corner coordinates of element `e`.
+    fn corners(support: &TetraSupport, e: usize) -> [[f64; 3]; 4] {
+        let nodes = support.nodes();
+        let el = support.element(e);
+        std::array::from_fn(|k| nodes[el[k] as usize])
+    }
+
+    /// Return the mean of the 4 corners.
+    fn centre(c: [[f64; 3]; 4]) -> [f64; 3] {
+        std::array::from_fn(|d| (c[0][d] + c[1][d] + c[2][d] + c[3][d]) / 4.0)
+    }
+
+    /// Return the 4 Gauss points of the corners, in corner order.
+    fn gauss(c: [[f64; 3]; 4]) -> [[f64; 3]; 4] {
+        std::array::from_fn(|i| {
+            std::array::from_fn(|d| {
+                (0..4)
+                    .map(|j| {
+                        let weight = if j == i { GAUSS_OWN } else { GAUSS_OTHER };
+                        weight * c[j][d]
+                    })
+                    .sum()
+            })
+        })
+    }
+
+    /// Check that `actual` holds the 3 values of each point in `expected`.
+    fn assert_points(actual: &[f64], expected: &[[f64; 3]]) {
+        assert_eq!(actual.len(), 3 * expected.len());
+        for (k, p) in expected.iter().enumerate() {
+            for d in 0..3 {
+                let value = actual[3 * k + d];
+                assert!(
+                    (value - p[d]).abs() < TOL,
+                    "point {k}, axis {d}: {value} != {}",
+                    p[d]
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn frame_pairs_with_all_data_gives_three_pairs() {
+        let pairs = frame_pairs([true, true, true], &settings(1.0));
+        assert_eq!(pairs, [vec![], vec![(0, 1.0), (2, 3.0)], vec![(0, 2.0)]]);
+    }
+
+    #[test]
+    fn frame_pairs_without_data_on_coordinate_2_drops_its_pair() {
+        let pairs = frame_pairs([true, true, false], &settings(1.0));
+        assert_eq!(pairs, [vec![], vec![(0, 1.0)], vec![]]);
+    }
+
+    #[test]
+    fn frame_pairs_without_data_on_coordinate_1_drops_its_pairs() {
+        let pairs = frame_pairs([true, false, true], &settings(1.0));
+        assert_eq!(pairs, [vec![], vec![], vec![(0, 2.0)]]);
+    }
+
+    #[test]
+    fn frame_pairs_with_zero_w1_drops_the_pair_with_coordinate_0() {
+        let pairs = frame_pairs([true, true, true], &settings(0.0));
+        assert_eq!(pairs, [vec![], vec![(2, 3.0)], vec![(0, 2.0)]]);
+    }
+
+    #[test]
+    fn element_samples_centroid_gives_every_element() {
+        for order in [Order::P1, Order::P2] {
+            let s = support(order);
+            assert_eq!(s.n_elements(), 40);
+            let expected: Vec<[f64; 3]> = (0..40).map(|e| centre(corners(&s, e))).collect();
+            for rule in [None, Some(SampleRule::Centroid)] {
+                let (points, factor) = element_samples(&s, 1, rule);
+                assert_points(&points, &expected);
+                assert_eq!(factor, 1.0);
+            }
+        }
+    }
+
+    #[test]
+    fn element_samples_centroid_steps_over_elements() {
+        for order in [Order::P1, Order::P2] {
+            let s = support(order);
+            let expected: Vec<[f64; 3]> = STEP10.iter().map(|&e| centre(corners(&s, e))).collect();
+            for rule in [None, Some(SampleRule::Centroid)] {
+                let (points, factor) = element_samples(&s, 10, rule);
+                assert_points(&points, &expected);
+                assert_eq!(factor, 1.0);
+            }
+        }
+    }
+
+    #[test]
+    fn element_samples_gauss4_gives_four_points_per_element() {
+        for order in [Order::P1, Order::P2] {
+            let s = support(order);
+            let expected: Vec<[f64; 3]> =
+                STEP10.iter().flat_map(|&e| gauss(corners(&s, e))).collect();
+            assert_eq!(expected.len(), 16);
+            let (points, factor) = element_samples(&s, 10, Some(SampleRule::Gauss4));
+            assert_points(&points, &expected);
+            assert_eq!(factor, 0.5);
+        }
+    }
+}

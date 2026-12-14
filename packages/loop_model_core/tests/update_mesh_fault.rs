@@ -15,11 +15,11 @@ use loop_common_core::error::CoreError;
 use loop_common_core::factory::{MethodFactory, SupportSpec};
 use loop_common_core::interpolator::Interpolator;
 use loop_interpolation_core::StandardFactory;
-use loop_model_core::Edit;
 use loop_model_core::api::{LoadOptions, Model};
 use loop_model_core::error::ModelError;
 use loop_model_core::fault::Side;
 use loop_model_core::mesh::field::SupportField;
+use loop_model_core::{CellValue, DataTarget, Edit, RowEdit, SettingsBlock};
 use serde_json::{Value, json};
 
 /// The throw of each fault of this file, in model units.
@@ -1436,4 +1436,247 @@ fn s5_the_displacement_of_a_mesh_fault_is_the_python_displacement() {
         }
     }
     assert!(failures.is_empty(), "{}", failures.join("\n"));
+}
+
+// ---- edits of a model with a mesh fault (stage S5, US3) ----
+
+/// The points where the edit tests read the values. The fault `f` is the plane x = 500.
+const EDIT_PROBES: [[f64; 3]; 3] = [
+    [300.0, 500.0, 500.0],
+    [700.0, 500.0, 500.0],
+    [800.0, 300.0, 400.0],
+];
+
+fn edit_flat() -> Vec<f64> {
+    EDIT_PROBES.iter().flatten().copied().collect()
+}
+
+/// A model with the fault "f" (method `method`), the faulted foliation "a" and the
+/// unfaulted foliation "b".
+fn mesh_edit_model(method: &str) -> Model {
+    built(&recipe_text_raw(&[
+        method_fault("f", [1.0, 0.0, 0.0], [0.0, 0.0, 1.0], method),
+        plain("a", &["f"]),
+        plain("b", &[]),
+    ]))
+}
+
+/// The values of the 3 frame coordinates of "f", the values of "a" and "b", and the
+/// displacement of "f", at the probes.
+fn edit_state(engine: &Model) -> (Vec<Vec<f64>>, Vec<f64>, Vec<f64>, Vec<f64>) {
+    let flat = edit_flat();
+    let frame = (0..3)
+        .map(|k| engine.evaluate_fault_frame("f", k, &flat).expect("frame"))
+        .collect();
+    (
+        frame,
+        engine.evaluate_feature("a", &flat).expect("a"),
+        engine.evaluate_feature("b", &flat).expect("b"),
+        engine
+            .evaluate_fault_displacement("f", &flat)
+            .expect("displacement"),
+    )
+}
+
+/// The update must build only `built`. The stale list is empty.
+#[track_caller]
+fn assert_built(engine: &mut Model, label: &str, built: &[&str]) {
+    let report = engine
+        .update()
+        .unwrap_or_else(|e| panic!("{label}: update: {e}"));
+    assert_eq!(sorted(report.built.clone()), names(built), "{label}");
+    assert!(engine.stale().is_empty(), "{label}: {:?}", engine.stale());
+}
+
+fn setting(key: &str, value: Value) -> Edit {
+    Edit::Setting {
+        feature: "f".to_string(),
+        block: SettingsBlock::Main,
+        key: key.to_string(),
+        value: Some(value),
+    }
+}
+
+#[test]
+fn s5_edit_the_data_of_a_mesh_fault_builds_the_fault_and_its_user() {
+    for method in ["PLI", "P2"] {
+        let mut engine = mesh_edit_model(method);
+        let before = edit_state(&engine);
+        engine
+            .edit(Edit::Data {
+                target: DataTarget::Feature("f".to_string()),
+                rows: RowEdit::Set {
+                    row: 0,
+                    column: "X".to_string(),
+                    value: CellValue::Float(20.0),
+                },
+            })
+            .expect("edit");
+        assert_built(&mut engine, method, &["a", "f"]);
+        assert!(
+            edit_state(&engine).0 != before.0,
+            "{method}: the frame did not change"
+        );
+        // "b" has no fault: its values do not change.
+        assert_same(&edit_state(&engine).2, &before.2);
+    }
+}
+
+#[test]
+fn s5_edit_the_data_of_an_unfaulted_foliation_builds_only_that_foliation() {
+    for method in ["PLI", "P2"] {
+        let mut engine = mesh_edit_model(method);
+        let before = edit_state(&engine);
+        engine
+            .edit(Edit::Data {
+                target: DataTarget::Feature("b".to_string()),
+                rows: RowEdit::Set {
+                    row: 0,
+                    column: "val".to_string(),
+                    value: CellValue::Float(123.0),
+                },
+            })
+            .expect("edit");
+        assert_built(&mut engine, method, &["b"]);
+        let after = edit_state(&engine);
+        assert!(after.2 != before.2, "{method}: b did not change");
+        assert_eq!(after.0, before.0, "{method}: the frame changed");
+        assert_same(&after.1, &before.1);
+        assert_same(&after.3, &before.3);
+    }
+}
+
+#[test]
+fn s5_edit_the_interpolator_type_of_a_mesh_fault_builds_the_fault_and_its_user() {
+    // PLI to FDI and back to P2. Each edit builds "f" and "a" and no other feature.
+    let mut engine = mesh_edit_model("PLI");
+    engine
+        .edit(setting("interpolatortype", json!("FDI")))
+        .expect("edit");
+    assert_built(&mut engine, "FDI", &["a", "f"]);
+    let fresh = mesh_edit_model("FDI");
+    assert_eq!(
+        edit_state(&engine).1.len(),
+        edit_state(&fresh).1.len(),
+        "FDI"
+    );
+    engine
+        .edit(setting("interpolatortype", json!("P2")))
+        .expect("edit");
+    assert_built(&mut engine, "P2", &["a", "f"]);
+    let fresh = mesh_edit_model("P2");
+    let (x, y) = (edit_state(&engine), edit_state(&fresh));
+    assert_eq!(x.0, y.0, "P2: the frame differs from a fresh model");
+    assert_same(&x.1, &y.1);
+}
+
+#[test]
+fn s5_edit_the_displacement_of_a_mesh_fault_builds_only_its_user_and_not_its_frame() {
+    for method in ["PLI", "P2"] {
+        let mut engine = mesh_edit_model(method);
+        let before = edit_state(&engine);
+        engine
+            .edit(Edit::FaultDisplacement {
+                fault: "f".to_string(),
+                value: 50.0,
+            })
+            .expect("edit");
+        assert_built(&mut engine, method, &["a"]);
+        let after = edit_state(&engine);
+        // No frame solve: the frame values are equal.
+        assert_eq!(after.0, before.0, "{method}: the frame changed");
+        // The displacement did change.
+        assert!(after.3 != before.3, "{method}: the displacement is equal");
+        assert!(after.1 != before.1, "{method}: a is equal");
+    }
+}
+
+#[test]
+fn s5_edit_the_profile_of_a_mesh_fault_builds_only_its_user() {
+    for method in ["PLI", "P2"] {
+        let mut engine = mesh_edit_model(method);
+        let before = edit_state(&engine);
+        let profile = json!({
+            "type": "displacement",
+            "scale": 0.5,
+            "gx": {
+                "type": "composite",
+                "negative": {"type": "zeros"},
+                "positive": {"type": "ones"},
+            },
+            "gy": {"type": "ones"},
+            "gz": {"type": "ones"},
+        });
+        engine
+            .edit(Edit::FaultProfile {
+                fault: "f".to_string(),
+                profile: Some(serde_json::from_value(profile).expect("profile")),
+            })
+            .expect("edit");
+        assert_built(&mut engine, method, &["a"]);
+        let after = edit_state(&engine);
+        assert_eq!(after.0, before.0, "{method}: the frame changed");
+        assert!(after.3 != before.3, "{method}: the displacement is equal");
+    }
+}
+
+#[test]
+fn s5_edit_the_steps_of_a_mesh_fault_builds_only_its_user() {
+    for method in ["PLI", "P2"] {
+        let mut engine = mesh_edit_model(method);
+        let before = edit_state(&engine);
+        engine
+            .edit(Edit::FaultSteps {
+                fault: "f".to_string(),
+                steps: Some(3),
+            })
+            .expect("edit");
+        assert_built(&mut engine, method, &["a"]);
+        let after = edit_state(&engine);
+        assert_eq!(after.0, before.0, "{method}: the frame changed");
+        assert!(after.1 != before.1, "{method}: a is equal");
+    }
+}
+
+#[test]
+fn s5_edit_a_failed_solve_of_a_mesh_fault_restores_the_model() {
+    let mut engine = mesh_edit_model("P2");
+    let flat = edit_flat();
+    let definition = engine.definition().clone();
+    let bits = |engine: &Model| -> Vec<u64> {
+        let (frame, a, b, shift) = edit_state(engine);
+        let ids = engine.evaluate_ids(&flat).expect("ids");
+        let mut all: Vec<f64> = frame.into_iter().flatten().collect();
+        all.extend(a);
+        all.extend(b);
+        all.extend(shift);
+        all.extend(engine.evaluate_feature("f", &flat).expect("f"));
+        let mut bits: Vec<u64> = all.iter().map(|v| v.to_bits()).collect();
+        bits.extend(ids.iter().map(|&i| i as u64));
+        bits
+    };
+    let before = bits(&engine);
+    let faults = engine.snapshot().chain.faults.len();
+
+    // 1 iteration with a tight tolerance cannot converge.
+    engine
+        .edit(setting("solver_kwargs", json!({"maxiter": 1})))
+        .expect("edit");
+    engine.edit(setting("tol", json!(1e-14))).expect("edit");
+    let error = engine
+        .update()
+        .expect_err("the solve of the fault must fail");
+    let text = format!("{error}");
+    assert!(
+        text.contains("f__"),
+        "the error names no coordinate of f: {text}"
+    );
+
+    assert!(
+        *engine.definition() == definition,
+        "the edits are not undone"
+    );
+    assert!(engine.stale().is_empty(), "stale: {:?}", engine.stale());
+    assert_eq!(engine.snapshot().chain.faults.len(), faults);
+    assert_eq!(bits(&engine), before);
 }
