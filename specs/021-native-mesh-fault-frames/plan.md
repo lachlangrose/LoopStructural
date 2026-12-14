@@ -34,6 +34,12 @@ The spec has no open `[NEEDS CLARIFICATION]` item. The decisions of the spec
 
 <!-- The maintainer writes the answers to OP1 to OP4 here. -->
 
+- OP1: default accepted by the orchestrator, 2026-12-10.
+- OP2: default accepted by the orchestrator, 2026-12-10.
+- OP3: default accepted by the orchestrator, 2026-12-10.
+- OP4: default accepted by the orchestrator, 2026-12-10.
+
+
 ## Summary
 
 Stage S1 merges the 2 copies of the settings check into one module. The

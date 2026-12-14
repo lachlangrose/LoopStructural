@@ -37,7 +37,7 @@
 
 ## Phase 1: Setup
 
-- [ ] T001 [Setup] [M] Record the test results of the base before the first change.
+- [x] T001 [Setup] [M] Record the test results of the base before the first change.
   - Files: `specs/021-native-mesh-fault-frames/baseline.md`
   - Needs: none
   - Wave: 1
