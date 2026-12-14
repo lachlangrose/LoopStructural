@@ -25,7 +25,13 @@
     },
     {
       "wave": 4,
-      "base": "d06be5801828c0eeebd734ce07d63c8a6b75a642"
+      "base": "d06be5801828c0eeebd734ce07d63c8a6b75a642",
+      "commit": "5d5543d0da2b65b353f6ff2a7296ea48345ccddd",
+      "review": "pass"
+    },
+    {
+      "wave": 5,
+      "base": "5d5543d0da2b65b353f6ff2a7296ea48345ccddd"
     }
   ],
   "runs": {
@@ -111,10 +117,22 @@
         "model": "sonnet",
         "result": "pass"
       }
+    ],
+    "T010": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T019": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
     ]
   },
   "findings": {
-    "found": 6,
+    "found": 7,
     "rejected": 0,
     "dropped": 0,
     "fixed": 1,
@@ -123,7 +141,8 @@
       "W2 T003: model position_tolerance row checks only the word, not 'position_tolerance of the model'",
       "W2 T008: mesh_faults fixtures are 42 MB of JSON in git",
       "W3 T006: job-source path of build (api.rs:1067) leaves build_seconds empty (test hook only)",
-      "W3 T004: `let _ = s.solver_kwargs;` dead read; field SharedSettings.solver_kwargs unused"
+      "W3 T004: `let _ = s.solver_kwargs;` dead read; field SharedSettings.solver_kwargs unused",
+      "W4 T017: SC-016 shared face/edge check is weak for PLI (continuous field)"
     ]
   }
 }

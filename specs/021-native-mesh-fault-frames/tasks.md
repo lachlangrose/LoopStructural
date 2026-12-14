@@ -137,7 +137,7 @@
     Reuse the built model of T008 in the same run (one solve for each case and method). Some values must be finite and some displacement not 0; else report.
     The test: the arrays exist, their sizes agree, and the finite count is > 0. Rules: numpy docstrings, type hints, py39, `black`.
 
-- [ ] T010 [Found] [M] Add `instructions/frame.rs` with the types and failing stubs (plan D4).
+- [x] T010 [Found] [M] Add `instructions/frame.rs` with the types and failing stubs (plan D4).
   - Files: `packages/loop_model_core/src/instructions/frame.rs`, `packages/loop_model_core/src/instructions/mod.rs`
   - Needs: T007
   - Wave: 5
@@ -233,7 +233,7 @@
 
 ## Phase 6: Stage S5, mixed models and edits (US2, US3, US6)
 
-- [ ] T019 [US2] [M] Test: mixed methods, the cases of spec 019 and the Python references of ids and displacement (SC-003 to SC-007, FR-013, FR-016).
+- [x] T019 [US2] [M] Test: mixed methods, the cases of spec 019 and the Python references of ids and displacement (SC-003 to SC-007, FR-013, FR-016).
   - Files: `packages/loop_model_core/tests/update_mesh_fault.rs`
   - Needs: T017
   - Wave: 5

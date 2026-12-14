@@ -1,6 +1,7 @@
 //! The build instructions that the `Model` makes from a recipe.
 
 mod fault;
+mod frame;
 mod profile;
 mod rows;
 mod settings;

@@ -1,5 +1,6 @@
 //! Tests of the fault frame fields on a mesh, the build time of the report and the frame
-//! query (spec 021, stage S2), and of the build of a mesh fault (stage S4).
+//! query (spec 021, stage S2), of the build of a mesh fault (stage S4), and of mixed methods
+//! and the Python references of ids and displacement (stage S5).
 
 #![cfg(feature = "recipe")]
 
@@ -14,8 +15,10 @@ use loop_common_core::error::CoreError;
 use loop_common_core::factory::{MethodFactory, SupportSpec};
 use loop_common_core::interpolator::Interpolator;
 use loop_interpolation_core::StandardFactory;
+use loop_model_core::Edit;
 use loop_model_core::api::{LoadOptions, Model};
 use loop_model_core::error::ModelError;
+use loop_model_core::fault::Side;
 use loop_model_core::mesh::field::SupportField;
 use serde_json::{Value, json};
 
@@ -662,4 +665,699 @@ fn s4_the_instructions_of_a_mesh_fault_run_no_solve() {
             .unwrap_or_else(|e| panic!("{method}: instructions: {e}"));
         assert_eq!(instructions.jobs.len(), 3, "{method}");
     }
+}
+
+// ---- Stage S5: mixed methods, the cases of spec 019 and the Python references (spec 021, US2) ----
+
+/// The 3 methods of a fault or a foliation.
+const METHODS: [&str; 3] = ["FDI", "PLI", "P2"];
+
+/// The text of `entry` with the keys `keys` set.
+fn with_keys(entry: String, keys: Value) -> String {
+    let mut value: Value = serde_json::from_str(&entry).expect("entry");
+    let map = value.as_object_mut().expect("object");
+    for (key, item) in keys.as_object().expect("keys") {
+        map.insert(key.clone(), item.clone());
+    }
+    value.to_string()
+}
+
+/// A fault on the plane that has `normal`, with the method `method`.
+fn method_fault(name: &str, normal: [f64; 3], slip: [f64; 3], method: &str) -> String {
+    let mut entry: Value = serde_json::from_str(&fault(name, normal, slip)).expect("fault entry");
+    entry["settings"]["interpolatortype"] = json!(method);
+    entry.to_string()
+}
+
+/// A vertical fault on the plane x = 500. Its slip is vertical.
+fn fault_a(method: &str) -> String {
+    method_fault("a", [1.0, 0.0, 0.0], [0.0, 0.0, 1.0], method)
+}
+
+/// A fault on a tilted plane. Its zone crosses the zone of `fault_a`.
+fn fault_b(method: &str) -> String {
+    method_fault("b", [0.0, 0.6, 0.8], [0.0, 0.8, -0.6], method)
+}
+
+/// A foliation with the value `z`, the method FDI and the faults `faults`.
+fn plain(name: &str, faults: &[&str]) -> String {
+    layered(name, "FDI", faults, |p| p[2])
+}
+
+fn names(list: &[&str]) -> Vec<String> {
+    list.iter().map(|s| s.to_string()).collect()
+}
+
+fn sorted(mut list: Vec<String>) -> Vec<String> {
+    list.sort();
+    list
+}
+
+/// Move a point through the faults of the model of `engine`, in the order `order`
+/// (indices of the chain). This is the restore of the data of a faulted foliation.
+fn restore(engine: &Model, order: &[usize], p: [f64; 3]) -> [f64; 3] {
+    let chain = &engine.snapshot().chain;
+    let n = chain.faults.len();
+    assert!(
+        order.iter().all(|&i| i < n),
+        "the model has {n} faults, but the order is {order:?}: the update did not build the faults"
+    );
+    chain.restore(order, p, false, &vec![Side::Free; n], &vec![false; n])
+}
+
+/// Build the faults alone. They are the first features of each model below, so the chain
+/// index of a fault is its place in `faults`.
+fn solved_faults(label: &str, faults: &[String]) -> Model {
+    let mut engine = engine(&recipe_text_raw(faults));
+    let report = engine
+        .update()
+        .unwrap_or_else(|e| panic!("{label}: update of the faults: {e}"));
+    assert_eq!(
+        report.built.len(),
+        faults.len(),
+        "{label}: the update builds each fault: {:?}",
+        report.built
+    );
+    engine
+}
+
+/// Evaluate a feature at world points.
+fn values(engine: &Model, feature: &str, points: &[[f64; 3]]) -> Vec<f64> {
+    let flat: Vec<f64> = points.iter().flatten().copied().collect();
+    engine.evaluate_feature(feature, &flat).expect("values")
+}
+
+/// A model with the faults of `faults` and one foliation "A" with the data of the unfaulted
+/// field at the restored point (value `z` of the restored data point). `order` is the order
+/// of the chain, `list` is the list of faults in the recipe of "A".
+fn restored_model(
+    label: &str,
+    chain: &Model,
+    faults: &[String],
+    list: &[&str],
+    order: &[usize],
+    method: &str,
+) -> Model {
+    let foliation = layered("A", method, list, |p| restore(chain, order, p)[2]);
+    let mut features = faults.to_vec();
+    features.push(foliation);
+    let mut engine = engine(&recipe_text_raw(&features));
+    engine
+        .update()
+        .unwrap_or_else(|e| panic!("{label}: update: {e}"));
+    engine
+}
+
+#[test]
+fn s5_the_9_pairs_of_fault_and_foliation_methods_differ_by_the_throw() {
+    for fault_method in METHODS {
+        for foliation_method in METHODS {
+            let label = format!("fault {fault_method}, foliation {foliation_method}");
+            let faults = [fault_a(fault_method)];
+            let chain = solved_faults(&label, &faults);
+            let engine = restored_model(&label, &chain, &faults, &["a"], &[0], foliation_method);
+            for z in [300.0, 500.0, 650.0] {
+                let v = values(&engine, "A", &[[300.0, 500.0, z], [700.0, 500.0, z]]);
+                let jump = (v[1] - v[0]).abs();
+                assert!(
+                    (jump - THROW).abs() <= 1e-2 * THROW,
+                    "{label}, z = {z}: the 2 sides differ by {jump}, the throw is {THROW}"
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn s5_the_order_of_an_fdi_fault_and_a_pli_fault_is_the_order_of_the_list() {
+    let faults = [fault_a("FDI"), fault_b("PLI")];
+    let chain = solved_faults("FDI and PLI", &faults);
+    // The fault "a" moves the points with x > 500 by the throw along z. It moves the
+    // points of each probe to the other side of the plane of "b" in 1 of the 2 orders.
+    let probes = [[700.0, 540.0, 500.0], [700.0, 460.0, 500.0]];
+
+    let mut expected = Vec::new();
+    let mut found = Vec::new();
+    for (list, order) in [(["a", "b"], [0, 1]), (["b", "a"], [1, 0])] {
+        let engine = restored_model("FDI and PLI", &chain, &faults, &list, &order, "FDI");
+        assert_eq!(
+            engine.instructions("A").expect("instructions").order,
+            order,
+            "the order follows the list {list:?}"
+        );
+        // The unfaulted field is `z`: its value is the height of the restored point.
+        let wanted: Vec<f64> = probes
+            .iter()
+            .map(|&p| restore(&chain, &order, p)[2])
+            .collect();
+        let actual = values(&engine, "A", &probes);
+        for (i, (a, w)) in actual.iter().zip(&wanted).enumerate() {
+            assert!(
+                (a - w).abs() <= 1e-2 * THROW,
+                "{list:?}, probe {i}: the value is {a}, the restored point gives {w}"
+            );
+        }
+        expected.push(wanted);
+        found.push(actual);
+    }
+    // The 2 orders give a different value at 1 probe at least.
+    let differ = (0..probes.len()).any(|i| (found[0][i] - found[1][i]).abs() > 1.0);
+    assert!(differ, "the 2 orders give the same values: {found:?}");
+    let differ = (0..probes.len()).any(|i| (expected[0][i] - expected[1][i]).abs() > 1.0);
+    assert!(differ, "the restore gives the same points: {expected:?}");
+}
+
+/// The level of the source "S" that cuts the fault "f".
+const CUT_LEVEL: f64 = 650.0;
+
+/// Points with z up to 350 are in the cut. Points with z from 750 are outside.
+const KEPT: [f64; 2] = [250.0, 350.0];
+const OUTSIDE: [f64; 2] = [750.0, 800.0];
+
+/// The fault "f" on the plane x = 500 with the method `method`. The slip is vertical.
+fn cut_fault(method: &str) -> String {
+    method_fault("f", [1.0, 0.0, 0.0], [0.0, 0.0, 1.0], method)
+}
+
+/// The text of `entry` with the cut of `source` at `level` (keep below).
+fn cut_by(entry: String, source: &str, level: f64) -> String {
+    let cut = json!({"cut_by": [{"feature": source, "keep": "below", "value": level}]});
+    with_keys(entry, cut)
+}
+
+/// The rows of the model table for the unit "s1" of the group "S": the value is `z` and the
+/// normal points up.
+fn source_rows() -> Vec<Value> {
+    let mut rows = Vec::new();
+    for p in data_points() {
+        rows.push(json!([
+            "s1", "value", p[0], p[1], p[2], p[2], null, null, null
+        ]));
+        rows.push(json!([
+            "s1",
+            "orientation",
+            p[0],
+            p[1],
+            p[2],
+            null,
+            0,
+            0,
+            1
+        ]));
+    }
+    rows
+}
+
+/// The recipe text of `features` with the history of the cut: the fault "f" (the oldest
+/// event, it acts on no group), an erode and the group "S" in values mode with the base
+/// value `CUT_LEVEL`. The erode cuts "f" by "S".
+fn cut_text(features: &[String]) -> String {
+    let mut root: Value = serde_json::from_str(&recipe_text_raw(features)).expect("recipe text");
+    root["model"]["history"] = json!([
+        {"kind": "fault", "feature": "f", "acts_on": []},
+        {"kind": "unconformity", "name": "e", "type": "erode"},
+        {"kind": "unit", "name": "s1", "id": 1, "thickness": 1000.0, "group": {
+            "name": "S", "mode": "values", "base_value": CUT_LEVEL,
+            "settings": {"nelements": 1000, "interpolatortype": "FDI"}}},
+    ]);
+    root["model"]["data_source"] = json!({"kind": "inline", "dataframe": {
+        "columns": ["unit", "kind", "X", "Y", "Z", "val", "nx", "ny", "nz"],
+        "data": source_rows(),
+    }});
+    root.to_string()
+}
+
+#[test]
+fn s5_a_mesh_fault_cut_by_an_unconformity_acts_only_where_the_cut_keeps_it() {
+    for method in ["PLI", "P2"] {
+        let chain = built(&cut_text(&[cut_fault(method)]));
+        let foliation = layered("A", "FDI", &["f"], |p| restore(&chain, &[0], p)[2]);
+        let engine = built(&cut_text(&[cut_fault(method), foliation, plain("B", &[])]));
+        let point = |x: f64, z: f64| [x, 500.0, z];
+        for z in KEPT {
+            let d = engine
+                .evaluate_fault_displacement("f", &point(700.0, z))
+                .expect("displacement");
+            assert!(
+                (d[0] - THROW).abs() < 1.0,
+                "{method}, z = {z} (in the cut): {}",
+                d[0]
+            );
+            let v = values(&engine, "A", &[point(300.0, z), point(700.0, z)]);
+            let jump = (v[1] - v[0]).abs();
+            assert!((jump - THROW).abs() < 1.0, "{method}, z = {z}: jump {jump}");
+        }
+        for z in OUTSIDE {
+            let flat: Vec<f64> = [point(700.0, z), point(300.0, z)].concat();
+            let d = engine.evaluate_fault_displacement("f", &flat).expect("d");
+            assert_eq!(d, vec![0.0, 0.0], "{method}, z = {z} (outside the cut)");
+            let v = values(&engine, "A", &[point(300.0, z), point(700.0, z)]);
+            assert!(
+                (v[1] - v[0]).abs() < 1.0,
+                "{method}, z = {z}: no jump, found {v:?}"
+            );
+        }
+    }
+}
+
+#[test]
+fn s5_a_mesh_fault_with_trace_anisotropy_1_has_a_gradient_across_the_trace() {
+    for method in ["PLI", "P2"] {
+        let entry = method_fault("f", [1.0, 0.0, 0.0], [0.0, 0.0, 1.0], method);
+        let mut value: Value = serde_json::from_str(&entry).expect("entry");
+        value["settings"]["fault_trace_anisotropy"] = json!(1.0);
+        let engine = built(&recipe_text_raw(&[value.to_string()]));
+        // The trace of the fault plane x = 500 on a horizontal plane is the y axis.
+        let trace = [0.0, 1.0, 0.0];
+        let points = [
+            [500.0, 500.0, 500.0],
+            [500.0, 350.0, 450.0],
+            [520.0, 650.0, 550.0],
+        ];
+        let gradients = engine.evaluate_gradients("f", &points).expect("gradients");
+        for (p, g) in points.iter().zip(&gradients) {
+            let norm = (g[0] * g[0] + g[1] * g[1] + g[2] * g[2]).sqrt();
+            assert!(norm > 0.0, "{method} at {p:?}: the gradient is {g:?}");
+            let dot = (g[0] * trace[0] + g[1] * trace[1] + g[2] * trace[2]) / norm;
+            assert!(
+                dot.abs() < 0.05,
+                "{method} at {p:?}: the gradient {g:?} is not across the trace, dot {dot}"
+            );
+        }
+    }
+}
+
+/// A model with the fault "a" (method `method`), the faulted foliation "A" and the unfaulted
+/// foliation "B".
+fn edit_model(method: &str, keys: Value) -> Model {
+    built(&recipe_text_raw(&[
+        with_keys(fault_a(method), keys),
+        plain("A", &["a"]),
+        plain("B", &[]),
+    ]))
+}
+
+#[test]
+fn s5_a_geometry_update_of_a_mesh_fault_builds_the_frame_and_the_users() {
+    const PROBES: [[f64; 3]; 3] = [
+        [300.0, 500.0, 500.0],
+        [700.0, 500.0, 500.0],
+        [800.0, 300.0, 400.0],
+    ];
+    for method in ["PLI", "P2"] {
+        let mut engine = edit_model(method, json!({}));
+        let updates = json!([{"fault_centre": [500.0, 500.0, 560.0], "fault_major_axis": 1500.0}]);
+        engine
+            .edit(Edit::GeometryUpdates {
+                fault: "a".to_string(),
+                updates: Some(serde_json::from_value(updates.clone()).expect("updates")),
+            })
+            .expect("edit");
+        let report = engine.update().expect("update");
+        assert_eq!(sorted(report.built.clone()), names(&["A", "a"]), "{method}");
+        let fresh = edit_model(method, json!({"geometry_updates": updates}));
+        let flat: Vec<f64> = PROBES.iter().flatten().copied().collect();
+        for feature in ["a", "A"] {
+            let x = engine.evaluate_feature(feature, &flat).expect("values");
+            let y = fresh.evaluate_feature(feature, &flat).expect("values");
+            for (x, y) in x.iter().zip(&y) {
+                assert!(
+                    (x - y).abs() < 1e-9 || (x.is_nan() && y.is_nan()),
+                    "{method}, {feature}: {x} and {y}"
+                );
+            }
+        }
+        let x = engine.evaluate_fault_displacement("a", &flat).expect("d");
+        let y = fresh.evaluate_fault_displacement("a", &flat).expect("d");
+        for (x, y) in x.iter().zip(&y) {
+            assert!((x - y).abs() < 1e-9, "{method}, displacement: {x} and {y}");
+        }
+    }
+}
+
+#[test]
+fn s5_a_foliation_that_is_cut_by_a_foliation_with_a_mesh_fault_follows_the_fault() {
+    // "B" is a flat layer with the value z, moved by "a". "C" is cut by "B" at 500.
+    for method in ["PLI", "P2"] {
+        let faults = [fault_a(method)];
+        let chain = solved_faults(method, &faults);
+        let restored = |name: &str| layered(name, "FDI", &["a"], |p| restore(&chain, &[0], p)[2]);
+        let features = [
+            fault_a(method),
+            restored("B"),
+            cut_by(restored("C"), "B", 500.0),
+        ];
+        let engine = built(&recipe_text_raw(&features));
+        let shift = restore(&engine, &[0], [700.0, 500.0, 500.0])[2] - 500.0;
+        assert!((shift.abs() - THROW).abs() < 1.0, "{method}: shift {shift}");
+
+        // The level 500 of "B" is at z = 500 on the negative side and at z = 500 - shift on
+        // the positive side.
+        let level = 500.0 - shift;
+        let cases = [
+            ([300.0, 500.0, 450.0], false),
+            ([300.0, 500.0, 550.0], true),
+            ([700.0, 500.0, level - 50.0], false),
+            ([700.0, 500.0, level + 50.0], true),
+        ];
+        for (p, nan) in cases {
+            let c = values(&engine, "C", &[p])[0];
+            assert_eq!(c.is_nan(), nan, "{method}: C at {p:?} is {c}");
+        }
+        let b = values(
+            &engine,
+            "B",
+            &[[700.0, 500.0, 900.0], [300.0, 500.0, 900.0]],
+        );
+        assert!(b.iter().all(|v| v.is_finite()), "{method}: {b:?}");
+    }
+}
+
+#[test]
+fn s5_a_mesh_fault_with_a_cubic_profile_has_the_displacement_of_the_profile() {
+    // The profile is 0 on the negative side and a smooth step from 0 to 1 on the positive
+    // side.
+    let profile = json!({
+        "type": "displacement",
+        "scale": 1.0,
+        "gx": {
+            "type": "composite",
+            "negative": {"type": "zeros"},
+            "positive": {"type": "cubic", "constraints": [
+                {"type": "value", "x": 0.0, "y": 0.0},
+                {"type": "value", "x": 1.0, "y": 1.0},
+                {"type": "gradient", "x": 0.0, "y": 0.0},
+                {"type": "gradient", "x": 1.0, "y": 0.0},
+            ]},
+        },
+        "gy": {"type": "ones"},
+        "gz": {"type": "ones"},
+    });
+    let probes = [
+        [300.0, 500.0, 500.0],
+        [700.0, 500.0, 500.0],
+        [900.0, 500.0, 500.0],
+    ];
+    let flat: Vec<f64> = probes.iter().flatten().copied().collect();
+    let mut shifts = Vec::new();
+    for method in METHODS {
+        let entry = with_keys(fault_a(method), json!({"profile": profile}));
+        let engine = built(&recipe_text_raw(&[entry, plain("A", &["a"])]));
+        let d = engine.evaluate_fault_displacement("a", &flat).expect("d");
+        assert!(d[0].abs() <= 1e-2 * THROW, "{method}: negative side {d:?}");
+        assert!(
+            d[2] > 0.0,
+            "{method}: the far positive side does not move: {d:?}"
+        );
+        shifts.push((method, d));
+    }
+    // The mesh methods give the displacement of FDI within 1e-2 * throw.
+    let fdi = shifts[0].1.clone();
+    for (method, d) in &shifts[1..] {
+        for (i, (a, b)) in d.iter().zip(&fdi).enumerate() {
+            assert!(
+                (a - b).abs() <= 1e-2 * THROW,
+                "{method}, probe {i}: {a} and the FDI value {b}"
+            );
+        }
+    }
+}
+
+#[test]
+fn s5_2_independent_mesh_faults_build_and_move_a_foliation_in_the_list_order() {
+    let faults = [fault_a("PLI"), fault_b("P2")];
+    let chain = solved_faults("PLI and P2", &faults);
+    let engine = restored_model("PLI and P2", &chain, &faults, &["a", "b"], &[0, 1], "FDI");
+    let probes = [
+        [700.0, 540.0, 500.0],
+        [700.0, 460.0, 500.0],
+        [300.0, 500.0, 300.0],
+    ];
+    let actual = values(&engine, "A", &probes);
+    for (i, p) in probes.iter().enumerate() {
+        let wanted = restore(&chain, &[0, 1], *p)[2];
+        assert!(
+            (actual[i] - wanted).abs() <= 1e-2 * THROW,
+            "probe {i}: the value is {}, the restored point gives {wanted}",
+            actual[i]
+        );
+    }
+    for fault in ["a", "b"] {
+        let flat: Vec<f64> = probes.iter().flatten().copied().collect();
+        let d = engine
+            .evaluate_fault_displacement(fault, &flat)
+            .expect("displacement");
+        assert!(
+            d.iter().any(|v| v.abs() > 1.0),
+            "{fault} moves no point: {d:?}"
+        );
+    }
+}
+
+#[test]
+fn s5_a_linked_mesh_fault_stays_blocked() {
+    let features = [
+        with_keys(
+            method_fault("f", [1.0, 0.0, 0.0], [0.0, 0.0, 1.0], "PLI"),
+            json!({"faults": ["g"]}),
+        ),
+        method_fault("g", [0.0, 1.0, 0.0], [0.0, 0.0, 1.0], "PLI"),
+        method_fault("c", [0.0, 0.0, 1.0], [1.0, 0.0, 0.0], "PLI"),
+        plain("A", &["c"]),
+        plain("B", &["f"]),
+    ];
+    let mut engine = engine(&recipe_text_raw(&features));
+    let report = engine.update().expect("the update builds the rest");
+    assert_eq!(
+        sorted(report.built.clone()),
+        names(&["A", "c"]),
+        "blocked: {:?}",
+        report.blocked
+    );
+    assert!(
+        report.blocked.contains(&"B".to_string()),
+        "{:?}",
+        report.blocked
+    );
+    for fault in ["f", "g"] {
+        match engine.fault_instructions(fault) {
+            Err(ModelError::Blocked { features }) => {
+                assert!(features.contains(&fault.to_string()), "{features:?}")
+            }
+            other => panic!(
+                "Blocked is expected for {fault}, found {:?}",
+                other.map(|_| ())
+            ),
+        }
+    }
+}
+
+// ---- the Python references of ids and displacement (SC-003, SC-004) ----
+
+/// The golden cases that have a mesh reference with ids and displacement.
+const REFERENCE_CASES: [&str; 3] = [
+    "an_fault_throw",
+    "an_fault_tip",
+    "ex_basic_7_fault_parameters_a",
+];
+
+/// The integer values of the array `name` of an npz file.
+fn npz_ints(path: &Path, name: &str) -> Vec<i64> {
+    let file = std::fs::File::open(path).expect("npz file");
+    let mut archive = zip::ZipArchive::new(file).expect("zip");
+    let mut bytes = Vec::new();
+    archive
+        .by_name(&format!("{name}.npy"))
+        .unwrap_or_else(|e| panic!("array {name}: {e}"))
+        .read_to_end(&mut bytes)
+        .expect("bytes of the array");
+    npyz::NpyFile::new(bytes.as_slice())
+        .expect("npy")
+        .into_vec::<i64>()
+        .expect("i64 values")
+}
+
+/// True if the reference of the case and method has a `.failed.json` file.
+fn reference_failed(case: &str, method: &str) -> bool {
+    reference_path(case, method)
+        .with_extension("failed.json")
+        .exists()
+}
+
+/// The largest side of the model box.
+fn largest_side(engine: &Model) -> f64 {
+    let model = &engine.recipe().model;
+    (0..3)
+        .map(|a| model.bounding_box.maximum[a] - model.bounding_box.origin[a])
+        .fold(0.0, f64::max)
+}
+
+/// The value of `feature` at `points` and the norm of its gradient, from central differences
+/// with the step `step`. A point within the step of a fault surface is near a surface, so the
+/// jump of a fault does not matter.
+fn value_and_norm(engine: &Model, feature: &str, points: &[f64], step: f64) -> Vec<(f64, f64)> {
+    let value = engine.evaluate_feature(feature, points).expect("values");
+    let mut norm = vec![0.0; value.len()];
+    for axis in 0..3 {
+        let shifted = |sign: f64| {
+            let mut p = points.to_vec();
+            for q in p.as_chunks_mut::<3>().0 {
+                q[axis] += sign * step;
+            }
+            engine
+                .evaluate_feature(feature, &p)
+                .expect("shifted values")
+        };
+        let (up, down) = (shifted(1.0), shifted(-1.0));
+        for i in 0..value.len() {
+            let d = (up[i] - down[i]) / (2.0 * step);
+            norm[i] += d * d;
+        }
+    }
+    value
+        .into_iter()
+        .zip(norm)
+        .map(|(v, n)| (v, n.sqrt()))
+        .collect()
+}
+
+/// The names of the faults of the recipe of the engine.
+fn fault_names(engine: &Model) -> Vec<String> {
+    engine
+        .recipe()
+        .model
+        .features
+        .as_deref()
+        .unwrap_or(&[])
+        .iter()
+        .filter_map(|f| match f {
+            loop_model_core::recipe::Feature::Fault(e) => Some(e.name.clone()),
+            _ => None,
+        })
+        .collect()
+}
+
+#[test]
+fn s5_the_ids_of_a_model_with_a_mesh_fault_are_the_python_ids() {
+    let mut failures: Vec<String> = Vec::new();
+    for case in REFERENCE_CASES {
+        for method in ["PLI", "P2"] {
+            if reference_failed(case, method) {
+                eprintln!("{case} {method}: the reference failed, skipped");
+                continue;
+            }
+            let engine = case_built(case, method, 1);
+            let path = reference_path(case, method);
+            let points = npz_values(&path, "model_points");
+            let expected = npz_ints(&path, "ids");
+            let ids = engine.evaluate_ids(&points).expect("ids");
+            assert_eq!(ids.len(), expected.len(), "{case} {method}");
+
+            let margin = 1e-3 * largest_side(&engine);
+            let step = 0.1 * margin;
+            // The values of the group functions and their boundary values.
+            let history = engine.history();
+            let mut groups = Vec::new();
+            for g in &history.groups {
+                let levels: Vec<f64> = engine
+                    .boundary_values(&g.name)
+                    .expect("boundary values")
+                    .into_iter()
+                    .filter(|v| v.is_finite())
+                    .collect();
+                groups.push((value_and_norm(&engine, &g.function, &points, step), levels));
+            }
+            let faults: Vec<Vec<(f64, f64)>> = fault_names(&engine)
+                .iter()
+                .map(|f| value_and_norm(&engine, f, &points, step))
+                .collect();
+
+            let (mut compared, mut different) = (0, 0);
+            for i in 0..ids.len() {
+                // The reference id -1 has no unit. Spec 020 gives these points another id.
+                // A distance that is not a number is not near a boundary.
+                let near = expected[i] == -1
+                    || groups.iter().any(|(v, levels)| {
+                        let (value, norm) = v[i];
+                        levels.iter().any(|l| (value - l).abs() / norm <= margin)
+                    })
+                    || faults.iter().any(|v| v[i].0.abs() / v[i].1 <= margin);
+                if !near {
+                    compared += 1;
+                    different += usize::from(ids[i] != expected[i]);
+                }
+            }
+            if compared == 0 {
+                failures.push(format!("{case} {method}: no point is compared"));
+            } else if different > 0 {
+                failures.push(format!(
+                    "{case} {method}: {different} of {compared} ids are different"
+                ));
+            }
+        }
+    }
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
+}
+
+#[test]
+fn s5_the_displacement_of_a_mesh_fault_is_the_python_displacement() {
+    let mut failures: Vec<String> = Vec::new();
+    for case in REFERENCE_CASES {
+        for method in ["PLI", "P2"] {
+            if reference_failed(case, method) {
+                eprintln!("{case} {method}: the reference failed, skipped");
+                continue;
+            }
+            let engine = case_built(case, method, 1);
+            let path = reference_path(case, method);
+            let points = npz_values(&path, "model_points");
+            let expected = npz_values(&path, "displacement::fault");
+            let found = engine
+                .evaluate_fault_displacement("fault", &points)
+                .unwrap_or_else(|e| panic!("{case} {method}: displacement: {e}"));
+            assert_eq!(found.len(), expected.len(), "{case} {method}");
+
+            let margin = 1e-3 * largest_side(&engine);
+            let distance = value_and_norm(&engine, "fault", &points, 0.1 * margin);
+            let displacement = engine
+                .recipe()
+                .model
+                .features
+                .as_deref()
+                .unwrap_or(&[])
+                .iter()
+                .find_map(|f| match f {
+                    loop_model_core::recipe::Feature::Fault(e) if e.name == "fault" => {
+                        Some(e.displacement)
+                    }
+                    _ => None,
+                })
+                .expect("fault in the recipe");
+            let tolerance = 1e-3 * displacement.abs();
+            let (mut compared, mut wrong) = (0, Vec::new());
+            for i in 0..expected.len() {
+                let d = distance[i].0.abs() / distance[i].1;
+                // A point near the surface, or with no value, is not compared.
+                if d.is_nan() || d <= margin {
+                    continue;
+                }
+                compared += 1;
+                let error = (found[i] - expected[i]).abs();
+                if error.is_nan() || error > tolerance {
+                    wrong.push((i, found[i], expected[i]));
+                }
+            }
+            if compared == 0 {
+                failures.push(format!("{case} {method}: no point is compared"));
+            } else if !wrong.is_empty() {
+                failures.push(format!(
+                    "{case} {method}: {} of {compared} displacements differ (tolerance \
+                     {tolerance}), first: {:?}",
+                    wrong.len(),
+                    wrong[0]
+                ));
+            }
+        }
+    }
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
 }
