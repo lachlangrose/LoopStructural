@@ -128,21 +128,29 @@
       {
         "model": "sonnet",
         "result": "pass"
+      },
+      {
+        "model": "sonnet",
+        "result": "pass",
+        "note": "fix: review findings W5-1, W5-2"
       }
     ]
   },
   "findings": {
-    "found": 7,
+    "found": 12,
     "rejected": 0,
     "dropped": 0,
-    "fixed": 1,
+    "fixed": 3,
     "open_minor": [
       "W2 T002: allow(dead_code) on the 2 stub structs (T004 must remove all 4)",
       "W2 T003: model position_tolerance row checks only the word, not 'position_tolerance of the model'",
       "W2 T008: mesh_faults fixtures are 42 MB of JSON in git",
       "W3 T006: job-source path of build (api.rs:1067) leaves build_seconds empty (test hook only)",
       "W3 T004: `let _ = s.solver_kwargs;` dead read; field SharedSettings.solver_kwargs unused",
-      "W4 T017: SC-016 shared face/edge check is weak for PLI (continuous field)"
+      "W4 T017: SC-016 shared face/edge check is weak for PLI (continuous field)",
+      "W5 T019: geometry-update test does not check that the update changes the result",
+      "W5 T019: cubic-profile test has no stated expected value of the profile",
+      "W5 T010: allow(dead_code) on MeshFrame struct (T012 must remove)"
     ]
   }
 }

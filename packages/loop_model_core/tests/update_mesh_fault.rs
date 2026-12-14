@@ -920,28 +920,64 @@ fn s5_a_mesh_fault_cut_by_an_unconformity_acts_only_where_the_cut_keeps_it() {
     }
 }
 
+/// A fault on the plane x = 500 by its settings, with data on a plane that is turned about
+/// the vertical axis. The data gradient has a part along the trace. Only the setting
+/// `fault_trace_anisotropy` removes this part.
+fn turned_fault(method: &str, anisotropy: f64) -> String {
+    let (s, c) = 5f64.to_radians().sin_cos();
+    let mut value: Value =
+        serde_json::from_str(&method_fault("f", [c, s, 0.0], [0.0, 0.0, 1.0], method))
+            .expect("entry");
+    value["settings"]["fault_normal_vector"] = json!([1.0, 0.0, 0.0]);
+    value["settings"]["fault_trace_anisotropy"] = json!(anisotropy);
+    value.to_string()
+}
+
+/// The values `abs(dot)` of the unit gradient of "f" with the trace of the fault.
+fn trace_dots(engine: &Model) -> Vec<(f64, [f64; 3])> {
+    // The trace of the fault plane x = 500 on a horizontal plane is the y axis.
+    let trace = [0.0, 1.0, 0.0];
+    let points = [
+        [500.0, 350.0, 450.0],
+        [520.0, 650.0, 550.0],
+        [500.0, 600.0, 550.0],
+    ];
+    let gradients = engine.evaluate_gradients("f", &points).expect("gradients");
+    points
+        .iter()
+        .zip(&gradients)
+        .map(|(p, g)| {
+            let norm = (g[0] * g[0] + g[1] * g[1] + g[2] * g[2]).sqrt();
+            assert!(norm > 0.0, "at {p:?}: the gradient is {g:?}");
+            let dot = (g[0] * trace[0] + g[1] * trace[1] + g[2] * trace[2]) / norm;
+            (dot.abs(), *p)
+        })
+        .collect()
+}
+
 #[test]
 fn s5_a_mesh_fault_with_trace_anisotropy_1_has_a_gradient_across_the_trace() {
+    // Control with FDI: the data can fail the bound without the anisotropy.
+    let free = built(&recipe_text_raw(&[turned_fault("FDI", 0.0)]));
+    let dots = trace_dots(&free);
+    eprintln!("FDI, anisotropy 0: {dots:?}");
+    assert!(
+        dots.iter().all(|(d, _)| *d > 0.05),
+        "FDI, anisotropy 0: the data has no part along the trace, {dots:?}"
+    );
+    let held = built(&recipe_text_raw(&[turned_fault("FDI", 1.0)]));
+    let dots = trace_dots(&held);
+    eprintln!("FDI, anisotropy 1: {dots:?}");
+    assert!(
+        dots.iter().all(|(d, _)| *d < 0.05),
+        "FDI, anisotropy 1: the gradient is not across the trace, {dots:?}"
+    );
     for method in ["PLI", "P2"] {
-        let entry = method_fault("f", [1.0, 0.0, 0.0], [0.0, 0.0, 1.0], method);
-        let mut value: Value = serde_json::from_str(&entry).expect("entry");
-        value["settings"]["fault_trace_anisotropy"] = json!(1.0);
-        let engine = built(&recipe_text_raw(&[value.to_string()]));
-        // The trace of the fault plane x = 500 on a horizontal plane is the y axis.
-        let trace = [0.0, 1.0, 0.0];
-        let points = [
-            [500.0, 500.0, 500.0],
-            [500.0, 350.0, 450.0],
-            [520.0, 650.0, 550.0],
-        ];
-        let gradients = engine.evaluate_gradients("f", &points).expect("gradients");
-        for (p, g) in points.iter().zip(&gradients) {
-            let norm = (g[0] * g[0] + g[1] * g[1] + g[2] * g[2]).sqrt();
-            assert!(norm > 0.0, "{method} at {p:?}: the gradient is {g:?}");
-            let dot = (g[0] * trace[0] + g[1] * trace[1] + g[2] * trace[2]) / norm;
+        let engine = built(&recipe_text_raw(&[turned_fault(method, 1.0)]));
+        for (dot, p) in trace_dots(&engine) {
             assert!(
-                dot.abs() < 0.05,
-                "{method} at {p:?}: the gradient {g:?} is not across the trace, dot {dot}"
+                dot < 0.05,
+                "{method} at {p:?}: the gradient is not across the trace, dot {dot}"
             );
         }
     }
@@ -1249,7 +1285,7 @@ fn s5_the_ids_of_a_model_with_a_mesh_fault_are_the_python_ids() {
             let engine = case_built(case, method, 1);
             let path = reference_path(case, method);
             let points = npz_values(&path, "model_points");
-            let expected = npz_ints(&path, "ids");
+            let mut expected = npz_ints(&path, "ids");
             let ids = engine.evaluate_ids(&points).expect("ids");
             assert_eq!(ids.len(), expected.len(), "{case} {method}");
 
@@ -1272,21 +1308,61 @@ fn s5_the_ids_of_a_model_with_a_mesh_fault_are_the_python_ids() {
                 .map(|f| value_and_norm(&engine, f, &points, step))
                 .collect();
 
-            let (mut compared, mut different) = (0, 0);
+            // Spec 020 changed the reference ids -1 (see the table "Changed references" of
+            // `specs/020-geological-history/verification.md`): the basement is the id where no
+            // group has a value, and the top unit is open above the top boundary. A reference
+            // id that has no unit in the history is not compared.
+            let youngest = history.groups.last().expect("a group");
+            let top = engine
+                .boundary_values(&youngest.name)
+                .expect("boundary values")
+                .into_iter()
+                .filter(|v| v.is_finite())
+                .fold(f64::NEG_INFINITY, f64::max);
+            let top_unit = youngest.units.last().expect("a top unit").id;
+            let basement = history.basement.as_ref().map(|u| u.id);
+            let top_values: Vec<f64> = groups
+                .last()
+                .expect("a group")
+                .0
+                .iter()
+                .map(|(v, _)| *v)
+                .collect();
+            for i in 0..expected.len() {
+                if expected[i] != -1 {
+                    continue;
+                }
+                let empty = groups.iter().all(|(v, _)| v[i].0.is_nan() || v[i].0 < 0.0);
+                if top_values[i] > top {
+                    expected[i] = top_unit;
+                } else if let (true, Some(b)) = (empty, basement) {
+                    expected[i] = b;
+                }
+            }
+            let known: std::collections::BTreeSet<i64> = history
+                .groups
+                .iter()
+                .flat_map(|g| g.units.iter())
+                .chain(history.basement.iter())
+                .map(|u| u.id)
+                .collect();
+            let (mut compared, mut different, mut skipped) = (0, 0, 0);
             for i in 0..ids.len() {
-                // The reference id -1 has no unit. Spec 020 gives these points another id.
+                if !known.contains(&expected[i]) {
+                    skipped += 1;
+                    continue;
+                }
                 // A distance that is not a number is not near a boundary.
-                let near = expected[i] == -1
-                    || groups.iter().any(|(v, levels)| {
-                        let (value, norm) = v[i];
-                        levels.iter().any(|l| (value - l).abs() / norm <= margin)
-                    })
-                    || faults.iter().any(|v| v[i].0.abs() / v[i].1 <= margin);
+                let near = groups.iter().any(|(v, levels)| {
+                    let (value, norm) = v[i];
+                    levels.iter().any(|l| (value - l).abs() / norm <= margin)
+                }) || faults.iter().any(|v| v[i].0.abs() / v[i].1 <= margin);
                 if !near {
                     compared += 1;
                     different += usize::from(ids[i] != expected[i]);
                 }
             }
+            eprintln!("{case} {method}: compared {compared}, skipped {skipped} (no unit)");
             if compared == 0 {
                 failures.push(format!("{case} {method}: no point is compared"));
             } else if different > 0 {
