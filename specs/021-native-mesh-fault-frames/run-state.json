@@ -152,14 +152,19 @@
       {
         "model": "sonnet",
         "result": "pass"
+      },
+      {
+        "model": "sonnet",
+        "result": "pass",
+        "note": "fix: review findings W6-1, W6-2"
       }
     ]
   },
   "findings": {
-    "found": 12,
+    "found": 15,
     "rejected": 0,
     "dropped": 0,
-    "fixed": 3,
+    "fixed": 5,
     "open_minor": [
       "W2 T002: allow(dead_code) on the 2 stub structs (T004 must remove all 4)",
       "W2 T003: model position_tolerance row checks only the word, not 'position_tolerance of the model'",
@@ -169,7 +174,8 @@
       "W4 T017: SC-016 shared face/edge check is weak for PLI (continuous field)",
       "W5 T019: geometry-update test does not check that the update changes the result",
       "W5 T019: cubic-profile test has no stated expected value of the profile",
-      "W5 T010: allow(dead_code) on MeshFrame struct (T012 must remove)"
+      "W5 T010: allow(dead_code) on MeshFrame struct (T012 must remove)",
+      "W6 T020: s5_edit_ 'did change' checks use != on Vec<f64> (NaN makes them true)"
     ]
   }
 }

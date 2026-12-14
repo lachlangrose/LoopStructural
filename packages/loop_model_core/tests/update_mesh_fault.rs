@@ -1555,11 +1555,9 @@ fn s5_edit_the_interpolator_type_of_a_mesh_fault_builds_the_fault_and_its_user()
         .expect("edit");
     assert_built(&mut engine, "FDI", &["a", "f"]);
     let fresh = mesh_edit_model("FDI");
-    assert_eq!(
-        edit_state(&engine).1.len(),
-        edit_state(&fresh).1.len(),
-        "FDI"
-    );
+    let (x, y) = (edit_state(&engine), edit_state(&fresh));
+    assert_eq!(x.0, y.0, "FDI: the frame differs from a fresh model");
+    assert_same(&x.1, &y.1);
     engine
         .edit(setting("interpolatortype", json!("P2")))
         .expect("edit");
@@ -1668,7 +1666,7 @@ fn s5_edit_a_failed_solve_of_a_mesh_fault_restores_the_model() {
         .expect_err("the solve of the fault must fail");
     let text = format!("{error}");
     assert!(
-        text.contains("f__"),
+        ["f__0", "f__1", "f__2"].iter().any(|n| text.contains(n)),
         "the error names no coordinate of f: {text}"
     );
 
