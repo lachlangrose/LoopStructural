@@ -6,7 +6,7 @@
 //! rows `lower <= q . x <= upper`.
 
 use crate::PAR_MIN_LEN;
-use crate::cg::{conjugate_gradient_preconditioned, stop_limit};
+use crate::cg::{CgResult, conjugate_gradient, conjugate_gradient_preconditioned, stop_limit};
 use crate::error::CoreError;
 use crate::par::*;
 use crate::report::SolveReport;
@@ -37,6 +37,8 @@ pub struct SparseProblem {
     ridge_factor: f64,
     start: Option<Vec<f64>>,
     warnings: Vec<String>,
+    /// Stop on the Jacobi-scaled residual (see `solve_scaled`). Off by default.
+    scaled_stop: bool,
 }
 
 /// Normal operator `A^T W^2 A + ridge^2 I` of a `SparseProblem`.
@@ -150,6 +152,53 @@ pub(crate) fn jacobi(diag: &[f64], r: &[f64], out: &mut [f64]) {
     }
 }
 
+/// Solve `N x = rhs` on the Jacobi-scaled system (the mesh setting `scaled_stop`).
+///
+/// Run CG on `S N S y = S rhs` with `S = diag^(-1/2)` (the factor 1 for a diagonal value of
+/// zero or less), then set `x = S y`. The stop rule is `||S r|| <= max(rtol * ||S rhs||, atol)`.
+/// The `residual_norm` of the result is `||S r||`. The start vector is `x0`, divided by `S`.
+pub(crate) fn solve_scaled<F>(
+    mut apply: F,
+    diag: &[f64],
+    rhs: &[f64],
+    start: Option<Vec<f64>>,
+    settings: &Settings,
+) -> Result<CgResult, CoreError>
+where
+    F: FnMut(&[f64], &mut [f64]),
+{
+    let scale: Vec<f64> = diag
+        .iter()
+        .map(|d| if *d > 0.0 { 1.0 / d.sqrt() } else { 1.0 })
+        .collect();
+    let scaled_rhs: Vec<f64> = rhs.iter().zip(&scale).map(|(b, s)| b * s).collect();
+    let limit = stop_limit(
+        settings,
+        scaled_rhs.iter().map(|v| v * v).sum::<f64>().sqrt(),
+    )?;
+    let start = start.map(|x| x.iter().zip(&scale).map(|(x, s)| x / s).collect());
+    let mut work = vec![0.0; rhs.len()];
+    let mut cg = conjugate_gradient(
+        |y, out| {
+            for ((w, y), s) in work.iter_mut().zip(y).zip(&scale) {
+                *w = y * s;
+            }
+            apply(&work, out);
+            for (o, s) in out.iter_mut().zip(&scale) {
+                *o *= s;
+            }
+        },
+        &scaled_rhs,
+        start,
+        settings.max_iter,
+        limit,
+    );
+    for (x, s) in cg.x.iter_mut().zip(&scale) {
+        *x *= s;
+    }
+    Ok(cg)
+}
+
 /// Sort the entries of one row by column, add equal columns and append the row.
 fn push_row(
     entries: &mut [(u32, f64)],
@@ -229,6 +278,7 @@ impl SparseProblem {
             ridge_factor: 1e-8,
             start: None,
             warnings: Vec::new(),
+            scaled_stop: false,
         })
     }
 
@@ -376,6 +426,7 @@ impl SparseProblem {
             ridge_factor: 0.0,
             start: None,
             warnings: Vec::new(),
+            scaled_stop: false,
         }
     }
 
@@ -422,6 +473,11 @@ impl SparseProblem {
         Ok(())
     }
 
+    /// Set the stop rule on the Jacobi-scaled residual (see `solve_scaled`) on or off.
+    pub(crate) fn set_scaled_stop(&mut self, on: bool) {
+        self.scaled_stop = on;
+    }
+
     /// Return the number of rows.
     pub fn n_rows(&self) -> usize {
         self.rhs.len()
@@ -455,15 +511,19 @@ impl SparseProblem {
         let b = operator.rhs();
         let limit = stop_limit(s, b.iter().map(|v| v * v).sum::<f64>().sqrt())?;
         let apply = |x: &[f64], out: &mut [f64]| operator.apply(x, out);
-        let precondition = |r: &[f64], out: &mut [f64]| jacobi(diag, r, out);
-        let cg = conjugate_gradient_preconditioned(
-            apply,
-            precondition,
-            b,
-            self.start.clone(),
-            s.max_iter,
-            limit,
-        );
+        let cg = if self.scaled_stop {
+            solve_scaled(apply, diag, b, self.start.clone(), s)?
+        } else {
+            let precondition = |r: &[f64], out: &mut [f64]| jacobi(diag, r, out);
+            conjugate_gradient_preconditioned(
+                apply,
+                precondition,
+                b,
+                self.start.clone(),
+                s.max_iter,
+                limit,
+            )
+        };
         let peak_bytes =
             (self.row_ptr.len() * 8 + nnz * 24 + n_rows * 24 + (dof + 1) * 8 + dof * 8 * 7) as u64;
         drop(operator);

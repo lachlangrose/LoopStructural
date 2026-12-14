@@ -1,6 +1,6 @@
 //! Assemble and apply the weighted normal equations in CSR form.
 
-use super::{CoreError, Precision, Settings, SolveReport, SparseProblem, jacobi};
+use super::{CoreError, Precision, Settings, SolveReport, SparseProblem, jacobi, solve_scaled};
 use crate::PAR_MIN_LEN;
 use crate::cg::{conjugate_gradient_preconditioned, stop_limit};
 use crate::par::*;
@@ -123,16 +123,27 @@ impl SparseProblem {
         let limit = stop_limit(settings, b_norm)?;
         let start = self.start.take();
         let warnings = std::mem::take(&mut self.warnings);
+        let scaled_stop = self.scaled_stop;
         drop(self);
 
-        let cg = conjugate_gradient_preconditioned(
-            |x, out| normal.apply(x, out),
-            |r, out| jacobi(&normal.diag, r, out),
-            &normal.rhs,
-            start,
-            settings.max_iter,
-            limit,
-        );
+        let cg = if scaled_stop {
+            solve_scaled(
+                |x, out| normal.apply(x, out),
+                &normal.diag,
+                &normal.rhs,
+                start,
+                settings,
+            )?
+        } else {
+            conjugate_gradient_preconditioned(
+                |x, out| normal.apply(x, out),
+                |r, out| jacobi(&normal.diag, r, out),
+                &normal.rhs,
+                start,
+                settings.max_iter,
+                limit,
+            )
+        };
         let report = SolveReport {
             converged: cg.converged,
             iterations: cg.iterations,
@@ -185,5 +196,80 @@ mod tests {
         for (actual, expected) in solution.iter().zip(reference) {
             assert!((actual - expected).abs() < 1e-12);
         }
+    }
+
+    /// A tridiagonal problem with a column scale that spans many decades.
+    fn scaled_problem() -> SparseProblem {
+        let n = 30;
+        let mut problem = SparseProblem::new(n).unwrap();
+        for i in 0..n - 1 {
+            let (a, b) = (10f64.powf(i as f64 / 4.0), 10f64.powf((i + 1) as f64 / 4.0));
+            problem
+                .add_rows("t", 2, &[i, i + 1], &[a, -b], &[1.0 + i as f64], &[1.0])
+                .unwrap();
+        }
+        problem
+            .add_rows("t", 1, &[0], &[1.0], &[2.0], &[1.0])
+            .unwrap();
+        problem
+    }
+
+    #[test]
+    fn scaled_stop_off_keeps_the_old_iterations_and_solution() {
+        let problem = scaled_problem();
+        assert!(!problem.scaled_stop);
+        let settings = Settings::default();
+        let (normal, _) = AssembledNormal::from_problem(&problem);
+        let limit = stop_limit(
+            &settings,
+            normal.rhs.iter().map(|v| v * v).sum::<f64>().sqrt(),
+        )
+        .unwrap();
+        let old = conjugate_gradient_preconditioned(
+            |x, out| normal.apply(x, out),
+            |r, out| jacobi(&normal.diag, r, out),
+            &normal.rhs,
+            None,
+            settings.max_iter,
+            limit,
+        );
+        let (x, report) = problem.solve_assembled(&settings).unwrap();
+        assert_eq!(report.iterations, old.iterations);
+        assert_eq!(report.residual.to_bits(), old.residual_norm.to_bits());
+        assert!(
+            x.iter()
+                .zip(&old.x)
+                .all(|(a, b)| a.to_bits() == b.to_bits())
+        );
+    }
+
+    #[test]
+    fn scaled_stop_on_stops_on_the_scaled_residual() {
+        let mut problem = scaled_problem();
+        problem.set_scaled_stop(true);
+        let settings = Settings {
+            rtol: Some(1e-8),
+            atol: Some(1e-7),
+            max_iter: 10_000,
+            ..Settings::default()
+        };
+        let (normal, _) = AssembledNormal::from_problem(&problem);
+        let (x, report) = problem.solve_assembled(&settings).unwrap();
+        assert!(report.converged);
+        // The residual of the report is `||S r||`: check it on the unscaled system.
+        let mut nx = vec![0.0; x.len()];
+        normal.apply(&x, &mut nx);
+        let scale: Vec<f64> = normal.diag.iter().map(|d| 1.0 / d.sqrt()).collect();
+        let scaled = |v: &[f64]| {
+            v.iter()
+                .zip(&scale)
+                .map(|(v, s)| (v * s) * (v * s))
+                .sum::<f64>()
+                .sqrt()
+        };
+        let r: Vec<f64> = normal.rhs.iter().zip(&nx).map(|(b, a)| b - a).collect();
+        let limit = (1e-8 * scaled(&normal.rhs)).max(1e-7);
+        assert!(scaled(&r) <= limit * (1.0 + 1e-9));
+        assert!((scaled(&r) - report.residual).abs() <= 1e-9 * scaled(&r).max(1e-300));
     }
 }

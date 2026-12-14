@@ -320,24 +320,58 @@ fn npz_values(path: &Path, name: &str) -> Vec<f64> {
         .expect("f64 values")
 }
 
+/// The values of the integer array `name` of an npz file, as i64.
+fn npz_i64(path: &Path, name: &str) -> Vec<i64> {
+    let file = std::fs::File::open(path).expect("npz file");
+    let mut archive = zip::ZipArchive::new(file).expect("zip");
+    let mut bytes = Vec::new();
+    archive
+        .by_name(&format!("{name}.npy"))
+        .unwrap_or_else(|e| panic!("array {name}: {e}"))
+        .read_to_end(&mut bytes)
+        .expect("bytes of the array");
+    npyz::NpyFile::new(bytes.as_slice())
+        .expect("npy")
+        .into_vec::<i64>()
+        .expect("i64 values")
+}
+
 /// Compare the 3 frame coordinates of a mesh fault with the Python reference (SC-002). The
-/// tolerance is `1e-3 * (max - min)` of the finite reference values.
+/// tolerance is `1e-3 * (max - min)` of the finite reference values. All 3 coordinates are
+/// compared; the test fails once, listing every coordinate that fails.
 fn check_frame(case: &str, method: &str) {
     let engine = case_built(case, method, 1);
     let path = reference_path(case, method);
     let points = npz_values(&path, "points::fault");
+    let mut failures: Vec<String> = Vec::new();
     for c in 0..3 {
         let reference = npz_values(&path, &format!("frame::fault::{c}"));
-        let found = engine
-            .evaluate_fault_frame("fault", c, &points)
-            .unwrap_or_else(|e| panic!("{case} {method} coordinate {c}: {e}"));
-        assert_eq!(found.len(), reference.len(), "{case} {method} {c}");
+        let found = match engine.evaluate_fault_frame("fault", c, &points) {
+            Ok(found) => found,
+            Err(e) => {
+                let line = format!("{case} {method} c{c}: FAIL evaluate_fault_frame error: {e}");
+                eprintln!("{line}");
+                failures.push(line);
+                continue;
+            }
+        };
+        if found.len() != reference.len() {
+            let line = format!(
+                "{case} {method} c{c}: FAIL length: Rust {}, Python {}",
+                found.len(),
+                reference.len()
+            );
+            eprintln!("{line}");
+            failures.push(line);
+            continue;
+        }
         let finite = || reference.iter().filter(|v| v.is_finite());
         let low = finite().copied().fold(f64::INFINITY, f64::min);
         let high = finite().copied().fold(f64::NEG_INFINITY, f64::max);
         let tolerance = 1e-3 * (high - low);
-        let mut compared = 0;
+        let mut compared = 0usize;
         let mut worst: f64 = 0.0;
+        let mut worst_at: Option<(usize, f64, f64)> = None;
         for (i, (f, r)) in found.iter().zip(&reference).enumerate() {
             if !r.is_finite() {
                 continue;
@@ -348,16 +382,35 @@ fn check_frame(case: &str, method: &str) {
             } else {
                 f64::INFINITY
             };
-            worst = worst.max(error);
-            assert!(
-                error <= tolerance,
-                "{case} {method} coordinate {c} point {i}: Rust {f}, Python {r}, \
-                 tolerance {tolerance}"
-            );
+            if worst_at.is_none() || error > worst {
+                worst = error;
+                worst_at = Some((i, *f, *r));
+            }
         }
-        assert!(compared > 0, "{case} {method} {c}: no point is compared");
-        eprintln!("{case} {method} {c}: {compared} points, worst error {worst}, limit {tolerance}");
+        if compared == 0 {
+            let line = format!("{case} {method} c{c}: FAIL no point is compared");
+            eprintln!("{line}");
+            failures.push(line);
+            continue;
+        }
+        let (i, f, r) = worst_at.expect("a compared point");
+        let pass = worst <= tolerance;
+        let line = format!(
+            "{case} {method} c{c}: {} compared {compared} points, worst error {worst} at point \
+             {i}, Rust {f}, Python {r}, limit {tolerance}",
+            if pass { "PASS" } else { "FAIL" }
+        );
+        eprintln!("{line}");
+        if !pass {
+            failures.push(line);
+        }
     }
+    assert!(
+        failures.is_empty(),
+        "{} coordinate(s) fail:\n{}",
+        failures.len(),
+        failures.join("\n")
+    );
 }
 
 #[test]
@@ -422,10 +475,32 @@ fn s4_an_fault_throw_pli_builds_from_the_recipe_to_values_and_ids() {
 
     let ids = engine.evaluate_ids(&points).expect("ids");
     assert_eq!(ids.len(), n);
-    let mut kinds = ids.clone();
-    kinds.sort_unstable();
-    kinds.dedup();
-    assert!(kinds.len() >= 2, "the ids are all equal: {kinds:?}");
+    let mut reference_ids = npz_i64(&reference_path("an_fault_throw", "PLI"), "ids");
+    // Spec 020 changed the reference ids -1 (see the table "Changed references" of
+    // `specs/020-geological-history/verification.md`): the basement is the id where no group
+    // has a value. The history of this case has no group, so a reference -1 is the basement id.
+    no_group_ids_are_the_basement(&engine, &mut reference_ids);
+    assert_eq!(
+        ids.len(),
+        reference_ids.len(),
+        "the number of ids: Rust {}, Python {}",
+        ids.len(),
+        reference_ids.len()
+    );
+    let differences: Vec<(usize, i64, i64)> = ids
+        .iter()
+        .zip(&reference_ids)
+        .enumerate()
+        .filter(|(_, (a, b))| **a != **b)
+        .map(|(i, (a, b))| (i, *a, *b))
+        .collect();
+    assert!(
+        differences.is_empty(),
+        "{} of {} ids differ from Python; first 5 (index, Rust, Python): {:?}",
+        differences.len(),
+        ids.len(),
+        &differences[..differences.len().min(5)]
+    );
 
     let moved = engine
         .evaluate_fault_displacement("fault", &points)
@@ -665,6 +740,139 @@ fn s4_the_instructions_of_a_mesh_fault_run_no_solve() {
             .unwrap_or_else(|e| panic!("{method}: instructions: {e}"));
         assert_eq!(instructions.jobs.len(), 3, "{method}");
     }
+}
+
+/// A method that records the points of each tangent observation that it gets.
+struct Recorded {
+    inner: Box<dyn Interpolator>,
+    seen: Arc<std::sync::Mutex<Vec<Vec<f64>>>>,
+}
+
+impl Interpolator for Recorded {
+    fn capabilities(&self) -> &loop_common_core::interpolator::Capabilities {
+        self.inner.capabilities()
+    }
+    fn add_observation(
+        &mut self,
+        o: loop_common_core::observation::Observation,
+    ) -> Result<(), CoreError> {
+        if let loop_common_core::observation::Observation::Tangent { points, .. } = &o {
+            self.seen.lock().expect("lock").push(points.clone());
+        }
+        self.inner.add_observation(o)
+    }
+    fn add_support_constraint(
+        &mut self,
+        c: loop_common_core::support_constraint::SupportConstraint,
+    ) -> Result<(), CoreError> {
+        self.inner.add_support_constraint(c)
+    }
+    fn set_setting(
+        &mut self,
+        name: &str,
+        value: loop_common_core::interpolator::SettingValue,
+    ) -> Result<(), CoreError> {
+        self.inner.set_setting(name, value)
+    }
+    fn set_start(&mut self, x0: &[f64]) -> Result<(), CoreError> {
+        self.inner.set_start(x0)
+    }
+    fn solve(&mut self) -> Result<loop_common_core::report::SolveReport, CoreError> {
+        self.inner.solve()
+    }
+    fn values(&self) -> &[f64] {
+        self.inner.values()
+    }
+    fn evaluate(&self, points: &[f64]) -> Result<Vec<f64>, CoreError> {
+        self.inner.evaluate(points)
+    }
+    fn evaluate_gradient(&self, points: &[f64]) -> Result<Vec<f64>, CoreError> {
+        self.inner.evaluate_gradient(points)
+    }
+}
+
+/// A factory of the real methods that records the tangent observations.
+struct Recording {
+    seen: Arc<std::sync::Mutex<Vec<Vec<f64>>>>,
+}
+
+impl MethodFactory for Recording {
+    fn create(
+        &self,
+        method: &str,
+        support: &SupportSpec,
+    ) -> Result<Box<dyn Interpolator>, CoreError> {
+        Ok(Box::new(Recorded {
+            inner: StandardFactory.create(method, support)?,
+            seen: self.seen.clone(),
+        }))
+    }
+}
+
+#[test]
+fn s4_the_kept_orthogonal_rows_of_ex_fault_1_pli_are_the_python_points() {
+    let path = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("tests/data/mesh_faults/ex_fault_1_fault_only__fault__PLI.json");
+    let text = std::fs::read_to_string(path).expect("reference file");
+    let reference: Value = serde_json::from_str(&text).expect("reference JSON");
+    let entries = reference["jobs"][1]["orthogonal"]
+        .as_array()
+        .expect("orthogonal");
+    let entry = entries
+        .iter()
+        .find(|e| e["reference"]["coordinate"].as_u64() == Some(2))
+        .expect("entry against coordinate 2");
+    let flat = |v: &Value| -> Vec<f64> {
+        v.as_array()
+            .expect("array")
+            .iter()
+            .flat_map(|row| match row {
+                Value::Array(r) => r.iter().map(|x| x.as_f64().expect("number")).collect(),
+                x => vec![x.as_f64().expect("number")],
+            })
+            .collect::<Vec<f64>>()
+    };
+    let wanted = flat(&entry["points"]);
+    assert_eq!(wanted.len(), 44 * 3, "the fixture has 44 points");
+
+    let engine = case_engine("ex_fault_1_fault_only", "PLI", 1);
+    let instructions = engine.fault_instructions("fault").expect("instructions");
+    let seen = Arc::new(std::sync::Mutex::new(Vec::new()));
+    let factory = Arc::new(Recording { seen: seen.clone() });
+    let (_, reports) = engine
+        .snapshot()
+        .build_features(
+            instructions.jobs.to_vec(),
+            vec![instructions.shell],
+            1,
+            factory,
+        )
+        .expect("build");
+    let report = reports
+        .iter()
+        .find(|r| r.name == "fault__1")
+        .expect("report of fault__1");
+    assert!(
+        report
+            .excluded
+            .iter()
+            .any(|(k, n)| k == "orthogonal" && *n > 0),
+        "no orthogonal point left out: {:?}",
+        report.excluded
+    );
+    let seen = seen.lock().expect("lock");
+    let found = seen.iter().any(|points| {
+        points.len() == wanted.len()
+            && points
+                .iter()
+                .zip(&wanted)
+                .all(|(a, b)| (a - b).abs() <= 1e-12 * b.abs().max(1.0))
+    });
+    assert!(
+        found,
+        "no tangent observation has the 44 Python points; counts: {:?}",
+        seen.iter().map(|p| p.len() / 3).collect::<Vec<_>>()
+    );
 }
 
 // ---- Stage S5: mixed methods, the cases of spec 019 and the Python references (spec 021, US2) ----
@@ -1273,6 +1481,24 @@ fn fault_names(engine: &Model) -> Vec<String> {
         .collect()
 }
 
+/// Spec 020 rule (table "Changed references" of `specs/020-geological-history/verification.md`):
+/// where no group has a value the id is the basement id. In a history with no group this holds
+/// at each point, so each reference id -1 becomes the basement id of the history.
+fn no_group_ids_are_the_basement(engine: &Model, expected: &mut [i64]) {
+    let history = engine.history();
+    if !history.groups.is_empty() {
+        return;
+    }
+    let basement = history
+        .basement
+        .as_ref()
+        .expect("a history with no group has a basement")
+        .id;
+    for id in expected.iter_mut().filter(|id| **id == -1) {
+        *id = basement;
+    }
+}
+
 #[test]
 fn s5_the_ids_of_a_model_with_a_mesh_fault_are_the_python_ids() {
     let mut failures: Vec<String> = Vec::new();
@@ -1312,32 +1538,37 @@ fn s5_the_ids_of_a_model_with_a_mesh_fault_are_the_python_ids() {
             // `specs/020-geological-history/verification.md`): the basement is the id where no
             // group has a value, and the top unit is open above the top boundary. A reference
             // id that has no unit in the history is not compared.
-            let youngest = history.groups.last().expect("a group");
-            let top = engine
-                .boundary_values(&youngest.name)
-                .expect("boundary values")
-                .into_iter()
-                .filter(|v| v.is_finite())
-                .fold(f64::NEG_INFINITY, f64::max);
-            let top_unit = youngest.units.last().expect("a top unit").id;
-            let basement = history.basement.as_ref().map(|u| u.id);
-            let top_values: Vec<f64> = groups
-                .last()
-                .expect("a group")
-                .0
-                .iter()
-                .map(|(v, _)| *v)
-                .collect();
-            for i in 0..expected.len() {
-                if expected[i] != -1 {
-                    continue;
+            // A history with no group: no group has a value at any point, so each reference
+            // -1 is the basement id and there is no top unit.
+            if let Some(youngest) = history.groups.last() {
+                let top = engine
+                    .boundary_values(&youngest.name)
+                    .expect("boundary values")
+                    .into_iter()
+                    .filter(|v| v.is_finite())
+                    .fold(f64::NEG_INFINITY, f64::max);
+                let top_unit = youngest.units.last().expect("a top unit").id;
+                let basement = history.basement.as_ref().map(|u| u.id);
+                let top_values: Vec<f64> = groups
+                    .last()
+                    .expect("a group")
+                    .0
+                    .iter()
+                    .map(|(v, _)| *v)
+                    .collect();
+                for i in 0..expected.len() {
+                    if expected[i] != -1 {
+                        continue;
+                    }
+                    let empty = groups.iter().all(|(v, _)| v[i].0.is_nan() || v[i].0 < 0.0);
+                    if top_values[i] > top {
+                        expected[i] = top_unit;
+                    } else if let (true, Some(b)) = (empty, basement) {
+                        expected[i] = b;
+                    }
                 }
-                let empty = groups.iter().all(|(v, _)| v[i].0.is_nan() || v[i].0 < 0.0);
-                if top_values[i] > top {
-                    expected[i] = top_unit;
-                } else if let (true, Some(b)) = (empty, basement) {
-                    expected[i] = b;
-                }
+            } else {
+                no_group_ids_are_the_basement(&engine, &mut expected);
             }
             let known: std::collections::BTreeSet<i64> = history
                 .groups

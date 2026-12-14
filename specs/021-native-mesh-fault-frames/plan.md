@@ -80,6 +80,43 @@ The spec has no open `[NEEDS CLARIFICATION]` item. The decisions of the spec
     (`orthogonal_rows_cached`, counted in `excluded`). The T013 test checks that
     the Python points are a subset of the Rust points; a T018 test checks that
     the rows that Rust keeps after its filter are the 44 Python points.
+- T018 convergence: option A (opt-in Jacobi-scaled stop rule for fault mesh
+  jobs, matching Python), decided by the managing session for the maintainer,
+  2026-12-15. Python's coordinate 1 and 2 references stop at a relative
+  residual of about 0.15 to 0.21, so SC-002 measures parity with Python, not
+  solve accuracy. Details: Python runs CG on the column-scaled system and stops
+  at `||S r|| <= max(1e-8 * ||S rhs||, atol)` with `atol` = the model tol and
+  `maxiter` = 10 * n, and only warns at the limit
+  (`_discrete_interpolator.py:120, 963-967`, `_solver_strategy.py:64-75,
+  306-313`). Rust stopped at `||r|| / ||rhs|| <= tol` on the unscaled
+  residual. The new rule is a named mesh-method setting (`"scaled_stop"` in
+  `mesh_method/method.rs`), not a `Settings` field; it is off by default, so
+  grid solves, foliation mesh solves and every other caller take the old path
+  (a test shows the same iterations and the same solution bit for bit with the
+  option off). Only fault mesh jobs set it (`model/build.rs` `solve_mesh`):
+  `atol = tol`, `rtol = 1e-8`, P1 `max_iter = 10 * nodes`. Jacobi PCG stays;
+  no other preconditioner. NoConvergence at the limit stays an error (SC-015).
+- T018 run 3 result (managing session, 2026-12-15): option A. The flag
+  "scaled_stop" is accepted in `set_setting` before the caps check (like
+  `constant_norm`); it is not in `caps.settings`, because an existing test
+  checks the exact list. This deviation is accepted. The SC-002 tolerance
+  (1e-3 of the range) does not change; a floor for a coordinate whose
+  reference is near zero is a spec change for the maintainer (open item).
+  `check_frame` reports all 3 coordinates before it fails. The recipe test
+  compares ids with the reference ids (the an_fault_throw PLI reference ids are
+  all -1). The SC-002 comparisons that still fail, and the an_fault_tip PLI c2
+  NoConvergence at the limit (550800 iterations, ||S r|| = 1.17e-4), are
+  marked `[!]` with their numbers. Slow tests of T022 and T023 run once in the
+  wave and once at the end.
+- T018: option B, decided by the managing session 2026-12-15. PLI fault frames
+  match Python exactly, and like Python they do not displace on small models
+  (the P1 orthogonal weight w x element_size makes ||S rhs|| about atol). Spec
+  decision pending with the maintainer. Diagnosis report:
+  `side-session-notes/local_9edce66c-5f1d-4045-80cc-472acd5b9a1d/spec021_t018_stop_rule_diagnosis.md`
+  (in the Claude application support folder). No "keep the last iterate" rule
+  and no relative 1e-6 rule; NoConvergence at the limit stays. The 2 ids tests
+  follow the spec 020 rule (the basement id where no group has a value,
+  `specs/020-geological-history/verification.md` "Changed references").
 - OP2: default accepted by the orchestrator, 2026-12-10.
 - OP3: default accepted by the orchestrator, 2026-12-10.
 - OP4: default accepted by the orchestrator, 2026-12-10.
