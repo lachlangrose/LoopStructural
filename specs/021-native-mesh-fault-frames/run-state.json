@@ -38,7 +38,14 @@
     },
     {
       "wave": 6,
-      "base": "9749843750511a90f1893c2c3388a2184d2b0219"
+      "base": "9749843750511a90f1893c2c3388a2184d2b0219",
+      "commit": "242c1730b7b11f5879b4da2f811a2cb1be86f9fa",
+      "fix_commit": "9ad66974c68e48d4da9285b13f5c3239447c7aff",
+      "review": "pass after fix"
+    },
+    {
+      "wave": 7,
+      "base": "9ad66974c68e48d4da9285b13f5c3239447c7aff"
     }
   ],
   "runs": {
@@ -157,6 +164,18 @@
         "model": "sonnet",
         "result": "pass",
         "note": "fix: review findings W6-1, W6-2"
+      }
+    ],
+    "T012": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T021": [
+      {
+        "model": "sonnet",
+        "result": "pass"
       }
     ]
   },

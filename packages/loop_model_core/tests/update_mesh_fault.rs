@@ -1678,3 +1678,220 @@ fn s5_edit_a_failed_solve_of_a_mesh_fault_restores_the_model() {
     assert_eq!(engine.snapshot().chain.faults.len(), faults);
     assert_eq!(bits(&engine), before);
 }
+
+// ---- Stage S6: save and load of a model with mesh faults (spec 021, US5) ----
+
+/// The folder of one test. The test removes it.
+fn s6_dir(tag: &str) -> PathBuf {
+    let dir = std::env::temp_dir().join(format!("update_mesh_fault_{tag}_{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).expect("folder");
+    dir
+}
+
+/// Load `path` with the fields file and a factory that must not be called.
+fn s6_load(path: &Path) -> Model {
+    let opts = LoadOptions {
+        solved_fields: true,
+        threads: 1,
+    };
+    Model::from_recipe_file(path, Arc::new(PanicFactory), opts).expect("load")
+}
+
+/// A PLI fault "a", a P2 fault "b" and the foliation "A" that they both move.
+fn s6_features() -> Vec<String> {
+    vec![fault_a("PLI"), fault_b("P2"), plain("A", &["a", "b"])]
+}
+
+/// Points in the box, on each side of each fault.
+const S6_POINTS: [f64; 18] = [
+    300.0, 500.0, 250.0, 700.0, 500.0, 250.0, 300.0, 300.0, 800.0, 700.0, 700.0, 800.0, 520.0,
+    480.0, 500.0, 480.0, 520.0, 520.0,
+];
+
+/// Change the fields file of the saved model `path`. `change` gets the solved fields.
+fn s6_change_fields(path: &Path, change: impl FnOnce(&mut Vec<loop_model_core::SolvedField>)) {
+    let text = std::fs::read_to_string(path).expect("recipe text");
+    let digest = loop_model_core::recipe_digest(&text, true).expect("digest");
+    let fields_path = path.with_file_name("model.fields.npz");
+    let mut fields = loop_model_core::load_solved_fields(&fields_path, &digest)
+        .expect("fields file")
+        .fields;
+    change(&mut fields);
+    loop_model_core::write_solved_fields(&fields_path, &digest, &fields).expect("write fields");
+}
+
+#[test]
+fn s6_a_saved_model_with_a_pli_fault_and_a_p2_fault_loads_with_no_solve_and_the_same_values() {
+    let engine = built(&recipe_text_raw(&s6_features()));
+    let dir = s6_dir("same");
+    let path = dir.join("model.json");
+    engine.save_with_fields(&path).expect("save with fields");
+
+    // The factory of the load panics: a solve fails the test.
+    let loaded = s6_load(&path);
+    assert!(loaded.stale().is_empty(), "stale: {:?}", loaded.stale());
+    let tol = 1e-8 * largest_side(&engine);
+
+    assert_eq!(
+        loaded.evaluate_ids(&S6_POINTS).unwrap(),
+        engine.evaluate_ids(&S6_POINTS).unwrap(),
+        "unit ids"
+    );
+    let a = engine.evaluate_feature("A", &S6_POINTS).unwrap();
+    let b = loaded.evaluate_feature("A", &S6_POINTS).unwrap();
+    assert!(a.iter().all(|v| v.is_finite()), "A before: {a:?}");
+    assert!(b.iter().all(|v| v.is_finite()), "A after: {b:?}");
+    assert_close("A", &a, &b, tol);
+    for name in ["a", "b"] {
+        let a = engine
+            .evaluate_fault_displacement(name, &S6_POINTS)
+            .unwrap();
+        let b = loaded
+            .evaluate_fault_displacement(name, &S6_POINTS)
+            .unwrap();
+        assert!(a.iter().all(|v| v.is_finite()), "{name} before: {a:?}");
+        assert!(b.iter().all(|v| v.is_finite()), "{name} after: {b:?}");
+        assert!(
+            a.iter().any(|v| v.abs() > 1.0),
+            "fault {name} moves no point: {a:?}"
+        );
+        assert_close(&format!("displacement of {name}"), &a, &b, tol);
+        for coordinate in 0..3 {
+            let a = engine
+                .evaluate_fault_frame(name, coordinate, &S6_POINTS)
+                .unwrap();
+            let b = loaded
+                .evaluate_fault_frame(name, coordinate, &S6_POINTS)
+                .unwrap();
+            assert!(
+                b.iter().all(|v| v.is_finite()),
+                "{name}__{coordinate}: {b:?}"
+            );
+            assert_close(&format!("{name}__{coordinate}"), &a, &b, tol);
+        }
+    }
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// Compare 2 lists of values within `tol`. The 2 lists must have the same length.
+#[track_caller]
+fn assert_close(what: &str, a: &[f64], b: &[f64], tol: f64) {
+    assert_eq!(a.len(), b.len(), "{what}: length");
+    for (i, (x, y)) in a.iter().zip(b).enumerate() {
+        assert!(
+            (x.is_nan() && y.is_nan()) || (x - y).abs() <= tol,
+            "{what} at value {i}: {x} and {y}"
+        );
+    }
+}
+
+/// A fault "a" with a PLI frame, with data for coordinate 2.
+fn s6_fault_with_coordinate_2() -> String {
+    let mut entry: Value = serde_json::from_str(&fault_a("PLI")).expect("fault entry");
+    let rows = entry["data_source"]["dataframe"]["data"]
+        .as_array_mut()
+        .expect("rows");
+    // Coordinate 2 grows along the slip vector (0, 0, 1) of the fault.
+    for s in [-300.0, 0.0, 300.0] {
+        rows.push(json!([
+            500.0,
+            500.0,
+            500.0 + s,
+            s / 300.0,
+            null,
+            null,
+            null,
+            2
+        ]));
+    }
+    entry.to_string()
+}
+
+#[test]
+fn s6_a_fields_file_without_coordinate_2_of_a_mesh_fault_loads_with_frame_2_zero() {
+    let features = [s6_fault_with_coordinate_2(), plain("A", &["a"])];
+    let engine = built(&recipe_text_raw(&features));
+    let before = engine.evaluate_fault_frame("a", 2, &S6_POINTS).unwrap();
+    // The check is only useful if the built frame 2 is not zero.
+    assert!(
+        before.iter().any(|v| v.abs() > 1e-3),
+        "frame 2 is zero before the save: {before:?}"
+    );
+    let dir = s6_dir("no_frame_2");
+    let path = dir.join("model.json");
+    engine.save_with_fields(&path).expect("save with fields");
+    s6_change_fields(&path, |fields| {
+        let count = fields.len();
+        fields.retain(|f| f.name != "a__2");
+        assert_eq!(fields.len(), count - 1, "the file has no a__2");
+    });
+
+    let loaded = s6_load(&path);
+    assert!(
+        !loaded.stale().contains(&"a".to_string()),
+        "stale: {:?}",
+        loaded.stale()
+    );
+    let frame = loaded.evaluate_fault_frame("a", 2, &S6_POINTS).unwrap();
+    assert_eq!(frame.len(), before.len());
+    for (i, v) in frame.iter().enumerate() {
+        assert!(v.abs() <= 1e-8 * largest_side(&engine), "value {i}: {v}");
+    }
+    // The other 2 coordinates are the saved ones.
+    let tol = 1e-8 * largest_side(&engine);
+    for coordinate in 0..2 {
+        let a = engine
+            .evaluate_fault_frame("a", coordinate, &S6_POINTS)
+            .unwrap();
+        let b = loaded
+            .evaluate_fault_frame("a", coordinate, &S6_POINTS)
+            .unwrap();
+        assert!(b.iter().all(|v| v.is_finite()), "a__{coordinate}: {b:?}");
+        assert_close(&format!("a__{coordinate}"), &a, &b, tol);
+    }
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn s6_a_fields_file_with_a_grid_for_frame_0_and_a_mesh_for_frame_1_leaves_the_fault_stale() {
+    let engine = built(&recipe_text_raw(&s6_features()));
+    let origin = engine.recipe().model.bounding_box.origin;
+    let dir = s6_dir("grid_and_mesh");
+    let path = dir.join("model.json");
+    engine.save_with_fields(&path).expect("save with fields");
+    s6_change_fields(&path, |fields| {
+        let field = fields
+            .iter_mut()
+            .find(|f| f.name == "a__0")
+            .expect("the file has a__0");
+        assert!(
+            !matches!(field.support, loop_model_core::FieldSupport::Grid(_)),
+            "a__0 of a PLI fault is a mesh"
+        );
+        let identity = [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]];
+        field.support = loop_model_core::FieldSupport::Grid(loop_model_core::FieldGrid {
+            origin,
+            step_vector: [500.0; 3],
+            nsteps: [3; 3],
+            rotation_xy: identity,
+        });
+        field.values = vec![0.0; 27];
+        let other = fields
+            .iter()
+            .find(|f| f.name == "a__1")
+            .expect("the file has a__1");
+        assert!(
+            !matches!(other.support, loop_model_core::FieldSupport::Grid(_)),
+            "a__1 of a PLI fault is a mesh"
+        );
+    });
+
+    // The load does not call the factory, and it does not use the 2 supports together.
+    let loaded = s6_load(&path);
+    let stale = loaded.stale();
+    assert!(stale.contains(&"a".to_string()), "stale: {stale:?}");
+    // The other fault does not depend on "a": its fields load.
+    assert!(!stale.contains(&"b".to_string()), "stale: {stale:?}");
+    let _ = std::fs::remove_dir_all(&dir);
+}

@@ -156,7 +156,7 @@
     `element_samples` on `TetraSupport::from_grid(&StructuredGrid3D::new([0.0; 3], [3; 3], [1.0; 3]), Order::P1, None)` (8 cells, 40 elements): step 1, `None`: 40 points, each the mean of the 4 corners of its element, factor 1.0; step 10: elements 0, 10, 20, 30; `Some(Centroid)`: as `None`; `Some(Gauss4)`, step 10: 16 points, grouped by element, point i = `0.5854101966249685 * corner_i + 0.1381966011250105 * (sum of the other 3 corners)`, factor 0.5. Same for `Order::P2` (corners are the first 4 nodes of an element).
     Values within 1e-12.
 
-- [ ] T012 [US1] [M] Implement `frame_pairs`, `element_samples` and `mesh_frame` (plan D4, OP3).
+- [x] T012 [US1] [M] Implement `frame_pairs`, `element_samples` and `mesh_frame` (plan D4, OP3).
   - Files: `packages/loop_model_core/src/instructions/frame.rs`
   - Needs: T011
   - Wave: 7
@@ -255,7 +255,7 @@
 
 ## Phase 7: Stage S6, save and load (US5)
 
-- [ ] T021 [US5] [M] Test: save and load of a model with a PLI fault and a P2 fault (SC-009, FR-012).
+- [x] T021 [US5] [M] Test: save and load of a model with a PLI fault and a P2 fault (SC-009, FR-012).
   - Files: `packages/loop_model_core/tests/update_mesh_fault.rs`
   - Needs: T020
   - Wave: 7

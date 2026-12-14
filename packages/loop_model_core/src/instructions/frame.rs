@@ -1,7 +1,8 @@
 //! The frame of a mesh fault. This module reads no fault type.
 
 use crate::error::ModelError;
-use crate::model::build::{Orthogonal, Reference};
+use crate::instructions::support::mesh_job;
+use crate::model::build::{MeshWeights, Orthogonal, Reference};
 use crate::model::mesh_extra::MeshExtra;
 use crate::recipe::SampleRule;
 use loop_common_core::grid::StructuredGrid3D;
@@ -9,7 +10,14 @@ use loop_common_core::mesh::{Order, TetraSupport};
 use loop_common_core::transform::RigidTransform;
 use std::sync::Arc;
 
+/// The weight of the own corner in a Gauss point.
+const GAUSS_OWN: f64 = 0.5854101966249685;
+/// The weight of each other corner in a Gauss point.
+const GAUSS_OTHER: f64 = 0.1381966011250105;
+
 /// The orthogonality settings of the three frame coordinates.
+// T016 uses this.
+#[allow(dead_code)]
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub(crate) struct FrameOrthogonality {
     /// The weight of coordinate 1 against coordinate 0.
@@ -27,6 +35,7 @@ pub(crate) struct FrameOrthogonality {
 }
 
 /// The mesh job data of a fault frame.
+// T016 uses this.
 #[allow(dead_code)]
 #[derive(Debug, Clone)]
 pub(crate) struct MeshFrame {
@@ -40,26 +49,61 @@ pub(crate) struct MeshFrame {
 
 /// Return the pairs (reference coordinate, weight) of each frame coordinate.
 /// Only the coordinates with data and a non-zero weight give a pair.
+// T016 uses this.
 #[allow(dead_code)]
 pub(crate) fn frame_pairs(has_data: [bool; 3], w: &FrameOrthogonality) -> [Vec<(usize, f64)>; 3] {
-    let _ = (has_data, w);
-    todo!()
+    let mut pairs: [Vec<(usize, f64)>; 3] = [vec![], vec![], vec![]];
+    if has_data[2] && w.w2 != 0.0 {
+        pairs[2].push((0, w.w2));
+    }
+    if has_data[1] && w.w1 != 0.0 {
+        pairs[1].push((0, w.w1));
+    }
+    if has_data[1] && has_data[2] && w.w3 != 0.0 {
+        pairs[1].push((2, w.w3));
+    }
+    pairs
 }
 
 /// Return the sample points of the elements (3 values each) and the factor of the
 /// weight. The points are in the local frame of the support.
+// T016 uses this.
 #[allow(dead_code)]
 pub(crate) fn element_samples(
     support: &TetraSupport,
     step: usize,
     rule: Option<SampleRule>,
 ) -> (Vec<f64>, f64) {
-    let _ = (support, step, rule);
-    todo!()
+    let nodes = support.nodes();
+    let mut points = Vec::new();
+    for e in (0..support.n_elements()).step_by(step) {
+        // The first 4 nodes of an element are its corners.
+        let corners: [[f64; 3]; 4] = std::array::from_fn(|k| nodes[support.element(e)[k] as usize]);
+        match rule {
+            None | Some(SampleRule::Centroid) => {
+                points.extend((0..3).map(|d| corners.iter().map(|c| c[d]).sum::<f64>() / 4.0));
+            }
+            Some(SampleRule::Gauss4) => {
+                for (i, corner) in corners.iter().enumerate() {
+                    for d in 0..3 {
+                        let own = GAUSS_OWN * corner[d];
+                        let others: f64 = (0..4).filter(|&j| j != i).map(|j| corners[j][d]).sum();
+                        points.push(own + GAUSS_OTHER * others);
+                    }
+                }
+            }
+        }
+    }
+    let factor = match rule {
+        Some(SampleRule::Gauss4) => 0.5,
+        _ => 1.0,
+    };
+    (points, factor)
 }
 
 /// Make the support and the orthogonal rows of a fault frame.
 /// `reference` gives the field of each coordinate.
+// T016 uses this.
 #[allow(dead_code)]
 pub(crate) fn mesh_frame(
     grid: &StructuredGrid3D,
@@ -69,8 +113,33 @@ pub(crate) fn mesh_frame(
     settings: &FrameOrthogonality,
     reference: impl Fn(usize) -> Reference,
 ) -> Result<MeshFrame, ModelError> {
-    let _ = (grid, order, frame, has_data, settings, reference);
-    todo!()
+    let weights = MeshWeights {
+        cgw: 0.0,
+        cpw: 0.0,
+        npw: 0.0,
+        gpw: 0.0,
+        tpw: 0.0,
+        steepness: 0.0,
+        quadrature_points: None,
+    };
+    let job = mesh_job(grid, order, frame, weights)?;
+    let (points, factor) = element_samples(&job.support, settings.step, settings.sample_rule);
+    let pairs = frame_pairs(has_data, settings);
+    let orthogonal = pairs.map(|list| {
+        list.into_iter()
+            .map(|(r, w)| Orthogonal {
+                reference: reference(r),
+                points: points.clone(),
+                weight: w * factor,
+                scale: settings.scale,
+            })
+            .collect()
+    });
+    Ok(MeshFrame {
+        support: job.support,
+        extra: job.extra,
+        orthogonal,
+    })
 }
 
 #[cfg(test)]
