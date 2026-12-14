@@ -675,8 +675,7 @@ mod engine {
                     .and_then(|&i| self.snapshot.chain.faults.get(i))
                     .ok_or_else(|| not_built(name))?;
                 for (k, frame) in fault.frame.iter().enumerate() {
-                    let field = SupportField::Grid(frame.clone());
-                    out.push(solved_field(&format!("{name}__{k}"), &field)?);
+                    out.push(solved_field(&format!("{name}__{k}"), frame)?);
                 }
             }
             Ok(out)
@@ -1292,7 +1291,7 @@ mod engine {
                     model = self.solve(model, jobs, vec![instructions.shell], report)?;
                     let feature = ModelFeature {
                         name: name.clone(),
-                        field: SupportField::Grid(model.chain.faults[index].frame[0].clone()),
+                        field: model.chain.faults[index].frame[0].clone(),
                         order: Vec::new(),
                         regions: Vec::new(),
                     };

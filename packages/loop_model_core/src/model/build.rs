@@ -810,7 +810,7 @@ impl ModelSnapshot {
         }
         let mut reports = Vec::with_capacity(jobs.len());
         // The frame members of the faults that are in progress.
-        let mut frames: HashMap<usize, [Option<GridField>; 3]> = HashMap::new();
+        let mut frames: HashMap<usize, [Option<SupportField>; 3]> = HashMap::new();
         let mut gradient_cache = GradientCache::default();
         for j in Self::job_order(&jobs)? {
             let job = &jobs[j];
@@ -1014,7 +1014,13 @@ impl ModelSnapshot {
                         })
                 }
                 Target::FaultMember { fault, coordinate } => {
-                    self.chain.faults.get(fault).map(|f| &f.frame[coordinate])
+                    self.chain
+                        .faults
+                        .get(fault)
+                        .and_then(|f| match &f.frame[coordinate] {
+                            SupportField::Grid(g) => Some(g),
+                            SupportField::Tetra(_) => None,
+                        })
                 }
             }
             .filter(|f| same_grid(f, g, &job.frame));
@@ -1075,7 +1081,7 @@ impl ModelSnapshot {
                 }
                 Target::FaultMember { fault, coordinate } => {
                     let slot = frames.entry(fault).or_default();
-                    slot[coordinate] = Some(grid_field);
+                    slot[coordinate] = Some(SupportField::Grid(grid_field));
                     if slot.iter().all(Option::is_some) {
                         let [a, b, c] = frames.remove(&fault).unwrap_or_default();
                         let s = faults

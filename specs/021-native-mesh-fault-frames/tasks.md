@@ -102,7 +102,7 @@
     `evaluate_fault_frame`: the checks of `evaluate_fault_displacement` (same order and errors); a coordinate > 2 gives `ModelError::UnknownFeature { name: format!("{fault}__{coordinate}") }`; `let pts = to_points(points, fault)?;` then `self.run(|| chain.frame_value_batch(index, coordinate, &pts, &sides, &restored, self.threads))` with `sides = vec![Side::Free; n]`, `restored = vec![false; n]`, `n = chain.faults.len()`.
     Rules: `///` docs; clippy, fmt.
 
-- [ ] T007 [Found] [M] Change `Fault::frame` to `[SupportField; 3]` and all its users (plan D2, OP2).
+- [x] T007 [Found] [M] Change `Fault::frame` to `[SupportField; 3]` and all its users (plan D2, OP2).
   - Files: `packages/loop_model_core/src/fault/mod.rs`, `packages/loop_model_core/src/fault/restore.rs`, `packages/loop_model_core/src/mesh/field.rs`, `packages/loop_model_core/src/model/build.rs`, `packages/loop_model_core/src/model/fold.rs`, `packages/loop_model_core/src/extents.rs`, `packages/loop_model_core/src/instructions/mod.rs`, `packages/loop_model_core/src/api.rs`, `packages/loop_model_core/src/load.rs`, `packages/loop_model_core_py/src/lib.rs`, `packages/loop_model_core/tests/fault_gradient.rs`, `packages/loop_model_core/tests/fault_grid_field.rs`, `packages/loop_model_core/tests/fault_restore.rs`, `packages/loop_model_core/tests/fold_build.rs`, `packages/loop_model_core/tests/grid_field_frame.rs`, `packages/loop_model_core/tests/model_build.rs`, `packages/loop_model_core/tests/model_eval.rs`, `packages/loop_model_core/tests/unit_lookup.rs`
   - Needs: T004, T006
   - Wave: 4
@@ -210,7 +210,7 @@
 
 ## Phase 5: Stage S4, build of a mesh fault (US1)
 
-- [ ] T017 [US1] [M] Test: a mesh fault builds from the recipe and agrees with Python (SC-002, SC-013, SC-014, SC-016, US1, edge cases).
+- [x] T017 [US1] [M] Test: a mesh fault builds from the recipe and agrees with Python (SC-002, SC-013, SC-014, SC-016, US1, edge cases).
   - Files: `packages/loop_model_core/tests/update_mesh_fault.rs`
   - Needs: T005, T006, T009
   - Wave: 4

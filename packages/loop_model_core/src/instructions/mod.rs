@@ -408,9 +408,9 @@ mod tests {
         };
         let fault = Fault {
             frame: [
-                field(|p| p[0] - 2.0),
-                field(|p| (p[1] - 2.0) / 2.0),
-                field(|p| p[2]),
+                field(|p| p[0] - 2.0).into(),
+                field(|p| (p[1] - 2.0) / 2.0).into(),
+                field(|p| p[2]).into(),
             ],
             cutters: Vec::new(),
             regions: [

@@ -19,7 +19,13 @@
     },
     {
       "wave": 3,
-      "base": "1fe91b2f9fe4c074ce4a59d958f4d2a6a0613e8f"
+      "base": "1fe91b2f9fe4c074ce4a59d958f4d2a6a0613e8f",
+      "commit": "d06be5801828c0eeebd734ce07d63c8a6b75a642",
+      "review": "pass"
+    },
+    {
+      "wave": 4,
+      "base": "d06be5801828c0eeebd734ce07d63c8a6b75a642"
     }
   ],
   "runs": {
@@ -93,17 +99,31 @@
         "model": "sonnet",
         "result": "pass"
       }
+    ],
+    "T007": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T017": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
     ]
   },
   "findings": {
-    "found": 4,
+    "found": 6,
     "rejected": 0,
     "dropped": 0,
     "fixed": 1,
     "open_minor": [
       "W2 T002: allow(dead_code) on the 2 stub structs (T004 must remove all 4)",
       "W2 T003: model position_tolerance row checks only the word, not 'position_tolerance of the model'",
-      "W2 T008: mesh_faults fixtures are 42 MB of JSON in git"
+      "W2 T008: mesh_faults fixtures are 42 MB of JSON in git",
+      "W3 T006: job-source path of build (api.rs:1067) leaves build_seconds empty (test hook only)",
+      "W3 T004: `let _ = s.solver_kwargs;` dead read; field SharedSettings.solver_kwargs unused"
     ]
   }
 }

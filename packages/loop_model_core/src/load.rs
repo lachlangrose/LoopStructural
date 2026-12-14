@@ -569,7 +569,7 @@ pub(crate) fn model_from_fields(
                 };
                 fault_indices.insert(name.clone(), model.chain.faults.len());
                 model.chain.faults.push(Arc::new(Fault {
-                    frame: [a, b, c],
+                    frame: [a.into(), b.into(), c.into()],
                     cutters: Vec::new(),
                     regions: [Vec::new(), Vec::new(), Vec::new()],
                     profile,
@@ -786,7 +786,10 @@ model:
         assert_eq!(loaded.fault_indices, HashMap::from([("f".to_string(), 0)]));
         assert_eq!(loaded.indices.len(), 2);
         let fault = &loaded.model.chain.faults[0];
-        assert!((fault.frame[2].values[0] - 1.0).abs() < 1e-12);
+        let SupportField::Grid(c) = &fault.frame[2] else {
+            panic!("a grid field")
+        };
+        assert!((c.values[0] - 1.0).abs() < 1e-12);
         assert_eq!(fault.displacement, 2.0);
         assert_eq!(fault.steps, 10);
         let a = loaded.model.features[1].as_ref().expect("a");
@@ -797,7 +800,10 @@ model:
     fn a_fault_with_no_third_field_gets_a_zero_field() {
         let loaded = load_fault(&["f__0", "f__1", "a"]);
         let fault = &loaded.model.chain.faults[0];
-        assert_eq!(fault.frame[2].values, vec![0.0; 27]);
+        let SupportField::Grid(c) = &fault.frame[2] else {
+            panic!("a grid field")
+        };
+        assert_eq!(c.values, vec![0.0; 27]);
         assert!(loaded.indices.contains_key("f"));
     }
 

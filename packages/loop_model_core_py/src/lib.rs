@@ -272,7 +272,7 @@ fn parse_fault(i: usize, v: &Bound<'_, PyAny>, nfaults: usize) -> PyResult<Fault
     }
     let grid = |j: usize| parse_grid(&format!("{ctx} key 'frame'[{j}]"), &frame[j]);
     Ok(Fault {
-        frame: [grid(0)?, grid(1)?, grid(2)?],
+        frame: [grid(0)?.into(), grid(1)?.into(), grid(2)?.into()],
         cutters: shell.cutters,
         regions: shell.regions,
         profile: shell.profile,

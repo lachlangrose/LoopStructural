@@ -31,7 +31,11 @@ fn grid(f: impl Fn(f64, f64, f64) -> f64) -> GridField {
 
 fn fault(x0: f64, gx: Profile1, displacement: f64, steps: usize) -> Fault {
     Fault {
-        frame: [grid(|x, _, _| x - x0), grid(|_, y, _| y), grid(|_, _, z| z)],
+        frame: [
+            grid(|x, _, _| x - x0).into(),
+            grid(|_, y, _| y).into(),
+            grid(|_, _, z| z).into(),
+        ],
         cutters: vec![],
         regions: [vec![], vec![], vec![]],
         profile: Profile {
