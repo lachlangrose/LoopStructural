@@ -45,7 +45,13 @@
     },
     {
       "wave": 7,
-      "base": "9ad66974c68e48d4da9285b13f5c3239447c7aff"
+      "base": "9ad66974c68e48d4da9285b13f5c3239447c7aff",
+      "commit": "329f563c7ab46d943d457ceaa89b346153f7c64c",
+      "review": "pass"
+    },
+    {
+      "wave": 8,
+      "base": "329f563c7ab46d943d457ceaa89b346153f7c64c"
     }
   ],
   "runs": {
@@ -112,6 +118,11 @@
       {
         "model": "sonnet",
         "result": "pass"
+      },
+      {
+        "model": "sonnet",
+        "result": "pass",
+        "note": "fix: chain index by fault name; subset check for filtered Python entry"
       }
     ],
     "T015": [
@@ -170,6 +181,11 @@
       {
         "model": "sonnet",
         "result": "pass"
+      },
+      {
+        "model": "haiku",
+        "result": "pass",
+        "note": "fix: remove allow(dead_code)"
       }
     ],
     "T021": [
@@ -177,10 +193,22 @@
         "model": "sonnet",
         "result": "pass"
       }
+    ],
+    "T016": [
+      {
+        "model": "sonnet",
+        "result": "blocked",
+        "note": "3 decisions (method list error file, fixture fault index, Python record filter)"
+      },
+      {
+        "model": "sonnet",
+        "result": "pass",
+        "note": "history/mod.rs error text"
+      }
     ]
   },
   "findings": {
-    "found": 15,
+    "found": 16,
     "rejected": 0,
     "dropped": 0,
     "fixed": 5,
@@ -194,7 +222,8 @@
       "W5 T019: geometry-update test does not check that the update changes the result",
       "W5 T019: cubic-profile test has no stated expected value of the profile",
       "W5 T010: allow(dead_code) on MeshFrame struct (T012 must remove)",
-      "W6 T020: s5_edit_ 'did change' checks use != on Vec<f64> (NaN makes them true)"
+      "W6 T020: s5_edit_ 'did change' checks use != on Vec<f64> (NaN makes them true)",
+      "W7 T012: element_samples panics on step 0 (step_by(0)); caller must keep step >= 1"
     ]
   }
 }

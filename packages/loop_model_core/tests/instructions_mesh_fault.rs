@@ -231,8 +231,27 @@ fn same_support(jobs: &[Job; 3], expected: &Value) {
     );
 }
 
+/// Return the chain index of the fault `name`: its place among the faults of the recipe.
+fn chain_index(recipe: &Value, name: &str) -> usize {
+    recipe["model"]["features"]
+        .as_array()
+        .expect("features")
+        .iter()
+        .filter(|f| f["kind"] == "fault")
+        .position(|f| f["name"] == name)
+        .unwrap_or_else(|| panic!("no fault {name}"))
+}
+
 /// Compare the data and the orthogonal entries of the 3 jobs with a reference file.
-fn same_jobs(jobs: &[Job; 3], expected: &Value) {
+///
+/// `chain` is the chain index of the fault of the jobs in the Rust model.
+fn same_jobs(jobs: &[Job; 3], expected: &Value, chain: usize) {
+    // The `reference.fault` of a file is the `feature_name_index` of Python. It is not the
+    // chain index of the engine. The file has no list of fault names for these indices.
+    // Rule: a reference in a fault job that is not a `Reference::Direction` names the fault
+    // of that same job. So all such references of a file must have the same fixture index.
+    // This index stands for the fault of the job. The engine index of that fault is `chain`.
+    let mut fixture_index: Option<u64> = None;
     let wanted_jobs = list(&expected["jobs"]);
     assert_eq!(wanted_jobs.len(), 3);
     for (i, (job, wanted)) in jobs.iter().zip(wanted_jobs).enumerate() {
@@ -264,10 +283,13 @@ fn same_jobs(jobs: &[Job; 3], expected: &Value) {
         for (o, w) in job.orthogonal.iter().zip(orthogonal) {
             match o.reference {
                 Reference::FaultMember { fault, coordinate } => {
+                    assert_eq!(fault, chain, "{name}: reference fault (chain index)");
+                    let index = w["reference"]["fault"].as_u64();
+                    assert!(index.is_some(), "{name}: reference fault of the file");
                     assert_eq!(
-                        Some(fault as u64),
-                        w["reference"]["fault"].as_u64(),
-                        "{name}: reference fault"
+                        *fixture_index.get_or_insert(index.unwrap()),
+                        index.unwrap(),
+                        "{name}: the references of the file have different fault indices"
                     );
                     assert_eq!(
                         Some(coordinate as u64),
@@ -277,9 +299,29 @@ fn same_jobs(jobs: &[Job; 3], expected: &Value) {
                 }
                 other => panic!("{name}: reference {other:?}"),
             }
-            same_numbers(&format!("{name} points"), &o.points, &flat(&w["points"]));
+            let points = flat(&w["points"]);
             // The weight of the file is a number, or a list with one number for each point.
             let weights = flat(&w["weight"]);
+            if points.len() < o.points.len() {
+                // Python keeps only the samples with a valid reference gradient at record
+                // time. So the file can have fewer points than the engine. Each point of the
+                // file must be one of the points of the engine.
+                eprintln!(
+                    "{name}: Python has {} points, Rust has {}",
+                    points.len() / 3,
+                    o.points.len() / 3
+                );
+                for (k, p) in points.chunks(3).enumerate() {
+                    let found = o.points.chunks(3).any(|q| {
+                        p.iter()
+                            .zip(q)
+                            .all(|(a, b)| (a - b).abs() <= 1e-12 * a.abs().max(1.0))
+                    });
+                    assert!(found, "{name}: point {k} of the file is not a Rust point");
+                }
+            } else {
+                same_numbers(&format!("{name} points"), &o.points, &points);
+            }
             same_numbers(
                 &format!("{name} weight"),
                 &vec![o.weight; weights.len()],
@@ -315,7 +357,8 @@ fn golden(case: &str, method: &str, file_method: &str, settings: &[(&str, Value)
     let instructions =
         instructions_of(case, "fault", method, settings).unwrap_or_else(|e| panic!("{name}: {e}"));
     same_support(&instructions.jobs, &expected);
-    same_jobs(&instructions.jobs, &expected);
+    let chain = chain_index(&recipe_of(case), "fault");
+    same_jobs(&instructions.jobs, &expected, chain);
 }
 
 /// Make one test for each golden case and method.

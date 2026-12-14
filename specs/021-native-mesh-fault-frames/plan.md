@@ -58,6 +58,28 @@ The spec has no open `[NEEDS CLARIFICATION]` item. The decisions of the spec
   ...". The index and the serde detail stay in the text. If the name is not
   known at that point, the index alone stays. No change of what the reader
   accepts, of the schema or of the fixtures.
+- Wave 8 (T016), decided by the managing session for the maintainer,
+  2026-12-15:
+  - Method list error: the text comes from `path_error` in
+    `src/history/mod.rs` (serde_path_to_error), not from `src/recipe.rs`. The
+    change of the error text lands in `src/history/mod.rs`: for the path
+    `model.features[i]` it reads `name` and `kind` of entry i from the raw YAML
+    value and adds them; with no name the index alone stays. `src/recipe.rs`
+    is not changed.
+  - `reference.fault` in the `tests/data/mesh_faults/*.json` fixtures is the
+    Python `feature_name_index`, not the chain index. The T013 test maps it to
+    the chain index by fault name. The fixtures and the generator stay.
+  - Not verified item (points before the `inside` filter) is false for one
+    entry: `ex_fault_1_fault_only` PLI, job 1 against coordinate 2, has 44
+    points in Python and 25410 in Rust. Cause, confirmed in the source:
+    `LoopStructural/modelling/features/builders/_geological_feature_builder.py`
+    line 392 keeps only the samples whose reference gradient is finite and not
+    zero (`valid`), and line 406 passes only `points[valid]` to
+    `add_gradient_orthogonal_constraints`. Python filters at record time; Rust
+    keeps all samples in the instructions and filters at build time
+    (`orthogonal_rows_cached`, counted in `excluded`). The T013 test checks that
+    the Python points are a subset of the Rust points; a T018 test checks that
+    the rows that Rust keeps after its filter are the 44 Python points.
 - OP2: default accepted by the orchestrator, 2026-12-10.
 - OP3: default accepted by the orchestrator, 2026-12-10.
 - OP4: default accepted by the orchestrator, 2026-12-10.

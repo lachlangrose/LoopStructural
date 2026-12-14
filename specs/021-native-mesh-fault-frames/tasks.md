@@ -176,6 +176,7 @@
     SC-017: 2 faults with different data and `force_mesh_geometry: true`: same node count and nodes, same orthogonal points, weights and references.
     FR-005: `P2Fold` gives `Instructions` that names the fault and `P2Fold`. A recipe with `interpolatortype: [PLI, FDI, FDI]` fails at the load with a text that names the fault; if the text does not name it, STOP and report.
     If a `.failed.json` exists for a case, skip that case with a message (the measurements list it).
+    Wave 8 answers (plan "Answers"): `reference.fault` in the fixtures is the Python `feature_name_index`: map it to the chain index by fault name (general, also for models with several faults), then compare. For an orthogonal entry where Python has fewer points than Rust (`ex_fault_1_fault_only` PLI, job 1 against coordinate 2: 44 against 25410; Python filters invalid reference gradients at record time), check that each Python point is one of the Rust points within the tolerance, and print both counts.
 
 - [x] T014 [P] [US1] [S] Change the spec 019 test of a PLI or P2 fault frame to the P2Fold case (FR-005, spec 019 US1 scenario 5).
   - Files: `packages/loop_model_core/tests/instructions_fault.rs`
@@ -196,8 +197,8 @@
     `cgw` is not a fault key (OP4): add 1 test that a fault with `cgw` fails at the recipe load with a text that names `cgw`.
     Compare the `reason` of `ModelError::Instructions`, or the `inputs.settings` of each job.
 
-- [ ] T016 [US1] [M] Implement the mesh fault instructions and the mesh count of the fault support (plan D5, OP1).
-  - Files: `packages/loop_model_core/src/instructions/fault.rs`, `packages/loop_model_core/src/instructions/support.rs`, `packages/loop_model_core/src/recipe.rs`
+- [x] T016 [US1] [M] Implement the mesh fault instructions and the mesh count of the fault support (plan D5, OP1).
+  - Files: `packages/loop_model_core/src/instructions/fault.rs`, `packages/loop_model_core/src/instructions/support.rs`, `packages/loop_model_core/src/history/mod.rs`
   - Needs: T004, T012, T013, T014, T015
   - Wave: 8
   - Done when: `cargo test --release --test instructions_mesh_fault`, `--test instructions_fault` and `--test instructions_settings` pass in `packages/loop_model_core`, and `cargo test --release` passes.
@@ -206,7 +207,7 @@
     Job c: `target: Target::FaultMember { fault: index, coordinate: c }`, `name: "<fault>__<c>"`, `grid: StructuredGrid3D::new([0.0; 3], [2; 3], [1.0; 3])`, `mesh: Some(MeshJob { support: shared Arc, extra, weights: MeshWeights { cgw: regularisation[c], cpw, npw, gpw, tpw, steepness: 0.01, quadrature_points: None }, fold: None })`, `inputs.settings = solve_settings(.., Some(order), mesh nodes)`, `ridge_factor = Some(1e-8)`, `warm_start: false`, `feature: None`.
     The FDI path uses `frame_pairs` for its pairs (no change of result). Rules: `///` docs; clippy, fmt.
     OP1 answer (plan "Answers", from T008): copy Python, not the default rule. PLI: box = the FDI fault box, cells about `N0 = 5 * cells of G0`. P2: box = the model box with buffer 0.2 (not the fault box), elements about `N0` (cells about the cells of `G0`). Match the support numbers of the `tests/data/mesh_faults/*.json` files (`origin`, `step`, `cells`, `n_nodes`, `n_elements`).
-    Method list error (plan "Answers", option A): in `recipe.rs` change only the error text, so that a load error inside a feature entry names the feature, for example "recipe error at model.features[0] (fault 'fault'): ...". Keep the index and the serde detail. If the name is not known at that point, keep the index alone. Do not change what the reader accepts, the schema or the fixtures; if the change needs more than error text, or needs the v2 conversion file, stop and report. Test: `instructions_mesh_fault a_method_list_fails_at_the_load_with_the_fault_name`.
+    Method list error (plan "Answers", option A; wave 8 answer: the text comes from `path_error` in `src/history/mod.rs`, so the change is there, not in `recipe.rs`; for the path `model.features[i]` read `name` and `kind` of entry i from the raw YAML value): change only the error text, so that a load error inside a feature entry names the feature, for example "recipe error at model.features[0] (fault 'fault'): ...". Keep the index and the serde detail. If the name is not known at that point, keep the index alone. Do not change what the reader accepts, the schema or the fixtures; if the change needs more than error text, or needs the v2 conversion file, stop and report. Test: `instructions_mesh_fault a_method_list_fails_at_the_load_with_the_fault_name`.
 
 ## Phase 5: Stage S4, build of a mesh fault (US1)
 
@@ -221,7 +222,7 @@
     OP rule: a failed comparison: report the numbers; do not change a tolerance.
 
 - [ ] T018 [US1] [M] Build a fault member on a mesh (plan D6, OP3).
-  - Files: `packages/loop_model_core/src/model/build.rs`, `packages/loop_model_core/src/model/constraints.rs`
+  - Files: `packages/loop_model_core/src/model/build.rs`, `packages/loop_model_core/src/model/constraints.rs`, `packages/loop_model_core/tests/update_mesh_fault.rs`
   - Needs: T016, T017
   - Wave: 9
   - Done when: `cargo test --release --test update_mesh_fault s4_` passes in `packages/loop_model_core` (also with `--features parallel`), and `cargo test --release` passes.
@@ -230,6 +231,8 @@
     `solve_mesh(.., extra: Vec<Observation>, ..)`: add them after `mesh_observations`.
     New private `fn install_member(work: &mut ModelSnapshot, frames: &mut HashMap<usize, [Option<SupportField>; 3]>, faults: &[FaultShell], fault: usize, coordinate: usize, field: SupportField) -> Result<(), NativeBuildError>`; the grid path and the mesh path use it. A mesh member is `SupportField::Tetra(TetraField { support, search, values })`; no warm start.
     Change `constraints.rs` only if a small helper is needed. Rules: `///` docs; clippy, fmt.
+    Wave 8 answer (plan "Answers"): add one new test (a new `s4_` test in `tests/update_mesh_fault.rs`; add only, do not change the existing tests) for `ex_fault_1_fault_only` PLI: the orthogonal rows that the build keeps for job `fault__1` against coordinate 2, after the invalid-reference filter, are the 44 points of the Python fixture `tests/data/mesh_faults/ex_fault_1_fault_only__fault__PLI.json` (same count, same samples within 1e-12 * max(1, |x|)). Read the kept rows through a public result of the build (for example the `excluded` count of the build report and the rows), or report which public item is missing.
+    A failed mesh solve gives `NoConvergence` or `Build` with the job name `<fault>__<c>` (plan line about "A failed mesh fault solve"), so that SC-015 (`s5_edit_a_failed_solve_of_a_mesh_fault_restores_the_model`) passes.
 
 ## Phase 6: Stage S5, mixed models and edits (US2, US3, US6)
 

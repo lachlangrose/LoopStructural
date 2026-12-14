@@ -16,8 +16,6 @@ const GAUSS_OWN: f64 = 0.5854101966249685;
 const GAUSS_OTHER: f64 = 0.1381966011250105;
 
 /// The orthogonality settings of the three frame coordinates.
-// T016 uses this.
-#[allow(dead_code)]
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub(crate) struct FrameOrthogonality {
     /// The weight of coordinate 1 against coordinate 0.
@@ -35,8 +33,6 @@ pub(crate) struct FrameOrthogonality {
 }
 
 /// The mesh job data of a fault frame.
-// T016 uses this.
-#[allow(dead_code)]
 #[derive(Debug, Clone)]
 pub(crate) struct MeshFrame {
     /// The tetrahedral support of the frame.
@@ -49,8 +45,6 @@ pub(crate) struct MeshFrame {
 
 /// Return the pairs (reference coordinate, weight) of each frame coordinate.
 /// Only the coordinates with data and a non-zero weight give a pair.
-// T016 uses this.
-#[allow(dead_code)]
 pub(crate) fn frame_pairs(has_data: [bool; 3], w: &FrameOrthogonality) -> [Vec<(usize, f64)>; 3] {
     let mut pairs: [Vec<(usize, f64)>; 3] = [vec![], vec![], vec![]];
     if has_data[2] && w.w2 != 0.0 {
@@ -67,8 +61,6 @@ pub(crate) fn frame_pairs(has_data: [bool; 3], w: &FrameOrthogonality) -> [Vec<(
 
 /// Return the sample points of the elements (3 values each) and the factor of the
 /// weight. The points are in the local frame of the support.
-// T016 uses this.
-#[allow(dead_code)]
 pub(crate) fn element_samples(
     support: &TetraSupport,
     step: usize,
@@ -103,8 +95,6 @@ pub(crate) fn element_samples(
 
 /// Make the support and the orthogonal rows of a fault frame.
 /// `reference` gives the field of each coordinate.
-// T016 uses this.
-#[allow(dead_code)]
 pub(crate) fn mesh_frame(
     grid: &StructuredGrid3D,
     order: Order,
