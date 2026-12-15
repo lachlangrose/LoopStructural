@@ -42,7 +42,7 @@
 
 ## Phase 1: Setup
 
-- [ ] T001 [Setup] [M] Record the test results of the base before the first change.
+- [x] T001 [Setup] [M] Record the test results of the base before the first change.
   - Files: `specs/022-native-faulted-fault/baseline.md`
   - Needs: none
   - Wave: 1
