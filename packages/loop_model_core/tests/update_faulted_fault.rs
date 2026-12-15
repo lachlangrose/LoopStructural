@@ -1195,14 +1195,18 @@ fn s6_a_saved_model_with_a_faulted_fault_loads_with_no_solve_and_the_same_values
     assert!(a.iter().any(|v| v.abs() > 1.0), "the faults move the model");
     s6_assert_values("displacement", &a, &b, tol);
 
-    // The chain of the load has the cutters of A.
-    let all = ["A", "B"];
-    let (i_a, i_b) = (
-        fault_index(&report, "A", &all),
-        fault_index(&report, "B", &all),
-    );
+    // The chain of the load has the cutters of A. The test finds A and B in the loaded
+    // chain by their displacement, because the chain has no names.
     let chain = &loaded.snapshot().chain;
     assert_eq!(chain.faults.len(), 2);
+    let find = |displacement: f64| {
+        let found: Vec<usize> = (0..chain.faults.len())
+            .filter(|&i| (chain.faults[i].displacement - displacement).abs() < 1e-9)
+            .collect();
+        assert_eq!(found.len(), 1, "one fault with displacement {displacement}");
+        found[0]
+    };
+    let (i_a, i_b) = (find(THROW_A), find(THROW_B));
     assert_eq!(chain.faults[i_a].cutters, vec![i_b]);
     assert!(chain.faults[i_b].cutters.is_empty());
     let _ = std::fs::remove_dir_all(&dir);
@@ -1210,23 +1214,37 @@ fn s6_a_saved_model_with_a_faulted_fault_loads_with_no_solve_and_the_same_values
 
 #[test]
 fn s6_a_fields_file_without_the_fields_of_the_displacing_fault_leaves_the_users_stale() {
-    let engine = built(&crossing());
+    // G has no `faults` list and no link to B: a load without B must not make G stale.
+    let engine = built(&crossing_a_keys(json!({}), &[fault_g()]));
     let dir = s6_dir("no_b");
     let path = dir.join("model.json");
     engine.save_with_fields(&path).expect("save with fields");
+
+    // The full fields file: no feature is stale.
+    let full = s6_load(&path);
+    assert!(
+        full.stale().is_empty(),
+        "stale after the full load: {:?}",
+        full.stale()
+    );
+
+    // The fields file without B: B and its users are stale, but G is not.
     s6_change_fields(&path, |fields| {
         let count = fields.len();
         fields.retain(|f| !f.name.starts_with("B__"));
         assert_eq!(fields.len(), count - 3, "the file has no B__0..2");
     });
-
     let loaded = s6_load(&path);
     let stale = loaded.stale();
-    for name in ["A", "F"] {
+    for name in ["B", "A", "F"] {
         assert!(
             stale.contains(&name.to_string()),
             "{name} is stale: {stale:?}"
         );
     }
+    assert!(
+        !stale.contains(&"G".to_string()),
+        "G does not depend on B: {stale:?}"
+    );
     let _ = std::fs::remove_dir_all(&dir);
 }
