@@ -355,3 +355,81 @@ pub fn parse_history(text: &str, json: bool) -> Result<HistoryRecipe, ModelError
         })
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Return version 3 text with 2 faults. `A` abuts `B` with the `abut` entry.
+    fn abut_text(abut: &str, json: bool) -> String {
+        if json {
+            format!(
+                r#"{{"schema":"LoopStructural.GeologicalModelRecipe","version":3,
+"model":{{"bounding_box":{{"origin":[0,0,0],"maximum":[1,1,1],"nsteps":[2,2,2]}},
+"features":[
+{{"kind":"fault","name":"A","displacement":5,"abuts":[{abut}]}},
+{{"kind":"fault","name":"B","displacement":3}}]}}}}"#
+            )
+        } else {
+            format!(
+                r#"
+schema: LoopStructural.GeologicalModelRecipe
+version: 3
+model:
+  bounding_box: {{origin: [0, 0, 0], maximum: [1, 1, 1], nsteps: [2, 2, 2]}}
+  features:
+    - {{kind: fault, name: A, displacement: 5, abuts: [{abut}]}}
+    - {{kind: fault, name: B, displacement: 3}}
+"#
+            )
+        }
+    }
+
+    /// Check that an abut with no side gives an error that names the 2 faults.
+    fn check_no_side(json: bool) {
+        let text = abut_text(
+            if json {
+                r#"{"fault":"B"}"#
+            } else {
+                "{fault: B}"
+            },
+            json,
+        );
+        match parse_history(&text, json) {
+            Err(ModelError::Recipe { path, reason }) => {
+                assert_eq!(path, "model.features[0].abuts[0]", "reason: {reason}");
+                assert!(reason.contains("'A'"), "reason: {reason}");
+                assert!(reason.contains("'B'"), "reason: {reason}");
+                assert!(reason.contains("no side"), "reason: {reason}");
+            }
+            other => panic!("expected a recipe error, found {other:?}"),
+        }
+    }
+
+    #[test]
+    fn abut_with_no_side_names_the_faults_yaml() {
+        check_no_side(false);
+    }
+
+    #[test]
+    fn abut_with_no_side_names_the_faults_json() {
+        check_no_side(true);
+    }
+
+    #[test]
+    fn abut_with_side_2_keeps_the_present_error() {
+        for json in [false, true] {
+            let abut = if json {
+                r#"{"fault":"B","side":2}"#
+            } else {
+                "{fault: B, side: 2}"
+            };
+            match parse_history(&abut_text(abut, json), json) {
+                Err(ModelError::Recipe { reason, .. }) => {
+                    assert!(reason.contains("side must be 1 or -1"), "reason: {reason}");
+                }
+                other => panic!("expected a recipe error, found {other:?}"),
+            }
+        }
+    }
+}

@@ -5,8 +5,82 @@
   "review_mode": "wave",
   "start_commit": "51cb48c3",
   "waves": [
-    { "wave": 1, "base": "51cb48c3", "commit": null, "review": "n/a (record only)" }
+    {
+      "wave": 1,
+      "base": "51cb48c3",
+      "commit": "163dfce1",
+      "review": "n/a (record only)"
+    },
+    {
+      "wave": 2,
+      "base": "163dfce1",
+      "commit": null,
+      "review": null
+    }
   ],
-  "runs": { "T001": [{ "model": "orchestrator (sonnet-tier task run by the orchestrator)", "result": "pass" }] },
-  "findings": { "found": 0, "rejected": 0, "dropped": 0, "fixed": 0, "open_minor": [] }
+  "runs": {
+    "T001": [
+      {
+        "model": "orchestrator (sonnet-tier task run by the orchestrator)",
+        "result": "pass"
+      }
+    ],
+    "T002": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T004": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T006": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T007": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T012": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T016": [
+      {
+        "model": "sonnet",
+        "result": "blocked (abut region has no value; plan Not-verified item false)"
+      },
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T017": [
+      {
+        "model": "sonnet",
+        "result": "blocked (no cell outside fault_b support; check sign 190 vs Python 310)"
+      },
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ]
+  },
+  "findings": {
+    "found": 0,
+    "rejected": 0,
+    "dropped": 0,
+    "fixed": 0,
+    "open_minor": []
+  }
 }

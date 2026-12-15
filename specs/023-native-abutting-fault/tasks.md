@@ -52,7 +52,7 @@
 
 ## Phase 2: Stage S1, kernel region (US1)
 
-- [ ] T002 [P] [US1] [M] Add the `Region::Abut` variant with a failing arm, and its unit tests (FR-002 to FR-004, SC-010 kernel).
+- [x] T002 [P] [US1] [M] Add the `Region::Abut` variant with a failing arm, and its unit tests (FR-002 to FR-004, SC-010 kernel).
   - Files: `packages/loop_model_core/src/fault/region.rs`, `packages/loop_model_core/src/extents.rs`
   - Needs: T001
   - Wave: 2
@@ -71,7 +71,7 @@
 
 ## Phase 3: Stage S2, abut with no side (US1)
 
-- [ ] T004 [P] [US1] [M] Test: an abut with no side gives a load error that names the 2 faults (FR-003).
+- [x] T004 [P] [US1] [M] Test: an abut with no side gives a load error that names the 2 faults (FR-003).
   - Files: `packages/loop_model_core/src/history/mod.rs`
   - Needs: T001
   - Wave: 2
@@ -90,7 +90,7 @@
 
 ## Phase 4: Stage S3, blocked rule (US1)
 
-- [ ] T006 [P] [US1] [M] Test: an abut blocks no fault; the cases that stay blocked and the reason (FR-001, FR-005, FR-015, FR-016, SC-013).
+- [x] T006 [P] [US1] [M] Test: an abut blocks no fault; the cases that stay blocked and the reason (FR-001, FR-005, FR-015, FR-016, SC-013).
   - Files: `packages/loop_model_core/tests/update_abutting_fault.rs`
   - Needs: T001
   - Wave: 2
@@ -102,7 +102,7 @@
     `s3_a_splay_stays_blocked`, `s3_a_domain_fault_stays_blocked`: the fault is in `not_built_events`; `fault_instructions` gives `Blocked`.
     `s3_an_abut_with_no_side_is_a_load_error`: `Model::from_recipe_str` gives `Recipe` whose text has `'A'` and `'B'`.
 
-- [ ] T007 [P] [US1] [M] Change the tests that use an abut only as a blocked link to a splay (plan D3).
+- [x] T007 [P] [US1] [M] Change the tests that use an abut only as a blocked link to a splay (plan D3).
   - Files: `packages/loop_model_core/tests/update_fault.rs`, `packages/loop_model_core/tests/instructions.rs`, `packages/loop_model_core/tests/solved_fields.rs`, `packages/loop_model_core/tests/update_foliation.rs`, `packages/loop_model_core/tests/unconformity.rs`, `packages/loop_model_core/tests/update_faulted_fault.rs`
   - Needs: T001
   - Wave: 2
@@ -132,10 +132,10 @@
   - Done when: `cargo test --release --test update_abutting_fault s4_` in `packages/loop_model_core` FAILS before T010, then passes after T010 (also with `--features parallel`).
   - Context: Use `abut(side)` of the file; add `abut_b40(side)` (B displacement 40, F `faults: ["A", "B"]`) and a horizon depth helper (bisection of `evaluate_feature("F", ..)` along z, as `horizon_depth` in `tests/model_golden/analytic.py`).
     `s4_`: `built` has B before A. Side 1: `evaluate_fault_frame("A", 0, ..)` finite at (700, 800, 250), NaN at (300, 800, 250); side -1 the reverse. `evaluate_fault_displacement("A", ..)` 0 on the other side, |60| within 5 % on the kept side; `evaluate_displacement` the sum. Coordinates 1 and 2 of A finite on the other side and equal to the no-abut model within 1e-9 of their range. `evaluate_feature("A", ..)` NaN on the other side.
-    SC-004: side 1: depth of 250 at (700, 800) is 190 ± 3, at (300, 800) 250 ± 3; `evaluate_ids` at (700, 800, 220) and (300, 800, 220) differ. Side -1: both depths 250 ± 3, ids equal. `abut_b40`: stated depths on the 4 blocks.
+    SC-004: side 1: depth of 250 at (700, 800) is 310 ± 3 (Python value; the plan had 190 with the wrong sign, see plan "Answers"), at (300, 800) 250 ± 3; `evaluate_ids` at (700, 800, 220) and (300, 800, 220) differ. Side -1: both depths 250 ± 3, ids equal. `abut_b40`: stated depths on the 4 blocks.
     SC-010: B with `major_axis` 300, `minor_axis` 100; support box of B from `fault_instructions("B")` job grid; `p = (maxx + 0.25 * (1000 - maxx), 610, 250)`, assert inside the support of A; side 1 finite, side -1 NaN; the mirror point on the negative side the reverse.
     SC-011: side -1 with all data of A on the positive side of B: 1 warning with "A", "B", "side -1", "other side"; side 1: none.
-    SC-006: (a) B `faults: ["C"]` (C displaces B), A abuts B; (b) A abuts B and D; (c) A abuts B, B abuts D; each with stated points and results. SC-012: A `faults: ["C"]`, A abuts B: no fault blocked; mask on the kept side; displacement of A equals `snapshot().chain.displacement(iA, ..)`. SC-007: A PLI and B FDI; A FDI and B P2; F PLI, then P2: depth at (700, 800) 190 ± 5. A with displacement 0: the mask applies, F does not move.
+    SC-006: (a) B `faults: ["C"]` (C displaces B), A abuts B; (b) A abuts B and D; (c) A abuts B, B abuts D; each with stated points and results. SC-012: A `faults: ["C"]`, A abuts B: no fault blocked; mask on the kept side; displacement of A equals `snapshot().chain.displacement(iA, ..)`. SC-007: A PLI and B FDI; A FDI and B P2; F PLI, then P2: depth at (700, 800) 310 ± 5. A with displacement 0: the mask applies, F does not move.
 
 - [ ] T010 [US1] [M] Put the abut regions on the faults and the slot features, and give the median warning (plan D4, D5, D6).
   - Files: `packages/loop_model_core/src/extents.rs`, `packages/loop_model_core/src/api.rs`, `packages/loop_model_core/src/load.rs`
@@ -164,7 +164,7 @@
     C displaces B (B `faults: ["C"]`): data of C: C, B `NewSolve`, A `ExtentOnly`, users `NewSolve`.
     The add with the same side gives the error "the model already has this relationship".
 
-- [ ] T012 [P] [US3] [M] Change the existing impact and edit tests of an abut to the new effects (plan D7).
+- [x] T012 [P] [US3] [M] Change the existing impact and edit tests of an abut to the new effects (plan D7).
   - Files: `packages/loop_model_core/tests/impact.rs`, `packages/loop_model_core/tests/edit.rs`
   - Needs: T001
   - Wave: 2
@@ -200,21 +200,22 @@
 
 ## Phase 8: Stage S7, Python references (US1, US2)
 
-- [ ] T016 [P] [US1] [M] Write the Python instruction references of the 2 faults of `ex_fault_2_fault_network` (SC-001).
-  - Files: `tests/native/make_instruction_fixtures.py`, `packages/loop_model_core/tests/data/instructions/`
+- [x] T016 [P] [US1] [M] Write the Python instruction references of the 2 faults of `ex_fault_2_fault_network` (SC-001).
+  - Files: `tests/native/make_instruction_fixtures.py`, `tests/native/test_instruction_fixtures.py`, `packages/loop_model_core/tests/data/instructions/`
   - Needs: T001
   - Wave: 2
   - Done when: `pytest tests/native/test_instruction_fixtures.py` passes and `packages/loop_model_core/tests/data/instructions/` has `ex_fault_2_fault_network__fault_1.json`, `ex_fault_2_fault_network__fault_2.json` and `ex_fault_2_fault_network__faults.fields.npz`; `git status` shows no other changed fixture.
   - Context: Add `"ex_fault_2_fault_network": ["fault_1", "fault_2"]` to `FAULT_CASES` in `make_instruction_fixtures.py`. Run the script only for the new names (see its command line; it writes nothing for an existing file unless `--force`).
-    If the script fails because of the abut of `fault_1`, stop and report (plan "Not verified"). The instruction files have no region data (FR-005). Rules: numpy docstrings, type hints, py39, `black`.
+    Orchestrator fix after run 1 (the plan "Not verified" item was false): `_fault_reference` fails because the abut regions of the case (`PositiveRegion`, `NegativeRegion` of `LoopStructural/utils/regions.py`) have no `value` and no `sign`. They are not cuts (plan D9: the script ignores an abut region). In `_fault_reference`, build `cuts` only from the regions that have a `value` attribute; still clear all regions. In `tests/native/test_instruction_fixtures.py`, change the count of `FAULT_CASES` from 14 to 15 (and the docstring). `main()` rewrites all files: write only the new files (a driver that calls `build()` and `_fault_fields()` for the new names). The instruction files have no region data (FR-005). Rules: numpy docstrings, type hints, py39, `black`.
 
-- [ ] T017 [P] [US1] [M] Add the golden case `an_abutting_fault`, made by Python, with points outside the support of the abutted fault (SC-004).
+- [x] T017 [P] [US1] [M] Add the golden case `an_abutting_fault`, made by Python, with points outside the support of the abutted fault (SC-004).
   - Files: `tests/model_golden/analytic.py`, `tests/model_golden/cases.py`, `tests/model_golden/test_analytic.py`, `tests/model_golden/test_cases.py`, `tests/model_golden/stages/010.yaml`, `tests/model_golden/stages/011.yaml`, `tests/model_golden/cases/an_abutting_fault/`
   - Needs: T001
   - Wave: 2
   - Done when: `pytest tests/model_golden/test_analytic.py tests/model_golden/test_cases.py -k "abutting or analytic_ids or stage"` passes and `python -m tests.model_golden.regenerate --case an_abutting_fault` prints "1 cases valid". Report in the task result: the support box of `fault_b`, the count of grid cells where `nan::fault_b__0` is true, and the count of those cells where `fault_a` has a value in Python.
   - Context: Plan D10 has the geometry. `_abutting_fault()`: `fault_b` plane x = 500, displacement 0, centre (500, 500, 250), normal (1, 0, 0), slip (0, 0, -1), `major_axis` 1200, `minor_axis` 200, `intermediate_axis` 1000; `fault_a` plane y = 600, displacement 60, centre (750, 600, 250), normal (0, 1, 0), slip (0, 0, -1), `major_axis` 1200, `minor_axis` 300, `intermediate_axis` 1000, `faultfunction=FaultDisplacement(gx=Composite(Ones(), Zeros()), gy=Ones(), gz=Ones(), scale=1.0)`; then `model["fault_a"].add_abutting_fault(model["fault_b"], positive=True)`; `strati` with `faults=[model["fault_a"]]`, rows at z0 in {150, 250, 350} with value z0, at x in {100, 300} for each y of `_XY` and at x in {700, 900} for y in {100, 300}; 4 normal rows (0, 0, 1).
-    `_check_abut`: depth of 250 at (550, 800) is 190, at (550, 400) and (300, 800) is 250, within `_THROW_TOL`. Register `abutting_fault` in `MODELS`, `_CHECKS`, `NAMES`; `an_abutting_fault` in `ANALYTIC_CASES`, `ANALYTIC_IDS` and both stage files (sorted).
+    `_check_abut`: depth of 250 at (550, 800) is 310 (Python value, plan "Answers"), at (550, 400) and (300, 800) is 250, within `_THROW_TOL`. Register `abutting_fault` in `MODELS`, `_CHECKS`, `NAMES`; `an_abutting_fault` in `ANALYTIC_CASES`, `ANALYTIC_IDS` and both stage files (sorted).
+    Maintainer answer (plan "Answers"): the D10 axes give 0 cells outside the support of `fault_b`. Change only `fault_b` (smaller axes, e.g. major 300, minor 100, intermediate 300, and data rows near its centre, more than a few units from y = 600) until Python gives: (a) cells with `nan::fault_b__0`; (b) cells where `fault_a` has a value on one side of `fault_b` and none on the other; (c) no constraint row of a fault (centre rows too) within a few units of the other fault surface; (d) check points on both sides of x = 500. After a few failed tries, stop and report the closest axes. Report the final axes and counts.
     Write with `python -m tests.model_golden.regenerate --write --reason "spec 023: abutting fault with a displacement" --case an_abutting_fault`. If no grid cell has `nan::fault_b__0` true, STOP and report. The pull request needs the line `Golden-reference-reason: <text>`: say it in the task result.
 
 - [ ] T018 [US1] [S] Test: the instructions of `fault_1` and `fault_2` of `ex_fault_2_fault_network` against Python (SC-001).
@@ -251,7 +252,7 @@
   - Wave: 8
   - Done when: `verification.md` lists each command with its result, each FR and SC with its test, the result of the "Not verified" items of the plan, and there is no new failure against `baseline.md`.
   - Context: In `packages/loop_model_core`: `cargo fmt --check`; `cargo clippy --all-targets -- -D warnings` (also `--features parallel`); `cargo test --release` (also `--features parallel`). In `packages/loop_model_core_py`: `cargo check --all-targets`. From the root: `python3 packages/loop_common_core/tools/check_layers.py`; `ruff check LoopStructural packages`; `black --check tests/native/make_instruction_fixtures.py tests/model_golden/analytic.py tests/model_golden/cases.py tests/model_golden/test_analytic.py tests/model_golden/test_cases.py`; `pytest`; `pytest -m golden_slow`.
-    Compare each golden test of specs 017 to 022 with `baseline.md` (expected: no change; no case of them has an abut). List the tests that T007 and T012 changed, the limits of the plan "Gaps and limits", the T017 counts, and the answers to OP1 to OP4. Pass rule: no new failed test and no new ruff error. Say what was not run. Change no code.
+    Compare each golden test of specs 017 to 022 with `baseline.md` (expected: no change; no case of them has an abut). OP3 check (maintainer answer, plan "Answers"): for each spec 023 fixture with an abut, compare the engine warning (given or not) with the Python median rule on `fault[0].builder.data`; record each disagreement, change no rows. List the tests that T007 and T012 changed, the limits of the plan "Gaps and limits", the T017 counts, and the answers to OP1 to OP4. Pass rule: no new failed test and no new ruff error. Say what was not run. Change no code.
 
 ## Wave table
 

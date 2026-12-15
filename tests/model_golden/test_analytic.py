@@ -19,6 +19,7 @@ NAMES = [
     "erosional_unconformity",
     "fold",
     "fault_splay",
+    "abutting_fault",
 ]
 
 
@@ -28,9 +29,9 @@ def test_analytic_checks(name):
     model = analytic.make_model(name)
     model.update()
     for item in analytic.check(name, model):
-        assert (
-            item.error <= item.tolerance
-        ), f"{name}: {item.name} error {item.error} tolerance {item.tolerance}"
+        assert item.error <= item.tolerance, (
+            f"{name}: {item.name} error {item.error} tolerance {item.tolerance}"
+        )
 
 
 @pytest.mark.parametrize("name", NAMES)

@@ -139,6 +139,7 @@ FAULT_CASES = {
     "ex_basic_7_fault_parameters_b": ["fault"],
     "ex_basic_7_fault_parameters_c": ["fault"],
     "ex_basic_7_fault_parameters_d": ["fault"],
+    "ex_fault_2_fault_network": ["fault_1", "fault_2"],
 }
 #: Name of the case folder -> names of the foliations that have faults.
 FAULTED_CASES = {
@@ -437,11 +438,12 @@ def _fault_reference(model: GeologicalModel, fault: str) -> dict:
     cuts = [
         {"source": r.parent.name, "value": r.value, "keep": "below" if r.sign else "above"}
         for r in feature[0].regions
+        if hasattr(r, "value")
     ]
     for coordinate in range(3):
         feature[coordinate].regions.clear()
     raw = model.data[model.data["feature_name"] == fault]
-    scaled = not raw["nx"].notna().any()
+    scaled = "nx" not in raw or not raw["nx"].notna().any()
     if scaled:
         table = builder.builders[0].data
         table[["nx", "ny", "nz"]] = table[["nx", "ny", "nz"]] * 4
@@ -506,7 +508,8 @@ def build_fault_case(name: str, fault: str) -> dict:
 def _field_builders(model: GeologicalModel, faults: list) -> dict:
     """Return the builders of the faults and of the sources of their cuts.
 
-    The sources of the cuts of a source are also in the result.
+    The sources of the cuts of a source are also in the result. An abut region is
+    not a cut: it has no source in the result.
 
     Parameters
     ----------
@@ -528,7 +531,7 @@ def _field_builders(model: GeologicalModel, faults: list) -> dict:
         if builder is None or builder.name in builders:
             continue
         builders[builder.name] = builder
-        todo.extend(region.parent for region in feature.regions)
+        todo.extend(r.parent for r in feature.regions if hasattr(r, "value"))
     return builders
 
 
