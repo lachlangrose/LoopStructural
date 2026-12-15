@@ -20,6 +20,13 @@
     {
       "wave": 3,
       "base": "5622f44d",
+      "commit": "8d7603b9",
+      "review": "pass after fix 491e58d7 (round 2)",
+      "fix_commit": "491e58d7"
+    },
+    {
+      "wave": 4,
+      "base": "8d7603b9",
       "commit": null,
       "review": null
     }
@@ -81,6 +88,10 @@
       {
         "model": "sonnet",
         "result": "pass"
+      },
+      {
+        "model": "sonnet",
+        "result": "pass (review fix)"
       }
     ],
     "T012": [
@@ -88,16 +99,36 @@
         "model": "sonnet",
         "result": "pass"
       }
+    ],
+    "T008": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T014": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T017": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
     ]
   },
   "findings": {
-    "found": 2,
+    "found": 5,
     "rejected": 0,
     "dropped": 0,
-    "fixed": 0,
+    "fixed": 1,
     "open_minor": [
       "wave 2 T005: test_faulted_fault_fixtures.py does not assert order == [] for zero_b/fault_a.json",
-      "wave 2 T009: s3_instructions_after_... chain_index relies on the build order of report.built"
+      "wave 2 T009: s3_instructions_after_... chain_index relies on the build order of report.built",
+      "wave 3 T012: s4_an_erode_after_a_faulted_fault_cuts_it only checks extents not empty",
+      "wave 3 T006: fixture test does not check reference ids against a solve (task asks only for keys)"
     ]
   }
 }

@@ -118,7 +118,7 @@
     Table: chain C displaces B displaces A (A.faults = [B], B.faults = [C]): closure of `["A"]` = order `[C, B, A]`, added `[C, B]`; of `["B"]` = `[C, B]`, added `[C]`. List `[x, y]` with no relation: `[x, y]`; `[y, x]`: `[y, x]`. 2 added faults with no relation and positions 5 and 9: position 9 first. A name that is not a fault is not followed. A fault with displacement 0 in the chain is still followed. A cycle (A has B, B has A) gives `ModelError::Recipe` with "cycle of relations among". 65 faults, fault k displaces fault k-1: closure of `["f0"]` has 65 names, each one time.
     SC-004: a `FaultChain` of 3 planar faults on `StructuredGrid3D::new([0.0; 3], [11; 3], [100.0; 3])` with linear frame fields, `Region::Sign` hanging walls, `Profile` of `Profile1::Ones`, `steps: 1`, displacements 50, 30, 20; `cutters` from the closure (as chain indices). Restore 10 data points of A with `chain.restore_batch(&order, ..)`; each within `1e-6 * 50` of the point that the test computes by hand. Copy the field helper of `planar_chain` in `instructions/mod.rs` tests.
 
-- [ ] T008 [US2] [M] Implement `fault_closure` (plan D2, OP2, OP3).
+- [x] T008 [US2] [M] Implement `fault_closure` (plan D2, OP2, OP3).
   - Files: `packages/loop_model_core/src/history/closure.rs`
   - Needs: T007
   - Wave: 4
@@ -183,7 +183,7 @@
 
 ## Phase 6: Stage S5, edits and impact (US3)
 
-- [ ] T014 [US3] [M] Test: the edits of a chain, the impact report and a failed solve (FR-010 to FR-014, SC-005, SC-006, US3).
+- [x] T014 [US3] [M] Test: the edits of a chain, the impact report and a failed solve (FR-010 to FR-014, SC-005, SC-006, US3).
   - Files: `packages/loop_model_core/tests/update_faulted_fault.rs`
   - Needs: T012
   - Wave: 4
@@ -218,7 +218,7 @@
 
 ## Phase 8: Stage S7, Python references (US1)
 
-- [ ] T017 [US1] [M] Test: the instructions, the restored rows, the unit ids and the displacements of the 2 reference cases against Python (SC-001, SC-002, SC-003, SC-011, FR-018 to FR-020).
+- [x] T017 [US1] [M] Test: the instructions, the restored rows, the unit ids and the displacements of the 2 reference cases against Python (SC-001, SC-002, SC-003, SC-011, FR-018 to FR-020).
   - Files: `packages/loop_model_core/tests/instructions_faulted_fault.rs`
   - Needs: T006
   - Wave: 4

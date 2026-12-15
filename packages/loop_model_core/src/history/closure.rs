@@ -3,7 +3,7 @@
 use std::collections::BTreeMap;
 
 use crate::error::ModelError;
-use crate::recipe::Recipe;
+use crate::recipe::{FaultEntry, Feature, Recipe};
 
 /// The faults that restore a feature, in restore order.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -23,11 +23,89 @@ pub(crate) struct FaultClosure {
 /// and the text "cycle of relations among <names>".
 #[allow(dead_code)]
 pub(crate) fn fault_closure(
-    _recipe: &Recipe,
-    _positions: &BTreeMap<String, usize>,
-    _list: &[String],
+    recipe: &Recipe,
+    positions: &BTreeMap<String, usize>,
+    list: &[String],
 ) -> Result<FaultClosure, ModelError> {
-    todo!()
+    let declared = recipe.model.features.as_deref().unwrap_or(&[]);
+    let entries: BTreeMap<&str, &FaultEntry> = declared
+        .iter()
+        .filter_map(|f| match f {
+            Feature::Fault(e) => Some((e.name.as_str(), &**e)),
+            _ => None,
+        })
+        .collect();
+    // Step 1 and 2: the names of the list, then the faults of their chains.
+    let mut names: Vec<&str> = Vec::new();
+    for name in list {
+        if !names.contains(&name.as_str()) {
+            names.push(name);
+        }
+    }
+    let mut next = 0;
+    while next < names.len() {
+        let name = names[next];
+        next += 1;
+        if let Some(entry) = entries.get(name) {
+            for f in entry.faults.iter().flatten() {
+                if entries.contains_key(f.as_str()) && !names.contains(&f.as_str()) {
+                    names.push(f);
+                }
+            }
+        }
+    }
+    // Step 3: the key of each name.
+    let key = |name: &str| -> (u8, usize, &str) {
+        if let Some(k) = list.iter().position(|n| n == name) {
+            (0, k, "")
+        } else if let Some(p) = positions.get(name) {
+            (1, usize::MAX - p, "")
+        } else {
+            (1, usize::MAX, "")
+        }
+    };
+    let mut keyed: Vec<(&str, (u8, usize, &str))> = names
+        .iter()
+        .map(|&n| {
+            let (a, b, _) = key(n);
+            (n, (a, b, n))
+        })
+        .collect();
+    keyed.sort_by(|x, y| x.1.cmp(&y.1));
+    // Step 4: `a` is restored before `b`.
+    let before = |a: &str, b: &str| {
+        let displaces = entries
+            .get(b)
+            .is_some_and(|e| e.faults.iter().flatten().any(|f| f == a));
+        let joins = entries.get(a).is_some_and(|e| {
+            e.abuts.iter().flatten().any(|x| x.fault == b)
+                || e.splays.iter().flatten().any(|s| s == b)
+        });
+        displaces || joins
+    };
+    // Step 5: a stable topological sort.
+    let mut left: Vec<&str> = keyed.iter().map(|k| k.0).collect();
+    let mut order: Vec<String> = Vec::new();
+    while !left.is_empty() {
+        let pick =
+            (0..left.len()).find(|&i| !left.iter().any(|&o| o != left[i] && before(o, left[i])));
+        match pick {
+            Some(i) => order.push(left.remove(i).to_string()),
+            None => {
+                return Err(ModelError::Recipe {
+                    path: "model.features".into(),
+                    reason: format!("cycle of relations among {}", left.join(", ")),
+                });
+            }
+        }
+    }
+    // Step 6: the faults that the list does not name.
+    let added = order
+        .iter()
+        .filter(|n| !list.contains(n))
+        .cloned()
+        .collect();
+    Ok(FaultClosure { order, added })
 }
 
 #[cfg(test)]

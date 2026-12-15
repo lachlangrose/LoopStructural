@@ -836,3 +836,248 @@ fn s4_crossing_faults_of_mesh_methods_give_the_foliation_of_the_grid_method() {
         }
     }
 }
+
+// ---- the edits of a chain, the impact report and a failed solve (spec 022, stage S5) ----
+
+/// Some points for the checks of the values.
+fn s5_points() -> Vec<f64> {
+    PROBES.iter().flatten().copied().collect()
+}
+
+/// The three coordinates of the frame of the fault `name` at the probes.
+fn s5_frame(engine: &Model, name: &str) -> Vec<Vec<f64>> {
+    (0..3)
+        .map(|c| {
+            engine
+                .evaluate_fault_frame(name, c, &s5_points())
+                .expect("frame")
+        })
+        .collect()
+}
+
+/// The impact of `edit` must name `impact` in this order. The update must build `built` in
+/// this order and leave no stale feature.
+#[track_caller]
+fn s5_check(
+    engine: &mut Model,
+    edit: loop_model_core::Edit,
+    impact: &[(&str, loop_model_core::Effect)],
+    built: &[&str],
+) {
+    let report = engine.edit(edit).expect("edit");
+    let got: Vec<(&str, loop_model_core::Effect)> = report
+        .features
+        .iter()
+        .map(|(n, e)| (n.as_str(), e.clone()))
+        .collect();
+    assert_eq!(got, impact.to_vec(), "impact");
+    let update = engine.update().expect("update");
+    let faults_and_foliation: Vec<&str> = update
+        .built
+        .iter()
+        .map(|n| n.as_str())
+        .filter(|n| ["A", "B", "C", "F"].contains(n))
+        .collect();
+    assert_eq!(faults_and_foliation, built, "built: {:?}", update.built);
+    assert!(engine.stale().is_empty(), "stale: {:?}", engine.stale());
+}
+
+fn s5_data_of(feature: &str) -> loop_model_core::Edit {
+    loop_model_core::Edit::Data {
+        target: loop_model_core::DataTarget::Feature(feature.to_string()),
+        rows: loop_model_core::RowEdit::Set {
+            row: 0,
+            column: "X".to_string(),
+            value: loop_model_core::CellValue::Float(210.0),
+        },
+    }
+}
+
+#[test]
+fn s5_an_edit_of_the_data_of_the_displacing_fault_builds_the_whole_chain() {
+    use loop_model_core::Effect::NewSolve;
+    let mut engine = built(&crossing());
+    s5_check(
+        &mut engine,
+        s5_data_of("B"),
+        &[("B", NewSolve), ("A", NewSolve), ("F", NewSolve)],
+        &["B", "A", "F"],
+    );
+}
+
+#[test]
+fn s5_a_setting_edit_of_the_displacing_fault_builds_the_whole_chain() {
+    use loop_model_core::Effect::NewSolve;
+    let mut engine = built(&crossing());
+    let edit = loop_model_core::Edit::Setting {
+        feature: "B".to_string(),
+        block: loop_model_core::SettingsBlock::Main,
+        key: "regularisation".to_string(),
+        value: Some(json!(2.0)),
+    };
+    s5_check(
+        &mut engine,
+        edit,
+        &[("B", NewSolve), ("A", NewSolve), ("F", NewSolve)],
+        &["B", "A", "F"],
+    );
+}
+
+#[test]
+fn s5_a_geometry_updates_edit_of_the_displacing_fault_builds_the_whole_chain() {
+    use loop_model_core::Effect::NewSolve;
+    let mut engine = built(&crossing());
+    let updates = json!([{"fault_centre": [500.0, 500.0, 560.0], "fault_major_axis": 1500.0}]);
+    let edit = loop_model_core::Edit::GeometryUpdates {
+        fault: "B".to_string(),
+        updates: Some(serde_json::from_value(updates).expect("updates")),
+    };
+    s5_check(
+        &mut engine,
+        edit,
+        &[("B", NewSolve), ("A", NewSolve), ("F", NewSolve)],
+        &["B", "A", "F"],
+    );
+}
+
+/// The edit of the displacement, the profile or the steps of B: only the users of B build.
+#[track_caller]
+fn s5_check_displacement_only(edit: loop_model_core::Edit) {
+    use loop_model_core::Effect::{ExtentOnly, NewSolve};
+    let mut engine = built(&crossing());
+    let frame = s5_frame(&engine, "B");
+    s5_check(
+        &mut engine,
+        edit,
+        &[("B", ExtentOnly), ("A", NewSolve), ("F", NewSolve)],
+        &["A", "F"],
+    );
+    let after = s5_frame(&engine, "B");
+    for (c, (x, y)) in frame.iter().zip(&after).enumerate() {
+        for (a, b) in x.iter().zip(y) {
+            assert_same(*a, *b, &format!("the frame of B, coordinate {c}"));
+        }
+    }
+}
+
+#[test]
+fn s5_a_displacement_edit_of_the_displacing_fault_builds_its_users() {
+    s5_check_displacement_only(loop_model_core::Edit::FaultDisplacement {
+        fault: "B".to_string(),
+        value: 20.0,
+    });
+}
+
+#[test]
+fn s5_a_profile_edit_of_the_displacing_fault_builds_its_users() {
+    let profile = serde_json::from_value(json!({
+        "type": "displacement",
+        "scale": 0.5,
+        "gx": {"type": "composite", "negative": {"type": "zeros"}, "positive": {"type": "ones"}},
+        "gy": {"type": "ones"},
+        "gz": {"type": "ones"},
+    }))
+    .expect("profile");
+    s5_check_displacement_only(loop_model_core::Edit::FaultProfile {
+        fault: "B".to_string(),
+        profile: Some(profile),
+    });
+}
+
+#[test]
+fn s5_a_steps_edit_of_the_displacing_fault_builds_its_users() {
+    s5_check_displacement_only(loop_model_core::Edit::FaultSteps {
+        fault: "B".to_string(),
+        steps: Some(3),
+    });
+}
+
+#[test]
+fn s5_an_edit_of_the_data_of_the_faulted_fault_does_not_build_the_displacing_fault() {
+    use loop_model_core::Effect::NewSolve;
+    let mut engine = built(&crossing());
+    s5_check(
+        &mut engine,
+        s5_data_of("A"),
+        &[("A", NewSolve), ("F", NewSolve)],
+        &["A", "F"],
+    );
+}
+
+#[test]
+fn s5_the_relationship_of_a_faulted_fault_adds_and_removes_its_build() {
+    use loop_model_core::Effect::NewSolve;
+    let relationship = loop_model_core::Relationship::FaultActs {
+        target: "A".to_string(),
+        fault: "B".to_string(),
+    };
+    // The recipe has no list for A: add the relationship.
+    let mut engine = built(&remove_faults(&crossing(), "A"));
+    s5_check(
+        &mut engine,
+        loop_model_core::Edit::AddRelationship(relationship.clone()),
+        &[("A", NewSolve), ("F", NewSolve)],
+        &["A", "F"],
+    );
+    // The recipe has the list: remove the relationship.
+    s5_check(
+        &mut engine,
+        loop_model_core::Edit::RemoveRelationship(relationship),
+        &[("A", NewSolve), ("F", NewSolve)],
+        &["A", "F"],
+    );
+}
+
+#[test]
+fn s5_an_edit_of_the_data_of_the_first_fault_of_a_chain_builds_the_chain() {
+    use loop_model_core::Effect::NewSolve;
+    let mut engine = built(&chain_text());
+    s5_check(
+        &mut engine,
+        s5_data_of("C"),
+        &[
+            ("C", NewSolve),
+            ("B", NewSolve),
+            ("A", NewSolve),
+            ("F", NewSolve),
+        ],
+        &["C", "B", "A", "F"],
+    );
+}
+
+#[test]
+fn s5_a_failed_solve_of_a_faulted_fault_restores_the_model() {
+    let mut engine = built(&crossing());
+    let recipe = engine.recipe().clone();
+    let points = s5_points();
+    let feature = engine.evaluate_feature("F", &points).expect("values");
+    let ids = engine.evaluate_ids(&points).expect("ids");
+    let shift = engine.evaluate_displacement(&points).expect("shift");
+
+    for (key, value) in [
+        ("solver_kwargs", json!({"maxiter": 1})),
+        ("tol", json!(1e-14)),
+    ] {
+        engine
+            .edit(loop_model_core::Edit::Setting {
+                feature: "A".to_string(),
+                block: loop_model_core::SettingsBlock::Main,
+                key: key.to_string(),
+                value: Some(value),
+            })
+            .expect("edit");
+    }
+    let error = match engine.update() {
+        Err(error) => error.to_string(),
+        Ok(report) => panic!("the update must fail, built: {:?}", report.built),
+    };
+    assert!(error.contains("A__"), "error: {error}");
+
+    assert!(*engine.recipe() == recipe, "the definition is restored");
+    assert_eq!(
+        engine.evaluate_feature("F", &points).expect("values"),
+        feature
+    );
+    assert_eq!(engine.evaluate_ids(&points).expect("ids"), ids);
+    assert_eq!(engine.evaluate_displacement(&points).expect("shift"), shift);
+}
