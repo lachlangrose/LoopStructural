@@ -76,8 +76,8 @@
     {
       "wave": 12,
       "base": "60d259c93d3b02676f72c719ba8c33bd95bd492d",
-      "commit": null,
-      "review": null
+      "commit": "17a547fe5af3ac44a0236c8601954bbcd5d679ab",
+      "review": "spec review pass (opus)"
     }
   ],
   "runs": {
