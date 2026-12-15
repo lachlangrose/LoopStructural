@@ -664,7 +664,7 @@ fn s4_two_named_faults_of_one_level_keep_the_list_order() {
 }
 
 #[test]
-fn s4_two_added_faults_of_one_level_put_the_later_event_first() {
+fn s4_two_added_faults_of_one_level_keep_the_order_found() {
     // A has the list [C]. C has the list [B1, B2]. B1 and B2 are the faults that the closure
     // adds. Python gives the order of the restore of A:
     // cutters_first(with_cutters([C])) = [B1, B2, C].
@@ -802,6 +802,20 @@ fn s4_a_list_that_does_not_name_a_displacing_fault_gives_a_warning() {
     let found = list_warnings(&report);
     assert_eq!(found.len(), 1, "{:?}", report.warnings);
     assert!(found[0].contains("feature F"), "{}", found[0]);
+}
+
+#[test]
+fn s4_the_instructions_of_a_foliation_use_the_closure() {
+    // F names only A. B displaces A, so the build restores F through B and A (FR-005, FR-022).
+    let text = set_faults(&crossing(), "F", &["A"]);
+    let mut engine = engine(&text);
+    let report = engine.update().expect("update");
+    let (i_a, i_b) = (
+        fault_index(&report, "A", &["A", "B"]),
+        fault_index(&report, "B", &["A", "B"]),
+    );
+    let job = engine.instructions("F").expect("instructions of F");
+    assert_eq!(job.order, vec![i_b, i_a], "the job order of F");
 }
 
 #[test]

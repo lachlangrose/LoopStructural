@@ -684,8 +684,9 @@ mod engine {
 
         /// Return the build job of a feature. It solves nothing.
         ///
-        /// The target is the model slot of the feature. A feature with no slot gets the next
-        /// free index. A name that the recipe does not have gives `UnknownFeature`. A feature
+        /// The faults of the job are the closure of the `faults` list of the feature, in the
+        /// order that `update` uses to build it. The target is the model slot of the feature.
+        /// A feature with no slot gets the next free index. A name that the recipe does not have gives `UnknownFeature`. A feature
         /// that is not a foliation gives `UnsupportedEvents`. A blocked foliation gives
         /// `Blocked`. A setting or data that the model cannot use gives `Instructions`.
         pub fn instructions(&self, feature: &str) -> Result<Job, ModelError> {
@@ -695,9 +696,11 @@ mod engine {
                 return make_job(&self.definition, feature, slot, None).map(|(job, _)| job);
             }
             buildable_foliation(&self.definition, feature)?;
-            let list = self.fault_list(feature);
+            let named = self.fault_list(feature);
+            let closure =
+                fault_closure(self.recipe(), &named).map_err(|e| name_feature(e, feature))?;
             let mut order = Vec::new();
-            for name in &list {
+            for name in &closure.order {
                 let built = self.fault_indices.get(name).filter(|_| {
                     let field = self
                         .indices
@@ -706,6 +709,10 @@ mod engine {
                     field && !self.stale.contains(name)
                 });
                 let Some(&i) = built else {
+                    // A fault that only the closure adds, with displacement 0, has no field.
+                    if !named.contains(name) && self.recipe_displacement_is_zero(name) {
+                        continue;
+                    }
                     return Err(ModelError::Instructions {
                         feature: feature.to_string(),
                         reason: format!("fault {name} is not built; call update"),
@@ -733,6 +740,14 @@ mod engine {
                 .find(|f| f.name() == feature)
                 .map(|f| f.faults_and_frame().0.to_vec())
                 .unwrap_or_default()
+        }
+
+        /// Return true if the fault `name` of the recipe has displacement 0.
+        fn recipe_displacement_is_zero(&self, name: &str) -> bool {
+            let mut features = self.recipe().model.features.iter().flatten();
+            features.any(|f| {
+                f.name() == name && matches!(f, Feature::Fault(x) if x.displacement == 0.0)
+            })
         }
 
         /// Return true if `name` is a fault of the recipe.
