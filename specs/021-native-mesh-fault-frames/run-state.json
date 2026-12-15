@@ -70,6 +70,12 @@
     {
       "wave": 11,
       "base": "307110044c29159bb133556ddd6b546815504069",
+      "commit": "60d259c93d3b02676f72c719ba8c33bd95bd492d",
+      "review": "pass"
+    },
+    {
+      "wave": 12,
+      "base": "60d259c93d3b02676f72c719ba8c33bd95bd492d",
       "commit": null,
       "review": null
     }
@@ -267,10 +273,16 @@
         "model": "haiku",
         "result": "pass"
       }
+    ],
+    "T025": [
+      {
+        "model": "sonnet",
+        "result": "done; 1 new failure (SC-016 with parallel)"
+      }
     ]
   },
   "findings": {
-    "found": 25,
+    "found": 29,
     "rejected": 2,
     "dropped": 0,
     "fixed": 5,
@@ -292,7 +304,11 @@
       "W10 T022: load.rs doc line 496 is long and joins 2 sentences",
       "W10 T023: mesh_fault_times.py rust_once IndexError on empty stderr",
       "W10 T023: mesh_fault_times.py python_once loses caught warnings on a failed build",
-      "W10 T023: measurements.md names the base commit d7a46b1b, not the commit with the example and script"
+      "W10 T023: measurements.md names the base commit d7a46b1b, not the commit with the example and script",
+      "End T016: fault.rs:672-678 fault method error text differs from the foliation text (plan D1 table)",
+      "End T013: instructions_mesh_fault.rs SC-017 test does not compare the solve order",
+      "End T022: load.rs:578-594 checks only that the 3 members are Tetra, not the same order or mesh",
+      "End T023: fault_frame_times.rs leaves the temporary folder when the convert or the load fails"
     ],
     "notes": [
       "W9: 2 minors rejected as decided (scaled_stop not in caps.settings, accepted in plan Answers; check_frame and recipe ids test changes, decided by the managing session)"
@@ -301,5 +317,13 @@
   "diagnoses": [
     "T018 convergence (opus)",
     "T018 stop rule (opus): spec021_t018_stop_rule_diagnosis.md"
-  ]
+  ],
+  "spec_review": {
+    "model": "opus",
+    "range": "041f0e8d..60d259c9",
+    "verdict": "pass",
+    "blocker": 0,
+    "major": 0,
+    "minor": 4
+  }
 }
