@@ -204,20 +204,22 @@ mod tests {
     }
 
     /// A planar fault at x = `x`. Its frame has the coordinate 0 along x, the coordinate 1
-    /// along y (a unit gradient direction) and the coordinate 2 along z. The hanging wall is
-    /// x > `x`. The displacement has the same value everywhere (profile of ones).
+    /// along the unit vector `slip` and the coordinate 2 along z. The hanging wall is
+    /// x > `x`. The displacement has the same value everywhere (profile of ones), and
+    /// the move of a point is `displacement` along `slip`.
     fn planar_fault(
         grid: StructuredGrid3D,
         x: f64,
+        slip: [f64; 3],
         displacement: f64,
         cutters: Vec<usize>,
         index: usize,
     ) -> Fault {
-        let field = |f: fn([f64; 3], f64) -> f64| {
+        let field = |f: &dyn Fn([f64; 3]) -> f64| {
             let values = (0..grid.n_nodes())
                 .map(|n| {
                     let (i, j, k) = grid.node_ijk(n);
-                    f([i as f64 * 100.0, j as f64 * 100.0, k as f64 * 100.0], x)
+                    f([i as f64 * 100.0, j as f64 * 100.0, k as f64 * 100.0])
                 })
                 .collect();
             GridField {
@@ -228,9 +230,9 @@ mod tests {
         };
         Fault {
             frame: [
-                field(|p, x| p[0] - x).into(),
-                field(|p, _| (p[1] - 500.0) / 500.0).into(),
-                field(|p, _| p[2]).into(),
+                field(&|p| p[0] - x).into(),
+                field(&|p| (0..3).map(|i| p[i] * slip[i]).sum::<f64>() / 500.0).into(),
+                field(&|p| p[2]).into(),
             ],
             cutters,
             regions: [
@@ -254,6 +256,30 @@ mod tests {
         }
     }
 
+    /// The plane x, the unit slip direction and the displacement of a chain fault
+    /// (C, B and A, in this order). The slip of each fault has an x part, so a point
+    /// that one fault moves can cross the plane of the next fault.
+    const PLANES: [f64; 3] = [300.0, 500.0, 700.0];
+    const SLIPS: [[f64; 3]; 3] = [[0.8, 0.6, 0.0], [0.8, 0.6, 0.0], [0.6, 0.8, 0.0]];
+    const DISPLACEMENTS: [f64; 3] = [20.0, 30.0, 50.0];
+
+    /// Move `p` through the fault `k`, as the kernel does, with the planes above. The
+    /// fault reads its hanging-wall test at `p` moved through its own cutters, and it
+    /// moves `p` itself by its displacement along its slip.
+    fn hand_apply(k: usize, p: [f64; 3], cutters: &[Vec<usize>]) -> [f64; 3] {
+        let q = cutters[k].iter().fold(p, |q, &c| hand_apply(c, q, cutters));
+        if q[0] - PLANES[k] > 0.0 {
+            std::array::from_fn(|i| p[i] + SLIPS[k][i] * DISPLACEMENTS[k])
+        } else {
+            p
+        }
+    }
+
+    /// Move `p` through the faults in `order`, one after the other.
+    fn hand_restore(order: &[usize], p: [f64; 3], cutters: &[Vec<usize>]) -> [f64; 3] {
+        order.iter().fold(p, |p, &k| hand_apply(k, p, cutters))
+    }
+
     #[test]
     fn a_chain_of_3_faults_restores_a_point_of_a_through_c_then_b_then_a() {
         // Chain indices: C is 0, B is 1, A is 2.
@@ -269,17 +295,15 @@ mod tests {
         assert_eq!(cutters("A"), vec![0, 1]);
 
         let grid = StructuredGrid3D::new([0.0; 3], [11; 3], [100.0; 3]);
-        // The plane x of each fault and its displacement.
-        let planes = [(300.0, 20.0), (500.0, 30.0), (700.0, 50.0)];
-        let faults = ["C", "B", "A"]
-            .iter()
-            .enumerate()
-            .map(|(k, name)| {
+        let cutter_lists: Vec<Vec<usize>> = ["C", "B", "A"].iter().map(|n| cutters(n)).collect();
+        let faults = (0..3)
+            .map(|k| {
                 Arc::new(planar_fault(
                     grid,
-                    planes[k].0,
-                    planes[k].1,
-                    cutters(name),
+                    PLANES[k],
+                    SLIPS[k],
+                    DISPLACEMENTS[k],
+                    cutter_lists[k].clone(),
                     k,
                 ))
             })
@@ -302,22 +326,32 @@ mod tests {
         );
         assert_eq!(order, vec![0, 1, 2]);
 
-        let points: Vec<[f64; 3]> = (0..10)
-            .map(|k| {
-                let k = k as f64;
-                [150.0 + 90.0 * k, 100.0 + 20.0 * k, 200.0 + 50.0 * k]
-            })
+        // Points near the planes of B and A: the move through C or B can cross the plane
+        // of the next fault.
+        let xs = [
+            250.0, 350.0, 470.0, 485.0, 495.0, 560.0, 660.0, 680.0, 690.0, 750.0,
+        ];
+        let points: Vec<[f64; 3]> = xs
+            .iter()
+            .enumerate()
+            .map(|(k, &x)| [x, 200.0 + 30.0 * k as f64, 200.0 + 50.0 * k as f64])
             .collect();
+
+        // At least 2 points are on the other side of a plane after an earlier fault moves them.
+        let side = |p: [f64; 3]| [p[0] > PLANES[1], p[0] > PLANES[2]];
+        let crossing = points
+            .iter()
+            .filter(|&&p| side(p) != side(hand_restore(&[0], p, &cutter_lists)))
+            .count();
+        assert!(crossing >= 2, "{crossing} points cross a plane");
+
         let sides = [Side::Free; 3];
-        let restored = chain.restore_batch(&order, &points, false, &sides, &[false; 3], 1);
-        for (p, q) in points.iter().zip(&restored) {
-            // Each fault moves the points of its hanging wall (x above its plane) along y.
-            let dy: f64 = planes
-                .iter()
-                .filter(|(x, _)| p[0] > *x)
-                .map(|(_, d)| d)
-                .sum();
-            let expected = [p[0], p[1] + dy, p[2]];
+        let restore =
+            |order: &[usize]| chain.restore_batch(order, &points, false, &sides, &[false; 3], 1);
+        let restored = restore(&order);
+        for ((p, q), &x) in points.iter().zip(&restored).zip(&xs) {
+            let expected = hand_restore(&order, *p, &cutter_lists);
+            assert_eq!(p[0], x);
             for i in 0..3 {
                 assert!(
                     (q[i] - expected[i]).abs() < 1e-6 * 50.0,
@@ -325,5 +359,13 @@ mod tests {
                 );
             }
         }
+
+        // A wrong order gives another point for at least one point.
+        let wrong = restore(&[2, 1, 0]);
+        let differs = wrong
+            .iter()
+            .zip(&restored)
+            .any(|(w, q)| (0..3).any(|i| (w[i] - q[i]).abs() > 1e-3));
+        assert!(differs, "the order [2, 1, 0] gives the same points");
     }
 }
