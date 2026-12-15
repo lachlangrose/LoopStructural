@@ -7,7 +7,6 @@ use crate::recipe::{FaultEntry, Feature, Recipe};
 
 /// The faults that restore a feature, in restore order.
 #[derive(Debug, Clone, PartialEq, Eq)]
-#[allow(dead_code)]
 pub(crate) struct FaultClosure {
     /// The faults of the list and all faults of their chains, in restore order.
     /// Each fault is in the list one time.
@@ -21,7 +20,6 @@ pub(crate) struct FaultClosure {
 /// `positions` is `History::positions`. A name that is not a fault of `recipe` is
 /// not followed. A cycle gives `ModelError::Recipe` with the path `model.features`
 /// and the text "cycle of relations among <names>".
-#[allow(dead_code)]
 pub(crate) fn fault_closure(
     recipe: &Recipe,
     positions: &BTreeMap<String, usize>,

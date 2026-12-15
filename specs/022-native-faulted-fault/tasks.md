@@ -139,7 +139,7 @@
     `s3_a_faulted_fault_that_abuts_stays_blocked`, `..._splays_...`, `..._has_regions_...`, `s3_a_domain_fault_stays_blocked`: A with B in `faults` plus the link: `update` passes, `fault_instructions("A")` gives `Blocked`, `report.not_built_events` has A (SC-012).
     `s3_a_blocked_displacing_fault_blocks_the_faulted_fault`: B abuts a third fault: A is blocked too.
 
-- [ ] T010 [US1] [M] Unblock faulted faults and give their instructions the closure order (plan D3, D4, OP1).
+- [x] T010 [US1] [M] Unblock faulted faults and give their instructions the closure order (plan D3, D4, OP1).
   - Files: `packages/loop_model_core/src/instructions/mod.rs`, `packages/loop_model_core/src/instructions/fault.rs`, `packages/loop_model_core/src/api.rs`
   - Needs: T008, T009, T011
   - Wave: 5
@@ -198,7 +198,7 @@
 
 ## Phase 7: Stage S6, save and load (US4)
 
-- [ ] T015 [US4] [M] Test: save and load of a model with a faulted fault (FR-015, SC-007).
+- [x] T015 [US4] [M] Test: save and load of a model with a faulted fault (FR-015, SC-007).
   - Files: `packages/loop_model_core/tests/update_faulted_fault.rs`
   - Needs: T014
   - Wave: 5

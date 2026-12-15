@@ -70,6 +70,13 @@ apply. No task changes.
   Python drops B from the list of A when it makes A (T005 saw this for `zero_b`),
   so Python probably does not follow B to C (not run). The engine restores A
   through C. No reference case has this chain.
+- SC-012 domain fault test (T009, decided by the orchestrator in wave 5 from the
+  spec text): a recipe cannot name a domain fault in the `faults` list of a fault
+  (the loader refuses it: "'d' is not a fault of the recipe"). So
+  `s3_a_domain_fault_stays_blocked` puts the domain fault `d` in the crossing
+  model as an extra feature, and shows that `d` stays blocked while the faulted
+  fault A builds. The first version passed only because a helper overwrote the
+  list of A and the old rule blocked A for its `faults` list.
 - T005 also found: `_native_build.make_fault_jobs` accepts a faulted fault when
   `pending` holds the fault and its cutters (`jobs_from: native` in the 3 files);
   the converter puts the 2 faults of each case in one level; the Python restored

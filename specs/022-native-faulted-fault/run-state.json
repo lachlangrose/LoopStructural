@@ -27,6 +27,13 @@
     {
       "wave": 4,
       "base": "8d7603b9",
+      "commit": "110133c3",
+      "review": "pass after fix 9fe868f6 (round 2)",
+      "fix_commit": "9fe868f6"
+    },
+    {
+      "wave": 5,
+      "base": "110133c3",
       "commit": null,
       "review": null
     }
@@ -64,6 +71,10 @@
       {
         "model": "sonnet",
         "result": "pass"
+      },
+      {
+        "model": "sonnet",
+        "result": "pass (helper fix and domain test rewrite)"
       }
     ],
     "T011": [
@@ -116,19 +127,37 @@
       {
         "model": "sonnet",
         "result": "pass"
+      },
+      {
+        "model": "sonnet",
+        "result": "pass (review fix)"
+      }
+    ],
+    "T010": [
+      {
+        "model": "sonnet",
+        "result": "pass (1 s3_ test failed for a test bug, fixed in T009)"
+      }
+    ],
+    "T015": [
+      {
+        "model": "sonnet",
+        "result": "pass"
       }
     ]
   },
   "findings": {
-    "found": 5,
+    "found": 8,
     "rejected": 0,
     "dropped": 0,
-    "fixed": 1,
+    "fixed": 2,
     "open_minor": [
       "wave 2 T005: test_faulted_fault_fixtures.py does not assert order == [] for zero_b/fault_a.json",
       "wave 2 T009: s3_instructions_after_... chain_index relies on the build order of report.built",
       "wave 3 T012: s4_an_erode_after_a_faulted_fault_cuts_it only checks extents not empty",
-      "wave 3 T006: fixture test does not check reference ids against a solve (task asks only for keys)"
+      "wave 3 T006: fixture test does not check reference ids against a solve (task asks only for keys)",
+      "wave 4 T008: a fault that names itself in its faults list is ignored by fault_closure (load already refuses it through build_order)",
+      "wave 4 T017: names_of maps job.order to names through the recipe build order, not the loaded chain (right for the 2 cases)"
     ]
   }
 }

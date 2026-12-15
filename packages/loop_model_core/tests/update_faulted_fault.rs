@@ -212,8 +212,11 @@ fn foliation_f() -> String {
 /// (as JSON text) and gives the entry of A and the entry of B to use. The history has A, then B
 /// in one level. F has the faults in its own list.
 fn crossing_with(change: impl FnOnce(String, String) -> (String, String)) -> String {
-    let (a, b) = change(fault_a_entry(), fault_b());
-    let a = with_keys(a, json!({"faults": ["B"]}));
+    // The list of A is set before `change`, so the caller can replace or clear it.
+    let (a, b) = change(
+        with_keys(fault_a_entry(), json!({"faults": ["B"]})),
+        fault_b(),
+    );
     let mut root: serde_json::Value =
         serde_json::from_str(&recipe_text_raw(&[b, a, foliation_f()])).expect("recipe text");
     root["model"]["history"] = json!([
@@ -352,12 +355,23 @@ fn s3_a_faulted_fault_that_has_regions_stays_blocked() {
 
 #[test]
 fn s3_a_domain_fault_stays_blocked() {
-    // The fault A has the domain fault "d" and the fault B in its list.
+    // A recipe cannot name a domain fault in the `faults` list of a fault: the loader refuses
+    // it. So "d" is a feature of its own. A keeps its list ["B"] and is not blocked. The
+    // instructions of "d" give `Blocked`, as in spec 019.
     let text = crossing_a_keys(
-        json!({"faults": ["B", "d"]}),
+        json!({}),
         &[r#"{"kind":"domain_fault","name":"d"}"#.to_string()],
     );
-    assert_stays_blocked(&text, &["A", "d"]);
+    assert_stays_blocked(&text, &["d"]);
+    let mut engine = engine(&text);
+    let report = engine.update().expect("update");
+    assert!(
+        report.built.contains(&"A".to_string()),
+        "{:?}",
+        report.built
+    );
+    assert!(!report.not_built_events.contains(&"A".to_string()));
+    engine.fault_instructions("A").expect("A is not blocked");
 }
 
 #[test]
@@ -1080,4 +1094,139 @@ fn s5_a_failed_solve_of_a_faulted_fault_restores_the_model() {
     );
     assert_eq!(engine.evaluate_ids(&points).expect("ids"), ids);
     assert_eq!(engine.evaluate_displacement(&points).expect("shift"), shift);
+}
+
+// ---- save and load of a model with a faulted fault (spec 022, stage S6) ----
+// These tests need the load of a fault with a `faults` list (T016): they fail until then.
+
+/// A factory that must not be called.
+struct S6Panics;
+
+impl loop_common_core::factory::MethodFactory for S6Panics {
+    fn create(
+        &self,
+        method: &str,
+        _: &loop_common_core::factory::SupportSpec,
+    ) -> Result<
+        Box<dyn loop_common_core::interpolator::Interpolator>,
+        loop_common_core::error::CoreError,
+    > {
+        panic!("a load of solved fields calls no method factory, found {method}");
+    }
+}
+
+/// The folder of one test. The test removes it.
+fn s6_dir(tag: &str) -> std::path::PathBuf {
+    let dir =
+        std::env::temp_dir().join(format!("update_faulted_fault_{tag}_{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).expect("folder");
+    dir
+}
+
+/// Load `path` with the fields file and a factory that must not be called.
+fn s6_load(path: &std::path::Path) -> Model {
+    let opts = LoadOptions {
+        solved_fields: true,
+        threads: 1,
+    };
+    Model::from_recipe_file(path, Arc::new(S6Panics), opts).expect("load")
+}
+
+/// The largest side of the model box.
+fn s6_side(engine: &Model) -> f64 {
+    let model = &engine.recipe().model;
+    (0..3)
+        .map(|a| model.bounding_box.maximum[a] - model.bounding_box.origin[a])
+        .fold(0.0, f64::max)
+}
+
+/// Change the fields file of the saved model `path`. `change` gets the solved fields.
+fn s6_change_fields(
+    path: &std::path::Path,
+    change: impl FnOnce(&mut Vec<loop_model_core::SolvedField>),
+) {
+    let text = std::fs::read_to_string(path).expect("recipe text");
+    let digest = loop_model_core::recipe_digest(&text, true).expect("digest");
+    let fields_path = path.with_file_name("model.fields.npz");
+    let mut fields = loop_model_core::load_solved_fields(&fields_path, &digest)
+        .expect("fields file")
+        .fields;
+    change(&mut fields);
+    loop_model_core::write_solved_fields(&fields_path, &digest, &fields).expect("write fields");
+}
+
+/// Two lists of values are equal within `tol`. A NaN must be at the same places.
+#[track_caller]
+fn s6_assert_values(what: &str, a: &[f64], b: &[f64], tol: f64) {
+    assert_eq!(a.len(), b.len(), "{what}: length");
+    for (i, (x, y)) in a.iter().zip(b).enumerate() {
+        let same = (x.is_nan() && y.is_nan()) || (x - y).abs() <= tol;
+        assert!(same, "{what} at value {i}: {x} and {y}");
+    }
+}
+
+#[test]
+fn s6_a_saved_model_with_a_faulted_fault_loads_with_no_solve_and_the_same_values() {
+    let mut engine = engine(&crossing());
+    let report = engine.update().expect("update");
+    let dir = s6_dir("same");
+    let path = dir.join("model.json");
+    engine.save_with_fields(&path).expect("save with fields");
+
+    // The factory of the load panics: a solve fails the test.
+    let loaded = s6_load(&path);
+    assert!(loaded.stale().is_empty(), "stale: {:?}", loaded.stale());
+    let tol = 1e-8 * s6_side(&engine);
+    let points = s5_points();
+
+    assert_eq!(
+        loaded.evaluate_ids(&points).unwrap(),
+        engine.evaluate_ids(&points).unwrap(),
+        "unit ids"
+    );
+    for name in ["F", "A", "B"] {
+        let a = engine.evaluate_feature(name, &points).unwrap();
+        let b = loaded.evaluate_feature(name, &points).unwrap();
+        s6_assert_values(name, &a, &b, tol);
+    }
+    let a = engine.evaluate_displacement(&points).unwrap();
+    let b = loaded.evaluate_displacement(&points).unwrap();
+    assert!(a.iter().any(|v| v.abs() > 1.0), "the faults move the model");
+    s6_assert_values("displacement", &a, &b, tol);
+
+    // The chain of the load has the cutters of A.
+    let all = ["A", "B"];
+    let (i_a, i_b) = (
+        fault_index(&report, "A", &all),
+        fault_index(&report, "B", &all),
+    );
+    let chain = &loaded.snapshot().chain;
+    assert_eq!(chain.faults.len(), 2);
+    assert_eq!(chain.faults[i_a].cutters, vec![i_b]);
+    assert!(chain.faults[i_b].cutters.is_empty());
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn s6_a_fields_file_without_the_fields_of_the_displacing_fault_leaves_the_users_stale() {
+    let engine = built(&crossing());
+    let dir = s6_dir("no_b");
+    let path = dir.join("model.json");
+    engine.save_with_fields(&path).expect("save with fields");
+    s6_change_fields(&path, |fields| {
+        let count = fields.len();
+        fields.retain(|f| !f.name.starts_with("B__"));
+        assert_eq!(fields.len(), count - 3, "the file has no B__0..2");
+    });
+
+    let loaded = s6_load(&path);
+    let stale = loaded.stale();
+    for name in ["A", "F"] {
+        assert!(
+            stale.contains(&name.to_string()),
+            "{name} is stale: {stale:?}"
+        );
+    }
+    let _ = std::fs::remove_dir_all(&dir);
 }

@@ -8,6 +8,7 @@ use super::support::{FaultSupportSettings, fault_mesh_job, fault_support};
 use crate::data::PreparedData;
 use crate::definition::Definition;
 use crate::error::ModelError;
+use crate::fault::FaultChain;
 use crate::model::build::{
     FaultShell, Job, MeshJob, MeshWeights, Orthogonal, Reference, Table, Target,
 };
@@ -40,7 +41,7 @@ pub struct FaultGeometry {
 pub struct FaultInstructions {
     /// The geometry that the engine uses.
     pub geometry: FaultGeometry,
-    /// The index, the empty cutters and regions, the profile, the displacement and the steps.
+    /// The index, the cutters and the empty regions, the profile, the displacement and the steps.
     pub shell: FaultShell,
     /// The jobs of the coordinates 0, 1 and 2.
     pub jobs: [Job; 3],
@@ -645,14 +646,24 @@ fn invalid_setting(fault: &str, reason: String) -> ModelError {
 
 /// Return the instructions of a fault and the number of excluded data rows.
 ///
-/// `index` is the index of the fault in the chain. A name that the recipe does not have gives
+/// `index` is the index of the fault in the chain.
+///
+/// `faults` is the chain and the chain indices of the closure of the `faults`
+/// list of the fault, in restore order, without the faults with displacement 0.
+/// With faults, the `order` and `vector_order` of each job and the `cutters` of
+/// the shell are these indices. The geometry comes from the data before the
+/// restore. The data rows stay raw: `build_features` restores them.
+///
+/// A name that the recipe does not have gives
 /// `UnknownFeature`. A feature that is not a fault gives `UnsupportedEvents`. A setting or a
 /// datum that the engine cannot use gives `Instructions`.
 pub(crate) fn fault_instructions(
     def: &Definition,
     fault: &str,
     index: usize,
+    faults: Option<(&FaultChain, &[usize])>,
 ) -> Result<(FaultInstructions, usize), ModelError> {
+    let restore: Vec<usize> = faults.map_or_else(Vec::new, |(_chain, order)| order.to_vec());
     let model = &def.recipe().model;
     let feature = model
         .features
@@ -952,8 +963,8 @@ pub(crate) fn fault_instructions(
             name: format!("{fault}__{c}"),
             grid,
             frame,
-            order: Vec::new(),
-            vector_order: Vec::new(),
+            order: restore.clone(),
+            vector_order: restore.clone(),
             data: table,
             inputs,
             orthogonal,
@@ -969,7 +980,7 @@ pub(crate) fn fault_instructions(
     };
     let shell = FaultShell {
         index,
-        cutters: Vec::new(),
+        cutters: restore,
         regions: Default::default(),
         profile,
         displacement: entry.displacement,

@@ -70,6 +70,7 @@ mod engine {
     use crate::extents::{Extent, apply_extents, extents_of, link_faults, refresh_faults};
     use crate::fields_file::{FieldGrid, FieldSupport, SolvedField, write_solved_fields};
     use crate::groups::snapshot_groups;
+    use crate::history::closure::fault_closure;
     use crate::history::resolve::write_ids;
     use crate::history::{GroupMode, History, HistoryRecipe, parse_history};
     use crate::impact::{Effect, Impact};
@@ -762,7 +763,35 @@ mod engine {
                     features: vec![fault.to_string()],
                 });
             }
-            fault_instructions(&self.definition, fault, index).map(|(instructions, _)| instructions)
+            let closure = fault_closure(
+                self.recipe(),
+                &self.history().positions,
+                &self.fault_list(fault),
+            )?;
+            let mut indices = Vec::new();
+            for name in &closure.order {
+                let moves = self.recipe().model.features.iter().flatten().any(
+                    |f| matches!(f, Feature::Fault(e) if e.name == *name && e.displacement != 0.0),
+                );
+                if !moves {
+                    continue;
+                }
+                let built = self
+                    .fault_indices
+                    .get(name)
+                    .filter(|_| !self.stale.contains(name));
+                let Some(&i) = built else {
+                    return Err(ModelError::Instructions {
+                        feature: fault.to_string(),
+                        reason: format!("fault {name} is not built; call update"),
+                    });
+                };
+                indices.push(i);
+            }
+            let faults =
+                (!indices.is_empty()).then_some((&self.snapshot.chain, indices.as_slice()));
+            fault_instructions(&self.definition, fault, index, faults)
+                .map(|(instructions, _)| instructions)
         }
 
         /// The cuts and base restrictions of a foliation. It solves nothing.
@@ -1281,7 +1310,7 @@ mod engine {
                     }
                     let index = model.chain.faults.len();
                     let (instructions, excluded) =
-                        fault_instructions(&self.definition, name, index)
+                        fault_instructions(&self.definition, name, index, None)
                             .map_err(|e| name_feature(e, name))?;
                     if excluded > 0 {
                         report.excluded_rows.push((name.clone(), excluded));
