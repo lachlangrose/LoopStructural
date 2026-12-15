@@ -47,6 +47,12 @@
     {
       "wave": 7,
       "base": "efeec180",
+      "commit": "4cafcf22",
+      "review": "pass (2 minor)"
+    },
+    {
+      "wave": 8,
+      "base": "4cafcf22",
       "commit": null,
       "review": null
     }
@@ -197,13 +203,19 @@
         "model": "sonnet",
         "result": "pass"
       }
+    ],
+    "T018": [
+      {
+        "model": "haiku",
+        "result": "pass"
+      }
     ]
   },
   "findings": {
-    "found": 15,
+    "found": 17,
     "rejected": 0,
     "dropped": 0,
-    "fixed": 4,
+    "fixed": 5,
     "open_minor": [
       "wave 2 T005: test_faulted_fault_fixtures.py does not assert order == [] for zero_b/fault_a.json",
       "wave 2 T009: s3_instructions_after_... chain_index relies on the build order of report.built",
@@ -216,7 +228,9 @@
       "wave 6 T013: api.rs:1386 fault_indices[d] can panic for an added displacement-0 fault that is not built (fixed in wave 7 as a T013 fix round)",
       "wave 6 T008: closure before also counts abuts/splays; Python cutters_first reads only faults lists (plan D2, spec 020 FR-016; listed in verification.md)",
       "wave 6 T013: moving_indices repeats the loop of Model::fault_instructions; error texts differ",
-      "wave 6 T008: closure.rs:28-30 doc comment has a stray line break"
+      "wave 6 T008: closure.rs:28-30 doc comment has a stray line break",
+      "wave 7 T015: no s6_ test loads a fault whose closure has a displacement-0 fault with no saved fields",
+      "wave 7 T016: fault_closure runs again for each fault on each repeat pass of model_from_fields (small cost)"
     ]
   }
 }
