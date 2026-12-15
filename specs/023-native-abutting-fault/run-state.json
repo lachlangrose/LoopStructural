@@ -1,0 +1,12 @@
+{
+  "spec": "023-native-abutting-fault",
+  "worktree": "/Users/lgrose/dev/LoopStructural-rs-023",
+  "branch": "feat/023-native-abutting-fault",
+  "review_mode": "wave",
+  "start_commit": "51cb48c3",
+  "waves": [
+    { "wave": 1, "base": "51cb48c3", "commit": null, "review": "n/a (record only)" }
+  ],
+  "runs": { "T001": [{ "model": "orchestrator (sonnet-tier task run by the orchestrator)", "result": "pass" }] },
+  "findings": { "found": 0, "rejected": 0, "dropped": 0, "fixed": 0, "open_minor": [] }
+}
