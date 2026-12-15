@@ -54,7 +54,7 @@
 
 ## Phase 2: Stage S1, level check of "displaces" (US2, US3)
 
-- [ ] T002 [P] [US2] [M] Test: the level check, the cycle check and the refused edits (SC-008, SC-010, SC-015, FR-009, FR-013).
+- [x] T002 [P] [US2] [M] Test: the level check, the cycle check and the refused edits (SC-008, SC-010, SC-015, FR-009, FR-013).
   - Files: `packages/loop_model_core/tests/history_displaces.rs`
   - Needs: T001
   - Wave: 2
@@ -78,7 +78,7 @@
 
 ## Phase 3: Stage S2, closure of a fault list (US2)
 
-- [ ] T004 [P] [Found] [M] Add `history/closure.rs` with the type and a failing stub (plan D2).
+- [x] T004 [P] [Found] [M] Add `history/closure.rs` with the type and a failing stub (plan D2).
   - Files: `packages/loop_model_core/src/history/closure.rs`, `packages/loop_model_core/src/history/mod.rs`
   - Needs: T001
   - Wave: 2
@@ -88,7 +88,7 @@
     `history/mod.rs`: `pub(crate) mod closure;`. Imports: `crate::recipe::{Recipe, Feature}`, `crate::error::ModelError`, `std::collections::BTreeMap`.
     Rules: `#[allow(dead_code)]` only on the stub and the type; clippy, fmt.
 
-- [ ] T005 [P] [US1] [M] Write the version 2 and version 3 recipes and the Python instruction references of `cutting_faults` and `an_crossing_faults` (SC-001, OP1, OP3).
+- [x] T005 [P] [US1] [M] Write the version 2 and version 3 recipes and the Python instruction references of `cutting_faults` and `an_crossing_faults` (SC-001, OP1, OP3).
   - Files: `tests/native/make_faulted_fault_fixtures.py`, `tests/native/test_faulted_fault_fixtures.py`, `packages/loop_model_core/tests/data/faulted_faults/`
   - Needs: T001
   - Wave: 2
@@ -128,7 +128,7 @@
 
 ## Phase 4: Stage S3, faulted faults are not blocked; instructions (US1)
 
-- [ ] T009 [P] [US1] [M] Test: the instructions of a faulted fault and the cases that stay blocked (FR-001, FR-003, FR-007, FR-017, SC-012).
+- [x] T009 [P] [US1] [M] Test: the instructions of a faulted fault and the cases that stay blocked (FR-001, FR-003, FR-007, FR-017, SC-012).
   - Files: `packages/loop_model_core/tests/update_faulted_fault.rs`
   - Needs: T001
   - Wave: 2
@@ -149,7 +149,7 @@
     `Model::fault_instructions` (`api.rs`): blocked check; `fault_closure(self.recipe(), &self.history().positions, &self.fault_list(fault))?`; for each name of `order` whose recipe displacement is not 0: missing in `self.fault_indices` or in `self.stale` gives `ModelError::Instructions { feature: fault.into(), reason: format!("fault {name} is not built; call update") }`; else take its index. Call with `Some((&self.snapshot.chain, &indices))` if not empty.
     `build_native` passes `None` for now (T013 changes it). Rules: `///` docs; clippy, fmt.
 
-- [ ] T011 [P] [US1] [M] Change the spec 019 tests that use a fault `faults` list as a blocked link (plan D3).
+- [x] T011 [P] [US1] [M] Change the spec 019 tests that use a fault `faults` list as a blocked link (plan D3).
   - Files: `packages/loop_model_core/tests/update_fault.rs`, `packages/loop_model_core/tests/instructions.rs`, `packages/loop_model_core/tests/solved_fields.rs`, `packages/loop_model_core/tests/update_foliation.rs`, `packages/loop_model_core/tests/unconformity.rs`
   - Needs: T001
   - Wave: 2

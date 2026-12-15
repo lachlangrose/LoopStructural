@@ -665,7 +665,6 @@ fn assert_blocks_text(text: &str, faults: &[&str], foliations: &[&str], free: &[
 #[test]
 fn s3_a_fault_with_a_link_is_blocked_with_the_other_end_and_the_dependents() {
     let links = [
-        json!({"faults": ["g"]}),
         json!({"abuts": [{"fault": "g", "side": 1}]}),
         json!({"splays": ["g"]}),
         json!({"regions": [{"kind": "positive", "feature": "g"}]}),
@@ -2417,7 +2416,7 @@ fn s6_a_save_with_pending_edits_or_a_stale_fault_is_refused_and_a_valid_save_wor
 
 #[test]
 fn s6_a_save_with_a_blocked_fault_is_refused() {
-    let link = json!({"faults": ["g"]});
+    let link = json!({"abuts": [{"fault": "g", "side": 1}]});
     let features = [
         with_keys(fault("f", [1.0, 0.0, 0.0], [0.0, 0.0, 1.0]), link),
         fault("g", [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]),

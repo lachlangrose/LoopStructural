@@ -1,0 +1,172 @@
+model:
+  bounding_box:
+    local_origin: [0.0, 0.0, 0.0]
+    local_rotation:
+    - [1.0, 0.0, 0.0]
+    - [0.0, 1.0, 0.0]
+    - [0.0, 0.0, 1.0]
+    maximum: [1000.0, 1000.0, 1000.0]
+    nsteps: [22, 22, 22]
+    origin: [0.0, 0.0, 0.0]
+  data_source:
+    dataframe:
+      columns: [X, Y, Z, feature_name, val, nx, ny, nz]
+      data:
+      - [200.0, 500.0, 500.0, fault_b, 0.0, .nan, .nan, .nan]
+      - [500.0, 500.0, 500.0, fault_b, 0.0, .nan, .nan, .nan]
+      - [800.0, 500.0, 500.0, fault_b, 0.0, .nan, .nan, .nan]
+      - [500.0, 500.0, 500.0, fault_b, .nan, 0.0, 1.0, 0.0]
+      - [500.0, 200.0, 500.0, fault_a, 0.0, .nan, .nan, .nan]
+      - [500.0, 350.0, 500.0, fault_a, 0.0, .nan, .nan, .nan]
+      - [482.6794919243112, 650.0, 530.0, fault_a, 0.0, .nan, .nan, .nan]
+      - [482.6794919243112, 800.0, 530.0, fault_a, 0.0, .nan, .nan, .nan]
+      - [500.0, 500.0, 500.0, fault_a, .nan, 0.8660254037844386, 0.0, 
+          0.5000000000000001]
+      - [100.0, 100.0, 300.0, strati, 300.0, .nan, .nan, .nan]
+      - [100.0, 300.0, 300.0, strati, 300.0, .nan, .nan, .nan]
+      - [100.0, 700.0, 330.0, strati, 300.0, .nan, .nan, .nan]
+      - [100.0, 900.0, 330.0, strati, 300.0, .nan, .nan, .nan]
+      - [300.0, 100.0, 300.0, strati, 300.0, .nan, .nan, .nan]
+      - [300.0, 300.0, 300.0, strati, 300.0, .nan, .nan, .nan]
+      - [300.0, 700.0, 330.0, strati, 300.0, .nan, .nan, .nan]
+      - [300.0, 900.0, 330.0, strati, 300.0, .nan, .nan, .nan]
+      - [700.0, 100.0, 256.69872981077805, strati, 300.0, .nan, .nan, .nan]
+      - [700.0, 300.0, 256.69872981077805, strati, 300.0, .nan, .nan, .nan]
+      - [700.0, 700.0, 286.69872981077805, strati, 300.0, .nan, .nan, .nan]
+      - [700.0, 900.0, 286.69872981077805, strati, 300.0, .nan, .nan, .nan]
+      - [900.0, 100.0, 256.69872981077805, strati, 300.0, .nan, .nan, .nan]
+      - [900.0, 300.0, 256.69872981077805, strati, 300.0, .nan, .nan, .nan]
+      - [900.0, 700.0, 286.69872981077805, strati, 300.0, .nan, .nan, .nan]
+      - [900.0, 900.0, 286.69872981077805, strati, 300.0, .nan, .nan, .nan]
+      - [100.0, 100.0, 500.0, strati, 500.0, .nan, .nan, .nan]
+      - [100.0, 300.0, 500.0, strati, 500.0, .nan, .nan, .nan]
+      - [100.0, 700.0, 530.0, strati, 500.0, .nan, .nan, .nan]
+      - [100.0, 900.0, 530.0, strati, 500.0, .nan, .nan, .nan]
+      - [300.0, 100.0, 500.0, strati, 500.0, .nan, .nan, .nan]
+      - [300.0, 300.0, 500.0, strati, 500.0, .nan, .nan, .nan]
+      - [300.0, 700.0, 530.0, strati, 500.0, .nan, .nan, .nan]
+      - [300.0, 900.0, 530.0, strati, 500.0, .nan, .nan, .nan]
+      - [700.0, 100.0, 456.69872981077805, strati, 500.0, .nan, .nan, .nan]
+      - [700.0, 300.0, 456.69872981077805, strati, 500.0, .nan, .nan, .nan]
+      - [700.0, 700.0, 486.69872981077805, strati, 500.0, .nan, .nan, .nan]
+      - [700.0, 900.0, 486.69872981077805, strati, 500.0, .nan, .nan, .nan]
+      - [900.0, 100.0, 456.69872981077805, strati, 500.0, .nan, .nan, .nan]
+      - [900.0, 300.0, 456.69872981077805, strati, 500.0, .nan, .nan, .nan]
+      - [900.0, 700.0, 486.69872981077805, strati, 500.0, .nan, .nan, .nan]
+      - [900.0, 900.0, 486.69872981077805, strati, 500.0, .nan, .nan, .nan]
+      - [100.0, 100.0, 700.0, strati, 700.0, .nan, .nan, .nan]
+      - [100.0, 300.0, 700.0, strati, 700.0, .nan, .nan, .nan]
+      - [100.0, 700.0, 730.0, strati, 700.0, .nan, .nan, .nan]
+      - [100.0, 900.0, 730.0, strati, 700.0, .nan, .nan, .nan]
+      - [300.0, 100.0, 700.0, strati, 700.0, .nan, .nan, .nan]
+      - [300.0, 300.0, 700.0, strati, 700.0, .nan, .nan, .nan]
+      - [300.0, 700.0, 730.0, strati, 700.0, .nan, .nan, .nan]
+      - [300.0, 900.0, 730.0, strati, 700.0, .nan, .nan, .nan]
+      - [700.0, 100.0, 656.6987298107781, strati, 700.0, .nan, .nan, .nan]
+      - [700.0, 300.0, 656.6987298107781, strati, 700.0, .nan, .nan, .nan]
+      - [700.0, 700.0, 686.6987298107781, strati, 700.0, .nan, .nan, .nan]
+      - [700.0, 900.0, 686.6987298107781, strati, 700.0, .nan, .nan, .nan]
+      - [900.0, 100.0, 656.6987298107781, strati, 700.0, .nan, .nan, .nan]
+      - [900.0, 300.0, 656.6987298107781, strati, 700.0, .nan, .nan, .nan]
+      - [900.0, 700.0, 686.6987298107781, strati, 700.0, .nan, .nan, .nan]
+      - [900.0, 900.0, 686.6987298107781, strati, 700.0, .nan, .nan, .nan]
+      index: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 
+          19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36,
+        37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 
+          55, 56]
+    kind: inline
+  features:
+  - abuts: []
+    cut_by: []
+    displacement: 30.0
+    faults: []
+    geometry_updates: []
+    kind: fault
+    name: fault_b
+    profile: {type: BaseFault}
+    regions: []
+    settings:
+      fault_buffer: 0.2
+      fault_center: [500.0, 500.0, 500.0]
+      fault_dip: 90
+      fault_dip_anisotropy: 0.0
+      fault_normal_vector: [0.0, 1.0, 0.0]
+      fault_slip_vector: [0.0, 0.0, 1.0]
+      fault_trace_anisotropy: 0.0
+      force_mesh_geometry: false
+      intermediate_axis: 2000.0
+      interpolatortype: FDI
+      major_axis: 2000.0
+      minor_axis: 1000.0
+      nelements: 10000
+      points: false
+    splays: []
+    steps: 10
+  - abuts: []
+    cut_by: []
+    displacement: 50.0
+    faults: [fault_b]
+    geometry_updates: []
+    kind: fault
+    name: fault_a
+    profile: {type: BaseFault}
+    regions: []
+    settings:
+      fault_buffer: 0.2
+      fault_center: [500.0, 500.0, 500.0]
+      fault_dip: 90
+      fault_dip_anisotropy: 0.0
+      fault_normal_vector: [0.8660254037844386, 0.0, 0.5000000000000001]
+      fault_slip_vector: [0.5000000000000001, 0.0, -0.8660254037844386]
+      fault_trace_anisotropy: 0.0
+      force_mesh_geometry: false
+      intermediate_axis: 2000.0
+      interpolatortype: FDI
+      major_axis: 2000.0
+      minor_axis: 1000.0
+      nelements: 10000
+      points: false
+    splays: []
+    steps: 10
+  - cut_by: []
+    faults: [fault_a, fault_b]
+    kind: foliation
+    name: strati
+    regions: []
+    settings: {cpw: 1.0, interpolatortype: FDI, nelements: 10000, npw: 1.0, 
+        regularisation: 1.0, tol: 1.0000000000000001e-07}
+  position_tolerance: null
+  stratigraphic_column:
+    elements:
+    - colour: [0.5663062053233384, 0.5569678254235468, 0.6282834700460942]
+      id: 0
+      max_value: 300.0
+      min_value: 0
+      name: unit_0
+      thickness: 300.0
+      uuid: 1a5a5f57-fe39-4562-9658-f40456ac02bf
+    - colour: [0.5662050162643243, 0.3968368859341054, 0.800600841884183]
+      id: 1
+      max_value: 500.0
+      min_value: 300.0
+      name: unit_1
+      thickness: 200.0
+      uuid: 665e9cde-f8a4-4d23-a35c-64746dd98f6e
+    - colour: [0.640518201115753, 0.49242417685904527, 0.40862949405943416]
+      id: 2
+      max_value: 700.0
+      min_value: 500.0
+      name: unit_2
+      thickness: 200.0
+      uuid: 24ed8060-5aa8-4c7c-9d02-ac45731febe0
+    - colour: [0.648603177999042, 0.25582313268855017, 0.6192284081307546]
+      id: 3
+      max_value: .inf
+      min_value: 700.0
+      name: unit_3
+      thickness: .inf
+      uuid: 3668f9a9-dfce-4dfe-a92a-b1360f0fe713
+    group_mapping: {Group_0: strati}
+  unconformities: []
+schema: LoopStructural.GeologicalModelRecipe
+version: 2

@@ -1,0 +1,105 @@
+schema: LoopStructural.GeologicalModelRecipe
+version: 3
+model:
+  bounding_box:
+    local_origin:
+    - 0.0
+    - 0.0
+    - 0.0
+    local_rotation:
+    - - 1.0
+      - 0.0
+      - 0.0
+    - - 0.0
+      - 1.0
+      - 0.0
+    - - 0.0
+      - 0.0
+      - 1.0
+    maximum:
+    - 1000.0
+    - 1000.0
+    - 0.0
+    nsteps:
+    - 22
+    - 22
+    - 22
+    origin:
+    - 0.0
+    - 0.0
+    - -1000.0
+  data_source:
+    kind: reference
+    path: model_data.csv
+  history:
+  - kind: basement
+    name: unit_0_low
+    id: 1
+    colour:
+    - 0.5698595895032246
+    - 0.6336678198442961
+    - 0.8097341750074584
+  - kind: unit
+    name: unit_0_high
+    id: 0
+    colour:
+    - 0.8012967842655154
+    - 0.5503054383195993
+    - 0.1776407481801433
+    thickness: 1450.0
+    group:
+      name: group_0
+      settings:
+        cpw: 1.0
+        interpolatortype: FDI
+        nelements: 3000.0
+        npw: 1.0
+        regularisation: 1.0
+        tol: 1.0000000000000001e-7
+      base_value: 50.0
+  - kind: fault
+    feature: fault_0
+  - kind: fault
+    feature: fault_1
+  features:
+  - kind: fault
+    abuts: []
+    displacement: 40.0
+    faults: []
+    geometry_updates: []
+    name: fault_0
+    profile:
+      type: BaseFault
+    regions: []
+    settings:
+      fault_buffer: 0.2
+      fault_dip: 90.0
+      fault_dip_anisotropy: 0.0
+      fault_trace_anisotropy: 0.0
+      force_mesh_geometry: false
+      interpolatortype: FDI
+      nelements: 3000.0
+      points: false
+    splays: []
+    steps: 10
+  - kind: fault
+    abuts: []
+    displacement: 40.0
+    faults:
+    - fault_0
+    geometry_updates: []
+    name: fault_1
+    profile:
+      type: BaseFault
+    regions: []
+    settings:
+      fault_buffer: 0.2
+      fault_dip: 90.0
+      fault_dip_anisotropy: 0.0
+      fault_trace_anisotropy: 0.0
+      force_mesh_geometry: false
+      interpolatortype: FDI
+      nelements: 3000.0
+      points: false
+    splays: []
+    steps: 10

@@ -51,6 +51,31 @@ The spec has no open `[NEEDS CLARIFICATION]` item. The decisions of the spec
 
 <!-- The maintainer writes the answers to OP1 to OP3 here. -->
 
+Recorded by the orchestrator on 2026-12-15 from the T005 result. All 3 defaults
+apply. No task changes.
+
+- OP1: the default applies. Python does not grow the support of a faulted fault.
+  `support` equals `support_unfaulted` for `fault_1` (`cutting_faults`) and
+  `fault_a` (`an_crossing_faults`). The numbers come from the model loaded again
+  from its version 2 recipe (`reload_model`): `build_model("cutting_faults")`
+  gives a different support than its reloaded recipe, for a reason that is not
+  the `faults` list (a control reload with the list kept gives the reloaded
+  support).
+- OP2: the default applies (no Python fact needed). No case of the reference
+  set has 2 added faults with no relation.
+- OP3: the default applies. With `fault_b` displacement 0 (`zero_b/`), Python
+  `order` of `fault_a` is `[]`, and the restored rows equal the raw rows. The
+  closure keeps `fault_b`, and the caller removes it from the chain indices, so
+  the engine order is `[]` too. Limit: for a chain C, B, A with B displacement 0,
+  Python drops B from the list of A when it makes A (T005 saw this for `zero_b`),
+  so Python probably does not follow B to C (not run). The engine restores A
+  through C. No reference case has this chain.
+- T005 also found: `_native_build.make_fault_jobs` accepts a faulted fault when
+  `pending` holds the fault and its cutters (`jobs_from: native` in the 3 files);
+  the converter puts the 2 faults of each case in one level; the Python restored
+  rows come from the interpolator getters after `data_added = False` and
+  `add_data_to_interpolator()`.
+
 ## Summary
 
 Stage S1 adds the level check of FR-009 to the history check that runs at load

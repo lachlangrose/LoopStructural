@@ -5,6 +5,7 @@ use serde::{Deserialize, Serialize};
 use crate::error::ModelError;
 use crate::recipe::{BoundingBoxEntry, Colour, DataSource, Feature, ScalarSettings};
 
+pub(crate) mod closure;
 pub mod resolve;
 
 pub use resolve::{History, HistoryGroup, HistoryUnit};
