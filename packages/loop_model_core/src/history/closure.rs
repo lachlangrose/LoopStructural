@@ -17,14 +17,18 @@ pub(crate) struct FaultClosure {
 
 /// Return the closure of `list` in restore order (spec 020 FR-016, plan OP2).
 ///
-/// `positions` is `History::positions`. A name that is not a fault of `recipe` is
-/// not followed. A cycle gives `ModelError::Recipe` with the path `model.features`
-/// and the text "cycle of relations among <names>".
-pub(crate) fn fault_closure(
-    recipe: &Recipe,
-    positions: &BTreeMap<String, usize>,
-    list: &[String],
-) -> Result<FaultClosure, ModelError> {
+/// The order is the order of Python `with_cutters` and `cutters_first` in
+/// `LoopStructural/utils/_fault_block.py`. `with_cutters` finds the faults in
+/// breadth-first order: first the list, then the `faults` list of each found
+/// fault in its own order. Each fault is in the result one time. `cutters_first`
+/// then moves each fault after the faults that it needs, and it keeps the order
+/// found for faults with no relation. The history position of a fault does not
+/// change the order.
+///
+/// A name that is
+/// not a fault of `recipe` is not followed. A cycle gives `ModelError::Recipe` with
+/// the path `model.features` and the text "cycle of relations among <names>".
+pub(crate) fn fault_closure(recipe: &Recipe, list: &[String]) -> Result<FaultClosure, ModelError> {
     let declared = recipe.model.features.as_deref().unwrap_or(&[]);
     let entries: BTreeMap<&str, &FaultEntry> = declared
         .iter()
@@ -33,7 +37,8 @@ pub(crate) fn fault_closure(
             _ => None,
         })
         .collect();
-    // Step 1 and 2: the names of the list, then the faults of their chains.
+    // Step 1 and 2 (Python `with_cutters`): the names of the list, then the faults of
+    // their chains, in the order found.
     let mut names: Vec<&str> = Vec::new();
     for name in list {
         if !names.contains(&name.as_str()) {
@@ -52,25 +57,7 @@ pub(crate) fn fault_closure(
             }
         }
     }
-    // Step 3: the key of each name.
-    let key = |name: &str| -> (u8, usize, &str) {
-        if let Some(k) = list.iter().position(|n| n == name) {
-            (0, k, "")
-        } else if let Some(p) = positions.get(name) {
-            (1, usize::MAX - p, "")
-        } else {
-            (1, usize::MAX, "")
-        }
-    };
-    let mut keyed: Vec<(&str, (u8, usize, &str))> = names
-        .iter()
-        .map(|&n| {
-            let (a, b, _) = key(n);
-            (n, (a, b, n))
-        })
-        .collect();
-    keyed.sort_by(|x, y| x.1.cmp(&y.1));
-    // Step 4: `a` is restored before `b`.
+    // Step 3: `a` is restored before `b`.
     let before = |a: &str, b: &str| {
         let displaces = entries
             .get(b)
@@ -81,8 +68,8 @@ pub(crate) fn fault_closure(
         });
         displaces || joins
     };
-    // Step 5: a stable topological sort.
-    let mut left: Vec<&str> = keyed.iter().map(|k| k.0).collect();
+    // Step 4 (Python `cutters_first`): a stable topological sort.
+    let mut left: Vec<&str> = names;
     let mut order: Vec<String> = Vec::new();
     while !left.is_empty() {
         let pick =
@@ -97,7 +84,7 @@ pub(crate) fn fault_closure(
             }
         }
     }
-    // Step 6: the faults that the list does not name.
+    // Step 5: the faults that the list does not name.
     let added = order
         .iter()
         .filter(|n| !list.contains(n))
@@ -152,18 +139,9 @@ mod tests {
         list.iter().map(|s| s.to_string()).collect()
     }
 
-    /// Return the closure of `list` as (order, added), with no positions.
+    /// Return the closure of `list` as (order, added).
     fn closure_of(recipe: &Recipe, list: &[&str]) -> (Vec<String>, Vec<String>) {
-        closure_at(recipe, &BTreeMap::new(), list)
-    }
-
-    /// Return the closure of `list` as (order, added) for the given positions.
-    fn closure_at(
-        recipe: &Recipe,
-        positions: &BTreeMap<String, usize>,
-        list: &[&str],
-    ) -> (Vec<String>, Vec<String>) {
-        let c = fault_closure(recipe, positions, &names(list)).expect("closure");
+        let c = fault_closure(recipe, &names(list)).expect("closure");
         (c.order, c.added)
     }
 
@@ -201,16 +179,17 @@ mod tests {
     }
 
     #[test]
-    fn added_faults_with_no_relation_go_by_history_position_with_the_larger_first() {
+    fn added_faults_with_no_relation_keep_the_order_found() {
+        // Python order (`with_cutters`, `cutters_first`): the added faults keep the
+        // order of the `faults` list of A.
         let r = recipe(&[
             ("A", Some(1.0), &["P", "Q"]),
             ("P", Some(1.0), &[]),
             ("Q", Some(1.0), &[]),
         ]);
-        let positions = BTreeMap::from([("P".to_string(), 5), ("Q".to_string(), 9)]);
         assert_eq!(
-            closure_at(&r, &positions, &["A"]),
-            (names(&["Q", "P", "A"]), names(&["Q", "P"]))
+            closure_of(&r, &["A"]),
+            (names(&["P", "Q", "A"]), names(&["P", "Q"]))
         );
     }
 
@@ -236,7 +215,7 @@ mod tests {
     #[test]
     fn a_cycle_of_relations_gives_a_recipe_error() {
         let r = recipe(&[("A", Some(1.0), &["B"]), ("B", Some(1.0), &["A"])]);
-        match fault_closure(&r, &BTreeMap::new(), &names(&["A"])) {
+        match fault_closure(&r, &names(&["A"])) {
             Err(ModelError::Recipe { path, reason }) => {
                 assert_eq!(path, "model.features");
                 assert!(reason.contains("cycle of relations among"), "{reason}");
@@ -363,7 +342,7 @@ mod tests {
         let index = |name: &str| ["C", "B", "A"].iter().position(|n| *n == name).unwrap();
         let as_chain = |list: &[String]| list.iter().map(|n| index(n)).collect::<Vec<_>>();
         let cutters = |name: &str| {
-            let c = fault_closure(&r, &BTreeMap::new(), &names(&[name])).expect("closure");
+            let c = fault_closure(&r, &names(&[name])).expect("closure");
             as_chain(&c.added)
         };
         assert_eq!(cutters("C"), Vec::<usize>::new());
@@ -395,11 +374,7 @@ mod tests {
             },
         };
 
-        let order = as_chain(
-            &fault_closure(&r, &BTreeMap::new(), &names(&["A"]))
-                .expect("closure")
-                .order,
-        );
+        let order = as_chain(&fault_closure(&r, &names(&["A"])).expect("closure").order);
         assert_eq!(order, vec![0, 1, 2]);
 
         // Points near the planes of B and A: the move through C or B can cross the plane

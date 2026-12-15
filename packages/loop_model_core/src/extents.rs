@@ -2,6 +2,7 @@
 
 use crate::error::ModelError;
 use crate::fault::Region;
+use crate::history::closure::fault_closure;
 use crate::instructions::profile_of;
 use crate::mesh::field::SupportField;
 use crate::model::ModelSnapshot;
@@ -202,29 +203,40 @@ pub(crate) fn refresh_faults(
     Ok(())
 }
 
-/// Set `Feature::order` of each built feature that is not a fault. The order is the
-/// chain indices of its `faults` list, in list order, without the faults with
-/// displacement 0. A fault that is not in the chain is not in the order.
+/// Set the restore order of each built feature and the cutters of each built fault.
+///
+/// The order of a foliation is the closure of its `faults` list. The cutters of a
+/// fault, and the order of its slot feature, are the closure of the `faults` list of
+/// the fault. Each order is in chain indices, without the faults with displacement 0.
+/// A closure error (a cycle) is returned.
 pub(crate) fn link_faults(
     recipe: &Recipe,
     indices: &HashMap<String, usize>,
     fault_indices: &HashMap<String, usize>,
     model: &mut ModelSnapshot,
-) {
+) -> Result<(), ModelError> {
     for entry in recipe.model.features.iter().flatten() {
-        if matches!(entry, Feature::Fault(_)) {
-            continue;
-        }
         let Some(&slot) = indices.get(entry.name()) else {
             continue;
         };
-        let order: Vec<usize> = entry
-            .faults_and_frame()
-            .0
+        let is_fault = matches!(entry, Feature::Fault(_));
+        if is_fault && !fault_indices.contains_key(entry.name()) {
+            continue;
+        }
+        let closure = fault_closure(recipe, entry.faults_and_frame().0)?;
+        let order: Vec<usize> = closure
+            .order
             .iter()
             .filter(|n| fault_entry(recipe, n).is_some_and(|f| f.displacement != 0.0))
             .filter_map(|n| fault_indices.get(n).copied())
             .collect();
+        if is_fault
+            && let Some(&i) = fault_indices.get(entry.name())
+            && let Some(fault) = model.chain.faults.get_mut(i)
+            && fault.cutters != order
+        {
+            Arc::make_mut(fault).cutters = order.clone();
+        }
         let Some(Some(feature)) = model.features.get_mut(slot) else {
             continue;
         };
@@ -232,6 +244,7 @@ pub(crate) fn link_faults(
             Arc::make_mut(feature).order = order;
         }
     }
+    Ok(())
 }
 
 #[cfg(test)]
@@ -457,7 +470,7 @@ model:
         let mut model = crate::load::empty_model(&recipe).expect("a model");
         model.features = vec![feature("s")];
         let (indices, faults) = fault_maps();
-        link_faults(&recipe, &indices, &faults, &mut model);
+        link_faults(&recipe, &indices, &faults, &mut model).unwrap();
         assert_eq!(model.features[0].as_ref().unwrap().order, [2, 0]);
     }
 

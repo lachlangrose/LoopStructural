@@ -20,7 +20,7 @@ model:
       - [500.0, 350.0, 500.0, fault_a, 0.0, .nan, .nan, .nan]
       - [482.6794919243112, 650.0, 530.0, fault_a, 0.0, .nan, .nan, .nan]
       - [482.6794919243112, 800.0, 530.0, fault_a, 0.0, .nan, .nan, .nan]
-      - [500.0, 500.0, 500.0, fault_a, .nan, 0.8660254037844386, 0.0, 
+      - [500.0, 400.0, 500.0, fault_a, .nan, 0.8660254037844386, 0.0, 
           0.5000000000000001]
       - [100.0, 100.0, 300.0, strati, 300.0, .nan, .nan, .nan]
       - [100.0, 300.0, 300.0, strati, 300.0, .nan, .nan, .nan]
@@ -113,7 +113,7 @@ model:
     regions: []
     settings:
       fault_buffer: 0.2
-      fault_center: [500.0, 500.0, 500.0]
+      fault_center: [500.0, 400.0, 500.0]
       fault_dip: 90
       fault_dip_anisotropy: 0.0
       fault_normal_vector: [0.8660254037844386, 0.0, 0.5000000000000001]
@@ -138,34 +138,34 @@ model:
   position_tolerance: null
   stratigraphic_column:
     elements:
-    - colour: [0.5663062053233384, 0.5569678254235468, 0.6282834700460942]
+    - colour: [0.6936671192240179, 0.0016892929687057912, 0.08906618743688621]
       id: 0
       max_value: 300.0
       min_value: 0
       name: unit_0
       thickness: 300.0
-      uuid: 1a5a5f57-fe39-4562-9658-f40456ac02bf
-    - colour: [0.5662050162643243, 0.3968368859341054, 0.800600841884183]
+      uuid: 14492638-2942-40ad-8371-0d21fee01d01
+    - colour: [0.08956612060905167, 0.9813483012237639, 0.6303083716207787]
       id: 1
       max_value: 500.0
       min_value: 300.0
       name: unit_1
       thickness: 200.0
-      uuid: 665e9cde-f8a4-4d23-a35c-64746dd98f6e
-    - colour: [0.640518201115753, 0.49242417685904527, 0.40862949405943416]
+      uuid: 99257b98-a92c-4a74-bd91-c5ad12f57578
+    - colour: [0.1188583197064863, 0.8031901607778983, 0.09346471612490326]
       id: 2
       max_value: 700.0
       min_value: 500.0
       name: unit_2
       thickness: 200.0
-      uuid: 24ed8060-5aa8-4c7c-9d02-ac45731febe0
-    - colour: [0.648603177999042, 0.25582313268855017, 0.6192284081307546]
+      uuid: 2205c53f-048b-4542-a5a6-bbd2954d9a24
+    - colour: [0.46886644333121097, 0.14360368126513623, 0.1853740331953614]
       id: 3
       max_value: .inf
       min_value: 700.0
       name: unit_3
       thickness: .inf
-      uuid: 3668f9a9-dfce-4dfe-a92a-b1360f0fe713
+      uuid: bad7dd71-d493-4619-82bc-91f4fd3d6b94
     group_mapping: {Group_0: strati}
   unconformities: []
 schema: LoopStructural.GeologicalModelRecipe

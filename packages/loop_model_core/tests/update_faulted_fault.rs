@@ -138,19 +138,23 @@ fn fault_b() -> String {
     )
 }
 
-/// The fault A: north-south, dipping 60 degrees to the east, through (500, 500, 500). The
-/// data on the north side of B (y > 500) is moved by the displacement of B.
+/// The fault A: north-south, dipping 60 degrees to the east. Its plane goes through
+/// (500, 400, 500) and (500, 500, 500). The centre of A is south of B and not on B: no row of A
+/// is within 5 units of the plane of B (y = 500).
+/// The restore moves the positive side of a fault by +displacement along its slip. B moves
+/// its north side (y > 500) to z + THROW_B. For this reason a north row of A is at
+/// z = 500 - THROW_B in the data and at z = 500 after the restore through B.
 fn fault_a_entry() -> String {
     let (sin, cos) = DIP.to_radians().sin_cos();
     let mut points = Vec::new();
     for y in [200.0, 350.0, 650.0, 800.0] {
-        let z = if y > 500.0 { 500.0 + THROW_B } else { 500.0 };
+        let z = if y > 500.0 { 500.0 - THROW_B } else { 500.0 };
         // The point is on the plane of A at the height z.
         points.push([500.0 - (cos / sin) * (z - 500.0), y, z]);
     }
     planar(
         "A",
-        [500.0, 500.0, 500.0],
+        [500.0, 400.0, 500.0],
         [sin, 0.0, cos],
         [cos, 0.0, -sin],
         DIP,
@@ -173,7 +177,9 @@ fn fault_g() -> String {
 }
 
 /// The foliation F with the faults A and B. Its layers are flat. Each z value is moved by
-/// the throw of the block of the point.
+/// the throw of the block of the point. The restore moves the positive side of a fault by
+/// +displacement, so the data of the positive side are at the opposite z: the north side of
+/// B (y > 500) is at z - THROW_B, and the east side of A (x > 500) is at z + THROW_A sin(DIP).
 fn foliation_f() -> String {
     let (sin, _) = DIP.to_radians().sin_cos();
     let mut rows = Vec::new();
@@ -182,10 +188,10 @@ fn foliation_f() -> String {
             for y in [100.0, 300.0, 700.0, 900.0] {
                 let mut z = value;
                 if y > 500.0 {
-                    z += THROW_B;
+                    z -= THROW_B;
                 }
                 if x > 500.0 {
-                    z -= THROW_A * sin;
+                    z += THROW_A * sin;
                 }
                 rows.push(json!([x, y, z, value, null, null, null]));
             }
@@ -617,20 +623,36 @@ fn s4_a_chain_of_one_level_has_the_closure_as_cutters() {
     assert_eq!(chain.faults[i_b].cutters, vec![i_c]);
 }
 
-#[test]
-fn s4_two_displacing_faults_of_one_level_put_the_later_event_first() {
-    let b1 = parallel_fault("B1", 500.0, THROW_B);
-    let b2 = parallel_fault("B2", 300.0, 20.0);
-    let a = with_keys(fault_a_entry(), json!({"faults": ["B1", "B2"]}));
-    // The history is A, B1, B2: B2 is the younger event.
+/// Build the recipe with the fault A and the faults `others`. The history has the events in
+/// the order of `names`: each fault has one event, and all events are on one level.
+fn one_level_model(a_list: &[&str], c_list: Option<&[&str]>, others: &[&str]) -> Model {
+    let mut entries = vec![with_keys(fault_a_entry(), json!({"faults": a_list}))];
+    for name in others {
+        let entry = match *name {
+            "B1" => parallel_fault("B1", 500.0, THROW_B),
+            "B2" => parallel_fault("B2", 300.0, 20.0),
+            "C" => with_keys(
+                parallel_fault("C", 700.0, 10.0),
+                json!({"faults": c_list.expect("list of C")}),
+            ),
+            other => panic!("unknown fault {other}"),
+        };
+        entries.push(entry);
+    }
     let mut root: serde_json::Value =
-        serde_json::from_str(&recipe_text_raw(&[a, b1, b2])).expect("recipe text");
-    root["model"]["history"] = json!([
-        {"kind": "fault", "feature": "A", "acts_on": []},
-        {"kind": "fault", "feature": "B1", "acts_on": []},
-        {"kind": "fault", "feature": "B2", "acts_on": []},
-    ]);
-    let mut engine = engine(&root.to_string());
+        serde_json::from_str(&recipe_text_raw(&entries)).expect("recipe text");
+    let mut history = vec![json!({"kind": "fault", "feature": "A", "acts_on": []})];
+    for name in others {
+        history.push(json!({"kind": "fault", "feature": name, "acts_on": []}));
+    }
+    root["model"]["history"] = json!(history);
+    engine(&root.to_string())
+}
+
+#[test]
+fn s4_two_named_faults_of_one_level_keep_the_list_order() {
+    // The list of A names B1 and B2. Python keeps the order of the list: B1, B2.
+    let mut engine = one_level_model(&["B1", "B2"], None, &["B1", "B2"]);
     let report = engine.update().expect("update");
     let all = ["A", "B1", "B2"];
     let (i_a, i_1, i_2) = (
@@ -638,7 +660,27 @@ fn s4_two_displacing_faults_of_one_level_put_the_later_event_first() {
         fault_index(&report, "B1", &all),
         fault_index(&report, "B2", &all),
     );
-    assert_eq!(engine.snapshot().chain.faults[i_a].cutters, vec![i_2, i_1]);
+    assert_eq!(engine.snapshot().chain.faults[i_a].cutters, vec![i_1, i_2]);
+}
+
+#[test]
+fn s4_two_added_faults_of_one_level_put_the_later_event_first() {
+    // A has the list [C]. C has the list [B1, B2]. B1 and B2 are the faults that the closure
+    // adds. Python gives the order of the restore of A:
+    // cutters_first(with_cutters([C])) = [B1, B2, C].
+    let mut engine = one_level_model(&["C"], Some(&["B1", "B2"]), &["C", "B1", "B2"]);
+    let report = engine.update().expect("update");
+    let all = ["A", "B1", "B2", "C"];
+    let (i_a, i_1, i_2, i_c) = (
+        fault_index(&report, "A", &all),
+        fault_index(&report, "B1", &all),
+        fault_index(&report, "B2", &all),
+        fault_index(&report, "C", &all),
+    );
+    assert_eq!(
+        engine.snapshot().chain.faults[i_a].cutters,
+        vec![i_1, i_2, i_c]
+    );
 }
 
 #[test]
@@ -674,7 +716,7 @@ fn s4_a_displacing_fault_with_displacement_0_is_not_a_cutter() {
 
 #[test]
 fn s4_a_fault_with_all_data_outside_the_zone_of_its_displacing_fault_builds() {
-    // All data of A are south of B: B moves no data of A.
+    // All data of A, and its centre, are south of B: B moves no data of A.
     let (sin, cos) = DIP.to_radians().sin_cos();
     let points: Vec<[f64; 3]> = [100.0, 200.0, 300.0, 400.0]
         .iter()
@@ -683,7 +725,7 @@ fn s4_a_fault_with_all_data_outside_the_zone_of_its_displacing_fault_builds() {
     let a = with_keys(
         planar(
             "A",
-            [500.0, 500.0, 500.0],
+            [500.0, 400.0, 500.0],
             [sin, 0.0, cos],
             [cos, 0.0, -sin],
             DIP,
@@ -807,9 +849,8 @@ fn s4_a_chain_of_65_faults_builds() {
     assert_eq!(engine.snapshot().chain.faults[i0].cutters.len(), 64);
 }
 
-#[test]
-fn s4_crossing_faults_of_mesh_methods_give_the_foliation_of_the_grid_method() {
-    // The 8 points: 2 in each block of the 2 faults, 100 m from both faults.
+/// The 8 points: 2 in each block of the 2 faults, 100 m from both faults.
+fn crossing_points() -> Vec<[f64; 3]> {
     let (sin, cos) = DIP.to_radians().sin_cos();
     let mut points = Vec::new();
     for side_b in [-1.0, 1.0] {
@@ -823,31 +864,82 @@ fn s4_crossing_faults_of_mesh_methods_give_the_foliation_of_the_grid_method() {
         }
     }
     assert_eq!(points.len(), 8);
+    points
+}
+
+/// The crossing faults with `method` on A and on B. The result is the engine after the update.
+fn crossing_of_method(method: &str) -> Model {
+    let mut root: serde_json::Value = serde_json::from_str(&crossing()).expect("recipe");
+    for feature in root["model"]["features"].as_array_mut().expect("features") {
+        if feature["kind"] == "fault" {
+            feature["settings"]["interpolatortype"] = json!(method);
+        }
+    }
+    let mut engine = engine(&root.to_string());
+    engine.update().expect("update");
+    engine
+}
+
+#[test]
+fn s4_crossing_faults_of_fdi_and_p2_give_the_foliation_of_the_grid_method() {
+    let points = crossing_points();
     let flat: Vec<f64> = points.iter().flatten().copied().collect();
     let reference = built(&crossing())
         .evaluate_feature("F", &flat)
         .expect("FDI result");
-    for method in ["PLI", "P2"] {
-        let text = crossing_with(|a, b| (a, b));
-        let text = {
-            let mut root: serde_json::Value = serde_json::from_str(&text).expect("recipe");
-            for feature in root["model"]["features"].as_array_mut().expect("features") {
-                if feature["kind"] == "fault" {
-                    feature["settings"]["interpolatortype"] = json!(method);
-                }
-            }
-            root.to_string()
-        };
-        let mut engine = engine(&text);
-        engine.update().expect("update");
+    // The jump of F across A at equal z is the throw of A, in the sense of the data.
+    let jump_expected = THROW_A * DIP.to_radians().sin();
+    // The pairs of points (west, east) of A: same z, same side of B.
+    let pairs = [(0, 2), (1, 3), (4, 6), (5, 7)];
+    for method in ["FDI", "P2"] {
+        let engine = crossing_of_method(method);
         let found = engine.evaluate_feature("F", &flat).expect("F");
+        let mut worst = 0.0_f64;
         for (i, (a, b)) in found.iter().zip(&reference).enumerate() {
+            worst = worst.max((a - b).abs());
             assert!(
                 (a - b).abs() <= 1e-2 * 80.0,
                 "{method}: point {:?}: {a} and the FDI value {b}",
                 points[i]
             );
         }
+        // The probes of the jump: the west and the east point, at the same z.
+        let mut probes = Vec::new();
+        for (w, e) in pairs {
+            let (pw, pe) = (points[w], points[e]);
+            let z = pw[2];
+            probes.extend_from_slice(&[pw[0], pw[1], z, pe[0], pe[1], z]);
+        }
+        let values = engine.evaluate_feature("F", &probes).expect("F");
+        for (k, pair) in values.chunks(2).enumerate() {
+            let jump = (pair[1] - pair[0]).abs();
+            println!("{method}: pair {k}: jump {jump:.3}, max difference {worst:.3}");
+            assert!(
+                (jump - jump_expected).abs() <= 0.5,
+                "{method}: pair {k}: the jump of F across A is {jump} and the throw is {jump_expected}"
+            );
+        }
+    }
+}
+
+/// The PLI combination of the crossing faults. It fails with NoConvergence on A__2 because of
+/// the orthogonal row weight of PLI (spec 029-pli-orthogonal-weight). This is the same cause as
+/// the spec 021 T018 [!] tests. The test must pass when spec 029 is done.
+#[test]
+fn s4_crossing_faults_of_pli_give_the_foliation_of_the_grid_method() {
+    let points = crossing_points();
+    let flat: Vec<f64> = points.iter().flatten().copied().collect();
+    let reference = built(&crossing())
+        .evaluate_feature("F", &flat)
+        .expect("FDI result");
+    let engine = crossing_of_method("PLI");
+    let found = engine.evaluate_feature("F", &flat).expect("F");
+    for (i, (a, b)) in found.iter().zip(&reference).enumerate() {
+        assert!(
+            (a - b).abs() <= 1e-2 * 80.0,
+            "PLI: point {:?}: {a} and the FDI value {b}",
+            points[i]
+        );
     }
 }
 
@@ -1169,7 +1261,7 @@ fn s6_assert_values(what: &str, a: &[f64], b: &[f64], tol: f64) {
 #[test]
 fn s6_a_saved_model_with_a_faulted_fault_loads_with_no_solve_and_the_same_values() {
     let mut engine = engine(&crossing());
-    let report = engine.update().expect("update");
+    engine.update().expect("update");
     let dir = s6_dir("same");
     let path = dir.join("model.json");
     engine.save_with_fields(&path).expect("save with fields");

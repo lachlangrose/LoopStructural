@@ -113,6 +113,9 @@ RESTORED = ("value", "gradient", "normal", "tangent")
 _SIN60, _COS60 = math.sin(math.radians(60.0)), math.cos(math.radians(60.0))
 #: Fault geometry of ``an_crossing_faults``.
 _CENTRE = np.array([500.0, 500.0, 500.0])
+#: Centre of ``fault_a``: on its own plane, 100 units off the plane of ``fault_b``, so no
+#: constraint row of ``fault_a`` lies on the surface of ``fault_b`` (restore side is stable).
+_CENTRE_A = np.array([500.0, 400.0, 500.0])
 _NORMAL_A = np.array([_SIN60, 0.0, _COS60])
 _SLIP_A = np.array([_COS60, 0.0, -_SIN60])
 _NORMAL_B = np.array([0.0, 1.0, 0.0])
@@ -199,7 +202,7 @@ def _crossing_data(disp_b: float) -> pd.DataFrame:
         z = 500.0 + (disp_b * _SLIP_B[2] if y > 500.0 else 0.0)
         points.append([500.0 - (_COS60 / _SIN60) * (z - 500.0), y, z])
     rows += _rows(np.array(points), "fault_a", 0.0)
-    rows += _rows(_CENTRE, "fault_a", None, _NORMAL_A)
+    rows += _rows(_CENTRE_A, "fault_a", None, _NORMAL_A)
     for value in _STRATI_VALUES:
         for x in _STRATI_XY:
             for y in _STRATI_XY:
@@ -224,12 +227,13 @@ def build_crossing_model(disp_b: float = 30.0) -> GeologicalModel:
     """
     model = GeologicalModel(np.zeros(3), np.full(3, 1000.0))
     model.data = _crossing_data(disp_b)
-    common = {"nelements": 10000, **_AXES, "fault_center": _CENTRE}
+    common = {"nelements": 10000, **_AXES}
     model.create_and_add_fault(
         "fault_b",
         disp_b,
         fault_normal_vector=_NORMAL_B,
         fault_slip_vector=_SLIP_B,
+        fault_center=_CENTRE,
         **common,
     )
     model.create_and_add_fault(
@@ -238,6 +242,7 @@ def build_crossing_model(disp_b: float = 30.0) -> GeologicalModel:
         fault_normal_vector=_NORMAL_A,
         fault_slip_vector=_SLIP_A,
         faults=[model["fault_b"]],
+        fault_center=_CENTRE_A,
         **common,
     )
     model.create_and_add_foliation("strati", nelements=10000)
@@ -312,7 +317,31 @@ def reload_model(model: GeologicalModel, unfault: str | None = None) -> Geologic
         for item in recipe["model"]["features"]:
             if item["kind"] == "fault" and item["name"] == unfault:
                 item["faults"] = []
-        return model_from_recipe(GeologicalModel, recipe, base_path=pathlib.Path(folder))
+        loaded = model_from_recipe(GeologicalModel, recipe, base_path=pathlib.Path(folder))
+    _scale_fallback_normals(loaded)
+    return loaded
+
+
+def _scale_fallback_normals(model: GeologicalModel) -> None:
+    """Scale the fallback coordinate 0 normal row of each fault with no ``nx`` data by 4.
+
+    Spec 019 FR-002 difference 2 (the native-job convention): the engine writes this row
+    with length 2/minor, and Python writes 0.5/minor. The rows of the builders are scaled
+    by 4 before the jobs, the restored rows and the solves, so all Python outputs use the
+    row of the engine. ``make_instruction_fixtures.py`` does the same.
+
+    Parameters
+    ----------
+    model : GeologicalModel
+        A model that is not solved. Its fault builders are changed in place.
+    """
+    names = {n for group in (CASES, DISPLACING) for faults in group.values() for n in faults}
+    for name in names & set(model.feature_name_index):
+        raw = model.data[model.data["feature_name"] == name]
+        if "nx" in raw and raw["nx"].notna().any():
+            continue
+        table = model[name].builder.builders[0].data
+        table[["nx", "ny", "nz"]] = table[["nx", "ny", "nz"]] * 4
 
 
 def _table(table: np.ndarray, cols: int) -> dict:

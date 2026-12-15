@@ -667,7 +667,7 @@ pub(crate) fn model_from_fields(
     }
     let recipe = def.recipe_with(&values);
     let fault_names: Vec<String> = fault_indices.keys().cloned().collect();
-    link_faults(&recipe, &indices, &fault_indices, &mut model);
+    link_faults(&recipe, &indices, &fault_indices, &mut model)?;
     refresh_faults(&recipe, &fault_names, &indices, &fault_indices, &mut model)?;
     for name in apply_extents(&recipe, &blocked, &indices, &mut model) {
         indices.remove(&name);

@@ -34,6 +34,13 @@
     {
       "wave": 5,
       "base": "110133c3",
+      "commit": "1592b4d6",
+      "review": "pass after fix 3cd845e2 (round 2)",
+      "fix_commit": "3cd845e2"
+    },
+    {
+      "wave": 6,
+      "base": "3cd845e2",
       "commit": null,
       "review": null
     }
@@ -65,6 +72,10 @@
       {
         "model": "sonnet",
         "result": "pass"
+      },
+      {
+        "model": "sonnet",
+        "result": "pass (fix: fixtures)"
       }
     ],
     "T009": [
@@ -109,12 +120,24 @@
       {
         "model": "sonnet",
         "result": "pass"
+      },
+      {
+        "model": "sonnet",
+        "result": "pass (fix: OP2 tests)"
+      },
+      {
+        "model": "sonnet",
+        "result": "pass (fix: SC-009 helpers)"
       }
     ],
     "T008": [
       {
         "model": "sonnet",
         "result": "pass"
+      },
+      {
+        "model": "sonnet",
+        "result": "pass (fix: Python closure order)"
       }
     ],
     "T014": [
@@ -143,21 +166,41 @@
       {
         "model": "sonnet",
         "result": "pass"
+      },
+      {
+        "model": "sonnet",
+        "result": "pass (review fix)"
+      }
+    ],
+    "T013": [
+      {
+        "model": "opus",
+        "result": "diagnosis: cutting_faults x4 = spec 019 FR-002 diff 2"
+      },
+      {
+        "model": "opus",
+        "result": "diagnosis: an_crossing centre on fault_b"
+      },
+      {
+        "model": "opus",
+        "result": "diagnosis: SC-009 test fixture"
       }
     ]
   },
   "findings": {
-    "found": 8,
+    "found": 11,
     "rejected": 0,
     "dropped": 0,
-    "fixed": 2,
+    "fixed": 4,
     "open_minor": [
       "wave 2 T005: test_faulted_fault_fixtures.py does not assert order == [] for zero_b/fault_a.json",
       "wave 2 T009: s3_instructions_after_... chain_index relies on the build order of report.built",
       "wave 3 T012: s4_an_erode_after_a_faulted_fault_cuts_it only checks extents not empty",
       "wave 3 T006: fixture test does not check reference ids against a solve (task asks only for keys)",
       "wave 4 T008: a fault that names itself in its faults list is ignored by fault_closure (load already refuses it through build_order)",
-      "wave 4 T017: names_of maps job.order to names through the recipe build order, not the loaded chain (right for the 2 cases)"
+      "wave 4 T017: names_of maps job.order to names through the recipe build order, not the loaded chain (right for the 2 cases)",
+      "wave 5 T012: s4_the_displacement_of_a_faulted_fault_is_a_part_of_the_sum compares the engine with its own chain; s4_ edge tests check only that the build succeeds",
+      "wave 6 T005: make_faulted_fault_fixtures.py --force alone does not give a consistent set; convert_recipe and _run_fields must run after it (digest of recipe.v3.yaml)"
     ]
   }
 }

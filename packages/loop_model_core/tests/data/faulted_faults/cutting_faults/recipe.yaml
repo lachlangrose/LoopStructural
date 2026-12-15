@@ -247,20 +247,20 @@ model:
   position_tolerance: null
   stratigraphic_column:
     elements:
-    - colour: [0.8012967842655154, 0.5503054383195993, 0.1776407481801433]
+    - colour: [0.5224840709818748, 0.28933357535086357, 0.6820691909700464]
       id: 0
       max_value: 1500.0
       min_value: 50.0
       name: unit_0_high
       thickness: 1450.0
-      uuid: a09606b8-2393-4d74-aa51-3f46e1d7f255
-    - colour: [0.5698595895032246, 0.6336678198442961, 0.8097341750074584]
+      uuid: 9f1f9722-0ec2-4d05-b3e3-7abec3a331bf
+    - colour: [0.3517060168451601, 0.2620909778956477, 0.4182268495749989]
       id: 1
       max_value: 50.0
       min_value: -1500.0
       name: unit_0_low
       thickness: 1550.0
-      uuid: 97021659-f71b-466f-a623-3ce839f85eea
+      uuid: d31e9b54-0530-4214-b0a8-064d23d9ff2a
     group_mapping: {Group_0: group_0}
   unconformities: []
 schema: LoopStructural.GeologicalModelRecipe
