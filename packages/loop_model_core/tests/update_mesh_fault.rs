@@ -575,9 +575,11 @@ fn mesh_field(engine: &Model) -> loop_model_core::mesh::field::TetraField {
     }
 }
 
-/// Values at points on a shared face and on a shared edge (SC-016).
-fn shared_values(threads: usize) -> Vec<f64> {
-    let engine = case_built("an_fault_throw", "PLI", threads);
+/// Values at points on a shared face and on a shared edge (SC-016). The values come from one
+/// solve. The first list is the values of the built engine (1 thread). The second list is the
+/// values of a model loaded from the saved fields with 4 threads, with no new solve.
+fn shared_values() -> (Vec<f64>, Vec<f64>) {
+    let engine = case_built("an_fault_throw", "PLI", 1);
     let field = mesh_field(&engine);
     let support = &field.support;
     let centre = [500.0, 500.0, 250.0];
@@ -655,13 +657,27 @@ fn shared_values(threads: usize) -> Vec<f64> {
             "point {i}: value {f} is none of the element values {wanted:?}"
         );
     }
-    found
+
+    let dir = s6_dir("shared_values");
+    let path = dir.join("model.json");
+    engine.save_with_fields(&path).expect("save with fields");
+    let opts = LoadOptions {
+        solved_fields: true,
+        threads: 4,
+    };
+    // The factory of the load panics: a solve fails the test.
+    let loaded = Model::from_recipe_file(&path, Arc::new(PanicFactory), opts).expect("load");
+    assert!(loaded.stale().is_empty(), "stale: {:?}", loaded.stale());
+    let again = loaded
+        .evaluate_fault_frame("fault", 0, &points)
+        .expect("frame values with 4 threads");
+    let _ = std::fs::remove_dir_all(&dir);
+    (found, again)
 }
 
 #[test]
 fn s4_values_on_a_shared_face_and_edge_come_from_a_sharing_element() {
-    let one = shared_values(1);
-    let four = shared_values(4);
+    let (one, four) = shared_values();
     assert_same(&one, &four);
 }
 

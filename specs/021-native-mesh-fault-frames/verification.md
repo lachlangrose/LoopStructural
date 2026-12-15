@@ -11,11 +11,9 @@ Python commands ran from the repository root with the worktree `.venv`
 (`t025/`), not in the repository.
 
 Result in one line: there is no new failed Rust test that T018 does not
-cover, except one. The test
-`s4_values_on_a_shared_face_and_edge_come_from_a_sharing_element` (SC-016) fails
-with `--features parallel` and passes without it. T018 does not list it. It is
-a NEW failure. See "New failure". The 14 other failed tests of
-`update_mesh_fault` are the `[!]` tests of T018. Python has no new failure
+cover. The test `s4_values_on_a_shared_face_and_edge_come_from_a_sharing_element`
+(SC-016) failed with `--features parallel`. It is fixed (see "New failure"). The 14
+failed tests of `update_mesh_fault` are the `[!]` tests of T018. Python has no new failure
 against `baseline.md`.
 
 ## Commands
@@ -27,9 +25,11 @@ against `baseline.md`.
 | `cargo clippy --all-targets --features parallel -- -D warnings` | pass |
 | `cargo test --release` (all targets except `update_mesh_fault`, with `--no-fail-fast`) | 866 passed, 1 failed (known, OP8), 6 ignored (39 result lines) |
 | `cargo test --release --doc` | pass (0 doc tests) |
-| `cargo test --release --features parallel --no-fail-fast` (all targets, with `update_mesh_fault`) | 891 passed, 16 failed, 6 ignored (41 result lines). The 16 failed: OP8 (1), `[!]` tests of T018 (14), SC-016 (1, new). `update_mesh_fault`: 25 passed, 15 failed, 3682 s. |
+| `cargo test --release --features parallel --no-fail-fast` (all targets, with `update_mesh_fault`) | 891 passed, 16 failed, 6 ignored (41 result lines). The 16 failed: OP8 (1), `[!]` tests of T018 (14), SC-016 (1, new). `update_mesh_fault`: 25 passed, 15 failed, 3682 s. After the fix of SC-016 (rerun alone, see below) the counts are: 892 passed, 15 failed (OP8 (1), `[!]` tests of T018 (14)); `update_mesh_fault`: 26 passed, 14 failed. |
 | `cargo test --release --features parallel --test update_mesh_fault s4_values_on_a_shared` (rerun) | fail again (85 s), same assertion |
 | `cargo test --release --test update_mesh_fault s4_values_on_a_shared` (no `parallel`) | pass (55 s) |
+| `cargo test --release --features parallel --test update_mesh_fault s4_values_on_a_shared_face_and_edge_come_from_a_sharing_element` (after the fix, rerun alone) | pass (1 passed, 16.27 s) |
+| `cargo test --release --test update_mesh_fault s4_values_on_a_shared_face_and_edge_come_from_a_sharing_element` (after the fix, rerun alone) | pass (1 passed, 15.68 s) |
 | `cargo check --all-targets` in `packages/loop_model_core_py` | pass |
 | `python3 packages/loop_common_core/tools/check_layers.py` | pass (exit code 0) |
 | `ruff check LoopStructural packages` | 50 errors (equal to baseline, 50) |
@@ -81,18 +81,20 @@ and every other coordinate pass.
 
 ## New failure
 
-`s4_values_on_a_shared_face_and_edge_come_from_a_sharing_element` (SC-016) fails
-with `--features parallel`. It passes without `parallel`. The test builds
-`an_fault_throw` PLI with 1 thread and with 4 threads, evaluates points on a shared
-face and edge, and asserts that the two lists are equal bit for bit. With
-`parallel` the lists differ by about 1e-9 (for example 0.03294618478610326 against
-0.03294618479517826). The cause is the order of the sums in the parallel solve, not
-the point location: each value is still the value of a sharing element (the check
-before the equality passes). T018 does not list this test. It is not OP8 and not in
-`baseline.md`. This is a failure for the maintainer: either SC-016 asks for
-bit-equal values after a solve and the parallel solve cannot give them, or the
-test compares the values of the two builds with a tolerance. No test or tolerance
-was changed.
+FIXED. `s4_values_on_a_shared_face_and_edge_come_from_a_sharing_element` (SC-016)
+failed with `--features parallel` and passed without it. The test built
+`an_fault_throw` PLI with 1 thread and with 4 threads (2 solves) and asserted that
+the two lists are equal bit for bit. With `parallel` the lists differed by about
+1e-9 (for example 0.03294618478610326 against 0.03294618479517826). The cause was
+the order of the sums in the parallel solve, not the point location.
+
+The managing session decided on 2026-12-15 to use option A: a change of the test
+only. The test now solves once. It evaluates the points with the built engine (1
+thread). It saves the solved fields, loads them with 4 threads and no solve, and
+evaluates the same points. It asserts bit equality with `assert_same` (no
+tolerance). The check that each value is the value of a sharing element is kept.
+No source file changed. Results after the fix: pass with `--features parallel`
+(16.27 s) and pass without `parallel` (15.68 s). Both were run alone.
 
 ## Requirements and tests
 
@@ -135,7 +137,7 @@ Test files are in `packages/loop_model_core/tests/`. "imf" is
 | SC-013 | umf `s4_an_fault_throw_pli_builds_from_the_recipe_to_values_and_ids` | pass |
 | SC-014 | umf `s4_build_seconds_has_each_coordinate_for_each_method`; `measurements.md` (11 of 12 case and method pairs) | pass |
 | SC-015 | umf `s5_edit_a_failed_solve_of_a_mesh_fault_restores_the_model` | pass |
-| SC-016 | umf `s4_values_on_a_shared_face_and_edge_come_from_a_sharing_element` | pass without `parallel`; FAIL with `parallel` (NEW, see "New failure") |
+| SC-016 | umf `s4_values_on_a_shared_face_and_edge_come_from_a_sharing_element` | pass with and without `parallel` (fixed by option A, see "New failure") |
 | SC-017 | imf `two_faults_with_one_forced_box_share_the_mesh_and_the_points` | pass |
 
 Other tests that pass and belong to the spec: umf
@@ -279,6 +281,10 @@ tests). The error stays (SC-015). `measurements.md` has the times: P2 is about 4
 times the Python time (for example `ex_basic_7_fault_parameters_a` P2 c0: 2153 s
 against 455 s), PLI c1 of `ex_fault_1_fault_only` is 525 s against 355 s. Spec 015
 SC-004 (ratio 0.718) is not met.
+
+(v) With `parallel`, the CG solve is not bit-reproducible across thread counts
+(about 1e-9, another summation order). This is out of the scope of spec 021. The
+solver does not change.
 
 ## Not run
 

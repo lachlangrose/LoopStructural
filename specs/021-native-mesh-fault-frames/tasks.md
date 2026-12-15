@@ -306,7 +306,7 @@
     After it add one line in the same form: "Mesh fault frames (`specs/021-native-mesh-fault-frames`). Built on branch `feat/021-native-mesh-fault-frames`. PLI and P2 fault frames, mixed methods, one settings check for faults and foliations, the save and load of mesh frames, and the frame build times (`specs/021-native-mesh-fault-frames/measurements.md`) are in `loop-model-core`."
     Simplified Technical English.
 
-- [ ] T025 [Finish] [M] Run the final checks and write `verification.md`.
+- [x] T025 [Finish] [M] Run the final checks and write `verification.md`.
   - Files: `specs/021-native-mesh-fault-frames/verification.md`
   - Needs: T024
   - Wave: 12

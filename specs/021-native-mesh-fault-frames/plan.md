@@ -121,6 +121,13 @@ The spec has no open `[NEEDS CLARIFICATION]` item. The decisions of the spec
   and no relative 1e-6 rule; NoConvergence at the limit stays. The 2 ids tests
   follow the spec 020 rule (the basement id where no group has a value,
   `specs/020-geological-history/verification.md` "Changed references").
+- SC-016 test (T025 result), option A, decided by the managing session
+  2026-12-15: the test solves once, then evaluates the same solved field with
+  1 thread and with 4 threads, and asserts bit-equal values (plan D2:
+  `Search::locate` is a pure function of the point). With `parallel`, the CG
+  solve is not bit-reproducible across thread counts (about 1e-9, another
+  summation order). This is a minor open item, out of the scope of 021. The
+  solver does not change.
 - OP2: default accepted by the orchestrator, 2026-12-10.
 - OP3: default accepted by the orchestrator, 2026-12-10.
 - OP4: default accepted by the orchestrator, 2026-12-10.
