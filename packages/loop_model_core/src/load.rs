@@ -6,7 +6,7 @@ use crate::extents::{apply_extents, extents_of, link_faults, refresh_faults, ste
 use crate::fault::{BlockSettings, Extension, Fault, FaultChain, GridField};
 use crate::fields_file::{FieldGrid, FieldSupport, SolvedField, SolvedFields};
 use crate::groups::snapshot_groups;
-use crate::history::GroupMode;
+use crate::history::{GroupMode, closure::fault_closure};
 use crate::instructions::{blocked_features, profile_of};
 use crate::mesh::field::FieldEval;
 use crate::mesh::field::{SupportField, TetraField};
@@ -535,13 +535,22 @@ pub(crate) fn model_from_fields(
             }
             let entry = entries.get(name.as_str()).copied();
             if let Some(recipe::Feature::Fault(e)) = entry {
-                let simple =
-                    none(&e.regions) && none(&e.faults) && none(&e.abuts) && none(&e.splays);
+                let simple = none(&e.regions) && none(&e.abuts) && none(&e.splays);
+                // Each fault of the closure that displaces must be loaded. A closure error
+                // stays an error.
+                let list: Vec<String> = e.faults.iter().flatten().cloned().collect();
+                let closure_loaded = fault_closure(recipe, &list)?.order.iter().all(|n| {
+                    let moves = match entries.get(n.as_str()) {
+                        Some(recipe::Feature::Fault(f)) => f.displacement != 0.0,
+                        _ => false,
+                    };
+                    !moves || fault_indices.contains_key(n)
+                });
                 // A cut source must be loaded, else the fault stays stale.
                 let sources_loaded = extents_of(recipe, name)
                     .iter()
                     .all(|x| indices.contains_key(&x.source));
-                if blocked.contains(name) || !simple || !sources_loaded {
+                if blocked.contains(name) || !simple || !closure_loaded || !sources_loaded {
                     continue;
                 }
                 // A member that is not on a support, or a bad mesh, is an error or stale.

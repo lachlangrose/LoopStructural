@@ -209,7 +209,7 @@
     A fields file without the fields of B (remove `B__0..2` from the `.fields.npz`, or save a model where B is stale): A and F stay stale after the load.
     Use the save and load helpers of the `s6_` tests of `tests/update_fault.rs`.
 
-- [ ] T016 [US4] [M] Load a faulted fault from the solved fields (plan D8).
+- [x] T016 [US4] [M] Load a faulted fault from the solved fields (plan D8).
   - Files: `packages/loop_model_core/src/load.rs`
   - Needs: T013, T015
   - Wave: 7

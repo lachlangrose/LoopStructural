@@ -41,6 +41,12 @@
     {
       "wave": 6,
       "base": "3cd845e2",
+      "commit": "efeec180",
+      "review": "pass (4 minor)"
+    },
+    {
+      "wave": 7,
+      "base": "efeec180",
       "commit": null,
       "review": null
     }
@@ -185,10 +191,16 @@
         "model": "opus",
         "result": "diagnosis: SC-009 test fixture"
       }
+    ],
+    "T016": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
     ]
   },
   "findings": {
-    "found": 11,
+    "found": 15,
     "rejected": 0,
     "dropped": 0,
     "fixed": 4,
@@ -200,7 +212,11 @@
       "wave 4 T008: a fault that names itself in its faults list is ignored by fault_closure (load already refuses it through build_order)",
       "wave 4 T017: names_of maps job.order to names through the recipe build order, not the loaded chain (right for the 2 cases)",
       "wave 5 T012: s4_the_displacement_of_a_faulted_fault_is_a_part_of_the_sum compares the engine with its own chain; s4_ edge tests check only that the build succeeds",
-      "wave 6 T005: make_faulted_fault_fixtures.py --force alone does not give a consistent set; convert_recipe and _run_fields must run after it (digest of recipe.v3.yaml)"
+      "wave 6 T005: make_faulted_fault_fixtures.py --force alone does not give a consistent set; convert_recipe and _run_fields must run after it (digest of recipe.v3.yaml)",
+      "wave 6 T013: api.rs:1386 fault_indices[d] can panic for an added displacement-0 fault that is not built (fixed in wave 7 as a T013 fix round)",
+      "wave 6 T008: closure before also counts abuts/splays; Python cutters_first reads only faults lists (plan D2, spec 020 FR-016; listed in verification.md)",
+      "wave 6 T013: moving_indices repeats the loop of Model::fault_instructions; error texts differ",
+      "wave 6 T008: closure.rs:28-30 doc comment has a stray line break"
     ]
   }
 }

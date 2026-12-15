@@ -1383,7 +1383,10 @@ mod engine {
                     refresh_faults(&recipe, &list, indices, fault_indices, &mut model)
                         .map_err(|e| name_feature(e, name))?;
                     for d in &closure.added {
-                        if model.chain.faults[fault_indices[d]].displacement != 0.0 {
+                        if fault_indices
+                            .get(d)
+                            .is_some_and(|&i| model.chain.faults[i].displacement != 0.0)
+                        {
                             report.warnings.push(format!(
                                 "feature {name}: the fault {d} displaces a fault of the list and restores the feature too; the list does not name it"
                             ));
