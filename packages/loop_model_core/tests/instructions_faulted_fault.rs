@@ -320,7 +320,7 @@ fn sc001_instructions_equal_the_reference() {
             .fault_instructions(fault)
             .unwrap_or_else(|e| panic!("{case}: {fault}: {e}"));
         let order = names_in(&expected["order"]);
-        let own_index = chain_names(&engine).len();
+        let own_index = engine.snapshot().chain.faults.len();
         same_fault(&instructions, &expected, own_index);
         // The faults that the jobs read are the faults of the reference `order`.
         for (i, job) in instructions.jobs.iter().enumerate() {
