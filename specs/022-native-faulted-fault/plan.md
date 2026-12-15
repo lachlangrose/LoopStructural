@@ -121,6 +121,15 @@ apply. No task changes.
   the converter puts the 2 faults of each case in one level; the Python restored
   rows come from the interpolator getters after `data_added = False` and
   `add_data_to_interpolator()`.
+- Spec 021 test changed by spec 022 (manager decision, end of the build): the
+  spec 021 test `s5_a_linked_mesh_fault_stays_blocked` (`tests/update_mesh_fault.rs`)
+  asserted that a fault with a `faults` list stays blocked. FR-001 removes this
+  rule. The test is now `s5_a_linked_mesh_fault_is_built_after_its_displacing_fault`:
+  the 5 features build, `blocked` is empty, `fault_instructions("f")` is Ok, and
+  the cutters of f include g. This is a file-scope exception; no src change.
+- End review (major, fixed in `4c1fd193`): `Model::instructions` of a foliation
+  now takes its order from the closure of the `faults` list, as `update` does
+  (FR-005, FR-022). Test: `s4_the_instructions_of_a_foliation_use_the_closure`.
 
 ## Summary
 

@@ -53,8 +53,14 @@
     {
       "wave": 8,
       "base": "4cafcf22",
+      "commit": "5b103a4a",
+      "review": "n/a (one ROADMAP line, read by the orchestrator)"
+    },
+    {
+      "wave": 9,
+      "base": "5b103a4a",
       "commit": null,
-      "review": null
+      "review": "end review: changes needed, fixed in 4c1fd193, recheck pass"
     }
   ],
   "runs": {
@@ -209,13 +215,31 @@
         "model": "haiku",
         "result": "pass"
       }
+    ],
+    "review-fix": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "mesh-test-change": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T019": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
     ]
   },
   "findings": {
-    "found": 17,
+    "found": 22,
     "rejected": 0,
     "dropped": 0,
-    "fixed": 5,
+    "fixed": 7,
     "open_minor": [
       "wave 2 T005: test_faulted_fault_fixtures.py does not assert order == [] for zero_b/fault_a.json",
       "wave 2 T009: s3_instructions_after_... chain_index relies on the build order of report.built",
@@ -230,7 +254,17 @@
       "wave 6 T013: moving_indices repeats the loop of Model::fault_instructions; error texts differ",
       "wave 6 T008: closure.rs:28-30 doc comment has a stray line break",
       "wave 7 T015: no s6_ test loads a fault whose closure has a displacement-0 fault with no saved fields",
-      "wave 7 T016: fault_closure runs again for each fault on each repeat pass of model_from_fields (small cost)"
+      "wave 7 T016: fault_closure runs again for each fault on each repeat pass of model_from_fields (small cost)",
+      "end review: Model::instructions checks has_field, fault_instructions does not (differs only after a partial load)",
+      "recheck: long doc comment line in Model::instructions, no note on the error mapping",
+      "recheck: update_mesh_fault s5_a_linked_mesh_fault_is_built_after_its_displacing_fault reads the chain index from report.built order"
     ]
+  },
+  "end_review": {
+    "range": "171ecb5c..5b103a4a",
+    "model": "opus",
+    "verdict": "changes needed (1 major, 2 minor)",
+    "fix_commit": "4c1fd193",
+    "recheck": "pass (2 minor)"
   }
 }

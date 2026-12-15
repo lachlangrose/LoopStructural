@@ -241,7 +241,7 @@
     Replace it with: "5. Faulted fault (`specs/022-native-faulted-fault`). Built on branch `feat/022-native-faulted-fault`. A younger fault displaces an older fault: the older fault is built from data restored through the closure of its `faults` list, with FDI, PLI or P2. An older fault that displaces a younger one is an error at load and at each edit. A foliation is restored through the closure of its list, with a warning for a fault that an explicit list does not name. Abutting faults and splays stay blocked (steps 6 and 7)."
     The decisions of FR-009 and FR-023 are already in "Decisions of 2026-12-10". Do not change them. Simplified Technical English.
 
-- [ ] T019 [Finish] [M] Run the final checks and write `verification.md`.
+- [x] T019 [Finish] [M] Run the final checks and write `verification.md`.
   - Files: `specs/022-native-faulted-fault/verification.md`
   - Needs: T018
   - Wave: 9
@@ -249,6 +249,7 @@
   - Context: In `packages/loop_model_core`: `cargo fmt --check`; `cargo clippy --all-targets -- -D warnings` (also `--features parallel`); `cargo test --release` (also `--features parallel`). In `packages/loop_model_core_py`: `cargo check --all-targets`. From the root: `python3 packages/loop_common_core/tools/check_layers.py`; `ruff check LoopStructural packages`; `black --check tests/native/make_faulted_fault_fixtures.py tests/native/test_faulted_fault_fixtures.py`; `pytest`; `pytest -m golden_slow`.
     Compare each golden test of specs 017 to 021 with `baseline.md` (expected: no change; the closure gives the same order when no fault is added).
     List the spec 019 tests that T011 changed, the limits of the plan "Gaps and limits", and the "Not verified" items with their result. Pass rule: no new failed test and no new ruff error. Say what was not run. Change no code.
+  - Result (wave 9): `verification.md` written. At `4c1fd193`: Rust 919 passed, 2 failed (OP8 and the PLI `[!]` test of T013), serial and parallel; `update_mesh_fault` 26 passed, 14 failed (the spec 021 `[!]` tests). pytest and golden_slow have the baseline failures. The end review fix `4c1fd193` changed one spec 021 test (manager decision).
 
 ## Wave table
 
