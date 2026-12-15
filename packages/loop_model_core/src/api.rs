@@ -67,7 +67,11 @@ mod engine {
     use crate::definition::{BoundaryValues, Definition};
     use crate::edit::Edit;
     use crate::error::ModelError;
-    use crate::extents::{Extent, apply_extents, extents_of, link_faults, refresh_faults};
+    use crate::extents::{
+        AbutPlanes, Extent, abut_planes, abut_warnings, apply_extents, extents_of, link_faults,
+        refresh_faults,
+    };
+    use crate::fault::Region;
     use crate::fields_file::{FieldGrid, FieldSupport, SolvedField, write_solved_fields};
     use crate::groups::snapshot_groups;
     use crate::history::closure::fault_closure;
@@ -1060,6 +1064,7 @@ mod engine {
             let mut indices = self.indices.clone();
             let mut fault_indices = self.fault_indices.clone();
             let mut native: Option<ModelSnapshot> = None;
+            let mut planes = AbutPlanes::new();
             // The blocked features. With a job source, the model does not use this rule.
             let mut blocked = BTreeSet::new();
             // The functions of the blocked groups, and the targets of a boundary with no value.
@@ -1082,11 +1087,13 @@ mod engine {
                 report
                     .warnings
                     .extend(abut_block_reasons(self.recipe(), &blocked));
+                planes = abut_planes(&self.definition, &blocked)?;
                 native = Some(self.build_native(
                     &mut report,
                     &mut indices,
                     &mut fault_indices,
                     &blocked,
+                    &planes,
                 )?);
             }
             let mut model = if let Some(model) = native {
@@ -1207,8 +1214,18 @@ mod engine {
                 let recipe = def.recipe_with(&boundaries);
                 let names: Vec<String> = fault_indices.keys().cloned().collect();
                 link_faults(&recipe, &indices, &fault_indices, &mut model)?;
-                refresh_faults(&recipe, &names, &indices, &fault_indices, &mut model)?;
-                apply_extents(&recipe, &blocked, &indices, &mut model);
+                refresh_faults(
+                    &recipe,
+                    &names,
+                    &indices,
+                    &fault_indices,
+                    &planes,
+                    &mut model,
+                )?;
+                apply_extents(&recipe, &blocked, &indices, &fault_indices, &mut model);
+                report
+                    .warnings
+                    .extend(abut_warnings(def, &fault_indices, &model)?);
                 // A group takes only a feature that has a field.
                 let mut fields = indices.clone();
                 fields.retain(|_, i| has_field(&model, *i));
@@ -1304,6 +1321,7 @@ mod engine {
             indices: &mut HashMap<String, usize>,
             fault_indices: &mut HashMap<String, usize>,
             blocked: &BTreeSet<String>,
+            planes: &AbutPlanes,
         ) -> Result<ModelSnapshot, ModelError> {
             let foliations = foliations(&self.definition);
             let mut model = ModelSnapshot::clone(&self.snapshot);
@@ -1333,6 +1351,14 @@ mod engine {
             }
             model.chain.faults = chain;
             link_faults(self.recipe(), indices, fault_indices, &mut model)?;
+            // The abut regions of a kept fault hold chain indices of the old chain. The turn of
+            // the fault sets them again.
+            for slot in &mut model.chain.faults {
+                let is_abut = |r: &Region| matches!(r, Region::Abut { .. });
+                if slot.regions[0].iter().any(is_abut) {
+                    Arc::make_mut(slot).regions[0].retain(|r| !is_abut(r));
+                }
+            }
             // The boundary values that the cuts of the faults take. A group function that this
             // update builds gives new values before the faults that it cuts are refreshed.
             let mut boundaries = self.boundaries.clone();
@@ -1351,14 +1377,31 @@ mod engine {
                 let slot = indices.get(name).copied();
                 if is_fault {
                     if fault_indices.contains_key(name) {
+                        let recipe = self.definition.recipe_with(&boundaries);
+                        refresh_faults(
+                            &recipe,
+                            std::slice::from_ref(name),
+                            indices,
+                            fault_indices,
+                            planes,
+                            &mut model,
+                        )
+                        .map_err(|e| name_feature(e, name))?;
                         continue;
                     }
                     let index = model.chain.faults.len();
                     let closure = fault_closure(self.recipe(), &self.fault_list(name))
                         .map_err(|e| name_feature(e, name))?;
                     let recipe = self.definition.recipe_with(&boundaries);
-                    refresh_faults(&recipe, &closure.order, indices, fault_indices, &mut model)
-                        .map_err(|e| name_feature(e, name))?;
+                    refresh_faults(
+                        &recipe,
+                        &closure.order,
+                        indices,
+                        fault_indices,
+                        planes,
+                        &mut model,
+                    )
+                    .map_err(|e| name_feature(e, name))?;
                     let order = self
                         .moving_indices(&closure.order, fault_indices)
                         .map_err(|e| name_feature(e, name))?;
@@ -1386,6 +1429,21 @@ mod engine {
                     }
                     indices.insert(name.clone(), slot);
                     fault_indices.insert(name.clone(), index);
+                    // The cuts and the abuts of the new fault. Its slot feature has the same
+                    // regions, for a feature that reads it later in this loop.
+                    refresh_faults(
+                        &self.definition.recipe_with(&boundaries),
+                        std::slice::from_ref(name),
+                        indices,
+                        fault_indices,
+                        planes,
+                        &mut model,
+                    )
+                    .map_err(|e| name_feature(e, name))?;
+                    let regions = model.chain.faults[index].regions[0].clone();
+                    if let Some(Some(feature)) = model.features.get_mut(slot) {
+                        Arc::make_mut(feature).regions = regions;
+                    }
                 } else {
                     let built = slot.is_some_and(|i| has_field(&model, i));
                     let closure = fault_closure(self.recipe(), &self.fault_list(name))
@@ -1398,7 +1456,7 @@ mod engine {
                     }
                     let slot = slot.unwrap_or(model.features.len());
                     let recipe = self.definition.recipe_with(&boundaries);
-                    refresh_faults(&recipe, &list, indices, fault_indices, &mut model)
+                    refresh_faults(&recipe, &list, indices, fault_indices, planes, &mut model)
                         .map_err(|e| name_feature(e, name))?;
                     for d in &closure.added {
                         if fault_indices

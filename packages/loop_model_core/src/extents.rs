@@ -1,12 +1,13 @@
 //! The cuts and base restrictions of the features of a recipe.
 
+use crate::definition::Definition;
 use crate::error::ModelError;
-use crate::fault::Region;
+use crate::fault::{Region, Side};
 use crate::history::closure::fault_closure;
-use crate::instructions::profile_of;
+use crate::instructions::{fault_geometry, profile_of};
 use crate::mesh::field::SupportField;
 use crate::model::ModelSnapshot;
-use crate::recipe::{FaultEntry, Feature, Keep, Recipe, UnconformityType};
+use crate::recipe::{self, FaultEntry, Feature, Keep, Recipe, UnconformityType};
 use std::collections::{BTreeSet, HashMap};
 use std::sync::Arc;
 
@@ -90,15 +91,19 @@ pub(crate) fn steps_of(entry: &FaultEntry) -> usize {
         .unwrap_or(10)
 }
 
-/// Set the regions of each foliation of `recipe` that is not in `blocked` and has a
-/// field. The new list replaces the old list. A region holds the field of its source
-/// with no regions applied.
+/// Set the regions of each foliation and each fault of `recipe` that is not in `blocked`
+/// and has a field. The new list replaces the old list. A region holds the field of its
+/// source with no regions applied.
 ///
-/// Return the names of the foliations that lose their field because a source has none.
+/// The slot feature of a fault that is in `fault_indices` gets a copy of `regions[0]` of
+/// the fault in the chain: the cuts and the abuts. `refresh_faults` must run before.
+///
+/// Return the names of the features that lose their field because a source has none.
 pub(crate) fn apply_extents(
     recipe: &Recipe,
     blocked: &BTreeSet<String>,
     indices: &HashMap<String, usize>,
+    fault_indices: &HashMap<String, usize>,
     model: &mut ModelSnapshot,
 ) -> Vec<String> {
     let slot_of = |name: &str| indices.get(name).copied();
@@ -118,12 +123,25 @@ pub(crate) fn apply_extents(
             continue;
         };
         let extents = extents_of(recipe, name);
-        if extents.is_empty() && target.regions.is_empty() {
+        // A fault in the chain: its slot feature has the cuts and the abuts of the fault.
+        let chain_regions = match entry {
+            Feature::Fault(_) => fault_indices
+                .get(name)
+                .and_then(|&i| model.chain.faults.get(i))
+                .map(|f| f.regions[0].clone()),
+            _ => None,
+        };
+        if extents.is_empty()
+            && target.regions.is_empty()
+            && chain_regions.as_ref().is_none_or(Vec::is_empty)
+        {
             continue;
         }
-        let regions = regions_of(&extents, indices, model, &mut fields);
+        let mut regions = regions_of(&extents, indices, model, &mut fields);
         if regions.is_none() {
             lost.push(name.to_string());
+        } else if chain_regions.is_some() {
+            regions = chain_regions;
         }
         changes.push((slot, regions));
     }
@@ -149,19 +167,139 @@ fn fault_entry<'a>(recipe: &'a Recipe, name: &str) -> Option<&'a FaultEntry> {
         })
 }
 
+/// The plane of an abutted fault: the centre and the unit normal that the engine uses for it.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(crate) struct AbutPlane {
+    /// `FaultGeometry::center`, world coordinates.
+    pub centre: [f64; 3],
+    /// `FaultGeometry::normal`.
+    pub normal: [f64; 3],
+}
+
+/// The planes of the abutted faults, by name.
+pub(crate) type AbutPlanes = HashMap<String, AbutPlane>;
+
+/// Return the plane of each fault that a fault of the recipe abuts. The abutting fault and the
+/// abutted fault are not in `blocked`. The plane comes from `fault_geometry` (spec 019); it
+/// solves nothing. An error of `fault_geometry` is returned.
+pub(crate) fn abut_planes(
+    def: &Definition,
+    blocked: &BTreeSet<String>,
+) -> Result<AbutPlanes, ModelError> {
+    let recipe = def.recipe();
+    let mut planes = AbutPlanes::new();
+    for feature in recipe.model.features.iter().flatten() {
+        let Feature::Fault(entry) = feature else {
+            continue;
+        };
+        if blocked.contains(&entry.name) {
+            continue;
+        }
+        for abut in entry.abuts.iter().flatten() {
+            if blocked.contains(&abut.fault) || planes.contains_key(&abut.fault) {
+                continue;
+            }
+            let Some(other) = fault_entry(recipe, &abut.fault) else {
+                continue;
+            };
+            let (geometry, _) = fault_geometry(def, other)?;
+            planes.insert(
+                abut.fault.clone(),
+                AbutPlane {
+                    centre: geometry.center,
+                    normal: geometry.normal,
+                },
+            );
+        }
+    }
+    Ok(planes)
+}
+
+/// Return the abut regions of the fault `name`, one for each entry of its `abuts` list, in list
+/// order. An abutted fault that is not in `fault_indices`, or has no plane, gives
+/// `ModelError::Instructions` with the reason "fault B is not built; call update".
+fn abut_regions(
+    recipe: &Recipe,
+    name: &str,
+    planes: &AbutPlanes,
+    fault_indices: &HashMap<String, usize>,
+) -> Result<Vec<Region>, ModelError> {
+    let Some(entry) = fault_entry(recipe, name) else {
+        return Ok(Vec::new());
+    };
+    entry
+        .abuts
+        .iter()
+        .flatten()
+        .map(
+            |abut| match (fault_indices.get(&abut.fault), planes.get(&abut.fault)) {
+                (Some(&fault), Some(plane)) => Ok(Region::Abut {
+                    positive: abut.side == recipe::Side::Positive,
+                    fault,
+                    normal: plane.normal,
+                    centre: plane.centre,
+                }),
+                _ => Err(ModelError::Instructions {
+                    feature: name.to_string(),
+                    reason: format!("fault {} is not built; call update", abut.fault),
+                }),
+            },
+        )
+        .collect()
+}
+
+/// Return true if the 2 lists hold the same regions. A `Sign` region is never equal to another.
+fn same_regions(a: &[Region], b: &[Region]) -> bool {
+    a.len() == b.len()
+        && a.iter().zip(b).all(|pair| match pair {
+            (
+                Region::Abut {
+                    positive,
+                    fault,
+                    normal,
+                    centre,
+                },
+                Region::Abut {
+                    positive: p,
+                    fault: f,
+                    normal: n,
+                    centre: c,
+                },
+            ) => positive == p && fault == f && normal == n && centre == c,
+            (
+                Region::Unconformity {
+                    field,
+                    faults,
+                    value,
+                    sign,
+                },
+                Region::Unconformity {
+                    field: fi,
+                    faults: fa,
+                    value: v,
+                    sign: s,
+                },
+            ) => Arc::ptr_eq(field, fi) && faults == fa && value == v && sign == s,
+            _ => false,
+        })
+}
+
 /// Set the profile, displacement and steps of the faults `names` from the recipe. A
 /// fault that is not in `fault_indices` or not in the recipe stays as it is. It solves
 /// nothing. A fault that has cuts gets the regions of its cut sources in the 3 lists of
-/// `Fault::regions`; a cut source with no field leaves the regions as they are.
+/// `Fault::regions`; a cut source with no field leaves the cut regions as they are. A fault
+/// that abuts gets the abut regions in `regions[0]` only (after the cuts).
 ///
 /// The `Arc<Fault>` of a fault changes only if a value differs. The frame is cloned.
 ///
-/// A bad profile gives `ModelError::Instructions`.
+/// A bad profile gives `ModelError::Instructions`. An abutted fault that has no index or no
+/// plane gives `ModelError::Instructions`.
 pub(crate) fn refresh_faults(
     recipe: &Recipe,
     names: &[String],
     indices: &HashMap<String, usize>,
     fault_indices: &HashMap<String, usize>,
+    planes: &AbutPlanes,
     model: &mut ModelSnapshot,
 ) -> Result<(), ModelError> {
     for name in names {
@@ -169,23 +307,34 @@ pub(crate) fn refresh_faults(
             continue;
         };
         let extents = extents_of(recipe, name);
-        let regions = if extents.is_empty()
-            && model
-                .chain
-                .faults
-                .get(i)
-                .is_none_or(|f| f.regions[0].is_empty())
-        {
+        let abuts = abut_regions(recipe, name, planes, fault_indices)?;
+        let old = model.chain.faults.get(i).map(|f| f.regions.clone());
+        let skip = extents.is_empty()
+            && abuts.is_empty()
+            && old.as_ref().is_none_or(|l| l.iter().all(Vec::is_empty));
+        let regions = if skip {
             None
         } else {
-            regions_of(&extents, indices, model, &mut HashMap::new())
+            // A cut source with no field keeps the old cut regions (`regions[1]`).
+            let cuts = regions_of(&extents, indices, model, &mut HashMap::new())
+                .or_else(|| old.as_ref().map(|l| l[1].clone()));
+            cuts.map(|cuts| {
+                let mut first = cuts.clone();
+                first.extend(abuts);
+                [first, cuts.clone(), cuts]
+            })
         };
         let Some(slot) = model.chain.faults.get_mut(i) else {
             continue;
         };
-        if let Some(regions) = regions {
-            let fault = Arc::make_mut(slot);
-            fault.regions = [regions.clone(), regions.clone(), regions];
+        if let Some(regions) = regions
+            && !slot
+                .regions
+                .iter()
+                .zip(&regions)
+                .all(|(a, b)| same_regions(a, b))
+        {
+            Arc::make_mut(slot).regions = regions;
         }
         let profile = profile_of(entry)?;
         let steps = steps_of(entry);
@@ -201,6 +350,77 @@ pub(crate) fn refresh_faults(
         }
     }
     Ok(())
+}
+
+/// Return one warning for each abut whose stated side differs from the side that Python
+/// infers: the median of coordinate 0 of the abutted fault at the data points of the
+/// abutting fault (the rows of coordinate 0 of `prepared_data`, finite X, Y, Z). The
+/// inferred side is 1 if the median of the finite values is above 0, else -1 (also when no
+/// value is finite), as Python `add_abutting_fault`. Only the faults in `fault_indices` are
+/// checked.
+pub(crate) fn abut_warnings(
+    def: &Definition,
+    fault_indices: &HashMap<String, usize>,
+    model: &ModelSnapshot,
+) -> Result<Vec<String>, ModelError> {
+    let n = model.chain.faults.len();
+    let (free, none) = (vec![Side::Free; n], vec![false; n]);
+    let mut warnings = Vec::new();
+    for feature in def.recipe().model.features.iter().flatten() {
+        let Feature::Fault(entry) = feature else {
+            continue;
+        };
+        if !fault_indices.contains_key(&entry.name) || entry.abuts.is_none() {
+            continue;
+        }
+        let data = def.prepared_data(&entry.name)?;
+        let column = |name: &str| -> &[f64] {
+            data.columns
+                .iter()
+                .find(|(c, _)| *c == name)
+                .map_or(&[][..], |(_, v)| v.as_slice())
+        };
+        let (x, y, z, coord) = (column("X"), column("Y"), column("Z"), column("coord"));
+        let points: Vec<[f64; 3]> = (0..data.rows)
+            .filter(|&r| coord[r] == 0.0)
+            .map(|r| [x[r], y[r], z[r]])
+            .filter(|p| p.iter().all(|c| c.is_finite()))
+            .collect();
+        for abut in entry.abuts.iter().flatten() {
+            let Some(&other) = fault_indices.get(&abut.fault) else {
+                continue;
+            };
+            let mut values: Vec<f64> = points
+                .iter()
+                .map(|&p| model.chain.frame_value(other, 0, p, &free, &none))
+                .filter(|v| v.is_finite())
+                .collect();
+            values.sort_by(f64::total_cmp);
+            let m = values.len();
+            let median = match m {
+                0 => f64::NAN,
+                _ if m % 2 == 1 => values[m / 2],
+                _ => (values[m / 2 - 1] + values[m / 2]) / 2.0,
+            };
+            let inferred = if median > 0.0 {
+                recipe::Side::Positive
+            } else {
+                recipe::Side::Negative
+            };
+            if inferred != abut.side {
+                let side = if abut.side == recipe::Side::Positive {
+                    1
+                } else {
+                    -1
+                };
+                warnings.push(format!(
+                    "fault {}: it abuts the fault {} on side {side}, but the median of {} at the data points of {} is on the other side",
+                    entry.name, abut.fault, abut.fault, entry.name
+                ));
+            }
+        }
+    }
+    Ok(warnings)
 }
 
 /// Set the restore order of each built feature and the cutters of each built fault.
@@ -343,12 +563,16 @@ model:
         let mut model = crate::load::empty_model(&recipe).expect("a model");
         model.features = vec![feature("A"), feature("B"), feature("C")];
         let blocked = BTreeSet::new();
-        assert!(apply_extents(&recipe, &blocked, &indices(), &mut model).is_empty());
+        assert!(
+            apply_extents(&recipe, &blocked, &indices(), &HashMap::new(), &mut model).is_empty()
+        );
         assert_eq!(limits(&model, 0), [(10.0, true), (20.0, true)]);
         assert_eq!(limits(&model, 1), [(10.0, false), (20.0, true)]);
         assert_eq!(limits(&model, 2), [(20.0, false)]);
         recipe.model.unconformities = None;
-        assert!(apply_extents(&recipe, &blocked, &indices(), &mut model).is_empty());
+        assert!(
+            apply_extents(&recipe, &blocked, &indices(), &HashMap::new(), &mut model).is_empty()
+        );
         assert_eq!(limits(&model, 1), [(20.0, true)]);
         assert_eq!(limits(&model, 2), []);
     }
@@ -358,7 +582,13 @@ model:
         let recipe = recipe();
         let mut model = crate::load::empty_model(&recipe).expect("a model");
         model.features = vec![feature("A"), None, feature("C")];
-        let lost = apply_extents(&recipe, &BTreeSet::new(), &indices(), &mut model);
+        let lost = apply_extents(
+            &recipe,
+            &BTreeSet::new(),
+            &indices(),
+            &HashMap::new(),
+            &mut model,
+        );
         assert_eq!(lost, ["A"]);
         assert!(model.features[0].is_none());
     }
@@ -498,7 +728,15 @@ model:
         let before = model.chain.faults.clone();
         let (indices, faults) = fault_maps();
         let names: Vec<String> = ["f0", "f1", "f2"].map(String::from).to_vec();
-        refresh_faults(&recipe, &names, &indices, &faults, &mut model).unwrap();
+        refresh_faults(
+            &recipe,
+            &names,
+            &indices,
+            &faults,
+            &AbutPlanes::new(),
+            &mut model,
+        )
+        .unwrap();
         let got = &model.chain.faults;
         assert!(!Arc::ptr_eq(&got[0], &before[0]));
         assert_eq!(got[0].displacement, 5.0);

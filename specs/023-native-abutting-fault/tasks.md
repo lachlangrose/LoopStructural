@@ -137,7 +137,7 @@
     SC-011: side -1 with all data of A on the positive side of B: 1 warning with "A", "B", "side -1", "other side"; side 1: none.
     SC-006: (a) B `faults: ["C"]` (C displaces B), A abuts B; (b) A abuts B and D; (c) A abuts B, B abuts D; each with stated points and results. SC-012: A `faults: ["C"]`, A abuts B: no fault blocked; mask on the kept side; displacement of A equals `snapshot().chain.displacement(iA, ..)`. SC-007: A PLI and B FDI; A FDI and B P2; F PLI, then P2: depth at (700, 800) 310 ± 5. A with displacement 0: the mask applies, F does not move.
 
-- [ ] T010 [US1] [M] Put the abut regions on the faults and the slot features, and give the median warning (plan D4, D5, D6).
+- [x] T010 [US1] [M] Put the abut regions on the faults and the slot features, and give the median warning (plan D4, D5, D6).
   - Files: `packages/loop_model_core/src/extents.rs`, `packages/loop_model_core/src/api.rs`, `packages/loop_model_core/src/load.rs`
   - Needs: T003, T008, T009, T018, T019
   - Wave: 4
@@ -147,10 +147,12 @@
     `pub(crate) fn abut_warnings(def, fault_indices, model) -> Result<Vec<String>, ModelError>` (plan D6; text `fault {A}: it abuts the fault {B} on side {s}, but the median of {B} at the data points of {A} is on the other side`).
     `api.rs`: `planes` once before `build_native` (new parameter); after the kept chain remove the `Region::Abut` items of kept faults; at each fault turn (kept or built) `refresh_faults(&recipe_with(&boundaries), &[name], .., planes, ..)` and, for a built fault, the slot `regions` = `regions[0]`; pass `planes` to each `refresh_faults` call; end: `apply_extents(.., &fault_indices, ..)`, then `report.warnings.extend(abut_warnings(..)?)`.
     `load.rs`: compute `abut_planes(def, &blocked)?`; pass it and `&fault_indices` to the end calls (no load rule change here). Check that `FaultGeometry::center` is in world coordinates (plan "Not verified"). Rules: `///` docs; clippy, fmt.
+  - Result (wave 4): all `s4_` tests pass except one. `golden_abutting_fault` 3 passed (with and without `--features parallel`). `instructions_fault` passes. `FaultGeometry::center` is in world coordinates. The orchestrator made `fault_geometry` `pub(crate)` in `src/instructions/mod.rs` (one line, needed by `abut_planes`). The displacement part of `gold_abutting_fault_is_the_reference` (T019) now leaves out the points with `nan::fault_b__0` (SC-004 exclusion): 1200 left out, 6800 compared. In those points Rust gives 0 and Python 60 (FR-004 difference).
+    - [!] `s4_the_abut_works_with_a_pli_fault_a`: `first update: NoConvergence { feature: "A__2" }` (before and after T010). Cause: the element-size weight of the PLI orthogonal rows (`specs/029-pli-orthogonal-weight`; same cause as the spec 021 T018 and spec 022 T013 `[!]` tests). Tolerances, weights and stop rules not changed. The P2 fault, PLI foliation and P2 foliation tests pass.
 
 ## Phase 6: Stage S5, impact and edits (US3)
 
-- [ ] T011 [US3] [M] Test: the edits of an abut, the edits of the 2 faults and the impact report (FR-008, FR-009, SC-005, SC-009).
+- [x] T011 [US3] [M] Test: the edits of an abut, the edits of the 2 faults and the impact report (FR-008, FR-009, SC-005, SC-009).
   - Files: `packages/loop_model_core/tests/update_abutting_fault.rs`
   - Needs: T009
   - Wave: 4

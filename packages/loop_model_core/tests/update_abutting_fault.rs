@@ -14,7 +14,11 @@ use common::recipe_text_raw;
 use loop_interpolation_core::StandardFactory;
 use loop_model_core::api::{LoadOptions, Model};
 use loop_model_core::error::ModelError;
+use loop_model_core::recipe::{AbutEntry, Side};
+use loop_model_core::{CellValue, DataTarget, Edit, Effect, Relationship, RowEdit};
 use serde_json::{Value, json};
+
+use Effect::{ExtentOnly, NewSolve};
 
 fn options() -> LoadOptions {
     LoadOptions {
@@ -1056,4 +1060,255 @@ fn s4_an_abutting_fault_with_no_displacement_applies_its_mask_and_moves_nothing(
     ] {
         assert_depth(&engine, "A with displacement 0", x, y, 250.0, 3.0);
     }
+}
+
+// ---- Stage S5: the edits of an abut and the impact report (spec 023, US3) ----
+
+/// `entry` (a foliation) with the name `name`.
+fn renamed(entry: String, name: &str) -> String {
+    let mut root: Value = serde_json::from_str(&entry).expect("entry");
+    root["name"] = json!(name);
+    root.to_string()
+}
+
+/// The recipe text of A that abuts B on the side `side`, with the displacement 40 of B, the
+/// foliation F with the fault A and the foliation G with the fault B. If `c_moves_b` is true,
+/// the fault C (displacement 30) displaces B.
+fn abut_f_g(side: i64, c_moves_b: bool) -> String {
+    let mut faults = Vec::new();
+    let mut order = Vec::new();
+    let mut b = fault_b_with(40.0, &ROWS_Y);
+    if c_moves_b {
+        b = with_keys(b, json!({"faults": ["C"]}));
+        faults.push(fault_y200("C", 30.0));
+        order.push("C");
+    }
+    faults.push(b);
+    faults.push(a_abutting(&[("B", side)]));
+    order.extend(["B", "A"]);
+    let text = recipe_of(faults, &order, foliation_with(&["A"]));
+    let mut root: Value = serde_json::from_str(&text).expect("recipe text");
+    let g: Value = serde_json::from_str(&renamed(foliation_with(&["B"]), "G")).expect("G");
+    root["model"]["features"]
+        .as_array_mut()
+        .expect("features")
+        .push(g);
+    root.to_string()
+}
+
+/// The abut of A on B with the side `side`.
+fn abut_link(side: Side) -> Relationship {
+    Relationship::Abut {
+        target: "A".to_string(),
+        entry: AbutEntry {
+            fault: "B".to_string(),
+            side,
+        },
+    }
+}
+
+/// An edit that changes the `val` of the first data row of the fault `fault`.
+fn move_row(fault: &str) -> Edit {
+    Edit::Data {
+        target: DataTarget::Feature(fault.to_string()),
+        rows: RowEdit::Set {
+            row: 0,
+            column: "val".to_string(),
+            value: CellValue::Float(0.1),
+        },
+    }
+}
+
+/// The impact `expected` as the impact of an edit has it.
+fn impact_of(expected: &[(&str, Effect)]) -> Vec<(String, Effect)> {
+    expected
+        .iter()
+        .map(|(name, effect)| (name.to_string(), effect.clone()))
+        .collect()
+}
+
+/// Apply `edit` to `engine`, check the impact and the built features of the next update.
+fn check_edit(
+    engine: &mut Model,
+    edit: Edit,
+    label: &str,
+    expected: &[(&str, Effect)],
+    built: &[&str],
+) {
+    let impact = engine
+        .edit(edit)
+        .unwrap_or_else(|e| panic!("{label}: {e:?}"));
+    assert_eq!(impact.features, impact_of(expected), "{label}: impact");
+    let report = engine.update().expect("update");
+    assert_eq!(report.built, built, "{label}: built");
+}
+
+/// The frame values at 10 points: the coordinates 1 and 2 of A and the 3 coordinates of B.
+/// The coordinate 0 of A has the mask of the abut, so it is not in the list.
+fn frame_values(engine: &Model) -> Vec<f64> {
+    let points = [
+        [100.0, 100.0, 150.0],
+        [300.0, 300.0, 250.0],
+        [300.0, 800.0, 250.0],
+        [450.0, 500.0, 350.0],
+        [550.0, 700.0, 150.0],
+        [700.0, 400.0, 250.0],
+        [700.0, 800.0, 250.0],
+        [800.0, 650.0, 350.0],
+        [900.0, 300.0, 150.0],
+        [900.0, 900.0, 350.0],
+    ];
+    let mut values = Vec::new();
+    for p in points {
+        for coordinate in [1, 2] {
+            values.push(frame_at(engine, "A", coordinate, p));
+        }
+        for coordinate in [0, 1, 2] {
+            values.push(frame_at(engine, "B", coordinate, p));
+        }
+    }
+    values
+}
+
+/// The 2 lists of values are equal, with NaN equal to NaN.
+fn assert_same(label: &str, found: &[f64], want: &[f64]) {
+    assert_eq!(found.len(), want.len(), "{label}");
+    for (i, (f, w)) in found.iter().zip(want).enumerate() {
+        assert!(
+            (f.is_nan() && w.is_nan()) || f == w,
+            "{label}: value {i}: {f} and {w}"
+        );
+    }
+}
+
+#[test]
+fn s5_a_new_side_replaces_the_side_and_gives_an_extent_only_effect() {
+    let mut engine = built(&abut_f_g(1, false));
+    let before = frame_values(&engine);
+    check_edit(
+        &mut engine,
+        Edit::AddRelationship(abut_link(Side::Negative)),
+        "side change",
+        &[("A", ExtentOnly), ("F", NewSolve)],
+        &["F"],
+    );
+    let (kept, other) = kept_and_other(-1);
+    assert!(frame_at(&engine, "A", 0, kept).is_finite(), "kept side");
+    assert!(frame_at(&engine, "A", 0, other).is_nan(), "other side");
+    assert_same("frame values", &frame_values(&engine), &before);
+    // The side is replaced, not added: the same add gives an error.
+    let error = engine
+        .edit(Edit::AddRelationship(abut_link(Side::Negative)))
+        .expect_err("the same side");
+    assert!(
+        format!("{error:?}").contains("the model already has this relationship"),
+        "{error:?}"
+    );
+}
+
+#[test]
+fn s5_the_removal_and_the_add_of_an_abut_give_an_extent_only_effect() {
+    let mut engine = built(&abut_f_g(1, false));
+    let before = frame_values(&engine);
+    let expected = [("A", ExtentOnly), ("F", NewSolve)];
+    check_edit(
+        &mut engine,
+        Edit::RemoveRelationship(abut_link(Side::Positive)),
+        "remove",
+        &expected,
+        &["F"],
+    );
+    let (_, other) = kept_and_other(1);
+    assert!(frame_at(&engine, "A", 0, other).is_finite(), "no mask");
+    check_edit(
+        &mut engine,
+        Edit::AddRelationship(abut_link(Side::Positive)),
+        "add again",
+        &expected,
+        &["F"],
+    );
+    assert!(frame_at(&engine, "A", 0, other).is_nan(), "mask again");
+    assert_same("frame values", &frame_values(&engine), &before);
+}
+
+#[test]
+fn s5_the_data_of_b_gives_a_new_solve_of_b_and_its_users() {
+    let mut engine = built(&abut_f_g(1, false));
+    check_edit(
+        &mut engine,
+        move_row("B"),
+        "data of B",
+        &[
+            ("B", NewSolve),
+            ("A", ExtentOnly),
+            ("F", NewSolve),
+            ("G", NewSolve),
+        ],
+        &["B", "F", "G"],
+    );
+    // The mask of A uses the new B.
+    let (kept, other) = kept_and_other(1);
+    assert!(frame_at(&engine, "A", 0, kept).is_finite(), "kept side");
+    assert!(frame_at(&engine, "A", 0, other).is_nan(), "other side");
+}
+
+#[test]
+fn s5_the_data_of_a_gives_a_new_solve_of_a_and_f_only() {
+    let mut engine = built(&abut_f_g(1, false));
+    check_edit(
+        &mut engine,
+        move_row("A"),
+        "data of A",
+        &[("A", NewSolve), ("F", NewSolve)],
+        &["A", "F"],
+    );
+}
+
+#[test]
+fn s5_the_displacement_of_a_fault_gives_an_extent_only_effect_on_a() {
+    let mut engine = built(&abut_f_g(1, false));
+    check_edit(
+        &mut engine,
+        Edit::FaultDisplacement {
+            fault: "A".to_string(),
+            value: 30.0,
+        },
+        "displacement of A",
+        &[("A", ExtentOnly), ("F", NewSolve)],
+        &["F"],
+    );
+    let mut engine = built(&abut_f_g(1, false));
+    check_edit(
+        &mut engine,
+        Edit::FaultDisplacement {
+            fault: "B".to_string(),
+            value: 20.0,
+        },
+        "displacement of B",
+        &[
+            ("B", ExtentOnly),
+            ("A", ExtentOnly),
+            ("F", NewSolve),
+            ("G", NewSolve),
+        ],
+        &["F", "G"],
+    );
+}
+
+#[test]
+fn s5_the_data_of_a_fault_that_displaces_b_reaches_a_and_the_users() {
+    let mut engine = built(&abut_f_g(1, true));
+    check_edit(
+        &mut engine,
+        move_row("C"),
+        "data of C",
+        &[
+            ("C", NewSolve),
+            ("B", NewSolve),
+            ("A", ExtentOnly),
+            ("F", NewSolve),
+            ("G", NewSolve),
+        ],
+        &["C", "B", "F", "G"],
+    );
 }

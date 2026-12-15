@@ -388,8 +388,25 @@ fn gold_abutting_fault_is_the_reference() {
         "{different} of {compared} ids differ, first (index, id, reference): {first:?}"
     );
 
-    // The displacements.
-    let (disp_points, _) = cell_centres(&engine, DISP_CELLS);
+    // The displacements. The test leaves out the points that the mask test leaves out: a point
+    // in a cell with `nan::fault_b__0` true, a point within `margin` of the surface of
+    // `fault_b` and a point within `margin` of a face of a support box of the fault. A
+    // left-out point with `nan::fault_b__0` true shows the difference of FR-004: there the
+    // engine uses the plane with the sign of the field and Python uses the opposite sign.
+    let (disp_points, margin) = cell_centres(&engine, DISP_CELLS);
+    let cutter_nan = nan_mask(case, "fault_b__0");
+    let near_cutter = nearest_surface_point(case, "surface::fault_b__0@0.0", &disp_points);
+    let origin = engine.recipe().model.bounding_box.origin;
+    let max = engine.recipe().model.bounding_box.maximum;
+    // The index of the cell of a point, in the grid of the masks (x slowest).
+    let cell = |p: &[f64]| -> usize {
+        let index: [usize; 3] = std::array::from_fn(|a| {
+            let t = (p[a] - origin[a]) / (max[a] - origin[a]);
+            ((t * CELLS[a] as f64).floor().max(0.0) as usize).min(CELLS[a] - 1)
+        });
+        (index[0] * CELLS[1] + index[1]) * CELLS[2] + index[2]
+    };
+    let (mut disp_compared, mut disp_nan) = (0, 0);
     for fault in ["fault_a", "fault_b"] {
         let expected: Vec<f64> = reference(
             case,
@@ -400,20 +417,33 @@ fn gold_abutting_fault_is_the_reference() {
             .evaluate_fault_displacement(fault, &disp_points)
             .unwrap_or_else(|e| panic!("displacement of {fault}: {e:?}"));
         assert_eq!(found.len(), expected.len(), "{fault}");
+        let near_box = near_support_box(&engine, fault, &disp_points, margin);
         let tolerance = 1e-3 * recipe_displacement(&engine, fault).abs();
-        let wrong: Vec<(usize, f64, f64)> = (0..expected.len())
-            .filter_map(|i| {
-                let error = (found[i] - expected[i]).abs();
-                (error.is_nan() || error > tolerance).then_some((i, found[i], expected[i]))
-            })
-            .collect();
+        let mut wrong: Vec<(usize, f64, f64)> = Vec::new();
+        for i in 0..expected.len() {
+            let in_cutter = cutter_nan[cell(&disp_points[3 * i..3 * i + 3])];
+            if in_cutter || near_cutter[i] <= margin || near_box[i] {
+                disp_nan += usize::from(in_cutter);
+                continue;
+            }
+            disp_compared += 1;
+            let error = (found[i] - expected[i]).abs();
+            if error.is_nan() || error > tolerance {
+                wrong.push((i, found[i], expected[i]));
+            }
+        }
         assert!(
             wrong.is_empty(),
-            "{fault}: {} of {} displacements differ (tolerance {tolerance}), first (index, \
+            "{fault}: {} displacements differ (tolerance {tolerance}), first (index, \
              value, reference): {:?}",
             wrong.len(),
-            expected.len(),
             wrong[0]
         );
     }
+    println!("compared {disp_compared} displacements, left out with nan::fault_b__0: {disp_nan}");
+    assert!(disp_compared > 0, "no displacement is compared");
+    assert_ne!(
+        disp_nan, 0,
+        "no left-out displacement point has nan::fault_b__0 true"
+    );
 }
