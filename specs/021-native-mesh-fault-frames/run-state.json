@@ -60,6 +60,12 @@
       "base": "e7315b29e629535cb13dabbdbe98e99d4d5980eb",
       "commit": "a8783baed5c5e940f44000237adeed1fbf13dbb4",
       "review": "pass"
+    },
+    {
+      "wave": 10,
+      "base": "d7a46b1bd2241b2a279bfc9a1e8e0f4cf8e2a39a",
+      "commit": null,
+      "review": null
     }
   ],
   "runs": {
@@ -236,6 +242,18 @@
         "model": "opus",
         "result": "pass",
         "note": "ids tests; [!] tests listed in tasks.md"
+      }
+    ],
+    "T022": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T023": [
+      {
+        "model": "sonnet",
+        "result": "pass"
       }
     ]
   },

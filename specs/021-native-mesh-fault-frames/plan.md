@@ -110,8 +110,12 @@ The spec has no open `[NEEDS CLARIFICATION]` item. The decisions of the spec
   wave and once at the end.
 - T018: option B, decided by the managing session 2026-12-15. PLI fault frames
   match Python exactly, and like Python they do not displace on small models
-  (the P1 orthogonal weight w x element_size makes ||S rhs|| about atol). Spec
-  decision pending with the maintainer. Diagnosis report:
+  (the P1 orthogonal weight w x element_size makes ||S rhs|| about atol). The
+  maintainer settled this with spec 029-pli-orthogonal-weight (draft, built
+  after 023): one measure weight for the PLI and P2 element and face terms,
+  new PLI references, the marked PLI tests fixed and `scaled_stop` removed.
+  Spec 021 keeps option B with no change to code or tests; verification.md
+  points open items (i) and (ii) to spec 029. Diagnosis report:
   `side-session-notes/local_9edce66c-5f1d-4045-80cc-472acd5b9a1d/spec021_t018_stop_rule_diagnosis.md`
   (in the Claude application support folder). No "keep the last iterate" rule
   and no relative 1e-6 rule; NoConvergence at the limit stays. The 2 ids tests

@@ -274,7 +274,7 @@
     A fields file without `<fault>__2` for a mesh fault loads with frame 2 = 0. A file where `__0` is a grid and `__1` is a mesh leaves the fault stale (not loaded).
     Use the save and load helpers of `tests/update_fault.rs` (`s6_` tests of spec 019).
 
-- [ ] T022 [US5] [M] Load mesh fault frames from the solved fields (plan D8).
+- [x] T022 [US5] [M] Load mesh fault frames from the solved fields (plan D8).
   - Files: `packages/loop_model_core/src/load.rs`
   - Needs: T018, T021
   - Wave: 10
@@ -286,7 +286,7 @@
 
 ## Phase 8: Stage S7, measurements
 
-- [ ] T023 [US1] [M] Measure the frame build times of the 8 cases for FDI, PLI, P2 and Python (FR-015, SC-014).
+- [x] T023 [US1] [M] Measure the frame build times of the 8 cases for FDI, PLI, P2 and Python (FR-015, SC-014).
   - Files: `packages/loop_model_core/examples/fault_frame_times.rs`, `scripts/mesh_fault_times.py`, `specs/021-native-mesh-fault-frames/measurements.md`
   - Needs: T018
   - Wave: 10
@@ -314,6 +314,7 @@
   - Context: In `packages/loop_model_core`: `cargo fmt --check`; `cargo clippy --all-targets -- -D warnings` (also `--features parallel`); `cargo test --release` (also `--features parallel`). In `packages/loop_model_core_py`: `cargo check --all-targets`. From the root: `python3 packages/loop_common_core/tools/check_layers.py`; `ruff check LoopStructural packages`; `black --check` on the new Python files; `pytest`; `pytest -m golden_slow`.
     SC-011: compare each foliation and fault golden test of specs 017, 018 and 019 with `baseline.md`; list each fault golden result that changed because of FR-011 (expected: none) and check it again against Python.
     FR-014: the Rust tests run with no Python. List the cases that Python could not build (SC-001) and the limits of the plan "Gaps and limits". Pass rule: no new failed test and no new ruff error. Say what was not run. Change no code.
+    Open items (managing session, 2026-12-15): list (i) PLI parity against displacement, (ii) the element-size weight of the P1 orthogonal rows, (iii) the SC-002 floor for near-zero coordinates and (iv) the solve cost, with the numbers of the T018 "Result" block. Point (i) and (ii) to spec 029-pli-orthogonal-weight (draft, built after 023), not to "maintainer decision pending". Include: "Python's coordinate 1 and 2 references stop at a relative residual of about 0.15 to 0.21, so SC-002 measures parity with Python, not solve accuracy."
 
 ## Wave table
 
