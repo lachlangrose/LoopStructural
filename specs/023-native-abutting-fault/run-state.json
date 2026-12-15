@@ -14,6 +14,12 @@
     {
       "wave": 2,
       "base": "163dfce1",
+      "commit": "4f7c4f7f",
+      "review": "pass"
+    },
+    {
+      "wave": 3,
+      "base": "4f7c4f7f",
       "commit": null,
       "review": null
     }
@@ -74,13 +80,52 @@
         "model": "sonnet",
         "result": "pass"
       }
+    ],
+    "T005": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T008": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T009": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T019": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T003": [
+      {
+        "model": "sonnet",
+        "result": "pass (report blocked by a transient build state of T005/T008; orchestrator ran the lib tests: 192 passed)"
+      }
+    ],
+    "T018": [
+      {
+        "model": "haiku",
+        "result": "blocked (macro flag check of scaled_fallback_row); orchestrator added ex_fault_2_fault_network to wanted_fallback (the case has gradient rows, no normal rows)"
+      }
     ]
   },
   "findings": {
-    "found": 0,
+    "found": 3,
     "rejected": 0,
     "dropped": 0,
     "fixed": 0,
-    "open_minor": []
+    "open_minor": [
+      "W2: cases.py:124 and test_analytic.py:32 reformat hunks of black version (T017)",
+      "W2: an_abutting_fault reference.json provenance dirty=true at 163dfce1 (T017)"
+    ]
   }
 }

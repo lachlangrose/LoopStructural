@@ -42,7 +42,8 @@ fn with_keys(entry: String, keys: Value) -> String {
 }
 
 /// The JSON text of a fault with value rows at `points` and 1 normal row at `center`.
-/// The profile is uniform: the whole fault moves by `displacement` along the slip vector.
+/// The side of the positive normal moves by `displacement` along the slip vector. The other
+/// side does not move (the profile of Python `Composite(Ones(), Zeros())`).
 fn plane_fault(
     name: &str,
     points: &[[f64; 3]],
@@ -66,7 +67,11 @@ fn plane_fault(
         "profile": {
             "type": "displacement",
             "scale": 1.0,
-            "gx": {"type": "ones"},
+            "gx": {
+                "type": "composite",
+                "negative": {"type": "zeros"},
+                "positive": {"type": "ones"},
+            },
             "gy": {"type": "ones"},
             "gz": {"type": "ones"},
         },
@@ -97,10 +102,19 @@ fn plane_fault(
     .to_string()
 }
 
+/// The y values of the data rows of the faults B and D.
+const ROWS_Y: [f64; 5] = [100.0, 300.0, 500.0, 700.0, 900.0];
+
 /// The fault B: the plane x = 500, displacement 0.
 fn fault_b() -> String {
+    fault_b_with(0.0, &ROWS_Y)
+}
+
+/// The fault B: the plane x = 500, with the displacement `displacement` and data rows at the
+/// y values `ys`.
+fn fault_b_with(displacement: f64, ys: &[f64]) -> String {
     let mut points = Vec::new();
-    for y in [100.0, 300.0, 500.0, 700.0, 900.0] {
+    for &y in ys {
         for z in [150.0, 250.0, 350.0] {
             points.push([500.0, y, z]);
         }
@@ -111,12 +125,17 @@ fn fault_b() -> String {
         [500.0, 500.0, 250.0],
         [1.0, 0.0, 0.0],
         [0.0, 0.0, 1.0],
-        0.0,
+        displacement,
     )
 }
 
 /// The fault A: the plane y = 600, displacement 60 along (0, 0, -1).
 fn fault_a() -> String {
+    fault_a_with(60.0)
+}
+
+/// The fault A: the plane y = 600, displacement `displacement` along (0, 0, -1).
+fn fault_a_with(displacement: f64) -> String {
     let mut points = Vec::new();
     for x in [550.0, 650.0, 750.0, 850.0, 950.0] {
         for z in [150.0, 250.0, 350.0] {
@@ -129,7 +148,7 @@ fn fault_a() -> String {
         [750.0, 600.0, 250.0],
         [0.0, 1.0, 0.0],
         [0.0, 0.0, -1.0],
-        60.0,
+        displacement,
     )
 }
 
@@ -151,16 +170,17 @@ fn fault_e() -> String {
     )
 }
 
-/// The foliation F with the fault A and flat layers at the heights 150, 250 and 350.
-fn foliation_f() -> String {
+/// The data rows of F as (x, y, z, value). The layers are flat at the heights 150, 250 and
+/// 350. The rows of the east block lie on the footwall side of A (y < 600) only.
+fn foliation_rows() -> Vec<[f64; 4]> {
     let mut rows = Vec::new();
     let mut add = |x: f64, y: f64| {
         for z in [150.0, 250.0, 350.0] {
-            rows.push(json!([x, y, z, z, null, null, null]));
+            rows.push([x, y, z, z]);
         }
     };
     for x in [100.0, 300.0] {
-        for y in [100.0, 300.0, 500.0, 700.0, 900.0] {
+        for y in ROWS_Y {
             add(x, y);
         }
     }
@@ -169,11 +189,25 @@ fn foliation_f() -> String {
             add(x, y);
         }
     }
+    rows
+}
+
+/// The foliation F with the fault A and flat layers at the heights 150, 250 and 350.
+fn foliation_f() -> String {
+    foliation_with(&["A"])
+}
+
+/// The foliation F with the faults `faults` and flat layers at the heights 150, 250 and 350.
+fn foliation_with(faults: &[&str]) -> String {
+    let mut rows: Vec<Value> = foliation_rows()
+        .iter()
+        .map(|r| json!([r[0], r[1], r[2], r[3], null, null, null]))
+        .collect();
     rows.push(json!([100.0, 100.0, 250.0, null, 0, 0, 1]));
     json!({
         "kind": "foliation",
         "name": "F",
-        "faults": ["A"],
+        "faults": faults,
         "settings": {"nelements": 1000, "interpolatortype": "FDI"},
         "data_source": {
             "kind": "inline",
@@ -327,5 +361,699 @@ fn s3_an_abut_with_no_side_is_a_load_error() {
             assert!(reason.contains("'A'") && reason.contains("'B'"), "{reason}")
         }
         other => panic!("a Recipe error is expected, found {:?}", other.map(|_| ())),
+    }
+}
+
+// ---- Stage S4: the masks, the queries and the warning (spec 023, US1) ----
+
+/// A fault on the plane y = 200: the rows are at x 100, 300, 700 and 900, and the centre is
+/// at x = 300, so that no row is on the surface of B (x = 500). The slip is (0, 0, 1).
+fn fault_y200(name: &str, displacement: f64) -> String {
+    let mut points = Vec::new();
+    for x in [100.0, 300.0, 700.0, 900.0] {
+        for z in [150.0, 250.0, 350.0] {
+            points.push([x, 200.0, z]);
+        }
+    }
+    plane_fault(
+        name,
+        &points,
+        [300.0, 200.0, 250.0],
+        [0.0, 1.0, 0.0],
+        [0.0, 0.0, 1.0],
+        displacement,
+    )
+}
+
+/// The fault D: the plane x = 800, displacement 0.
+fn fault_d_x800() -> String {
+    let mut points = Vec::new();
+    for y in ROWS_Y {
+        for z in [150.0, 250.0, 350.0] {
+            points.push([800.0, y, z]);
+        }
+    }
+    plane_fault(
+        "D",
+        &points,
+        [800.0, 500.0, 250.0],
+        [1.0, 0.0, 0.0],
+        [0.0, 0.0, 1.0],
+        0.0,
+    )
+}
+
+/// The entry `entry` with the setting `key` set to `value`.
+fn with_setting(entry: String, key: &str, value: Value) -> String {
+    let mut root: Value = serde_json::from_str(&entry).expect("entry");
+    root["settings"][key] = value;
+    root.to_string()
+}
+
+/// The entry of a fault with the axes `major` and `minor`.
+fn with_axes(entry: String, major: f64, minor: f64) -> String {
+    with_setting(
+        with_setting(entry, "major_axis", json!(major)),
+        "minor_axis",
+        json!(minor),
+    )
+}
+
+/// The entry of A that abuts the faults of `abuts` (name and side).
+fn a_abutting(abuts: &[(&str, i64)]) -> String {
+    let list: Vec<Value> = abuts
+        .iter()
+        .map(|(fault, side)| json!({"fault": fault, "side": side}))
+        .collect();
+    with_keys(fault_a(), json!({ "abuts": list }))
+}
+
+/// The recipe text of the faults `faults` and the foliation `foliation`. `order` has the
+/// names of the faults in the history, oldest first.
+fn recipe_of(faults: Vec<String>, order: &[&str], foliation: String) -> String {
+    let mut features = faults;
+    features.push(foliation);
+    let mut root: Value = serde_json::from_str(&recipe_text_raw(&features)).expect("recipe text");
+    root["model"]["bounding_box"]["maximum"] = json!([1000, 1000, 500]);
+    let history: Vec<Value> = order
+        .iter()
+        .map(|name| json!({"kind": "fault", "feature": name, "acts_on": []}))
+        .collect();
+    root["model"]["history"] = json!(history);
+    root.to_string()
+}
+
+/// The recipe text of A that abuts B on the side `side`, with the displacement 40 of B and
+/// the faults A and B on F.
+fn abut_b40(side: i64) -> String {
+    recipe_of(
+        vec![fault_b_with(40.0, &ROWS_Y), a_abutting(&[("B", side)])],
+        &["B", "A"],
+        foliation_with(&["A", "B"]),
+    )
+}
+
+/// The recipe text of abut(side) with the units of F in the history, to ask for unit ids. The
+/// units of F are "lower" (id 1, from 0 to 200) and "upper" (id 2).
+fn abut_ids(side: i64) -> String {
+    let mut rows = Vec::new();
+    for r in foliation_rows() {
+        let unit = if r[2] < 200.0 { "lower" } else { "upper" };
+        rows.push(json!([
+            unit, "value", r[0], r[1], r[2], r[3], null, null, null
+        ]));
+    }
+    rows.push(json!([
+        "upper",
+        "orientation",
+        100.0,
+        100.0,
+        250.0,
+        null,
+        0,
+        0,
+        1
+    ]));
+    let text = recipe_of(
+        vec![fault_b(), a_abutting(&[("B", side)])],
+        &["B", "A"],
+        foliation_f(),
+    );
+    let mut root: Value = serde_json::from_str(&text).expect("recipe text");
+    let features = root["model"]["features"].as_array_mut().expect("features");
+    features.pop();
+    let mut history = vec![
+        json!({"kind": "unit", "name": "lower", "id": 1, "thickness": 200.0, "group": {
+            "name": "F", "mode": "values", "base_value": 0.0,
+            "settings": {"nelements": 1000, "interpolatortype": "FDI"}}}),
+        json!({"kind": "unit", "name": "upper", "id": 2}),
+    ];
+    // The fault events have no `acts_on`, so each acts on the group F, which is older.
+    for event in root["model"]["history"].as_array().expect("history") {
+        history.push(json!({"kind": "fault", "feature": event["feature"]}));
+    }
+    root["model"]["history"] = json!(history);
+    root["model"]["data_source"] = json!({"kind": "inline", "dataframe": {
+        "columns": ["unit", "kind", "X", "Y", "Z", "val", "nx", "ny", "nz"],
+        "data": rows,
+    }});
+    root.to_string()
+}
+
+/// Make an engine and do the first update.
+fn built(text: &str) -> Model {
+    let mut engine = engine(text);
+    engine.update().expect("first update");
+    engine
+}
+
+/// Make an engine, do the first update and return the report too.
+fn built_with_report(text: &str) -> (Model, loop_model_core::api::UpdateReport) {
+    let mut engine = engine(text);
+    let report = engine.update().expect("first update");
+    (engine, report)
+}
+
+/// The place of the fault `name` among the built faults of `report`.
+fn chain_index(report: &loop_model_core::api::UpdateReport, name: &str) -> usize {
+    report
+        .built
+        .iter()
+        .filter(|n| ["A", "B", "C", "D"].contains(&n.as_str()))
+        .position(|n| n == name)
+        .expect("the fault is built")
+}
+
+/// The depth where the feature F has the value `value` at (x, y), or NaN. F is evaluated at 201
+/// heights from 0 to 500. The first sign change gets a bisection to 1e-6 (as `horizon_depth`
+/// of `tests/model_golden/analytic.py`).
+fn horizon_depth(engine: &Model, value: f64, x: f64, y: f64) -> f64 {
+    let at = |zs: &[f64]| -> Vec<f64> {
+        let flat: Vec<f64> = zs.iter().flat_map(|&z| [x, y, z]).collect();
+        engine.evaluate_feature("F", &flat).expect("F")
+    };
+    let zs: Vec<f64> = (0..=200).map(|i| 2.5 * i as f64).collect();
+    let f: Vec<f64> = at(&zs).iter().map(|v| v - value).collect();
+    for i in 0..200 {
+        if f[i].is_nan() || f[i + 1].is_nan() {
+            continue;
+        }
+        if f[i] == 0.0 {
+            return zs[i];
+        }
+        if f[i] * f[i + 1] < 0.0 {
+            let (mut lo, mut hi, mut flo) = (zs[i], zs[i + 1], f[i]);
+            while hi - lo > 1e-6 {
+                let mid = 0.5 * (lo + hi);
+                let fm = at(&[mid])[0] - value;
+                if fm * flo <= 0.0 {
+                    hi = mid;
+                } else {
+                    lo = mid;
+                    flo = fm;
+                }
+            }
+            return 0.5 * (lo + hi);
+        }
+    }
+    f64::NAN
+}
+
+/// Check the depth of the horizon 250 of F at (x, y) with `expected` and `tolerance`.
+#[track_caller]
+fn assert_depth(engine: &Model, label: &str, x: f64, y: f64, expected: f64, tolerance: f64) {
+    let depth = horizon_depth(engine, 250.0, x, y);
+    assert!(
+        (depth - expected).abs() <= tolerance,
+        "{label}: depth of 250 at ({x}, {y}) is {depth}, expected {expected} +- {tolerance}"
+    );
+}
+
+/// The value of the frame coordinate `coordinate` of the fault `name` at the point `p`.
+fn frame_at(engine: &Model, name: &str, coordinate: usize, p: [f64; 3]) -> f64 {
+    engine
+        .evaluate_fault_frame(name, coordinate, &p)
+        .unwrap_or_else(|e| panic!("frame {coordinate} of {name}: {e:?}"))[0]
+}
+
+/// The displacement of the fault `name` at the point `p`.
+fn displacement_at(engine: &Model, name: &str, p: [f64; 3]) -> f64 {
+    engine
+        .evaluate_fault_displacement(name, &p)
+        .unwrap_or_else(|e| panic!("displacement of {name}: {e:?}"))[0]
+}
+
+/// The point on the side of B that A keeps and the point on the other side, for the side
+/// `side` of the abut. The 2 points have y = 800 and z = 250.
+fn kept_and_other(side: i64) -> ([f64; 3], [f64; 3]) {
+    let (east, west) = ([700.0, 800.0, 250.0], [300.0, 800.0, 250.0]);
+    if side == 1 {
+        (east, west)
+    } else {
+        (west, east)
+    }
+}
+
+/// Points on a grid over the box, to find the range of a frame coordinate.
+fn range_points() -> Vec<f64> {
+    let mut points = Vec::new();
+    for x in [100.0, 300.0, 500.0, 700.0, 900.0] {
+        for y in ROWS_Y {
+            for z in [150.0, 350.0] {
+                points.extend_from_slice(&[x, y, z]);
+            }
+        }
+    }
+    points
+}
+
+#[test]
+fn s4_the_mask_of_the_abut_keeps_the_chosen_side_of_b() {
+    let reference = built(&no_abut());
+    let probes = range_points();
+    for side in [1, -1] {
+        let engine = built(&abut(side));
+        let (kept, other) = kept_and_other(side);
+        let label = format!("side {side}");
+        assert!(frame_at(&engine, "A", 0, kept).is_finite(), "{label}: kept");
+        assert!(frame_at(&engine, "A", 0, other).is_nan(), "{label}: other");
+        let feature = engine.evaluate_feature("A", &other).expect("feature A");
+        assert!(feature[0].is_nan(), "{label}: feature A on the other side");
+        let feature = engine.evaluate_feature("A", &kept).expect("feature A");
+        assert!(
+            feature[0].is_finite(),
+            "{label}: feature A on the kept side"
+        );
+        // The displacement of A: 0 on the other side, 60 within 5 % on the kept side.
+        assert_eq!(displacement_at(&engine, "A", other), 0.0, "{label}");
+        let shown = displacement_at(&engine, "A", kept).abs();
+        assert!((shown - 60.0).abs() <= 3.0, "{label}: displacement {shown}");
+        // The sum of the displacements of all faults. B has the displacement 0.
+        for p in [kept, other] {
+            let total = engine.evaluate_displacement(&p).expect("sum")[0];
+            let sum = displacement_at(&engine, "A", p) + displacement_at(&engine, "B", p);
+            assert!((total - sum).abs() <= 1e-9, "{label}: {total} and {sum}");
+        }
+        // The coordinates 1 and 2 have a value on the other side and agree with no abut.
+        for coordinate in [1, 2] {
+            let all = reference
+                .evaluate_fault_frame("A", coordinate, &probes)
+                .expect("reference frame");
+            let finite = || all.iter().filter(|v| v.is_finite());
+            let low = finite().copied().fold(f64::INFINITY, f64::min);
+            let high = finite().copied().fold(f64::NEG_INFINITY, f64::max);
+            for p in [kept, other] {
+                let found = frame_at(&engine, "A", coordinate, p);
+                let want = frame_at(&reference, "A", coordinate, p);
+                assert!(found.is_finite(), "{label}: coordinate {coordinate}");
+                assert!(
+                    (found - want).abs() <= 1e-9 * (high - low),
+                    "{label}: coordinate {coordinate}: {found} and no-abut {want}"
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn s4_the_displacement_sum_includes_a_displacement_of_b() {
+    for side in [1, -1] {
+        let engine = built(&abut_b40(side));
+        let (kept, other) = kept_and_other(side);
+        for p in [kept, other, [700.0, 400.0, 250.0], [300.0, 400.0, 250.0]] {
+            let total = engine.evaluate_displacement(&p).expect("sum")[0];
+            let sum = displacement_at(&engine, "A", p) + displacement_at(&engine, "B", p);
+            assert!(
+                (total - sum).abs() <= 1e-9,
+                "side {side}, {p:?}: {total} and {sum}"
+            );
+        }
+        assert_eq!(displacement_at(&engine, "A", other), 0.0, "side {side}");
+        let shown = displacement_at(&engine, "A", kept).abs();
+        assert!(
+            (shown - 60.0).abs() <= 3.0,
+            "side {side}: displacement {shown}"
+        );
+        let on_b = displacement_at(&engine, "B", [700.0, 400.0, 250.0]).abs();
+        assert!(
+            (on_b - 40.0).abs() <= 2.0,
+            "side {side}: B displaces {on_b}"
+        );
+    }
+}
+
+#[test]
+fn s4_side_1_gives_the_horizon_of_python_on_the_4_blocks() {
+    let engine = built(&abut(1));
+    // East of B and north of A: the hanging wall of A moves the horizon up by 60.
+    // Python: 310.0
+    assert_depth(&engine, "abut(1)", 700.0, 800.0, 310.0, 3.0);
+    // Python: 250.0
+    assert_depth(&engine, "abut(1)", 300.0, 800.0, 250.0, 3.0);
+    // Python: 250.0
+    assert_depth(&engine, "abut(1)", 700.0, 400.0, 250.0, 3.0);
+    // Python: 250.0
+    assert_depth(&engine, "abut(1)", 300.0, 400.0, 250.0, 3.0);
+}
+
+#[test]
+fn s4_side_minus_1_gives_the_horizon_of_python_on_the_4_blocks() {
+    // A has no data west of B, so its surface there is a continuation, and F has no data
+    // east of B and north of A. The values are from Python, not from a model of the geometry.
+    let engine = built(&abut(-1));
+    // Python: 211.43
+    assert_depth(&engine, "abut(-1)", 700.0, 800.0, 211.43, 3.0);
+    // Python: 247.37
+    assert_depth(&engine, "abut(-1)", 300.0, 800.0, 247.37, 3.0);
+    // Python: 245.25
+    assert_depth(&engine, "abut(-1)", 700.0, 400.0, 245.25, 3.0);
+    // Python: 252.92
+    assert_depth(&engine, "abut(-1)", 300.0, 400.0, 252.92, 3.0);
+}
+
+#[test]
+fn s4_a_displacement_of_b_gives_the_horizon_of_python_on_the_4_blocks() {
+    let engine = built(&abut_b40(1));
+    // Python: 287.8
+    assert_depth(&engine, "abut_b40(1)", 700.0, 800.0, 287.8, 3.0);
+    // Python: 250.16
+    assert_depth(&engine, "abut_b40(1)", 300.0, 800.0, 250.16, 3.0);
+    // Python: 243.6
+    assert_depth(&engine, "abut_b40(1)", 700.0, 400.0, 243.6, 3.0);
+    // Python: 251.23
+    assert_depth(&engine, "abut_b40(1)", 300.0, 400.0, 251.23, 3.0);
+    let engine = built(&abut_b40(-1));
+    // Python: 189.25
+    assert_depth(&engine, "abut_b40(-1)", 700.0, 800.0, 189.25, 3.0);
+    // Python: 247.72
+    assert_depth(&engine, "abut_b40(-1)", 300.0, 800.0, 247.72, 3.0);
+    // Python: 238.66
+    assert_depth(&engine, "abut_b40(-1)", 700.0, 400.0, 238.66, 3.0);
+    // Python: 254.14
+    assert_depth(&engine, "abut_b40(-1)", 300.0, 400.0, 254.14, 3.0);
+}
+
+#[test]
+fn s4_unit_ids_differ_across_a_for_side_1_and_agree_for_side_minus_1() {
+    // F has the value z. The boundary of the units is 200. At z = 220 the unit is "upper"
+    // where F is not moved, and "lower" where A moves F down by 60 (side 1, east, north).
+    let points = [700.0, 800.0, 220.0, 300.0, 800.0, 220.0];
+    let engine = built(&abut_ids(1));
+    let ids = engine.evaluate_ids(&points).expect("ids of side 1");
+    assert_ne!(ids[0], ids[1], "side 1: ids {ids:?}");
+    // Side -1: both points are in "upper" (Python depths 211.43 and 247.37 at the value 250).
+    let engine = built(&abut_ids(-1));
+    let ids = engine.evaluate_ids(&points).expect("ids of side -1");
+    assert_eq!(ids[0], ids[1], "side -1: ids {ids:?}");
+}
+
+/// The corners of the box of the support of the fault `name`, as the minimum and the maximum
+/// x in the world frame. The grid of the job of the coordinate 0 is in the local frame of the job.
+fn support_x(engine: &Model, name: &str) -> (f64, f64) {
+    let job = &engine.fault_instructions(name).expect("instructions").jobs[0];
+    let grid = &job.grid;
+    let high: [f64; 3] =
+        std::array::from_fn(|k| grid.origin[k] + (grid.nsteps[k] - 1) as f64 * grid.step_vector[k]);
+    let mut low_x = f64::INFINITY;
+    let mut high_x = f64::NEG_INFINITY;
+    for i in 0..8 {
+        let corner: [f64; 3] = std::array::from_fn(|k| {
+            if i >> k & 1 == 0 {
+                grid.origin[k]
+            } else {
+                high[k]
+            }
+        });
+        let world = job.frame.as_ref().map_or(corner, |f| f.to_world(corner));
+        low_x = low_x.min(world[0]);
+        high_x = high_x.max(world[0]);
+    }
+    (low_x, high_x)
+}
+
+#[test]
+fn s4_a_point_outside_the_support_of_b_takes_the_side_of_the_plane() {
+    // B has its data rows at y 400 and 500 and the axes 300 and 100, so its support does not
+    // reach p. A has a support that holds p and the mirror point.
+    let b = with_axes(fault_b_with(0.0, &[400.0, 500.0]), 300.0, 100.0);
+    for side in [1, -1] {
+        let text = recipe_of(
+            vec![b.clone(), a_abutting(&[("B", side)])],
+            &["B", "A"],
+            foliation_f(),
+        );
+        let engine = built(&text);
+        let (_, max_x) = support_x(&engine, "B");
+        let east = [max_x + 0.25 * (1000.0 - max_x), 610.0, 250.0];
+        let west = [1000.0 - east[0], 610.0, 250.0];
+        assert!(
+            east[0] > max_x && west[0] < 1000.0 - max_x,
+            "side {side}: {max_x}"
+        );
+        for p in [east, west] {
+            assert!(
+                frame_at(&engine, "B", 0, p).is_nan(),
+                "side {side}: {p:?} must be outside the support of B"
+            );
+            for coordinate in [1, 2] {
+                assert!(
+                    frame_at(&engine, "A", coordinate, p).is_finite(),
+                    "side {side}: {p:?} must be inside the support of A"
+                );
+            }
+        }
+        let (kept, other) = if side == 1 {
+            (east, west)
+        } else {
+            (west, east)
+        };
+        assert!(
+            frame_at(&engine, "A", 0, kept).is_finite(),
+            "side {side}: kept"
+        );
+        assert!(
+            frame_at(&engine, "A", 0, other).is_nan(),
+            "side {side}: other"
+        );
+    }
+}
+
+#[test]
+fn s4_one_warning_names_a_side_that_has_no_data_of_the_fault() {
+    // All data of A is on the positive side of B (x > 500): side -1 keeps no data of A.
+    let (_, report) = built_with_report(&abut(-1));
+    assert_eq!(report.warnings.len(), 1, "warnings: {:?}", report.warnings);
+    let text = &report.warnings[0];
+    for part in ["A", "B", "side -1", "other side"] {
+        assert!(text.contains(part), "no {part:?} in the warning {text:?}");
+    }
+    let (_, report) = built_with_report(&abut(1));
+    assert!(
+        report.warnings.is_empty(),
+        "warnings: {:?}",
+        report.warnings
+    );
+}
+
+#[test]
+fn s4_a_displaced_abutted_fault_blocks_no_fault() {
+    // (a) C displaces B, A abuts B. B is older than C in the history.
+    let text = recipe_of(
+        vec![
+            with_keys(fault_b(), json!({"faults": ["C"]})),
+            a_abutting(&[("B", 1)]),
+            fault_y200("C", 30.0),
+        ],
+        &["B", "A", "C"],
+        foliation_with(&["A", "B", "C"]),
+    );
+    let (engine, report) = built_with_report(&text);
+    assert!(report.blocked.is_empty(), "blocked: {:?}", report.blocked);
+    assert!(report.not_built_events.is_empty());
+    let (kept, other) = kept_and_other(1);
+    assert!(frame_at(&engine, "A", 0, kept).is_finite());
+    assert!(frame_at(&engine, "A", 0, other).is_nan());
+    // Python: 327.42, 249.96, 257.01, 252.04, 335.38, 250.4, 250.75
+    for (x, y, expected) in [
+        (700.0, 800.0, 327.42),
+        (300.0, 800.0, 249.96),
+        (700.0, 400.0, 257.01),
+        (300.0, 400.0, 252.04),
+        (900.0, 800.0, 335.38),
+        (700.0, 100.0, 250.4),
+        (300.0, 100.0, 250.75),
+    ] {
+        assert_depth(&engine, "B displaced by C", x, y, expected, 3.0);
+    }
+}
+
+#[test]
+fn s4_an_abut_on_2_faults_keeps_the_part_between_them() {
+    // (b) A abuts B (side 1) and D (side -1, the plane x = 800): A has a value from x = 500 to 800.
+    let text = recipe_of(
+        vec![
+            fault_b(),
+            fault_d_x800(),
+            a_abutting(&[("B", 1), ("D", -1)]),
+        ],
+        &["B", "D", "A"],
+        foliation_with(&["A", "B", "D"]),
+    );
+    let (engine, report) = built_with_report(&text);
+    assert!(report.blocked.is_empty(), "blocked: {:?}", report.blocked);
+    assert!(report.not_built_events.is_empty());
+    for (x, kept) in [(700.0, true), (300.0, false), (900.0, false)] {
+        let value = frame_at(&engine, "A", 0, [x, 800.0, 250.0]);
+        assert_eq!(value.is_finite(), kept, "x {x}: frame 0 of A is {value}");
+    }
+    // Python: 310.0 at (700, 800), 250.0 at (300, 800), (700, 400), (300, 400), (900, 800),
+    // (700, 100) and (300, 100)
+    assert_depth(&engine, "A abuts B and D", 700.0, 800.0, 310.0, 3.0);
+    for (x, y) in [
+        (300.0, 800.0),
+        (700.0, 400.0),
+        (300.0, 400.0),
+        (900.0, 800.0),
+        (700.0, 100.0),
+        (300.0, 100.0),
+    ] {
+        assert_depth(&engine, "A abuts B and D", x, y, 250.0, 3.0);
+    }
+}
+
+#[test]
+fn s4_an_abut_chain_uses_the_plane_where_the_abutted_fault_has_no_value() {
+    // (c) B abuts D (the plane y = 200, side 1) and A abuts B (side 1). At (700, 100, 250) B has
+    // no value, so A takes the side of the plane of B.
+    let text = recipe_of(
+        vec![
+            fault_y200("D", 0.0),
+            with_keys(fault_b(), json!({"abuts": [{"fault": "D", "side": 1}]})),
+            a_abutting(&[("B", 1)]),
+        ],
+        &["D", "B", "A"],
+        foliation_with(&["A", "B", "D"]),
+    );
+    let (engine, report) = built_with_report(&text);
+    assert!(report.blocked.is_empty(), "blocked: {:?}", report.blocked);
+    assert!(report.not_built_events.is_empty());
+    assert!(frame_at(&engine, "B", 0, [500.0, 400.0, 250.0]).is_finite());
+    assert!(frame_at(&engine, "B", 0, [500.0, 100.0, 250.0]).is_nan());
+    for (p, kept) in [
+        ([700.0, 800.0, 250.0], true),
+        ([700.0, 100.0, 250.0], true),
+        ([300.0, 800.0, 250.0], false),
+        ([300.0, 100.0, 250.0], false),
+    ] {
+        let value = frame_at(&engine, "A", 0, p);
+        assert_eq!(value.is_finite(), kept, "{p:?}: frame 0 of A is {value}");
+    }
+    // Python: 310.0 at (700, 800) and (900, 800), 250.0 at (300, 800), (700, 400), (300, 400),
+    // (700, 100) and (300, 100)
+    for (x, y, expected) in [
+        (700.0, 800.0, 310.0),
+        (900.0, 800.0, 310.0),
+        (300.0, 800.0, 250.0),
+        (700.0, 400.0, 250.0),
+        (300.0, 400.0, 250.0),
+        (700.0, 100.0, 250.0),
+        (300.0, 100.0, 250.0),
+    ] {
+        assert_depth(&engine, "B abuts D", x, y, expected, 3.0);
+    }
+}
+
+#[test]
+fn s4_a_displaced_abutting_fault_keeps_its_mask_and_its_displacement() {
+    // SC-012: C displaces A, and A abuts B.
+    let text = recipe_of(
+        vec![
+            fault_b(),
+            with_keys(a_abutting(&[("B", 1)]), json!({"faults": ["C"]})),
+            fault_y200("C", 30.0),
+        ],
+        &["B", "A", "C"],
+        foliation_with(&["A", "B", "C"]),
+    );
+    let (engine, report) = built_with_report(&text);
+    assert!(report.blocked.is_empty(), "blocked: {:?}", report.blocked);
+    assert!(report.not_built_events.is_empty());
+    let (kept, other) = kept_and_other(1);
+    assert!(frame_at(&engine, "A", 0, kept).is_finite());
+    assert!(frame_at(&engine, "A", 0, other).is_nan());
+    let index = chain_index(&report, "A");
+    let points = [kept, other, [700.0, 400.0, 250.0], [900.0, 800.0, 150.0]];
+    let flat: Vec<f64> = points.iter().flatten().copied().collect();
+    let found = engine.evaluate_fault_displacement("A", &flat).expect("A");
+    let chain = engine.snapshot().chain.displacement(index, &points);
+    assert_eq!(found, chain);
+    assert_eq!(found[1], 0.0, "no displacement on the other side");
+    // Python: 327.42, 249.96, 257.01, 252.04, 335.38, 250.4, 250.75
+    for (x, y, expected) in [
+        (700.0, 800.0, 327.42),
+        (300.0, 800.0, 249.96),
+        (700.0, 400.0, 257.01),
+        (300.0, 400.0, 252.04),
+        (900.0, 800.0, 335.38),
+        (700.0, 100.0, 250.4),
+        (300.0, 100.0, 250.75),
+    ] {
+        assert_depth(&engine, "A displaced by C", x, y, expected, 3.0);
+    }
+}
+
+/// The recipe text of abut(1) with the method `a_method` for A, `b_method` for B and
+/// `f_method` for F.
+fn abut_methods(a_method: &str, b_method: &str, f_method: &str) -> String {
+    recipe_of(
+        vec![
+            with_setting(fault_b(), "interpolatortype", json!(b_method)),
+            with_setting(a_abutting(&[("B", 1)]), "interpolatortype", json!(a_method)),
+        ],
+        &["B", "A"],
+        with_setting(
+            foliation_with(&["A", "B"]),
+            "interpolatortype",
+            json!(f_method),
+        ),
+    )
+}
+
+/// Check abut(1) with the methods `a`, `b` and `f`. Python: 310.0 for the horizon at (700, 800)
+/// with FDI. SC-007.
+fn check_methods(a: &str, b: &str, f: &str) {
+    let engine = built(&abut_methods(a, b, f));
+    let label = format!("A {a}, B {b}, F {f}");
+    let (kept, other) = kept_and_other(1);
+    assert!(frame_at(&engine, "A", 0, kept).is_finite(), "{label}: kept");
+    assert!(frame_at(&engine, "A", 0, other).is_nan(), "{label}: other");
+    assert_depth(&engine, &label, 700.0, 800.0, 310.0, 5.0);
+}
+
+#[test]
+fn s4_the_abut_works_with_a_pli_fault_a() {
+    check_methods("PLI", "FDI", "FDI");
+}
+
+#[test]
+fn s4_the_abut_works_with_a_p2_fault_b() {
+    check_methods("FDI", "P2", "FDI");
+}
+
+#[test]
+fn s4_the_abut_works_with_a_pli_foliation() {
+    check_methods("FDI", "FDI", "PLI");
+}
+
+#[test]
+fn s4_the_abut_works_with_a_p2_foliation() {
+    check_methods("FDI", "FDI", "P2");
+}
+
+#[test]
+fn s4_an_abutting_fault_with_no_displacement_applies_its_mask_and_moves_nothing() {
+    let text = recipe_of(
+        vec![
+            fault_b(),
+            with_keys(
+                fault_a_with(0.0),
+                json!({"abuts": [{"fault": "B", "side": 1}]}),
+            ),
+        ],
+        &["B", "A"],
+        foliation_with(&["A", "B"]),
+    );
+    let engine = built(&text);
+    let (kept, other) = kept_and_other(1);
+    assert!(frame_at(&engine, "A", 0, kept).is_finite());
+    assert!(frame_at(&engine, "A", 0, other).is_nan());
+    // Python: 250.0 at each point, because the displacement is 0.
+    for (x, y) in [
+        (700.0, 800.0),
+        (300.0, 800.0),
+        (700.0, 400.0),
+        (300.0, 400.0),
+    ] {
+        assert_depth(&engine, "A with displacement 0", x, y, 250.0, 3.0);
     }
 }

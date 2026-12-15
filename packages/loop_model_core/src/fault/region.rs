@@ -31,16 +31,19 @@ pub enum Region {
         /// A NaN field value is outside the region in the two cases.
         sign: bool,
     },
-    /// The side of an abutting fault, as seen from the abutted fault.
-    /// The region has no value where the abutting fault has no value.
+    /// The kept side of an abutted fault (spec 023). The region contains a point where
+    /// coordinate 0 of `fault` has the sign of the side. Where that value is not a number,
+    /// the plane through `centre` with the unit `normal` gives the side, with the sign of
+    /// the field: (point - centre) . normal. Python uses the opposite sign there (spec 019
+    /// FR-002, item 7).
     Abut {
-        /// True for the positive side of the abutting fault.
+        /// True for side 1 (the positive side of the abutted fault).
         positive: bool,
-        /// The index of the abutting fault in the chain.
+        /// The index of the abutted fault in the chain.
         fault: usize,
-        /// The direction vector of the side test outside the support of the abutting fault.
+        /// The unit normal of the abutted fault.
         normal: [f64; 3],
-        /// The reference point of the side test outside the support of the abutting fault.
+        /// The centre of the abutted fault.
         centre: [f64; 3],
     },
 }
@@ -97,7 +100,33 @@ impl Region {
                 let v = field.value(q);
                 if *sign { v <= *value } else { v >= *value }
             }
-            Region::Abut { .. } => todo!(),
+            Region::Abut {
+                positive,
+                fault,
+                normal,
+                centre,
+            } => {
+                // An abut region does not take `restored`: the abutted fault is read with no fault restored.
+                let heap;
+                let none: &[bool] = if restored.len() <= 64 {
+                    &[false; 64][..restored.len()]
+                } else {
+                    heap = vec![false; restored.len()];
+                    &heap
+                };
+                let eps = chain.block.side_epsilon;
+                let mut val = force_side(
+                    chain.frame_value(*fault, 0, p, sides, none),
+                    sides[*fault],
+                    eps,
+                );
+                // Outside the support of the abutted fault, the plane gives the side.
+                if val.is_nan() {
+                    let d = (0..3).map(|i| (p[i] - centre[i]) * normal[i]).sum::<f64>();
+                    val = force_side(d, sides[*fault], eps);
+                }
+                if *positive { val > 0.0 } else { val < 0.0 }
+            }
         }
     }
 }
@@ -225,6 +254,7 @@ mod tests {
     fn abut_region_forces_the_side() {
         let sides = [Side::Hanging, Side::Free];
         assert!(contains(true, [4.0, 8.0, 5.0], &sides));
+        assert!(!contains(false, [4.0, 8.0, 5.0], &sides));
     }
 
     #[test]

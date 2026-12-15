@@ -309,6 +309,28 @@ fn path_error<E: std::fmt::Display>(
     recipe_error(&path, e.inner().to_string())
 }
 
+/// The name of a feature and its abut entries, as `check_abut_sides` reads them.
+type AbutFeature<'a> = (Option<&'a str>, Vec<(Option<&'a str>, bool)>);
+
+/// Check that each abut entry of each feature has a side. `features` has one
+/// item for each feature: its name and its abut entries. An abut entry is the
+/// name of the fault that is abutted and a flag that is true if the entry has
+/// the key `side`. An entry that is not a map has the flag true, so that the
+/// typed read gives its error. The first entry with no side gives an error.
+fn check_abut_sides(features: &[AbutFeature<'_>]) -> Result<(), ModelError> {
+    for (k, (name, abuts)) in features.iter().enumerate() {
+        if let Some(j) = abuts.iter().position(|(_, has_side)| !has_side) {
+            let a = name.unwrap_or("?");
+            let b = abuts[j].0.unwrap_or("?");
+            return Err(recipe_error(
+                &format!("model.features[{k}].abuts[{j}]"),
+                format!("the fault '{a}' abuts the fault '{b}' with no side; give side 1 or -1"),
+            ));
+        }
+    }
+    Ok(())
+}
+
 /// Read version 3 text. `json` is true for JSON and false for YAML.
 /// Version 2 gives `RecipeVersion`.
 pub fn parse_history(text: &str, json: bool) -> Result<HistoryRecipe, ModelError> {
@@ -319,6 +341,34 @@ pub fn parse_history(text: &str, json: bool) -> Result<HistoryRecipe, ModelError
             value.get("schema").and_then(serde_json::Value::as_str),
             value.get("version").and_then(serde_json::Value::as_u64),
         )?;
+        let features: Vec<AbutFeature<'_>> = value
+            .pointer("/model/features")
+            .and_then(serde_json::Value::as_array)
+            .map(|items| {
+                items
+                    .iter()
+                    .map(|f| {
+                        let abuts = f
+                            .get("abuts")
+                            .and_then(serde_json::Value::as_array)
+                            .map(|a| {
+                                a.iter()
+                                    .map(|e| match e.as_object() {
+                                        Some(m) => (
+                                            m.get("fault").and_then(serde_json::Value::as_str),
+                                            m.contains_key("side"),
+                                        ),
+                                        None => (None, true),
+                                    })
+                                    .collect()
+                            })
+                            .unwrap_or_default();
+                        (f.get("name").and_then(serde_json::Value::as_str), abuts)
+                    })
+                    .collect()
+            })
+            .unwrap_or_default();
+        check_abut_sides(&features)?;
         let mut de = serde_json::Deserializer::from_str(text);
         serde_path_to_error::deserialize(&mut de).map_err(|e| {
             path_error(&e, |i| {
@@ -338,6 +388,35 @@ pub fn parse_history(text: &str, json: bool) -> Result<HistoryRecipe, ModelError
             value.get("schema").and_then(serde_yaml_ng::Value::as_str),
             value.get("version").and_then(serde_yaml_ng::Value::as_u64),
         )?;
+        let features: Vec<AbutFeature<'_>> = value
+            .get("model")
+            .and_then(|m| m.get("features"))
+            .and_then(serde_yaml_ng::Value::as_sequence)
+            .map(|items| {
+                items
+                    .iter()
+                    .map(|f| {
+                        let abuts = f
+                            .get("abuts")
+                            .and_then(serde_yaml_ng::Value::as_sequence)
+                            .map(|a| {
+                                a.iter()
+                                    .map(|e| match e.as_mapping() {
+                                        Some(_) => (
+                                            e.get("fault").and_then(serde_yaml_ng::Value::as_str),
+                                            e.get("side").is_some(),
+                                        ),
+                                        None => (None, true),
+                                    })
+                                    .collect()
+                            })
+                            .unwrap_or_default();
+                        (f.get("name").and_then(serde_yaml_ng::Value::as_str), abuts)
+                    })
+                    .collect()
+            })
+            .unwrap_or_default();
+        check_abut_sides(&features)?;
         let de = serde_yaml_ng::Deserializer::from_str(text);
         serde_path_to_error::deserialize(de).map_err(|e| {
             path_error(&e, |i| {

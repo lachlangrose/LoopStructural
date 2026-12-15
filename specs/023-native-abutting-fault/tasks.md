@@ -61,7 +61,7 @@
     `#[cfg(test)] mod tests` in `region.rs`: a helper `field(origin, n, f)` that makes `SupportField::Grid(GridField { grid: StructuredGrid3D::new(origin, n, [1.0; 3]), frame: None, values })` (copy `field` of the `restore.rs` tests). Chain: fault 0 = B, coordinate 0 = `x - 5` on a grid with origin [3, 0, 0], 5 x 11 x 11 nodes (so x in 3 to 7; NaN outside), coordinates 1, 2 = y, z; fault 1 = A on origin [0; 3], 11 x 11 x 11 nodes, coordinate 0 = `y - 8`, `regions[0] = [Region::Abut { positive, fault: 0, normal: [1.0, 0.0, 0.0], centre: [5.0, 0.0, 0.0] }]`. `BlockSettings` as the `restore.rs` test.
     Expected: (8, 8, 5): side 1 contains, side -1 not. (2, 8, 5): side 1 not, side -1 contains. (6, 4, 5): side 1 contains. (5, 4, 5) (value 0): neither. A NaN point: neither. `Region::Sign { positive: true, fault: 0, vector: Some([1,0,0]), point: Some([5,0,0]) }` at (8, 8, 5): does not contain. `chain.frame_value(1, 0, (2, 8, 5))` is NaN for side 1, and coordinates 1, 2 are finite there; `chain.displacement(1, ..)` is 0 there. With `sides[0] = Side::Hanging` at (4, 8, 5): side 1 contains.
 
-- [ ] T003 [US1] [M] Implement the `Region::Abut` arm (plan D1).
+- [x] T003 [US1] [M] Implement the `Region::Abut` arm (plan D1).
   - Files: `packages/loop_model_core/src/fault/region.rs`
   - Needs: T002
   - Wave: 3
@@ -80,7 +80,7 @@
     `abut_with_no_side_names_the_faults_yaml` and `..._json`: `parse_history(text, json)` gives `ModelError::Recipe { path, reason }` with `path == "model.features[k].abuts[0]"` (k = index of A) and `reason` that contains `'A'`, `'B'` and "no side".
     `abut_with_side_2_keeps_the_present_error`: `side: 2` gives a reason that contains "side must be 1 or -1".
 
-- [ ] T005 [US1] [M] Implement `check_abut_sides` in `parse_history` (plan D2).
+- [x] T005 [US1] [M] Implement `check_abut_sides` in `parse_history` (plan D2).
   - Files: `packages/loop_model_core/src/history/mod.rs`
   - Needs: T004
   - Wave: 3
@@ -113,7 +113,7 @@
     `update_fault.rs`: the comment above `UNCUT_CASES` becomes "`ex_fault_2_fault_network` is in `tests/golden_abutting_fault.rs` (spec 023)."
     A test that is about an abut, not about a blocked link: do not change it; list it in the task result.
 
-- [ ] T008 [US1] [M] Remove `abuts` from the blocked rule and give the block reason (plan D3).
+- [x] T008 [US1] [M] Remove `abuts` from the blocked rule and give the block reason (plan D3).
   - Files: `packages/loop_model_core/src/instructions/mod.rs`, `packages/loop_model_core/src/api.rs`
   - Needs: T006, T007
   - Wave: 3
@@ -125,7 +125,7 @@
 
 ## Phase 5: Stage S4, masks in the build (US1, US2, US4)
 
-- [ ] T009 [US1] [M] Test: the build of abutting faults, the masks, the queries and the warning (FR-001, FR-002, FR-004, FR-006, FR-007, FR-010, FR-011, FR-013, FR-017, SC-004 stated, SC-006, SC-007, SC-010, SC-011, SC-012).
+- [x] T009 [US1] [M] Test: the build of abutting faults, the masks, the queries and the warning (FR-001, FR-002, FR-004, FR-006, FR-007, FR-010, FR-011, FR-013, FR-017, SC-004 stated, SC-006, SC-007, SC-010, SC-011, SC-012).
   - Files: `packages/loop_model_core/tests/update_abutting_fault.rs`
   - Needs: T006
   - Wave: 3
@@ -218,7 +218,7 @@
     Maintainer answer (plan "Answers"): the D10 axes give 0 cells outside the support of `fault_b`. Change only `fault_b` (smaller axes, e.g. major 300, minor 100, intermediate 300, and data rows near its centre, more than a few units from y = 600) until Python gives: (a) cells with `nan::fault_b__0`; (b) cells where `fault_a` has a value on one side of `fault_b` and none on the other; (c) no constraint row of a fault (centre rows too) within a few units of the other fault surface; (d) check points on both sides of x = 500. After a few failed tries, stop and report the closest axes. Report the final axes and counts.
     Write with `python -m tests.model_golden.regenerate --write --reason "spec 023: abutting fault with a displacement" --case an_abutting_fault`. If no grid cell has `nan::fault_b__0` true, STOP and report. The pull request needs the line `Golden-reference-reason: <text>`: say it in the task result.
 
-- [ ] T018 [US1] [S] Test: the instructions of `fault_1` and `fault_2` of `ex_fault_2_fault_network` against Python (SC-001).
+- [x] T018 [US1] [S] Test: the instructions of `fault_1` and `fault_2` of `ex_fault_2_fault_network` against Python (SC-001).
   - Files: `packages/loop_model_core/tests/instructions_fault.rs`
   - Needs: T016
   - Wave: 3
@@ -226,7 +226,7 @@
   - Context: The macro block of golden rows is at about line 506 of `tests/instructions_fault.rs`; each row has the form `golden_support_ex_fault_4_minor_axis_6, golden_ex_fault_4_minor_axis_6: "ex_fault_4_minor_axis_6", "fault";`.
     Add 2 rows in the same form: `golden_support_ex_fault_2_fault_1, golden_ex_fault_2_fault_1: "ex_fault_2_fault_network", "fault_1";` and `golden_support_ex_fault_2_fault_2, golden_ex_fault_2_fault_2: "ex_fault_2_fault_network", "fault_2";`. Change nothing else.
 
-- [ ] T019 [US1] [M] Test: the masks and the surfaces of `ex_fault_2_fault_network`, and the golden case `an_abutting_fault` (SC-002, SC-003, SC-004).
+- [x] T019 [US1] [M] Test: the masks and the surfaces of `ex_fault_2_fault_network`, and the golden case `an_abutting_fault` (SC-002, SC-003, SC-004).
   - Files: `packages/loop_model_core/tests/golden_abutting_fault.rs`
   - Needs: T017
   - Wave: 3

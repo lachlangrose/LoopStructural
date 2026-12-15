@@ -75,8 +75,8 @@ mod engine {
     use crate::history::{GroupMode, History, HistoryRecipe, parse_history};
     use crate::impact::{Effect, Impact};
     use crate::instructions::{
-        FaultInstructions, blocked_features, buildable_foliation, fault_instructions, group_seeds,
-        make_job, method_class,
+        FaultInstructions, abut_block_reasons, blocked_features, buildable_foliation,
+        fault_instructions, group_seeds, make_job, method_class,
     };
     use crate::load::{empty_model, model_from_fields, recipe_digest};
     use crate::mesh::field::{FieldEval, SupportField};
@@ -1079,6 +1079,9 @@ mod engine {
                 report.not_built_events = unsupported_events(&self.definition, true);
                 seeds = group_seeds(&self.definition);
                 blocked = blocked_features(self.recipe(), &seeds);
+                report
+                    .warnings
+                    .extend(abut_block_reasons(self.recipe(), &blocked));
                 native = Some(self.build_native(
                     &mut report,
                     &mut indices,
