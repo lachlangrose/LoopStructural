@@ -64,8 +64,8 @@
     {
       "wave": 10,
       "base": "d7a46b1bd2241b2a279bfc9a1e8e0f4cf8e2a39a",
-      "commit": null,
-      "review": null
+      "commit": "07fe4fcf8e63197415279cd07038278a0e9d40ff",
+      "review": "pass"
     }
   ],
   "runs": {
@@ -258,7 +258,7 @@
     ]
   },
   "findings": {
-    "found": 21,
+    "found": 25,
     "rejected": 2,
     "dropped": 0,
     "fixed": 5,
@@ -276,7 +276,11 @@
       "W7 T012: element_samples panics on step 0 (step_by(0)); caller must keep step >= 1",
       "W8 T016: P2 fault mesh is built twice (first-use, then sorted numbering)",
       "W8 T013: chain_index by recipe position matches the engine only for faults in recipe order (one-fault fixtures today)",
-      "W9 T018: build.rs uses the literal \"scaled_stop\", not the constant SCALED_STOP"
+      "W9 T018: build.rs uses the literal \"scaled_stop\", not the constant SCALED_STOP",
+      "W10 T022: load.rs doc line 496 is long and joins 2 sentences",
+      "W10 T023: mesh_fault_times.py rust_once IndexError on empty stderr",
+      "W10 T023: mesh_fault_times.py python_once loses caught warnings on a failed build",
+      "W10 T023: measurements.md names the base commit d7a46b1b, not the commit with the example and script"
     ],
     "notes": [
       "W9: 2 minors rejected as decided (scaled_stop not in caps.settings, accepted in plan Answers; check_frame and recipe ids test changes, decided by the managing session)"
