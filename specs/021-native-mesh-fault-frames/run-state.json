@@ -66,6 +66,12 @@
       "base": "d7a46b1bd2241b2a279bfc9a1e8e0f4cf8e2a39a",
       "commit": "07fe4fcf8e63197415279cd07038278a0e9d40ff",
       "review": "pass"
+    },
+    {
+      "wave": 11,
+      "base": "307110044c29159bb133556ddd6b546815504069",
+      "commit": null,
+      "review": null
     }
   ],
   "runs": {
@@ -253,6 +259,12 @@
     "T023": [
       {
         "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T024": [
+      {
+        "model": "haiku",
         "result": "pass"
       }
     ]
