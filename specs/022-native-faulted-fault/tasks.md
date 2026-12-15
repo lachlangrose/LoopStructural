@@ -66,7 +66,7 @@
     `sc015_edit_that_breaks_the_level_rule_fails` and `sc015_edit_that_makes_a_cycle_fails`: after `update`, make 1 pending data edit; then `edit(Edit::AddRelationship(Relationship::FaultActs { target, fault }))` gives `Err(Recipe)`; `stale()` and the saved source text (`save` to a temporary folder) are equal before and after.
     Rules: plan D1. Do not change `src/`.
 
-- [ ] T003 [US2] [M] Add the "displaces" row to `check_levels` (plan D1).
+- [x] T003 [US2] [M] Add the "displaces" row to `check_levels` (plan D1).
   - Files: `packages/loop_model_core/src/history/resolve.rs`
   - Needs: T002
   - Wave: 3
@@ -99,7 +99,7 @@
     OP3: `an_crossing_faults/zero_b/` with `fault_b` displacement 0 (instruction file only). Write nothing for an existing file unless `--force`.
     The test: keys and sizes; `order` of `fault_1` is `["fault_0"]`, of `fault_a` is `["fault_b"]`. Rules: numpy docstrings, type hints, py39, `black`.
 
-- [ ] T006 [US1] [M] Write the Python fault fields and the solved references of the 2 cases (SC-001 to SC-003).
+- [x] T006 [US1] [M] Write the Python fault fields and the solved references of the 2 cases (SC-001 to SC-003).
   - Files: `tests/native/make_faulted_fault_fixtures.py`, `tests/native/test_faulted_fault_fixtures.py`, `packages/loop_model_core/tests/data/faulted_faults/`
   - Needs: T005
   - Wave: 3
@@ -109,7 +109,7 @@
     `reference.npz`: `model_points` = cell centres of a (20, 20, 10) grid in the model box, x slowest; `ids` = `model.evaluate_model(model_points)`; `displacement::<fault>` = `model[fault].evaluate_displacement(model_points)` for each fault (model units).
     The test: arrays exist, sizes agree, some `ids` finite, some displacement not 0. Rules: numpy docstrings, type hints, py39, `black`.
 
-- [ ] T007 [US2] [M] Test: `fault_closure` and the restore of a chain of 3 hand-made faults (FR-005, FR-021, FR-022, SC-004, SC-014 part).
+- [x] T007 [US2] [M] Test: `fault_closure` and the restore of a chain of 3 hand-made faults (FR-005, FR-021, FR-022, SC-004, SC-014 part).
   - Files: `packages/loop_model_core/src/history/closure.rs`
   - Needs: T004
   - Wave: 3
@@ -161,7 +161,7 @@
 
 ## Phase 5: Stage S4, build and links (US1, US2)
 
-- [ ] T012 [US1] [M] Test: the build of faulted faults, chains, queries, warnings and edges (FR-001, FR-002, FR-005, FR-006, FR-008, FR-021 to FR-024, SC-009, SC-013, SC-014).
+- [x] T012 [US1] [M] Test: the build of faulted faults, chains, queries, warnings and edges (FR-001, FR-002, FR-005, FR-006, FR-008, FR-021 to FR-024, SC-009, SC-013, SC-014).
   - Files: `packages/loop_model_core/tests/update_faulted_fault.rs`
   - Needs: T009
   - Wave: 3

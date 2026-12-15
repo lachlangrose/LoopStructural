@@ -38,6 +38,17 @@ The keys of a ``<fault>.json`` file are:
 - ``restored``: the 3 tables of each coordinate after ``add_data_to_interpolator`` (local
   frame): ``value``, ``gradient``, ``normal`` and ``tangent``.
 
+Each case folder also holds two ``.npz`` files. They come from the model that the version 2
+recipe gives (``reload_model``), solved once:
+
+- ``faults.fields.npz``: the solved fields of the displacing faults (``DISPLACING``) in the
+  format of ``save_solved_fields``: ``<fault>__0``, ``<fault>__1`` and ``<fault>__2``. The
+  digest is the one of ``recipe.v3.yaml``. It has no field of a faulted fault.
+- ``reference.npz``: ``model_points`` (the cell centres of a (20, 20, 10) grid in the model
+  box, x slowest), ``ids`` (``model.evaluate_model``) and ``displacement::<fault>``
+  (``model[fault].evaluate_displacement``, model units) for each fault of ``DISPLACING`` and
+  ``CASES``.
+
 The script writes nothing for a file that exists, unless you give ``--force``.
 
 Run it from the repository root:
@@ -58,7 +69,7 @@ import numpy as np
 import pandas as pd
 
 from LoopStructural.modelling.core import _native_build
-from LoopStructural.modelling.core._recipe_io import read_recipe_file
+from LoopStructural.modelling.core._recipe_io import read_recipe_file, recipe_digest
 from LoopStructural.modelling.core._recipe_loader import model_from_recipe
 from LoopStructural.modelling.core.geological_model import GeologicalModel
 from LoopStructural.utils._fault_block import cutters_first, with_cutters
@@ -76,6 +87,13 @@ CASES = {
     "cutting_faults": ["fault_1"],
     "an_crossing_faults": ["fault_a"],
 }
+#: Name of the case -> names of its displacing faults (the faults with no ``faults`` list).
+DISPLACING = {
+    "cutting_faults": ["fault_0"],
+    "an_crossing_faults": ["fault_b"],
+}
+#: The grid of the reference points: the cells in x, y and z.
+REFERENCE_CELLS = (20, 20, 10)
 #: The case that also has the folder ``zero_b``, and the fault of that folder.
 ZERO_CASE = "an_crossing_faults"
 ZERO_FOLDER = "zero_b"
@@ -574,6 +592,108 @@ def _run_case(case: str, out: pathlib.Path, force: bool) -> None:
                 _write_json(path, build_fault_file(zero, fault), True)
 
 
+def reference_points(model: GeologicalModel) -> np.ndarray:
+    """Return the cell centres of the reference grid in the model box.
+
+    Parameters
+    ----------
+    model : GeologicalModel
+        The model.
+
+    Returns
+    -------
+    numpy.ndarray
+        The points, shape (4000, 3), with x slowest and z fastest.
+    """
+    box = model.bounding_box
+    axes = [
+        box.origin[i] + (np.arange(n) + 0.5) * (box.maximum[i] - box.origin[i]) / n
+        for i, n in enumerate(REFERENCE_CELLS)
+    ]
+    grid = np.meshgrid(*axes, indexing="ij")
+    return np.stack([g.ravel() for g in grid], axis=1)
+
+
+def build_fields_file(model: GeologicalModel, case: str, path: pathlib.Path) -> None:
+    """Write the solved fields of the displacing faults of a case.
+
+    Parameters
+    ----------
+    model : GeologicalModel
+        The model that the recipe gives, solved.
+    case : str
+        A name of ``CASES``.
+    path : pathlib.Path
+        The ``faults.fields.npz`` file. The digest is the one of ``recipe.v3.yaml`` in the
+        folder of the case.
+    """
+    arrays: dict = {}
+    fields: dict = {}
+    for name, builder in fixtures._field_builders(model, DISPLACING[case]).items():
+        arrays[name] = np.asarray(builder.interpolator.c, dtype=np.float64)
+        fields[name] = {
+            "support_type": type(builder.interpolator.support).__name__,
+            **fixtures._structured_info(builder.interpolator.support, arrays[name]),
+        }
+    recipe = read_recipe_file(path.parent / "recipe.v3.yaml")
+    metadata = {
+        "schema": "LoopStructural.SolvedFields",
+        "version": 1,
+        "recipe_sha256": recipe_digest(recipe),
+        "fields": fields,
+        "folds": {},
+    }
+    arrays["__metadata__"] = np.asarray(json.dumps(metadata))
+    np.savez_compressed(path, **arrays)
+
+
+def build_reference(model: GeologicalModel, case: str, path: pathlib.Path) -> None:
+    """Write the Python ids and displacements of a case at the reference points.
+
+    Parameters
+    ----------
+    model : GeologicalModel
+        The model that the recipe gives, solved.
+    case : str
+        A name of ``CASES``.
+    path : pathlib.Path
+        The ``reference.npz`` file.
+    """
+    points = reference_points(model)
+    arrays = {"model_points": points, "ids": np.asarray(model.evaluate_model(points), float)}
+    for fault in DISPLACING[case] + CASES[case]:
+        arrays[f"displacement::{fault}"] = np.asarray(
+            model[fault].evaluate_displacement(points), dtype=float
+        )
+    np.savez_compressed(path, **arrays)
+
+
+def _run_fields(case: str, out: pathlib.Path, force: bool) -> None:
+    """Write ``faults.fields.npz`` and ``reference.npz`` of one case.
+
+    Parameters
+    ----------
+    case : str
+        A name of ``CASES``.
+    out : pathlib.Path
+        Output folder.
+    force : bool
+        If true, write the files that exist.
+    """
+    folder = out / case
+    fields, reference = folder / "faults.fields.npz", folder / "reference.npz"
+    if not force and fields.exists() and reference.exists():
+        return
+    model = reload_model(build_case_model(case))
+    model.update()
+    if force or not fields.exists():
+        build_fields_file(model, case, fields)
+        print(f"wrote {fields}")
+    if force or not reference.exists():
+        build_reference(model, case, reference)
+        print(f"wrote {reference}")
+
+
 def main(out: pathlib.Path = OUT, force: bool = False) -> int:
     """Write the files of the faulted fault cases.
 
@@ -591,6 +711,7 @@ def main(out: pathlib.Path = OUT, force: bool = False) -> int:
     """
     for case in CASES:
         _run_case(case, out, force)
+        _run_fields(case, out, force)
     return 0
 
 

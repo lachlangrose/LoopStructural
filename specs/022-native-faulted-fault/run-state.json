@@ -8,12 +8,18 @@
     {
       "wave": 1,
       "base": "171ecb5c",
-      "commit": null,
-      "review": null
+      "commit": "620acf34",
+      "review": "n/a (record only)"
     },
     {
       "wave": 2,
       "base": "171ecb5c",
+      "commit": "5622f44d",
+      "review": "pass"
+    },
+    {
+      "wave": 3,
+      "base": "5622f44d",
       "commit": null,
       "review": null
     }
@@ -21,8 +27,8 @@
   "runs": {
     "T001": [
       {
-        "model": "orchestrator",
-        "result": "in progress"
+        "model": "orchestrator (commands only)",
+        "result": "pass"
       }
     ],
     "T002": [
@@ -58,13 +64,40 @@
         "model": "sonnet",
         "result": "pass"
       }
+    ],
+    "T003": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T006": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T007": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T012": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
     ]
   },
   "findings": {
-    "found": 0,
+    "found": 2,
     "rejected": 0,
     "dropped": 0,
     "fixed": 0,
-    "open_minor": []
+    "open_minor": [
+      "wave 2 T005: test_faulted_fault_fixtures.py does not assert order == [] for zero_b/fault_a.json",
+      "wave 2 T009: s3_instructions_after_... chain_index relies on the build order of report.built"
+    ]
   }
 }

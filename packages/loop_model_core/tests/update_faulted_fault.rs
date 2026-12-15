@@ -13,6 +13,8 @@ use common::recipe_text_raw;
 use loop_interpolation_core::StandardFactory;
 use loop_model_core::api::{LoadOptions, Model};
 use loop_model_core::error::ModelError;
+use loop_model_core::fault::Side;
+use loop_model_core::mesh::field::FieldEval;
 use serde_json::json;
 
 /// The dip of the fault A, in degrees.
@@ -376,4 +378,461 @@ fn s3_a_blocked_displacing_fault_blocks_the_faulted_fault() {
         root.to_string()
     };
     assert_stays_blocked(&text, &["A", "B"]);
+}
+
+// ---- the build of faulted faults (spec 022, stage S4) ----
+
+/// The text of `entry` with more keys in its `settings`. `keys` is a JSON object.
+fn with_settings(entry: String, keys: serde_json::Value) -> String {
+    let mut value: serde_json::Value = serde_json::from_str(&entry).expect("entry");
+    let settings = value["settings"].as_object_mut().expect("settings");
+    for (key, item) in keys.as_object().expect("keys") {
+        settings.insert(key.clone(), item.clone());
+    }
+    value.to_string()
+}
+
+/// The chain index of the fault `name`. `faults` has the names of all faults of the model.
+fn fault_index(report: &loop_model_core::api::UpdateReport, name: &str, faults: &[&str]) -> usize {
+    report
+        .built
+        .iter()
+        .filter(|n| faults.contains(&n.as_str()))
+        .position(|n| n == name)
+        .expect("the fault is built")
+}
+
+/// The text of `text` with the key `faults` of the feature `name` set to `list`.
+fn set_faults(text: &str, name: &str, list: &[&str]) -> String {
+    let mut root: serde_json::Value = serde_json::from_str(text).expect("recipe text");
+    for feature in root["model"]["features"].as_array_mut().expect("features") {
+        if feature["name"] == name {
+            feature["faults"] = json!(list);
+        }
+    }
+    root.to_string()
+}
+
+/// The text of `text` with the key `faults` of the feature `name` removed.
+fn remove_faults(text: &str, name: &str) -> String {
+    let mut root: serde_json::Value = serde_json::from_str(text).expect("recipe text");
+    for feature in root["model"]["features"].as_array_mut().expect("features") {
+        if feature["name"] == name {
+            feature.as_object_mut().expect("object").remove("faults");
+        }
+    }
+    root.to_string()
+}
+
+/// The text of `text` with the fault entries `faults` as more features. Each fault gets a
+/// history event after the events that exist.
+fn add_faults(text: &str, faults: &[String]) -> String {
+    let mut root: serde_json::Value = serde_json::from_str(text).expect("recipe text");
+    for entry in faults {
+        let entry: serde_json::Value = serde_json::from_str(entry).expect("entry");
+        let name = entry["name"].clone();
+        root["model"]["features"]
+            .as_array_mut()
+            .expect("features")
+            .push(entry);
+        root["model"]["history"]
+            .as_array_mut()
+            .expect("history")
+            .push(json!({"kind": "fault", "feature": name, "acts_on": []}));
+    }
+    root.to_string()
+}
+
+/// A vertical fault with the normal [0, 1, 0] through (500, `y`, 500). Its data are on the
+/// plane. A displacement along z does not move the plane, so the other faults of the same
+/// kind do not change its data.
+fn parallel_fault(name: &str, y: f64, displacement: f64) -> String {
+    planar(
+        name,
+        [500.0, y, 500.0],
+        [0.0, 1.0, 0.0],
+        [0.0, 0.0, 1.0],
+        90.0,
+        displacement,
+        &[[200.0, y, 500.0], [800.0, y, 500.0]],
+    )
+}
+
+/// A foliation with flat layers and the faults `faults`. It has no data on a fault side.
+fn flat_foliation(name: &str, faults: &[&str]) -> String {
+    let mut rows = Vec::new();
+    for value in [300.0, 500.0, 700.0] {
+        for x in [100.0, 500.0, 900.0] {
+            for y in [100.0, 500.0, 900.0] {
+                rows.push(json!([x, y, value, value, null, null, null]));
+            }
+        }
+    }
+    rows.push(json!([500.0, 100.0, 500.0, null, 0, 0, 1]));
+    json!({
+        "kind": "foliation",
+        "name": name,
+        "faults": faults,
+        "settings": {"nelements": 1000, "interpolatortype": "FDI"},
+        "data_source": {
+            "kind": "inline",
+            "dataframe": {
+                "columns": ["X", "Y", "Z", "val", "nx", "ny", "nz"],
+                "data": rows,
+            },
+        },
+    })
+    .to_string()
+}
+
+/// The chain C, B, A of one level: A has the list [B], B has the list [C]. The history is
+/// A, B, C.
+fn chain_text() -> String {
+    let c = planar(
+        "C",
+        [300.0, 500.0, 500.0],
+        [1.0, 0.0, 0.0],
+        [0.0, 0.0, 1.0],
+        90.0,
+        THROW_B,
+        &[[300.0, 200.0, 500.0], [300.0, 500.0, 200.0]],
+    );
+    let text = add_faults(&crossing(), &[c]);
+    set_faults(&text, "B", &["C"])
+}
+
+/// Two worlds points are equal. Two NaN are equal.
+#[track_caller]
+fn assert_same(a: f64, b: f64, what: &str) {
+    assert!(
+        (a.is_nan() && b.is_nan()) || (a - b).abs() <= 1e-9 * (1.0 + a.abs().max(b.abs())),
+        "{what}: {a} and {b}"
+    );
+}
+
+/// Some points inside the support of the fault A.
+const PROBES: [[f64; 3]; 4] = [
+    [550.0, 600.0, 450.0],
+    [450.0, 300.0, 520.0],
+    [600.0, 700.0, 560.0],
+    [400.0, 400.0, 480.0],
+];
+
+#[test]
+fn s4_a_faulted_fault_is_built_after_its_displacing_fault() {
+    let mut engine = engine(&crossing());
+    let report = engine.update().expect("update");
+    let pos = |name: &str| report.built.iter().position(|n| n == name).expect(name);
+    assert!(pos("B") < pos("A"), "built: {:?}", report.built);
+    assert!(
+        report.not_built_events.is_empty(),
+        "{:?}",
+        report.not_built_events
+    );
+    assert!(report.blocked.is_empty(), "{:?}", report.blocked);
+    let chain = &engine.snapshot().chain;
+    assert_eq!(chain.faults.len(), 2);
+    assert!(
+        chain.faults[fault_index(&report, "B", &["A", "B"])]
+            .cutters
+            .is_empty()
+    );
+}
+
+#[test]
+fn s4_the_slot_feature_of_a_fault_is_restored_through_its_cutters() {
+    let mut engine = engine(&crossing());
+    let report = engine.update().expect("update");
+    let (i_a, i_b) = (
+        fault_index(&report, "A", &["A", "B"]),
+        fault_index(&report, "B", &["A", "B"]),
+    );
+    let chain = &engine.snapshot().chain;
+    assert_eq!(chain.faults[i_a].cutters, vec![i_b]);
+    let free = vec![Side::Free; chain.faults.len()];
+    let none = vec![false; chain.faults.len()];
+    for p in PROBES {
+        let flat = engine.evaluate_feature("A", &p).expect("feature A");
+        let restored = chain.restore(&[i_b], p, false, &free, &none);
+        let expected = chain.faults[i_a].frame[0].value(restored);
+        assert_same(flat[0], expected, &format!("feature A at {p:?}"));
+        assert!(flat[0].is_finite(), "feature A at {p:?}");
+    }
+}
+
+#[test]
+fn s4_the_displacement_of_a_faulted_fault_is_a_part_of_the_sum() {
+    let mut engine = engine(&crossing());
+    let report = engine.update().expect("update");
+    let (i_a, i_b) = (
+        fault_index(&report, "A", &["A", "B"]),
+        fault_index(&report, "B", &["A", "B"]),
+    );
+    let chain = &engine.snapshot().chain;
+    for p in PROBES {
+        let a = engine.evaluate_fault_displacement("A", &p).expect("A");
+        let b = engine.evaluate_fault_displacement("B", &p).expect("B");
+        assert_same(a[0], chain.displacement(i_a, &[p])[0], "displacement of A");
+        assert_same(b[0], chain.displacement(i_b, &[p])[0], "displacement of B");
+        let sum = engine.evaluate_displacement(&p).expect("sum");
+        assert_same(sum[0], a[0] + b[0], &format!("sum at {p:?}"));
+        // FR-024: the frame of A has a value inside the support.
+        let frame = engine.evaluate_fault_frame("A", 1, &p).expect("frame");
+        assert!(frame[0].is_finite(), "frame 1 of A at {p:?}: {}", frame[0]);
+    }
+}
+
+#[test]
+fn s4_a_chain_of_one_level_has_the_closure_as_cutters() {
+    let mut engine = engine(&chain_text());
+    let report = engine.update().expect("update");
+    let all = ["A", "B", "C"];
+    let pos = |name: &str| report.built.iter().position(|n| n == name).expect(name);
+    assert!(
+        pos("C") < pos("B") && pos("B") < pos("A"),
+        "{:?}",
+        report.built
+    );
+    let (i_a, i_b, i_c) = (
+        fault_index(&report, "A", &all),
+        fault_index(&report, "B", &all),
+        fault_index(&report, "C", &all),
+    );
+    let chain = &engine.snapshot().chain;
+    assert_eq!(chain.faults[i_a].cutters, vec![i_c, i_b]);
+    assert_eq!(chain.faults[i_b].cutters, vec![i_c]);
+}
+
+#[test]
+fn s4_two_displacing_faults_of_one_level_put_the_later_event_first() {
+    let b1 = parallel_fault("B1", 500.0, THROW_B);
+    let b2 = parallel_fault("B2", 300.0, 20.0);
+    let a = with_keys(fault_a_entry(), json!({"faults": ["B1", "B2"]}));
+    // The history is A, B1, B2: B2 is the younger event.
+    let mut root: serde_json::Value =
+        serde_json::from_str(&recipe_text_raw(&[a, b1, b2])).expect("recipe text");
+    root["model"]["history"] = json!([
+        {"kind": "fault", "feature": "A", "acts_on": []},
+        {"kind": "fault", "feature": "B1", "acts_on": []},
+        {"kind": "fault", "feature": "B2", "acts_on": []},
+    ]);
+    let mut engine = engine(&root.to_string());
+    let report = engine.update().expect("update");
+    let all = ["A", "B1", "B2"];
+    let (i_a, i_1, i_2) = (
+        fault_index(&report, "A", &all),
+        fault_index(&report, "B1", &all),
+        fault_index(&report, "B2", &all),
+    );
+    assert_eq!(engine.snapshot().chain.faults[i_a].cutters, vec![i_2, i_1]);
+}
+
+#[test]
+fn s4_a_displacing_fault_with_displacement_0_is_not_a_cutter() {
+    let zero = crossing_with(|a, b| (a, with_keys(b, json!({"displacement": 0.0}))));
+    let mut with_list = engine(&zero);
+    let report = with_list.update().expect("update");
+    let i_a = fault_index(&report, "A", &["A", "B"]);
+    assert!(with_list.snapshot().chain.faults[i_a].cutters.is_empty());
+
+    // FR-003: with no list, the frame of A is the same.
+    let without = built(&remove_faults(&zero, "A"));
+    let mut values = Vec::new();
+    for p in PROBES {
+        for coordinate in 0..3 {
+            let a = with_list
+                .evaluate_fault_frame("A", coordinate, &p)
+                .expect("a");
+            let b = without
+                .evaluate_fault_frame("A", coordinate, &p)
+                .expect("b");
+            values.push((a[0], b[0]));
+        }
+    }
+    let (low, high) = values
+        .iter()
+        .fold((f64::MAX, f64::MIN), |(l, h), &(a, _)| (l.min(a), h.max(a)));
+    let range = (high - low).max(1.0);
+    for (a, b) in values {
+        assert!((a - b).abs() <= 1e-9 * range, "{a} and {b}");
+    }
+}
+
+#[test]
+fn s4_a_fault_with_all_data_outside_the_zone_of_its_displacing_fault_builds() {
+    // All data of A are south of B: B moves no data of A.
+    let (sin, cos) = DIP.to_radians().sin_cos();
+    let points: Vec<[f64; 3]> = [100.0, 200.0, 300.0, 400.0]
+        .iter()
+        .map(|&y| [500.0, y, 500.0])
+        .collect();
+    let a = with_keys(
+        planar(
+            "A",
+            [500.0, 500.0, 500.0],
+            [sin, 0.0, cos],
+            [cos, 0.0, -sin],
+            DIP,
+            THROW_A,
+            &points,
+        ),
+        json!({"faults": ["B"]}),
+    );
+    let mut root: serde_json::Value =
+        serde_json::from_str(&recipe_text_raw(&[fault_b(), a])).expect("recipe");
+    root["model"]["history"] = json!([
+        {"kind": "fault", "feature": "A", "acts_on": []},
+        {"kind": "fault", "feature": "B", "acts_on": []},
+    ]);
+    let mut engine = engine(&root.to_string());
+    let report = engine.update().expect("update");
+    assert!(
+        report.built.contains(&"A".to_string()),
+        "{:?}",
+        report.built
+    );
+    assert!(report.not_built_events.is_empty());
+}
+
+#[test]
+fn s4_an_erode_after_a_faulted_fault_cuts_it() {
+    let mut root: serde_json::Value = serde_json::from_str(&crossing()).expect("recipe");
+    let mut rows = Vec::new();
+    for x in [100.0, 300.0, 700.0, 900.0] {
+        for y in [150.0, 350.0, 650.0, 850.0] {
+            for z in [200.0, 500.0, 800.0] {
+                rows.push(json!(["s1", "value", x, y, z, z, null, null, null]));
+                rows.push(json!(["s1", "orientation", x, y, z, null, 0, 0, 1]));
+            }
+        }
+    }
+    let history = root["model"]["history"].as_array_mut().expect("history");
+    history.push(json!({"kind": "unconformity", "name": "e", "type": "erode"}));
+    history.push(
+        json!({"kind": "unit", "name": "s1", "id": 1, "thickness": 1000.0, "group": {
+        "name": "S", "mode": "values", "base_value": 650.0,
+        "settings": {"nelements": 1000, "interpolatortype": "FDI"}}}),
+    );
+    root["model"]["data_source"] = json!({"kind": "inline", "dataframe": {
+        "columns": ["unit", "kind", "X", "Y", "Z", "val", "nx", "ny", "nz"],
+        "data": rows,
+    }});
+    let mut engine = engine(&root.to_string());
+    let report = engine.update().expect("update");
+    assert!(
+        report.built.contains(&"A".to_string()),
+        "{:?}",
+        report.built
+    );
+    let extents = engine.extents("A").expect("extents of A");
+    assert!(!extents.is_empty());
+}
+
+/// The warnings of the report about a fault that restores a foliation too.
+fn list_warnings(report: &loop_model_core::api::UpdateReport) -> Vec<String> {
+    report
+        .warnings
+        .iter()
+        .filter(|w| w.contains("the fault B") && w.contains("does not name it"))
+        .cloned()
+        .collect()
+}
+
+#[test]
+fn s4_a_list_that_does_not_name_a_displacing_fault_gives_a_warning() {
+    let text = set_faults(&crossing(), "F", &["A"]);
+    let mut engine = engine(&text);
+    let report = engine.update().expect("update");
+    let found = list_warnings(&report);
+    assert_eq!(found.len(), 1, "{:?}", report.warnings);
+    assert!(found[0].contains("feature F"), "{}", found[0]);
+}
+
+#[test]
+fn s4_a_list_that_names_the_whole_chain_gives_no_warning() {
+    let text = set_faults(&chain_text(), "F", &["C", "B", "A"]);
+    let mut engine = engine(&text);
+    let report = engine.update().expect("update");
+    assert_eq!(list_warnings(&report).len(), 0, "{:?}", report.warnings);
+    assert!(
+        !report
+            .warnings
+            .iter()
+            .any(|w| w.contains("does not name it")),
+        "{:?}",
+        report.warnings
+    );
+}
+
+#[test]
+fn s4_a_chain_of_65_faults_builds() {
+    let count = 65;
+    let all: Vec<String> = (0..count).map(|k| format!("f{k}")).collect();
+    let mut features = Vec::new();
+    for k in 0..count {
+        // The fault k + 1 displaces the fault k.
+        let entry = parallel_fault(&all[k], 100.0 + 12.0 * k as f64, 1.0);
+        let mut entry = with_settings(entry, json!({"nelements": 500}));
+        if k + 1 < count {
+            entry = with_keys(entry, json!({"faults": [all[k + 1]]}));
+        }
+        features.push(entry);
+    }
+    features.push(flat_foliation("Fol", &["f0"]));
+    let mut root: serde_json::Value =
+        serde_json::from_str(&recipe_text_raw(&features)).expect("recipe");
+    root["model"]["history"] = json!(
+        all.iter()
+            .map(|n| json!({"kind": "fault", "feature": n, "acts_on": []}))
+            .collect::<Vec<_>>()
+    );
+    let mut engine = engine(&root.to_string());
+    let report = engine.update().expect("update");
+    let refs: Vec<&str> = all.iter().map(|s| s.as_str()).collect();
+    let i0 = fault_index(&report, "f0", &refs);
+    assert_eq!(engine.snapshot().chain.faults[i0].cutters.len(), 64);
+}
+
+#[test]
+fn s4_crossing_faults_of_mesh_methods_give_the_foliation_of_the_grid_method() {
+    // The 8 points: 2 in each block of the 2 faults, 100 m from both faults.
+    let (sin, cos) = DIP.to_radians().sin_cos();
+    let mut points = Vec::new();
+    for side_b in [-1.0, 1.0] {
+        for side_a in [-1.0, 1.0] {
+            for height in [0.0, 100.0] {
+                // The signed distance to A is (x - 500) sin + (z - 500) cos.
+                let z = 500.0 + height;
+                let x = 500.0 + (side_a * 100.0 - height * cos) / sin;
+                points.push([x, 500.0 + side_b * 100.0, z]);
+            }
+        }
+    }
+    assert_eq!(points.len(), 8);
+    let flat: Vec<f64> = points.iter().flatten().copied().collect();
+    let reference = built(&crossing())
+        .evaluate_feature("F", &flat)
+        .expect("FDI result");
+    for method in ["PLI", "P2"] {
+        let text = crossing_with(|a, b| (a, b));
+        let text = {
+            let mut root: serde_json::Value = serde_json::from_str(&text).expect("recipe");
+            for feature in root["model"]["features"].as_array_mut().expect("features") {
+                if feature["kind"] == "fault" {
+                    feature["settings"]["interpolatortype"] = json!(method);
+                }
+            }
+            root.to_string()
+        };
+        let mut engine = engine(&text);
+        engine.update().expect("update");
+        let found = engine.evaluate_feature("F", &flat).expect("F");
+        for (i, (a, b)) in found.iter().zip(&reference).enumerate() {
+            assert!(
+                (a - b).abs() <= 1e-2 * 80.0,
+                "{method}: point {:?}: {a} and the FDI value {b}",
+                points[i]
+            );
+        }
+    }
 }

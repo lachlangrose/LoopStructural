@@ -6,6 +6,8 @@ import importlib.util
 import json
 from pathlib import Path
 
+import numpy as np
+
 SCRIPT = Path(__file__).resolve().parent / "make_faulted_fault_fixtures.py"
 _spec = importlib.util.spec_from_file_location("make_faulted_fault_fixtures", SCRIPT)
 fixtures = importlib.util.module_from_spec(_spec)
@@ -127,3 +129,40 @@ def test_the_order_is_the_chain_of_cutting_faults() -> None:
     for case, fault in _faults():
         content = json.loads((fixtures.OUT / case / f"{fault}.json").read_text())
         assert content["order"] == ORDERS[fault], fault
+
+
+def test_the_fields_files_hold_the_displacing_faults() -> None:
+    """``faults.fields.npz`` has the 3 fields of each displacing fault and no other field."""
+    for case, faults in fixtures.DISPLACING.items():
+        path = fixtures.OUT / case / "faults.fields.npz"
+        digest = fixtures.recipe_digest(
+            fixtures.read_recipe_file(fixtures.OUT / case / "recipe.v3.yaml")
+        )
+        with np.load(path) as archive:
+            metadata = json.loads(str(archive["__metadata__"]))
+            names = {f"{fault}__{c}" for fault in faults for c in range(3)}
+            assert set(archive.files) == names | {"__metadata__"}, case
+            assert set(metadata["fields"]) == names, case
+            assert metadata["recipe_sha256"] == digest, case
+            for name in names:
+                assert archive[name].shape == (metadata["fields"][name]["dof"],), name
+
+
+def test_the_references_have_ids_and_displacements() -> None:
+    """``reference.npz`` has the arrays of the same size, some finite ids and some throw."""
+    for case, faults in fixtures.CASES.items():
+        names = fixtures.DISPLACING[case] + faults
+        with np.load(fixtures.OUT / case / "reference.npz") as archive:
+            assert set(archive.files) == {
+                "model_points",
+                "ids",
+                *(f"displacement::{f}" for f in names),
+            }, case
+            points, ids = archive["model_points"], archive["ids"]
+            assert points.shape == (int(np.prod(fixtures.REFERENCE_CELLS)), 3), case
+            assert ids.shape == points.shape[:1], case
+            assert np.isfinite(ids).any(), case
+            for fault in names:
+                displacement = archive[f"displacement::{fault}"]
+                assert displacement.shape == ids.shape, fault
+                assert np.any(np.nan_to_num(displacement) != 0.0), fault
