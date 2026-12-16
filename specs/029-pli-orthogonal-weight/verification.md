@@ -264,3 +264,58 @@ Diagnosis of `s0` of `ex_fold_1_foliation` (distances at s0 -666.12 / 606.24 / 1
 
 The area factor on the `s0` mesh is 0.7555 to 1.3291, mean 1. These numbers were measured before
 the regeneration of T020. T020 does not change the solve of `s0`.
+
+## Fault checks after the removal of `scaled_stop` (T014)
+
+Rust mesh fault frames now stop on the default CG rule (relative residual of the
+unscaled system). Python stops on the Jacobi-scaled residual. Both solves converge,
+but they end at different points of the flat valley of the least squares problem.
+Decisions: plan.md "Answers", T014 decisions (2026-12-17).
+
+SC-002, iterations of each frame job (Rust, c0 / c1 / c2; limit `10 * nodes` = 550800 to 830540):
+
+| Case | `scaled_stop` on (T013) | Default rule (T014) |
+|---|---|---|
+| an_fault_throw PLI | 7053 / 1342 / 2877 | 7437 / 1490 / 3788 |
+| an_fault_tip PLI | 6694 / 1378 / 3863 | 7035 / 1519 / 3894 |
+| ex_fault_1 PLI | 7640 / 1341 / 3208 | 7727 / 1155 / 3368 |
+| ex_basic_7 PLI | 7289 / 1239 / 2797 | 8307 / 1331 / 3288 |
+| an_fault_throw P2 | 78837 / 6427 / 32318 | 92185 / 6654 / 52886 |
+| an_fault_tip P2 | 78837 / 6387 / 42816 | 92185 / 7577 / 31165 |
+| ex_basic_7 P2 | 142263 / 6192 / 34251 | 145339 / 6412 / 32519 |
+| ex_fault_1 P2 | 119218 / 6769 / 75565 | 95623 / 5732 / 75466 |
+
+Widened tolerances (the 2 stop rules; the reason is also written at each constant
+in `packages/loop_model_core/tests/update_mesh_fault.rs`):
+
+| Check | Old limit | New limit | Worst value |
+|---|---|---|---|
+| `check_frame` PLI (SC-003) | 1e-3 of the range | `FRAME_TOLERANCE_PLI` = 1e-2 of the range | 3.4e-3 (ex_basic_7 c1) |
+| `check_frame` P2 (SC-003) | 1e-3 of the range | `FRAME_TOLERANCE_P2` = 3e-2 of the range | 1.9e-2 (ex_fault_1 c1: 4.80 of 247) |
+| `s5_the_displacement_...`, an_fault_tip PLI | 0.1 absolute | 1e-2 * max\|python\| = 0.987 | max diff 0.294 |
+| `s5_the_displacement_...`, an_fault_tip P2 | 0.1 absolute | 1e-2 * max\|python\| = 0.987 | max diff 0.288 |
+
+The an_fault_tip limit is "throw within 1%" applied to the throw (100). A per-point
+relative limit of 1% failed near the tip, where the displacement goes to 0: 4.5% (PLI)
+and 2.4% (P2) at a point with |python| = 2.4. The other cases keep 0.1.
+
+Other test changes:
+
+- `s5_the_order_of_an_fdi_fault_and_a_pli_fault_is_the_order_of_the_list`: coordinate 1
+  of fault "b" must have a range of more than `FRAME_FLAT_LIMIT` = 1e-3 (absolute, frame
+  units) at the probes. Measured: 0.032. Before spec 029 it was about 1e-6 (flat).
+- `s4_the_kept_orthogonal_rows_of_ex_fault_1_pli_are_the_python_points`: the fixture has
+  25410 points (was 44, build answer d), and no orthogonal point is left out.
+
+Known gap (stays `[!]`): `s5_a_mesh_fault_with_trace_anisotropy_1_has_a_gradient_across_the_trace`,
+P2 only: dot 0.1134 at [500, 350, 450], limit 0.05. PLI and FDI pass. The value is the same
+with `scaled_stop` on, so the cause is the P2 measure weight, not the stop rule. No P2
+default weight changed (FR-005). At baseline the test failed with NoConvergence.
+
+Run time: `cargo test --release --test update_mesh_fault` takes about 1 h 50 min
+(parallel run 6598 s). The 3 P2 frame cases now converge, at 20 to 40 min of CG each.
+Before spec 029 they stopped early with NoConvergence. No limit changed for the time.
+
+Of the 14 `[!]` tests of `update_mesh_fault` in baseline.md, 13 pass now; the trace
+anisotropy P2 test is the one left. `update_faulted_fault` (32) and
+`update_abutting_fault` (33) pass, serial and with `--features parallel`.

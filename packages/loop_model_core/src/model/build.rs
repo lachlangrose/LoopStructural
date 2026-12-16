@@ -466,26 +466,11 @@ fn solve_mesh(
     if let Some(r) = job.inputs.ridge_factor {
         method.set_setting(setting::RIDGE_FACTOR, SettingValue::Float(r))?;
     }
-    // A fault member uses the stop rule of Python: the Jacobi-scaled residual, `atol = tol`,
-    // `rtol = 1e-8` and (P1) `max_iter = 10 * nodes`. The settings of the job can replace them.
-    if matches!(job.target, Target::FaultMember { .. }) {
-        method.set_setting("scaled_stop", SettingValue::Bool(true))?;
-        method.set_setting(setting::RTOL, SettingValue::Float(1e-8))?;
-        let tol = job
-            .inputs
-            .settings
-            .iter()
-            .find_map(|(name, value)| match value {
-                SettingValue::Float(v) if name == setting::TOL => Some(*v),
-                _ => None,
-            });
-        if let Some(tol) = tol {
-            method.set_setting(setting::ATOL, SettingValue::Float(tol))?;
-        }
-        if order == Order::P1 {
-            let n = 10 * mesh.support.nodes().len() as i64;
-            method.set_setting(setting::MAX_ITER, SettingValue::Int(n))?;
-        }
+    // A P1 fault member stops at `10 * nodes` iterations: the SC-002 limit of spec 029. The
+    // settings of the job can replace it.
+    if matches!(job.target, Target::FaultMember { .. }) && order == Order::P1 {
+        let n = 10 * mesh.support.nodes().len() as i64;
+        method.set_setting(setting::MAX_ITER, SettingValue::Int(n))?;
     }
     for (name, value) in &job.inputs.settings {
         if !unused_by_mesh(name, value) {

@@ -66,8 +66,14 @@
     {
       "wave": 10,
       "base": "0503db75",
-      "commit": null,
+      "commit": "8f4cd47c",
       "review": "n/a (test task; reviewed with wave 11)"
+    },
+    {
+      "wave": 11,
+      "base": "8f4cd47c",
+      "commit": null,
+      "review": null
     }
   ],
   "runs": {
@@ -155,6 +161,12 @@
       {
         "model": "sonnet",
         "result": "pass (new assert fails for the right reason)"
+      }
+    ],
+    "T014": [
+      {
+        "model": "sonnet",
+        "result": "pass"
       }
     ]
   },

@@ -190,7 +190,7 @@
     `s5_the_order_of_an_fdi_fault_and_a_pli_fault_is_the_order_of_the_list`: assert that coordinate 1 of fault "b" has a range of more than `1e-3 * side` at the probe points (`evaluate_fault_frame`).
     Do not change other tests.
 
-- [ ] T014 [US1] [M] Remove `scaled_stop` and run the fault checks of specs 021 to 023 (FR-010, SC-001 to SC-004, plan D7, OP6).
+- [x] T014 [US1] [M] Remove `scaled_stop` and run the fault checks of specs 021 to 023 (FR-010, SC-001 to SC-004, plan D7, OP6).
   - Files: `packages/loop_model_core/src/model/build.rs`, `packages/loop_interpolation_core/src/mesh_method/method.rs`, `packages/loop_interpolation_core/src/sparse.rs`, `packages/loop_interpolation_core/src/sparse/assembled.rs`, `packages/loop_interpolation_core/src/cg.rs`, `packages/loop_model_core/tests/update_mesh_fault.rs`
   - Needs: T013
   - Wave: 11
@@ -200,6 +200,7 @@
     First, with `scaled_stop` still on, then off: if SC-002 fails with the default stop rule, stop, keep `scaled_stop`, and report the iterations and residuals of each coordinate (FR-010, FR-005).
     SC-003: if a PLI or P2 `check_frame` comparison fails and both solves converged, widen the tolerance for PLI and P2 only; write the value and the reason (the 2 stop rules) at the constant and in the task result.
     Answers from T013 (orchestrator, 2026-12-16): (1) the T013 assert in `s5_the_order_of_an_fdi_fault_and_a_pli_fault_is_the_order_of_the_list` uses `side = 1000` (model units), but the fault frame coordinates are in the scaled frame (Python coordinate range about 0.8 over the model); use the side of the scaled box (limit 1e-3 when the scaled side is 1; read the scale from the case, do not guess). At T013 the range was 0.032. (2) `s4_the_kept_orthogonal_rows_of_ex_fault_1_pli_are_the_python_points` asserts 44 points; the agreed fixture now has 25410 points (build answer d): change `44` to the count of the fixture. (3) `s5_the_displacement_of_a_mesh_fault_is_the_python_displacement` and `s5_the_ids_of_a_model_with_a_mesh_fault_are_the_python_ids` ran more than 1 hour at T013 (baseline: NoConvergence on `fault__2` of an_fault_tip PLI, fast). Run each alone first; if one runs more than 15 minutes, stop it and report the solve that is slow (feature, nodes, iterations); do not change a limit to make it fast.
+    T014 decisions (2026-12-17, plan "Answers"): `an_fault_tip` displacement gets the limit 1e-2 * max|python displacement| over the case (PLI and P2); `trace_anisotropy_1` P2 stays `[!]` (the Done when accepts that one failure); the coordinate-1 limit of `s5_the_order_...` is the absolute 1e-3 in frame units.
     Report each spec 021, 022 and 023 PLI `[!]` test that still fails, with its numbers. A default weight changes only if one of them fails with the present defaults (FR-005); do not change one without a report to the orchestrator.
 
 ## Phase 6: Finish
