@@ -42,7 +42,14 @@
     {
       "wave": 6,
       "base": "e270f67c",
-      "review": "n/a (docs only)"
+      "review": "n/a (docs only)",
+      "commit": "a640e964"
+    },
+    {
+      "wave": 7,
+      "base": "a640e964",
+      "commit": "9d95cdb0",
+      "review": "pending"
     }
   ],
   "runs": {
@@ -95,6 +102,12 @@
       }
     ],
     "T009": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T010": [
       {
         "model": "sonnet",
         "result": "pass"

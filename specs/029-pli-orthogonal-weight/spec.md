@@ -130,9 +130,10 @@ the same model.
   volume of the element that holds the point. The mean is over the same kind of item in the support.
   The reference measure is fixed by the mesh: the reference volume is the
   volume of the support box divided by the number of elements, and the
-  reference area is that reference volume to the power 2/3. On a mesh that
+  reference area is the mean area of all faces of the mesh. On a mesh that
   fills the box, the mean volume factor is 1 (the factor of one element can
-  differ from 1, for example on a split grid).
+  differ from 1, for example on a split grid). The mean area factor is
+  always 1.
   The factor multiplies the optional regularisation weight scale of PLI. The
   P2 weight function no longer multiplies by the element size, so the size
   counts one time.
@@ -243,7 +244,10 @@ the same model.
 - 2026-12-15: Q: Build order? A: After spec 023, on its branch.
 - 2026-12-16 (review): Q: What does the measure divide by? A: A fixed
   reference: the support box volume divided by the element count; for a face,
-  that volume to the power 2/3 (FR-001).
+  that volume to the power 2/3 (FR-001). Replaced on 2026-12-16 (build), see
+  below.
+- 2026-12-16 (build): Reference area: mean face area (the cube-face area gave a
+  mean factor of 1.9 on split grids and broke ex_fold_1_foliation) (FR-001).
 - 2026-12-16 (review): Q: Which stop rule is the default after `scaled_stop`
   is removed? A: The own rule of each engine (SC-002).
 - 2026-12-16 (review): Q: Must the new Python references converge? A: Yes, in

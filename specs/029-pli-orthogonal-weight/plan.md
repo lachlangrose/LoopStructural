@@ -16,7 +16,8 @@ The spec has no open `[NEEDS CLARIFICATION]` item. The decisions of the spec
 
 - Factor `measure / reference measure` for each element or face term of PLI and
   P2. Reference volume = support box volume / element count. Reference area =
-  reference volume^(2/3). An orthogonal row uses the volume of the element that
+  mean area of the faces of the mesh (build answer B, 2026-12-16; was reference
+  volume^(2/3)). An orthogonal row uses the volume of the element that
   holds its point.
 - The factor multiplies the PLI regularisation scale. The P2 `wtfunc` branch
   loses its own `element_size` factor.
@@ -53,6 +54,21 @@ The spec has no open `[NEEDS CLARIFICATION]` item. The decisions of the spec
   data results: they had the weight `w * element_size`; now they have `w`. D2, D4, D5
   and the OP5 list follow this answer.
 - OP1, OP2, OP4 to OP11 (maintainer, 2026-12-16): the defaults apply.
+- Build answers (managing session, 2026-12-16, after T009): (a) T012 may regenerate the 18
+  pre-spec PLI and P2 pairs of `packages/loop_interpolation/tests/golden/golden_files/`; record
+  old and new differences in `verification.md`. (b) Do not regenerate
+  `tests/model_golden/cases/ex_fold_1_foliation` and do not retune yet: a diagnosis of the row
+  weights of each row kind comes first (also for `ex_fold_1_folded_foliation`). (c)
+  `test_p2_normal_weight_has_effect`: lower the limit to 5e-5, with the reason in the test and in
+  `verification.md` (npw effect 7.98e-5 with the measure weight; the test checks only that npw
+  has an effect). (d) `ex_fault_1_fault_only__fault__PLI.json` may change (orthogonal rows to
+  coordinate 1 are no longer dropped).
+- Fold decision (user, through the managing session, 2026-12-16): option B. The reference
+  area is the mean area of all faces of the mesh, so the mean area factor is 1 (the
+  reference volume does not change). Reason: the area refvol^(2/3) gave a mean factor of 1.9
+  on split grids, and `ex_fold_1_foliation` failed (diagnosis in `verification.md`). T019
+  changes the rule; T020 makes the references of T009 to T012 again. Acceptance:
+  `ex_fold_1_foliation` passes its spec 008 limits with no regeneration.
 
 ## Summary
 
@@ -208,7 +224,7 @@ def element_volume_factors(support, elements: np.ndarray | None = None) -> np.nd
     """
 
 def face_area_factors(support) -> np.ndarray:
-    """Return `support.shared_element_size / reference_volume(support) ** ((d - 1) / d)`.
+    """Return `support.shared_element_size / mean(support.shared_element_size)`.
 
     One value for each row of `support.shared_element_relationships`. Raise ValueError
     "face {k} (elements {a} and {b}) has a measure of {m}" for the first measure that is
@@ -319,14 +335,14 @@ pub(crate) struct MeshView {
     reference_volume: f64,
     /// Volume of each element divided by `reference_volume`.
     volume_factors: Vec<f64>,
-    /// Area of each face of `faces()` divided by `reference_volume^(2/3)`.
+    /// Area of each face of `faces()` divided by the mean face area.
     area_factors: Vec<f64>,
 }
 
 impl MeshView {
     /// Return the reference volume (spec 029 FR-001).
     pub(crate) fn reference_volume(&self) -> f64;
-    /// Return the reference area: the reference volume to the power 2/3.
+    /// Return the reference area: the mean area of the faces.
     pub(crate) fn reference_area(&self) -> f64;
     /// Return the volume of element `e` divided by the reference volume.
     pub(crate) fn volume_factor(&self, e: usize) -> f64;
