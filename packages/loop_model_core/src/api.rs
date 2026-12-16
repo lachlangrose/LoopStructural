@@ -805,7 +805,13 @@ mod engine {
             }
             let faults =
                 (!indices.is_empty()).then_some((&self.snapshot.chain, indices.as_slice()));
-            fault_instructions(&self.definition, fault, index, faults)
+            let hosts: HashMap<String, usize> = self
+                .fault_indices
+                .iter()
+                .filter(|(name, _)| !self.stale.contains(*name))
+                .map(|(name, &i)| (name.clone(), i))
+                .collect();
+            fault_instructions(&self.definition, fault, index, faults, &hosts)
                 .map(|(instructions, _)| instructions)
         }
 
@@ -1407,7 +1413,7 @@ mod engine {
                         .map_err(|e| name_feature(e, name))?;
                     let faults = (!order.is_empty()).then_some((&model.chain, order.as_slice()));
                     let (instructions, excluded) =
-                        fault_instructions(&self.definition, name, index, faults)
+                        fault_instructions(&self.definition, name, index, faults, fault_indices)
                             .map_err(|e| name_feature(e, name))?;
                     if excluded > 0 {
                         report.excluded_rows.push((name.clone(), excluded));

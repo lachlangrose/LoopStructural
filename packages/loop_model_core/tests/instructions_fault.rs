@@ -301,8 +301,23 @@ fn engine_of(case: &str) -> Model {
 }
 
 /// Return the instructions of the fault `fault` of the golden case `case`.
+/// A fault with splays needs its main fault built. Such a fault loads the solved fields.
 fn instructions_of(case: &str, fault: &str) -> FaultInstructions {
-    engine_of(case)
+    let plain = engine_of(case);
+    let features = plain.recipe().model.features.clone().unwrap_or_default();
+    let has_splays = features.iter().any(|f| match f {
+        Feature::Fault(e) => f.name() == fault && e.splays.iter().flatten().next().is_some(),
+        _ => false,
+    });
+    if !has_splays {
+        return plain
+            .fault_instructions(fault)
+            .unwrap_or_else(|e| panic!("{case}__{fault}: {e}"));
+    }
+    drop(plain);
+    let folder = CaseFolder::new(case, fault);
+    let engine = faulted_engine(&folder);
+    engine
         .fault_instructions(fault)
         .unwrap_or_else(|e| panic!("{case}__{fault}: {e}"))
 }

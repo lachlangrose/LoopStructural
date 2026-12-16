@@ -17,6 +17,8 @@ use loop_model_core::api::{LoadOptions, Model};
 use loop_model_core::data::{CellValue, DataTarget};
 use loop_model_core::edit::{Edit, RowEdit};
 use loop_model_core::error::ModelError;
+use loop_model_core::mesh::field::SupportField;
+use loop_model_core::model::constraints::splay_junction;
 use serde_json::{Value, json};
 
 fn options() -> LoadOptions {
@@ -143,9 +145,25 @@ fn fault_m() -> String {
 /// The splay fault S: the plane at 60 degrees to M, through (500, 380, 250), displacement 20.
 /// The 45 data points are at 75 to 675 along the strike and at -150 to 150 in height.
 fn fault_s() -> String {
-    let p0 = [500.0, 380.0, 250.0];
-    let strike = [0.5, 3.0_f64.sqrt() / 2.0, 0.0];
-    let normal = [3.0_f64.sqrt() / 2.0, -0.5, 0.0];
+    fault_s_at(
+        "S",
+        [500.0, 380.0, 250.0],
+        [0.5, 3.0_f64.sqrt() / 2.0, 0.0],
+        [3.0_f64.sqrt() / 2.0, -0.5, 0.0],
+        true,
+    )
+}
+
+/// A splay-type fault `name` through `p0`, with the strike and the normal given. It has 45 data
+/// points at 75 to 675 along the strike and at -150 to 150 in height. With `surface` false,
+/// the points are normal rows only: the fault has no value-0 row.
+fn fault_s_at(
+    name: &str,
+    p0: [f64; 3],
+    strike: [f64; 3],
+    normal: [f64; 3],
+    surface: bool,
+) -> String {
     let mut points = Vec::new();
     for t in (75..700).step_by(75) {
         for dz in [-150.0, -75.0, 0.0, 75.0, 150.0] {
@@ -157,10 +175,11 @@ fn fault_s() -> String {
         }
     }
     let center = [p0[0] + 400.0 * strike[0], p0[1] + 400.0 * strike[1], p0[2]];
+    let values: &[[f64; 3]] = if surface { &points } else { &[] };
     fault_entry(
-        "S",
+        name,
         20.0,
-        &points,
+        values,
         &points,
         normal,
         center,
@@ -227,6 +246,18 @@ fn foliation_g() -> String {
 /// features `others`. `m_keys`, `s_keys` and `f_keys` are more keys of the entries of M, S
 /// and F (JSON objects). S has `splays: ["M"]` before the more keys. The history has M, then S.
 fn splay_with(m_keys: Value, s_keys: Value, f_keys: Value, others: &[String]) -> String {
+    splay_features(fault_s(), m_keys, s_keys, f_keys, others, &["M", "S"])
+}
+
+/// As `splay_with`, with the entry `s_entry` of S and the fault events of `history` (names).
+fn splay_features(
+    s_entry: String,
+    m_keys: Value,
+    s_keys: Value,
+    f_keys: Value,
+    others: &[String],
+    history: &[&str],
+) -> String {
     let s_keys = {
         let mut keys = json!({"splays": ["M"]});
         for (key, item) in s_keys.as_object().expect("keys") {
@@ -236,17 +267,19 @@ fn splay_with(m_keys: Value, s_keys: Value, f_keys: Value, others: &[String]) ->
     };
     let mut features = vec![
         with_keys(fault_m(), m_keys),
-        with_keys(fault_s(), s_keys),
+        with_keys(s_entry, s_keys),
         with_keys(foliation_f(), f_keys),
         foliation_g(),
     ];
     features.extend(others.iter().cloned());
     let mut root: Value = serde_json::from_str(&recipe_text_raw(&features)).expect("recipe text");
     root["model"]["bounding_box"]["maximum"] = json!([1000, 1000, 500]);
-    root["model"]["history"] = json!([
-        {"kind": "fault", "feature": "M", "acts_on": []},
-        {"kind": "fault", "feature": "S", "acts_on": []},
-    ]);
+    root["model"]["history"] = Value::Array(
+        history
+            .iter()
+            .map(|name| json!({"kind": "fault", "feature": name, "acts_on": []}))
+            .collect(),
+    );
     root.to_string()
 }
 
@@ -452,4 +485,591 @@ fn s2_a_stale_main_fault_gives_not_built() {
         }
         other => panic!("expected Instructions, got {other:?}"),
     }
+}
+
+// ---- Stage S3: the build, the region, the warning, the count and the mesh methods ----
+
+/// The text of the warning of a splay with no region (FR-005).
+const NO_REGION: &str = "Not adding splay, cannot identify splay overlap region for S and M";
+
+/// The scale of the splay entry: the major axis of M over the major axis of S.
+const SCALE: f64 = 1000.0 / 800.0;
+
+/// The tolerance of SC-009: 1e-3 of the displacement scale 1000.
+const SC009: f64 = 1e-3 * 1000.0;
+
+/// The text of `entry` with the setting `key` in "settings" changed to `value`.
+fn with_setting(entry: String, key: &str, value: Value) -> String {
+    let mut root: Value = serde_json::from_str(&entry).expect("entry");
+    root["settings"][key] = value;
+    root.to_string()
+}
+
+/// The text of `entry` with the method `method` ("FDI", "PLI" or "P2") and `nelements`.
+fn with_method(entry: String, method: &str, nelements: u64) -> String {
+    let entry = with_setting(entry, "interpolatortype", json!(method));
+    with_setting(entry, "nelements", json!(nelements))
+}
+
+/// The warnings of the update and of each solve of the report.
+fn all_warnings(report: &loop_model_core::api::UpdateReport) -> Vec<String> {
+    let mut all = report.warnings.clone();
+    for solve in &report.reports {
+        for warning in &solve.warnings {
+            if !all.contains(warning) {
+                all.push(warning.clone());
+            }
+        }
+    }
+    all
+}
+
+/// Make an engine, update it and give the report.
+fn built_with_report(text: &str) -> (Model, loop_model_core::api::UpdateReport) {
+    let mut engine = engine(text);
+    let report = engine.update().expect("the update");
+    (engine, report)
+}
+
+/// The recipe text of the splay model with the method `s_method` for S and `m_method` for M.
+/// A mesh method has the number of elements that the tests need: S 1500, M 1000.
+fn splay_methods(m_method: &str, s_method: &str) -> String {
+    let s_entry = with_method(fault_s(), s_method, 1500);
+    let text = splay_features(s_entry, json!({}), json!({}), json!({}), &[], &["M", "S"]);
+    let mut root: Value = serde_json::from_str(&text).expect("text");
+    for feature in root["model"]["features"].as_array_mut().expect("features") {
+        if feature["name"] == "M" {
+            feature["settings"]["interpolatortype"] = json!(m_method);
+        }
+    }
+    root.to_string()
+}
+
+/// 20 points near the surface of M, 30 in x on both sides, at the 5 values of `ys` and at 4
+/// heights.
+fn near_m(ys: [f64; 5]) -> Vec<[f64; 3]> {
+    let mut points = Vec::new();
+    for (i, y) in ys.into_iter().enumerate() {
+        for (j, z) in [150.0, 200.0, 250.0, 300.0].into_iter().enumerate() {
+            let side = if (i + j) % 2 == 0 { -30.0 } else { 30.0 };
+            points.push([500.0 + side, y, z]);
+        }
+    }
+    points
+}
+
+fn flat(points: &[[f64; 3]]) -> Vec<f64> {
+    points.iter().flatten().copied().collect()
+}
+
+/// One frame coordinate of a fault at points.
+fn frame(engine: &Model, fault: &str, coordinate: usize, points: &[[f64; 3]]) -> Vec<f64> {
+    engine
+        .evaluate_fault_frame(fault, coordinate, &flat(points))
+        .unwrap_or_else(|e| panic!("frame {coordinate} of {fault}: {e:?}"))
+}
+
+/// SC-009: S0 is 1.25 times M0 at each point, within 1e-3 of the displacement scale 1000.
+#[track_caller]
+fn assert_splay_holds(engine: &Model, points: &[[f64; 3]]) {
+    let m0 = frame(engine, "M", 0, points);
+    let s0 = frame(engine, "S", 0, points);
+    for ((p, m), s) in points.iter().zip(&m0).zip(&s0) {
+        let difference = (s - SCALE * m).abs();
+        assert!(
+            difference <= SC009,
+            "at {p:?}: S0 = {s}, 1.25 * M0 = {}, difference {difference}",
+            SCALE * m
+        );
+    }
+}
+
+/// S as the mirror of S in the plane y = 500: it is on the other side of the junction.
+fn fault_s_mirror() -> String {
+    fault_s_at(
+        "S",
+        [500.0, 620.0, 250.0],
+        [0.5, -(3.0_f64.sqrt()) / 2.0, 0.0],
+        [3.0_f64.sqrt() / 2.0, 0.5, 0.0],
+        true,
+    )
+}
+
+/// The points on the region side of the junction, near M, for the model of `text`. The test
+/// checks that each point is on the region side (extent of M against the junction).
+fn region_side(engine: &Model, points: &[[f64; 3]]) {
+    let instructions = engine.fault_instructions("S").expect("instructions of S");
+    let entry = &instructions.jobs[0].equality[0];
+    let (junction, low_side) = splay_junction(engine.snapshot(), entry).expect("a junction");
+    for (p, e) in points.iter().zip(frame(engine, "M", 2, points)) {
+        let inside = if low_side { e < junction } else { e > junction };
+        assert!(
+            inside,
+            "{p:?} is not in the region: extent {e}, junction {junction}, low side {low_side}"
+        );
+    }
+}
+
+#[test]
+fn s3_the_built_list_has_m_before_s() {
+    // US1 scenario 2.
+    let (_, report) = built_with_report(&splay());
+    let place = |name: &str| report.built.iter().position(|n| n == name);
+    let (m, s) = (place("M").expect("M built"), place("S").expect("S built"));
+    assert!(m < s, "built: {:?}", report.built);
+}
+
+#[test]
+fn s3_s0_is_1_25_m0_on_the_region_side() {
+    // US1 scenario 3, SC-009. The 20 points are at y 100 to 300, less than the junction
+    // (about y = 445 on M). S0 is 1.25 times M0 there, to 1.0.
+    let (engine, report) = built_with_report(&splay());
+    assert!(
+        report.warnings.is_empty(),
+        "warnings: {:?}",
+        report.warnings
+    );
+    let points = near_m([100.0, 150.0, 200.0, 250.0, 300.0]);
+    assert_eq!(points.len(), 20);
+    region_side(&engine, &points);
+    assert_splay_holds(&engine, &points);
+}
+
+#[test]
+fn s3_the_other_side_of_the_junction_gives_low_side_false() {
+    // SC-006. The splay points are the mirror of the points of `splay()` in the plane y = 500.
+    // The region is then at y above the junction (about y = 555), so `low_side` is false.
+    let text = splay_features(
+        fault_s_mirror(),
+        json!({}),
+        json!({}),
+        json!({}),
+        &[],
+        &["M", "S"],
+    );
+    let (engine, report) = built_with_report(&text);
+    assert!(
+        report.warnings.is_empty(),
+        "warnings: {:?}",
+        report.warnings
+    );
+    let instructions = engine.fault_instructions("S").expect("instructions of S");
+    let entry = &instructions.jobs[0].equality[0];
+    let (_, low_side) = splay_junction(engine.snapshot(), entry).expect("a junction");
+    assert!(!low_side, "the region is above the junction");
+    let points = near_m([700.0, 750.0, 800.0, 850.0, 900.0]);
+    region_side(&engine, &points);
+    assert_splay_holds(&engine, &points);
+}
+
+#[test]
+fn s3_a_splay_with_no_value_0_point_gives_one_warning() {
+    // US1 scenario 4. S has normal rows only, so the region cannot be found.
+    let s_entry = fault_s_at(
+        "S",
+        [500.0, 380.0, 250.0],
+        [0.5, 3.0_f64.sqrt() / 2.0, 0.0],
+        [3.0_f64.sqrt() / 2.0, -0.5, 0.0],
+        false,
+    );
+    let text = splay_features(s_entry, json!({}), json!({}), json!({}), &[], &["M", "S"]);
+    let (_, report) = built_with_report(&text);
+    assert_eq!(all_warnings(&report), vec![NO_REGION.to_string()]);
+}
+
+/// The text of the splay model where M abuts a third fault B, the plane y = 200. M keeps the
+/// side y above 200, so M0 is NaN at y below 200 while the extent of M stays a number there.
+/// The history has B, M, then S. (A cut by a foliation gives NaN for all 3 members of M, so
+/// the region test is false there and nothing is dropped.)
+fn abut_splay() -> String {
+    let mut points = Vec::new();
+    for x in XY {
+        for z in [150.0, 250.0, 350.0] {
+            points.push([x, 200.0, z]);
+        }
+    }
+    let b_entry = fault_entry(
+        "B",
+        10.0,
+        &points,
+        &points[..1],
+        [0.0, 1.0, 0.0],
+        [500.0, 200.0, 250.0],
+        [1200.0, 200.0, 1000.0],
+        1000,
+    );
+    splay_features(
+        fault_s(),
+        json!({"abuts": [{"fault": "B", "side": 1}]}),
+        json!({}),
+        json!({}),
+        &[b_entry],
+        &["B", "M", "S"],
+    )
+}
+
+#[test]
+fn s3_the_count_of_region_nodes_with_no_m_value_is_dropped() {
+    // US1 scenario 5, FR-006. M0 is NaN at y below 200. The solve of S__0 drops the region nodes
+    // where M0 is NaN, and its report has their count.
+    let (engine, report) = built_with_report(&abut_splay());
+    // `build_seconds` and `reports` have the same order: one entry for each solved job.
+    let place = report
+        .build_seconds
+        .iter()
+        .position(|(name, _)| name == "S__0")
+        .expect("the job S__0");
+    let solve = &report.reports[place];
+    // The expected count: the nodes of the grid of S0 in the region where M0 is NaN.
+    let instructions = engine.fault_instructions("S").expect("instructions of S");
+    let entry = &instructions.jobs[0].equality[0];
+    let (junction, low_side) = splay_junction(engine.snapshot(), entry).expect("a junction");
+    let field = &engine.snapshot().chain.faults[2].frame[0];
+    let SupportField::Grid(grid) = field else {
+        panic!("S0 of an FDI fault is a grid field");
+    };
+    let mut points = Vec::new();
+    for flat in 0..grid.grid.n_nodes() {
+        let (i, j, k) = grid.grid.node_ijk(flat);
+        let local = [
+            grid.grid.origin[0] + i as f64 * grid.grid.step_vector[0],
+            grid.grid.origin[1] + j as f64 * grid.grid.step_vector[1],
+            grid.grid.origin[2] + k as f64 * grid.grid.step_vector[2],
+        ];
+        points.push(grid.frame.as_ref().map_or(local, |f| f.to_world(local)));
+    }
+    let extent = frame(&engine, "M", 2, &points);
+    let host = frame(&engine, "M", 0, &points);
+    let expected = extent
+        .iter()
+        .zip(&host)
+        .filter(|(e, m)| {
+            m.is_nan()
+                && if low_side {
+                    **e < junction
+                } else {
+                    **e > junction
+                }
+        })
+        .count();
+    assert!(expected > 0, "the abut must give NaN nodes in the region");
+    let dropped: Vec<_> = solve
+        .dropped
+        .iter()
+        .filter(|d| d.constraint == "equality")
+        .collect();
+    assert_eq!(dropped.len(), 1, "dropped: {:?}", solve.dropped);
+    assert!(dropped[0].count > 0);
+    assert_eq!(dropped[0].count, expected);
+}
+
+/// The horizon 250 of F at (x, y): the depth where F is 250. Copied from the test of spec 023.
+fn horizon_depth(engine: &Model, value: f64, x: f64, y: f64) -> f64 {
+    let at = |zs: &[f64]| -> Vec<f64> {
+        let flat: Vec<f64> = zs.iter().flat_map(|&z| [x, y, z]).collect();
+        engine.evaluate_feature("F", &flat).expect("F")
+    };
+    let zs: Vec<f64> = (0..=200).map(|i| 2.5 * i as f64).collect();
+    let f: Vec<f64> = at(&zs).iter().map(|v| v - value).collect();
+    for i in 0..200 {
+        if f[i].is_nan() || f[i + 1].is_nan() {
+            continue;
+        }
+        if f[i] == 0.0 {
+            return zs[i];
+        }
+        if f[i] * f[i + 1] < 0.0 {
+            let (mut lo, mut hi, mut flo) = (zs[i], zs[i + 1], f[i]);
+            while hi - lo > 1e-6 {
+                let mid = 0.5 * (lo + hi);
+                let fm = at(&[mid])[0] - value;
+                if fm * flo <= 0.0 {
+                    hi = mid;
+                } else {
+                    lo = mid;
+                    flo = fm;
+                }
+            }
+            return 0.5 * (lo + hi);
+        }
+    }
+    f64::NAN
+}
+
+/// The horizon 250 of F is at the stated depth at 4 places, within 5. F is z + 100 west of M,
+/// so the horizon 250 is at z = 150 where no fault moves. The positive side of a fault shows
+/// the horizon higher by the displacement (the restore adds the slip vector (0, 0, -1) to
+/// the point): by 50 for M and by 20 for S. S crosses y = 700 at x = 685. The depths are
+/// 150, 150 + 50, 150 + 50 + 20 and 150.
+fn assert_horizons(engine: &Model) {
+    for (label, x, y, expected) in [
+        ("west of M and S", 300.0, 700.0, 150.0),
+        ("east of M, west of S", 600.0, 700.0, 200.0),
+        ("east of M and S", 850.0, 700.0, 220.0),
+        ("south, west of M", 300.0, 100.0, 150.0),
+    ] {
+        let depth = horizon_depth(engine, 250.0, x, y);
+        assert!(
+            (depth - expected).abs() <= 5.0,
+            "{label}: the depth of 250 at ({x}, {y}) is {depth}, expected {expected}"
+        );
+    }
+}
+
+/// US2: the restore order of F is S, M; the displacement of all faults is the sum.
+fn check_foliation(method: &str, nelements: u64) {
+    let f_keys = json!({"settings": {
+        "nelements": nelements,
+        "interpolatortype": method,
+        "tol": 1e-10,
+        "solver_kwargs": {"rtol": 1e-12},
+    }});
+    let (engine, report) = built_with_report(&splay_with(json!({}), json!({}), f_keys, &[]));
+    assert!(
+        report.warnings.is_empty(),
+        "warnings: {:?}",
+        report.warnings
+    );
+    let chain = &engine.snapshot().chain;
+    let order = &engine
+        .snapshot()
+        .features
+        .iter()
+        .flatten()
+        .find(|f| f.name == "F")
+        .expect("F")
+        .order;
+    // The chain has M (0) and S (1): the restore order of F is S, then M.
+    assert_eq!(chain.faults.len(), 2);
+    assert_eq!(order, &vec![1, 0]);
+    let points = [
+        [300.0, 700.0, 250.0],
+        [600.0, 700.0, 250.0],
+        [850.0, 700.0, 250.0],
+        [300.0, 100.0, 250.0],
+    ];
+    let all = engine.evaluate_displacement(&flat(&points)).expect("sum");
+    let s = engine
+        .evaluate_fault_displacement("S", &flat(&points))
+        .expect("S");
+    let m = engine
+        .evaluate_fault_displacement("M", &flat(&points))
+        .expect("M");
+    for i in 0..4 {
+        assert!(
+            (all[i] - (s[i] + m[i])).abs() < 1e-9,
+            "point {i}: {} against {} + {}",
+            all[i],
+            s[i],
+            m[i]
+        );
+    }
+    assert_horizons(&engine);
+}
+
+#[test]
+fn s3_foliation_fdi_has_the_restore_order_and_the_horizons() {
+    check_foliation("FDI", 1000);
+}
+
+#[test]
+fn s3_foliation_pli_has_the_restore_order_and_the_horizons() {
+    check_foliation("PLI", 1000);
+}
+
+#[test]
+#[ignore = "P2 mesh fault solves parked; see the P2 speed spec"]
+fn s3_foliation_p2_has_the_restore_order_and_the_horizons() {
+    check_foliation("P2", 1000);
+}
+
+/// US4: a splay with the methods `s_method` for S and `m_method` for M. No warning, and SC-009.
+fn check_methods(m_method: &str, s_method: &str) {
+    let (engine, report) = built_with_report(&splay_methods(m_method, s_method));
+    assert!(
+        report.warnings.is_empty(),
+        "warnings: {:?}",
+        report.warnings
+    );
+    assert_splay_holds(&engine, &near_m([100.0, 150.0, 200.0, 250.0, 300.0]));
+}
+
+#[test]
+fn s3_s_pli_and_m_fdi_hold_the_splay() {
+    check_methods("FDI", "PLI");
+}
+
+#[test]
+#[ignore = "P2 mesh fault solves parked; see the P2 speed spec"]
+fn s3_s_p2_and_m_pli_hold_the_splay() {
+    check_methods("PLI", "P2");
+}
+
+#[test]
+#[ignore = "P2 mesh fault solves parked; see the P2 speed spec"]
+fn s3_s_fdi_and_m_p2_hold_the_splay() {
+    check_methods("P2", "FDI");
+}
+
+#[test]
+fn s3_a_splay_from_2_main_faults_has_2_entries() {
+    // The history has M, E, then S. S splays from M and from E.
+    let text = splay_features(
+        fault_s(),
+        json!({}),
+        json!({"splays": ["M", "E"]}),
+        json!({}),
+        &[fault_e()],
+        &["M", "E", "S"],
+    );
+    let (engine, _) = built_with_report(&text);
+    let instructions = engine.fault_instructions("S").expect("instructions of S");
+    let entries = &instructions.jobs[0].equality;
+    let names: Vec<&str> = entries.iter().map(|e| e.host_name.as_str()).collect();
+    assert_eq!(names, ["M", "E"]);
+    assert_eq!(entries[0].host, 0);
+    assert_eq!(entries[1].host, 1);
+}
+
+#[test]
+fn s3_a_splay_that_abuts_its_main_fault_keeps_the_mask_and_the_splay() {
+    // S abuts M on the positive side (x above 500) and splays from M. S0 is NaN west of M.
+    // The points near M on the kept side hold SC-009.
+    let text = splay_with(
+        json!({}),
+        json!({"abuts": [{"fault": "M", "side": 1}]}),
+        json!({}),
+        &[],
+    );
+    let (engine, _) = built_with_report(&text);
+    let other = frame(&engine, "S", 0, &[[300.0, 500.0, 250.0]]);
+    assert!(other[0].is_nan(), "S0 west of M: {other:?}");
+    let kept: Vec<[f64; 3]> = near_m([100.0, 150.0, 200.0, 250.0, 300.0])
+        .into_iter()
+        .map(|p| [530.0, p[1], p[2]])
+        .collect();
+    assert_splay_holds(&engine, &kept);
+}
+
+#[test]
+fn s3_a_splay_of_a_splay_is_built_after_its_main_fault() {
+    // T splays from S, and S splays from M. The build order is M, S, T.
+    let t_entry = fault_s_at(
+        "T",
+        [500.0, 620.0, 250.0],
+        [0.5, -(3.0_f64.sqrt()) / 2.0, 0.0],
+        [3.0_f64.sqrt() / 2.0, 0.5, 0.0],
+        true,
+    );
+    let t_entry = with_keys(t_entry, json!({"splays": ["S"]}));
+    let text = splay_features(
+        fault_s(),
+        json!({}),
+        json!({}),
+        json!({}),
+        &[t_entry],
+        &["M", "S", "T"],
+    );
+    let (_, report) = built_with_report(&text);
+    let place = |name: &str| report.built.iter().position(|n| n == name).expect(name);
+    assert!(place("M") < place("S"), "built: {:?}", report.built);
+    assert!(place("S") < place("T"), "built: {:?}", report.built);
+}
+
+#[test]
+fn s3_a_displaced_splay_keeps_its_surface_points_as_given() {
+    // OP1: a third fault C displaces S. The surface points are the value-0 rows of S, not
+    // restored. C is the plane y = 200 with displacement 30.
+    let mut points = Vec::new();
+    for x in XY {
+        for z in [150.0, 250.0, 350.0] {
+            points.push([x, 200.0, z]);
+        }
+    }
+    let c_entry = fault_entry(
+        "C",
+        30.0,
+        &points,
+        &points[..1],
+        [0.0, 1.0, 0.0],
+        [500.0, 200.0, 250.0],
+        [1200.0, 200.0, 1000.0],
+        1000,
+    );
+    let text = splay_features(
+        fault_s(),
+        json!({}),
+        json!({"faults": ["C"]}),
+        json!({}),
+        &[c_entry],
+        &["M", "S", "C"],
+    );
+    let (engine, _) = built_with_report(&text);
+    let instructions = engine.fault_instructions("S").expect("instructions of S");
+    let entry = &instructions.jobs[0].equality[0];
+    let given: Vec<[f64; 3]> = {
+        let value: Value = serde_json::from_str(&fault_s()).expect("entry");
+        value["data_source"]["dataframe"]["data"]
+            .as_array()
+            .expect("rows")
+            .iter()
+            .filter(|r| r[3] == json!(0.0))
+            .map(|r| [0, 1, 2].map(|i| r[i].as_f64().expect("number")))
+            .collect()
+    };
+    assert_eq!(entry.surface_points.len(), given.len());
+    for (got, want) in entry.surface_points.iter().zip(&given) {
+        for i in 0..3 {
+            assert!((got[i] - want[i]).abs() < 1e-9, "{got:?} against {want:?}");
+        }
+    }
+}
+
+#[test]
+fn s3_a_failed_solve_of_s_names_s_and_undoes_the_edits() {
+    // A solver setting that stops S after 1 iteration. The error names S__0 and the model
+    // goes back to the last good state.
+    let mut engine = engine(&splay());
+    engine.update().expect("the update");
+    let probes = near_m([100.0, 150.0, 200.0, 250.0, 300.0]);
+    let bits = |engine: &Model| -> Vec<u64> {
+        let mut all = frame(engine, "M", 0, &probes);
+        all.extend(frame(engine, "S", 0, &probes));
+        all.extend(
+            engine
+                .evaluate_feature("F", &flat(&probes))
+                .expect("F values"),
+        );
+        all.iter().map(|v| v.to_bits()).collect()
+    };
+    let before = bits(&engine);
+    let definition = engine.definition().clone();
+    engine
+        .edit(Edit::Data {
+            target: DataTarget::Feature("M".to_string()),
+            rows: RowEdit::Set {
+                row: 0,
+                column: "Y".to_string(),
+                value: CellValue::Float(120.0),
+            },
+        })
+        .expect("the data edit");
+    engine
+        .edit(Edit::Setting {
+            feature: "S".to_string(),
+            block: loop_model_core::SettingsBlock::Main,
+            key: "solver_kwargs".to_string(),
+            value: Some(json!({"maxiter": 1})),
+        })
+        .expect("the setting edit");
+    match engine.update() {
+        Err(ModelError::NoConvergence { feature }) => assert_eq!(feature, "S__0"),
+        other => panic!("NoConvergence is expected, found {:?}", other.map(|_| ())),
+    }
+    assert!(
+        *engine.definition() == definition,
+        "the edits are not undone"
+    );
+    assert!(engine.stale().is_empty(), "stale: {:?}", engine.stale());
+    assert_eq!(bits(&engine), before);
 }

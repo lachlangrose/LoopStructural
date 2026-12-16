@@ -21,6 +21,12 @@
     {
       "wave": 3,
       "base": "2a6cdf69",
+      "commit": "622b54df",
+      "review": "pass"
+    },
+    {
+      "wave": 4,
+      "base": "622b54df",
       "commit": null,
       "review": "pending"
     }
@@ -84,6 +90,11 @@
       {
         "model": "haiku",
         "result": "pass"
+      },
+      {
+        "model": "haiku",
+        "result": "pass",
+        "note": "fix after T008: load the fault fields for a fault with splays"
       }
     ],
     "T018": [
@@ -91,14 +102,30 @@
         "model": "sonnet",
         "result": "pass"
       }
+    ],
+    "T008": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T009": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
     ]
   },
   "findings": {
-    "found": 0,
+    "found": 3,
     "rejected": 0,
     "dropped": 0,
     "fixed": 0,
-    "open_minor": []
+    "open_minor": [
+      "W3 T006: s2_no_major_axis_is_an_error checks 'S'/'M' as one-letter substrings of feature+reason; assert feature and reason exactly.",
+      "W3 T018 golden_splay_fault.rs:363: values tolerance 1e-9*range.max(1.0), task says 1e-9 of range.",
+      "W3 T006: no PanicFactory read (decision); 'no solve' comment not checked."
+    ]
   },
   "decisions": {
     "T016": "Plan 'Not verified' item false: _fault_reference needs the host of a splay. Managing session approved: pass `pending` for each host of builders[0]._equality_constraints, only when the fault has splays, in make_instruction_fixtures.py only. No production Python change.",
@@ -106,6 +133,8 @@
     "T016_files": "Plan gap: the new FAULT_CASES entry breaks the count assert of test_there_is_one_file_for_each_fault (15 -> 16). Managing session approved adding tests/native/test_instruction_fixtures.py to T016 Files (count and what that test needs for an_fault_splay only).",
     "p2_ignore": "Managing session: a P2 splay test that runs longer than a few minutes gets #[ignore = \"P2 mesh fault solves parked; see the P2 speed spec\"] (as 029). PLI and FDI splay tests must run and pass. Record each ignored test in verification.md.",
     "T017": "The instruction golden rows do not compare `equality`, so the fault_b rows pass after T004 alone (not only after T008). T018 checks the splay entry.",
-    "T006": "No public chain index: the test asserts host == 0 (history M then S). No PanicFactory: Model::fault_instructions takes no factory; the read after update runs no solve."
+    "T006": "No public chain index: the test asserts host == 0 (history M then S). No PanicFactory: Model::fault_instructions takes no factory; the read after update runs no solve.",
+    "T017_fields": "Plan error: after T008 a splay needs a built main fault, so the instruction rows of fault_b load the case with an_fault_splay__faults.fields.npz (CaseFolder) when the fault has splays.",
+    "T009": "FR-006 test uses an abut of M on a fault B (y = 200) in place of cut_by: a cut makes all 3 frame members NaN, so the extent is NaN and no region node is dropped. Failed solve uses maxiter 1 (NoConvergence S__0) in place of a failing factory. 3 P2 tests ignored (P2 parked): s3_foliation_p2_has_the_restore_order_and_the_horizons, s3_s_p2_and_m_pli_hold_the_splay, s3_s_fdi_and_m_p2_hold_the_splay. Note: SC-009 limit 1e-3*1000 = 1.0 is weak, because fault frame values are about 0.005 per unit length (report to maintainer, tolerance not changed)."
   }
 }

@@ -116,7 +116,7 @@
     `pub fn splay_junction(model: &ModelSnapshot, spec: &Equality) -> Option<(f64, bool)>;`
     `low_side` = `med > iv` (today "median above `iv`" gives the region `e < iv`). `splay_constraint` calls `splay_junction` and keeps its result. Move the code; do not change the arithmetic. Export it as `model::constraints` exports `splay_constraint` (check the `pub use` lines). Rules: `///` docs; clippy, fmt.
 
-- [ ] T008 [US1] [M] Make the splay entries in `fault_instructions` and pass the built faults from the callers (plan D2, D3).
+- [x] T008 [US1] [M] Make the splay entries in `fault_instructions` and pass the built faults from the callers (plan D2, D3).
   - Files: `packages/loop_model_core/src/instructions/fault.rs`, `packages/loop_model_core/src/api.rs`
   - Needs: T004, T005, T006
   - Wave: 4
@@ -128,7 +128,7 @@
 
 ## Phase 4: Stage S3, build, warning and count (US1, US2, US4)
 
-- [ ] T009 [US1] [M] Test: the build of a splay, the region, the warning, the count and the mesh methods (FR-004 to FR-008, FR-010, SC-006, SC-009 stated).
+- [x] T009 [US1] [M] Test: the build of a splay, the region, the warning, the count and the mesh methods (FR-004 to FR-008, FR-010, SC-006, SC-009 stated).
   - Files: `packages/loop_model_core/tests/update_splay_fault.rs`
   - Needs: T006, T007
   - Wave: 4
