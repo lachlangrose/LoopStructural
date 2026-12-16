@@ -90,11 +90,6 @@ impl MeshView {
         }
     }
 
-    /// Return the reference volume (spec 029 FR-001).
-    pub(crate) fn reference_volume(&self) -> f64 {
-        self.reference_volume
-    }
-
     /// Return the reference area: the reference volume to the power 2/3.
     pub(crate) fn reference_area(&self) -> f64 {
         self.reference_volume.powf(2.0 / 3.0)
@@ -521,7 +516,7 @@ mod tests {
     fn measures_of_two_tetrahedra() {
         let v = view(true, None);
         // Box of the nodes: 1 x 1 x 1, 2 elements.
-        assert!((v.reference_volume() - 0.5).abs() < 1e-12);
+        assert!((v.reference_volume - 0.5).abs() < 1e-12);
         assert!((v.reference_area() - 0.5_f64.powf(2.0 / 3.0)).abs() < 1e-12);
         // Element 0 has a volume of 1/6; element 1 has a volume of 1/3.
         assert!((v.volume_factor(0) - 1.0 / 3.0).abs() < 1e-12);

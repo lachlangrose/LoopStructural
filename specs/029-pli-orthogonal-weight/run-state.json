@@ -14,7 +14,28 @@
     },
     {
       "wave": 2,
-      "base": "pending"
+      "base": "3a47aa9f",
+      "commit": "aa20d75d",
+      "review": "pass"
+    },
+    {
+      "wave": 3,
+      "base": "aa20d75d",
+      "commit": "271d4f3f",
+      "notes": "clippy dead_code on MeshView factors until T007 (decision: no allow); native path 4-tuple unpack broken until T008; orchestrator fixed T002 test key gradsteepness_{i}_{i+1}",
+      "review": "pass"
+    },
+    {
+      "wave": 4,
+      "base": "271d4f3f",
+      "commit": "d2020d0b",
+      "notes": "orchestrator updated tests/unit/validation/test_fold_frame_coordinate1.py (T003 file) for the volume factor; bindings rebuilt",
+      "review": "pass (1 minor)"
+    },
+    {
+      "wave": 5,
+      "base": "d2020d0b",
+      "notes": "gradient_rows takes (weight, measure) as a pair (clippy too_many_arguments); expected failures until T009-T011: mesh_pli_parity 3, mesh_p2_parity 3 (centroid), mesh_fold fold_misfit_p2_centroid"
     }
   ],
   "runs": {
@@ -23,13 +44,57 @@
         "model": "sonnet",
         "result": "pass"
       }
+    ],
+    "T002": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T004": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T003": [
+      {
+        "model": "sonnet",
+        "result": "pass (1 test key fixed by orchestrator)"
+      }
+    ],
+    "T005": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T006": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T008": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T007": [
+      {
+        "model": "sonnet",
+        "result": "pass (orchestrator removed unused MeshView::reference_volume accessor)"
+      }
     ]
   },
   "findings": {
-    "found": 0,
+    "found": 1,
     "rejected": 0,
     "dropped": 0,
     "fixed": 0,
-    "open_minor": []
+    "open_minor": [
+      "wave 4: test_fold_frame_coordinate1.py:163 checks the ratio against the set of factors of elements[::10], not the factor of the own element of each row"
+    ]
   }
 }

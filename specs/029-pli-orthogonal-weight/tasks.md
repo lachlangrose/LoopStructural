@@ -108,7 +108,7 @@
     Rust test: make the method from the same arrays and data (orthogonal = `Observation::Tangent { element_weighted: true, .. }`, tangent data `false`), call `row_weights`, map rows to keys (face rows: `TetraSupport::faces().pairs` sorted; element rows: the element of each point from `locate`, or the inner elements in order), compare `|a - b| <= 1e-12 * |b|` by block name and key. Each point data kind has the data weight with no factor. Also `p1_tangent_data_rows_have_the_weight_w_in_both_engines`.
     If a block name differs between the engines, map the names in the test and list the map in the task result.
 
-- [ ] T007 [US2] [M] Put the measure factor on the Rust mesh rows (plan D4).
+- [x] T007 [US2] [M] Put the measure factor on the Rust mesh rows (plan D4).
   - Files: `packages/loop_interpolation_core/src/mesh_method/regularise.rs`, `packages/loop_interpolation_core/src/mesh_method/points.rs`, `packages/loop_interpolation_core/src/mesh_method/support.rs`
   - Needs: T006
   - Wave: 5
