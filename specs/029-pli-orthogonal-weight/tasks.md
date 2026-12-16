@@ -9,7 +9,7 @@
 
 - Run this file with the spec-orchestrator skill. It has the rules for the
   worktree, the sub agents, the checks and the commits.
-- Waves: 12. Tiers: [S] = simple model, [M] = standard model.
+- Waves: 14. Tiers: [S] = simple model, [M] = standard model.
 - Do not start a task with "Blocked by".
 - Build branch: `feat/029-pli-orthogonal-weight`, made from spec 023 commit
   `ee3e89f5`.
@@ -38,7 +38,7 @@
 - Hot files: `packages/loop_interpolation_core/src/mesh_method/method.rs` (T004, T005,
   T006, T014) and `packages/loop_model_core/tests/update_mesh_fault.rs` (T004, T013,
   T014) are chains. `fixtures/make_mesh_fixtures.py` changes in T006 only; T011 runs it.
-- Timing: T017 runs alone in wave 11. Start it only when no other build or test runs
+- Timing: T017 runs alone in wave 13. Start it only when no other build or test runs
   on the machine.
 
 ## Phase 1: Setup
@@ -137,7 +137,7 @@
     To get new values, run each generator into the scratch folder, not over the present file. Candidates (OP5): the 8 `fixtures/mesh/*.json`, the 8 `tests/data/mesh_faults/*.npz` (the `.json` instruction files must not change), the PLI and P2 golden files, `golden_pli.rs` data, the 3 model golden cases, and each case with P1 tangent data.
     Mark each file of a spec other than 015, 017, 021, 022 or 023 in a separate list "Other specs" (the orchestrator tells the managing session). Change no code and no reference.
 
-- [ ] T010 [P] [US3] [M] Add the convergence check to the mesh fault fixture script and make the 8 `.npz` references again (FR-007, SC-002, OP7).
+- [x] T010 [P] [US3] [M] Add the convergence check to the mesh fault fixture script and make the 8 `.npz` references again (FR-007, SC-002, OP7).
   - Files: `tests/native/make_mesh_fault_fixtures.py`, `tests/native/test_mesh_fault_fixtures.py`, `packages/loop_model_core/tests/data/mesh_faults/`
   - Needs: T009
   - Wave: 7
@@ -146,26 +146,45 @@
     The test checks each `iterations::<fault>::<c> <= 10 * nodes::<fault>`.
     Only the files of the T009 list change. If a solve does not converge, stop and report the iterations and the residual of each coordinate.
 
-- [ ] T011 [P] [US3] [M] Make the 8 mesh fixtures again (FR-007, FR-008, plan D6 step 3).
+- [x] T011 [P] [US3] [M] Make the 8 mesh fixtures again (FR-007, FR-008, plan D6 step 3).
   - Files: `packages/loop_interpolation_core/fixtures/mesh/box_delaunay_p1.json`, `packages/loop_interpolation_core/fixtures/mesh/box_delaunay_p2.json`, `packages/loop_interpolation_core/fixtures/mesh/box_split_long_p1.json`, `packages/loop_interpolation_core/fixtures/mesh/box_split_long_p2.json`, `packages/loop_interpolation_core/fixtures/mesh/cube_split_p1.json`, `packages/loop_interpolation_core/fixtures/mesh/cube_split_p2.json`, `packages/loop_interpolation_core/fixtures/mesh/fold_an_fold_p1.json`, `packages/loop_interpolation_core/fixtures/mesh/fold_an_fold_p2.json`
   - Needs: T009
   - Wave: 7
   - Done when: `pytest tests/native/test_mesh_fixtures.py` passes, and in `packages/loop_interpolation_core` `cargo test --release --test mesh_pli_parity --test mesh_p2_parity --test mesh_fold --test mesh_overrides --test mesh_constraints` passes.
   - Context: Run `packages/loop_interpolation_core/fixtures/make_mesh_fixtures.py` (it has `build_row_weights` from T006; the 2 `row_weights_*.json` files must not change). Only the files of the T009 list change. Do not change a tolerance. If a parity test fails, report the numbers (max difference, tolerance, case) and stop.
 
-- [ ] T012 [P] [US3] [M] Make the other changed goldens again (FR-008, plan D6 step 4).
-  - Files: `packages/loop_interpolation/tests/golden/golden_files/`, `packages/loop_model_core/tests/golden_pli.rs`, `tests/model_golden/cases/ex_fold_1_folded_foliation/`, `tests/model_golden/cases/ex_fold_1_foliation/`, `tests/model_golden/cases/ex_fold_3_p2_fold/`, `packages/loop_interpolation/tests/test_gradient_and_weight_columns.py`, `packages/loop_interpolation/tests/test_native_interpolator.py`
+- [x] T012 [P] [US3] [M] Make the other changed goldens again (FR-008, plan D6 step 4).
+  - Files: `packages/loop_interpolation/tests/golden/golden_files/`, `packages/loop_interpolation/tests/golden/test_golden.py`, `packages/loop_model_core/tests/golden_pli.rs`, `tests/model_golden/cases/ex_fold_1_folded_foliation/`, `tests/model_golden/cases/ex_fold_1_foliation/`, `tests/model_golden/cases/ex_fold_3_p2_fold/`, `packages/loop_interpolation/tests/test_gradient_and_weight_columns.py`, `packages/loop_interpolation/tests/test_native_interpolator.py`
   - Needs: T009
   - Wave: 7
   - Done when: the tests of the T009 list in these files pass (`pytest packages/loop_interpolation/tests`, `pytest -m golden_slow` with no new failure against `baseline.md`, `cargo test --release --test golden_pli` in `packages/loop_model_core`).
   - Context: Use the generator of each golden (see the `README.md` of `packages/loop_interpolation/tests/golden/` and the script named in each model golden case). Change only the files of the T009 list; leave a file of this list with no change if T009 does not list it. Expected values come from Python runs, not from hand work. Do not change a tolerance. A golden outside this list (or a file of the "Other specs" list): stop and report.
+    Answers (plan "Answers", build answers): regenerate the 18 changed PLI and P2 pairs of `golden_files/` and record old and new differences in `verification.md`. Do NOT regenerate `ex_fold_1_foliation` or `ex_fold_1_folded_foliation` (diagnosis first). In `test_golden.py`, `test_p2_normal_weight_has_effect`: lower the limit from 1e-4 to 5e-5 with a one-line reason (npw effect 7.98e-5 with the spec 029 measure weight; the test checks only that npw has an effect). Do not change the npw contrast.
+
+- [ ] T019 [US2] [M] Make the reference area the mean face area in Python and Rust (FR-001 as changed on 2026-12-16, plan "Answers": fold decision B).
+  - Files: `packages/loop_interpolation/src/loop_interpolation/_measure.py`, `packages/loop_interpolation/tests/test_measure_weight.py`, `packages/loop_interpolation_core/src/mesh_method/view.rs`, `packages/loop_interpolation_core/fixtures/mesh/row_weights_box_delaunay_p1.json`, `packages/loop_interpolation_core/fixtures/mesh/row_weights_box_delaunay_p2.json`
+  - Needs: T010, T011, T012
+  - Wave: 8
+  - Done when: `pytest packages/loop_interpolation/tests/test_measure_weight.py` passes; in `packages/loop_interpolation_core` `cargo test --release --lib mesh_method::view` and `cargo test --release --test mesh_measure_weights` pass; clippy and fmt pass.
+  - Context: Reference area = mean of the face areas over the same faces whose factors are computed, so the mean area factor is exactly 1. Python `face_area_factors(support)`: `area / area.mean()` (after the check of each measure); 2D the same (edge lengths). Rust `MeshView`: `area_factors` divides by the mean area of `faces()` (or of the caller faces of `set_overrides`); `reference_area()` returns that mean. The reference volume does not change. Change nothing else.
+    Tests: the mean area factor is 1.0 within 1e-12 on the box Delaunay mesh and on a split grid (Python and Rust); update the present expected values that use refvol^(2/3). Regenerate the 2 `row_weights_*.json` files with `make_mesh_fixtures.py row_weights_box_delaunay_p1 row_weights_box_delaunay_p2` (rebuild nothing else). Rules: numpy docstrings, `///` docs; format only your files.
+
+- [ ] T020 [US3] [M] Make the references of T009 to T012 again with the mean face area, and check `ex_fold_1_foliation` (FR-007, FR-008).
+  - Files: `packages/loop_interpolation_core/fixtures/mesh/box_delaunay_p1.json`, `packages/loop_interpolation_core/fixtures/mesh/box_delaunay_p2.json`, `packages/loop_interpolation_core/fixtures/mesh/box_split_long_p1.json`, `packages/loop_interpolation_core/fixtures/mesh/box_split_long_p2.json`, `packages/loop_interpolation_core/fixtures/mesh/cube_split_p1.json`, `packages/loop_interpolation_core/fixtures/mesh/cube_split_p2.json`, `packages/loop_interpolation_core/fixtures/mesh/fold_an_fold_p1.json`, `packages/loop_interpolation_core/fixtures/mesh/fold_an_fold_p2.json`, `packages/loop_model_core/tests/data/mesh_faults/`, `packages/loop_interpolation/tests/golden/golden_files/`, `packages/loop_interpolation/tests/golden/test_golden.py`, `specs/029-pli-orthogonal-weight/verification.md`
+  - Needs: T019
+  - Wave: 9
+  - Done when: `pytest tests/native/test_mesh_fixtures.py tests/native/test_mesh_fault_fixtures.py packages/loop_interpolation/tests` passes; in `packages/loop_interpolation_core` `cargo test --release --test mesh_pli_parity --test mesh_p2_parity --test mesh_fold --test mesh_overrides --test mesh_constraints --test mesh_measure_weights` passes; the golden_slow case `ex_fold_1_foliation` passes with no change of its files; `verification.md` "Changed references" has the new values.
+  - Context: Use the same generators and commands as T010 (`tests/native/make_mesh_fault_fixtures.py --force`, convergence check in at most 10 * nodes), T011 (`make_mesh_fixtures.py` with the 8 names) and T012 (`--update-golden` for the PLI, P2, DFI and P2Fold pairs only). Rebuild the bindings first. Do not regenerate `tests/model_golden/cases/`.
+    Acceptance: `ex_fold_1_foliation` passes its spec 008 limits (orientation_misfit <= 0.863, surface distances <= 10). If it fails, stop and report the numbers. Report the new value of `ex_fold_1_folded_foliation` (baseline failure, not blocking).
+    `test_p2_normal_weight_has_effect`: keep the limit 5e-5 only if the npw effect is still below 1e-4; else restore 1e-4 and remove the comment.
+    In `verification.md`, replace the T009 and T012 values with the new values (keep the old column = values before spec 029). Do not change a tolerance.
 
 ## Phase 5: Stage S5, faults with the default stop rule (US1, US3)
 
 - [ ] T013 [US1] [M] Test: the iteration limit of each frame job and coordinate 1 of the tilted PLI fault (SC-002, SC-004, US1 scenario 3).
   - Files: `packages/loop_model_core/tests/update_mesh_fault.rs`
-  - Needs: T010, T011, T012
-  - Wave: 8
+  - Needs: T020
+  - Wave: 10
   - Done when: `cargo test --release --test update_mesh_fault` in `packages/loop_model_core` compiles; the new asserts are in the test file; the result of each test before T014 is in the task result.
   - Context: `check_frame` (about line 342): also assert that each of the 3 jobs of the fault reports `iterations <= 10 * n_nodes` (from the job report of the update; check first that `model/build.rs` about line 268 gives `iterations` to the report, else stop and report). Keep the tolerance `1e-3 * (max - min)` of the finite reference values.
     `s5_the_order_of_an_fdi_fault_and_a_pli_fault_is_the_order_of_the_list`: assert that coordinate 1 of fault "b" has a range of more than `1e-3 * side` at the probe points (`evaluate_fault_frame`).
@@ -174,7 +193,7 @@
 - [ ] T014 [US1] [M] Remove `scaled_stop` and run the fault checks of specs 021 to 023 (FR-010, SC-001 to SC-004, plan D7, OP6).
   - Files: `packages/loop_model_core/src/model/build.rs`, `packages/loop_interpolation_core/src/mesh_method/method.rs`, `packages/loop_interpolation_core/src/sparse.rs`, `packages/loop_interpolation_core/src/sparse/assembled.rs`, `packages/loop_interpolation_core/src/cg.rs`, `packages/loop_model_core/tests/update_mesh_fault.rs`
   - Needs: T013
-  - Wave: 9
+  - Wave: 11
   - Done when: `git grep -n -w scaled_stop` gives no match; in `packages/loop_model_core` `cargo test --release --test update_mesh_fault --test update_faulted_fault --test update_abutting_fault` passes (also with `--features parallel`); `cargo test --release` passes in `packages/loop_interpolation_core`; clippy and fmt pass in both.
   - Context: `build.rs` about 466-488, block for `Target::FaultMember`: remove `scaled_stop`, `RTOL`, `ATOL` and the comment about the Python stop rule. Keep `MAX_ITER = 10 * nodes` for P1, comment "the SC-002 limit of spec 029". P2 keeps its limit.
     `loop_interpolation_core`: remove `SCALED_STOP`, the field, its `set_setting` branch and the `set_scaled_stop` call (`method.rs` about 26, 236, 305, 426-430, 505); the field, `set_scaled_stop`, the scaled CG branch and the scaled solve function (`sparse.rs` about 41, 155, 281, 429, 477-478, 514; `sparse/assembled.rs` about 126-129) and the tests `scaled_stop_off_keeps_the_old_iterations_and_solution` and `scaled_stop_on_stops_on_the_scaled_residual`. Change `cg.rs` only if `git grep` shows no other user of a CG function.
@@ -187,7 +206,7 @@
 - [ ] T015 [P] [Finish] [M] Check the old saved fields and the parallel feature with the final code.
   - Files: `packages/loop_model_core/tests/solved_fields.rs`
   - Needs: T014
-  - Wave: 10
+  - Wave: 12
   - Done when: in `packages/loop_model_core` `cargo test --release --test fields_file --test solved_fields` passes with no change of these files, and `cargo test --release --features parallel` has no new failure against `baseline.md`.
   - Context: Edge case of the spec: a saved solved field from before this spec loads and evaluates with no new solve. The load tests must pass with no change. If one fails, change no expected value: report it. `solved_fields.rs` is in `Files` only as a lock; leave it with no change.
     Run in `packages/loop_interpolation_core` also `cargo test --release --features parallel`. Do not assert bit-equality of solved values across thread counts.
@@ -195,22 +214,22 @@
 - [ ] T016 [P] [Finish] [S] Record the decision and the stage in `ROADMAP.md` (FR-006, constitution: `ROADMAP.md` is the source of truth).
   - Files: `ROADMAP.md`
   - Needs: T014
-  - Wave: 10
+  - Wave: 12
   - Done when: `ROADMAP.md` has the decision "Measure weight of PLI and P2 mesh terms (spec 029)" and the stage line of spec 029; `git diff --stat` shows only `ROADMAP.md`.
   - Context: Decision text: a PLI or P2 row integrated over an element or a face has the weight `w * measure / reference measure`; reference volume = volume of the axis-aligned node box / element count; reference area = reference volume ^ (2/3); point data rows (tangent data included) have `w`; frame and fold orthogonal rows ask for the factor (`element_weighted=True` in Python, `Observation::Tangent { element_weighted: true, .. }` in Rust, kind `"orthogonal"` in the binding); no opt-out; minor change, no major-version note; `scaled_stop` removed (if T014 removed it). Copy the layout of the spec 023 entries.
 
 - [ ] T017 [Finish] [M] Measure the build time of `an_fault_throw` PLI (SC-006, plan D8).
   - Files: `specs/029-pli-orthogonal-weight/measurements.md`
   - Needs: T015, T016
-  - Wave: 11
+  - Wave: 13
   - Done when: `measurements.md` has the machine, the commit, the date, the 3 runs, the median, the limit 30.01 s and the result.
   - Context: Run `packages/loop_model_core/examples/fault_frame_times.rs` (spec 021) for `an_fault_throw` PLI, release, 1 thread, in the background. No other build or test may run on the machine while it measures (do not start it while another worktree builds). Median of 3 runs if a run is less than 60 s, else 1 run (record it).
     Limit: sum of the 3 coordinates <= 2 * 15.005 s = 30.01 s (spec 021 wave 9 time, Apple M2 Pro, read from `specs/021-native-mesh-fault-frames/measurements.md`; do not measure it again). If the machine differs, record it; the ratio cannot be checked. Do not time Python; write that the spec 021 Python PLI and P2 times are now stale.
 
 - [ ] T018 [Finish] [M] Run the final checks and write `verification.md`.
   - Files: `specs/029-pli-orthogonal-weight/verification.md`
-  - Needs: T001, T002, T004, T005, T003, T006, T007, T008, T009, T010, T011, T012, T013, T014, T015, T016, T017
-  - Wave: 12
+  - Needs: T001, T002, T004, T005, T003, T006, T007, T008, T009, T010, T011, T012, T013, T014, T015, T016, T017, T019, T020
+  - Wave: 14
   - Done when: `verification.md` has the result of each command below at the final commit, each FR and SC with its evidence, the "Changed references" list of T009, and each PLI `[!]` test of specs 021 to 023 with its new state.
   - Context: Commands: in `packages/loop_interpolation_core` and `packages/loop_model_core`: `cargo test --release` (also `--features parallel`), `cargo clippy --all-targets -- -D warnings`, `cargo fmt --check`; `cargo check --all-targets` in `packages/loop_common_core`, `packages/loop_interpolation_core_py`, `packages/loop_model_core_py`; from the root: layer check, `pytest`, `pytest -m golden_slow`, `ruff check LoopStructural packages`, `black --check` on the changed Python files; `git grep -n -w scaled_stop`.
     Compare each result with `baseline.md`: no new failure. Record the SC-003 tolerance if T014 changed it, with its reason. Record the limits of plan "Gaps and limits" (fold frames: spec 025; OP11).
@@ -226,15 +245,17 @@
 | 5 | T007 | 0 | 1 |
 | 6 | T009 | 0 | 1 |
 | 7 | T010, T011, T012 | 0 | 3 |
-| 8 | T013 | 0 | 1 |
-| 9 | T014 | 0 | 1 |
-| 10 | T015, T016 | 1 | 1 |
-| 11 | T017 | 0 | 1 |
-| 12 | T018 | 0 | 1 |
+| 8 | T019 | 0 | 1 |
+| 9 | T020 | 0 | 1 |
+| 10 | T013 | 0 | 1 |
+| 11 | T014 | 0 | 1 |
+| 12 | T015, T016 | 1 | 1 |
+| 13 | T017 | 0 | 1 |
+| 14 | T018 | 0 | 1 |
 
 ## Critical path
 
-T001 -> T002 -> T003 -> T006 -> T007 -> T009 -> T010 -> T013 -> T014 -> T015 -> T017 -> T018
+T001 -> T002 -> T003 -> T006 -> T007 -> T009 -> T010 -> T019 -> T020 -> T013 -> T014 -> T015 -> T017 -> T018
 
 ## Dependencies
 
@@ -242,5 +263,6 @@ T001 -> T002 -> T003 -> T006 -> T007 -> T009 -> T010 -> T013 -> T014 -> T015 -> 
 - S2 (Python): T002 -> T003.
 - S3 (Rust): T004 -> T005; T005, T003 -> T006 -> T007; T004, T003 -> T008.
 - S4 (references): T007, T008 -> T009 -> T010, T011, T012.
-- S5 (faults): T010, T011, T012 -> T013 -> T014.
+- Redo (fold decision B): T010, T011, T012 -> T019 -> T020.
+- S5 (faults): T020 -> T013 -> T014.
 - Finish: T014 -> T015, T016 -> T017 (timing, alone) -> T018.

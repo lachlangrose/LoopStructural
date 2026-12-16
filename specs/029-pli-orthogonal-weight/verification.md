@@ -215,3 +215,29 @@ These files have an owner that is not 015, 017, 021, 022 or 023:
 The owner of the 8 mesh fixtures: the commits are `d6ac78b5` and `87ed4334` "feat(mesh-method)" (no spec number).
 The folder `specs/015-native-pli-p2-methods` names the fixtures and the generator, and the commits are of the day
 that spec 015 was added, so the owner is spec 015 (the fixtures are in the 015 list).
+
+### Regenerated pre-spec goldens (T012)
+
+Answer (a) of the managing session: the 18 PLI, P2, DFI and P2Fold pairs of
+`packages/loop_interpolation/tests/golden/golden_files/` are regenerated with
+`pytest packages/loop_interpolation/tests/golden/test_golden.py --update-golden -k "test_matches_golden_field and (P1 or P2 or DFI or P2Fold) and not FD"`.
+The FD and FDFold pairs do not change. Old and new max absolute difference on the 15^3 probe
+grid (dv = value, dg = gradient):
+
+| Pair | dv | dg |
+|---|---|---|
+| planar_dip P1 / P2 | 8.96e-9 / 1.52e-6 | 5.85e-8 / 4.43e-5 |
+| planar_extrapolation P1 / P2 | 3.87e-9 / 7.91e-7 | 2.74e-8 / 2.34e-5 |
+| planar_noisy P1 / P2 | 4.44e-3 / 2.64e-3 | 2.29e-2 / 5.78e-2 |
+| dome P1 / P2 | 2.94e-2 / 1.99e-2 | 0.130 / 0.551 |
+| fold_section P1 / P2 | 4.93e-2 / 1.99e-2 | 0.217 / 0.298 |
+| fold_sparse P1 / P2 / DFI / P2Fold | 5.14e-3 / 1.79e-2 / 1.23e-4 / 6.15e-6 | 6.24e-2 / 0.540 / 2.63e-4 / 3.65e-5 |
+| refolded_sparse P1 / P2 / DFI / P2Fold | 4.18e-2 / 3.18e-2 / 1.27e-4 / 8.43e-6 | 0.143 / 0.758 / 3.39e-4 / 4.78e-5 |
+
+Answer (c): `test_golden.py::test_p2_normal_weight_has_effect` has the limit 5e-5 (was 1e-4).
+The npw effect on `planar_noisy` P2 is 7.98e-5 with the measure weight; the test checks only
+that npw has an effect.
+
+Answer (b): `ex_fold_1_foliation` and `ex_fold_1_folded_foliation` are not regenerated. The
+diagnosis (mean area factor 1.9 on a 5-tet split grid; frame orthogonal rows lose the absolute
+element size) is with the maintainer.

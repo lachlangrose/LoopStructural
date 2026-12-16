@@ -208,7 +208,8 @@ def test_p2_normal_weight_has_effect():
         it.setup_interpolator(npw=npw)
         it.solve_system(engines.SOLVER, solver_kwargs=engines.SOLVER_KWARGS)
         out.append(it.evaluate_value(harness.probe_points()))
-    assert np.nanmax(np.abs(out[0] - out[1])) > 1e-4
+    # 5e-5: the npw effect is 7.98e-5 with the measure weight of spec 029; the test checks only that npw has an effect.
+    assert np.nanmax(np.abs(out[0] - out[1])) > 5e-5
 
 
 @pytest.mark.parametrize("engine", ["DFI", "FDFold", "P2Fold"])
