@@ -323,7 +323,7 @@ One spec for each step:
 4. Fault (`specs/019-native-fault`). Built on branch `feat/019-native-fault`, after spec 020 (recipe version 3: the history gives the faults and the cuts of a fault). FDI fault frames, independent and cut faults, faulted FDI, PLI and P2 foliations, displacement query, fault edits and solved fields are in `loop-model-core`. Not built: linked faults, splays, domain faults and `regions` entries.
    - Mesh fault frames (`specs/021-native-mesh-fault-frames`). Built on branch `feat/021-native-mesh-fault-frames`. PLI and P2 fault frames, mixed methods, one settings check for faults and foliations, the save and load of mesh frames, and the frame build times (`specs/021-native-mesh-fault-frames/measurements.md`) are in `loop-model-core`.
 5. Faulted fault (`specs/022-native-faulted-fault`). Built on branch `feat/022-native-faulted-fault`. A younger fault displaces an older fault: the older fault is built from data restored through the closure of its `faults` list, with FDI, PLI or P2. An older fault that displaces a younger one is an error at load and at each edit. A foliation is restored through the closure of its list, with a warning for a fault that an explicit list does not name. Abutting faults and splays stay blocked (steps 6 and 7).
-6. Abutting fault (`specs/023-native-abutting-fault`, draft).
+6. Abutting fault (`specs/023-native-abutting-fault`). Built on branch `feat/023-native-abutting-fault`. A fault that abuts another fault has values of coordinate 0 only on the stated side of the abutted fault, with FDI, PLI or P2, also when a younger fault displaces it. Outside the support of the abutted fault the plane decides with the sign of the field (a difference from Python). An abut edit or a new solve of the abutted fault gives the abutting frame only a new mask. Splays stay blocked (step 7).
 7. Splay (`specs/024-native-splay-fault`, draft).
 8. Fold: fold frames and folded features (`specs/025-native-fold`, draft). The rotation profile is supplied or
    fitted in Rust. This changes spec 011 C-004, which keeps the fit in Python.
@@ -360,8 +360,8 @@ Decisions of 2026-12-10 (maintainer, review of specs 021 to 023):
   of a faulted fault gives no warning.
 - Spec 019 FR-002 lists the differences from Python in the instructions and
   in the evaluation. Spec 023 adds the side of the abut plane outside the
-  support of the abutted fault, if a Python run confirms the defect. If not,
-  the engine copies Python.
+  support of the abutted fault: a Python run on 2026-12-10 confirms the
+  defect, so the engine fixes the sign.
 - A new solve of an abutted fault, or an edit of an abut, gives the abutting
   frame only a new abut mask, not a new solve. This changes the impact table
   of spec 016 FR-007 (cascade into spec 016).

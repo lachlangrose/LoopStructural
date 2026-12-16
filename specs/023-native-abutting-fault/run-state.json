@@ -38,8 +38,14 @@
     {
       "wave": 6,
       "base": "8efaf3ee",
+      "commit": "5f550f8a",
+      "review": "pass"
+    },
+    {
+      "wave": 7,
+      "base": "5f550f8a",
       "commit": null,
-      "review": null
+      "review": "n/a (docs only; the orchestrator checked the diff against the task text)"
     }
   ],
   "runs": {
@@ -170,6 +176,12 @@
     "T015": [
       {
         "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T020": [
+      {
+        "model": "haiku",
         "result": "pass"
       }
     ]

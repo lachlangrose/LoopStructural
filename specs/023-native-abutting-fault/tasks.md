@@ -240,7 +240,7 @@
 
 ## Phase 9: Finish
 
-- [ ] T020 [Finish] [S] Record the stage status and the decisions in `ROADMAP.md`.
+- [x] T020 [Finish] [S] Record the stage status and the decisions in `ROADMAP.md`.
   - Files: `ROADMAP.md`
   - Needs: T005, T013, T015, T018, T019
   - Wave: 7
