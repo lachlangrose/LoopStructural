@@ -205,7 +205,7 @@
 
 ## Phase 6: Finish
 
-- [ ] T015 [P] [Finish] [M] Check the old saved fields and the parallel feature with the final code.
+- [x] T015 [P] [Finish] [M] Check the old saved fields and the parallel feature with the final code.
   - Files: `packages/loop_model_core/tests/solved_fields.rs`
   - Needs: T014
   - Wave: 12
@@ -213,7 +213,7 @@
   - Context: Edge case of the spec: a saved solved field from before this spec loads and evaluates with no new solve. The load tests must pass with no change. If one fails, change no expected value: report it. `solved_fields.rs` is in `Files` only as a lock; leave it with no change.
     Run in `packages/loop_interpolation_core` also `cargo test --release --features parallel`. Do not assert bit-equality of solved values across thread counts.
 
-- [ ] T016 [P] [Finish] [S] Record the decision and the stage in `ROADMAP.md` (FR-006, constitution: `ROADMAP.md` is the source of truth).
+- [x] T016 [P] [Finish] [S] Record the decision and the stage in `ROADMAP.md` (FR-006, constitution: `ROADMAP.md` is the source of truth).
   - Files: `ROADMAP.md`
   - Needs: T014
   - Wave: 12
