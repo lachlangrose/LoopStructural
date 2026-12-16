@@ -50,8 +50,9 @@
     {
       "wave": 8,
       "base": "d20ae114",
-      "commit": null,
-      "review": "n/a (verification)"
+      "commit": "the commit 'docs(spec): write the verification of spec 023 (wave 8)' (its own sha cannot be in it)",
+      "review": "n/a (verification)",
+      "fixture_commit": "92e17d54"
     }
   ],
   "runs": {
@@ -188,6 +189,12 @@
     "T020": [
       {
         "model": "haiku",
+        "result": "pass"
+      }
+    ],
+    "T021": [
+      {
+        "model": "opus (orchestrator)",
         "result": "pass"
       }
     ]

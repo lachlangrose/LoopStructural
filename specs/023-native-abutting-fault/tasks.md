@@ -248,7 +248,7 @@
   - Context: Step 6 line (about line 325): "6. Abutting fault (`specs/023-native-abutting-fault`, draft)." Replace it with: "6. Abutting fault (`specs/023-native-abutting-fault`). Built on branch `feat/023-native-abutting-fault`. A fault that abuts another fault has values of coordinate 0 only on the stated side of the abutted fault, with FDI, PLI or P2, also when a younger fault displaces it. Outside the support of the abutted fault the plane decides with the sign of the field (a difference from Python). An abut edit or a new solve of the abutted fault gives the abutting frame only a new mask. Splays stay blocked (step 7)."
     In "Decisions of 2026-12-10" (about lines 360 to 366): replace "Spec 023 adds the side of the abut plane outside the support of the abutted fault, if a Python run confirms the defect. If not, the engine copies Python." with "Spec 023 adds the side of the abut plane outside the support of the abutted fault: a Python run on 2026-12-10 confirms the defect, so the engine fixes the sign." After the item that ends "(cascade into spec 016).", add nothing else. Simplified Technical English.
 
-- [ ] T021 [Finish] [M] Run the final checks and write `verification.md`.
+- [x] T021 [Finish] [M] Run the final checks and write `verification.md`.
   - Files: `specs/023-native-abutting-fault/verification.md`
   - Needs: T020
   - Wave: 8
