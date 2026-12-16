@@ -55,7 +55,7 @@
 
 ## Phase 2: Stage S2, Python measure factor (US2)
 
-- [ ] T002 [P] [US2] [M] Test: the Python measure factors and the row weights of P1 and P2 (FR-001, FR-002, FR-009).
+- [x] T002 [P] [US2] [M] Test: the Python measure factors and the row weights of P1 and P2 (FR-001, FR-002, FR-009).
   - Files: `packages/loop_interpolation/tests/test_measure_weight.py`
   - Needs: T001
   - Wave: 2
@@ -79,7 +79,7 @@
 
 ## Phase 3: Stage S3, Rust measure factor (US2)
 
-- [ ] T004 [P] [Found] [M] Add the field `element_weighted` to `Observation::Tangent` and the binding kind `"orthogonal"` (plan D4), with no change of the weights.
+- [x] T004 [P] [Found] [M] Add the field `element_weighted` to `Observation::Tangent` and the binding kind `"orthogonal"` (plan D4), with no change of the weights.
   - Files: `packages/loop_common_core/src/observation.rs`, `packages/loop_common_core/tests/observation.rs`, `packages/loop_interpolation_core_py/src/interpolator.rs`, `packages/loop_interpolation_core/src/fdi_method.rs`, `packages/loop_interpolation_core/src/mesh_method/method.rs`, `packages/loop_interpolation_core/src/mesh_method/points.rs`, `packages/loop_interpolation_core/tests/common/mesh_fixture.rs`, `packages/loop_interpolation_core/tests/mesh_constraints.rs`, `packages/loop_model_core/src/model/build.rs`, `packages/loop_model_core/tests/update_mesh_fault.rs`
   - Needs: T001
   - Wave: 2

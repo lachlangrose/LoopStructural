@@ -412,6 +412,7 @@ fn mesh_observations(data: &Data, w: &MeshWeights) -> Vec<Observation> {
             points: columns(&rows, 0),
             vectors: columns(&rows, 3),
             weights,
+            element_weighted: false,
         });
     }
     out
@@ -832,6 +833,7 @@ impl ModelSnapshot {
                 points: column(0, 3),
                 vectors: column(3, 3),
                 weights: column(6, 1),
+                element_weighted: true,
             });
         }
         let (mut values, rep) = solve_mesh(factory, job, mesh, &data, constraints, extra, x0)
@@ -1062,6 +1064,7 @@ impl ModelSnapshot {
                             points,
                             vectors,
                             weights,
+                            element_weighted: false,
                         },
                     },
                 )?;
@@ -1143,6 +1146,7 @@ impl ModelSnapshot {
                             points: rows(&t, &all, 0, 3)?,
                             vectors: rows(&t, &all, 3, 3)?,
                             weights: rows(&t, &all, 6, 1)?,
+                            element_weighted: true,
                         },
                     )?;
                 }

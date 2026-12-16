@@ -36,6 +36,7 @@ fn each_variant_reports_its_kind_and_two_points() {
         points: points.clone(),
         vectors: vec![1.0, 0.0, 0.0, 1.0, 0.0, 0.0],
         weights: weights.clone(),
+        element_weighted: false,
     };
     assert_eq!(tangent.kind(), ObservationKind::Tangent);
     assert_eq!(tangent.len(), 2);

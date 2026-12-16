@@ -90,6 +90,7 @@ pub(crate) fn observation_rows(v: &MeshView, o: &Observation, asm: &mut Assembly
             points,
             vectors,
             weights,
+            ..
         } => {
             let kept = locate(v, points, asm, "tangent", |i| {
                 finite_vector(vectors, i) && weights[i].is_finite()
@@ -352,6 +353,7 @@ mod tests {
                     points: [A, OUT].concat(),
                     vectors: [t, t].concat(),
                     weights: vec![0.5, 1.0],
+                    element_weighted: false,
                 },
             );
             let b = &asm.blocks[0];

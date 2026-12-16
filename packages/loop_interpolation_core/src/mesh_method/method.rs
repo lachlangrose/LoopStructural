@@ -122,6 +122,7 @@ fn check_observation(o: &Observation) -> Result<(), CoreError> {
             points,
             vectors,
             weights,
+            ..
         } => {
             let n = count_points(kind, points)?;
             check_len(kind, "vectors", vectors, 3 * n)?;
