@@ -46,6 +46,12 @@
       "base": "5f550f8a",
       "commit": "d6440492",
       "review": "n/a (docs only; the orchestrator checked the diff against the task text)"
+    },
+    {
+      "wave": 8,
+      "base": "d20ae114",
+      "commit": null,
+      "review": "n/a (verification)"
     }
   ],
   "runs": {
@@ -187,10 +193,10 @@
     ]
   },
   "findings": {
-    "found": 15,
+    "found": 17,
     "rejected": 1,
     "dropped": 0,
-    "fixed": 0,
+    "fixed": 3,
     "open_minor": [
       "W2: cases.py:124 and test_analytic.py:32 reformat hunks of black version (T017)",
       "W2: an_abutting_fault reference.json provenance dirty=true at 163dfce1 (T017)",
@@ -201,7 +207,8 @@
       "W5: impact.rs:31 and :162 long doc comment lines (T013)",
       "W5: s6_a_fields_file_without_the_abutted_fault_leaves_a_and_f_stale passes before T015 (guard test) (T014)",
       "END: s5_the_data_of_b check of the new mask of A is weak (edit does not move B) (T011)",
-      "END: api.rs:1355 strip of abut items copies frames of kept abutting faults each update (accepted in plan limits)"
+      "END: api.rs:1355 strip of abut items copies frames of kept abutting faults each update (accepted in plan limits)",
+      "END recheck: golden_abutting_fault.rs:467 margin computed a second time"
     ]
   },
   "end_review": {
@@ -211,6 +218,8 @@
     "majors": [
       "SC-006 (a) test cannot fail (C does not move B across a point)",
       "golden an_abutting_fault: strati values not compared; ids trivial"
-    ]
+    ],
+    "fix_commit": "d20ae114",
+    "recheck": "pass (opus), 2 minor; the wrong Python comment fixed in the verification commit"
   }
 }

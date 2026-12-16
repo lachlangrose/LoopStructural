@@ -906,8 +906,9 @@ fn s4_a_displaced_abutted_fault_is_read_through_its_displacing_fault() {
     // on the negative side of C, so B is the plane x = 500 there. At y = 800 B is read at the
     // point restored through C: the surface of B is at x = 470 for the slip (1, 0, 0) and at
     // x = 530 for the slip (-1, 0, 0). A abuts B on side 1 and keeps the positive side of B.
-    // Python: A has a value at (485, 800, 250) for the slip (1, 0, 0) and no value at
-    // (515, 800, 250); for the slip (-1, 0, 0) the reverse.
+    // Python: for the slip (1, 0, 0), A has a value at (485, 800, 250) and no value at
+    // (455, 800, 250); for the slip (-1, 0, 0), A has a value at (545, 800, 250) and no value
+    // at (515, 800, 250).
     for (slip_x, finite, nan) in [
         (1.0, [485.0, 800.0, 250.0], [455.0, 800.0, 250.0]),
         (-1.0, [545.0, 800.0, 250.0], [515.0, 800.0, 250.0]),
