@@ -127,6 +127,8 @@ pub struct Orthogonal {
 #[derive(Debug, Clone)]
 pub struct Equality {
     pub host: usize,
+    /// The name of the main fault, for the warning of a splay with no region.
+    pub host_name: String,
     pub scale: f64,
     pub weight: f64,
     /// World points of the value-0 rows of coordinate 0 of the splay fault.

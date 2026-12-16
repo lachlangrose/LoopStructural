@@ -96,6 +96,7 @@ from LoopStructural.modelling.core._recipe_io import (
 from LoopStructural.modelling.core._recipe_loader import model_from_recipe
 from LoopStructural.modelling.core.geological_model import GeologicalModel
 from LoopStructural.modelling.features.fault._fault_function import CubicFunction
+from loop_interpolation._discrete_interpolator import EQUALITY_WEIGHT
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 CASE_FOLDER = ROOT / "tests" / "model_golden" / "cases"
@@ -140,6 +141,7 @@ FAULT_CASES = {
     "ex_basic_7_fault_parameters_c": ["fault"],
     "ex_basic_7_fault_parameters_d": ["fault"],
     "ex_fault_2_fault_network": ["fault_1", "fault_2"],
+    "an_fault_splay": ["fault_a", "fault_b"],
 }
 #: Name of the case folder -> names of the foliations that have faults.
 FAULTED_CASES = {
@@ -447,7 +449,13 @@ def _fault_reference(model: GeologicalModel, fault: str) -> dict:
     if scaled:
         table = builder.builders[0].data
         table[["nx", "ny", "nz"]] = table[["nx", "ny", "nz"]] * 4
-    shell, jobs = _native_build.make_fault_jobs(feature, None, model.feature_name_index[fault])
+    pending = {
+        id(host): (host, model.feature_name_index[host.name])
+        for host, _, _ in builder.builders[0]._equality_constraints.values()
+    }
+    shell, jobs = _native_build.make_fault_jobs(
+        feature, None, model.feature_name_index[fault], pending or None
+    )
     files = []
     for coordinate, job in enumerate(jobs):
         content = _content(job, job["name"])
@@ -487,6 +495,59 @@ def _fault_reference(model: GeologicalModel, fault: str) -> dict:
     )
 
 
+def _splay_reference(case: str, fault: str) -> list:
+    """Make the splay references of one fault with Python.
+
+    The model has the fields of its faults from the fields file. For each equality
+    constraint (splay) of the first builder of the fault, the item holds the data
+    that the splay region uses and the values of the equality rows.
+
+    Parameters
+    ----------
+    case : str
+        Name of the case folder.
+    fault : str
+        Name of the fault.
+
+    Returns
+    -------
+    list of dict
+        One item for each splay, with the keys ``host`` (name of the host fault),
+        ``scale``, ``weight``, ``surface_points`` (the value-0 points of the data),
+        ``junction`` (the value of the extension field at the surface point nearest
+        to the surface), ``low_side`` (true if the median of the extension field is
+        more than the junction), ``region_nodes`` (indices of the world nodes in the
+        splay region) and ``values`` (the host values at those nodes, times the
+        scale). A NaN value is ``None``, because the JSON file has no NaN.
+    """
+    model = _faulted_model(case)
+    builder = model[fault].builder.builders[0]
+    interpolator = builder.interpolator
+    nodes = interpolator.local_to_world_points(interpolator.support.nodes)
+    items = []
+    for host, region, scale in builder._equality_constraints.values():
+        rows = builder.data[["X", "Y", "Z", "val"]].to_numpy(float)
+        pts = rows[rows[:, 3] == 0, :3]
+        ext = host[2].evaluate_value(pts)
+        surf = host[0].evaluate_value(pts)
+        junction = ext[np.nanargmin(np.abs(surf))]
+        region_nodes = np.flatnonzero(np.asarray(region(nodes), dtype=bool))
+        values = np.asarray(host.evaluate_value(nodes[region_nodes]), dtype=float) * scale
+        items.append(
+            {
+                "host": host.name,
+                "scale": float(scale),
+                "weight": float(EQUALITY_WEIGHT),
+                "surface_points": pts,
+                "junction": float(junction),
+                "low_side": bool(np.nanmedian(ext) > junction),
+                "region_nodes": region_nodes,
+                "values": [None if math.isnan(v) else v for v in values.tolist()],
+            }
+        )
+    return items
+
+
 def build_fault_case(name: str, fault: str) -> dict:
     """Make the reference jobs of one fault of a golden case.
 
@@ -502,7 +563,9 @@ def build_fault_case(name: str, fault: str) -> dict:
     dict
         The content of the JSON file.
     """
-    return _fault_reference(_load(name), fault)
+    content = _fault_reference(_load(name), fault)
+    splay = _splay_reference(name, fault)
+    return {**content, "splay": _plain(splay)} if splay else content
 
 
 def _field_builders(model: GeologicalModel, faults: list) -> dict:

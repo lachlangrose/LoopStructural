@@ -41,7 +41,7 @@
 
 ## Phase 1: Setup
 
-- [ ] T001 [Setup] [M] Record the test results of the base before the first change.
+- [x] T001 [Setup] [M] Record the test results of the base before the first change.
   - Files: `specs/024-native-splay-fault/baseline.md`
   - Needs: none
   - Wave: 1
@@ -53,7 +53,7 @@
 
 ## Phase 2: Stage S1, blocked rule (US1)
 
-- [ ] T002 [P] [US1] [M] Test: a splay blocks no fault; a blocked main fault blocks the splay (FR-003).
+- [x] T002 [P] [US1] [M] Test: a splay blocks no fault; a blocked main fault blocks the splay (FR-003).
   - Files: `packages/loop_model_core/tests/update_splay_fault.rs`
   - Needs: T001
   - Wave: 2
@@ -62,7 +62,7 @@
     `s1_a_splay_blocks_no_fault`: `update` passes; `report.not_built_events` is empty; `fault_instructions("S")` and `("M")` are `Ok`.
     `s1_a_blocked_main_fault_blocks_the_splay`: M has `regions: [{"kind": "positive", "feature": "E"}]` on a third fault E: M, S and F are blocked (`not_built_events`, `report.blocked`); G is built.
 
-- [ ] T003 [P] [US1] [M] Change the tests that use a splay only as a blocked link to a `regions` entry (plan D1).
+- [x] T003 [P] [US1] [M] Change the tests that use a splay only as a blocked link to a `regions` entry (plan D1).
   - Files: `packages/loop_model_core/tests/update_fault.rs`, `packages/loop_model_core/tests/instructions.rs`, `packages/loop_model_core/tests/solved_fields.rs`, `packages/loop_model_core/tests/update_foliation.rs`, `packages/loop_model_core/tests/unconformity.rs`, `packages/loop_model_core/tests/update_faulted_fault.rs`, `packages/loop_model_core/tests/update_abutting_fault.rs`
   - Needs: T001
   - Wave: 2
@@ -84,7 +84,7 @@
 
 ## Phase 3: Stage S2, splay entries in the instructions (US1)
 
-- [ ] T005 [P] [Found] [S] Add the field `host_name` to `Equality` (plan D2).
+- [x] T005 [P] [Found] [S] Add the field `host_name` to `Equality` (plan D2).
   - Files: `packages/loop_model_core/src/model/build.rs`, `packages/loop_model_core/tests/model_build.rs`
   - Needs: T001
   - Wave: 2
@@ -104,7 +104,7 @@
     `s2_no_major_axis_is_an_error` (FR-014): M with no `major_axis` and no trace (raw data fallback): `update` gives `ModelError::Instructions` whose text has "S" and "M" and "major axis". The same for S with no major axis.
     `s2_a_stale_main_fault_gives_not_built`: after `update`, edit the data of M (`Edit::Data`), then `fault_instructions("S")` gives `Instructions` with "fault M is not built; call update".
 
-- [ ] T007 [P] [US1] [M] Move the junction search of `splay_constraint` into the new public function `splay_junction` (plan D8).
+- [x] T007 [P] [US1] [M] Move the junction search of `splay_constraint` into the new public function `splay_junction` (plan D8).
   - Files: `packages/loop_model_core/src/model/constraints.rs`
   - Needs: T001
   - Wave: 2
@@ -153,7 +153,7 @@
 
 ## Phase 5: Stage S4, impact (US3)
 
-- [ ] T011 [P] [US3] [S] Test: a displacement edit of a main fault gives no new solve to the splay (FR-009 item 2).
+- [x] T011 [P] [US3] [S] Test: a displacement edit of a main fault gives no new solve to the splay (FR-009 item 2).
   - Files: `packages/loop_model_core/tests/impact.rs`
   - Needs: T001
   - Wave: 2
@@ -204,8 +204,8 @@
 
 ## Phase 7: Stage S6, Python references (US1, US2)
 
-- [ ] T016 [P] [US1] [M] Write the Python instruction and splay references of `an_fault_splay` (SC-001, SC-009).
-  - Files: `tests/native/make_instruction_fixtures.py`, `packages/loop_model_core/tests/data/instructions/`
+- [x] T016 [P] [US1] [M] Write the Python instruction and splay references of `an_fault_splay` (SC-001, SC-009).
+  - Files: `tests/native/make_instruction_fixtures.py`, `packages/loop_model_core/tests/data/instructions/`, `tests/native/test_instruction_fixtures.py` (added in the build: the count of `FAULT_CASES`)
   - Needs: T001
   - Wave: 2
   - Done when: `pytest tests/native/test_instruction_fixtures.py` passes, `black --check tests/native/make_instruction_fixtures.py` passes, and `packages/loop_model_core/tests/data/instructions/` has `an_fault_splay__fault_a.json`, `an_fault_splay__fault_b.json` (with the key `"splay"`) and `an_fault_splay__faults.fields.npz`; `git status` shows no other changed fixture.
