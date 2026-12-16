@@ -43,7 +43,7 @@
 
 ## Phase 1: Setup
 
-- [ ] T001 [Setup] [M] Make the environment and record the test results of the base before the first change.
+- [x] T001 [Setup] [M] Make the environment and record the test results of the base before the first change.
   - Files: `specs/029-pli-orthogonal-weight/baseline.md`
   - Needs: none
   - Wave: 1
