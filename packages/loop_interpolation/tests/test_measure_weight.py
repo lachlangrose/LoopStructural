@@ -171,7 +171,8 @@ def test_p2_grad_steepness_rows_have_the_volume_factor(p2):
     interp.minimise_grad_steepness(w=0.3, wtfunc=lambda xyz: np.full(xyz.shape[0], 0.4))
     for i in range(6):
         assert np.allclose(interp.constraints[f"gradsteepness_{i}"]["w"], 0.3 * volume)
-        assert np.allclose(interp.constraints[f"gradsteepness_{i}_0"]["w"], 0.4 * volume)
+        # A repeated name gets the suffix `_{n + 1}`, with n the number after the first "_".
+        assert np.allclose(interp.constraints[f"gradsteepness_{i}_{i + 1}"]["w"], 0.4 * volume)
 
 
 def test_p2_edge_jumps_have_the_weight_w_quadrature_weight_area_factor(p2):

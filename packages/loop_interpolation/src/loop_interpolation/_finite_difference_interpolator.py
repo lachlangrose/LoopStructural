@@ -1,6 +1,7 @@
 """
 FiniteDifference interpolator
 """
+
 from __future__ import annotations
 
 import numpy as np
@@ -283,10 +284,8 @@ class FiniteDifferenceInterpolator(DiscreteInterpolator):
                 name="value",
             )
             if np.sum(inside) <= 0:
-                logger.warning(
-                    f"{np.sum(~inside)} \
-                        value constraints not added: outside of model bounding box"
-                )
+                logger.warning(f"{np.sum(~inside)} \
+                        value constraints not added: outside of model bounding box")
 
     def _interface_pair_indices(self, n: int) -> np.ndarray:
         """Return index pairs for interface constraints with scalable defaults."""
@@ -347,7 +346,9 @@ class FiniteDifferenceInterpolator(DiscreteInterpolator):
                 pair_idx = self._interface_pair_indices(int(np.sum(mask)))
                 if pair_idx.shape[0] == 0:
                     continue
-                interface_A = np.hstack([A[mask, :][pair_idx[:, 0], :], -A[mask, :][pair_idx[:, 1], :]])
+                interface_A = np.hstack(
+                    [A[mask, :][pair_idx[:, 0], :], -A[mask, :][pair_idx[:, 1], :]]
+                )
                 interface_idc = np.hstack(
                     [idc[mask, :][pair_idx[:, 0], :], idc[mask, :][pair_idx[:, 1], :]]
                 )
@@ -416,10 +417,8 @@ class FiniteDifferenceInterpolator(DiscreteInterpolator):
             #     sigma=self.support.nsteps[0] * 10,
             # )
             if np.sum(inside) <= 0:
-                logger.warning(
-                    f" {np.sum(~inside)} \
-                        norm constraints not added: outside of model bounding box"
-                )
+                logger.warning(f" {np.sum(~inside)} \
+                        norm constraints not added: outside of model bounding box")
 
     def add_norm_constraints(self, w=1.0):
         """
@@ -491,10 +490,8 @@ class FiniteDifferenceInterpolator(DiscreteInterpolator):
                 )
 
             if np.sum(inside) <= 0:
-                logger.warning(
-                    f"{np.sum(~inside)} \
-                        norm constraints not added: outside of model bounding box"
-                )
+                logger.warning(f"{np.sum(~inside)} \
+                        norm constraints not added: outside of model bounding box")
             self.up_to_date = False
 
     def add_gradient_orthogonal_constraints(
@@ -504,6 +501,7 @@ class FiniteDifferenceInterpolator(DiscreteInterpolator):
         w: float = 1.0,
         b: float = 0,
         name="gradient orthogonal",
+        element_weighted: bool = False,
     ):
         """
         constraints scalar field to be orthogonal to a given vector
@@ -516,6 +514,8 @@ class FiniteDifferenceInterpolator(DiscreteInterpolator):
             vector to be orthogonal to, should be the same shape as points
         w : double
         B : np.array
+        element_weighted : bool, default False
+            Ignored: the finite difference rows have no element weight.
 
         Returns
         -------
@@ -557,10 +557,8 @@ class FiniteDifferenceInterpolator(DiscreteInterpolator):
             self.add_constraints_to_least_squares(A, b_, idc[inside, :], w=wt, name=name)
 
             if np.sum(inside) <= 0:
-                logger.warning(
-                    f"{np.sum(~inside)} \
-                        gradient constraints not added: outside of model bounding box"
-                )
+                logger.warning(f"{np.sum(~inside)} \
+                        gradient constraints not added: outside of model bounding box")
             self.up_to_date = False
 
     def _full_neighbour_mask(self):
@@ -1047,17 +1045,15 @@ class FiniteDifferenceInterpolator(DiscreteInterpolator):
             self._matrix_free_operator_from_blocks(shell_blocks) if shell_blocks else None
         )
         remainder_operator = (
-            self._matrix_free_operator_from_blocks(remainder_blocks)
-            if remainder_blocks
-            else None
+            self._matrix_free_operator_from_blocks(remainder_blocks) if remainder_blocks else None
         )
 
         def matvec(x):
             x = np.asarray(x, dtype=float).reshape(-1)
             arr3d = x.reshape((nx, ny, nz), order="F")
-            fused_out = ndimage.correlate(
-                arr3d, combined_kernel, mode="constant", cval=0.0
-            ).ravel(order="F")
+            fused_out = ndimage.correlate(arr3d, combined_kernel, mode="constant", cval=0.0).ravel(
+                order="F"
+            )
             fused_out = np.where(deep_mask, fused_out, 0.0)
             out = fused_out
             if shell_operator is not None:

@@ -409,6 +409,7 @@ class GeologicalFeatureBuilder(BaseBuilder):
                     w=weight[valid] if np.ndim(weight) > 0 else weight,
                     b=B,
                     name=name,
+                    element_weighted=True,
                 )
 
     def add_equality_constraints(self, feature, region, scalefactor=1.0):
