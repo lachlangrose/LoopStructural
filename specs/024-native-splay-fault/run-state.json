@@ -27,8 +27,15 @@
     {
       "wave": 4,
       "base": "622b54df",
+      "commit": "fe6d3833",
+      "review": "pass"
+    },
+    {
+      "wave": 5,
+      "base": "fe6d3833",
       "commit": null,
-      "review": "pending"
+      "review": "pending",
+      "check": "all targets except update_mesh_fault: 999 passed, 7 failed (5 s4_/impact tests of T013, 2 base failures), 9 ignored"
     }
   ],
   "runs": {
@@ -114,17 +121,32 @@
         "model": "sonnet",
         "result": "pass"
       }
+    ],
+    "T012": [
+      {
+        "model": "sonnet",
+        "result": "pass",
+        "note": "s4_a_cut_of_m_changes_only_the_extent_of_m fails on built ([M,S,F], plan D6 says [S,F]); impact is right. Sent to T013 to find the cause."
+      }
+    ],
+    "T010": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
     ]
   },
   "findings": {
-    "found": 3,
+    "found": 5,
     "rejected": 0,
     "dropped": 0,
     "fixed": 0,
     "open_minor": [
       "W3 T006: s2_no_major_axis_is_an_error checks 'S'/'M' as one-letter substrings of feature+reason; assert feature and reason exactly.",
       "W3 T018 golden_splay_fault.rs:363: values tolerance 1e-9*range.max(1.0), task says 1e-9 of range.",
-      "W3 T006: no PanicFactory read (decision); 'no solve' comment not checked."
+      "W3 T006: no PanicFactory read (decision); 'no solve' comment not checked.",
+      "W4 T009: SC-009 limit 1.0 is weak against frame values of about 0.005 per unit length; add a check that fails with no splay, or ask the maintainer about the tolerance.",
+      "W4 T008 fault.rs ~800: surface_points rebuilt for each main fault; build once."
     ]
   },
   "decisions": {
@@ -135,6 +157,7 @@
     "T017": "The instruction golden rows do not compare `equality`, so the fault_b rows pass after T004 alone (not only after T008). T018 checks the splay entry.",
     "T006": "No public chain index: the test asserts host == 0 (history M then S). No PanicFactory: Model::fault_instructions takes no factory; the read after update runs no solve.",
     "T017_fields": "Plan error: after T008 a splay needs a built main fault, so the instruction rows of fault_b load the case with an_fault_splay__faults.fields.npz (CaseFolder) when the fault has splays.",
-    "T009": "FR-006 test uses an abut of M on a fault B (y = 200) in place of cut_by: a cut makes all 3 frame members NaN, so the extent is NaN and no region node is dropped. Failed solve uses maxiter 1 (NoConvergence S__0) in place of a failing factory. 3 P2 tests ignored (P2 parked): s3_foliation_p2_has_the_restore_order_and_the_horizons, s3_s_p2_and_m_pli_hold_the_splay, s3_s_fdi_and_m_p2_hold_the_splay. Note: SC-009 limit 1e-3*1000 = 1.0 is weak, because fault frame values are about 0.005 per unit length (report to maintainer, tolerance not changed)."
+    "T009": "FR-006 test uses an abut of M on a fault B (y = 200) in place of cut_by: a cut makes all 3 frame members NaN, so the extent is NaN and no region node is dropped. Failed solve uses maxiter 1 (NoConvergence S__0) in place of a failing factory. 3 P2 tests ignored (P2 parked): s3_foliation_p2_has_the_restore_order_and_the_horizons, s3_s_p2_and_m_pli_hold_the_splay, s3_s_fdi_and_m_p2_hold_the_splay. Note: SC-009 limit 1e-3*1000 = 1.0 is weak, because fault frame values are about 0.005 per unit length (report to maintainer, tolerance not changed).",
+    "T012": "A fault cannot take cut_by (history derives it). The cut row uses an erode contact and a unit of group H after M and S, and the edit removes the contact (HistoryEdit::Remove)."
   }
 }

@@ -13,12 +13,16 @@ use std::sync::Arc;
 
 use common::recipe_text_raw;
 use loop_interpolation_core::StandardFactory;
+use loop_model_core::HistoryEdit;
 use loop_model_core::api::{LoadOptions, Model};
 use loop_model_core::data::{CellValue, DataTarget};
-use loop_model_core::edit::{Edit, RowEdit};
+use loop_model_core::edit::{Edit, RowEdit, SettingsBlock};
 use loop_model_core::error::ModelError;
+use loop_model_core::impact::Effect;
 use loop_model_core::mesh::field::SupportField;
 use loop_model_core::model::constraints::splay_junction;
+use loop_model_core::recipe::{BaseFaultProfile, Profile};
+use loop_model_core::relations::Relationship;
 use serde_json::{Value, json};
 
 fn options() -> LoadOptions {
@@ -1072,4 +1076,210 @@ fn s3_a_failed_solve_of_s_names_s_and_undoes_the_edits() {
     );
     assert!(engine.stale().is_empty(), "stale: {:?}", engine.stale());
     assert_eq!(bits(&engine), before);
+}
+
+// ---- Stage S4: the edits of a model with a splay and the solved features (FR-009, SC-005) ----
+
+/// The effects of the edits on the names, in build order, and the names that the update built.
+type Edited = (Vec<(String, Effect)>, Vec<String>);
+
+/// Update a fresh splay model, make the edits, and give the impact and the built names.
+fn edited(edits: Vec<Edit>) -> Edited {
+    let mut engine = engine(&splay());
+    engine.update().expect("the first update");
+    let mut features = Vec::new();
+    for edit in edits {
+        features = engine.edit(edit).expect("the edit").features;
+    }
+    let report = engine.update().expect("the update");
+    (features, report.built)
+}
+
+/// Check that the impact has exactly the features `expected`, in this order, and that the
+/// update built exactly the features `built`. G is in no impact.
+fn check_edited(result: Edited, expected: &[(&str, Effect)], built: &[&str]) {
+    let (features, built_names) = result;
+    let expected: Vec<(String, Effect)> = expected
+        .iter()
+        .map(|(name, effect)| (name.to_string(), effect.clone()))
+        .collect();
+    assert_eq!(features, expected);
+    assert!(features.iter().all(|(name, _)| name != "G"));
+    let built: Vec<String> = built.iter().map(|name| name.to_string()).collect();
+    assert_eq!(built_names, built);
+}
+
+/// The edit of the value of the first row of the table of `feature`.
+fn row_edit(feature: &str, column: &str, value: f64) -> Edit {
+    Edit::Data {
+        target: DataTarget::Feature(feature.to_string()),
+        rows: RowEdit::Set {
+            row: 0,
+            column: column.to_string(),
+            value: CellValue::Float(value),
+        },
+    }
+}
+
+/// The impact of an edit of M that changes the solve of M: M, S and F need a new solve.
+fn all_new_solve() -> [(&'static str, Effect); 3] {
+    [
+        ("M", Effect::NewSolve),
+        ("S", Effect::NewSolve),
+        ("F", Effect::NewSolve),
+    ]
+}
+
+#[test]
+fn s4_data_of_m_solves_m_s_and_f() {
+    check_edited(
+        edited(vec![row_edit("M", "Y", 120.0)]),
+        &all_new_solve(),
+        &["M", "S", "F"],
+    );
+}
+
+#[test]
+fn s4_a_setting_of_m_solves_m_s_and_f() {
+    let edit = Edit::Setting {
+        feature: "M".to_string(),
+        block: SettingsBlock::Main,
+        key: "tol".to_string(),
+        value: Some(json!(1e-9)),
+    };
+    check_edited(edited(vec![edit]), &all_new_solve(), &["M", "S", "F"]);
+}
+
+#[test]
+fn s4_a_geometry_update_of_m_solves_m_s_and_f() {
+    let updates = json!([{"fault_centre": [500.0, 500.0, 260.0]}]);
+    let edit = Edit::GeometryUpdates {
+        fault: "M".to_string(),
+        updates: Some(serde_json::from_value(updates).expect("updates")),
+    };
+    check_edited(edited(vec![edit]), &all_new_solve(), &["M", "S", "F"]);
+}
+
+#[test]
+fn s4_a_cut_of_m_changes_only_the_extent_of_m() {
+    // The history has an erode contact and then the unit of the group H. The faults M and S
+    // are older than the contact, so H cuts them. The edit removes the contact: H does not
+    // cut the faults, and only the extent of M changes.
+    // The group H has no data source of its own: the table of the model gives its rows.
+    let mut h: Value = serde_json::from_str(&foliation("H", &[], &[])).expect("entry");
+    h.as_object_mut().expect("object").remove("data_source");
+    let text = splay_with(json!({}), json!({}), json!({}), &[h.to_string()]);
+    let mut root: Value = serde_json::from_str(&text).expect("recipe text");
+    root["model"]["data_source"] = json!({"kind": "inline", "dataframe": {
+        "columns": ["X", "Y", "Z", "val", "coord", "feature_name"],
+        "data": [
+            [100.0, 100.0, 100.0, 0.0, 0.0, "H"],
+            [500.0, 500.0, 500.0, 1.0, 1.0, "H"],
+        ],
+    }});
+    let history = root["model"]["history"].as_array_mut().expect("history");
+    history.push(json!({"kind": "unconformity", "name": "contact", "type": "erode"}));
+    history.push(json!({"kind": "unit", "name": "top_unit", "group": {"feature": "H"}}));
+    let mut engine = engine(&root.to_string());
+    engine.update().expect("the first update");
+    let impact = engine
+        .edit(Edit::History(HistoryEdit::Remove {
+            name: "contact".to_string(),
+        }))
+        .expect("the edit");
+    let report = engine.update().expect("the update");
+    check_edited(
+        (impact.features, report.built),
+        &[
+            ("M", Effect::ExtentOnly),
+            ("S", Effect::NewSolve),
+            ("F", Effect::NewSolve),
+        ],
+        &["S", "F"],
+    );
+}
+
+/// The impact of an edit of the displacement, the profile or the steps of M.
+fn displacement_impact() -> [(&'static str, Effect); 2] {
+    [("M", Effect::ExtentOnly), ("F", Effect::NewSolve)]
+}
+
+#[test]
+fn s4_the_displacement_of_m_does_not_solve_s() {
+    let edit = Edit::FaultDisplacement {
+        fault: "M".to_string(),
+        value: 30.0,
+    };
+    check_edited(edited(vec![edit]), &displacement_impact(), &["F"]);
+}
+
+#[test]
+fn s4_the_profile_of_m_does_not_solve_s() {
+    let edit = Edit::FaultProfile {
+        fault: "M".to_string(),
+        profile: Some(Profile::BaseFault(BaseFaultProfile {})),
+    };
+    check_edited(edited(vec![edit]), &displacement_impact(), &["F"]);
+}
+
+#[test]
+fn s4_the_steps_of_m_do_not_solve_s() {
+    let edit = Edit::FaultSteps {
+        fault: "M".to_string(),
+        steps: Some(7),
+    };
+    check_edited(edited(vec![edit]), &displacement_impact(), &["F"]);
+}
+
+#[test]
+fn s4_data_of_s_solves_s_and_f_only() {
+    check_edited(
+        edited(vec![row_edit("S", "Z", 105.0)]),
+        &[("S", Effect::NewSolve), ("F", Effect::NewSolve)],
+        &["S", "F"],
+    );
+}
+
+#[test]
+fn s4_a_setting_of_s_solves_s_and_f_only() {
+    let edit = Edit::Setting {
+        feature: "S".to_string(),
+        block: SettingsBlock::Main,
+        key: "tol".to_string(),
+        value: Some(json!(1e-9)),
+    };
+    check_edited(
+        edited(vec![edit]),
+        &[("S", Effect::NewSolve), ("F", Effect::NewSolve)],
+        &["S", "F"],
+    );
+}
+
+#[test]
+fn s4_a_removed_and_added_splay_relationship_solves_s_and_f() {
+    let relationship = Relationship::Splay {
+        target: "S".to_string(),
+        host: "M".to_string(),
+    };
+    let expected = [("S", Effect::NewSolve), ("F", Effect::NewSolve)];
+    check_edited(
+        edited(vec![Edit::RemoveRelationship(relationship.clone())]),
+        &expected,
+        &["S", "F"],
+    );
+    // The remove edit and then the add edit: the model is as it was, and S and F solve.
+    let mut engine = engine(&splay());
+    engine.update().expect("the first update");
+    engine
+        .edit(Edit::RemoveRelationship(relationship.clone()))
+        .expect("the remove edit");
+    let impact = engine
+        .edit(Edit::AddRelationship(relationship))
+        .expect("the add edit");
+    let expected: Vec<(String, Effect)> = expected
+        .iter()
+        .map(|(name, effect)| (name.to_string(), effect.clone()))
+        .collect();
+    assert_eq!(impact.features, expected);
+    assert_eq!(engine.update().expect("the update").built, ["S", "F"]);
 }

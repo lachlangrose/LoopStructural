@@ -141,7 +141,7 @@
     US4: S PLI and M FDI; S P2 and M PLI; S FDI and M P2: no warning, SC-009 within `1e-3 * 1000`.
     Edge cases: S with 2 main faults (2 entries); S splays from and abuts M (mask of S and SC-009); a splay of a splay (`built` order); S displaced by a third fault C (surface points as given, OP1). A failed solve of S (a factory that fails for `S__0`): the error names `S__0`, all pending edits are undone.
 
-- [ ] T010 [US1] [M] Use the splay entries in the mesh build, the new warning text and the count in the report (plan D4, D5).
+- [x] T010 [US1] [M] Use the splay entries in the mesh build, the new warning text and the count in the report (plan D4, D5).
   - Files: `packages/loop_model_core/src/model/build.rs`, `packages/loop_model_core/src/api.rs`
   - Needs: T005, T008, T009, T017, T018
   - Wave: 5
@@ -162,7 +162,7 @@
     New test `impact_displacement_of_a_splay_host_gives_no_splay_solve`: `check(&mut e, Edit::FaultDisplacement { fault: "h".into(), value: 10.0 }, &[("h", ExtentOnly), ("layer", NewSolve)])`. Add the same check for `Edit::FaultSteps { fault: "h".into(), steps: Some(3) }`.
     Do not change `impact_extent_change_of_a_splay_host_gives_its_users_a_new_solve` (a cut of the host still gives the splay `NewSolve`). Change nothing else.
 
-- [ ] T012 [US3] [M] Test: the edits of a model with a splay and the solved features (FR-009, SC-005).
+- [x] T012 [US3] [M] Test: the edits of a model with a splay and the solved features (FR-009, SC-005).
   - Files: `packages/loop_model_core/tests/update_splay_fault.rs`
   - Needs: T009
   - Wave: 5

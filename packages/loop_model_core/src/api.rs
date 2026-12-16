@@ -93,7 +93,7 @@ mod engine {
     use loop_common_core::bbox::BoundingBox;
     use loop_common_core::factory::MethodFactory;
     use loop_common_core::mesh::{NO_NEIGHBOUR, Order, TetraSupport};
-    use loop_common_core::report::SolveReport;
+    use loop_common_core::report::{DroppedCount, SolveReport};
     use std::collections::{BTreeSet, HashMap, HashSet};
     use std::hash::{BuildHasher, RandomState};
     use std::sync::Arc;
@@ -1279,17 +1279,24 @@ mod engine {
             report
                 .build_seconds
                 .extend(build.iter().map(|r| (r.name.clone(), r.seconds)));
-            report
-                .reports
-                .extend(build.into_iter().map(|r| SolveReport {
+            report.reports.extend(build.into_iter().map(|r| {
+                SolveReport {
                     converged: r.converged,
                     iterations: r.iterations,
                     residual: r.residual,
                     max_violation: 0.0,
                     peak_bytes: 0,
                     warnings: r.warnings,
-                    dropped: Vec::new(),
-                }));
+                    dropped: r
+                        .excluded
+                        .iter()
+                        .map(|(c, n)| DroppedCount {
+                            constraint: c.clone(),
+                            count: *n,
+                        })
+                        .collect(),
+                }
+            }));
             Ok(model)
         }
 
