@@ -69,6 +69,7 @@ The spec has no open `[NEEDS CLARIFICATION]` item. The decisions of the spec
   on split grids, and `ex_fold_1_foliation` failed (diagnosis in `verification.md`). T019
   changes the rule; T020 makes the references of T009 to T012 again. Acceptance:
   `ex_fold_1_foliation` passes its spec 008 limits with no regeneration.
+- Fold decision C (user, through the managing session, 2026-12-16): keep decision B and regenerate the goldens `ex_fold_1_foliation` and `ex_fold_1_folded_foliation`. Reason: s0 has 20 normals and no value data, so the scale and offset of the field come from the regularisation only. A uniform change of -24% of the edge jump weight moves the surfaces by about 50, while the orientation misfit stays within its limit (0.8147 <= 0.863). The distance check measures the scale of the field, not its geometry. T020 carries this.
 
 ## Summary
 
