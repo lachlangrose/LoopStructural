@@ -5,8 +5,94 @@
   "review_mode": "wave",
   "start_commit": "79c3b94d139bedcefeb01303ceb4d5a9e8e429d4",
   "notes": "T001 runs in the detached worktree ../LoopStructural-rs-024-base at the start commit, so wave 2 starts at the same time in the spec worktree. Wave 2 tasks need only the splays grep of T001; it is given to T003 directly.",
-  "waves": [],
-  "runs": {},
+  "waves": [
+    {
+      "wave": 1,
+      "base": "79c3b94d",
+      "commit": "2a6cdf69",
+      "review": "pass"
+    },
+    {
+      "wave": 2,
+      "base": "79c3b94d",
+      "commit": "2a6cdf69",
+      "review": "pass"
+    },
+    {
+      "wave": 3,
+      "base": "2a6cdf69",
+      "commit": null,
+      "review": "pending"
+    }
+  ],
+  "runs": {
+    "T001": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T002": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T003": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T005": [
+      {
+        "model": "haiku",
+        "result": "pass"
+      }
+    ],
+    "T007": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T011": [
+      {
+        "model": "haiku",
+        "result": "pass"
+      }
+    ],
+    "T016": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T004": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T006": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T017": [
+      {
+        "model": "haiku",
+        "result": "pass"
+      }
+    ],
+    "T018": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ]
+  },
   "findings": {
     "found": 0,
     "rejected": 0,
@@ -18,6 +104,8 @@
     "T016": "Plan 'Not verified' item false: _fault_reference needs the host of a splay. Managing session approved: pass `pending` for each host of builders[0]._equality_constraints, only when the fault has splays, in make_instruction_fixtures.py only. No production Python change.",
     "format": "rustfmt must use --edition 2024 (workspace edition); edition 2021 reorders imports.",
     "T016_files": "Plan gap: the new FAULT_CASES entry breaks the count assert of test_there_is_one_file_for_each_fault (15 -> 16). Managing session approved adding tests/native/test_instruction_fixtures.py to T016 Files (count and what that test needs for an_fault_splay only).",
-    "p2_ignore": "Managing session: a P2 splay test that runs longer than a few minutes gets #[ignore = \"P2 mesh fault solves parked; see the P2 speed spec\"] (as 029). PLI and FDI splay tests must run and pass. Record each ignored test in verification.md."
+    "p2_ignore": "Managing session: a P2 splay test that runs longer than a few minutes gets #[ignore = \"P2 mesh fault solves parked; see the P2 speed spec\"] (as 029). PLI and FDI splay tests must run and pass. Record each ignored test in verification.md.",
+    "T017": "The instruction golden rows do not compare `equality`, so the fault_b rows pass after T004 alone (not only after T008). T018 checks the splay entry.",
+    "T006": "No public chain index: the test asserts host == 0 (history M then S). No PanicFactory: Model::fault_instructions takes no factory; the read after update runs no solve."
   }
 }

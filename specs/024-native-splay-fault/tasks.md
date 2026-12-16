@@ -72,7 +72,7 @@
     `update_abutting_fault.rs`: remove `s3_a_splay_stays_blocked`; `s3_an_abut_on_a_blocked_fault_blocks_the_abutting_fault` uses a `regions` entry on B. `update_faulted_fault.rs`: rename `s3_a_faulted_fault_that_splays_stays_blocked` to `s3_a_faulted_fault_with_a_region_stays_blocked`.
     If a changed recipe does not load because of a level rule of `regions`, put the named fault at the earlier level and report it. List each changed test in the task result.
 
-- [ ] T004 [US1] [M] Remove `splays` from the blocked rule; a blocked main fault blocks its splay (plan D1).
+- [x] T004 [US1] [M] Remove `splays` from the blocked rule; a blocked main fault blocks its splay (plan D1).
   - Files: `packages/loop_model_core/src/instructions/mod.rs`
   - Needs: T002, T003
   - Wave: 3
@@ -94,7 +94,7 @@
     `pub host_name: String,`
     `tests/model_build.rs`: the 3 `Equality { .. }` literals (about lines 565, 600, 838) get `host_name: "host".into(),`. No other file builds an `Equality` literal (`instructions/fault.rs` uses `equality: Vec::new()`). Change nothing else. Rules: `///` docs; fmt.
 
-- [ ] T006 [US1] [M] Test: the splay entry of the instructions, the missing major axis and the stale main fault (FR-001, FR-014, US1 scenario 6, SC-006).
+- [x] T006 [US1] [M] Test: the splay entry of the instructions, the missing major axis and the stale main fault (FR-001, FR-014, US1 scenario 6, SC-006).
   - Files: `packages/loop_model_core/tests/update_splay_fault.rs`
   - Needs: T002, T005
   - Wave: 3
@@ -213,7 +213,7 @@
     `build_fault_case` (about line 490) adds `"splay"` when the list is not empty. `main()` writes all names: write only the 3 new files (for example call `build(name)` for the 2 names and the fields function for the case), so other fixtures do not change.
     If the script needs a change of its fault code for `an_fault_splay`, stop and report (plan "Not verified").
 
-- [ ] T017 [US1] [S] Test: the instructions of `fault_a` and `fault_b` of `an_fault_splay` against Python (SC-001).
+- [x] T017 [US1] [S] Test: the instructions of `fault_a` and `fault_b` of `an_fault_splay` against Python (SC-001).
   - Files: `packages/loop_model_core/tests/instructions_fault.rs`
   - Needs: T016
   - Wave: 3
@@ -221,7 +221,7 @@
   - Context: The macro block of golden rows is in `tests/instructions_fault.rs` (search `golden_support_ex_fault_2_fault_1`); each row has the form `golden_support_ex_fault_2_fault_1, golden_ex_fault_2_fault_1: "ex_fault_2_fault_network", "fault_1";`.
     Add 2 rows in the same form: `golden_support_an_fault_splay_fault_a, golden_an_fault_splay_fault_a: "an_fault_splay", "fault_a";` and `golden_support_an_fault_splay_fault_b, golden_an_fault_splay_fault_b: "an_fault_splay", "fault_b";`. Change nothing else.
 
-- [ ] T018 [US1] [M] Test: the splay entry, junction, region and values against Python, and the golden values of `an_fault_splay` (SC-001 to SC-004, SC-008, SC-009).
+- [x] T018 [US1] [M] Test: the splay entry, junction, region and values against Python, and the golden values of `an_fault_splay` (SC-001 to SC-004, SC-008, SC-009).
   - Files: `packages/loop_model_core/tests/golden_splay_fault.rs`
   - Needs: T007, T016
   - Wave: 3

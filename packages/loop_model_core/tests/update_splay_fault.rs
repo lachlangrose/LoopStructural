@@ -14,6 +14,8 @@ use std::sync::Arc;
 use common::recipe_text_raw;
 use loop_interpolation_core::StandardFactory;
 use loop_model_core::api::{LoadOptions, Model};
+use loop_model_core::data::{CellValue, DataTarget};
+use loop_model_core::edit::{Edit, RowEdit};
 use loop_model_core::error::ModelError;
 use serde_json::{Value, json};
 
@@ -327,4 +329,127 @@ fn s1_a_blocked_main_fault_blocks_the_splay() {
     engine
         .evaluate_feature("G", &[300.0, 800.0, 250.0])
         .expect("G is built");
+}
+
+/// The data source of a fault with one value row and one normal row. It has no trace length,
+/// so the fault has no major axis.
+fn one_point_data(point: [f64; 3], normal: [f64; 3]) -> Value {
+    json!({
+        "kind": "inline",
+        "dataframe": {
+            "columns": ["X", "Y", "Z", "val", "nx", "ny", "nz", "coord"],
+            "data": [
+                [point[0], point[1], point[2], 0.0, null, null, null, 0.0],
+                [point[0], point[1], point[2], null, normal[0], normal[1], normal[2], 0.0],
+            ],
+        },
+    })
+}
+
+#[test]
+fn s2_the_splay_entry_has_the_scale_the_weight_and_the_points() {
+    let mut engine = engine(&splay());
+    engine.update().expect("the update");
+    let instructions = engine.fault_instructions("S").expect("instructions of S");
+    let equality = &instructions.jobs[0].equality;
+    assert_eq!(equality.len(), 1, "one entry: {equality:?}");
+    let entry = &equality[0];
+    assert_eq!(entry.host_name, "M");
+    // The history has M first, so M is the first fault of the chain.
+    assert_eq!(entry.host, 0);
+    assert_eq!(entry.scale, 1000.0 / 800.0);
+    assert_eq!(entry.weight, 100.0);
+    // The value-0 data points of S, in row order. The geometry adds no value-0 row.
+    let expected: Vec<[f64; 3]> = {
+        let value: Value = serde_json::from_str(&fault_s()).expect("entry");
+        let rows = value["data_source"]["dataframe"]["data"]
+            .as_array()
+            .expect("rows");
+        rows.iter()
+            .filter(|r| r[3] == json!(0.0))
+            .map(|r| [0, 1, 2].map(|i| r[i].as_f64().expect("number")))
+            .collect()
+    };
+    assert_eq!(expected.len(), 45);
+    assert_eq!(entry.surface_points.len(), 45);
+    for (got, want) in entry.surface_points.iter().zip(&expected) {
+        for i in 0..3 {
+            assert!((got[i] - want[i]).abs() < 1e-9, "{got:?} against {want:?}");
+        }
+    }
+    assert!(instructions.jobs[1].equality.is_empty());
+    assert!(instructions.jobs[2].equality.is_empty());
+    // The instructions are read from the built chain. This call needs no solve.
+    engine.fault_instructions("S").expect("a second read");
+}
+
+#[test]
+fn s2_no_major_axis_is_an_error() {
+    let m_point = one_point_data([500.0, 500.0, 250.0], [1.0, 0.0, 0.0]);
+    let s_point = one_point_data([500.0, 380.0, 250.0], [3.0_f64.sqrt() / 2.0, -0.5, 0.0]);
+    let cases = [
+        (
+            "M",
+            json!({"major_axis": null, "data_source": m_point}),
+            json!({}),
+        ),
+        (
+            "S",
+            json!({}),
+            json!({"major_axis": null, "data_source": s_point}),
+        ),
+    ];
+    for (which, m_keys, s_keys) in cases {
+        // The settings keys are in "settings", so the keys of the entry are merged by hand.
+        let mut text: Value =
+            serde_json::from_str(&splay_with(json!({}), json!({}), json!({}), &[])).expect("text");
+        for feature in text["model"]["features"].as_array_mut().expect("features") {
+            let keys = match feature["name"].as_str() {
+                Some("M") => &m_keys,
+                Some("S") => &s_keys,
+                _ => continue,
+            };
+            for (key, item) in keys.as_object().expect("keys") {
+                if key == "data_source" {
+                    feature[key] = item.clone();
+                } else {
+                    feature["settings"][key] = item.clone();
+                }
+            }
+        }
+        let mut engine = engine(&text.to_string());
+        let error = engine.update().expect_err(&format!("{which} has no axis"));
+        let ModelError::Instructions { reason, feature } = &error else {
+            panic!("{which}: not an Instructions error: {error:?}");
+        };
+        let all = format!("{feature} {reason}");
+        for word in ["S", "M", "major axis"] {
+            assert!(all.contains(word), "{which}: no {word:?} in {all:?}");
+        }
+    }
+}
+
+#[test]
+fn s2_a_stale_main_fault_gives_not_built() {
+    let mut engine = engine(&splay());
+    engine.update().expect("the update");
+    engine
+        .edit(Edit::Data {
+            target: DataTarget::Feature("M".to_string()),
+            rows: RowEdit::Set {
+                row: 0,
+                column: "Y".to_string(),
+                value: CellValue::Float(120.0),
+            },
+        })
+        .expect("the edit");
+    match engine.fault_instructions("S") {
+        Err(ModelError::Instructions { reason, .. }) => {
+            assert!(
+                reason.contains("fault M is not built; call update"),
+                "reason: {reason}"
+            );
+        }
+        other => panic!("expected Instructions, got {other:?}"),
+    }
 }

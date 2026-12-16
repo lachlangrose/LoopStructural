@@ -511,6 +511,8 @@ golden_faults! {
     golden_support_ex_fault_4_minor_axis_6, golden_ex_fault_4_minor_axis_6: "ex_fault_4_minor_axis_6", "fault";
     golden_support_ex_fault_2_fault_1, golden_ex_fault_2_fault_1: "ex_fault_2_fault_network", "fault_1";
     golden_support_ex_fault_2_fault_2, golden_ex_fault_2_fault_2: "ex_fault_2_fault_network", "fault_2";
+    golden_support_an_fault_splay_fault_a, golden_an_fault_splay_fault_a: "an_fault_splay", "fault_a";
+    golden_support_an_fault_splay_fault_b, golden_an_fault_splay_fault_b: "an_fault_splay", "fault_b";
     golden_support_ex_advanced_1_fault_2997, golden_ex_advanced_1_fault_2997: "ex_advanced_1_map_with_faults", "Fault_2997";
     golden_support_ex_advanced_1_fault_3496, golden_ex_advanced_1_fault_3496: "ex_advanced_1_map_with_faults", "Fault_3496";
     golden_support_ex_advanced_1_fault_3498, golden_ex_advanced_1_fault_3498: "ex_advanced_1_map_with_faults", "Fault_3498";
