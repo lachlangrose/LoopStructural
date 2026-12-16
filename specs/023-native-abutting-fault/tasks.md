@@ -175,7 +175,7 @@
     New rules (plan D7): the add or the removal of an abut gives the abutting fault `ExtentOnly` (not `NewSolve`), and each feature that it acts on `NewSolve`. Any effect on the abutted fault gives the abutting fault `ExtentOnly`. A change of the `abuts` list in a history compare gives `ExtentOnly`.
     Change only the expectations about abuts. List each changed test in the task result.
 
-- [ ] T013 [US3] [M] Change the impact rules and the abut edits (plan D7, OP1, OP4).
+- [x] T013 [US3] [M] Change the impact rules and the abut edits (plan D7, OP1, OP4).
   - Files: `packages/loop_model_core/src/impact.rs`, `packages/loop_model_core/src/edit.rs`
   - Needs: T010, T011, T012
   - Wave: 5
@@ -185,7 +185,7 @@
 
 ## Phase 7: Stage S6, load (US5)
 
-- [ ] T014 [US5] [M] Test: save and load of a model with an abut (FR-012, SC-008).
+- [x] T014 [US5] [M] Test: save and load of a model with an abut (FR-012, SC-008).
   - Files: `packages/loop_model_core/tests/update_abutting_fault.rs`
   - Needs: T011
   - Wave: 5

@@ -28,8 +28,8 @@ pub struct Impact {
 
 /// Follow the relationships of `def` from the direct effects.
 ///
-/// A feature that uses an affected fault or fold frame (fault, abut, splay,
-/// fold) needs a new solve. A cut or region of a source that needs a new solve
+/// A feature that uses an affected fault or fold frame (fault, splay, fold)
+/// needs a new solve. An abut gives the abutting fault only a new extent. A cut or region of a source that needs a new solve
 /// changes only the extent of its target. A removed relationship is not in
 /// `def`: its effect is in `direct`. The report is in build order.
 pub(crate) fn propagate(
@@ -59,6 +59,13 @@ pub(crate) fn propagate(
                 // A link of a feature to itself.
                 Relationship::UnconformityBase { .. } => continue,
             };
+            // An abut gives the abutting fault only a new extent.
+            if let Relationship::Abut { target, entry } = relationship {
+                if effects.contains_key(&entry.fault) {
+                    changed |= raise(&mut effects, target, Effect::ExtentOnly);
+                }
+                continue;
+            }
             // A used source is a fault or a fold frame, so a change of its
             // extent only also gives a new solve.
             let effect = match effects.get(source) {
@@ -152,16 +159,16 @@ fn feature_effect(
     }
 }
 
-/// Return the feature without its `cut_by` and `regions`, and the two lists.
+/// Return the feature without its `cut_by`, `regions` and (fault only) `abuts`, and these lists.
 fn split(feature: &Feature) -> (Feature, String) {
     let mut core = feature.clone();
     let extent = match &mut core {
-        Feature::Foliation(e) => (e.cut_by.take(), e.regions.take()),
-        Feature::Fault(e) => (e.cut_by.take(), e.regions.take()),
-        Feature::DomainFault(e) => (e.cut_by.take(), e.regions.take()),
-        Feature::FoldFrame(e) => (e.cut_by.take(), e.regions.take()),
-        Feature::FoldedFoliation(e) => (e.cut_by.take(), e.regions.take()),
-        Feature::FoldedFoldFrame(e) => (e.cut_by.take(), e.regions.take()),
+        Feature::Foliation(e) => (e.cut_by.take(), e.regions.take(), None),
+        Feature::Fault(e) => (e.cut_by.take(), e.regions.take(), e.abuts.take()),
+        Feature::DomainFault(e) => (e.cut_by.take(), e.regions.take(), None),
+        Feature::FoldFrame(e) => (e.cut_by.take(), e.regions.take(), None),
+        Feature::FoldedFoliation(e) => (e.cut_by.take(), e.regions.take(), None),
+        Feature::FoldedFoldFrame(e) => (e.cut_by.take(), e.regions.take(), None),
     };
     (core, format!("{extent:?}"))
 }

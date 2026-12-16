@@ -8,9 +8,13 @@
 
 pub mod common;
 
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use common::recipe_text_raw;
+use loop_common_core::error::CoreError;
+use loop_common_core::factory::{MethodFactory, SupportSpec};
+use loop_common_core::interpolator::Interpolator;
 use loop_interpolation_core::StandardFactory;
 use loop_model_core::api::{LoadOptions, Model};
 use loop_model_core::error::ModelError;
@@ -1311,4 +1315,121 @@ fn s5_the_data_of_a_fault_that_displaces_b_reaches_a_and_the_users() {
         ],
         &["C", "B", "F", "G"],
     );
+}
+
+// ---- S6: save and load of a model with an abut (FR-012, SC-008) ----
+// These tests need the load of a fault with abuts (T015): they fail until then.
+
+/// A factory that must not be called.
+struct Panics;
+
+impl MethodFactory for Panics {
+    fn create(&self, _: &str, _: &SupportSpec) -> Result<Box<dyn Interpolator>, CoreError> {
+        panic!("a load of solved fields calls no method factory");
+    }
+}
+
+/// The folder of one test. The test removes it.
+fn temp_dir(tag: &str) -> PathBuf {
+    let dir = std::env::temp_dir().join(format!("update_abut_{tag}_{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).expect("folder");
+    dir
+}
+
+/// Load `path` with the fields file and a factory that must not be called.
+fn load_fields(path: &Path) -> Model {
+    let opts = LoadOptions {
+        solved_fields: true,
+        threads: 1,
+    };
+    Model::from_recipe_file(path, Arc::new(Panics), opts).expect("load")
+}
+
+/// Check that two lists of values are equal within `tol`. A NaN must be at the same places.
+#[track_caller]
+fn assert_same_values(what: &str, a: &[f64], b: &[f64], tol: f64) {
+    assert_eq!(a.len(), b.len(), "{what}: length");
+    for (i, (x, y)) in a.iter().zip(b).enumerate() {
+        let same = (x.is_nan() && y.is_nan()) || (x - y).abs() <= tol;
+        assert!(same, "{what} at value {i}: {x} and {y}");
+    }
+}
+
+#[test]
+fn s6_a_saved_model_with_an_abut_loads_with_no_solve_and_the_same_values() {
+    let engine = built(&abut_b40(1));
+    let dir = temp_dir("s6_abut");
+    let path = dir.join("model.json");
+    engine.save_with_fields(&path).expect("save with fields");
+
+    let loaded = load_fields(&path);
+    assert!(loaded.stale().is_empty(), "stale: {:?}", loaded.stale());
+
+    let (kept, other) = kept_and_other(1);
+    let mut points = range_points();
+    points.extend_from_slice(&kept);
+    points.extend_from_slice(&other);
+    // A point outside the box has NaN values.
+    points.extend_from_slice(&[-500.0, 500.0, 100.0]);
+    let tol = 1e-8 * 1000.0;
+
+    assert_eq!(
+        loaded.evaluate_ids(&points).unwrap(),
+        engine.evaluate_ids(&points).unwrap(),
+        "unit ids"
+    );
+    for name in ["F", "A", "B"] {
+        let a = engine.evaluate_feature(name, &points).unwrap();
+        let b = loaded.evaluate_feature(name, &points).unwrap();
+        assert_same_values(name, &a, &b, tol);
+    }
+    let a = engine.evaluate_displacement(&points).unwrap();
+    let b = loaded.evaluate_displacement(&points).unwrap();
+    assert!(a.iter().any(|v| v.abs() > 1.0), "the faults move the model");
+    assert_same_values("displacement", &a, &b, tol);
+
+    // The mask of A at the 2 points of the s4_ tests.
+    for p in [kept, other] {
+        let want = frame_at(&engine, "A", 0, p);
+        let found = frame_at(&loaded, "A", 0, p);
+        assert_eq!(want.is_nan(), found.is_nan(), "mask of A at {p:?}");
+    }
+    assert!(frame_at(&loaded, "A", 0, kept).is_finite(), "kept side");
+    assert!(frame_at(&loaded, "A", 0, other).is_nan(), "other side");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// Remove the fields of `fault` from the fields file next to `path`.
+fn remove_fields_of(path: &Path, fault: &str) {
+    let text = std::fs::read_to_string(path).expect("recipe text");
+    let digest = loop_model_core::recipe_digest(&text, true).expect("digest");
+    let fields_path = path.with_file_name("model.fields.npz");
+    let mut fields = loop_model_core::load_solved_fields(&fields_path, &digest)
+        .expect("fields file")
+        .fields;
+    let count = fields.len();
+    let prefix = format!("{fault}__");
+    fields.retain(|f| !f.name.starts_with(&prefix));
+    assert_eq!(fields.len(), count - 3, "the file has no {prefix}0..2");
+    loop_model_core::write_solved_fields(&fields_path, &digest, &fields).expect("write fields");
+}
+
+#[test]
+fn s6_a_fields_file_without_the_abutted_fault_leaves_a_and_f_stale() {
+    let engine = built(&abut_b40(1));
+    let dir = temp_dir("s6_missing");
+    let path = dir.join("model.json");
+    engine.save_with_fields(&path).expect("save with fields");
+    remove_fields_of(&path, "B");
+
+    let loaded = load_fields(&path);
+    let stale = loaded.stale();
+    for name in ["A", "F"] {
+        assert!(
+            stale.iter().any(|n| n == name),
+            "{name} is stale: {stale:?}"
+        );
+    }
+    let _ = std::fs::remove_dir_all(&dir);
 }
