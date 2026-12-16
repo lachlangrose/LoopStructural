@@ -66,7 +66,7 @@
     `_add_extra_rows` (`_native.py`): a mock problem records the kinds: `"orthogonal"` for `element_weighted=True`, `"tangent"` for `False` and for an old 3-tuple. Element of volume 0 and face of area 0: `ValueError` that names them.
     Rules: numpy docstrings, type hints, py39, `black` line length 100.
 
-- [ ] T003 [US2] [M] Add `_measure.py` and the measure factor in the Python P1 and P2 rows (plan D1, D2).
+- [x] T003 [US2] [M] Add `_measure.py` and the measure factor in the Python P1 and P2 rows (plan D1, D2).
   - Files: `packages/loop_interpolation/src/loop_interpolation/_measure.py`, `packages/loop_interpolation/src/loop_interpolation/_p1interpolator.py`, `packages/loop_interpolation/src/loop_interpolation/_p2interpolator.py`, `packages/loop_interpolation/src/loop_interpolation/_discrete_interpolator.py`, `packages/loop_interpolation/src/loop_interpolation/_finite_difference_interpolator.py`, `LoopStructural/modelling/features/builders/_geological_feature_builder.py`, `packages/loop_interpolation/tests/test_native_orthogonal_and_limits.py`, `tests/unit/interpolator/test_2d_p1_p2_support.py`, `tests/unit/validation/test_fold_frame_coordinate1.py`
   - Needs: T002
   - Wave: 3
@@ -88,7 +88,7 @@
     Binding `interpolator.rs` about 175: `"tangent"` gives `false`; new kind `"orthogonal"` (same fields) gives `true`. Add it to the list of kinds of the error text if there is one. Add a unit test that maps both kinds.
     Use the `git grep -n "Observation::Tangent"` list of `baseline.md`; set the field in each literal it finds. Results do not change in this task. Rules: `///` docs; clippy, fmt. Commit scopes `loop_common_core`, `loop_interpolation_core`, `loop_model_core`.
 
-- [ ] T005 [US2] [M] Add the reference volume and the volume and area factors to `MeshView` (plan D3, FR-009).
+- [x] T005 [US2] [M] Add the reference volume and the volume and area factors to `MeshView` (plan D3, FR-009).
   - Files: `packages/loop_interpolation_core/src/mesh_method/view.rs`, `packages/loop_interpolation_core/src/mesh_method/method.rs`
   - Needs: T004
   - Wave: 3

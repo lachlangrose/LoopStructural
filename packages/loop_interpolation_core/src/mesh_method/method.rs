@@ -314,7 +314,7 @@ impl MeshMethod {
     pub fn with_overrides(mut self, overrides: MeshOverrides) -> Result<MeshMethod, CoreError> {
         self.mesh
             .set_overrides(overrides)
-            .map_err(|reason| invalid("support", reason))?;
+            .map_err(|reason| invalid("support", &reason))?;
         Ok(self)
     }
 
