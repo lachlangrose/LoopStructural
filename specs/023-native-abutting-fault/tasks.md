@@ -193,7 +193,7 @@
   - Context: `abut_b40(1)`; `update`; `save_with_fields` to a temporary folder; load with `LoadOptions` whose factory panics. Expected: 0 solves; `stale()` empty; equal `evaluate_ids`; `evaluate_feature` of each feature and `evaluate_displacement` within `1e-8 *` the largest box side; the mask of A at the 2 stated points of `s4_` is the same.
     A fields file without `B__0..2` (or a model saved with B stale): A and F stay stale after the load. Use the save and load helpers of the `s6_` tests of `tests/update_fault.rs`.
 
-- [ ] T015 [US5] [M] Load an abutting fault from the solved fields (plan D8).
+- [x] T015 [US5] [M] Load an abutting fault from the solved fields (plan D8).
   - Files: `packages/loop_model_core/src/load.rs`
   - Needs: T010, T014
   - Wave: 6

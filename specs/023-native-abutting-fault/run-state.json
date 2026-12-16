@@ -32,6 +32,12 @@
     {
       "wave": 5,
       "base": "1156bd29",
+      "commit": "8efaf3ee",
+      "review": "pass"
+    },
+    {
+      "wave": 6,
+      "base": "8efaf3ee",
       "commit": null,
       "review": null
     }
@@ -160,10 +166,16 @@
         "model": "sonnet",
         "result": "pass"
       }
+    ],
+    "T015": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
     ]
   },
   "findings": {
-    "found": 8,
+    "found": 10,
     "rejected": 1,
     "dropped": 0,
     "fixed": 0,
@@ -173,7 +185,9 @@
       "W4: api.rs:1214 planes empty with a job source; a fault with abuts in fault_indices would give an error (no binding uses a job source)",
       "W4: load.rs:679 a loaded A with an unloaded B fails refresh_faults (T015 load rule covers it)",
       "W4: api.rs:1354 the strip of Abut items makes a new Arc<Fault> for each kept abutting fault at each update",
-      "W4: api.rs:1379 the slot feature of a kept fault keeps old abut indices until apply_extents (no reader in the loop)"
+      "W4: api.rs:1379 the slot feature of a kept fault keeps old abut indices until apply_extents (no reader in the loop)",
+      "W5: impact.rs:31 and :162 long doc comment lines (T013)",
+      "W5: s6_a_fields_file_without_the_abutted_fault_leaves_a_and_f_stale passes before T015 (guard test) (T014)"
     ]
   }
 }

@@ -537,7 +537,13 @@ pub(crate) fn model_from_fields(
             }
             let entry = entries.get(name.as_str()).copied();
             if let Some(recipe::Feature::Fault(e)) = entry {
-                let simple = none(&e.regions) && none(&e.abuts) && none(&e.splays);
+                let simple = none(&e.regions) && none(&e.splays);
+                // Each abutted fault must be loaded, else the fault stays stale.
+                let abuts_loaded = e
+                    .abuts
+                    .iter()
+                    .flatten()
+                    .all(|a| fault_indices.contains_key(&a.fault));
                 // Each fault of the closure that displaces must be loaded. A closure error
                 // stays an error.
                 let list: Vec<String> = e.faults.iter().flatten().cloned().collect();
@@ -552,7 +558,12 @@ pub(crate) fn model_from_fields(
                 let sources_loaded = extents_of(recipe, name)
                     .iter()
                     .all(|x| indices.contains_key(&x.source));
-                if blocked.contains(name) || !simple || !closure_loaded || !sources_loaded {
+                if blocked.contains(name)
+                    || !simple
+                    || !abuts_loaded
+                    || !closure_loaded
+                    || !sources_loaded
+                {
                     continue;
                 }
                 // A member that is not on a support, or a bad mesh, is an error or stale.
