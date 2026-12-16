@@ -340,6 +340,18 @@ impl MeshMethod {
         ))
     }
 
+    /// Return the name and the row weights of each block of rows, in the order of the
+    /// assembly. For tests that compare the rows with Python (spec 029 SC-005).
+    #[doc(hidden)]
+    pub fn row_weights(&self) -> Result<Vec<(String, Vec<f64>)>, CoreError> {
+        let asm = self.assemble()?;
+        Ok(asm
+            .blocks
+            .into_iter()
+            .map(|b| (b.name, b.weights))
+            .collect())
+    }
+
     /// Make all rows: regularisation, observations, support constraints. Add the part
     /// warnings.
     fn assemble(&self) -> Result<Assembly, CoreError> {
