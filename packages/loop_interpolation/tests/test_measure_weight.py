@@ -2,8 +2,8 @@
 
 The measure factor of an element is its volume / the reference volume. The measure factor of
 a face is its area / the reference area. The reference volume is the volume of the bounding
-box of the nodes / the number of elements. The reference area is the reference volume
-** ((d - 1) / d). The tests read the row blocks after ``setup_interpolator``. No test solves.
+box of the nodes / the number of elements. The reference area is the mean area of the faces.
+The tests read the row blocks after ``setup_interpolator``. No test solves.
 """
 
 from types import SimpleNamespace
@@ -61,7 +61,8 @@ def _factors(support):
     """Return the volume factors and the area factors, from the rule."""
     box = np.prod(support.nodes.max(axis=0) - support.nodes.min(axis=0))
     volume = box / support.n_elements
-    return support.element_size / volume, support.shared_element_size / volume ** (2 / 3)
+    area = support.shared_element_size
+    return support.element_size / volume, area / area.mean()
 
 
 @pytest.fixture(params=["p1", "p2"])
@@ -125,9 +126,15 @@ def test_a_bad_measure_gives_a_value_error_that_names_it(bad):
         face_area_factors(_fake_support([0.5, 0.5], [1.0, bad]))
 
 
-def test_the_reference_area_of_a_2d_support_is_the_square_root_of_the_reference_area():
+def test_the_reference_area_of_a_2d_support_is_the_mean_edge_length():
     support = _fake_support([0.25, 0.25, 0.5], [0.4, 0.2], dimension=2)
-    assert np.allclose(face_area_factors(support), np.array([0.4, 0.2]) / (1 / 3) ** 0.5)
+    assert np.allclose(face_area_factors(support), np.array([4 / 3, 2 / 3]))
+
+
+def test_the_mean_area_factor_is_1_on_a_delaunay_mesh_and_on_a_split_grid():
+    split = TetMesh(origin=np.zeros(3), nsteps=np.array([4, 4, 4]), step_vector=np.ones(3))
+    for support in (_graded_p1(), _graded_p2(), split):
+        assert abs(face_area_factors(support).mean() - 1.0) < 1e-12
 
 
 @pytest.mark.parametrize("scaled", [False, True])

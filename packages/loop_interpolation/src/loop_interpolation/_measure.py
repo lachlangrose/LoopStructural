@@ -63,7 +63,9 @@ def element_volume_factors(support, elements: np.ndarray | None = None) -> np.nd
 
 
 def face_area_factors(support) -> np.ndarray:
-    """Return `support.shared_element_size / reference_volume(support) ** ((d - 1) / d)`.
+    """Return `support.shared_element_size` divided by its mean.
+
+    The mean area is the reference area, so the mean factor is 1.
 
     Parameters
     ----------
@@ -88,5 +90,4 @@ def face_area_factors(support) -> np.ndarray:
         return f"face {k} (elements {a} and {b}) has a measure of {m}"
 
     _check(area, message)
-    d = support.dimension
-    return area / reference_volume(support) ** ((d - 1) / d)
+    return area / area.mean()

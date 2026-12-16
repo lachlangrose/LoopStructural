@@ -161,7 +161,7 @@
   - Context: Use the generator of each golden (see the `README.md` of `packages/loop_interpolation/tests/golden/` and the script named in each model golden case). Change only the files of the T009 list; leave a file of this list with no change if T009 does not list it. Expected values come from Python runs, not from hand work. Do not change a tolerance. A golden outside this list (or a file of the "Other specs" list): stop and report.
     Answers (plan "Answers", build answers): regenerate the 18 changed PLI and P2 pairs of `golden_files/` and record old and new differences in `verification.md`. Do NOT regenerate `ex_fold_1_foliation` or `ex_fold_1_folded_foliation` (diagnosis first). In `test_golden.py`, `test_p2_normal_weight_has_effect`: lower the limit from 1e-4 to 5e-5 with a one-line reason (npw effect 7.98e-5 with the spec 029 measure weight; the test checks only that npw has an effect). Do not change the npw contrast.
 
-- [ ] T019 [US2] [M] Make the reference area the mean face area in Python and Rust (FR-001 as changed on 2026-12-16, plan "Answers": fold decision B).
+- [x] T019 [US2] [M] Make the reference area the mean face area in Python and Rust (FR-001 as changed on 2026-12-16, plan "Answers": fold decision B).
   - Files: `packages/loop_interpolation/src/loop_interpolation/_measure.py`, `packages/loop_interpolation/tests/test_measure_weight.py`, `packages/loop_interpolation_core/src/mesh_method/view.rs`, `packages/loop_interpolation_core/fixtures/mesh/row_weights_box_delaunay_p1.json`, `packages/loop_interpolation_core/fixtures/mesh/row_weights_box_delaunay_p2.json`
   - Needs: T010, T011, T012
   - Wave: 8

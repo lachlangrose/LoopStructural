@@ -49,6 +49,12 @@
       "wave": 7,
       "base": "a640e964",
       "commit": "9d95cdb0",
+      "review": "pass"
+    },
+    {
+      "wave": 8,
+      "base": "6f6e0dc5",
+      "commit": null,
       "review": "pending"
     }
   ],
@@ -112,15 +118,26 @@
         "model": "sonnet",
         "result": "pass"
       }
+    ],
+    "T019": [
+      {
+        "model": "sonnet",
+        "result": "fail (allow attributes)"
+      },
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
     ]
   },
   "findings": {
-    "found": 1,
+    "found": 4,
     "rejected": 0,
-    "dropped": 0,
+    "dropped": 2,
     "fixed": 0,
     "open_minor": [
-      "wave 4: test_fold_frame_coordinate1.py:163 checks the ratio against the set of factors of elements[::10], not the factor of the own element of each row"
+      "wave 4: test_fold_frame_coordinate1.py:163 checks the ratio against the set of factors of elements[::10], not the factor of the own element of each row",
+      "wave 7: test_mesh_fault_fixtures.py:129 checks only iterations <= 10*nodes, not iterations > 0 (the generator _check_solves protects it)"
     ]
   }
 }

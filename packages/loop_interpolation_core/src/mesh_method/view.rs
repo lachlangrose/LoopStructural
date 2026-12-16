@@ -52,12 +52,10 @@ pub(crate) struct MeshView {
     overrides: MeshOverrides,
     /// Number of faces of the caller on each element.
     shared: Option<Vec<usize>>,
-    /// Volume of the axis-aligned box of the nodes (local frame) divided by the element
-    /// count.
-    reference_volume: f64,
-    /// Volume of each element divided by `reference_volume`.
+    /// Volume of each element divided by the volume of the axis-aligned box of the nodes
+    /// (local frame) divided by the element count.
     volume_factors: Vec<f64>,
-    /// Area of each face of `faces()` divided by `reference_volume^(2/3)`.
+    /// Area of each face of `faces()` divided by the mean area of the faces of `faces()`.
     area_factors: Vec<f64>,
 }
 
@@ -78,21 +76,14 @@ impl MeshView {
             .map(|e| mesh.volume(e).abs() / reference_volume)
             .collect();
         let area_factors =
-            area_factors(mesh.faces(), mesh.nodes(), reference_volume.powf(2.0 / 3.0))
-                .expect("a face of a valid mesh has an area");
+            area_factors(mesh.faces(), mesh.nodes()).expect("a face of a valid mesh has an area");
         MeshView {
             mesh,
             overrides: MeshOverrides::default(),
             shared: None,
-            reference_volume,
             volume_factors,
             area_factors,
         }
-    }
-
-    /// Return the reference area: the reference volume to the power 2/3.
-    pub(crate) fn reference_area(&self) -> f64 {
-        self.reference_volume.powf(2.0 / 3.0)
     }
 
     /// Return the volume of element `e` divided by the reference volume.
@@ -132,7 +123,7 @@ impl MeshView {
             }
         }
         let faces = o.faces.as_ref().unwrap_or(self.mesh.faces());
-        let area_factors = area_factors(faces, self.mesh.nodes(), self.reference_area())?;
+        let area_factors = area_factors(faces, self.mesh.nodes())?;
         self.area_factors = area_factors;
         self.shared = o.faces.as_ref().map(|f| {
             let mut count = vec![0; n_elements];
@@ -387,14 +378,10 @@ fn triangle_area(x: [[f64; 3]; 3]) -> f64 {
     0.5 * (c[0] * c[0] + c[1] * c[1] + c[2] * c[2]).sqrt()
 }
 
-/// Return the area factor of each face, or the error text that names the first face
-/// with an area that is not more than 0 or not finite.
-fn area_factors(
-    faces: &Faces,
-    nodes: &[[f64; 3]],
-    reference_area: f64,
-) -> Result<Vec<f64>, String> {
-    faces
+/// Return the area factor of each face (area divided by the mean area), or the error text that names the first face with an area that is not more
+/// than 0 or not finite.
+fn area_factors(faces: &Faces, nodes: &[[f64; 3]]) -> Result<Vec<f64>, String> {
+    let areas = faces
         .nodes
         .iter()
         .zip(&faces.pairs)
@@ -402,7 +389,7 @@ fn area_factors(
         .map(|(k, (face, pair))| {
             let area = triangle_area(face.map(|n| nodes[n as usize]));
             if area > 0.0 && area.is_finite() {
-                Ok(area / reference_area)
+                Ok(area)
             } else {
                 Err(format!(
                     "faces: face {k} (elements {} and {}) has an area of {area}",
@@ -410,7 +397,9 @@ fn area_factors(
                 ))
             }
         })
-        .collect()
+        .collect::<Result<Vec<f64>, String>>()?;
+    let mean = areas.iter().sum::<f64>() / areas.len() as f64;
+    Ok(areas.iter().map(|a| a / mean).collect())
 }
 
 #[cfg(test)]
@@ -516,18 +505,15 @@ mod tests {
     fn measures_of_two_tetrahedra() {
         let v = view(true, None);
         // Box of the nodes: 1 x 1 x 1, 2 elements.
-        assert!((v.reference_volume - 0.5).abs() < 1e-12);
-        assert!((v.reference_area() - 0.5_f64.powf(2.0 / 3.0)).abs() < 1e-12);
         // Element 0 has a volume of 1/6; element 1 has a volume of 1/3.
         assert!((v.volume_factor(0) - 1.0 / 3.0).abs() < 1e-12);
         assert!((v.volume_factor(1) - 2.0 / 3.0).abs() < 1e-12);
         // The shared face is the equilateral triangle with the side sqrt(2).
-        let area = 3.0_f64.sqrt() / 2.0;
-        assert!((v.area_factor(0) - area / v.reference_area()).abs() < 1e-12);
+        assert!((v.area_factor(0) - 1.0).abs() < 1e-12);
     }
 
     #[test]
-    fn a_split_grid_has_a_mean_volume_factor_of_1() {
+    fn a_split_grid_has_a_mean_volume_factor_and_a_mean_area_factor_of_1() {
         // One cube of side 2 split into 6 tetrahedra around the diagonal 0-6.
         let nodes: Vec<[f64; 3]> = (0..8)
             .map(|i| {
@@ -547,6 +533,9 @@ mod tests {
         let n = v.n_elements();
         let mean = (0..n).map(|e| v.volume_factor(e)).sum::<f64>() / n as f64;
         assert!((mean - 1.0).abs() < 1e-12, "mean {mean}");
+        let n = v.faces().nodes.len();
+        let mean = (0..n).map(|k| v.area_factor(k)).sum::<f64>() / n as f64;
+        assert!((mean - 1.0).abs() < 1e-12, "mean area factor {mean}");
     }
 
     #[test]
