@@ -35,7 +35,14 @@
     {
       "wave": 5,
       "base": "d2020d0b",
-      "notes": "gradient_rows takes (weight, measure) as a pair (clippy too_many_arguments); expected failures until T009-T011: mesh_pli_parity 3, mesh_p2_parity 3 (centroid), mesh_fold fold_misfit_p2_centroid"
+      "notes": "gradient_rows takes (weight, measure) as a pair (clippy too_many_arguments); expected failures until T009-T011: mesh_pli_parity 3, mesh_p2_parity 3 (centroid), mesh_fold fold_misfit_p2_centroid",
+      "commit": "e270f67c",
+      "review": "pass"
+    },
+    {
+      "wave": 6,
+      "base": "e270f67c",
+      "review": "n/a (docs only)"
     }
   ],
   "runs": {
@@ -85,6 +92,12 @@
       {
         "model": "sonnet",
         "result": "pass (orchestrator removed unused MeshView::reference_volume accessor)"
+      }
+    ],
+    "T009": [
+      {
+        "model": "sonnet",
+        "result": "pass"
       }
     ]
   },

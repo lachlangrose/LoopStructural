@@ -128,7 +128,7 @@
 
 ## Phase 4: Stage S4, references (US3)
 
-- [ ] T009 [US3] [M] List each changed reference with its old and new value (FR-007, FR-008, plan D6 step 1, OP5).
+- [x] T009 [US3] [M] List each changed reference with its old and new value (FR-007, FR-008, plan D6 step 1, OP5).
   - Files: `specs/029-pli-orthogonal-weight/verification.md`
   - Needs: T007, T008
   - Wave: 6
