@@ -107,6 +107,16 @@ fn recipe_displacement(engine: &Model, name: &str) -> f64 {
         .unwrap_or_else(|| panic!("fault {name} in the recipe"))
 }
 
+/// The names of the arrays of an npz file.
+fn npz_names(path: &Path) -> Vec<String> {
+    let file = std::fs::File::open(path).expect("npz file");
+    let archive = zip::ZipArchive::new(file).expect("zip");
+    archive
+        .file_names()
+        .filter_map(|n| n.strip_suffix(".npy").map(str::to_string))
+        .collect()
+}
+
 /// The array `name` of the reference of `case` as a flat list of `T`. The array must have
 /// the shape `shape` in C order.
 fn reference<T: npyz::Deserialize>(case: &str, name: &str, shape: &[u64]) -> Vec<T> {
@@ -306,7 +316,9 @@ fn gold_abutting_fault_is_the_reference() {
         "no left-out point has nan::fault_b__0 true"
     );
 
-    // The unit ids.
+    // The unit ids. The ids of this case are trivial: the case has no unit other than the
+    // basement. The test `s4_unit_ids_differ_across_a_for_side_1_and_agree_for_side_minus_1`
+    // covers the ids. The values of `strati` are compared below.
     let (points, margin) = cell_centres(&engine, CELLS);
     let ids = engine.evaluate_ids(&points).expect("ids");
     let mut expected: Vec<i32> = reference(case, "ids", &CELLS.map(|n| n as u64));
@@ -446,4 +458,70 @@ fn gold_abutting_fault_is_the_reference() {
         disp_nan, 0,
         "no left-out displacement point has nan::fault_b__0 true"
     );
+
+    // The values of `strati`. A vertex of a reference surface `surface::strati@<level>` has the
+    // value `level` in Python. The test leaves out a vertex in a cell with `nan::fault_b__0`
+    // true (FR-004: there Python moves `strati` and the engine does not) and a vertex within
+    // `margin` of the surface of `fault_a` or `fault_b`.
+    let (_, margin) = cell_centres(&engine, CELLS);
+    let npz = case_dir(case).join("reference.npz");
+    let mut surfaces = 0;
+    for key in npz_names(&npz) {
+        let Some(level) = key.strip_prefix("surface::strati@") else {
+            continue;
+        };
+        let level: f64 = level.parse().expect("level in the key");
+        let bytes = npz_bytes(&npz, &key);
+        let all = npyz::NpyFile::new(bytes.as_slice())
+            .expect("npy")
+            .into_vec::<f64>()
+            .expect("f64 values");
+        let vertices: Vec<f64> = all
+            .as_chunks::<3>()
+            .0
+            .iter()
+            .filter(|p| !cutter_nan[cell(&p[..])])
+            .flatten()
+            .copied()
+            .collect();
+        let mut kept = vertices.clone();
+        for fault in ["fault_a", "fault_b"] {
+            let distance = surface_distance(&engine, fault, &kept);
+            let next: Vec<f64> = kept
+                .as_chunks::<3>()
+                .0
+                .iter()
+                .zip(&distance)
+                .filter(|(_, d)| d.is_nan() || **d > margin)
+                .flat_map(|(p, _)| *p)
+                .collect();
+            kept = next;
+        }
+        assert!(!kept.is_empty(), "{key}: no vertex is compared");
+        let found = engine.evaluate_feature("strati", &kept).expect("values");
+        let mut errors: Vec<(f64, usize)> = found
+            .iter()
+            .enumerate()
+            .map(|(i, v)| ((v - level).abs(), i))
+            .collect();
+        assert!(errors.iter().all(|e| !e.0.is_nan()), "{key}: NaN value");
+        errors.sort_by(|a, b| a.0.total_cmp(&b.0));
+        let median = errors[errors.len() / 2].0;
+        let p95 = errors[errors.len() * 95 / 100].0;
+        let (worst, at) = errors[errors.len() - 1];
+        println!(
+            "{key}: compared {} of {} vertices, median {median}, p95 {p95}, worst {worst} at {:?}",
+            kept.len() / 3,
+            all.len() / 3,
+            &kept[3 * at..3 * at + 3]
+        );
+        assert!(median < 1e-2, "{key}: median error {median}");
+        assert!(
+            p95 < 1.0,
+            "{key}: 95th percentile of the error {p95}, worst {worst} at {:?}",
+            &kept[3 * at..3 * at + 3]
+        );
+        surfaces += 1;
+    }
+    assert!(surfaces > 0, "no surface of strati is compared");
 }

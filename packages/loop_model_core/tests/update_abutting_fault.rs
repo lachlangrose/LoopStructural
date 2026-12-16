@@ -620,9 +620,15 @@ fn s4_the_mask_of_the_abut_keeps_the_chosen_side_of_b() {
     let reference = built(&no_abut());
     let probes = range_points();
     for side in [1, -1] {
-        let engine = built(&abut(side));
+        let (engine, report) = built_with_report(&abut(side));
         let (kept, other) = kept_and_other(side);
         let label = format!("side {side}");
+        // B is built before A.
+        assert!(
+            chain_index(&report, "B") < chain_index(&report, "A"),
+            "{label}: built: {:?}",
+            report.built
+        );
         assert!(frame_at(&engine, "A", 0, kept).is_finite(), "{label}: kept");
         assert!(frame_at(&engine, "A", 0, other).is_nan(), "{label}: other");
         let feature = engine.evaluate_feature("A", &other).expect("feature A");
@@ -872,6 +878,88 @@ fn s4_a_displaced_abutted_fault_blocks_no_fault() {
         (300.0, 100.0, 250.75),
     ] {
         assert_depth(&engine, "B displaced by C", x, y, expected, 3.0);
+    }
+}
+
+/// The fault C: the plane y = 200 with the slip (`slip_x`, 0, 0) and the displacement 30. The
+/// rows are at x 100, 300, 700 and 900, and the centre is at x = 300.
+fn fault_c_slip_x(slip_x: f64) -> String {
+    let mut points = Vec::new();
+    for x in [100.0, 300.0, 700.0, 900.0] {
+        for z in [150.0, 250.0, 350.0] {
+            points.push([x, 200.0, z]);
+        }
+    }
+    plane_fault(
+        "C",
+        &points,
+        [300.0, 200.0, 250.0],
+        [0.0, 1.0, 0.0],
+        [slip_x, 0.0, 0.0],
+        30.0,
+    )
+}
+
+#[test]
+fn s4_a_displaced_abutted_fault_is_read_through_its_displacing_fault() {
+    // (a) C displaces B and moves it across a point. B has data rows only at y 50, 100 and 150,
+    // on the negative side of C, so B is the plane x = 500 there. At y = 800 B is read at the
+    // point restored through C: the surface of B is at x = 470 for the slip (1, 0, 0) and at
+    // x = 530 for the slip (-1, 0, 0). A abuts B on side 1 and keeps the positive side of B.
+    // Python: A has a value at (485, 800, 250) for the slip (1, 0, 0) and no value at
+    // (515, 800, 250); for the slip (-1, 0, 0) the reverse.
+    for (slip_x, finite, nan) in [
+        (1.0, [485.0, 800.0, 250.0], [455.0, 800.0, 250.0]),
+        (-1.0, [545.0, 800.0, 250.0], [515.0, 800.0, 250.0]),
+    ] {
+        let b = with_keys(
+            fault_b_with(0.0, &[50.0, 100.0, 150.0]),
+            json!({"faults": ["C"]}),
+        );
+        let text = recipe_of(
+            vec![b, a_abutting(&[("B", 1)]), fault_c_slip_x(slip_x)],
+            &["B", "A", "C"],
+            foliation_with(&["A", "B", "C"]),
+        );
+        let (engine, report) = built_with_report(&text);
+        let label = format!("slip {slip_x}");
+        assert!(
+            report.blocked.is_empty(),
+            "{label}: blocked: {:?}",
+            report.blocked
+        );
+        assert!(report.not_built_events.is_empty());
+        assert!(
+            frame_at(&engine, "A", 0, finite).is_finite(),
+            "{label}: {finite:?} is on the kept side of the moved B"
+        );
+        assert!(
+            frame_at(&engine, "A", 0, nan).is_nan(),
+            "{label}: {nan:?} is on the other side of the moved B"
+        );
+        // B read with all faults restored (no move by C) is the plane x = 500. It has the other
+        // sign at the point that C moves across B, and the same sign at the other point.
+        let snapshot = engine.snapshot();
+        let index = chain_index(&report, "B");
+        let free = [loop_model_core::fault::Side::Free; 3];
+        let sign = |p: [f64; 3], restored: bool| {
+            let moved = [restored; 3];
+            snapshot.chain.frame_value(index, 0, p, &free, &moved)
+        };
+        for (p, kept, crossed) in [(finite, true, slip_x > 0.0), (nan, false, slip_x < 0.0)] {
+            let through_c = sign(p, false);
+            let without_c = sign(p, true);
+            assert_eq!(
+                through_c > 0.0,
+                kept,
+                "{label}: {p:?}: B through C {through_c}"
+            );
+            assert_eq!(
+                without_c > 0.0,
+                kept != crossed,
+                "{label}: {p:?}: B without C {without_c}"
+            );
+        }
     }
 }
 
