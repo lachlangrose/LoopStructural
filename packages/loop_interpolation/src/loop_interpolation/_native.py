@@ -748,9 +748,15 @@ def _add_extra_rows(problem, interpolator) -> None:
     orthogonal = getattr(interpolator, "_native_orthogonal", None)
     if not isinstance(orthogonal, dict):
         orthogonal = {}
-    for name, (points, vectors, w) in orthogonal.items():
+    for name, entry in orthogonal.items():
+        points, vectors, w = entry[:3]
+        # kind "orthogonal" scales the weight by the element size; an old
+        # 3-tuple has no flag and keeps the kind "tangent"
+        kind = "orthogonal" if len(entry) > 3 and entry[3] else "tangent"
         _add_weighted(
-            lambda p, v, w: problem.add_observation("tangent", points=p, vectors=v, weights=w),
+            lambda p, v, w, kind=kind: problem.add_observation(
+                kind, points=p, vectors=v, weights=w
+            ),
             points,
             vectors,
             _weights(w, points.shape[0]),

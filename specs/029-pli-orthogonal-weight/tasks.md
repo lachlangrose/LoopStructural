@@ -98,7 +98,7 @@
     `set_overrides` returns `Result<(), String>`; with caller faces it computes `area_factors` from them; area <= 0 or not finite: `"faces: face {k} (elements {a} and {b}) has an area of {area}"`. `MeshMethod::with_overrides` maps the text with `invalid("support", &reason)`.
     Unit tests: 2 tetrahedra of known volume (reference volume, volume factors, area factors); a split grid has a mean volume factor of 1; caller faces with an area of 0 give the error that names the face. Rules: `///` docs; clippy, fmt.
 
-- [ ] T006 [US2] [M] Test: the Rust row weights agree with Python for each row kind (SC-005, FR-003, plan D5).
+- [x] T006 [US2] [M] Test: the Rust row weights agree with Python for each row kind (SC-005, FR-003, plan D5).
   - Files: `packages/loop_interpolation_core/src/mesh_method/method.rs`, `packages/loop_interpolation_core/fixtures/make_mesh_fixtures.py`, `packages/loop_interpolation_core/fixtures/mesh/row_weights_box_delaunay_p1.json`, `packages/loop_interpolation_core/fixtures/mesh/row_weights_box_delaunay_p2.json`, `packages/loop_interpolation_core/tests/mesh_measure_weights.rs`
   - Needs: T005, T003
   - Wave: 4
@@ -118,7 +118,7 @@
     `support.rs`: `gradient_rows` gets `measure: bool` after `weight`; row weight `weight * factor * if measure { v.volume_factor(e) } else { 1.0 }`; `GradientOrthogonal` passes `true`, `GradientNorm` `false`.
     Update the unit tests of the 3 files: present weight asserts get the factor; a tangent row with `element_weighted: false` has `w` (P1 and P2); with `true`, `w * volume factor`. Rules: `///` docs; clippy, fmt. Commit scope `loop_interpolation_core`; the body says that PLI and P2 results change and that P1 tangent data rows lose the element volume.
 
-- [ ] T008 [US2] [M] Send the frame rows of the Python native path with the kind `"orthogonal"` (plan D2).
+- [x] T008 [US2] [M] Send the frame rows of the Python native path with the kind `"orthogonal"` (plan D2).
   - Files: `packages/loop_interpolation/src/loop_interpolation/_native.py`
   - Needs: T004, T003
   - Wave: 4

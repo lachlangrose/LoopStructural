@@ -160,7 +160,12 @@ def test_frame_builder_samples_orthogonality_at_quadrature_points(rule, points_p
     # points outside the first coordinate's mesh have no gradient and are dropped
     assert 0.3 * n_tets * points_per_tet < constraint["matrix"].shape[0] <= n_tets * points_per_tet
     expected = 0.5 if rule == "gauss4" else 1.0
-    np.testing.assert_allclose(constraint["w"], expected * np.ones_like(constraint["w"]))
+    # spec 029: frame orthogonal rows carry the volume factor of the element of the point
+    from loop_interpolation._measure import element_volume_factors
+
+    factors = np.unique(element_volume_factors(interpolator.support)[::10].round(9))
+    ratio = np.asarray(constraint["w"]) / expected
+    assert np.all(np.isclose(ratio[:, None], factors[None, :]).any(axis=1))
 
 
 @lru_cache(maxsize=None)
