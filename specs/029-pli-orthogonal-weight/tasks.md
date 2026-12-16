@@ -181,7 +181,7 @@
 
 ## Phase 5: Stage S5, faults with the default stop rule (US1, US3)
 
-- [ ] T013 [US1] [M] Test: the iteration limit of each frame job and coordinate 1 of the tilted PLI fault (SC-002, SC-004, US1 scenario 3).
+- [x] T013 [US1] [M] Test: the iteration limit of each frame job and coordinate 1 of the tilted PLI fault (SC-002, SC-004, US1 scenario 3).
   - Files: `packages/loop_model_core/tests/update_mesh_fault.rs`
   - Needs: T020
   - Wave: 10
@@ -199,6 +199,7 @@
     `loop_interpolation_core`: remove `SCALED_STOP`, the field, its `set_setting` branch and the `set_scaled_stop` call (`method.rs` about 26, 236, 305, 426-430, 505); the field, `set_scaled_stop`, the scaled CG branch and the scaled solve function (`sparse.rs` about 41, 155, 281, 429, 477-478, 514; `sparse/assembled.rs` about 126-129) and the tests `scaled_stop_off_keeps_the_old_iterations_and_solution` and `scaled_stop_on_stops_on_the_scaled_residual`. Change `cg.rs` only if `git grep` shows no other user of a CG function.
     First, with `scaled_stop` still on, then off: if SC-002 fails with the default stop rule, stop, keep `scaled_stop`, and report the iterations and residuals of each coordinate (FR-010, FR-005).
     SC-003: if a PLI or P2 `check_frame` comparison fails and both solves converged, widen the tolerance for PLI and P2 only; write the value and the reason (the 2 stop rules) at the constant and in the task result.
+    Answers from T013 (orchestrator, 2026-12-16): (1) the T013 assert in `s5_the_order_of_an_fdi_fault_and_a_pli_fault_is_the_order_of_the_list` uses `side = 1000` (model units), but the fault frame coordinates are in the scaled frame (Python coordinate range about 0.8 over the model); use the side of the scaled box (limit 1e-3 when the scaled side is 1; read the scale from the case, do not guess). At T013 the range was 0.032. (2) `s4_the_kept_orthogonal_rows_of_ex_fault_1_pli_are_the_python_points` asserts 44 points; the agreed fixture now has 25410 points (build answer d): change `44` to the count of the fixture. (3) `s5_the_displacement_of_a_mesh_fault_is_the_python_displacement` and `s5_the_ids_of_a_model_with_a_mesh_fault_are_the_python_ids` ran more than 1 hour at T013 (baseline: NoConvergence on `fault__2` of an_fault_tip PLI, fast). Run each alone first; if one runs more than 15 minutes, stop it and report the solve that is slow (feature, nodes, iterations); do not change a limit to make it fast.
     Report each spec 021, 022 and 023 PLI `[!]` test that still fails, with its numbers. A default weight changes only if one of them fails with the present defaults (FR-005); do not change one without a report to the orchestrator.
 
 ## Phase 6: Finish
@@ -216,7 +217,7 @@
   - Needs: T014
   - Wave: 12
   - Done when: `ROADMAP.md` has the decision "Measure weight of PLI and P2 mesh terms (spec 029)" and the stage line of spec 029; `git diff --stat` shows only `ROADMAP.md`.
-  - Context: Decision text: a PLI or P2 row integrated over an element or a face has the weight `w * measure / reference measure`; reference volume = volume of the axis-aligned node box / element count; reference area = reference volume ^ (2/3); point data rows (tangent data included) have `w`; frame and fold orthogonal rows ask for the factor (`element_weighted=True` in Python, `Observation::Tangent { element_weighted: true, .. }` in Rust, kind `"orthogonal"` in the binding); no opt-out; minor change, no major-version note; `scaled_stop` removed (if T014 removed it). Copy the layout of the spec 023 entries.
+  - Context: Decision text: a PLI or P2 row integrated over an element or a face has the weight `w * measure / reference measure`; reference volume = volume of the axis-aligned node box / element count; reference area = mean area of the faces of the mesh (fold decision B; the mean area factor is 1); point data rows (tangent data included) have `w`; frame and fold orthogonal rows ask for the factor (`element_weighted=True` in Python, `Observation::Tangent { element_weighted: true, .. }` in Rust, kind `"orthogonal"` in the binding); no opt-out; minor change, no major-version note; `scaled_stop` removed (if T014 removed it). Copy the layout of the spec 023 entries.
 
 - [ ] T017 [Finish] [M] Measure the build time of `an_fault_throw` PLI (SC-006, plan D8).
   - Files: `specs/029-pli-orthogonal-weight/measurements.md`

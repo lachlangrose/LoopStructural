@@ -60,8 +60,14 @@
     {
       "wave": 9,
       "base": "4e63474b",
+      "commit": "0503db75",
+      "review": "pass"
+    },
+    {
+      "wave": 10,
+      "base": "0503db75",
       "commit": null,
-      "review": "pending"
+      "review": "n/a (test task; reviewed with wave 11)"
     }
   ],
   "runs": {
@@ -144,19 +150,27 @@
         "model": "sonnet",
         "result": "pass (decision C)"
       }
+    ],
+    "T013": [
+      {
+        "model": "sonnet",
+        "result": "pass (new assert fails for the right reason)"
+      }
     ]
   },
   "findings": {
-    "found": 9,
+    "found": 12,
     "rejected": 0,
-    "dropped": 4,
+    "dropped": 5,
     "fixed": 0,
     "open_minor": [
       "wave 4: test_fold_frame_coordinate1.py:163 checks the ratio against the set of factors of elements[::10], not the factor of the own element of each row",
       "wave 7: test_mesh_fault_fixtures.py:129 checks only iterations <= 10*nodes, not iterations > 0 (the generator _check_solves protects it)",
       "wave 8: view.rs area_factors doc comment not wrapped",
       "wave 8: view.rs measures_of_two_tetrahedra has a stale comment and a weak area_factor(0)==1 assert",
-      "wave 8: Rust tests check mean area factor 1 only on the split grid (box Delaunay covered through mesh_measure_weights parity with Python)"
+      "wave 8: Rust tests check mean area factor 1 only on the split grid (box Delaunay covered through mesh_measure_weights parity with Python)",
+      "wave 9: verification.md column header 'Rust parity test (old file)' is stale",
+      "wave 9: verification.md 'The 31 failed tests' sentence does not say 'before the regeneration'"
     ]
   }
 }

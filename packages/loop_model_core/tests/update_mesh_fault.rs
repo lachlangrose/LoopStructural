@@ -338,13 +338,38 @@ fn npz_i64(path: &Path, name: &str) -> Vec<i64> {
 
 /// Compare the 3 frame coordinates of a mesh fault with the Python reference (SC-002). The
 /// tolerance is `1e-3 * (max - min)` of the finite reference values. All 3 coordinates are
-/// compared; the test fails once, listing every coordinate that fails.
+/// compared; the test fails once, listing every coordinate that fails. Each of the 3 jobs of the
+/// fault must also end in at most `10 * n_nodes` iterations (SC-004).
 fn check_frame(case: &str, method: &str) {
-    let engine = case_built(case, method, 1);
+    let mut engine = case_engine(case, method, 1);
+    let update = engine
+        .update()
+        .unwrap_or_else(|e| panic!("{case} {method}: update: {e}"));
     let path = reference_path(case, method);
     let points = npz_values(&path, "points::fault");
     let mut failures: Vec<String> = Vec::new();
     for c in 0..3 {
+        let job = format!("fault__{c}");
+        let place = update
+            .build_seconds
+            .iter()
+            .position(|(n, _)| *n == job)
+            .unwrap_or_else(|| panic!("{case} {method}: no report for {job}"));
+        let iterations = update.reports[place].iterations;
+        let n_nodes = match &engine.snapshot().chain.faults[0].frame[c] {
+            SupportField::Tetra(f) => f.values.len(),
+            SupportField::Grid(_) => panic!("the frame of a mesh fault is on a grid"),
+        };
+        let pass = iterations <= 10 * n_nodes;
+        let line = format!(
+            "{case} {method} c{c}: {} iterations {iterations}, limit {}",
+            if pass { "PASS" } else { "FAIL" },
+            10 * n_nodes
+        );
+        eprintln!("{line}");
+        if !pass {
+            failures.push(line);
+        }
         let reference = npz_values(&path, &format!("frame::fault::{c}"));
         let found = match engine.evaluate_fault_frame("fault", c, &points) {
             Ok(found) => found,
@@ -1044,6 +1069,20 @@ fn s5_the_order_of_an_fdi_fault_and_a_pli_fault_is_the_order_of_the_list() {
         expected.push(wanted);
         found.push(actual);
     }
+    // Coordinate 1 of the tilted fault "b" is not flat at the probe points (SC-002).
+    // The side of the model box is 1000.
+    let side = 1000.0;
+    let flat: Vec<f64> = probes.iter().flatten().copied().collect();
+    let coordinate = chain
+        .evaluate_fault_frame("b", 1, &flat)
+        .expect("coordinate 1 of b");
+    let low = coordinate.iter().copied().fold(f64::INFINITY, f64::min);
+    let high = coordinate.iter().copied().fold(f64::NEG_INFINITY, f64::max);
+    assert!(
+        high - low > 1e-3 * side,
+        "coordinate 1 of b has the range {} at the probes: {coordinate:?}",
+        high - low
+    );
     // The 2 orders give a different value at 1 probe at least.
     let differ = (0..probes.len()).any(|i| (found[0][i] - found[1][i]).abs() > 1.0);
     assert!(differ, "the 2 orders give the same values: {found:?}");
