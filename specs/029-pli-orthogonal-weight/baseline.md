@@ -179,3 +179,10 @@ No new failed test and no new ruff error against this file. The known failures
 are: OP8 (1 Rust test), the 2 `[!]` PLI tests of specs 022 T013 and 023, the 14 `[!]`
 tests of `update_mesh_fault` (spec 021 T018, PLI weights), the 31 pytest names and the 8
 golden_slow names above.
+
+## After the merge of spec 023 (`14498c65`, merge commit `cb58715f`)
+
+The merge adds `packages/loop_model_core/tests/data/recipe_model/an_abutting_fault.json`.
+It fixes the 2 pytest failures of `tests/native/test_recipe_model_fixtures.py`
+(`test_there_is_one_file_for_each_case`, `test_recipe_model_fixture_is_current[an_abutting_fault]`).
+The pytest baseline of this spec is thus 29 failed (the names of the 023 baseline).
