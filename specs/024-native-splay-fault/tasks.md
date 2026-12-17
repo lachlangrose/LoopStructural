@@ -242,7 +242,7 @@
   - Context: Step 7 line (about line 327): "7. Splay (`specs/024-native-splay-fault`, draft)." Replace it with "7. Splay fault (`specs/024-native-splay-fault`). Built on branch `feat/024-native-splay-fault`. A splay fault builds with rows that fix its surface to the main fault surface in the default region of Python, with FDI, PLI or P2. A splay blocks no fault. Only `regions` still blocks a fault (spec 026)."
     Add 1 decision item after the last item of the decisions list of the steps: "Spec 024 refines the impact rule of spec 016 FR-007: an edit of the displacement, the profile or the steps of a main fault does not solve its splay frame again." Simplified Technical English.
 
-- [ ] T020 [Finish] [M] Run the final checks and write `verification.md`.
+- [x] T020 [Finish] [M] Run the final checks and write `verification.md`.
   - Files: `specs/024-native-splay-fault/verification.md`
   - Needs: T019
   - Wave: 9

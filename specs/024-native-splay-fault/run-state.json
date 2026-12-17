@@ -54,6 +54,12 @@
       "base": "43c3ffcc",
       "commit": "6112289b",
       "review": "skipped: ROADMAP.md text only, checked by the orchestrator"
+    },
+    {
+      "wave": 9,
+      "base": "e338722d",
+      "commit": "the commit that adds verification.md",
+      "review": "skipped: checks and verification.md only; read by the orchestrator"
     }
   ],
   "runs": {
@@ -179,6 +185,12 @@
     "T019": [
       {
         "model": "haiku",
+        "result": "pass"
+      }
+    ],
+    "T020": [
+      {
+        "model": "sonnet",
         "result": "pass"
       }
     ]
