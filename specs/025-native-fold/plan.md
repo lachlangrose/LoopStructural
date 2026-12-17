@@ -85,6 +85,21 @@ the decisions of 2026-12-17 are not open points here.
   `|x_i - x_scipy_i| <= 1e-6 * max_j |x_scipy_j|` (norm-relative, as the `ftol` stop;
   the small `c0` differs by 9e-8 absolute, 2.55e-6 relative). FR-008
   does not change (wavelength guess 1e-9, angle 0.1 degree).
+- Tolerance decision (managing session, 2026-12-17, T033 triage):
+  `gold_faulted_limb_angles_are_the_reference` uses 1e-4 degrees (was 1e-8). The
+  frame is solved by Rust, not loaded; the measured max difference is 2.17e-5
+  degrees (median 3.1e-7), solve noise of the frame. FR-008 allows 0.1 degree.
+  `gold_faulted_values_are_the_reference` keeps its tolerance until one bounded
+  investigation compares the fold rows near the fault (which points, restore across
+  the fault, row weights). The Python fault moves the fold result by about 4%, the
+  Rust fault by 0.05%.
+- Plan gap (T033 triage): the fold frame coordinates keep the gradient rows as
+  gradient rows when the coordinate has a normal row or 2 different values, as
+  Python `add_data_to_interpolator`; else they become normal rows (ex_fold_2 `s2`).
+- Test errors found in T033 triage (the code is right): coordinate 2 with no data
+  is the zero field (spec 019 difference 6); the `correct` alignment warning is in
+  the `UpdateReport`, not in `FoldInstructions`; the SC-012 event recipe needs unit
+  rows for group `s0`.
 
 ## Summary
 
@@ -1135,7 +1150,7 @@ guesses, the fit; `m < n`; the trigonometric result of OP6.
   `s2` with `solver: lu` builds (OP4), a foliation with `lu` stays an error.
 - Story 5: `s1` with PLI and P2: the frame builds; `evaluate_fold_frame` within
   `1e-2 * range` of the analytic frame; `s1` with no coordinate 2 data builds and
-  coordinate 2 is the fault rule field.
+  coordinate 2 is the zero field (spec 019 difference 6).
 - Edge cases: no data for the fit with a wavelength (warning, guess kept); no clear
   S-variogram peak with no wavelength (`Instructions` asks for a wavelength); frame
   coordinate 0 with no value at the data (`Instructions` naming the frame and the

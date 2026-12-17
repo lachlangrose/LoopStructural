@@ -4,7 +4,7 @@ use super::NO_SETTINGS;
 use super::frame::{
     FrameOrthogonality, MeshFrame, cell_centres, coordinate_rows, frame_pairs, mesh_frame,
 };
-use super::rows::{data_tables, grid_inputs, mesh_inputs};
+use super::rows::{data_tables, data_tables_with, grid_inputs, mesh_inputs};
 use super::settings::{SharedSettings, check_shared, solve_settings};
 use super::support::{fold_support_geometry, mesh_job};
 use crate::data::PreparedData;
@@ -591,7 +591,16 @@ fn frame_tables(
     let mut excluded = 0;
     let mut tables = Vec::with_capacity(3);
     for c in 0..3 {
-        let (table, n) = data_tables(frame, &coordinate_rows(data, c), transform)?;
+        let (mut table, n) = data_tables_with(frame, &coordinate_rows(data, c), transform, true)?;
+        // Python (`add_data_to_interpolator`): the gradient rows stay gradient rows if the
+        // coordinate has a normal row or 2 different values. Else they become normal rows.
+        let mut values: Vec<f64> = table.value.values.chunks(5).map(|r| r[3]).collect();
+        values.sort_by(f64::total_cmp);
+        values.dedup();
+        if table.normal.values.is_empty() && values.len() < 2 {
+            let gradient = std::mem::take(&mut table.gradient.values);
+            table.normal.values.extend(gradient);
+        }
         excluded += n;
         tables.push(table);
     }
