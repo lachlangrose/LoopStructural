@@ -234,7 +234,7 @@
 
 ## Phase 8: Finish
 
-- [ ] T019 [Finish] [S] Record the stage status and the impact change in `ROADMAP.md`.
+- [x] T019 [Finish] [S] Record the stage status and the impact change in `ROADMAP.md`.
   - Files: `ROADMAP.md`
   - Needs: T013, T015, T017, T018
   - Wave: 8
