@@ -294,6 +294,10 @@
       {
         "model": "sonnet",
         "result": "pass"
+      },
+      {
+        "model": "sonnet",
+        "result": "pass (retry: displacement check)"
       }
     ],
     "T027": [
@@ -335,7 +339,7 @@
     "found": 29,
     "rejected": 0,
     "dropped": 0,
-    "fixed": 4,
+    "fixed": 5,
     "open_minor": [
       "T028: instructions.rs folded-frame test only checks not Blocked; add exact assertion after T029",
       "T011: unknown-key test checks model.features[ path, not <feature>.settings.limb_profile (serde error first)",
@@ -363,7 +367,5 @@
       "T032: fold_report on a foliation with frame block gives Blocked, not UnsupportedEvents"
     ]
   },
-  "pending_fixes": [
-    "T039 retry after T036: gold_faulted_the_fault_displacement_moves_the_unit_back must compare the same location (hanging value vs unfaulted value at the restored point); time gold_resolve_ex_fold_3_p2_fold"
-  ]
+  "pending_fixes": []
 }

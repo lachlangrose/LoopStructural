@@ -1497,10 +1497,12 @@ fn fault_displacement(engine: &Model, p: [f64; 3]) -> f64 {
         .expect("displacement")[0]
 }
 
-/// Stated check: a point on the hanging wall and a point on the foot wall at the same distance
-/// from the fault surface, with the hanging wall point moved back by the fault displacement
-/// along the slip direction, have the same value of `folded_unit` within `1e-3 *` the range of
-/// the reference values. The test uses 20 pairs.
+/// Stated check (SC-009). At 20 points `h` with a fault displacement `d`, the faulted value
+/// of `folded_unit` at `h` equals the unfaulted value at the restored point `r = h + d * slip`,
+/// within `1e-3 *` the range of the reference values. Python restores a point with
+/// `p + d * slip` (`FaultChain::apply`). The unfaulted value is the value of the fold field at
+/// `r` with `fault_0` marked as already restored. The test keeps the points where `|d| > 1`
+/// and `r` is inside the model box with a finite value.
 #[test]
 fn gold_faulted_the_fault_displacement_moves_the_unit_back() {
     let folder = faulted_folder();
@@ -1514,100 +1516,59 @@ fn gold_faulted_the_fault_displacement_moves_the_unit_back() {
         .map(|a| model.bounding_box.maximum[a] - model.bounding_box.origin[a])
         .fold(0.0, f64::max);
     let step = 1e-4 * side;
-    let full = engine
-        .recipe()
-        .model
-        .features
-        .as_deref()
-        .unwrap_or(&[])
-        .iter()
-        .find_map(|f| match f {
-            loop_model_core::recipe::Feature::Fault(e) if e.name == "fault_0" => {
-                Some(e.displacement.abs())
-            }
-            _ => None,
-        });
-    let full = full.expect("fault_0 in the recipe");
-
-    // Points of the reference grid near the fault, moved onto the fault surface.
     let points = npz_values::<f64>(&reference, "points");
-    let mut on_surface = Vec::new();
-    for p in points.as_chunks::<3>().0 {
-        let mut q = *p;
-        for _ in 0..3 {
-            let value = engine
-                .evaluate_fault_frame("fault_0", 0, &q)
-                .expect("frame")[0];
-            let n = fault_frame_direction(&engine, 0, q, step);
-            let norm = {
-                let h = step;
-                let up = engine
-                    .evaluate_fault_frame(
-                        "fault_0",
-                        0,
-                        &[q[0] + h * n[0], q[1] + h * n[1], q[2] + h * n[2]],
-                    )
-                    .expect("frame")[0];
-                (up - value) / h
-            };
-            if !(value.is_finite() && norm.is_finite() && norm != 0.0) {
-                break;
-            }
-            q = std::array::from_fn(|a| q[a] - value / norm * n[a]);
+    let snapshot = engine.snapshot();
+    let feature = snapshot
+        .features
+        .iter()
+        .flatten()
+        .find(|f| f.name == "folded_unit")
+        .expect("folded_unit");
+    let n_faults = snapshot.chain.faults.len();
+    let sides = vec![loop_model_core::fault::Side::Free; n_faults];
+    let mut restored = vec![false; n_faults];
+    restored[0] = true;
+    let inside = |q: &[f64; 3]| {
+        (0..3)
+            .all(|a| q[a] >= model.bounding_box.origin[a] && q[a] <= model.bounding_box.maximum[a])
+    };
+    let mut candidates = Vec::new();
+    for h in points.as_chunks::<3>().0 {
+        let d = fault_displacement(&engine, *h);
+        if !(d.is_finite() && d.abs() > 1.0) {
+            continue;
         }
-        let value = engine
-            .evaluate_fault_frame("fault_0", 0, &q)
-            .expect("frame")[0];
-        if value.is_finite() && value.abs() < 1e-3 * side {
-            on_surface.push(q);
+        let slip = fault_frame_direction(&engine, 1, *h, step);
+        let r: [f64; 3] = std::array::from_fn(|a| h[a] + d * slip[a]);
+        if !inside(&r) {
+            continue;
+        }
+        let unfaulted = snapshot.feature_value(feature, r, &sides, &restored);
+        let faulted = engine.evaluate_feature("folded_unit", h).expect("value")[0];
+        if unfaulted.is_finite() && faulted.is_finite() {
+            candidates.push((*h, r, faulted, unfaulted));
         }
     }
     assert!(
-        on_surface.len() >= 20,
-        "{} points on the fault",
-        on_surface.len()
+        candidates.len() >= 20,
+        "{} candidate points; need 20",
+        candidates.len()
     );
-    let stride = on_surface.len() / 20;
+    let stride = candidates.len() / 20;
     let mut pairs = 0;
-    for p in on_surface.iter().step_by(stride).take(20) {
-        let n = fault_frame_direction(&engine, 0, *p, step);
-        // The distance from the surface where the displacement is the full displacement on
-        // one side and 0 on the other side.
-        let reach = |sign: f64| -> Option<(f64, f64)> {
-            (1..=4000).map(f64::from).find_map(|t| {
-                let q: [f64; 3] = std::array::from_fn(|a| p[a] + sign * t * n[a]);
-                let d = fault_displacement(&engine, q);
-                (d.abs() >= 0.999 * full || d == 0.0).then_some((t, d))
-            })
-        };
-        let (Some((t_up, d_up)), Some((t_down, d_down))) = (reach(1.0), reach(-1.0)) else {
-            panic!("the displacement has no full or zero value near {p:?}");
-        };
-        assert!(
-            (d_up == 0.0) != (d_down == 0.0),
-            "one side must have no displacement: {d_up} and {d_down}"
-        );
-        let (sign, distance) = if d_up != 0.0 {
-            (1.0, t_up.max(t_down))
-        } else {
-            (-1.0, t_up.max(t_down))
-        };
-        let hanging: [f64; 3] = std::array::from_fn(|a| p[a] + sign * distance * n[a]);
-        let slip = fault_frame_direction(&engine, 1, hanging, step);
-        let d = fault_displacement(&engine, hanging);
-        assert!(d.abs() >= 0.999 * full, "hanging wall displacement {d}");
-        // The foot wall point is at the same distance from the surface. Python restores a
-        // point with `p + d * slip` (`FaultChain::apply`).
-        let foot: [f64; 3] =
-            std::array::from_fn(|a| hanging[a] + d * slip[a] - 2.0 * sign * distance * n[a]);
-        let value = |q: &[f64; 3]| engine.evaluate_feature("folded_unit", q).expect("value")[0];
-        let (a, b) = (value(&hanging), value(&foot));
+    let mut worst: f64 = 0.0;
+    for (h, r, a, b) in candidates.iter().step_by(stride).take(20) {
+        worst = worst.max((a - b).abs());
         assert!(
             (a - b).abs() <= 1e-3 * range,
-            "pair at {p:?}: {a} is not {b} (tolerance {})",
+            "pair {h:?} -> {r:?}: {a} is not {b} (tolerance {})",
             1e-3 * range
         );
         pairs += 1;
     }
+    eprintln!(
+        "candidates {}, pairs {pairs}, max difference {worst}, range {range}",
+        candidates.len()
+    );
     assert_eq!(pairs, 20);
 }
