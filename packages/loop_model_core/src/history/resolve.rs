@@ -744,15 +744,21 @@ fn count_observations(
     result
 }
 
-/// The class of the method of the function of a group. A function with no type uses FDI.
+/// The class of the method of the function of a group. A function with no type uses FDI. A
+/// folded feature (a folded foliation, a folded fold frame or a foliation with a `fold`
+/// block) always builds on a mesh, whatever its type. This is the same rule as
+/// `instructions::method_class`, but the function can be a new feature of the plan.
 fn method_of(group: &Planned<'_>, declared: &[Feature]) -> MethodClass {
     let feature = group
         .new_feature
         .as_ref()
         .or_else(|| declared.iter().find(|f| f.name() == group.function));
     let method = match feature {
+        Some(Feature::Foliation(e)) if e.fold.is_some() => return MethodClass::Mesh,
+        Some(Feature::FoldedFoliation(_) | Feature::FoldedFoldFrame(_)) => {
+            return MethodClass::Mesh;
+        }
         Some(Feature::Foliation(e)) => e.settings.as_ref().and_then(|s| s.interpolatortype),
-        Some(Feature::FoldedFoliation(e)) => e.settings.as_ref().and_then(|s| s.interpolatortype),
         _ => None,
     };
     match method {

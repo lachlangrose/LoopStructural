@@ -424,3 +424,24 @@ fn replace_of_a_fold_event_gives_a_new_solve_of_the_function_only() {
         "impact: {impact:?}"
     );
 }
+
+#[test]
+fn folded_foliation_with_no_type_is_a_mesh_function_of_its_group() {
+    // A folded foliation with no `interpolatortype` builds on a mesh (DFI), so its group
+    // ignores `inside` rows. A plain foliation with no type is on a grid and keeps them.
+    let units = ["u0"];
+    let folded = model(
+        vec![group_unit("u0", "s0", true)],
+        vec![fold_frame("s1"), folded_foliation("s0", "s1", json!({}))],
+        &units,
+    );
+    let plain = model(
+        vec![group_unit("u0", "s0", true)],
+        vec![json!({"kind": "foliation", "name": "s0"})],
+        &units,
+    );
+    let blocked = |m: &Model| m.history().groups[0].blocked.clone();
+    assert_eq!(blocked(&plain), None);
+    let reason = blocked(&folded).expect("the group of a mesh function has no observation");
+    assert!(reason.contains("no observation"), "reason: {reason}");
+}
