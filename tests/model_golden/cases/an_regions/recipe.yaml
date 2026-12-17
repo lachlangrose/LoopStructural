@@ -20,6 +20,14 @@ model:
   - cut_by: []
     faults: []
     kind: foliation
+    name: free
+    regions:
+    - {kind: everywhere}
+    settings: {cpw: 1.0, interpolatortype: FDI, nelements: 10000, npw: 1.0, 
+        regularisation: 1.0, tol: 1.0000000000000001e-07}
+  - cut_by: []
+    faults: []
+    kind: foliation
     name: upper
     regions:
     - feature: source
@@ -69,9 +77,9 @@ model:
   stratigraphic_column:
     elements:
     - {colour: grey, id: 0, max_value: 0, min_value: -.inf, name: Basement, 
-        thickness: .inf, uuid: 29feb8ee-a7fa-4488-b9fc-586bdab841c8}
+        thickness: .inf, uuid: 85238a94-a309-4fe0-9631-7d982d990660}
     - {name: Base Unconformity, unconformity_type: erode, uuid: 
-        4bd190dc-045e-467f-9649-c6e03ed55f74}
+        e3bd4142-453b-48fd-aa8e-99d993ed10a7}
     group_mapping: {}
   unconformities: []
 schema: LoopStructural.GeologicalModelRecipe

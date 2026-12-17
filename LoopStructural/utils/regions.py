@@ -24,8 +24,8 @@ class BaseRegion(ABC):
 
 
 class RegionEverywhere(BaseRegion):
-    def __init__(self):
-        super().__init__()
+    def __init__(self, feature=None):
+        super().__init__(feature)
         self.type = "RegionEverywhere"
 
     def __call__(self, xyz, *, block=None):
@@ -39,6 +39,7 @@ class RegionFunction(BaseRegion):
 
     def __call__(self, xyz, *, block=None):
         return self.function(xyz)
+
 
 class BaseSignRegion(BaseRegion):
     """Helper class for evaluating whether you are in the positive  region of a scalar field.

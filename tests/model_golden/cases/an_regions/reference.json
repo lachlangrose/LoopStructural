@@ -1,11 +1,11 @@
 {
   "box_size": 1000.0,
   "case": "an_regions",
-  "data_sha256": "e51f336c6a1fcb0ff976596783111b88392d52915fc6a9625c24037a6fc5ff2b",
+  "data_sha256": "0e3c6323aebefc35af76f2d6b815d16c55deb0048fde1ea112d1e5aa43b9a96d",
   "engine": "python",
   "provenance": {
     "LoopStructural": "1.12.0",
-    "commit": "71bdc3bfbb71939cfeaf4a26e0ece80301bd7751",
+    "commit": "b08acec03f0c0d9867420f07812ef6dedb85933f",
     "computer": {
       "cpu": "arm",
       "machine": "arm64"
@@ -23,9 +23,9 @@
       "cpu_count": 10
     }
   },
-  "reason": "spec 026: domain fault and region references",
-  "recipe_sha256": "3469af13339165d8751a7b27ac0bcfb42655153aa088336a3ee29a60500bbf81",
-  "reference_sha256": "f602c5a384463b56e9b634bc55110cbf1466d69cec2e0faa6fdb6f2b773f1f76",
+  "reason": "spec 026: region references with the loader fix",
+  "recipe_sha256": "49bda221d8b19a9c4b6b380f8ad7da616d4f00e86d306c64cedb48bee3c50e0e",
+  "reference_sha256": "9e5915f79559d24da6ff4aab3212fd9c585ec17d9e7bdbc6d8c4d338a34b9d7a",
   "schema": "LoopStructural.ModelGoldenReference",
   "source": "analytic",
   "tags": [

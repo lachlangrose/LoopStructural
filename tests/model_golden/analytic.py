@@ -21,7 +21,7 @@ from LoopStructural.modelling.features.fault._fault_function import (
     Zeros,
     smooth_peak,
 )
-from LoopStructural.utils.regions import NegativeRegion, PositiveRegion
+from LoopStructural.utils.regions import NegativeRegion, PositiveRegion, RegionEverywhere
 
 BOX_ORIGIN: Tuple[float, float, float] = (0.0, 0.0, 0.0)
 BOX_MAXIMUM: Tuple[float, float, float] = (1000.0, 1000.0, 500.0)
@@ -443,8 +443,13 @@ def _regions() -> GeologicalModel:
     ]
     rows += _value_rows("fault", plane, [0.0] * len(plane))
     rows += _normal_rows("fault", plane[::5], (1.0, 0.0, 0.0))
+    pts = [(x, y, 200.0) for x, y in itertools.product(_XY, _XY)]
+    rows += _value_rows("free", pts, [200.0] * len(pts))
+    rows += _normal_rows("free", [(x, 500.0, 200.0) for x in _XY], (0.0, 0.0, 1.0))
     model = _new_model(rows)
     source = model.create_and_add_foliation("source")
+    free = model.create_and_add_foliation("free")
+    free.add_region(RegionEverywhere())
     upper = model.create_and_add_foliation("upper")
     upper.add_region(PositiveRegion(source, vector=_UP, point=_MID))
     top = model.create_and_add_foliation("top")
