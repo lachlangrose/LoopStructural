@@ -9,7 +9,7 @@ use crate::fault::{Region, Side};
 use crate::history::HistoryUnit;
 use crate::model::Feature as Field;
 use crate::recipe::{Colour, Feature};
-use crate::surfaces::clip::{ClipSource, clip_surface};
+use crate::surfaces::clip::{ClipSource, clip_surfaces};
 use crate::surfaces::grid::{NodeGrid, cell_centres, surface_grid};
 use crate::surfaces::kernel::{Mesh, choose_values};
 use crate::surfaces::{
@@ -323,39 +323,49 @@ impl Model {
                     }
                 }
             };
-            let mut meshes = Vec::with_capacity(isos.len());
-            for &iso in isos {
-                {
-                    let skip = self.own_cuts(feature, target, iso);
-                    let regions: Vec<Region> = all
-                        .iter()
-                        .zip(&skip)
-                        .filter(|(_, off)| !**off)
-                        .map(|(r, _)| r.clone())
-                        .collect();
-                    let own_values;
-                    let node_values = match target {
-                        Target::Foliation(f) if skip.contains(&true) => {
-                            own_values = snapshot.feature_values_except(f, pts, &skip, threads);
-                            &own_values[..]
-                        }
-                        _ => values,
-                    };
-                    let margin = |r: usize, p: [f64; 3], sides: &[Side]| -> f64 {
-                        regions[r].margin(chain, p, sides, &none)
-                    };
-                    let src = ClipSource {
-                        faults: faults.clone(),
-                        fault_values: std::mem::take(&mut fault_values),
-                        regions: regions.len(),
-                        uncut: &uncut,
-                        margin: &margin,
-                        chain_len: n,
-                        epsilon: chain.block.side_epsilon,
-                    };
-                    meshes.push(clip_surface(grid, node_values, iso, &src, threads));
-                    fault_values = src.fault_values;
+            // The isos with the same skip vector share the regions and the node values.
+            let mut groups: Vec<(Vec<bool>, Vec<usize>)> = Vec::new();
+            for (slot, &iso) in isos.iter().enumerate() {
+                let skip = self.own_cuts(feature, target, iso);
+                match groups.iter_mut().find(|(known, _)| *known == skip) {
+                    Some((_, slots)) => slots.push(slot),
+                    None => groups.push((skip, vec![slot])),
                 }
+            }
+            let mut meshes: Vec<Mesh> = vec![Mesh::default(); isos.len()];
+            for (skip, slots) in &groups {
+                let regions: Vec<Region> = all
+                    .iter()
+                    .zip(skip)
+                    .filter(|(_, off)| !**off)
+                    .map(|(r, _)| r.clone())
+                    .collect();
+                let own_values;
+                let node_values = match target {
+                    Target::Foliation(f) if skip.contains(&true) => {
+                        own_values = snapshot.feature_values_except(f, pts, skip, threads);
+                        &own_values[..]
+                    }
+                    _ => values,
+                };
+                let margin = |r: usize, p: [f64; 3], sides: &[Side]| -> f64 {
+                    regions[r].margin(chain, p, sides, &none)
+                };
+                let src = ClipSource {
+                    faults: faults.clone(),
+                    fault_values: std::mem::take(&mut fault_values),
+                    regions: regions.len(),
+                    uncut: &uncut,
+                    margin: &margin,
+                    chain_len: n,
+                    epsilon: chain.block.side_epsilon,
+                };
+                let group_isos: Vec<f64> = slots.iter().map(|&slot| isos[slot]).collect();
+                let made = clip_surfaces(grid, node_values, &group_isos, &src, threads);
+                for (&slot, mesh) in slots.iter().zip(made) {
+                    meshes[slot] = mesh;
+                }
+                fault_values = src.fault_values;
             }
             meshes
         })

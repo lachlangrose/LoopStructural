@@ -5,7 +5,7 @@
 use std::collections::HashMap;
 
 use loop_model_core::fault::Side;
-use loop_model_core::surfaces::clip::{ClipSource, clip_surface, crossed_cells};
+use loop_model_core::surfaces::clip::{ClipSource, clip_surface, clip_surfaces, crossed_cells};
 use loop_model_core::surfaces::grid::NodeGrid;
 use loop_model_core::surfaces::kernel::Mesh;
 
@@ -247,4 +247,70 @@ fn clip_keeps_a_surface_that_exists_only_in_crossed_cells() {
         let foot = (v[2] - 0.45).abs() < 1e-9 && v[0] <= 0.5 + 1e-12;
         assert!(hanging || foot, "vertex on the wrong side: {v:?}");
     }
+}
+
+/// The isos of the tests of `clip_surfaces`. The iso 0.45 and the iso 0.2 cross the crossed
+/// cells (the faulted column). The iso 5.0 crosses no cell.
+const ISOS: [f64; 4] = [0.45, 5.0, 0.2, 0.35];
+
+#[test]
+fn clip_surfaces_equals_one_clip_for_each_iso() {
+    for support_edge in [false, true] {
+        with_fault(support_edge, |grid, values, src| {
+            let single: Vec<String> = ISOS
+                .iter()
+                .map(|&iso| format!("{:?}", clip_surface(grid, values, iso, src, 1)))
+                .collect();
+            assert!(
+                single[0].contains("triangles: [["),
+                "the iso 0.45 has no triangle"
+            );
+            for threads in [1, 4] {
+                let many: Vec<String> = clip_surfaces(grid, values, &ISOS, src, threads)
+                    .iter()
+                    .map(|m| format!("{m:?}"))
+                    .collect();
+                assert_eq!(many, single, "{threads} threads, edge {support_edge}");
+            }
+            // The iso 5.0 gives an empty mesh.
+            assert!(
+                clip_surfaces(grid, values, &[5.0], src, 1)[0]
+                    .triangles
+                    .is_empty()
+            );
+        });
+    }
+}
+
+#[test]
+fn clip_surfaces_evaluates_each_corner_one_time() {
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    let grid = grid();
+    let points = grid.points();
+    let values: Vec<f64> = points.iter().map(|p| p[2] + throw(*p, false)).collect();
+    let fault_values: Vec<f64> = points.iter().map(|p| p[0] - 0.5).collect();
+    let calls = AtomicUsize::new(0);
+    let uncut = |p: [f64; 3], sides: &[Side]| {
+        calls.fetch_add(1, Ordering::Relaxed);
+        match sides[0] {
+            Side::Hanging => p[2] + 0.1,
+            _ => p[2],
+        }
+    };
+    let margin = |_r: usize, _p: [f64; 3], _s: &[Side]| 1.0;
+    let src = ClipSource {
+        faults: vec![0],
+        fault_values: vec![fault_values],
+        regions: 0,
+        uncut: &uncut,
+        margin: &margin,
+        chain_len: 1,
+        epsilon: 1e-9,
+    };
+    clip_surfaces(&grid, &values, &ISOS[..1], &src, 1);
+    let one = calls.swap(0, Ordering::Relaxed);
+    clip_surfaces(&grid, &values, &ISOS, &src, 1);
+    let four = calls.load(Ordering::Relaxed);
+    assert!(one > 0);
+    assert_eq!(one, four, "more evaluations for more isos");
 }

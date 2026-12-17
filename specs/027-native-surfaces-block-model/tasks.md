@@ -256,7 +256,7 @@
   - Done when: `measurements.md` has the machine, the commit, the date, and for SC-006, SC-007 and SC-008 the measured time, the limit and pass or fail (1 run each).
   - Context: Run in the background, with no other build or test on the machine (say in the result if another build ran). Machine: Apple M2 Pro, 10 cores, 16 GB (plan Technical context). First `.venv/bin/python tests/native/make_surface_references.py --time ex_advanced_1_map_with_faults` with `OMP_NUM_THREADS=1` (1 run; the Python reference time). Then in `packages/loop_model_core`: `PYTHON_SURFACE_SECONDS=<t> cargo test --release --test surface_timing -- --ignored --nocapture --test-threads=1` (1 run). Record the `TIMING` lines. Change no code.
 
-- [ ] T026 [US3] [M] Clip all isovalues of one feature with one set of crossed cells and cached corner values (SC-007).
+- [x] T026 [US3] [M] Clip all isovalues of one feature with one set of crossed cells and cached corner values (SC-007).
   - Files: `packages/loop_model_core/src/surfaces/clip.rs`, `packages/loop_model_core/src/api/engine/surfaces.rs`, `packages/loop_model_core/tests/surfaces_clip.rs`
   - Needs: T025
   - Wave: 13
@@ -270,9 +270,16 @@
   - Done when: `.venv/bin/ruff check tests/native/make_surface_references.py`, `uvx black --check tests/native/make_surface_references.py` and `cargo clippy --all-targets -- -D warnings` (in `packages/loop_model_core`) pass. Do not run the timing.
   - Context: SC-007 says "on a grid of 100 x 100 x 50 nodes ... with 1 thread for both". `time_case` in the script times `get_stratigraphic_surfaces()` and `get_fault_surfaces()` on the recipe grid (41 x 34 x 8 for `ex_advanced_1`). Before the timer starts, set `model.bounding_box.nsteps = np.array([100, 100, 50])`. Keep the build outside the timer. Write the grid in the printed line. SC-008: `ex_basic_4_multiple_groups` has no group in the engine, so `evaluate_ids` takes 2 ms and the fixed cost of the block model is the ratio. In `surface_timing.rs` `sc008_block_model_against_lookup`, use `ex_basic_6_unconformities_and_faults` (3 groups and a fault). Change the doc comment. Change nothing else.
 
+- [ ] T029 [US3] [M] Find and remove the rest of the SC-007 cost: profile, then fix what the spec owns.
+  - Files: `packages/loop_model_core/src/surfaces/clip.rs`, `packages/loop_model_core/src/api/engine/surfaces.rs`, `packages/loop_model_core/src/model/eval.rs`, `packages/loop_model_core/tests/surfaces_clip.rs`, `packages/loop_model_core/tests/surfaces_model.rs`
+  - Needs: T026
+  - Wave: 14
+  - Done when: the same tests as T026 pass, both clippy commands pass, and the stratigraphic and fault surfaces of `ex_advanced_1` on 100 x 100 x 50 nodes, 1 thread, take at most 10 s in one check run (a check, not the record; Python like for like: 20.4 s, 1 run with load).
+  - Context: After T026: 17.75 s (Python 20.4 s on the same grid, limit 50 %). Estimated parts: the evaluation of `supergroup_0` on the grid (about 4.5 s); for the own cut of T025 (`Bunjinah_Formation` at the base value) a second evaluation of the whole grid with `feature_values_except` (about 4.5 s); the clip (about 8 s). Steps: (1) add temporary timers and report the real parts. (2) Own cut: only nodes that are NaN in the normal values can change when a region is off, and only a cell with a finite node can hold the surface at the own cut value. So evaluate again only the NaN nodes of cells that have a finite node; keep the other values. (3) Clip: a block corner whose forced sides are the free sides of that node (the node is not in a crossed fault cell at that corner, or its side is equal) has the uncut value equal to the node value: reuse it instead of a new evaluation, if this gives the same bits; else skip this step and say why. (4) Report other large parts. The meshes must be equal bit for bit to the meshes at the T026 commit: compare a hash of all surfaces of `ex_advanced_1` and `ex_basic_6` before and after. Do not change a tolerance.
+
 - [ ] T028 [Finish] [M] Run the timing tests again after T026 and T027 (1 run each) and record the times.
   - Files: `specs/027-native-surfaces-block-model/measurements.md`
-  - Needs: T026, T027
+  - Needs: T026, T027, T029
   - Wave: 15
   - Done when: `measurements.md` has the T019 run and this run, with the machine, the commit, the date, the load average at the start, the other processes that used the CPU, and for SC-006 to SC-008 the time, the limit and pass or fail.
   - Context: Before the run, the orchestrator tells the managing session, and it waits for "go" (build-026 pauses). Then do the same steps as T019: Python `--time` (now on 100 x 100 x 50 nodes) with `OMP_NUM_THREADS=1`, then `PYTHON_SURFACE_SECONDS=<t> cargo test --release --test surface_timing -- --ignored --nocapture --test-threads=1`. Change no code.
