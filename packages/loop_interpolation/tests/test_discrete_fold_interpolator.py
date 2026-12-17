@@ -344,7 +344,9 @@ class TestDiscreteFoldInterpolatorAllElements:
             mask_fn=lambda xyz: xyz[:, 0] < 1.0,
         )
         w = np.asarray(masked.constraints["fold orientation"]["w"])
-        expected = np.where(support.barycentre[:, 0] < 1.0, 0.0, 10.0)
+        factors = element_volume_factors(support)
+        # w = weight * fold_x * element_volume_factors(support); fold_x is 0 on masked rows
+        expected = np.where(support.barycentre[:, 0] < 1.0, 0.0, 10.0 * factors)
         assert np.array_equal(w, expected)
 
     def test_step_parameter_has_been_removed(self):

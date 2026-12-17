@@ -12,7 +12,13 @@
     },
     {
       "wave": 2,
-      "base": "5a8e5dfd"
+      "base": "5a8e5dfd",
+      "commit": "6cafafa5",
+      "review": "pass"
+    },
+    {
+      "wave": 3,
+      "base": "6cafafa5"
     }
   ],
   "runs": {
@@ -26,6 +32,10 @@
       {
         "model": "sonnet",
         "result": "pass"
+      },
+      {
+        "model": "sonnet",
+        "result": "pass (retry: 2 stale weight tests after T003)"
       }
     ],
     "T009": [
@@ -51,13 +61,57 @@
         "model": "sonnet",
         "result": "pass"
       }
+    ],
+    "T003": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T011": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T015": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T016": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T017": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T018": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T023": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
     ]
   },
   "findings": {
-    "found": 0,
+    "found": 2,
     "rejected": 0,
     "dropped": 0,
     "fixed": 0,
-    "open_minor": []
+    "open_minor": [
+      "T028: instructions.rs folded-frame test only checks not Blocked; add exact assertion after T029"
+    ]
   }
 }

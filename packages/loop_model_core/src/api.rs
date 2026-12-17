@@ -79,13 +79,14 @@ mod engine {
     use crate::history::{GroupMode, History, HistoryRecipe, parse_history};
     use crate::impact::{Effect, Impact};
     use crate::instructions::{
-        FaultInstructions, abut_block_reasons, blocked_features, buildable_foliation,
-        fault_instructions, group_seeds, make_job, method_class,
+        FaultInstructions, FoldInstructions, abut_block_reasons, blocked_features,
+        buildable_foliation, fault_instructions, group_seeds, make_job, method_class,
     };
     use crate::load::{empty_model, model_from_fields, recipe_digest};
     use crate::mesh::field::{FieldEval, SupportField};
     use crate::mesh::search::Search;
     use crate::model::build::{FaultShell, Job, Target};
+    use crate::model::fold::FoldReport;
     use crate::model::{Feature as ModelFeature, ModelSnapshot};
     use crate::observations::{GroupReport, group_rows, interface_boundaries};
     use crate::recipe::{Feature, Recipe};
@@ -767,6 +768,45 @@ mod engine {
                 f.name() == name && matches!(f, Feature::Fault(_) | Feature::DomainFault(_))
             });
             kind && blocked_features(self.recipe(), &group_seeds(&self.definition)).contains(name)
+        }
+
+        /// Return the instructions of a fold frame or a folded feature. It solves nothing.
+        ///
+        /// A fold frame gives 3 jobs (coordinates 0, 1 and 2). A folded foliation gives 1 job
+        /// and its fold. A name that the recipe does not have gives `UnknownFeature`. A
+        /// feature that is not a fold frame or a folded feature gives `UnsupportedEvents`. A
+        /// setting or data that the model cannot use gives `Instructions`.
+        pub fn fold_instructions(&self, feature: &str) -> Result<FoldInstructions, ModelError> {
+            Err(ModelError::Instructions {
+                feature: feature.into(),
+                reason: "folds are not built yet (spec 025)".into(),
+            })
+        }
+
+        /// Return the fold of a built or loaded folded feature.
+        ///
+        /// A name that is not a folded feature gives `UnsupportedEvents`. A folded feature
+        /// that is not built gives `Instructions` ("call update").
+        pub fn fold_report(&self, feature: &str) -> Result<FoldReport, ModelError> {
+            Err(ModelError::Instructions {
+                feature: feature.into(),
+                reason: "folds are not built yet (spec 025)".into(),
+            })
+        }
+
+        /// Return the values of one coordinate (0, 1 or 2) of a built fold frame at world
+        /// points. `points` holds `x y z` for each point.
+        pub fn evaluate_fold_frame(
+            &self,
+            frame: &str,
+            coordinate: usize,
+            points: &[f64],
+        ) -> Result<Vec<f64>, ModelError> {
+            let _ = (coordinate, points);
+            Err(ModelError::Instructions {
+                feature: frame.into(),
+                reason: "folds are not built yet (spec 025)".into(),
+            })
         }
 
         /// Return the instructions of a fault. It solves nothing.

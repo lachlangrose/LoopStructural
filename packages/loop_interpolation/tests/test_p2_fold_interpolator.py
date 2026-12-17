@@ -163,8 +163,9 @@ def test_weights_stay_aligned_with_rows_unequal_weights(mesh):
     raw /= np.linalg.norm(raw, axis=1)[:, None]
     idc = mesh.elements[tet]
     expected_w = 10.0 * np.sqrt(q) * element_volume_factors(mesh, tet) * (~mask_fn(pts))
-    # unequal weights: zero on masked samples, in an irregular pattern
-    assert len(np.unique(np.round(expected_w, 12))) == 2
+    # unequal weights: zero on masked samples, and the measure factor differs per sample
+    assert np.any(expected_w == 0.0) and np.any(expected_w > 0.0)
+    assert len(np.unique(np.round(expected_w, 12))) > 2
     A = c["matrix"].toarray()
     assert A.shape[0] == len(pts)
     exp_A = np.zeros_like(A)

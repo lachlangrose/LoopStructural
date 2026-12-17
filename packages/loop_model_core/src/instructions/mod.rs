@@ -1,6 +1,7 @@
 //! The build instructions that the `Model` makes from a recipe.
 
 mod fault;
+mod fold;
 mod frame;
 mod profile;
 mod rows;
@@ -16,6 +17,7 @@ use crate::observations::MethodClass;
 use crate::recipe::{Feature, FoliationEntry, InterpolatorType, Recipe, ScalarSettings};
 pub use fault::{FaultGeometry, FaultInstructions};
 pub(crate) use fault::{fault_geometry, fault_instructions};
+pub use fold::FoldInstructions;
 use loop_common_core::grid::StructuredGrid3D;
 use loop_common_core::transform::RigidTransform;
 pub(crate) use profile::profile_of;

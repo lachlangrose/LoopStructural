@@ -80,7 +80,7 @@
     `test_p2_fold_interpolator.py`: the expected `w` at lines about 47, 50 to 78, 94, 158, 172 gets `* element_volume_factors(support, tet_idx)`. Rename `test_rows_have_no_volume_scaling` to `test_rows_have_the_measure_weight` (it checks the factor).
     Rules: numpy docstrings, type hints, py39; `black` line length 100; `ruff`.
 
-- [ ] T003 [US1] [M] Put the measure weight on the Python DFI and P2Fold orientation, axis and normalisation rows (plan D2, OP9).
+- [x] T003 [US1] [M] Put the measure weight on the Python DFI and P2Fold orientation, axis and normalisation rows (plan D2, OP9).
   - Files: `packages/loop_interpolation/src/loop_interpolation/_discrete_fold_interpolator.py`, `packages/loop_interpolation/src/loop_interpolation/_p2_fold_interpolator.py`
   - Needs: T002
   - Wave: 3
@@ -159,7 +159,7 @@
     `pub settings: Option<FoldSettings>,`
     Import `FoldSettings` from `crate::recipe`. The doc of the variant `HistoryEvent::Fold` (about line 62) becomes "A fold. The engine builds no fold for it. It folds the foliation of each older group (FR-018)." `src/relations.rs:107` matches with `..` and needs no change. Rules: `///` docs; fmt.
 
-- [ ] T011 [US1] [M] Test: supplied profiles, optional keys and positional folds (FR-007, FR-018, FR-019, FR-022, US1 scenarios 9 and 10).
+- [x] T011 [US1] [M] Test: supplied profiles, optional keys and positional folds (FR-007, FR-018, FR-019, FR-022, US1 scenarios 9 and 10).
   - Files: `packages/loop_model_core/tests/fold_history.rs`, `packages/loop_model_core/tests/recipe_read.rs`, `packages/loop_model_core/tests/history_read.rs`
   - Needs: T009, T010
   - Wave: 3
@@ -193,7 +193,7 @@
   - Context: `lib.rs`: `#[cfg(feature = "recipe")] pub(crate) mod fold_fit;`. Copy the exact types and signatures of plan D4: `mod.rs` (`FoldData`, `fold_data`, `intersection_lineations`, `mean_lineation`, `axis_rotation_angles`, `limb_rotation_angles`; `pub mod svariogram; pub mod lm; pub mod profile;` with `pub use` of `Semivariogram`, `ProfileSource`, `ProfileFit`); `svariogram.rs` (`Semivariogram`, `peaks_and_troughs`, `semivariogram`); `lm.rs` (`LmResult`, `lmdif`); `profile.rs` (`ProfileSource { Supplied, Fitted { converged: bool } }`, `ProfileFit`, `fit_profile`). Each function body is `unimplemented!("spec 025 T0xx")`. Add `#[allow(dead_code)]` on the module until T033 uses it.
     Move `fn pairwise_sum(values: &[f64]) -> f64` (`instructions/fault.rs:198`) to `fold_fit/mod.rs` as `pub(crate)`, with its doc; `fault.rs` imports it from `crate::fold_fit`. Do not change its arithmetic. Rules: `///` docs; clippy, fmt.
 
-- [ ] T015 [P] [US2] [M] Test: the S-variogram and the wavelength guesses against Python (FR-006, SC-003).
+- [x] T015 [P] [US2] [M] Test: the S-variogram and the wavelength guesses against Python (FR-006, SC-003).
   - Files: `packages/loop_model_core/src/fold_fit/svariogram.rs`
   - Needs: T014
   - Wave: 3
@@ -202,14 +202,14 @@
     Profiles: (a) a sine profile of 50 points, wavelength 300, coordinate 0 to 1000; (b) the same with 5 NaN angles; (c) a profile with no peak (a straight line); (d) a profile with more than 200 lags (the Python step quirk: the step changes, the lag count does not); (e) `peaks_and_troughs` of an array with zeros and a NaN.
     Expected: `lags`, `variogram`, `npairs` within `1e-12` relative; `wavelengths` within `1e-9` relative (FR-008). A case where Python raises (fewer than 2 lags) gives `Err`.
 
-- [ ] T016 [P] [US2] [M] Test: the MINPACK `lmdif` port on the MINPACK test problems (OP7).
+- [x] T016 [P] [US2] [M] Test: the MINPACK `lmdif` port on the MINPACK test problems (OP7).
   - Files: `packages/loop_model_core/src/fold_fit/lm.rs`
   - Needs: T014
   - Wave: 3
   - Done when: `cargo test --release --lib fold_fit::lm` in `packages/loop_model_core` FAILS before T020 (stub), then passes after T020.
   - Context: Unit tests. `lmdif(f: &dyn Fn(&[f64], &mut [f64]), m: usize, x0: &[f64]) -> LmResult { x, info, nfev }`. Cases: (1) "linear function full rank" (MINPACK test problem 1, n = 5, m = 10, x0 = 1): the published final norm `sqrt(m - n)` and `x = -1`. (2) Rosenbrock (n = 2, m = 2, x0 = (-1.2, 1)): `x = (1, 1)`, `info` in 1 to 4. (3) `m < n`: `info == 0` and `nfev == 0` (no call). (4) a Fourier fit of 20 points against `scipy.optimize.leastsq` with the defaults (`ftol = xtol = 1.49012e-8`, `gtol = 0`, `maxfev = 200 * (n + 1)`, `epsfcn` = machine epsilon, `factor = 100`): `x` within `1e-10` relative and the same `nfev`; paste the scipy numbers and snippet as a comment.
 
-- [ ] T017 [P] [US2] [M] Test: the rotation angles and the intersection lineation against Python (FR-005, SC-002).
+- [x] T017 [P] [US2] [M] Test: the rotation angles and the intersection lineation against Python (FR-005, SC-002).
   - Files: `packages/loop_model_core/src/fold_fit/mod.rs`
   - Needs: T014
   - Wave: 3
@@ -217,7 +217,7 @@
   - Context: Unit tests in `mod.rs`. Build a `ModelSnapshot` with a plane fold frame (coordinate 0 = x, coordinate 1 = y, as `plane_frame_model` of `tests/fold_build.rs`) and a `FoldSpec` with a constant axis (as `constant_axis_fold`). Data: 10 points with known normals of a fold (copy the Python numbers from a run of `FoldFrame.calculate_fold_limb_rotation`, `calculate_fold_axis_rotation`, `calculate_intersection_lineation` on the same frame; paste as constants with the snippet as a comment).
     Expected: `limb_rotation_angles` and `axis_rotation_angles` (angles and coordinates) within `1e-8` degrees; `intersection_lineations` within `1e-12`; `mean_lineation` with a NaN row gives NaN; empty data: limb gives `([0.0], [0.0])`, lineations give `Err`. `fold_data`: gradient rows first, then normal rows, raw (OP1).
 
-- [ ] T018 [P] [US2] [M] Test: the profile fit against Python (FR-006, FR-008, OP6).
+- [x] T018 [P] [US2] [M] Test: the profile fit against Python (FR-006, FR-008, OP6).
   - Files: `packages/loop_model_core/src/fold_fit/profile.rs`
   - Needs: T014
   - Wave: 3
@@ -257,7 +257,7 @@
 
 ## Phase 5: Stage S5, fold instructions (US1, US4, US5)
 
-- [ ] T023 [Found] [M] Add the fold report types, `FoldInstructions` and the stubs of the 3 public fold methods (plan D5, D6).
+- [x] T023 [Found] [M] Add the fold report types, `FoldInstructions` and the stubs of the 3 public fold methods (plan D5, D6).
   - Files: `packages/loop_model_core/src/model/fold.rs`, `packages/loop_model_core/src/instructions/fold.rs`, `packages/loop_model_core/src/instructions/mod.rs`, `packages/loop_model_core/src/lib.rs`, `packages/loop_model_core/src/api.rs`
   - Needs: T014
   - Wave: 3
@@ -290,7 +290,7 @@
   - Wave: 6
   - Done when: `cargo test --release --lib instructions::fold` passes in `packages/loop_model_core` with new unit tests of the jobs of an FDI and a PLI fold frame (3 jobs, names `{frame}__{c}`, targets, buffer 0.1, orthogonal rows, coordinate 2 with no data).
   - Context: Port of `build_fold_frame` and `StructuralFrameBuilder.build`. (1) `check_shared` with `allow_lu: true`; buffer default `FOLD_BUFFER`; `orthogonal_sample_rule` with FDI is an error; `step` default 10 (`step < 1` error); `w1 = w2 = w3 = 1`; `regularisation` scalar or 3 values (default `[1, 1, 1]`). (2) `support_geometry(bbox, buffer, nelements, faults)` (`instructions/support.rs:131`). (3) `data_tables(frame, &coordinate_rows(&data, c), frame_transform)` (`rows.rs:74`) for each coordinate; a coordinate 1 or 2 with no data gets one value row 0 at the middle node (spec 019 difference 6). (4) `reference = |c| Reference::Feature(slots[c])`; FDI: `frame_pairs` (`frame.rs:48`) with `cell_centres(&grid, step)`, scale `min(model step) / 10` (as `fault_instructions`); PLI and P2: `mesh_frame(&grid, order, frame, has_data, &orthogonality, reference)` (`frame.rs:98`). (5) Jobs `"{frame}__{c}"`, `Target::Feature(slots[c])`, `feature: Some(FeatureShell { order, regions: vec![] })`, `data_restored: false`, `warm_start: false`, `inputs.ridge_factor = Some(1e-8)`, solver settings of `solve_settings`; mesh jobs `MeshJob::fold: None`, `cgw = regularisation[c]`. Return `(FoldInstructions { jobs, fold: None, warnings }, excluded)`.
-    Support buffer (plan "Answers", OP14 addition): add to `instructions/support.rs` `pub(crate) fn fold_support_geometry(bbox: &BoundingBoxEntry, b1: f64, b2: f64, nelements: f64, restore: Option<(&FaultChain, &[usize])>) -> Result<StructuredGrid3D, ModelError>`: the base grid of the model box grown by `b1` (the arithmetic of `grow`, as Python `with_buffer`) with the buffer `b2`, then the domain growth of `support_geometry` on the original model box. Share the code with `support_geometry` (no copy); `support_geometry` gives the same results as before. Comment: "Python grows the box of a fold kind twice (factory, then interpolator factory)". A fold frame uses `b1 = buffer.unwrap_or(FOLD_BUFFER)`, `b2 = 0.2`. Unit test: `fold_support_geometry` of a box with `b1 = 0.1`, `b2 = 0.2` against stated numbers, and `b1 = 0` gives `support_geometry`.
+    Support buffer (plan "Answers", OP14 addition): add to `instructions/support.rs` `pub(crate) fn fold_support_geometry(bbox: &BoundingBoxEntry, b1: f64, b2: f64, nelements: f64, restore: Option<(&FaultChain, &[usize])>) -> Result<StructuredGrid3D, ModelError>`: the base grid of the model box grown by `b1` (the arithmetic of `grow`, as Python `with_buffer`) with the buffer `b2`, then the domain growth of `support_geometry` on the original model box. Share the code with `support_geometry` (no copy); `support_geometry` gives the same results as before. Comment: "Python grows the box of a fold kind twice (factory, then interpolator factory)". Remove the temporary `#[allow(dead_code)]` on `FOLD_BUFFER` (T023). A fold frame uses `b1 = buffer.unwrap_or(FOLD_BUFFER)`, `b2 = 0.2`. Unit test: `fold_support_geometry` of a box with `b1 = 0.1`, `b2 = 0.2` against stated numbers, and `b1 = 0` gives `support_geometry`.
     Follow `fault_instructions` (`instructions/fault.rs:660`) for the order of the steps. Rules: `///` docs; clippy, fmt.
 
 - [ ] T027 [US1] [M] Make the instructions of a folded foliation, a foliation with a `fold` block and a folded fold frame (plan D5 `folded_instructions` steps 1 to 11, FR-002 to FR-005, FR-012, FR-015).
