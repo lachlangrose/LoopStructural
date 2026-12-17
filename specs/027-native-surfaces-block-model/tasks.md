@@ -9,7 +9,7 @@
 
 - Run this file with the spec-orchestrator skill. It has the rules for the
   worktree, the sub agents, the checks and the commits.
-- Waves: 18. Tiers: [S] = simple model, [M] = standard model.
+- Waves: 19. Tiers: [S] = simple model, [M] = standard model.
 - Do not start a task with "Blocked by".
 - Build branch: `feat/027-native-surfaces-block-model` (worktree
   `/Users/lgrose/dev/LoopStructural-rs-027`). Do not push, open a pull request or merge.
@@ -298,10 +298,24 @@
   - Done when: `measurements.md` has run 3 with the commit, the load average at each start, the other processes, and the SC-007 time, limit and result.
   - Context: Before the run, the orchestrator tells the managing session and waits for "go". The steps are the same as T028.
 
+- [ ] T032 [US1] [M] Fix the end review blocker: no triangle in a fault-crossed cell where the feature has no value (FR-006).
+  - Files: `packages/loop_model_core/src/surfaces/clip.rs`, `packages/loop_model_core/tests/surfaces_clip.rs`, `packages/loop_model_core/tests/surfaces_model.rs`
+  - Needs: T031
+  - Wave: 18
+  - Done when: `cargo test --release --test surfaces_clip --test surfaces_model --test golden_surfaces --test export_surfaces` and `cargo test --release --features parallel --test golden_surfaces sc005` pass in `packages/loop_model_core`, both clippy commands pass, and `python3 packages/loop_common_core/tools/check_layers.py` passes.
+  - Context: `crossed_cells` (clip.rs about 119-139) lists a fault-crossed cell with `regions` empty when no region crosses it by the free-side margin test (all 8 feature corners NaN, or a NaN / zero margin). `cell_triangles` then takes the block values from `uncut`, which has no regions, and only the fault clips: triangles appear where the feature has no value. This breaks plan D5 rules 2 and 4. Repro on `ex_basic_6`: `isosurfaces("strati4", Values([20.0]), None)` gives 60 triangles, all with NaN `evaluate_feature("strati4")` at the centroid. Fix: when a fault crosses a cell that has a NaN feature corner, list all regions of the source (0..src.regions) for that cell, so that `cell_triangles` evaluates the margins with the block sides (a NaN margin drops the block; a negative trilinear margin clips). Keep the caches of T026/T029 correct for the added margins. Tests: copy the 2 unit tests of `/private/tmp/claude-1057853553/s/002413998124/scratchpad/scratch_review.rs` into `surfaces_clip.rs` and the model test of `/private/tmp/claude-1057853553/s/002413998124/scratchpad/scratch_review_model.rs` into `surfaces_model.rs` (rename them in the style of the file; the model test asserts that each triangle centroid of the surface has a finite feature value, or that there is no surface). They fail before the fix. Then check: the stratigraphic and fault surfaces of all golden cases (golden tests pass), and report whether the mesh hash of `ex_advanced_1` (100 x 100 x 50) and `ex_basic_6` changed (DefaultHasher over the Debug text of `stratigraphic_surfaces(None,false,nodes)` and `fault_surfaces(None,nodes)` surfaces and skipped lists; take the "before" hash at HEAD first). A change there must be explained (cells that were wrong). Report one check time of the SC-007 surfaces (100 x 100 x 50, 1 thread) with the load; it must stay well below 8 s.
+
+- [ ] T033 [Finish] [M] Fix 3 minor findings of the end review.
+  - Files: `packages/loop_model_core/src/api/engine/surfaces.rs`, `packages/loop_io_core/src/vtk/xml_write.rs`, `packages/loop_io_core/tests/vtk_write.rs`
+  - Needs: T031
+  - Wave: 18
+  - Done when: `cargo test --release` passes in `packages/loop_io_core`; `cargo test --release --test surfaces_model --test export_surfaces` passes in `packages/loop_model_core`; clippy passes in both packages.
+  - Context: (1) `own_cuts` in surfaces.rs zips `Model::extents(feature)` with the regions with no length check: if `extents.len() != regions.len()`, use no own cut (all false), as `own_cut_flags` does. (2) `own_cut_flags` decides that a region field is the feature field from at most 9 sample nodes (`same_field`). If the region and the feature hold the field in an `Arc`, compare with `Arc::ptr_eq` and use the shortcut only when it is true; keep the sample check only if no identity test is possible, and say so in the doc comment. (3) `write_object` (xml_write.rs about 341-345) uses `Path::with_extension`, which replaces a suffix: `out/a_0.25` gives `out/a_0.vtp`. Add the suffix to the full file name instead (`a_0.25.vtp`), and add a test in `vtk_write.rs` with a name that holds a dot. Do not change the T030 output: `surfaces_model` and the golden tests must pass.
+
 - [ ] T020 [Finish] [M] Run the final checks and write `verification.md`.
   - Files: `specs/027-native-surfaces-block-model/verification.md`
-  - Needs: T017, T019, T028, T031
-  - Wave: 18
+  - Needs: T017, T019, T028, T031, T032, T033
+  - Wave: 19
   - Done when: `verification.md` lists each command with its result, each FR and SC with its test, and there is no new failure against `baseline.md`.
   - Context: In `packages/loop_io_core` and `packages/loop_model_core`: `cargo fmt --check`; `cargo clippy --all-targets -- -D warnings` (also `--features parallel` in `loop_model_core`); `cargo test --release --no-fail-fast` with `--lib` and one `--test` per file except `update_mesh_fault` (as `baseline.md`); `cargo test --release --features parallel --test golden_surfaces`. In `packages/loop_model_core_py`: `cargo check --all-targets`. From the root: `python3 packages/loop_common_core/tools/check_layers.py`; `ruff check LoopStructural packages`; `black --check tests/native/make_surface_references.py tests/native/test_vtk_export.py`; `.venv/bin/python -m pytest tests/native/test_vtk_export.py -rs`. The second-reader test MUST run, not skip (story 5): if `vtk` is not in the `.venv`, install it there (`.venv/bin/python -m pip install vtk` or `uv pip install --python .venv/bin/python vtk`) and record in `verification.md` that the test ran and the `vtk` version.
     Copy the times of `measurements.md`. List the answers OP1 to OP11 and the measures of OP1 and OP2. Name the final commit. Pass rule: no new failed test and no new ruff error. Say what was not run (`pytest` in full and `pytest -m golden_slow`: no Python production change). Change no code.
@@ -327,11 +341,12 @@
 | 15 | T028 | 0 | 1 |
 | 16 | T030 | 0 | 1 |
 | 17 | T031 | 0 | 1 |
-| 18 | T020 | 0 | 1 |
+| 18 | T032, T033 | 0 | 2 |
+| 19 | T020 | 0 | 1 |
 
 ## Critical path
 
-T001 -> T002 -> T005 -> T006 -> T007 -> T010 -> T012 -> T013 -> T022 -> T015 -> T024 -> T025 -> T019 -> T027 -> T028 -> T030 -> T031 -> T020
+T001 -> T002 -> T005 -> T006 -> T007 -> T010 -> T012 -> T013 -> T022 -> T015 -> T024 -> T025 -> T019 -> T027 -> T028 -> T030 -> T031 -> T032 -> T020
 
 ## Dependencies
 
