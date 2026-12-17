@@ -1,0 +1,10 @@
+{
+  "spec": "028-engine-python-object-cli",
+  "worktree": "/Users/lgrose/dev/LoopStructural-rs-028",
+  "branch": "feat/028-engine-python-object-cli",
+  "review_mode": "wave",
+  "start_commit": "3fca2dbbc85774f8d6570090edab8f9957d97839",
+  "waves": [],
+  "runs": {},
+  "findings": { "found": 0, "rejected": 0, "dropped": 0, "fixed": 0, "open_minor": [] }
+}

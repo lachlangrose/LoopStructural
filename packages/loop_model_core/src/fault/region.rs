@@ -85,39 +85,8 @@ impl Region {
                 let (Some(v), Some(c)) = (vector, point) else {
                     return false;
                 };
-                // A sign region does not take `restored`: the parent is read with no fault restored.
-                let heap;
-                let none: &[bool] = if restored.len() <= 64 {
-                    &[false; 64][..restored.len()]
-                } else {
-                    heap = vec![false; restored.len()];
-                    &heap
-                };
-                // Coordinate 0 of the fault is read with its own cutters restored, and
-                // extended outside the support. The regions of the fault give NaN.
-                let f = &chain.faults[*fault];
-                let raw = if f.regions[0]
-                    .iter()
-                    .all(|r| r.contains(chain, p, sides, none))
-                {
-                    let q = if f.cutters.iter().all(|&c| none[c]) {
-                        p
-                    } else {
-                        chain.restore(&f.cutters, p, false, sides, none)
-                    };
-                    f.frame[0].value_extended(q)
-                } else {
-                    f64::NAN
-                };
-                let val = force_side(raw, sides[*fault], chain.block.side_epsilon);
-                let distance = (0..3).map(|i| (c[i] - p[i]) * v[i]).sum::<f64>();
-                let distance = force_side(distance, sides[*fault], chain.block.side_epsilon);
-                let (val_ok, dist_ok) = if *positive {
-                    (val > 0.0, distance > 0.0)
-                } else {
-                    (val < 0.0, distance < 0.0)
-                };
-                if val.is_nan() { dist_ok } else { val_ok }
+                let m = sign_value(chain, *fault, c, v, p, sides, restored.len());
+                if *positive { m > 0.0 } else { m < 0.0 }
             }
             Region::Unconformity {
                 field,
@@ -202,19 +171,7 @@ impl Region {
                 let (Some(v), Some(c)) = (vector, point) else {
                     return f64::NAN;
                 };
-                let none = vec![false; restored.len()];
-                let eps = chain.block.side_epsilon;
-                let val = force_side(
-                    chain.frame_value(*fault, 0, p, sides, &none),
-                    sides[*fault],
-                    eps,
-                );
-                let m = if val.is_nan() {
-                    let distance = (0..3).map(|i| (c[i] - p[i]) * v[i]).sum::<f64>();
-                    force_side(distance, sides[*fault], eps)
-                } else {
-                    val
-                };
+                let m = sign_value(chain, *fault, c, v, p, sides, restored.len());
                 if *positive { m } else { -m }
             }
             Region::Abut {
@@ -268,6 +225,54 @@ impl Region {
                 if *sign { *value - v } else { v - *value }
             }
         }
+    }
+}
+
+/// The signed value of a sign region at `p`, before the choice of the side: coordinate 0 of
+/// `fault`, forced to its side. Where that value is NaN, the forced distance to the plane
+/// through `c` with the direction `v`. The region contains `p` where the value is > 0
+/// (positive side) or < 0 (negative side).
+///
+/// A sign region does not take `restored`: the parent is read with no fault restored.
+/// Coordinate 0 of the fault is read with its own cutters restored, and extended outside the
+/// support. The regions of the fault give NaN.
+fn sign_value(
+    chain: &FaultChain,
+    fault: usize,
+    c: &[f64; 3],
+    v: &[f64; 3],
+    p: [f64; 3],
+    sides: &[Side],
+    n: usize,
+) -> f64 {
+    let heap;
+    let none: &[bool] = if n <= 64 {
+        &[false; 64][..n]
+    } else {
+        heap = vec![false; n];
+        &heap
+    };
+    let f = &chain.faults[fault];
+    let raw = if f.regions[0]
+        .iter()
+        .all(|r| r.contains(chain, p, sides, none))
+    {
+        let q = if f.cutters.iter().all(|&c| none[c]) {
+            p
+        } else {
+            chain.restore(&f.cutters, p, false, sides, none)
+        };
+        f.frame[0].value_extended(q)
+    } else {
+        f64::NAN
+    };
+    let eps = chain.block.side_epsilon;
+    let val = force_side(raw, sides[fault], eps);
+    if val.is_nan() {
+        let distance = (0..3).map(|i| (c[i] - p[i]) * v[i]).sum::<f64>();
+        force_side(distance, sides[fault], eps)
+    } else {
+        val
     }
 }
 

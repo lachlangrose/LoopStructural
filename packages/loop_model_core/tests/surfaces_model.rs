@@ -168,13 +168,14 @@ fn declared(name: &str) -> String {
     json!({"kind": "foliation", "name": name, "settings": {"nelements": 1000}}).to_string()
 }
 
-/// The same, with the key `regions`: the feature is blocked.
-fn declared_blocked(name: &str, region: &str) -> String {
+/// The same, with a `frame` block: the feature is blocked. (A `regions` entry is not a
+/// reason since spec 026.)
+fn declared_blocked(name: &str) -> String {
     json!({
         "kind": "foliation",
         "name": name,
         "settings": {"nelements": 1000},
-        "regions": [{"kind": "positive", "feature": region}],
+        "frame": {},
     })
     .to_string()
 }
@@ -414,7 +415,7 @@ fn two_foliations() -> String {
     )
 }
 
-/// A model with a blocked group function: "A" has a region, so it is blocked.
+/// A model with a blocked group function: "A" has a `frame` block, so it is blocked.
 fn blocked_group_model() -> String {
     let events = vec![
         unit(
@@ -426,8 +427,7 @@ fn blocked_group_model() -> String {
     ];
     recipe(
         &[
-            declared_blocked("A", "free"),
-            flat_foliation("free", 0.0),
+            declared_blocked("A"),
             flat_foliation("clean", 0.0),
         ],
         events,
@@ -435,9 +435,9 @@ fn blocked_group_model() -> String {
     )
 }
 
-/// A model with blocked faults and a blocked foliation. The fault "f" has a region of the
-/// fault "g", so "f" and "g" are blocked, and the foliation "faulted" (it lists "f") is
-/// blocked. The foliation "clean" is built.
+/// A model with blocked faults and a blocked foliation. The fault "g" is a splay of "f" and
+/// has a region, so "g" is blocked; "f" is blocked because its splay is blocked; the
+/// foliation "faulted" (it lists "f") is blocked. The foliation "clean" is built.
 fn blocked_faults_model() -> String {
     let axes = [2000.0, 2000.0, 1000.0];
     let f = fault_entry(
@@ -446,7 +446,7 @@ fn blocked_faults_model() -> String {
         [1.0, 0.0, 0.0],
         [0.0, 0.0, 1.0],
         axes,
-        json!({"regions": [{"kind": "positive", "feature": "g"}]}),
+        json!({"splays": ["g"]}),
     );
     let g = fault_entry(
         "g",
@@ -454,7 +454,7 @@ fn blocked_faults_model() -> String {
         [1.0, 0.0, 0.0],
         [0.0, 0.0, 1.0],
         axes,
-        json!({}),
+        json!({"regions": [{"kind": "positive", "feature": "clean"}]}),
     );
     let mut faulted: Value = serde_json::from_str(&flat_foliation("faulted", 0.0)).expect("entry");
     faulted["faults"] = json!(["f"]);
