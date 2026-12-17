@@ -1,6 +1,7 @@
 """
 Piecewise quadratic interpolator
 """
+
 from __future__ import annotations
 
 import logging
@@ -10,6 +11,7 @@ import numpy as np
 
 from . import InterpolatorType
 from ._discrete_interpolator import DiscreteInterpolator
+from ._measure import element_volume_factors, face_area_factors
 
 logger = logging.getLogger(__name__)
 
@@ -86,7 +88,9 @@ class P2Interpolator(DiscreteInterpolator):
                 wtfunc=self.interpolation_weights.get("steepness_wtfunc", None),
             )
             logger.info(
-                "Using constant gradient regularisation w = {:f}".format(self.interpolation_weights["cgw"])
+                "Using constant gradient regularisation w = {:f}".format(
+                    self.interpolation_weights["cgw"]
+                )
             )
         self.add_directional_regularisation(regularisation_config.directional)
 
@@ -124,6 +128,7 @@ class P2Interpolator(DiscreteInterpolator):
         w: float = 1.0,
         b: float = 0,
         name: str = "gradient orthogonal",
+        element_weighted: bool = False,
     ):
         """
         Constrains the scalar field gradient to be orthogonal to a given vector
@@ -140,14 +145,20 @@ class P2Interpolator(DiscreteInterpolator):
             value of the dot product of the gradient and the vector
         name : str
             name of the constraint
+        element_weighted : bool, default False
+            If True, multiply the weight of each row by the volume of the element that
+            holds the point divided by the reference volume (spec 029). Only the
+            orthogonal rows of a frame use True. Tangent data rows use False.
         """
-        if self._record_native_orthogonal(name, points, vectors, w, b):
+        if self._record_native_orthogonal(name, points, vectors, w, b, element_weighted):
             return
         if points.shape[0] > 0:
             grad, elements, inside = self.support.evaluate_shape_derivatives(
                 points[:, : self.dimensions]
             )
             wt = np.broadcast_to(np.asarray(w, dtype=float), (points.shape[0],))[inside]
+            if element_weighted:
+                wt = wt * element_volume_factors(self.support, elements[inside])
             A = np.einsum("ijk,ij->ik", grad[inside, :], vectors[inside, : self.dimensions])
             B = np.zeros(A.shape[0]) + b
             elements = self.support.elements[elements[inside]]
@@ -201,7 +212,8 @@ class P2Interpolator(DiscreteInterpolator):
             whether to apply on all elements or just internal elements (default)
         wtfunc :  callable, optional
             a function that receives the world barycentres of the weighted elements and
-            returns one weight for each
+            returns one weight for each. The weight of each row is multiplied by the
+            volume of the element divided by the reference volume (spec 029).
         """
         elements = np.arange(0, len(self.support.elements))
         mask = np.ones(self.support.neighbours.shape[0], dtype=bool)
@@ -210,13 +222,14 @@ class P2Interpolator(DiscreteInterpolator):
 
         d2 = self.support.evaluate_shape_d2(elements[mask])
         # d2 shape is [ele_idx, deriv, node]
-        wt = np.ones(d2.shape[0])
-        wt *= w  # * self.support.element_size[mask]
+        factors = element_volume_factors(self.support, elements[mask])
+        wt = w * factors
         if callable(wtfunc):
             logger.info("Using function to weight gradient steepness")
-            wt = wtfunc(
-                self.local_to_world_points(self.support.barycentre[elements[mask]])
-            ) * self.support.element_size[elements[mask]]
+            wt = (
+                wtfunc(self.local_to_world_points(self.support.barycentre[elements[mask]]))
+                * factors
+            )
         idc = self.support.elements[elements[mask]]
         for i in range(d2.shape[1]):
             self.add_constraints_to_least_squares(
@@ -241,7 +254,8 @@ class P2Interpolator(DiscreteInterpolator):
         w : float, optional
             _description_, by default 0.1
         wtfunc : callable, optional
-            _description_, by default None
+            _description_, by default None. The weight of each row is multiplied by the
+            face area divided by the reference area (spec 029).
         vector_func : callable, optional
             _description_, by default None
         """
@@ -250,6 +264,7 @@ class P2Interpolator(DiscreteInterpolator):
 
         get_qp_kwargs = {} if quadrature_points is None else {"npts": quadrature_points}
         cp, weight = self.support.get_quadrature_points(**get_qp_kwargs)
+        area = face_area_factors(self.support)
 
         norm = self.support.shared_element_norm
 
@@ -271,9 +286,9 @@ class P2Interpolator(DiscreteInterpolator):
             const_cp = np.hstack([const_t_cp, const_n_cp])
             tri_cp = np.hstack([self.support.elements[cp_tri1], self.support.elements[cp_tri2]])
             wt = np.zeros(tri_cp.shape[0])
-            wt[:] = w * weight[:, i]
+            wt[:] = w * weight[:, i] * area
             if wtfunc:
-                wt = wtfunc(tri_cp)
+                wt = wtfunc(tri_cp) * area
             self.add_constraints_to_least_squares(
                 const_cp,
                 np.zeros(const_cp.shape[0]),

@@ -42,6 +42,9 @@ writes the JSON file of a fault when that file is missing. The keys of an ``.npz
 - ``model_points``: the centres of the cells of a (20, 20, 10) grid in the model box.
 - ``displacement::<fault>``: ``model[fault].evaluate_displacement(model_points)``.
 - ``ids``: ``model.evaluate_model(model_points)``, only for the cases of ``IDS_CASES``.
+- ``iterations::<fault>::<c>`` for c in 0, 1, 2: the CG iterations of the solve of the
+  coordinate, and ``nodes::<fault>``: the unknowns of the solve. The script raises an error
+  if a solve does not converge or needs more than ``10 * nodes`` iterations.
 
 If Python fails, the script writes ``<case>__<method>.failed.json`` and goes on. It does
 not write an ``.npz`` file that exists, unless you give ``--force``.
@@ -113,11 +116,11 @@ def _record_orthogonal() -> Iterator[list]:
     saved = []
 
     def wrap(original):
-        def record(self, points, vectors, w=1.0, b=0, name="undefined"):
+        def record(self, points, vectors, w=1.0, b=0, name="undefined", element_weighted=False):
             calls.append(
                 (self, name, np.array(points), np.array(vectors), np.array(w, dtype=float))
             )
-            return original(self, points, vectors, w, b, name)
+            return original(self, points, vectors, w, b, name, element_weighted)
 
         return record
 
@@ -129,6 +132,54 @@ def _record_orthogonal() -> Iterator[list]:
     finally:
         for cls, original in saved:
             cls.add_gradient_orthogonal_constraints = original
+
+
+@contextlib.contextmanager
+def _record_solves() -> Iterator[list]:
+    """Wrap the CG solve functions of ``_solver_strategy``.
+
+    The wrapper counts the CG iterations and keeps ``nodes`` (the unknowns), ``converged``
+    and ``iterations`` of each solve. The module functions come back when the block ends.
+
+    Yields
+    ------
+    list of dict
+        The solves, in order.
+    """
+    from loop_interpolation import _solver_strategy
+
+    solves: list = []
+    saved = []
+
+    def wrap(original):
+        def record(system, rhs, *args, **kwargs):
+            # The system is ``A`` or the normal matrix ``N``: its column count is the node count.
+            count = [0]
+            solver_kwargs = dict(args[1])
+            solver_kwargs["callback"] = lambda _x: count.__setitem__(0, count[0] + 1)
+            timing = args[2]
+            result = original(system, rhs, args[0], solver_kwargs, timing, *args[3:], **kwargs)
+            # With a position stop the solver counts the iterations itself.
+            iterations = int(timing.get("cg_iterations", count[0]))
+            solves.append(
+                {
+                    "nodes": int(system.shape[1]),
+                    "converged": bool(result[1]),
+                    "iterations": iterations,
+                }
+            )
+            return result
+
+        return record
+
+    try:
+        for name in ("solve_with_cg", "solve_with_cg_normal_equations"):
+            saved.append((name, getattr(_solver_strategy, name)))
+            setattr(_solver_strategy, name, wrap(saved[-1][1]))
+        yield solves
+    finally:
+        for name, original in saved:
+            setattr(_solver_strategy, name, original)
 
 
 def _recipe(case: str, method: str, sample_rule: str | None) -> dict:
@@ -294,6 +345,45 @@ def _content(
     )
 
 
+def _check_solves(case: str, solves: list) -> dict:
+    """Check the solves of a case and sort them by fault and coordinate.
+
+    A solve that does not converge, or that needs more than ``10 * nodes`` iterations, is
+    an error: such a reference is not a reference (FR-007).
+
+    Parameters
+    ----------
+    case : str
+        Name of the case folder.
+    solves : list of dict
+        The recorded solves, in order.
+
+    Returns
+    -------
+    dict
+        ``(fault, coordinate)`` -> ``{"nodes", "converged", "iterations"}``.
+
+    Raises
+    ------
+    RuntimeError
+        If the solves are not 3 for each fault, or one does not converge or needs too many
+        iterations.
+    """
+    faults = fixtures.FAULT_CASES[case]
+    if len(solves) != 3 * len(faults):
+        raise RuntimeError(f"{case}: {len(solves)} solves for {len(faults)} faults, not 3 each")
+    sorted_solves = {}
+    for i, solve in enumerate(solves):
+        key = (faults[i // 3], i % 3)
+        sorted_solves[key] = solve
+        if not solve["converged"] or solve["iterations"] > 10 * solve["nodes"]:
+            raise RuntimeError(
+                f"{case} {key[0]} coordinate {key[1]}: converged={solve['converged']}, "
+                f"iterations={solve['iterations']}, limit 10 * nodes={10 * solve['nodes']}"
+            )
+    return sorted_solves
+
+
 def build_case(case: str, method: str, sample_rule: str | None = None) -> tuple:
     """Build the faults of a case with Python and make the content of their files.
 
@@ -311,15 +401,42 @@ def build_case(case: str, method: str, sample_rule: str | None = None) -> tuple:
     tuple
         The built model and a dict of fault name -> content of its file.
     """
+    model, contents, _solves = _build(case, method, sample_rule)
+    return model, contents
+
+
+def _build(case: str, method: str, sample_rule: str | None = None) -> tuple:
+    """Build the faults of a case, check the solves and make the content of the files.
+
+    Parameters
+    ----------
+    case : str
+        Name of the case folder.
+    method : str
+        ``PLI`` or ``P2``.
+    sample_rule : str, optional
+        ``orthogonal_sample_rule`` of the faults. The default is None.
+
+    Returns
+    -------
+    tuple
+        The built model, a dict of fault name -> content of its file and the checked solves
+        (see ``_check_solves``).
+    """
     recipe = _recipe(case, method, sample_rule)
-    with _record_orthogonal() as calls:
+    with _record_orthogonal() as calls, _record_solves() as solves:
         model = model_from_recipe(GeologicalModel, recipe, base_path=CASE_FOLDER / case)
         for fault in fixtures.FAULT_CASES[case]:
             model[fault].builder.update()
-    return model, {
-        fault: _content(model, fault, method, sample_rule, calls)
-        for fault in fixtures.FAULT_CASES[case]
-    }
+    checked = _check_solves(case, solves)
+    return (
+        model,
+        {
+            fault: _content(model, fault, method, sample_rule, calls)
+            for fault in fixtures.FAULT_CASES[case]
+        },
+        checked,
+    )
 
 
 def file_names() -> list:
@@ -483,8 +600,11 @@ def _run_npz(case: str, method: str, out: pathlib.Path, force: bool) -> int:
         return 0
     faults = fixtures.FAULT_CASES[case]
     try:
-        model, contents = build_case(case, method)
+        model, contents, solves = _build(case, method)
         arrays = _arrays(model, case, faults)
+        for (fault, c), solve in solves.items():
+            arrays[f"iterations::{fault}::{c}"] = np.array(solve["iterations"])
+            arrays[f"nodes::{fault}"] = np.array(solve["nodes"])
     except Exception as error:  # noqa: BLE001 - the error text goes in the file
         _write(
             out / f"{case}__{method}.failed.json",

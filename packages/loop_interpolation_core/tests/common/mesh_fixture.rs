@@ -100,6 +100,7 @@ fn observation(v: &Value) -> Observation {
             points,
             vectors: flatten(&v["vectors"]),
             weights,
+            element_weighted: false,
         },
         kind => panic!("unknown observation kind {kind}"),
     }

@@ -155,6 +155,11 @@ fn support_kind_name(kind: SupportConstraintKind) -> &'static str {
     }
 }
 
+/// True for the kind "orthogonal" (frame rows), false for the kind "tangent" (data).
+fn is_element_weighted(kind: &str) -> bool {
+    kind == "orthogonal"
+}
+
 fn observation(kind: &str, data: Option<&Bound<'_, PyDict>>) -> PyResult<Observation> {
     let xyz = |name| read_xyz(name, required(data, name)?.extract()?);
     let vector = |name, n| {
@@ -172,7 +177,7 @@ fn observation(kind: &str, data: Option<&Bound<'_, PyDict>>) -> PyResult<Observa
                 weights: vector("weights", n)?,
             }
         }
-        "gradient" | "normal" | "tangent" => {
+        "gradient" | "normal" | "tangent" | "orthogonal" => {
             check_fields(data, &["points", "vectors", "weights"])?;
             let points = xyz("points")?;
             let vectors = check_length("vectors", points.len(), xyz("vectors")?)?;
@@ -192,6 +197,7 @@ fn observation(kind: &str, data: Option<&Bound<'_, PyDict>>) -> PyResult<Observa
                     points,
                     vectors,
                     weights,
+                    element_weighted: is_element_weighted(kind),
                 },
             }
         }
@@ -508,5 +514,16 @@ impl PyInterpolator {
         let points = read_xyz("points", points)?;
         let values = self.get()?.evaluate_gradient(&points).map_err(map_err)?;
         Ok(xyz_array(py, values))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::is_element_weighted;
+
+    #[test]
+    fn the_kinds_tangent_and_orthogonal_set_the_flag() {
+        assert!(!is_element_weighted("tangent"));
+        assert!(is_element_weighted("orthogonal"));
     }
 }

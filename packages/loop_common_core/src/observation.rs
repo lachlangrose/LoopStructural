@@ -38,6 +38,10 @@ pub enum Observation {
         vectors: Vec<f64>,
         /// One weight for each point.
         weights: Vec<f64>,
+        /// True for the orthogonal rows of a frame: a mesh method multiplies the weight
+        /// by the volume factor of the element of the point (spec 029). False for
+        /// tangent data. The FDI method ignores it.
+        element_weighted: bool,
     },
     /// Points on an interface.
     Interface {

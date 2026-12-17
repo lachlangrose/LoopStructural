@@ -1,6 +1,7 @@
 """
 Discrete interpolator base for least squares
 """
+
 from __future__ import annotations
 
 from abc import abstractmethod
@@ -333,7 +334,9 @@ class DiscreteInterpolator(GeologicalInterpolator):
         self.up_to_date = False
         return self.finalize_setup_diagnostics_report()
 
-    def _record_native_orthogonal(self, name, points, vectors, weight, rhs):
+    def _record_native_orthogonal(
+        self, name, points, vectors, weight, rhs, element_weighted: bool = False
+    ):
         """Record a zero-target gradient constraint as a native tangent observation."""
         if not getattr(self, "_native_setup", False) or not np.all(np.asarray(rhs) == 0):
             return False
@@ -342,6 +345,7 @@ class DiscreteInterpolator(GeologicalInterpolator):
                 np.array(points[:, :3], dtype=float),
                 np.array(vectors[:, :3], dtype=float),
                 weight,
+                element_weighted,
             )
             self.up_to_date = False
         return True
@@ -467,10 +471,20 @@ class DiscreteInterpolator(GeologicalInterpolator):
 
     @abstractmethod
     def add_gradient_orthogonal_constraints(
-        self, points: np.ndarray, vectors: np.ndarray, w: float = 1.0
+        self,
+        points: np.ndarray,
+        vectors: np.ndarray,
+        w: float = 1.0,
+        b: float = 0,
+        name="undefined gradient orthogonal constraint",
+        element_weighted: bool = False,
     ):
         """`points` are target-local support points; `vectors` are target-local
         unit directions.
+
+        `element_weighted`: if True, multiply the weight of each row by the volume of
+        the element that holds the point divided by the reference volume (spec 029).
+        Only the orthogonal rows of a frame use True. Tangent data rows use False.
         """
 
     def get_regularisation_sample_points(self) -> np.ndarray:
@@ -557,7 +571,9 @@ class DiscreteInterpolator(GeologicalInterpolator):
         """
         residuals = {}
         for constraint_name, constraint in self.constraints.items():
-            residuals[constraint_name] = constraint["matrix"].dot(self.c) - constraint["b"].flatten()
+            residuals[constraint_name] = (
+                constraint["matrix"].dot(self.c) - constraint["b"].flatten()
+            )
         return residuals
 
     def add_inequality_constraints_to_matrix(
@@ -816,7 +832,9 @@ class DiscreteInterpolator(GeologicalInterpolator):
         """
         points = self.get_tangent_constraints()
         if points.shape[0] > 0:
-            self.add_gradient_orthogonal_constraints(points[:, :3], points[:, 3:6], w * points[:, 6])
+            self.add_gradient_orthogonal_constraints(
+                points[:, :3], points[:, 3:6], w * points[:, 6]
+            )
 
     def _assemble_explicit_constraint_matrix(self) -> tuple[sparse.spmatrix, np.ndarray]:
         """Stack every recorded explicit constraint (``self.constraints``,
@@ -1468,9 +1486,7 @@ class DiscreteInterpolator(GeologicalInterpolator):
             if not position_tolerance > 0:
                 raise ValueError("position_tolerance must be a positive length")
             if solver_choice != "cg":
-                logger.warning(
-                    "position_tolerance is used only by solver='cg'; it is ignored here"
-                )
+                logger.warning("position_tolerance is used only by solver='cg'; it is ignored here")
                 position_tolerance = None
         # A native setup builds no sparse rows. A matrix solver needs them.
         # Check this before _pre_solve, so that the old field stays.
@@ -1510,9 +1526,7 @@ class DiscreteInterpolator(GeologicalInterpolator):
             _native.check_supported(self, getattr(self, "_setup_kwargs", {}), solver_kwargs)
             if len(self.constraints) > 0:
                 # The rows come from a matrix setup. The core ignores them.
-                logger.warning(
-                    'solver="native" saves memory only when it is set before setup'
-                )
+                logger.warning('solver="native" saves memory only when it is set before setup')
             converged = _native.solve(
                 self,
                 tol,
@@ -1536,8 +1550,10 @@ class DiscreteInterpolator(GeologicalInterpolator):
 
         self.solver_history = None
 
-        if solver_choice == "admm" and getattr(self, "regularisation_matrix_free", False) and getattr(
-            self, "matrix_free_regularisation_blocks", None
+        if (
+            solver_choice == "admm"
+            and getattr(self, "regularisation_matrix_free", False)
+            and getattr(self, "matrix_free_regularisation_blocks", None)
         ):
             logger.warning(
                 "regularisation_matrix_free=True is not supported with solver='admm' "
@@ -1595,9 +1611,7 @@ class DiscreteInterpolator(GeologicalInterpolator):
                     A, b, tol, solver_kwargs, timing, x0=x0, **position_kwargs
                 )
             elif solver_choice == "lsmr":
-                self.up_to_date = self._solve_with_lsmr(
-                    A, b, tol, solver_kwargs, timing, x0=x0
-                )
+                self.up_to_date = self._solve_with_lsmr(A, b, tol, solver_kwargs, timing, x0=x0)
             elif solver_choice == "admm":
                 self.up_to_date = self._solve_with_admm(
                     A,

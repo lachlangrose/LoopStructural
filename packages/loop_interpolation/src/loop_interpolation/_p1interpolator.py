@@ -9,6 +9,7 @@ from scipy.spatial import KDTree
 
 from . import InterpolatorType
 from ._discrete_interpolator import DiscreteInterpolator
+from ._measure import element_volume_factors, face_area_factors
 
 logger = logging.getLogger(__name__)
 
@@ -132,19 +133,16 @@ class P1Interpolator(DiscreteInterpolator):
         const_n = -np.einsum("ij,ijk->ik", norm, Dn)
         # const_t_cp2 = np.einsum('ij,ikj->ik',normal,cp2_Dt)
         # const_n_cp2 = -np.einsum('ij,ikj->ik',normal,cp2_Dn)
-        # shared_element_size = self.support.shared_element_size
-        # const_t /= shared_element_size[:, None]  # normalise by element size
-        # const_n /= shared_element_size[:, None]  # normalise by element size
         const = np.hstack([const_t, const_n])
 
         # get vertex indexes
         tri_cp1 = np.hstack([self.support.elements[tri1], self.support.elements[tri2]])
-        regularisation_w = w
+        regularisation_w = w * face_area_factors(self.support)
         if self.use_regularisation_weight_scale:
             scale_t = self.regularisation_scale[self.support.elements[tri1]].mean(axis=1)
             scale_n = self.regularisation_scale[self.support.elements[tri2]].mean(axis=1)
             edge_scale = 0.5 * (scale_t + scale_n)
-            regularisation_w = edge_scale * w
+            regularisation_w = edge_scale * regularisation_w
         # tri_cp2 = np.hstack([self.support.elements[cp2_tri1],self.support.elements[tri2]])
         # add cp1 and cp2 to the least squares system
 
@@ -220,7 +218,9 @@ class P1Interpolator(DiscreteInterpolator):
             #     wtfunc=self.interpolation_weights.get("steepness_wtfunc", None),
             # )
             logger.info(
-                "Using constant gradient regularisation w = {:f}".format(self.interpolation_weights["cgw"])
+                "Using constant gradient regularisation w = {:f}".format(
+                    self.interpolation_weights["cgw"]
+                )
             )
         self.add_directional_regularisation(regularisation_config.directional)
 
@@ -253,6 +253,7 @@ class P1Interpolator(DiscreteInterpolator):
         w: float = 1.0,
         b: float = 0,
         name="undefined gradient orthogonal constraint",
+        element_weighted: bool = False,
     ):
         """
         Constraints scalar field to be orthogonal to a given vector
@@ -265,18 +266,24 @@ class P1Interpolator(DiscreteInterpolator):
             vector to be orthogonal to, should be the same shape as points
         w : double
         B : np.array
+        element_weighted : bool, default False
+            If True, multiply the weight of each row by the volume of the element that
+            holds the point divided by the reference volume (spec 029). Only the
+            orthogonal rows of a frame use True. Tangent data rows use False.
 
         Returns
         -------
 
         """
-        if self._record_native_orthogonal(name, points, vectors, w, b):
+        if self._record_native_orthogonal(name, points, vectors, w, b, element_weighted):
             return
         if points.shape[0] > 0:
             grad, elements, inside = self.support.evaluate_shape_derivatives(
                 points[:, : self.dimensions]
             )
-            size = self.support.element_size[elements[inside]]
+            size = (
+                element_volume_factors(self.support, elements[inside]) if element_weighted else 1.0
+            )
             wt = np.broadcast_to(np.asarray(w, dtype=float), (points.shape[0],))[inside] * size
             elements = self.support.elements[elements[inside], :]
             # elements = np.tile(self.support.elements[elements[inside]], (3, 1, 1))
@@ -291,10 +298,8 @@ class P1Interpolator(DiscreteInterpolator):
             B = np.zeros(points[inside, :].shape[0]) + b
             self.add_constraints_to_least_squares(A, B, elements, w=wt, name=name)
             if np.sum(inside) <= 0:
-                logger.warning(
-                    f"{np.sum(~inside)} \
-                        gradient constraints not added: outside of model bounding box"
-                )
+                logger.warning(f"{np.sum(~inside)} \
+                        gradient constraints not added: outside of model bounding box")
             self.up_to_date = False
 
     def add_interface_constraints(self, w: float = 1):

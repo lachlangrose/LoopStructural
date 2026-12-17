@@ -1,0 +1,245 @@
+{
+  "spec": "029-pli-orthogonal-weight",
+  "worktree": "/Users/lgrose/dev/LoopStructural-rs-029",
+  "branch": "feat/029-pli-orthogonal-weight",
+  "review_mode": "wave",
+  "start_commit": "5a211934d4ba5ff329b2f8e1e2ecbfddc978755c",
+  "waves": [
+    {
+      "wave": 1,
+      "base": "5a211934d4ba5ff329b2f8e1e2ecbfddc978755c",
+      "commit": "1d2d8bab",
+      "review": "n/a (docs only)",
+      "merge_023": "cb58715f"
+    },
+    {
+      "wave": 2,
+      "base": "3a47aa9f",
+      "commit": "aa20d75d",
+      "review": "pass"
+    },
+    {
+      "wave": 3,
+      "base": "aa20d75d",
+      "commit": "271d4f3f",
+      "notes": "clippy dead_code on MeshView factors until T007 (decision: no allow); native path 4-tuple unpack broken until T008; orchestrator fixed T002 test key gradsteepness_{i}_{i+1}",
+      "review": "pass"
+    },
+    {
+      "wave": 4,
+      "base": "271d4f3f",
+      "commit": "d2020d0b",
+      "notes": "orchestrator updated tests/unit/validation/test_fold_frame_coordinate1.py (T003 file) for the volume factor; bindings rebuilt",
+      "review": "pass (1 minor)"
+    },
+    {
+      "wave": 5,
+      "base": "d2020d0b",
+      "notes": "gradient_rows takes (weight, measure) as a pair (clippy too_many_arguments); expected failures until T009-T011: mesh_pli_parity 3, mesh_p2_parity 3 (centroid), mesh_fold fold_misfit_p2_centroid",
+      "commit": "e270f67c",
+      "review": "pass"
+    },
+    {
+      "wave": 6,
+      "base": "e270f67c",
+      "review": "n/a (docs only)",
+      "commit": "a640e964"
+    },
+    {
+      "wave": 7,
+      "base": "a640e964",
+      "commit": "9d95cdb0",
+      "review": "pass"
+    },
+    {
+      "wave": 8,
+      "base": "6f6e0dc5",
+      "commit": "4e63474b",
+      "review": "pass"
+    },
+    {
+      "wave": 9,
+      "base": "4e63474b",
+      "commit": "0503db75",
+      "review": "pass"
+    },
+    {
+      "wave": 10,
+      "base": "0503db75",
+      "commit": "8f4cd47c",
+      "review": "pass (with wave 11)"
+    },
+    {
+      "wave": 11,
+      "base": "8f4cd47c",
+      "commit": "9ecdd94c",
+      "review": "pass"
+    },
+    {
+      "wave": 12,
+      "base": "9ecdd94c",
+      "commit": "db094558",
+      "review": "pass"
+    },
+    {
+      "wave": 14,
+      "base": "db094558",
+      "commit": "c87a0255",
+      "review": "end review: changes needed, fixed in wave 15"
+    },
+    {
+      "wave": 15,
+      "base": "c87a0255",
+      "commit": "6a412ca9",
+      "review": "pass (re-review)",
+      "note": "end review fixes"
+    },
+    {
+      "wave": 13,
+      "base": "40fdb604",
+      "commit": "25fced52",
+      "review": "not reviewed (measurement only)"
+    }
+  ],
+  "runs": {
+    "T001": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T002": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T004": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T003": [
+      {
+        "model": "sonnet",
+        "result": "pass (1 test key fixed by orchestrator)"
+      }
+    ],
+    "T005": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T006": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T008": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T007": [
+      {
+        "model": "sonnet",
+        "result": "pass (orchestrator removed unused MeshView::reference_volume accessor)"
+      }
+    ],
+    "T009": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T010": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T019": [
+      {
+        "model": "sonnet",
+        "result": "fail (allow attributes)"
+      },
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T020": [
+      {
+        "model": "sonnet",
+        "result": "blocked (ex_fold_1 failed under B)"
+      },
+      {
+        "model": "sonnet",
+        "result": "pass (decision C)"
+      }
+    ],
+    "T013": [
+      {
+        "model": "sonnet",
+        "result": "pass (new assert fails for the right reason)"
+      }
+    ],
+    "T014": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T015": [
+      {
+        "model": "sonnet",
+        "result": "stopped (P2 parked)"
+      },
+      {
+        "model": "orchestrator run",
+        "result": "pass"
+      }
+    ],
+    "T016": [
+      {
+        "model": "haiku",
+        "result": "pass"
+      }
+    ],
+    "T018": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T017": [
+      {
+        "model": "user, other machine",
+        "result": "pass (ratio 0.961)"
+      }
+    ]
+  },
+  "findings": {
+    "found": 20,
+    "rejected": 0,
+    "dropped": 5,
+    "fixed": 3,
+    "open_minor": [
+      "wave 4: test_fold_frame_coordinate1.py:163 checks the ratio against the set of factors of elements[::10], not the factor of the own element of each row",
+      "wave 7: test_mesh_fault_fixtures.py:129 checks only iterations <= 10*nodes, not iterations > 0 (the generator _check_solves protects it)",
+      "wave 8: view.rs area_factors doc comment not wrapped",
+      "wave 8: view.rs measures_of_two_tetrahedra has a stale comment and a weak area_factor(0)==1 assert",
+      "wave 8: Rust tests check mean area factor 1 only on the split grid (box Delaunay covered through mesh_measure_weights parity with Python)",
+      "wave 9: verification.md column header 'Rust parity test (old file)' is stale",
+      "wave 9: verification.md 'The 31 failed tests' sentence does not say 'before the regeneration'",
+      "wave 10: update_mesh_fault.rs check_frame doc comment is badly wrapped",
+      "end review: plan D3, T005 Context and the spec 025 Handover name MeshView::reference_volume()/reference_area(), which do not exist",
+      "end review: test_fold_frame_coordinate1.py:163-168 assert checks only membership in the set of factors, not the factor of the element of each row",
+      "end review: mesh_measure_weights.rs differences loops only over Rust blocks; no check that the fixture block names equal the Rust names"
+    ]
+  }
+}

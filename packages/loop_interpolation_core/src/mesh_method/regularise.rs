@@ -42,7 +42,10 @@ pub(crate) fn edge_jumps_p1(
     let f = v.faces();
     let rows = par_map(f.pairs.len(), |k| {
         let nv = vectors.map_or(f.normals[k], |x| x[k]);
-        finite(nv).then(|| jump_row(v, f.pairs[k], [0.25; 4], [0.25; 4], nv, w))
+        finite(nv).then(|| {
+            let w = w * v.area_factor(k);
+            jump_row(v, f.pairs[k], [0.25; 4], [0.25; 4], nv, w)
+        })
     });
     block(name, 2 * v.width(), rows.into_iter().flatten())
 }
@@ -65,7 +68,10 @@ pub(crate) fn edge_jumps_p2(
                 let p = k * fs.q + i;
                 let nv = vectors.map_or(f.normals[k], |x| x[p]);
                 let (a, b) = (fs.bary_a[p], fs.bary_b[p]);
-                finite(nv).then(|| jump_row(v, f.pairs[k], a, b, nv, w * fs.weight_at(p)))
+                finite(nv).then(|| {
+                    let w = w * fs.weight_at(p) * v.area_factor(k);
+                    jump_row(v, f.pairs[k], a, b, nv, w)
+                })
             });
             let name = format!("{name} cp{i}");
             block(&name, 2 * v.width(), rows.into_iter().flatten())
@@ -86,7 +92,7 @@ pub(crate) fn steepness(v: &MeshView, w: f64) -> Vec<RowBlock> {
             let rows = inner
                 .iter()
                 .zip(&d2)
-                .map(|(&e, d)| Row::new(&[(v.element(e), &d[i])], 0.0, w));
+                .map(|(&e, d)| Row::new(&[(v.element(e), &d[i])], 0.0, w * v.volume_factor(e)));
             block(&format!("gradsteepness_{i}"), v.width(), rows)
         })
         .collect()
@@ -184,7 +190,10 @@ mod tests {
         let v = view(Order::P1, 1);
         let b = edge_jumps_p1(&v, 0.1, None, "edge jump").unwrap();
         assert_eq!((b.name.as_str(), b.width), ("edge jump", 8));
-        assert_eq!((&b.rhs, &b.weights), (&vec![0.0], &vec![0.1]));
+        assert_eq!(
+            (&b.rhs, &b.weights),
+            (&vec![0.0], &vec![0.1 * v.area_factor(0)])
+        );
         assert_near(&apply(&b, &field(&v, linear)), 0.0);
         // A field with a kink at the face has a jump.
         let kink = field(&v, |p| (p[0] + p[1] + p[2] - 1.0).max(0.0));
@@ -210,7 +219,10 @@ mod tests {
         let u = field(&v, quadratic);
         for (i, b) in blocks.iter().enumerate() {
             assert_eq!(b.name, format!("shared element jump cp{i}"));
-            assert_eq!((b.width, &b.weights), (20, &vec![0.1 / 6.0]));
+            assert_eq!(
+                (b.width, &b.weights),
+                (20, &vec![0.1 / 6.0 * v.area_factor(0)])
+            );
             assert_near(&apply(b, &u), 0.0);
         }
         // Given vectors replace the face normals, one for each sample.
@@ -233,7 +245,10 @@ mod tests {
         let expected = [6.0, 5.0, 7.0, 22.0, 13.0, 34.0];
         for (i, (b, d2)) in blocks.iter().zip(expected).enumerate() {
             assert_eq!(b.name, format!("gradsteepness_{i}"));
-            assert_eq!((b.width, &b.weights), (10, &vec![0.01]));
+            assert_eq!(
+                (b.width, &b.weights),
+                (10, &vec![0.01 * v.volume_factor(0)])
+            );
             assert_eq!(b.rhs, [0.0]);
             assert_near(&apply(b, &u), d2);
         }
@@ -253,9 +268,10 @@ mod tests {
         let blocks = regularisation_rows(&p2, &cfg);
         assert_eq!(blocks.len(), 9);
         assert_eq!(blocks[0].name, "shared element jump cp0");
-        assert_eq!(blocks[0].weights, [0.1 / 6.0; 4]);
+        let areas: Vec<f64> = (0..4).map(|k| 0.1 / 6.0 * p2.area_factor(k)).collect();
+        assert_eq!(blocks[0].weights, areas);
         assert_eq!(blocks[3].name, "gradsteepness_0");
-        assert_eq!(blocks[3].weights, [0.01]);
+        assert_eq!(blocks[3].weights, [0.01 * p2.volume_factor(0)]);
         cfg.regularisation = 0.0;
         assert!(names(&p2, &cfg).is_empty());
     }

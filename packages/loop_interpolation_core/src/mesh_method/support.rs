@@ -38,6 +38,7 @@ pub(crate) fn support_rows(
             weight,
         } => fixed_values(v, &**reference, *scale, &**region, *weight, asm),
         SupportConstraint::GradientOrthogonal { vectors, weight } => {
+            // Fold rows carry no measure factor, as in Python; spec 025 decides if they should.
             // The row is "gradient . t = 0".
             let target = |t: [f64; 3]| finite(t).then_some((t, 0.0));
             let name = "gradient_orthogonal";

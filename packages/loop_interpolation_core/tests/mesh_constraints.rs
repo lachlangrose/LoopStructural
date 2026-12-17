@@ -598,6 +598,7 @@ fn tangent_data_are_orthogonal_to_the_gradient() {
             points: ten_points(),
             vectors: tangent.repeat(10),
             weights: vec![1.0; 10],
+            element_weighted: false,
         })
         .expect("good data");
     }
@@ -746,6 +747,7 @@ fn bad_observations() -> Vec<Observation> {
             points: point.clone(),
             vectors: vec![1.0; 6],
             weights: one.clone(),
+            element_weighted: false,
         },
         // Other arrays with the wrong length.
         Observation::Interface {

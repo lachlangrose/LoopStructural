@@ -4,6 +4,9 @@ Use:
     python -I make_mesh_fixtures.py           write all files in ``mesh/``
     python -I make_mesh_fixtures.py NAME ...  write only these fixtures
 
+The row weight fixtures ``row_weights_box_delaunay_p1`` and ``_p2`` (spec 029) are not in the
+default list. Name them to write them.
+
 ``tests/native/test_mesh_fixtures.py`` makes each fixture again and compares it
 with the file.
 
@@ -197,20 +200,23 @@ def _support(case: str, order: int) -> TetMesh | UnStructuredTetMesh:
     return P2UnstructuredTetMesh(np.vstack([nodes, midpoints]), elements, tri.neighbors, **box)
 
 
-def _observations(case: str) -> list[dict]:
+def _observations(case: str, kinds: tuple[str, ...] | None = None) -> list[dict]:
     """Make the noise-free data of a case.
 
     Parameters
     ----------
     case : str
         Key of ``CASES``.
+    kinds : tuple of str, optional
+        Data kinds to make, in place of those of the case.
 
     Returns
     -------
     list of dict
         One item for each data kind, with numpy arrays.
     """
-    mesh, origin, size, cells, seed, kinds = CASES[case]
+    mesh, origin, size, cells, seed, case_kinds = CASES[case]
+    kinds = kinds or case_kinds
     origin = np.array(origin, dtype=float)
     size = np.array(size, dtype=float)
     rng = np.random.default_rng(100 + seed)
@@ -457,7 +463,7 @@ def build(name: str) -> dict:
     Parameters
     ----------
     name : str
-        Fixture name, one of ``NAMES`` or ``FOLD_NAMES``.
+        Fixture name, one of ``NAMES``, ``FOLD_NAMES`` or ``ROW_WEIGHT_NAMES``.
 
     Returns
     -------
@@ -466,6 +472,8 @@ def build(name: str) -> dict:
     """
     if name in FOLD_NAMES:
         return _build_fold(name)
+    if name in ROW_WEIGHT_NAMES:
+        return build_row_weights(name)
     case, order = name.rsplit("_p", 1)
     order = int(order)
     _, origin, size, _, _, _ = CASES[case]
@@ -473,6 +481,107 @@ def build(name: str) -> dict:
     observations = _observations(case)
     _solve(name, interpolator, observations)
     return _result(name, interpolator, observations, _eval_points(origin, size))
+
+
+# Names of the row weight fixtures (spec 029).
+ROW_WEIGHT_NAMES = ["row_weights_box_delaunay_p1", "row_weights_box_delaunay_p2"]
+# Weight of the orthogonal entry of the row weight fixtures.
+ORTHOGONAL_WEIGHT = 2.0
+
+
+def build_row_weights(name: str) -> dict:
+    """Set up one Python interpolator and write the weight of each row. No solve.
+
+    The data are value, gradient, normal and tangent data (tangent data with
+    ``add_tangent_constraints``), the regularisation, and one orthogonal entry at the element
+    barycentres (weight ``ORTHOGONAL_WEIGHT``, ``element_weighted=True``).
+
+    Parameters
+    ----------
+    name : str
+        Fixture name, one of ``ROW_WEIGHT_NAMES``.
+
+    Returns
+    -------
+    dict
+        ``nodes``, ``elements``, ``faces`` (the 2 elements of each shared face, as
+        ``shared_element_relationships``), ``blocks`` (for each block name: ``keys`` and
+        ``weights``), ``observations``, ``orthogonal`` (``points``, ``vectors``, ``weight``)
+        and ``settings``. A key is the 2 elements of a face row sorted, ``[e, e]`` for an
+        element row (orthogonal, steepness), and ``[i, i]`` for a row of point ``i``.
+    """
+    case = "box_delaunay"
+    order = int(name[-1])
+    support = _support(case, order)
+    interpolator = (P1Interpolator if order == 1 else P2Interpolator)(support)
+    observations = _observations(case, tuple(COUNTS))
+    setters = {
+        "value": interpolator.set_value_constraints,
+        "gradient": interpolator.set_gradient_constraints,
+        "normal": interpolator.set_normal_constraints,
+        "tangent": interpolator.set_tangent_constraints,
+    }
+    for item in observations:
+        data = item["values" if item["kind"] == "value" else "vectors"]
+        setters[item["kind"]](np.column_stack([item["points"], data, item["weights"]]))
+    interpolator.setup_interpolator(
+        cgw=SETTINGS["regularisation"], steepness_weight=SETTINGS["steepness_weight"]
+    )
+    # The orthogonal entry: one point at each element barycentre.
+    points = np.asarray(support.barycentre)
+    vectors = np.cross(
+        _field_gradient((points - [0, 0, 0]) / (10, 8, 6), np.array([10.0, 8.0, 6.0])),
+        np.random.default_rng(7).normal(size=points.shape),
+    )
+    interpolator.add_gradient_orthogonal_constraints(
+        points,
+        vectors.copy(),
+        w=ORTHOGONAL_WEIGHT,
+        name="orthogonal",
+        element_weighted=True,
+    )
+
+    faces = np.sort(np.asarray(support.shared_element_relationships), axis=1)
+    n_points = {item["kind"]: len(item["points"]) for item in observations}
+    inner = np.flatnonzero(np.all(np.asarray(support.neighbours) >= 0, axis=1))
+    point_keys = {
+        "value": np.arange(n_points["value"]),
+        "gradient": np.tile(np.arange(n_points["gradient"]), 2),
+        "norm": np.repeat(np.arange(n_points["normal"]), 3),
+        # the default name of the tangent data block: P1 and P2 differ
+        "undefined gradient orthogonal constraint": np.arange(n_points["tangent"]),
+        "gradient orthogonal": np.arange(n_points["tangent"]),
+        "orthogonal": np.arange(len(points)),
+    }
+    blocks = {}
+    for block_name, block in interpolator.constraints.items():
+        if block_name in point_keys:
+            index = point_keys[block_name]
+            keys = np.column_stack([index, index])
+        elif block_name.startswith("gradsteepness_"):
+            keys = np.column_stack([inner, inner])
+        elif block_name == "edge jump" or block_name.startswith("shared element jump cp"):
+            keys = faces
+        else:
+            raise RuntimeError(f"{name}: no keys for the block {block_name}")
+        if len(keys) != len(block["w"]):
+            raise RuntimeError(f"{name}: block {block_name} has {len(block['w'])} rows")
+        blocks[block_name] = {"keys": keys, "weights": np.asarray(block["w"])}
+    # The Rust name of the tangent data block is "tangent".
+    blocks["tangent"] = blocks.pop(
+        "undefined gradient orthogonal constraint" if order == 1 else "gradient orthogonal"
+    )
+    return {
+        "name": name,
+        "order": order,
+        "nodes": np.asarray(support.nodes),
+        "elements": np.asarray(support.elements),
+        "faces": faces,
+        "blocks": blocks,
+        "observations": observations,
+        "orthogonal": {"points": points, "vectors": vectors, "weight": ORTHOGONAL_WEIGHT},
+        "settings": dict(SETTINGS),
+    }
 
 
 def main() -> None:
