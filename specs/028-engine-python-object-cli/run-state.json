@@ -28,6 +28,12 @@
       "base": "e963672b",
       "commit": "f9c4b47d",
       "review": "pass (3 minor)"
+    },
+    {
+      "wave": 5,
+      "base": "6e8f0b4d",
+      "commit": "PENDING",
+      "review": "pending"
     }
   ],
   "runs": {
@@ -78,16 +84,27 @@
         "model": "sonnet",
         "result": "blocked: test rows lacked v3 unit/kind columns; orchestrator fixed the test"
       }
+    ],
+    "T009": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T010": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
     ]
   },
   "findings": {
     "found": 7,
-    "rejected": 0,
+    "rejected": 1,
     "dropped": 0,
     "fixed": 4,
     "open_minor": [
       "wave 2: convert_file returns notes only on success; a fields-copy error hides the notes (src/convert.rs convert_file)",
-      "wave 4: bounding_box missing-key error is serde text, not \"{kind}: missing key '{key}'\" (edit_json.rs bounding_box)",
       "wave 4: add_feature/history insert ignore a data value in args; only rows is read (edit_json.rs); binding always sends rows"
     ]
   }

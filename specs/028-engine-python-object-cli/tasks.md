@@ -114,14 +114,14 @@
 
 ## Phase 5: Command line and Python object
 
-- [ ] T009 [US5] [M] Command line `build`: load, update with progress and cancel, output set, summary, exit codes (plan D7, OP10).
+- [x] T009 [US5] [M] Command line `build`: load, update with progress and cancel, output set, summary, exit codes (plan D7, OP10).
   - Files: `packages/loop_model_cli/src/lib.rs`, `packages/loop_model_cli/src/build.rs`, `packages/loop_model_cli/src/output.rs`
   - Needs: T003, T006, T008
   - Wave: 5
   - Done when: in `packages/loop_model_cli`, `cargo clippy --all-targets -- -D warnings` passes, and a manual run of `cargo run --release -p loop-model-cli -- build <an_fault_throw v3 recipe> --out <tmp>/out --json` gives exit 0, a fields file and a JSON summary (record the command and output in the result).
   - Context: Follow plan D7 "build" steps 1 to 6 and OP10 exactly. `output.rs`: `fn prepare(out: &Path, force: bool) -> Result<PathBuf /*tmp*/, String>` (an existing non-empty `out` without `force` is an error), `fn commit(tmp: &Path, out: &Path) -> Result<(), String>` (with an old folder: rename to `OUT.old-<pid>`, rename tmp, remove old), `fn discard(tmp: &Path)`; the summary text and JSON (keys `status`, `built`, `blocked`, `not_built_events`, `warnings`, `seconds`, `output`, `report` = `report_json::update_report`). Factory `loop_interpolation_core::StandardFactory`. The progress hook: with `--progress` writes `start <feature>` / `end <feature> <seconds> s` to `err`; it calls `poll` and stores `true` in `cancel` if `poll` returns `true`. Exit: `ModelError::Cancelled` 130 (write `cancelled` to `err`, discard tmp); other errors 2 with one line `error: <engine text>`; `blocked` or `not_built_events` not empty 1; else 0. Surfaces: `stratigraphic_surfaces(None, false, None)` and `fault_surfaces(None, None)`, written with `loop_io_core::vtk::write_object(&ModelObject::Surface(..), &tmp.join("surfaces").join(stem))` (the stem rule of `packages/loop_model_core/examples/export_surfaces.rs:26`); block model `block_model(&BlockModelRequest { cells, features: vec![], displacement: false })` to `tmp/block_model`. Get version 3 recipes with `cargo run -p loop-model-core --example convert_recipe -- tests/model_golden/cases/an_fault_throw/recipe.yaml <tmp>/an_fault_throw.yaml` (look for the case file names first).
 
-- [ ] T010 [US1] [P] [M] Binding: error classes, panic guard, value conversion and module constants (plan D3 module attributes, D6, OP5, OP6).
+- [x] T010 [US1] [P] [M] Binding: error classes, panic guard, value conversion and module constants (plan D3 module attributes, D6, OP5, OP6).
   - Files: `packages/loop_model_core_py/src/lib.rs`, `packages/loop_model_core_py/src/errors.rs`, `packages/loop_model_core_py/src/values.rs`
   - Needs: T003, T006, T007
   - Wave: 5

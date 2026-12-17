@@ -1,6 +1,10 @@
 //! Python bindings (PyO3) for the model crate.
 //!
-//! The module `loop_model_core` exposes `FaultChain` and `GridField`.
+//! The module `loop_model_core` exposes `FaultChain`, `GridField`, the error classes and the
+//! version constants.
+
+pub mod errors;
+pub mod values;
 
 use numpy::{PyArray1, PyArrayMethods, PyReadonlyArray1, PyReadonlyArray2, PyUntypedArrayMethods};
 use pyo3::exceptions::{PyRuntimeError, PyValueError};
@@ -667,5 +671,10 @@ fn loop_model_core(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<PyFaultChain>()?;
     m.add_class::<PyGridField>()?;
     m.add("FAULT_KERNEL_VERSION", 1)?;
+    m.add("ENGINE_VERSION", 1)?;
+    m.add("RECIPE_VERSION", 3)?;
+    errors::add_to(m)?;
+    m.add_function(wrap_pyfunction!(errors::_engine_error_for_test, m)?)?;
+    m.add_function(wrap_pyfunction!(errors::_panic_for_test, m)?)?;
     Ok(())
 }

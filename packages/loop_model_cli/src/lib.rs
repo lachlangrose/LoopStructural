@@ -1,6 +1,8 @@
 //! The command line library of `loop-model`.
 
 mod args;
+mod build;
+mod output;
 
 use std::ffi::OsString;
 use std::io::Write;
@@ -9,7 +11,7 @@ use std::sync::atomic::AtomicBool;
 use clap::Parser;
 use clap::error::ErrorKind;
 
-use args::Cli;
+use args::{Cli, Command};
 
 /// Run the command line with `args` (without the program name). `cancel` is the cancel
 /// flag. `poll` runs at each progress event; when it returns `true`, the command sets
@@ -21,7 +23,6 @@ pub fn run(
     out: &mut dyn Write,
     err: &mut dyn Write,
 ) -> i32 {
-    let _ = (cancel, poll);
     let argv = std::iter::once(OsString::from("loop-model")).chain(args);
     let cli = match Cli::try_parse_from(argv) {
         Ok(cli) => cli,
@@ -38,7 +39,11 @@ pub fn run(
             };
         }
     };
-    let _ = cli.command;
-    let _ = writeln!(err, "error: not built");
-    2
+    match cli.command {
+        Command::Build(build_args) => build::run(&build_args, cancel, poll, out, err),
+        _ => {
+            let _ = writeln!(err, "error: not built");
+            2
+        }
+    }
 }
