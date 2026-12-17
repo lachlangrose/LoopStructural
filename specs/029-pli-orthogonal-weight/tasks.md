@@ -228,7 +228,7 @@
   - Context: Run `packages/loop_model_core/examples/fault_frame_times.rs` (spec 021) for `an_fault_throw` PLI, release, 1 thread, in the background. No other build or test may run on the machine while it measures (do not start it while another worktree builds). Median of 3 runs if a run is less than 60 s, else 1 run (record it).
     Limit: sum of the 3 coordinates <= 2 * 15.005 s = 30.01 s (spec 021 wave 9 time, Apple M2 Pro, read from `specs/021-native-mesh-fault-frames/measurements.md`; do not measure it again). If the machine differs, record it; the ratio cannot be checked. Do not time Python; write that the spec 021 Python PLI and P2 times are now stale.
 
-- [ ] T018 [Finish] [M] Run the final checks and write `verification.md`.
+- [x] T018 [Finish] [M] Run the final checks and write `verification.md`.
   - Files: `specs/029-pli-orthogonal-weight/verification.md`
   - Needs: T001, T002, T004, T005, T003, T006, T007, T008, T009, T010, T011, T012, T013, T014, T015, T016, T017, T019, T020
   - Wave: 14

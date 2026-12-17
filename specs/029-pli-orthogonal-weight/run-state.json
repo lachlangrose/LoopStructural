@@ -78,8 +78,14 @@
     {
       "wave": 12,
       "base": "9ecdd94c",
+      "commit": "db094558",
+      "review": "pass"
+    },
+    {
+      "wave": 14,
+      "base": "db094558",
       "commit": null,
-      "review": null
+      "review": "end review"
     }
   ],
   "runs": {
@@ -188,6 +194,12 @@
     "T016": [
       {
         "model": "haiku",
+        "result": "pass"
+      }
+    ],
+    "T018": [
+      {
+        "model": "sonnet",
         "result": "pass"
       }
     ]
