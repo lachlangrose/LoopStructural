@@ -291,7 +291,7 @@
   - Done when: the tests of T029 pass, both clippy commands and `python3 packages/loop_common_core/tools/check_layers.py` pass, and the mesh hashes of T029 are equal.
   - Context: Run 2 of SC-007: 8.37 s against 8.14 s. About 4.5 s is the grid evaluation of `supergroup_0`, and 2.2 s is the second evaluation of the NaN nodes for the own cut. The normal evaluation tests each region with `contains`, and the own unconformity region evaluates the same field again. So each node evaluates the field 2 times. Fix: for the surfaces of a feature with an own cut, evaluate one time with the own cut regions off, then make the normal values from the same value (the side test of the own region on that value, as `Region::contains` does). This is exact only if the region restores with the same faults and evaluates the same field. Check that, and prove it with the hashes of T029 (`ex_advanced_1` 100 x 100 x 50: c23e3ce808b59ed4; `ex_basic_6` default grid: 92b75499df707706, the same hash method). If it is not exact, report it and change nothing. Report one check time (not the record).
 
-- [ ] T031 [Finish] [M] Run SC-007 again on a quiet machine (Python and Rust, 1 run each) and record it.
+- [x] T031 [Finish] [M] Run SC-007 again on a quiet machine (Python and Rust, 1 run each) and record it.
   - Files: `specs/027-native-surfaces-block-model/measurements.md`
   - Needs: T030
   - Wave: 17

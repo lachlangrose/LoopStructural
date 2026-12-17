@@ -48,3 +48,21 @@ Causes found after the run:
 
 Information run (not a record), loaded machine, 2026-12-18: Python on 100 x 100 x 50
 nodes 20.406 s (load 6.08).
+
+## Run 3 (T031)
+
+- Commit: `ba35b122` (after T030). Date: 2026-12-18 (UTC 2026-12-17 16:06 to 16:08).
+- Other load: build-026 paused and its suite ended (the managing session checked).
+  `geoviewer-headless` about 1.3 cores, `suggestd` about 0.8 core.
+- Load average at the start: Python run 3.92 (1 min), Rust run 3.93 (1 min).
+
+| SC | Measure | Time | Limit | Result |
+|---|---|---|---|---|
+| Python reference | `--time ex_advanced_1_map_with_faults`, 100 x 100 x 50 nodes, `OMP_NUM_THREADS=1` | 16.375 s | - | - |
+| SC-006 | 1 isosurface, 100^3 nodes, 1 thread | 0.0202 s | 0.2 s | pass |
+| SC-007 | strat + fault surfaces of `ex_advanced_1`, 100 x 100 x 50 nodes, 1 thread | 5.250 s | 8.188 s | pass (32 % of Python) |
+| SC-008 | block model / `evaluate_ids`, 500,000 cells, `ex_basic_6_unconformities_and_faults` | ratio 1.022 | 1.05 | pass |
+
+SC-007 history: run 1 77.06 s (Python grid not comparable), run 2 8.368 s (FAIL, 3 % over),
+run 3 5.250 s (pass). The changes between the runs (T026, T029, T030) keep the meshes equal
+bit for bit (hashes in the task results).
