@@ -7,6 +7,7 @@ use super::{Model, blocked_features, group_seeds, not_built};
 use crate::error::ModelError;
 use crate::fault::{Region, Side};
 use crate::history::HistoryUnit;
+use crate::mesh::field::{FieldEval, SupportField};
 use crate::model::Feature as Field;
 use crate::recipe::{Colour, Feature};
 use crate::surfaces::clip::{ClipSource, UncutCache, clip_surfaces_cached};
@@ -40,6 +41,64 @@ fn own_cut_values(
         out[m] = v;
     }
     out
+}
+
+/// The node values of a request.
+struct Evaluated {
+    /// The values with all regions applied. NaN: outside a region.
+    values: Vec<f64>,
+    /// For a foliation with an own cut: the values with the own cuts off.
+    own: Option<OwnBase>,
+}
+
+impl Evaluated {
+    /// Make the node values of a target with no own cut.
+    fn plain(values: Vec<f64>) -> Self {
+        Self { values, own: None }
+    }
+}
+
+/// The node values of a foliation with all own cuts off, made with one evaluation.
+struct OwnBase {
+    /// The values with the own cuts off. NaN: outside another region.
+    base: Vec<f64>,
+    /// One flag for each region of the foliation: true for an own cut that `base` leaves off.
+    cut: Vec<bool>,
+}
+
+/// Return true if the node value `v` is in the side of the unconformity region `r`. The test
+/// is the test of `Region::contains` for an `Unconformity` region. Other regions give false.
+fn unconformity_holds(r: &Region, v: f64) -> bool {
+    match r {
+        Region::Unconformity { value, sign, .. } => {
+            if *sign {
+                v <= *value
+            } else {
+                v >= *value
+            }
+        }
+        _ => false,
+    }
+}
+
+/// Return the values of `base` with the own cuts that `skip` leaves on applied. A node that is NaN in
+/// `base` stays NaN. `cut` and `keep` have one entry for each region.
+fn apply_cuts(base: &[f64], regions: &[Region], cut: &[bool], skip: &[bool]) -> Vec<f64> {
+    let active: Vec<&Region> = regions
+        .iter()
+        .zip(cut.iter().zip(skip))
+        .filter(|&(_, (&is_cut, &off))| is_cut && !off)
+        .map(|(r, _)| r)
+        .collect();
+    base.iter()
+        .map(|&v| {
+            if active.iter().all(|r| unconformity_holds(r, v)) {
+                v
+            } else {
+                f64::NAN
+            }
+        })
+        .collect()
 }
 
 /// What a request evaluates.
@@ -265,22 +324,75 @@ impl Model {
         regions
     }
 
+    /// Tell which regions of the foliation `f` are own cuts with the same field and the same
+    /// faults as `f`. Return `None` if there is no such region. For such a region, the field
+    /// value of the node is the value of `f` at the node, so one evaluation gives both.
+    fn own_cut_flags(&self, feature: &str, f: &Field, pts: &[[f64; 3]]) -> Option<Vec<bool>> {
+        if f.regions.is_empty() {
+            return None;
+        }
+        let extents = self.extents(feature).ok()?;
+        if extents.len() != f.regions.len() {
+            return None;
+        }
+        let chain = &self.snapshot.chain;
+        let n = chain.faults.len();
+        let (free, none) = (vec![Side::Free; n], vec![false; n]);
+        // At up to 9 sample nodes, the field of the region must give the same bits as `f`.
+        let step = (pts.len() / 8).max(1);
+        let same_field = |region: &SupportField| -> bool {
+            pts.iter().step_by(step).all(|&p| {
+                let q = chain.restore(&f.order, p, false, &free, &none);
+                f.field.value(q).to_bits() == region.value(q).to_bits()
+            })
+        };
+        let cut: Vec<bool> = f
+            .regions
+            .iter()
+            .zip(&extents)
+            .map(|(region, extent)| match region {
+                Region::Unconformity { field, faults, .. } => {
+                    extent.source == feature && *faults == f.order && same_field(field)
+                }
+                _ => false,
+            })
+            .collect();
+        cut.contains(&true).then_some(cut)
+    }
+
     /// Evaluate the feature at all grid nodes, one time.
+    ///
+    /// A foliation with an own cut is evaluated one time with the own cuts off. The values
+    /// with all regions come from the same values, with the side test of each own cut.
     fn grid_values(
         &self,
         name: &str,
         target: &Target,
         pts: &[[f64; 3]],
-    ) -> Result<Vec<f64>, ModelError> {
+    ) -> Result<Evaluated, ModelError> {
         if let Target::Fault { index, .. } = target {
             let chain = &self.snapshot.chain;
             let n = chain.faults.len();
             let (free, none) = (vec![Side::Free; n], vec![false; n]);
             let threads = self.threads;
-            return Ok(self.run(|| chain.frame_value_batch(*index, 0, pts, &free, &none, threads)));
+            let values =
+                self.run(|| chain.frame_value_batch(*index, 0, pts, &free, &none, threads));
+            return Ok(Evaluated::plain(values));
+        }
+        if let Target::Foliation(f) = target
+            && let Some(cut) = self.own_cut_flags(name, f, pts)
+        {
+            let snapshot = &*self.snapshot;
+            let threads = self.threads;
+            let base = self.run(|| snapshot.feature_values_except(f, pts, &cut, threads));
+            let values = apply_cuts(&base, &f.regions, &cut, &vec![false; cut.len()]);
+            return Ok(Evaluated {
+                values,
+                own: Some(OwnBase { base, cut }),
+            });
         }
         let flat: Vec<f64> = pts.iter().flatten().copied().collect();
-        self.evaluate_feature(name, &flat)
+        Ok(Evaluated::plain(self.evaluate_feature(name, &flat)?))
     }
 
     /// Tell which regions of `target` do not apply to the surface at `iso`. A surface is not
@@ -318,7 +430,7 @@ impl Model {
         target: &Target,
         grid: &NodeGrid,
         pts: &[[f64; 3]],
-        values: &[f64],
+        evaluated: &Evaluated,
         isos: &[f64],
     ) -> Vec<Mesh> {
         let snapshot = &*self.snapshot;
@@ -364,8 +476,15 @@ impl Model {
                     .map(|(r, _)| r.clone())
                     .collect();
                 let own_values;
-                let node_values = match target {
-                    Target::Foliation(f) if skip.contains(&true) => {
+                let values = &evaluated.values[..];
+                let node_values = match (target, &evaluated.own) {
+                    (Target::Foliation(f), Some(own))
+                        if skip.iter().zip(&own.cut).all(|(&off, &cut)| !off || cut) =>
+                    {
+                        own_values = apply_cuts(&own.base, &f.regions, &own.cut, skip);
+                        &own_values[..]
+                    }
+                    (Target::Foliation(f), _) if skip.contains(&true) => {
                         own_values = own_cut_values(snapshot, f, pts, values, skip, threads);
                         &own_values[..]
                     }
@@ -402,11 +521,11 @@ impl Model {
         feature: &str,
         target: &Target,
         (grid, pts): (&NodeGrid, &[[f64; 3]]),
-        values: &[f64],
+        evaluated: &Evaluated,
         want: Vec<Wanted>,
         result: &mut SurfaceResult,
     ) {
-        if !values.iter().any(|v| v.is_finite()) {
+        if !evaluated.values.iter().any(|v| v.is_finite()) {
             result.skipped.push(Skipped {
                 feature: feature.to_string(),
                 unit: None,
@@ -416,7 +535,7 @@ impl Model {
             return;
         }
         let isos: Vec<f64> = want.iter().map(|w| w.value).collect();
-        let meshes = self.meshes(feature, target, grid, pts, values, &isos);
+        let meshes = self.meshes(feature, target, grid, pts, evaluated, &isos);
         for (w, mesh) in want.into_iter().zip(meshes) {
             if mesh.triangles.is_empty() {
                 result.skipped.push(Skipped {
@@ -457,7 +576,7 @@ impl Model {
         let grid = self.surface_grid_of(nodes)?;
         let pts = grid.points();
         let field = self.grid_values(feature, &target, &pts)?;
-        let chosen = choose_values(&field, values);
+        let chosen = choose_values(&field.values, values);
         let many = chosen.len() != 1;
         let want = chosen
             .into_iter()

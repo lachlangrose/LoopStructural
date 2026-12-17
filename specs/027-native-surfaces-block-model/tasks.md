@@ -284,7 +284,7 @@
   - Done when: `measurements.md` has the T019 run and this run, with the machine, the commit, the date, the load average at the start, the other processes that used the CPU, and for SC-006 to SC-008 the time, the limit and pass or fail.
   - Context: Before the run, the orchestrator tells the managing session, and it waits for "go" (build-026 pauses). Then do the same steps as T019: Python `--time` (now on 100 x 100 x 50 nodes) with `OMP_NUM_THREADS=1`, then `PYTHON_SURFACE_SECONDS=<t> cargo test --release --test surface_timing -- --ignored --nocapture --test-threads=1`. Change no code.
 
-- [ ] T030 [US3] [M] Evaluate a foliation with its own cut once and make the normal values from it (SC-007).
+- [x] T030 [US3] [M] Evaluate a foliation with its own cut once and make the normal values from it (SC-007).
   - Files: `packages/loop_model_core/src/api/engine/surfaces.rs`, `packages/loop_model_core/src/model/eval.rs`, `packages/loop_model_core/src/surfaces/clip.rs`, `packages/loop_model_core/tests/surfaces_clip.rs`, `packages/loop_model_core/tests/surfaces_model.rs`
   - Needs: T028
   - Wave: 16
