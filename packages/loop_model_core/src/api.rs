@@ -72,7 +72,9 @@ mod engine {
         refresh_faults,
     };
     use crate::fault::Region;
-    use crate::fields_file::{FieldGrid, FieldSupport, SolvedField, write_solved_fields};
+    use crate::fields_file::{
+        FieldGrid, FieldSupport, SavedFold, SolvedField, write_solved_fields,
+    };
     use crate::groups::snapshot_groups;
     use crate::history::closure::fault_closure;
     use crate::history::resolve::write_ids;
@@ -83,7 +85,7 @@ mod engine {
         buildable_foliation, fault_instructions, folded_instructions, frame_instructions,
         group_seeds, make_job, method_class,
     };
-    use crate::load::{empty_model, model_from_fields, recipe_digest};
+    use crate::load::{empty_model, model_from_fields, recipe_digest, saved_fold};
     use crate::mesh::field::{FieldEval, SupportField};
     use crate::mesh::search::Search;
     use crate::model::build::{FaultShell, Job, Target};
@@ -96,7 +98,7 @@ mod engine {
     use loop_common_core::factory::MethodFactory;
     use loop_common_core::mesh::{NO_NEIGHBOUR, Order, TetraSupport};
     use loop_common_core::report::SolveReport;
-    use std::collections::{BTreeSet, HashMap, HashSet};
+    use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
     use std::hash::{BuildHasher, RandomState};
     use std::sync::Arc;
 
@@ -413,8 +415,12 @@ mod engine {
                 engine.snapshot = Arc::new(loaded.model);
                 engine.committed.indices = loaded.indices.clone();
                 engine.committed.fault_indices = loaded.fault_indices.clone();
+                engine.committed.frame_slots = loaded.frame_slots.clone();
+                engine.committed.folds = loaded.folds.clone();
                 engine.indices = loaded.indices;
                 engine.fault_indices = loaded.fault_indices;
+                engine.frame_slots = loaded.frame_slots;
+                engine.folds = loaded.folds;
             }
             Ok(engine)
         }
@@ -649,7 +655,7 @@ mod engine {
         /// The saved file holds the raw fields, and the recipe is the authority for cuts and
         /// base restrictions, also for a model built with a `JobSource`.
         pub fn save_with_fields(&self, path: &std::path::Path) -> Result<(), ModelError> {
-            let fields = self.solved_fields()?;
+            let (fields, folds) = self.solved_fields()?;
             self.save(path)?;
             let fail = |reason: String| ModelError::Recipe {
                 path: path.display().to_string(),
@@ -665,11 +671,10 @@ mod engine {
             // A reader must not see an incomplete file. Each save has its own name.
             let tag = RandomState::new().hash_one(std::process::id());
             let temp = path.with_file_name(format!(".{stem}.fields.npz.{tag:016x}.tmp"));
-            let written = write_solved_fields(&temp, &digest, &fields, &Default::default())
-                .and_then(|()| {
-                    std::fs::rename(&temp, &target)
-                        .map_err(|e| fail(format!("the fields file cannot be written: {e}")))
-                });
+            let written = write_solved_fields(&temp, &digest, &fields, &folds).and_then(|()| {
+                std::fs::rename(&temp, &target)
+                    .map_err(|e| fail(format!("the fields file cannot be written: {e}")))
+            });
             if written.is_err() {
                 // A temporary file that is not there is not an error.
                 let _ = std::fs::remove_file(&temp);
@@ -677,10 +682,22 @@ mod engine {
             written
         }
 
-        /// Return the solved fields in build order. A foliation gives one field. A fault gives
-        /// its 3 frame fields. The errors are the refusals of `save_with_fields`.
-        fn solved_fields(&self) -> Result<Vec<SolvedField>, ModelError> {
+        /// Return the solved fields in build order, and the fold state of each folded feature.
+        /// A foliation gives one field. A fault, a fold frame and a folded fold frame give 3
+        /// fields `"{name}__{c}"`. The fold key is the name of a folded foliation, or
+        /// `"{name}__0"` of a folded fold frame. The errors are the refusals of
+        /// `save_with_fields`.
+        fn solved_fields(
+            &self,
+        ) -> Result<(Vec<SolvedField>, BTreeMap<String, SavedFold>), ModelError> {
             let foliations = foliations(&self.definition);
+            let frames: HashSet<String> = self
+                .definition
+                .events()
+                .into_iter()
+                .filter(|e| matches!(e.kind, EventKind::FoldFrame | EventKind::FoldedFoldFrame))
+                .map(|e| e.name)
+                .collect();
             let faults: HashSet<String> = self
                 .definition
                 .events()
@@ -690,7 +707,8 @@ mod engine {
                 .collect();
             let blocked = blocked_features(self.recipe(), &group_seeds(&self.definition));
             let stale = |n: &String| self.stale.contains(n) && !blocked.contains(n);
-            if self.has_pending_edits() || foliations.iter().chain(&faults).any(stale) {
+            let kinds = foliations.iter().chain(&faults).chain(&frames);
+            if self.has_pending_edits() || kinds.into_iter().any(stale) {
                 return Err(ModelError::PendingEdits);
             }
             if !blocked.is_empty() {
@@ -723,7 +741,32 @@ mod engine {
                     out.push(solved_field(&format!("{name}__{k}"), frame)?);
                 }
             }
-            Ok(out)
+            // A fold frame and a folded fold frame are saved as their 3 fields.
+            for name in self.order.iter().filter(|n| frames.contains(*n)) {
+                let slots = self.frame_slots.get(name).ok_or_else(|| not_built(name))?;
+                for (k, &slot) in slots.iter().enumerate() {
+                    let feature = self
+                        .snapshot
+                        .features
+                        .get(slot)
+                        .and_then(Option::as_ref)
+                        .ok_or_else(|| not_built(name))?;
+                    out.push(solved_field(&format!("{name}__{k}"), &feature.field)?);
+                }
+            }
+            let mut folds = BTreeMap::new();
+            for name in &self.order {
+                let Some(report) = self.folds.get(name) else {
+                    continue;
+                };
+                let key = if frames.contains(name) {
+                    format!("{name}__0")
+                } else {
+                    name.clone()
+                };
+                folds.insert(key, saved_fold(report));
+            }
+            Ok((out, folds))
         }
 
         /// Return the build job of a feature. It solves nothing.

@@ -380,7 +380,7 @@
   - Context: `fields_file.rs`: `pub struct SavedProfile { kind: String, rotation_angle, fold_frame_coordinate: Vec<f64>, params: Vec<(String, f64)>, evaluation_points: Vec<f64> }` and `pub struct SavedFold { fold_axis: Option<[f64; 3]>, invert_norm: bool, fold_axis_rotation, fold_limb_rotation: Option<SavedProfile> }` (docs of plan D7; the Python `_profile_state` and `_fold_state` of `core/_recipe_io.py:182-270`). `SolvedFields` (line 51) gets `pub folds: BTreeMap<String, SavedFold>`. `load_solved_fields` (line 319) reads `folds` (absent or `{}` gives an empty map; a bad entry gives the `bad(path, ..)` error). `write_solved_fields(path, digest, fields, folds: &BTreeMap<String, SavedFold>)` (line 273) writes the map in place of `"folds": {}`.
     `lib.rs`: re-export `SavedFold`, `SavedProfile`. Each caller passes the map: `api.rs:629` an empty map (T036 fills it), `examples/convert_recipe/main.rs:45` `&fields.folds`, the tests (lines about `engine_update.rs:350`, `instructions_fault.rs:1254`, `recipe_digest.rs:92`, `solved_fields.rs:441, 459`, `update_abutting_fault.rs:1504`, `update_faulted_fault.rs:1251`, `update_mesh_fault.rs:2090`) an empty map. `solved_fields.rs:484` still expects `{}` for no fold. Add a round-trip test of 1 `SavedFold` in `tests/fields_file.rs`. Rules: `///` docs; clippy, fmt.
 
-- [ ] T036 [US7] [M] Save the fold fields and the fold state; load them with no solve and no fit (plan D7).
+- [x] T036 [US7] [M] Save the fold fields and the fold state; load them with no solve and no fit (plan D7).
   - Files: `packages/loop_model_core/src/api.rs`, `packages/loop_model_core/src/load.rs`
   - Needs: T034, T035
   - Wave: 11

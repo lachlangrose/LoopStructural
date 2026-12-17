@@ -57,6 +57,12 @@
     {
       "wave": 9,
       "base": "95edb7b3"
+    },
+    {
+      "wave": 10,
+      "base": "5380dd91",
+      "commit": "c5fd8873",
+      "review": "pending (with wave 9)"
     }
   ],
   "runs": {
@@ -307,6 +313,18 @@
         "model": "sonnet",
         "result": "failed (build arms done; 7 fold_build, unconformity, observations, golden failures, see triage)"
       }
+    ],
+    "T035": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T036": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
     ]
   },
   "findings": {
@@ -338,7 +356,8 @@
       "T027: no unit tests for fault restore, Blocked frame block, fold block name, b2 buffer override of folded fold frame",
       "T027: folded fold frame builds coordinate 0 tables twice (no wrong result)",
       "T032: fold_report errors on stale stored fold (sent to T033 for scenario 5)",
-      "T032: fold_report on a foliation with frame block gives Blocked, not UnsupportedEvents"
+      "T032: fold_report on a foliation with frame block gives Blocked, not UnsupportedEvents",
+      "T036: a folded fold frame loads with no folds entry and then has no fold report (ex_fold_2 frames file has an empty folds map because the test writes none); plan D7 says it stays stale. Fold frame members may mix mesh and grid supports in load."
     ]
   },
   "pending_fixes": [
