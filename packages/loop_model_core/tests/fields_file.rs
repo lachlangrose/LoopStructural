@@ -378,3 +378,45 @@ fn a_fold_state_round_trips() {
     assert_eq!(read.folds, folds);
     std::fs::remove_dir_all(dir).unwrap();
 }
+
+/// A trigonometric profile keeps the Python names and the Python order of its parameters in
+/// a file. Python loads the values by position, so a sorted order would give wrong values.
+#[test]
+fn a_trigonometric_profile_keeps_the_python_order_of_its_parameters() {
+    let names = [
+        "origin",
+        "wavelength",
+        "inflectionpointangle_min",
+        "inflectionpointangle_max",
+    ];
+    let profile = SavedProfile {
+        kind: "TrigoFoldRotationAngleProfile".to_string(),
+        rotation_angle: vec![10.0, 20.0],
+        fold_frame_coordinate: vec![0.0, 5.0],
+        params: names
+            .iter()
+            .zip([1.5, 2.5, -0.25, 0.75])
+            .map(|(k, v)| (k.to_string(), v))
+            .collect(),
+        evaluation_points: vec![0.0, 5.0],
+    };
+    let mut folds = BTreeMap::new();
+    folds.insert(
+        "s0".to_string(),
+        SavedFold {
+            fold_axis: Some([0.0, 1.0, 0.0]),
+            invert_norm: false,
+            fold_axis_rotation: None,
+            fold_limb_rotation: Some(profile),
+        },
+    );
+    let dir = temp_dir("trigo_order");
+    let path = dir.join("trigo.fields.npz");
+    write_solved_fields(&path, DIGEST, &[], &folds).unwrap();
+    let read = load_solved_fields(&path, DIGEST).unwrap();
+    let params = &read.folds["s0"].fold_limb_rotation.as_ref().unwrap().params;
+    let keys: Vec<&str> = params.iter().map(|(k, _)| k.as_str()).collect();
+    assert_eq!(keys, names);
+    assert_eq!(read.folds, folds);
+    std::fs::remove_dir_all(dir).unwrap();
+}

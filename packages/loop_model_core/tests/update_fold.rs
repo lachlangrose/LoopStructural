@@ -844,3 +844,56 @@ fn s7_a_folded_fold_frame_with_no_fold_state_loads_stale() {
     loaded.evaluate_feature("s2", &POINTS).expect("values");
     std::fs::remove_dir_all(&dir).expect("remove");
 }
+
+/// A load of a faulted fold frame has the faults on all three coordinates of the frame (the
+/// review of spec 025: coordinates 1 and 2 had no fault order after a load).
+#[test]
+fn s7_a_loaded_faulted_fold_frame_has_the_fault_on_all_coordinates() {
+    let case = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/data/folds/faulted_fold");
+    let dir = Path::new(env!("CARGO_TARGET_TMPDIR")).join("s7_loaded_faulted_frame");
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).expect("directory");
+    for n in ["recipe.yaml", "model_data.csv"] {
+        std::fs::copy(case.join(n), dir.join(n)).expect("copy");
+    }
+    let options = |solved_fields| LoadOptions {
+        solved_fields,
+        threads: 1,
+    };
+    let mut built = Model::from_recipe_file(
+        &dir.join("recipe.yaml"),
+        Arc::new(StandardFactory),
+        options(false),
+    )
+    .expect("load");
+    built.update().expect("update");
+    let path = dir.join("saved.yaml");
+    built.save_with_fields(&path).expect("save");
+    let loaded =
+        Model::from_recipe_file(&path, Arc::new(StandardFactory), options(true)).expect("reload");
+    assert!(loaded.stale().is_empty(), "stale: {:?}", loaded.stale());
+    let mut points = Vec::new();
+    for i in 0..30 {
+        for k in 0..5 {
+            points.extend([4000.0 + 80.0 * i as f64, 3500.0, 6000.0 + 800.0 * k as f64]);
+        }
+    }
+    for c in 0..3 {
+        let a = built
+            .evaluate_fold_frame("fold_frame", c, &points)
+            .expect("built");
+        let b = loaded
+            .evaluate_fold_frame("fold_frame", c, &points)
+            .expect("loaded");
+        let worst = a
+            .iter()
+            .zip(&b)
+            .map(|(x, y)| (x - y).abs())
+            .fold(0.0, f64::max);
+        assert!(
+            worst <= 1e-8 * 10000.0,
+            "coordinate {c}: the largest difference is {worst}"
+        );
+    }
+    std::fs::remove_dir_all(&dir).expect("remove");
+}

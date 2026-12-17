@@ -288,6 +288,83 @@ fn read_profile(value: &Value, path: &Path) -> Result<Option<SavedProfile>, Mode
     }))
 }
 
+/// The keys of the parameters of the profile of one fold, in the order of the file.
+#[derive(Default)]
+struct ParamOrder {
+    axis: Option<Vec<String>>,
+    limb: Option<Vec<String>>,
+}
+
+/// The keys of a JSON map in the order of the file. A JSON map of this crate sorts its keys.
+struct KeyOrder(Vec<String>);
+
+impl<'de> Deserialize<'de> for KeyOrder {
+    fn deserialize<D: serde::Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
+        struct Keys;
+        impl<'de> serde::de::Visitor<'de> for Keys {
+            type Value = KeyOrder;
+            fn expecting(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+                f.write_str("a map")
+            }
+            fn visit_map<A: serde::de::MapAccess<'de>>(
+                self,
+                mut map: A,
+            ) -> Result<KeyOrder, A::Error> {
+                let mut keys = Vec::new();
+                while let Some((k, _)) = map.next_entry::<String, IgnoredAny>()? {
+                    keys.push(k);
+                }
+                Ok(KeyOrder(keys))
+            }
+        }
+        d.deserialize_map(Keys)
+    }
+}
+
+#[derive(Deserialize)]
+struct ProfileKeys {
+    params: Option<KeyOrder>,
+}
+
+#[derive(Deserialize)]
+struct FoldKeys {
+    fold_axis_rotation: Option<ProfileKeys>,
+    fold_limb_rotation: Option<ProfileKeys>,
+}
+
+#[derive(Deserialize)]
+struct MetadataKeys {
+    folds: Option<BTreeMap<String, FoldKeys>>,
+}
+
+/// Read the order of the parameter keys of each fold profile. Python loads the parameters by
+/// position, so the order of the file is the order of the values. A file that this read cannot
+/// follow gives no order, and the parameters stay in the order of the sorted map.
+fn param_orders(text: &str) -> BTreeMap<String, ParamOrder> {
+    let keys = |p: Option<ProfileKeys>| p.and_then(|p| p.params).map(|k| k.0);
+    serde_json::from_str::<MetadataKeys>(text)
+        .ok()
+        .and_then(|m| m.folds)
+        .unwrap_or_default()
+        .into_iter()
+        .map(|(name, fold)| {
+            let order = ParamOrder {
+                axis: keys(fold.fold_axis_rotation),
+                limb: keys(fold.fold_limb_rotation),
+            };
+            (name, order)
+        })
+        .collect()
+}
+
+/// Put the parameters of a profile in the order `keys`.
+fn keep_order(profile: &mut SavedProfile, keys: Option<&[String]>) {
+    let Some(keys) = keys else { return };
+    profile
+        .params
+        .sort_by_key(|(k, _)| keys.iter().position(|o| o == k).unwrap_or(usize::MAX));
+}
+
 /// Read the fold state of one feature.
 fn read_fold(name: &str, info: &Value, path: &Path) -> Result<SavedFold, ModelError> {
     let in_fold = |e: ModelError| match e {
@@ -312,18 +389,26 @@ fn read_fold(name: &str, info: &Value, path: &Path) -> Result<SavedFold, ModelEr
     })
 }
 
-/// Make the metadata of one rotation profile.
-fn profile_info(profile: &SavedProfile) -> Value {
-    let params: serde_json::Map<String, Value> = profile
+/// Make the text of the parameters of one profile, in the order of the profile. Python loads
+/// the values by position, so the order must stay. A JSON map of this crate sorts its keys,
+/// so the text is made by hand.
+fn params_text(profile: &SavedProfile) -> String {
+    let items: Vec<String> = profile
         .params
         .iter()
-        .map(|(k, v)| (k.clone(), json!(v)))
+        .map(|(k, v)| format!("{}:{}", Value::String(k.clone()), json!(v)))
         .collect();
+    format!("{{{}}}", items.join(","))
+}
+
+/// Make the metadata of one rotation profile. The parameters are the text of
+/// [`params_text`] as a string; [`write_solved_fields`] puts the text in their place.
+fn profile_info(profile: &SavedProfile) -> Value {
     json!({
         "type": profile.kind,
         "rotation_angle": profile.rotation_angle,
         "fold_frame_coordinate": profile.fold_frame_coordinate,
-        "params": params,
+        "params": params_text(profile),
         "evaluation_points": profile.evaluation_points,
     })
 }
@@ -433,7 +518,18 @@ pub fn write_solved_fields(
         "fields": infos,
         "folds": fold_infos,
     });
-    let metadata = metadata_array(&metadata.to_string());
+    let mut text = metadata.to_string();
+    // Put the parameters of each profile in their place, in their own order.
+    for fold in folds.values() {
+        for profile in [&fold.fold_axis_rotation, &fold.fold_limb_rotation]
+            .into_iter()
+            .flatten()
+        {
+            let params = params_text(profile);
+            text = text.replace(&Value::String(params.clone()).to_string(), &params);
+        }
+    }
+    let metadata = metadata_array(&text);
     if metadata.len() as u64 > METADATA_TEXT_CAP {
         return Err(bad(path, "the metadata of the fields is too large"));
     }
@@ -538,12 +634,22 @@ pub fn load_solved_fields(path: &Path, recipe_digest: &str) -> Result<SolvedFiel
             values,
         });
     }
+    let param_order = param_orders(&text);
     let mut folds = BTreeMap::new();
     match metadata.get("folds") {
         None | Some(Value::Null) => {}
         Some(Value::Object(entries)) => {
             for (name, info) in entries {
-                folds.insert(name.clone(), read_fold(name, info, path)?);
+                let mut fold = read_fold(name, info, path)?;
+                if let Some(order) = param_order.get(name) {
+                    fold.fold_axis_rotation
+                        .iter_mut()
+                        .for_each(|p| keep_order(p, order.axis.as_deref()));
+                    fold.fold_limb_rotation
+                        .iter_mut()
+                        .for_each(|p| keep_order(p, order.limb.as_deref()));
+                }
+                folds.insert(name.clone(), fold);
             }
         }
         Some(_) => return Err(bad(path, "folds is not an object")),

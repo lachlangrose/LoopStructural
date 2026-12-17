@@ -580,17 +580,21 @@ fn model_scale(bbox: &BoundingBoxEntry) -> f64 {
         / 10.0
 }
 
+/// The tables of a frame, the coordinates that have data and the excluded rows of each
+/// coordinate.
+type FrameTables = (Vec<Data>, [bool; 3], [usize; 3]);
+
 /// Return the data tables of the 3 coordinates of a frame, the coordinates that have data and
-/// the count of excluded rows.
+/// the count of excluded rows of each coordinate.
 fn frame_tables(
     frame: &str,
     data: &PreparedData,
     transform: Option<&RigidTransform>,
     grid: &StructuredGrid3D,
-) -> Result<(Vec<Data>, [bool; 3], usize), ModelError> {
-    let mut excluded = 0;
+) -> Result<FrameTables, ModelError> {
+    let mut excluded = [0; 3];
     let mut tables = Vec::with_capacity(3);
-    for c in 0..3 {
+    for (c, slot) in excluded.iter_mut().enumerate() {
         let (mut table, n) = data_tables_with(frame, &coordinate_rows(data, c), transform, true)?;
         // Python (`add_data_to_interpolator`): the gradient rows stay gradient rows if the
         // coordinate has a normal row or 2 different values. Else they become normal rows.
@@ -601,7 +605,7 @@ fn frame_tables(
             let gradient = std::mem::take(&mut table.gradient.values);
             table.normal.values.extend(gradient);
         }
-        excluded += n;
+        *slot = n;
         tables.push(table);
     }
     let has_data: [bool; 3] = std::array::from_fn(|c| {
@@ -715,7 +719,8 @@ pub(crate) fn frame_instructions(
     if data.rows == 0 {
         return Err(error("no data".to_string()));
     }
-    let (tables, has_data, excluded) = frame_tables(frame, &data, transform.as_ref(), &grid)?;
+    let (tables, has_data, rows) = frame_tables(frame, &data, transform.as_ref(), &grid)?;
+    let excluded: usize = rows.iter().sum();
 
     // The orthogonal rows.
     orthogonality.scale = model_scale(bbox);
@@ -1163,8 +1168,9 @@ pub(crate) fn folded_instructions(
     // The coordinates 1 and 2 of a folded fold frame are FDI jobs.
     if let Some(mut orthogonality) = orthogonality.take() {
         orthogonality.scale = scale;
-        let (tables, has_data, n) = frame_tables(feature, &all, transform.as_ref(), &support)?;
-        excluded = excluded.max(n);
+        let (tables, has_data, rows) = frame_tables(feature, &all, transform.as_ref(), &support)?;
+        // Coordinate 0 has its excluded rows already. Add those of the coordinates 1 and 2.
+        excluded += rows[1] + rows[2];
         let reference = |c: usize| Reference::Feature(slots[c]);
         let mut orthogonal = fdi_orthogonal(&support, has_data, &orthogonality, reference);
         let nodes = support.nsteps.iter().product();

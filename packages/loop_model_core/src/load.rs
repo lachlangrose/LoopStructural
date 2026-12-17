@@ -592,8 +592,8 @@ fn saved_profile(report: &ProfileReport) -> SavedProfile {
             vec![
                 ("origin", origin),
                 ("wavelength", wavelength),
-                ("min", min),
-                ("max", max),
+                ("inflectionpointangle_min", min),
+                ("inflectionpointangle_max", max),
             ],
         ),
     };
@@ -657,8 +657,8 @@ fn profile_report(saved: &SavedProfile) -> Option<ProfileReport> {
         "TrigoFoldRotationAngleProfile" => RotationProfile::Trigonometric {
             origin: param("origin")?,
             wavelength: param("wavelength")?,
-            min: param("min")?,
-            max: param("max")?,
+            min: param("inflectionpointangle_min")?,
+            max: param("inflectionpointangle_max")?,
         },
         _ => return None,
     };
@@ -965,6 +965,21 @@ pub(crate) fn model_from_fields(
     let recipe = def.recipe_with(&values);
     let fault_names: Vec<String> = fault_indices.keys().cloned().collect();
     link_faults(&recipe, &indices, &fault_indices, &mut model)?;
+    // `link_faults` gives the fault order to slot 0 of a fold frame only. The build gives all
+    // three coordinates of the frame the same order, so the load does the same.
+    for slots in frame_slots.values() {
+        let order = match &model.features[slots[0]] {
+            Some(feature) => feature.order.clone(),
+            None => continue,
+        };
+        for &slot in &slots[1..] {
+            if let Some(Some(feature)) = model.features.get_mut(slot)
+                && feature.order != order
+            {
+                Arc::make_mut(feature).order = order.clone();
+            }
+        }
+    }
     let planes = abut_planes(def, &blocked)?;
     refresh_faults(
         &recipe,
@@ -993,6 +1008,54 @@ pub(crate) fn model_from_fields(
 mod tests {
     use super::*;
     use crate::mesh::field::FieldEval;
+
+    /// A trigonometric limb profile goes through the saved fold and the file, and the load
+    /// gives the same profile. The saved parameters have the Python names in the Python order.
+    #[test]
+    fn a_trigonometric_profile_round_trips_through_the_fields_file() {
+        use crate::fields_file::{load_solved_fields, write_solved_fields};
+        use crate::fold_fit::ProfileSource;
+        use crate::model::fold::{AxisSource, FoldReport, ProfileReport, RotationProfile};
+        let profile = RotationProfile::Trigonometric {
+            origin: 1.0,
+            wavelength: 2.0,
+            min: -0.3,
+            max: 0.4,
+        };
+        let report = FoldReport {
+            feature: "s0".into(),
+            frame: "s1".into(),
+            axis: AxisSource::Given([0.0, 1.0, 0.0]),
+            limb: ProfileReport {
+                source: ProfileSource::Supplied,
+                profile: profile.clone(),
+                angles: vec![10.0, 20.0],
+                coordinate: vec![0.0, 5.0],
+                svariogram: None,
+            },
+            invert_norm: false,
+        };
+        let saved = saved_fold(&report);
+        let limb = saved.fold_limb_rotation.as_ref().expect("limb");
+        let keys: Vec<&str> = limb.params.iter().map(|(k, _)| k.as_str()).collect();
+        assert_eq!(
+            keys,
+            [
+                "origin",
+                "wavelength",
+                "inflectionpointangle_min",
+                "inflectionpointangle_max"
+            ]
+        );
+        let folds = std::collections::BTreeMap::from([("s0".to_string(), saved)]);
+        let path =
+            std::env::temp_dir().join(format!("trigo_load_{}.fields.npz", std::process::id()));
+        write_solved_fields(&path, "d", &[], &folds).expect("write");
+        let read = load_solved_fields(&path, "d").expect("read");
+        std::fs::remove_file(&path).expect("remove");
+        let back = fold_report_of("s0", "s1", &read.folds["s0"]).expect("report");
+        assert_eq!(back.limb.profile, profile);
+    }
 
     /// Load the field of the foliation `a`. The foliation `b` has no field. Each of them is
     /// the feature of one group. The unconformity is an onlap: it gives no cut.

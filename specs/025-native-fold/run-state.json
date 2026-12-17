@@ -350,7 +350,7 @@
     ]
   },
   "findings": {
-    "found": 32,
+    "found": 38,
     "rejected": 0,
     "dropped": 0,
     "fixed": 7,
@@ -382,5 +382,14 @@
       "review 9-11 minor 1: a loaded fold report always has source Fitted{converged:true}, also for a supplied profile (fields file has no source field); note in verification.md"
     ]
   },
-  "pending_fixes": []
+  "pending_fixes": [],
+  "end_review": {
+    "model": "opus",
+    "range": "f2eb962d..d233ed1d",
+    "verdict": "changes needed",
+    "blocker": 0,
+    "major": 2,
+    "minor": 4,
+    "verifiers": "none (no blocker)"
+  }
 }

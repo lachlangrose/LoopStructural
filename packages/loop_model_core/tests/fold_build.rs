@@ -1226,6 +1226,64 @@ mod s5 {
         assert!(engine.evaluate_fold_frame("g", 0, &[1.0; 3]).is_err());
     }
 
+    /// A fold frame is the only name that `evaluate_fold_frame` accepts, with a folded fold
+    /// frame. A folded foliation gives `UnsupportedEvents`, as `fold_report` does for a frame.
+    #[test]
+    fn s5_evaluate_fold_frame_refuses_a_folded_foliation() {
+        let (engine, _) = updated(&fold_root());
+        assert!(matches!(
+            engine.evaluate_fold_frame("s0", 0, &[1.0; 3]),
+            Err(ModelError::UnsupportedEvents { .. })
+        ));
+        assert!(
+            engine
+                .evaluate_fold_frame("s1", 0, &[500.0, 500.0, 250.0])
+                .is_ok()
+        );
+    }
+
+    /// A folded function builds on a mesh whatever its type. A group in interfaces mode
+    /// blocks it with no type as it does with `DFI`.
+    #[test]
+    fn s5_a_folded_function_with_no_type_is_a_mesh_function_in_interfaces_mode() {
+        let blocked = |type_key: Option<&str>| {
+            let mut folded = folded_entry("s0", "s1");
+            folded.as_object_mut().expect("entry").remove("data_source");
+            match type_key {
+                Some(t) => folded["settings"]["interpolatortype"] = json!(t),
+                None => {
+                    folded["settings"]
+                        .as_object_mut()
+                        .expect("settings")
+                        .remove("interpolatortype");
+                }
+            }
+            let mut root = recipe_of(&[folded, frame_entry("s1")]);
+            let mut rows = Vec::new();
+            for (kind, z) in [("base", 300.0), ("top", 500.0)] {
+                for x in [100.0, 500.0, 900.0] {
+                    rows.push(json!(["p", kind, x, 500.0, z, null, null, null]));
+                }
+            }
+            for x in [100.0, 500.0, 900.0] {
+                rows.push(json!(["p", "orientation", x, 500.0, 400.0, 0, 0, 1]));
+            }
+            let columns = ["unit", "kind", "X", "Y", "Z", "nx", "ny", "nz"];
+            let model = &mut root["model"];
+            model["history"] = json!([
+                {"kind": "unit", "name": "p",
+                 "group": {"name": "m", "feature": "s0", "mode": "interfaces"}},
+                {"kind": "unit", "name": "q"},
+            ]);
+            model["data_source"] = inline(&columns, rows);
+            let (_, report) = updated(&root);
+            report.blocked
+        };
+        let dfi = blocked(Some("DFI"));
+        assert!(dfi.contains(&"s0".to_string()), "{dfi:?}");
+        assert_eq!(blocked(None), dfi);
+    }
+
     /// Scenario 3: `av_fold_axis` gives the mean of the lineations of the data.
     #[test]
     fn s5_the_mean_lineation_is_the_axis() {

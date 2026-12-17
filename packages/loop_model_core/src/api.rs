@@ -942,7 +942,8 @@ mod engine {
         /// Return the values of one coordinate (0, 1 or 2) of a built fold frame at world
         /// points. `points` holds `x y z` for each point.
         ///
-        /// A coordinate above 2 gives `UnknownFeature`. A frame that is not built gives
+        /// A coordinate above 2 gives `UnknownFeature`. A name that is not a fold frame or a
+        /// folded fold frame gives `UnsupportedEvents`. A frame that is not built gives
         /// `Instructions` ("call update").
         pub fn evaluate_fold_frame(
             &self,
@@ -953,6 +954,15 @@ mod engine {
             if !self.order.iter().any(|n| n == frame) {
                 return Err(ModelError::UnknownFeature {
                     name: frame.to_string(),
+                });
+            }
+            let is_frame = match self.fold_role(frame)? {
+                FoldRole::Frame => true,
+                FoldRole::Folded { three, .. } => three,
+            };
+            if !is_frame {
+                return Err(ModelError::UnsupportedEvents {
+                    events: vec![frame.to_string()],
                 });
             }
             if coordinate > 2 {

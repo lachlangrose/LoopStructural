@@ -45,12 +45,17 @@ const NO_SETTINGS: ScalarSettings = ScalarSettings {
     tpw: None,
 };
 
-/// Return the class of the method of a group function. A feature with no type uses FDI.
+/// Return the class of the method of a group function. A feature with no type uses FDI. A
+/// folded feature (a folded foliation, a folded fold frame or a foliation with a `fold`
+/// block) always builds on a mesh (OP2), whatever its type.
 pub(crate) fn method_class(recipe: &Recipe, function: &str) -> MethodClass {
     let mut features = recipe.model.features.iter().flatten();
     let method = match features.find(|f| f.name() == function) {
+        Some(Feature::Foliation(e)) if e.fold.is_some() => return MethodClass::Mesh,
+        Some(Feature::FoldedFoliation(_) | Feature::FoldedFoldFrame(_)) => {
+            return MethodClass::Mesh;
+        }
         Some(Feature::Foliation(e)) => e.settings.as_ref().and_then(|s| s.interpolatortype),
-        Some(Feature::FoldedFoliation(e)) => e.settings.as_ref().and_then(|s| s.interpolatortype),
         _ => None,
     };
     match method {
