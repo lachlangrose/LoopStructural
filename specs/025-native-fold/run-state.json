@@ -1,0 +1,416 @@
+{
+  "spec": "025-native-fold",
+  "worktree": "/Users/lgrose/dev/LoopStructural-rs-025",
+  "branch": "feat/025-native-fold",
+  "review_mode": "wave",
+  "start_commit": "f2eb962d",
+  "waves": [
+    {
+      "wave": 1,
+      "base": "f2eb962d",
+      "commit": "5a8e5dfd"
+    },
+    {
+      "wave": 2,
+      "base": "5a8e5dfd",
+      "commit": "6cafafa5",
+      "review": "pass"
+    },
+    {
+      "wave": 3,
+      "base": "6cafafa5",
+      "commit": "8f459d0b",
+      "review": "pass"
+    },
+    {
+      "wave": 4,
+      "base": "f4ba36bb",
+      "commit": "8668a2f1",
+      "review": "pass (after fix 6379b68b)",
+      "fix_commit": "6379b68b"
+    },
+    {
+      "wave": 5,
+      "base": "6379b68b",
+      "commit": "15077562",
+      "review": "pass (T005 fix closed in wave 6 review)"
+    },
+    {
+      "wave": 6,
+      "base": "15077562",
+      "commit": "e26cbbeb",
+      "t006_commit": "58f19e6d",
+      "review": "changes needed (1 major: T039 faulted displacement test compares 2 places; fix after T036 when it can run)"
+    },
+    {
+      "wave": 7,
+      "base": "e26cbbeb",
+      "commit": "e8561655",
+      "review": "pass"
+    },
+    {
+      "wave": 8,
+      "base": "e8561655",
+      "commit": "95edb7b3",
+      "review": "pass"
+    },
+    {
+      "wave": 9,
+      "base": "95edb7b3",
+      "commit": "5f3ad374",
+      "review": "pass (combined 9-11)"
+    },
+    {
+      "wave": 10,
+      "base": "5380dd91",
+      "commit": "c5fd8873",
+      "review": "pass (combined 9-11)"
+    },
+    {
+      "wave": 11,
+      "base": "c5fd8873",
+      "commit": "70fa540e",
+      "review": "pass (combined 9-11)"
+    },
+    {
+      "wave": 12,
+      "base": "f44b1cdf",
+      "commit": "454d44a9",
+      "review": "n/a (docs)"
+    },
+    {
+      "wave": 13,
+      "base": "6877039e",
+      "commit": "e4fbbe31",
+      "review": "end review done"
+    }
+  ],
+  "runs": {
+    "T001": [
+      {
+        "model": "sonnet",
+        "result": "pass (2 D1 facts differ, asked manager)"
+      }
+    ],
+    "T002": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      },
+      {
+        "model": "sonnet",
+        "result": "pass (retry: 2 stale weight tests after T003)"
+      }
+    ],
+    "T009": [
+      {
+        "model": "haiku",
+        "result": "pass"
+      }
+    ],
+    "T010": [
+      {
+        "model": "haiku",
+        "result": "pass"
+      }
+    ],
+    "T014": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T028": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T003": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T011": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T015": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T016": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      },
+      {
+        "model": "sonnet",
+        "result": "pass (retry: tolerances by maintainer decision)"
+      }
+    ],
+    "T017": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T018": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T023": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T004": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T007": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T012": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      },
+      {
+        "model": "sonnet",
+        "result": "pass (review fix)"
+      }
+    ],
+    "T013": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T019": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T021": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T024": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T030": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      },
+      {
+        "model": "sonnet",
+        "result": "pass (review fix)"
+      }
+    ],
+    "T031": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T037": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T042": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T008": [
+      {
+        "model": "haiku",
+        "result": "pass"
+      }
+    ],
+    "T020": [
+      {
+        "model": "sonnet",
+        "result": "blocked (test tolerance; maintainer loosened T016 tolerances)"
+      }
+    ],
+    "T005": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      },
+      {
+        "model": "sonnet",
+        "result": "pass (review fix: gauss4 keys)"
+      }
+    ],
+    "T022": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T025": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T034": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T038": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T006": [
+      {
+        "model": "sonnet",
+        "result": "blocked (T005 test bug), pass after T005 retry"
+      }
+    ],
+    "T026": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T029": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T039": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      },
+      {
+        "model": "sonnet",
+        "result": "pass (retry: displacement check)"
+      }
+    ],
+    "T027": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T032": [
+      {
+        "model": "sonnet",
+        "result": "pass (also removed the temporary allows in instructions/fold.rs and mod.rs, by orchestrator permission)"
+      }
+    ],
+    "T033": [
+      {
+        "model": "sonnet",
+        "result": "failed (build arms done; 7 fold_build, unconformity, observations, golden failures, see triage)"
+      }
+    ],
+    "T035": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T036": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      },
+      {
+        "model": "sonnet",
+        "result": "pass (fix: stale folded fold frame)"
+      }
+    ],
+    "T041": [
+      {
+        "model": "sonnet",
+        "result": "blocked (12 new pytest failures, stale test)"
+      },
+      {
+        "model": "sonnet",
+        "result": "pass (test fix, plan gap)"
+      }
+    ]
+  },
+  "findings": {
+    "found": 40,
+    "rejected": 0,
+    "dropped": 0,
+    "fixed": 13,
+    "open_minor": [
+      "T028: instructions.rs folded-frame test only checks not Blocked; add exact assertion after T029",
+      "T011: unknown-key test checks model.features[ path, not <feature>.settings.limb_profile (serde error first)",
+      "T011: case 6 fold frame s3 has no history event before the fold event",
+      "T018: assert_rel uses max(|x|,1) so small c0 gets absolute tol; cases 1,2 could use 1e-9 rel",
+      "T018: case 6 comment should say the wavelength 2552.2255 is given, not from the S-variogram",
+      "T003: formatter blank line after module docstring in 2 files",
+      "T024: frame.rs imports column from fault.rs (modules import each other); move column to rows.rs",
+      "T037: faulted_fold data file is model_data.csv (converter name), not data.csv",
+      "T007: regenerate on arm64 changed ex_fold_3 data.csv last digits and recipe uuids (not FR-021)",
+      "T038: orthogonal compared by count only (all fixtures empty)",
+      "T038: same_within is absolute below 1",
+      "T038: SC-003 guess taken from recipe limb_wl when set",
+      "T022: inf points dropped (Python check_finite fails); w setter order edge cases",
+      "T025: fold_mesh_order doc about default method name",
+      "T039: re-solve tier has no misfit check (ids, surfaces, NaN masks only)",
+      "T026: FoldKeys allow(dead_code) check after T027",
+      "T026: no tests for no-data frame, frame with faults, P2 frame",
+      "T029: buildable_foliation doc line badly joined",
+      "T005: check_element_block does not check key element against Rust row element",
+      "T027: with both fold_axis and av_fold_axis Python uses the mean lineation (av overwrites); plan D5 and code use fold_axis (report to maintainer)",
+      "T027: no unit tests for fault restore, Blocked frame block, fold block name, b2 buffer override of folded fold frame",
+      "T027: folded fold frame builds coordinate 0 tables twice (no wrong result)",
+      "T032: fold_report errors on stale stored fold (sent to T033 for scenario 5)",
+      "T032: fold_report on a foliation with frame block gives Blocked, not UnsupportedEvents",
+      "review 9-11 minor 1: a loaded fold report always has source Fitted{converged:true}, also for a supplied profile (fields file has no source field); note in verification.md",
+      "recheck: fields_file.rs:528 params placeholder text.replace could match another '{}' string when params is empty (negligible)",
+      "recheck: no test covers the Foliation-with-fold-block branch of method_of/method_class",
+      "plan gap: tests/unit/modelling/test_fold_constraint_frames.py pli_fold expectation was stale after FR-021; fixed in T041 (checks the effective row)"
+    ]
+  },
+  "pending_fixes": [],
+  "end_review": {
+    "model": "opus",
+    "range": "f2eb962d..d233ed1d",
+    "verdict": "changes needed",
+    "blocker": 0,
+    "major": 2,
+    "minor": 4,
+    "verifiers": "none (no blocker)",
+    "fixed": "all 6 (0c2d96cc, plus method_of 6877039e)",
+    "recheck": "pass (sonnet), 2 optional minors"
+  }
+}

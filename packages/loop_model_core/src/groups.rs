@@ -29,6 +29,7 @@ pub(crate) fn snapshot_groups(
                 feature: indices.get(&g.function).copied(),
                 ids: g.units.iter().map(|u| u.id).collect(),
                 boundaries,
+                path: g.path.clone(),
             }
         })
         .collect()
@@ -46,6 +47,7 @@ mod tests {
             name: name.to_string(),
             function: function.to_string(),
             declared: false,
+            path: Vec::new(),
             units: ids
                 .iter()
                 .map(|&id| HistoryUnit {
@@ -76,6 +78,7 @@ mod tests {
             basement: None,
             levels: Vec::new(),
             positions: BTreeMap::new(),
+            domains: BTreeMap::new(),
         }
     }
 

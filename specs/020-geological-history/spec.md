@@ -267,10 +267,17 @@ and 1 fault; check the impact report and the solved features.
 
 - **FR-001** (story 1): The recipe MUST hold one ordered history of events,
   oldest first: basement, unit, unconformity, fault, fold and intrusion.
+  [Amended by spec 026 (cascade), 2026-12-17: a domain fault event is a new, optional event
+  kind. It names its declared domain fault, a `positive` list and a `negative`
+  list of older events. An older event in no list or in both lists, or a list
+  item that is not older, is a load error. Spec 026 FR-005, FR-017 and FR-019
+  have the tasks.]
 - **FR-002** (story 1): The history MUST be part of a new recipe version 3.
   The model MUST read and save version 3 only.
 - **FR-003** (story 1): The model MUST derive the groups from the history. A
   group MUST be the longest run of units with no unconformity between them.
+  [Amended by spec 026 (cascade), 2026-12-17: the end of a list of a domain fault event also
+  ends a group. A group does not hold units of both lists (spec 026 FR-020).]
 - **FR-004** (story 1): Each group MUST have exactly one group function. The
   user MAY give its settings, or name a feature that the recipe declares.
 - **FR-005** (story 1): A feature MUST serve one group only.
@@ -293,6 +300,10 @@ and 1 fault; check the impact report and the solved features.
   values at these points. The report MUST give their spread.
 - **FR-011** (story 1): The snapshot MUST give the unit at each point by a
   lookup. The top unit is open above. The basement is below the lowest group.
+  [Amended by spec 026 (cascade), 2026-12-17: with a domain fault event, each side has its own
+  column. A point gets the unit of the column of its side. A point on the zero
+  surface of the domain fault gets the positive side. Unit names and ids are
+  unique across both columns (spec 026 FR-015, FR-022).]
 - **FR-012** (story 1): A point on a contact MUST get the unit above the
   contact (the younger unit).
 - **FR-013** (story 1): The snapshot MUST give the value of each boundary.
@@ -305,10 +316,16 @@ and 1 fault; check the impact report and the solved features.
   fault in an earlier level (an older fault displaces a younger one), at
   load and at each edit. Two faults of one level stay accepted. Spec 022 has
   the task.]
+  [Amended by spec 026 (cascade), 2026-12-17: also, a stated relation (displaces, abuts,
+  splays) between a fault of the positive list and a fault of the negative
+  list of one domain fault event is a load error that names both faults and
+  the domain fault. Spec 026 has the task.]
 - **FR-016** (story 2): The restore order of a feature MUST follow the stated
   relations between faults, then the order of the history.
 - **FR-017** (story 2): A structural event between two units of the same group
   MUST give an error.
+  [Amended by spec 026 (cascade), 2026-12-17: a domain fault event between two units of one
+  group gives this error too (spec 026).]
 - **FR-018** (story 2): Folds and intrusions MUST be events of the model graph.
   This spec does not build them.
 - **FR-019** (story 3): The model MUST support edits of the history and MUST
@@ -316,10 +333,15 @@ and 1 fault; check the impact report and the solved features.
 - **FR-020** (story 1): The model MUST add a basement below the lowest group
   by default. The user MUST be able to turn it off, and to give it a name and
   a colour.
+  [Amended by spec 026 (cascade), 2026-12-17: with a domain fault event, there is one shared
+  basement, below the lowest group of each side (spec 026 FR-022).]
 - **FR-021** (story 1): The model MUST own the version 3 recipe schema and MUST
   check each recipe against it.
 - **FR-022** (story 1): A converter outside the model MUST convert a version 2
   recipe to a version 3 recipe.
+  [Amended by spec 026 (cascade), 2026-12-17: the converter keeps each version 2 domain fault
+  as a free feature with its explicit `cut_by` entries. It makes no domain
+  fault event (spec 026 FR-023).]
 - **FR-023** (story 1): The test recipes of specs 016 to 019 MUST be converted
   to version 3.
 - **FR-024** (story 1): A group that names no feature MUST get a group function
@@ -334,6 +356,11 @@ and 1 fault; check the impact report and the solved features.
   be the top boundary of the group below it, and it MUST limit the group above
   it. The cuts MUST be the same as those of the Python model for the same
   geology.
+  [Amended by spec 026 (cascade), 2026-12-17: for FR-025 to FR-027: an older event in one list
+  of a domain fault event acts only on the features of that list, on its side.
+  Events younger than the domain fault event act on both sides. A younger
+  fault displaces the domain fault and a younger erode unconformity truncates
+  it, as for a fault (spec 026 FR-015, FR-021).]
 - **FR-028** (story 1): The observations MUST come from a table of the model,
   from a table of a unit event, or from both. The model MUST merge them.
 - **FR-029** (story 1): A group function MUST get its data rows only from the
@@ -381,7 +408,8 @@ and 1 fault; check the impact report and the solved features.
 
 - The build of faults, folds and intrusions. Specs 019 and later build them.
 - Growth faults (a fault that moves while a group is deposited).
-- Lateral facies changes and a column for each domain.
+- Lateral facies changes. [Amended by spec 026 (cascade), 2026-12-17: a column for each side of
+  a domain fault event is in spec 026.]
 - The Python view over the history.
 - A model read of version 2 recipes, and a Python 1.x read of version 3
   recipes.

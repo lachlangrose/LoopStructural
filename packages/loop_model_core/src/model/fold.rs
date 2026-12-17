@@ -1,5 +1,7 @@
 //! Fold geometry: rotation profiles and the fold directions at points.
 
+#[cfg(feature = "recipe")]
+use crate::fold_fit::{ProfileSource, Semivariogram};
 use crate::model::ModelSnapshot;
 use crate::model::build::{Alignment, Reference};
 use loop_common_core::evaluate::VectorEvaluator;
@@ -60,6 +62,50 @@ pub struct FoldSpec {
     pub scale: [f64; 2],
     pub axis: FoldAxis,
     pub limb: RotationProfile,
+    pub invert_norm: bool,
+}
+
+/// How the fold axis was found.
+#[cfg(feature = "recipe")]
+#[derive(Debug, Clone, PartialEq)]
+pub enum AxisSource {
+    /// The `fold_axis` key.
+    Given([f64; 3]),
+    /// The mean of the intersection lineations (`av_fold_axis`).
+    MeanLineation([f64; 3]),
+    /// An axis rotation profile against frame coordinate 1.
+    Rotation(ProfileReport),
+}
+
+/// One rotation profile and its data.
+#[cfg(feature = "recipe")]
+#[derive(Debug, Clone, PartialEq)]
+pub struct ProfileReport {
+    /// How the profile was found.
+    pub source: ProfileSource,
+    /// The profile with its parameters.
+    pub profile: RotationProfile,
+    /// The rotation angles at the data points, in degrees.
+    pub angles: Vec<f64>,
+    /// The frame coordinate at the data points.
+    pub coordinate: Vec<f64>,
+    /// `None` for a supplied profile or a loaded model.
+    pub svariogram: Option<Semivariogram>,
+}
+
+/// The fold of one folded feature after a build or a load.
+#[cfg(feature = "recipe")]
+#[derive(Debug, Clone, PartialEq)]
+pub struct FoldReport {
+    /// The name of the folded feature.
+    pub feature: String,
+    /// The name of its fold frame.
+    pub frame: String,
+    /// How the fold axis was found.
+    pub axis: AxisSource,
+    /// The limb rotation profile.
+    pub limb: ProfileReport,
+    /// True if the normal of the fold is inverted.
     pub invert_norm: bool,
 }
 

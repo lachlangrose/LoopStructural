@@ -93,6 +93,7 @@ fn group(feature: Option<usize>, ids: Vec<i64>, boundaries: Vec<f64>) -> Group {
         feature,
         ids,
         boundaries,
+        path: Vec::new(),
     }
 }
 

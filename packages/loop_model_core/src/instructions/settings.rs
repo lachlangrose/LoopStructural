@@ -24,6 +24,8 @@ pub(crate) struct SharedSettings<'a> {
     pub solver_kwargs: Option<&'a SolverKwargs>,
     pub position_tolerance: bool,
     pub model_position_tolerance: bool,
+    /// Accept solver "lu" (fold frames and folded features, spec 025 FR-013).
+    pub allow_lu: bool,
 }
 
 /// The settings after the check, with the defaults applied.
@@ -80,6 +82,7 @@ pub(crate) fn check_shared(
     if let Some(solver) = s.solver
         && solver != "cg"
         && solver != "native"
+        && !(solver == "lu" && s.allow_lu)
     {
         return Err(error(format!("the setting solver = {solver} is not valid")));
     }
@@ -173,4 +176,43 @@ pub(crate) fn solve_settings(
                 .map(|v| ("atol".to_string(), SettingValue::Float(v))),
         )
         .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The settings of a feature that has the solver `lu`.
+    fn lu_settings(allow_lu: bool) -> SharedSettings<'static> {
+        SharedSettings {
+            method: InterpolatorType::FDI,
+            cgw: None,
+            cpw: None,
+            npw: None,
+            gpw: None,
+            tpw: None,
+            ipw: None,
+            regularisation: &[],
+            tol: None,
+            nelements: None,
+            buffer: None,
+            solver: Some("lu"),
+            solver_kwargs: None,
+            position_tolerance: false,
+            model_position_tolerance: false,
+            allow_lu,
+        }
+    }
+
+    /// The solver `lu` is valid with `allow_lu` and gives the present error without it.
+    #[test]
+    fn lu_needs_allow_lu() {
+        assert!(check_shared("f", &lu_settings(true)).is_ok());
+        let error = check_shared("f", &lu_settings(false)).unwrap_err();
+        assert!(
+            error
+                .to_string()
+                .contains("the setting solver = lu is not valid")
+        );
+    }
 }

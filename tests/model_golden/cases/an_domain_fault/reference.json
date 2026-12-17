@@ -1,0 +1,35 @@
+{
+  "box_size": 1000.0,
+  "case": "an_domain_fault",
+  "data_sha256": "00c9ccc0ff4cc919736405a0d41f14460fb507f0ad926c8e762cf76c187bc9b5",
+  "engine": "python",
+  "provenance": {
+    "LoopStructural": "1.12.0",
+    "commit": "71bdc3bfbb71939cfeaf4a26e0ece80301bd7751",
+    "computer": {
+      "cpu": "arm",
+      "machine": "arm64"
+    },
+    "dirty": true,
+    "numpy": "2.4.6",
+    "os": "macOS-15.6.1-arm64-arm-64bit-Mach-O",
+    "python": "3.13.2",
+    "scipy": "1.18.0",
+    "threads": {
+      "MKL_NUM_THREADS": null,
+      "OMP_NUM_THREADS": null,
+      "OPENBLAS_NUM_THREADS": null,
+      "RAYON_NUM_THREADS": null,
+      "cpu_count": 10
+    }
+  },
+  "reason": "spec 026: domain fault and region references",
+  "recipe_sha256": "5c39dddd338d2297cae1dd4a25870dd67427305016611b229eb66f9b40138bff",
+  "reference_sha256": "00a7f7b18e9a6f10da7f1eb538677b044381a3aca2bee0ce4e8eebeba48a0d7c",
+  "schema": "LoopStructural.ModelGoldenReference",
+  "source": "analytic",
+  "tags": [
+    "fault"
+  ],
+  "version": 1
+}

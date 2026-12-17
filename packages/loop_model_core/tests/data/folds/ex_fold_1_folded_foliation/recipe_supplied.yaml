@@ -1,0 +1,71 @@
+schema: LoopStructural.GeologicalModelRecipe
+version: 3
+model:
+  bounding_box:
+    local_origin:
+    - 0.0
+    - 0.0
+    - 5000.0
+    local_rotation:
+    - - 1.0
+      - 0.0
+      - 0.0
+    - - 0.0
+      - 1.0
+      - 0.0
+    - - 0.0
+      - 0.0
+      - 1.0
+    maximum:
+    - 10000.0
+    - 7000.0
+    - 10000.0
+    nsteps:
+    - 31
+    - 22
+    - 16
+    origin:
+    - 0.0
+    - 0.0
+    - 5000.0
+  data_source:
+    kind: reference
+    path: data.csv
+  history: []
+  features:
+  - kind: fold_frame
+    cut_by: []
+    faults: []
+    name: s1
+    regions: []
+    settings:
+      buffer: 0.5
+      interpolatortype: PLI
+      nelements: 10000.0
+  - kind: folded_foliation
+    cut_by: []
+    faults: []
+    fold_frame: s1
+    name: s0
+    regions: []
+    settings:
+      buffer: 0.5
+      cpw: 1.0
+      fold_axis:
+      - -6.51626577e-06
+      - -0.500013645
+      - -0.866017526
+      interpolatortype: DFI
+      invert_fold_norm: false
+      limb_wl: 12000.0
+      nelements: 10000.0
+      npw: 1.0
+      regularisation: 1.0
+      svario: true
+      tol: 1.0e-06
+      limb_profile:
+        type: FOURIER_SERIES
+        c0: 0.04631459641410913
+        c1: -0.5879990798616123
+        c2: -0.9754442789373876
+        w: 10692.122812019668

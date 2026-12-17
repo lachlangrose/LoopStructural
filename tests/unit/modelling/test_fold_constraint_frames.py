@@ -9,7 +9,6 @@ import itertools
 
 import numpy as np
 import pytest
-from LoopStructural.common.supports import P2TetMesh, StructuredGrid, TetMesh
 from loop_interpolation import (
     DiscreteFoldInterpolator,
     FDFoldInterpolator,
@@ -21,8 +20,10 @@ from loop_interpolation import (
 from loop_interpolation import _discrete_fold_interpolator as pli_module
 from loop_interpolation import _fd_fold_interpolator as fdi_module
 from loop_interpolation import _p2_fold_interpolator as p2_module
+from loop_interpolation._measure import element_volume_factors
 from loop_interpolation._quadrature import tet_quadrature_points
 
+from LoopStructural.common.supports import P2TetMesh, StructuredGrid, TetMesh
 from tests.fixtures.coordinate_frames import (
     ANCHORS,
     ROTATIONS_DEG,
@@ -217,9 +218,8 @@ def test_fold_rows_follow_curved_directions_pli_p2(frame_case, family, monkeypat
     direction = _expected_local_directions(interpolator, fold, local_samples)["fold orientation"]
     if family == "pli_fold":
         gradients = support.get_element_gradients(np.arange(support.n_elements))
-        nodes = support.nodes[support.get_elements()[np.arange(support.n_elements)]]
-        volume = np.abs(np.linalg.det(nodes[:, 1:, :] - nodes[:, 0, None, :])) / 6
-        expected = volume[:, None] * np.einsum("ij,ijk->ik", direction, gradients)
+        # The measure weight is on the row weight, not in A (spec 025 FR-021).
+        expected = np.einsum("ij,ijk->ik", direction, gradients)
     else:
         _, tet_index, _ = tet_quadrature_points(
             support.nodes, support.elements, _sample_rule(family)
@@ -233,6 +233,14 @@ def test_fold_rows_follow_curved_directions_pli_p2(frame_case, family, monkeypat
     assert len(actual) == 1
     assert actual[0].shape == expected.shape
     np.testing.assert_allclose(actual[0], expected, rtol=0, atol=1e-10)
+    if family == "pli_fold":
+        # effective row = row * row weight = w * (measure / reference measure) * unweighted row
+        weights = [call["w"] for call in calls if call["name"] == "fold orientation"]
+        assert len(weights) == 1
+        factors = element_volume_factors(support)
+        effective = actual[0] * weights[0][:, None]
+        expected_effective = 10.0 * factors[:, None] * expected  # fold_orientation default 10.0
+        np.testing.assert_allclose(effective, expected_effective, rtol=0, atol=1e-10)
 
 
 @pytest.mark.parametrize("family", FOLD_FAMILIES)

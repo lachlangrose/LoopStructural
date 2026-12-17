@@ -183,6 +183,7 @@ fn event_name(event: &HistoryEvent) -> String {
         HistoryEvent::Unit(u) => u.name.clone(),
         HistoryEvent::Unconformity(u) => u.name.clone(),
         HistoryEvent::Fault(f) => f.feature.clone(),
+        HistoryEvent::DomainFault(f) => f.feature.clone(),
         HistoryEvent::Fold(f) => f.name.clone(),
         HistoryEvent::Intrusion(i) => i.name.clone(),
     }

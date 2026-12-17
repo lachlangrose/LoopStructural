@@ -1,0 +1,36 @@
+{
+  "box_size": 1000.0,
+  "case": "an_regions",
+  "data_sha256": "397fea2cfd0167a9b21bed86aee5c8d60d28b3480c821dd828332e682ccaa405",
+  "engine": "python",
+  "provenance": {
+    "LoopStructural": "1.12.0",
+    "commit": "b5292b4c947bf269040ce3f7e9b120aa012c399f",
+    "computer": {
+      "cpu": "arm",
+      "machine": "arm64"
+    },
+    "dirty": true,
+    "numpy": "2.4.6",
+    "os": "macOS-15.6.1-arm64-arm-64bit-Mach-O",
+    "python": "3.13.2",
+    "scipy": "1.18.0",
+    "threads": {
+      "MKL_NUM_THREADS": null,
+      "OMP_NUM_THREADS": null,
+      "OPENBLAS_NUM_THREADS": null,
+      "RAYON_NUM_THREADS": null,
+      "cpu_count": 10
+    }
+  },
+  "reason": "spec 026: an_regions source dips along x (FR-009 needs a horizontal gradient)",
+  "recipe_sha256": "e072741f2a5c87bf9292ca220d18b846970b10f333640951e704e6f9bcde11f5",
+  "reference_sha256": "a90fdeafce53f992ad43d1c41c66e651038a152348cd87ab75b6b1d28a53a87f",
+  "schema": "LoopStructural.ModelGoldenReference",
+  "source": "analytic",
+  "tags": [
+    "fault",
+    "region"
+  ],
+  "version": 1
+}

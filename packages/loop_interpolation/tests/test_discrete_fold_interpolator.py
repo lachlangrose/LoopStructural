@@ -5,6 +5,7 @@ import numpy as np  # noqa: I001
 import pytest
 from LoopStructural.common.supports._3d_structured_tetra import TetMesh
 from loop_interpolation._discrete_fold_interpolator import DiscreteFoldInterpolator
+from loop_interpolation._measure import element_volume_factors
 from loop_interpolation._p1interpolator import P1Interpolator
 
 
@@ -285,23 +286,26 @@ class TestDiscreteFoldInterpolatorConstraintWeighting:
             deformed_normal=rng.random((support.n_elements, 3)),
         )
 
+        # no setup_interpolator() here: it would already add a default set of fold constraints
         interpolator = DiscreteFoldInterpolator(support, fold=fold)
-        interpolator.setup_interpolator(
-            data_points=np.array([[1.0, 1.0, 1.0]]),
-            data_values=np.array([1.0]),
-        )
-
-        # Add constraints with different weights
+        weights = {"fold orientation": 10.0, "fold axis": 5.0, "fold normalisation": 2.0}
         interpolator.add_fold_constraints(
-            fold_orientation=10.0,
-            fold_axis_w=5.0,
+            fold_orientation=weights["fold orientation"],
+            fold_axis_w=weights["fold axis"],
             fold_regularisation=None,
-            fold_normalisation=None,
+            fold_normalisation=weights["fold normalisation"],
         )
 
-        # Constraints should be added (hard to verify exact values,
-        # but we can at least check it doesn't crash)
-        assert True
+        factors = element_volume_factors(support)
+        # the factors must differ between elements, or the check below proves nothing
+        assert np.ptp(factors) > 0
+        for name, weight in weights.items():
+            constraint = interpolator.constraints[name]
+            # w = weight * fold_x * element_volume_factors(support); fold_x is 1 (no mask)
+            np.testing.assert_allclose(constraint["w"], weight * factors)
+            # each row is normalised to unit length
+            row_norms = np.linalg.norm(constraint["matrix"].toarray(), axis=1)
+            np.testing.assert_allclose(row_norms, 1.0)
 
 
 class TestDiscreteFoldInterpolatorAllElements:
@@ -340,7 +344,9 @@ class TestDiscreteFoldInterpolatorAllElements:
             mask_fn=lambda xyz: xyz[:, 0] < 1.0,
         )
         w = np.asarray(masked.constraints["fold orientation"]["w"])
-        expected = np.where(support.barycentre[:, 0] < 1.0, 0.0, 10.0)
+        factors = element_volume_factors(support)
+        # w = weight * fold_x * element_volume_factors(support); fold_x is 0 on masked rows
+        expected = np.where(support.barycentre[:, 0] < 1.0, 0.0, 10.0 * factors)
         assert np.array_equal(w, expected)
 
     def test_step_parameter_has_been_removed(self):

@@ -771,9 +771,11 @@ fn remove_feature(def: &mut Definition, name: &str) -> Result<Effects, ModelErro
     if let Some(features) = &mut section.features {
         features.retain(|f| f.name() != name);
     }
-    section
-        .history
-        .retain(|e| !matches!(e, HistoryEvent::Fault(f) if f.feature == name));
+    section.history.retain(|e| match e {
+        HistoryEvent::Fault(f) => f.feature != name,
+        HistoryEvent::DomainFault(f) => f.feature != name,
+        _ => true,
+    });
     let target = DataTarget::Feature(name.to_string());
     def.tables.remove(&target);
     def.written_nan.remove(&target);

@@ -92,6 +92,57 @@ impl From<GridField> for SupportField {
     }
 }
 
+impl SupportField {
+    /// Return the value at `p`. Outside the support, return the value at the nearest
+    /// point of the box of the support nodes, shrunk by 1e-9 of its largest side.
+    /// Return NaN for NaN input.
+    pub fn value_extended(&self, p: [f64; 3]) -> f64 {
+        let v = FieldEval::value(self, p);
+        if !v.is_nan() {
+            return v;
+        }
+        let (lo, hi, frame) = match self {
+            Self::Grid(f) => {
+                let g = &f.grid;
+                let a: [f64; 3] = std::array::from_fn(|i| g.origin[i]);
+                let b: [f64; 3] = std::array::from_fn(|i| {
+                    g.origin[i] + (g.nsteps[i] as f64 - 1.0) * g.step_vector[i]
+                });
+                (
+                    std::array::from_fn(|i| a[i].min(b[i])),
+                    std::array::from_fn(|i| a[i].max(b[i])),
+                    f.frame,
+                )
+            }
+            Self::Tetra(f) => {
+                let mut lo = [f64::INFINITY; 3];
+                let mut hi = [f64::NEG_INFINITY; 3];
+                for n in f.support.nodes() {
+                    for i in 0..3 {
+                        lo[i] = lo[i].min(n[i]);
+                        hi[i] = hi[i].max(n[i]);
+                    }
+                }
+                (lo, hi, f.support.frame().copied())
+            }
+        };
+        let side = (0..3).map(|i| hi[i] - lo[i]).fold(0.0, f64::max);
+        let shrink = 1e-9 * side;
+        let q = frame.map_or(p, |f| f.to_local(p));
+        let c: [f64; 3] = std::array::from_fn(|i| q[i].clamp(lo[i] + shrink, hi[i] - shrink));
+        let w = frame.map_or(c, |f| f.to_world(c));
+        FieldEval::value(self, w)
+    }
+
+    /// Return the values at all nodes of the support. A P2 mesh has its edge nodes too.
+    pub fn node_values(&self) -> &[f64] {
+        match self {
+            Self::Grid(f) => &f.values,
+            Self::Tetra(f) => &f.values,
+        }
+    }
+}
+
 impl FieldEval for SupportField {
     fn value(&self, p: [f64; 3]) -> f64 {
         match self {
@@ -104,5 +155,63 @@ impl FieldEval for SupportField {
             Self::Grid(f) => FieldEval::gradient(f, p),
             Self::Tetra(f) => f.gradient(p),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use loop_common_core::grid::StructuredGrid3D;
+    use loop_common_core::transform::RigidTransform;
+
+    /// A grid field with the value x + 10 y at each node. The grid has the spacing 1.
+    fn grid_field(frame: Option<RigidTransform>) -> SupportField {
+        let grid = StructuredGrid3D::new([0.0; 3], [3, 3, 3], [1.0; 3]);
+        let mut values = vec![0.0; grid.n_nodes()];
+        for (m, v) in values.iter_mut().enumerate() {
+            let (i, j, _) = grid.node_ijk(m);
+            *v = i as f64 + 10.0 * j as f64;
+        }
+        SupportField::Grid(GridField {
+            grid,
+            frame,
+            values,
+        })
+    }
+
+    #[test]
+    fn value_extended_is_the_value_inside_the_support() {
+        let f = grid_field(None);
+        assert_eq!(f.value_extended([0.5, 1.0, 1.0]), 10.5);
+    }
+
+    #[test]
+    fn value_extended_clamps_outside_the_support() {
+        let f = grid_field(None);
+        // x is clamped to 2 and y to 0. The shrink is 2e-9.
+        let v = f.value_extended([5.0, -3.0, 1.0]);
+        assert!((v - 2.0).abs() < 1e-7, "{v}");
+        assert!(f.value_extended([f64::NAN, 0.0, 0.0]).is_nan());
+    }
+
+    #[test]
+    fn value_extended_clamps_in_the_local_frame() {
+        let t = RigidTransform::new(
+            [10.0, 0.0, 0.0],
+            [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]],
+        )
+        .unwrap();
+        let f = grid_field(Some(t));
+        // The world point (20, 1, 1) is the local point (10, 1, 1) or (-10, 1, 1).
+        // Both are outside the grid. The clamped value is a finite number.
+        assert!(f.value_extended([20.0, 1.0, 1.0]).is_finite());
+        assert!(f.value_extended([-20.0, 1.0, 1.0]).is_finite());
+    }
+
+    #[test]
+    fn node_values_returns_all_node_values() {
+        let f = grid_field(None);
+        assert_eq!(f.node_values().len(), 27);
+        assert_eq!(f.node_values()[1], 1.0);
     }
 }

@@ -31,6 +31,23 @@ pub enum Region {
         /// A NaN field value is outside the region in the two cases.
         sign: bool,
     },
+    /// The side of a feature field (a fault network or a domain boundary), read with the
+    /// faults in `faults` restored. Where an extent does not contain the point, the plane
+    /// through `point` with the direction `vector` gives the side.
+    FeatureSign {
+        /// True for the positive side.
+        positive: bool,
+        /// The field of the feature. It can be on any support.
+        field: Arc<SupportField>,
+        /// The indices of the faults that restore the point, in restore order.
+        faults: Vec<usize>,
+        /// The regions in which the field is valid. All must contain the point.
+        extents: Vec<Region>,
+        /// The reference point of the plane.
+        point: [f64; 3],
+        /// The direction vector of the plane.
+        vector: [f64; 3],
+    },
     /// The kept side of an abutted fault (spec 023). The region contains a point where
     /// coordinate 0 of `fault` has the sign of the side. Where that value is not a number,
     /// the plane through `centre` with the unit `normal` gives the side, with the sign of
@@ -76,11 +93,23 @@ impl Region {
                     heap = vec![false; restored.len()];
                     &heap
                 };
-                let val = force_side(
-                    chain.frame_value(*fault, 0, p, sides, none),
-                    sides[*fault],
-                    chain.block.side_epsilon,
-                );
+                // Coordinate 0 of the fault is read with its own cutters restored, and
+                // extended outside the support. The regions of the fault give NaN.
+                let f = &chain.faults[*fault];
+                let raw = if f.regions[0]
+                    .iter()
+                    .all(|r| r.contains(chain, p, sides, none))
+                {
+                    let q = if f.cutters.iter().all(|&c| none[c]) {
+                        p
+                    } else {
+                        chain.restore(&f.cutters, p, false, sides, none)
+                    };
+                    f.frame[0].value_extended(q)
+                } else {
+                    f64::NAN
+                };
+                let val = force_side(raw, sides[*fault], chain.block.side_epsilon);
                 let distance = (0..3).map(|i| (c[i] - p[i]) * v[i]).sum::<f64>();
                 let distance = force_side(distance, sides[*fault], chain.block.side_epsilon);
                 let (val_ok, dist_ok) = if *positive {
@@ -99,6 +128,26 @@ impl Region {
                 let q = chain.restore(faults, p, false, sides, restored);
                 let v = field.value(q);
                 if *sign { v <= *value } else { v >= *value }
+            }
+            Region::FeatureSign {
+                positive,
+                field,
+                faults,
+                extents,
+                point,
+                vector,
+            } => {
+                if extents
+                    .iter()
+                    .all(|r| r.contains(chain, p, sides, restored))
+                {
+                    let q = chain.restore(faults, p, false, sides, restored);
+                    let v = field.value_extended(q);
+                    if *positive { v > 0.0 } else { v < 0.0 }
+                } else {
+                    let d = (0..3).map(|i| (point[i] - p[i]) * vector[i]).sum::<f64>();
+                    if *positive { d > 0.0 } else { d < 0.0 }
+                }
             }
             Region::Abut {
                 positive,
@@ -258,16 +307,92 @@ mod tests {
     }
 
     #[test]
-    fn sign_region_does_not_take_the_side_outside_the_support() {
+    fn sign_region_reads_the_extended_field_outside_the_support() {
         let chain = chain(true);
+        let free = [Side::Free; 2];
+        let sign = |positive| Region::Sign {
+            positive,
+            fault: 0,
+            vector: Some([-1.0, 0.0, 0.0]),
+            point: Some([5.0, 0.0, 0.0]),
+        };
+        // Outside the support of fault 0 (x in 3 to 7), the field is extended.
+        // The extended value is positive at x = 8 and negative at x = 1.
+        // The distance has the opposite sign here, so only the field decides.
+        let p = [8.0, 8.0, 5.0];
+        assert!(sign(true).contains(&chain, p, &free, &[false; 2]));
+        assert!(!sign(false).contains(&chain, p, &free, &[false; 2]));
+        let p = [1.0, 8.0, 5.0];
+        assert!(sign(false).contains(&chain, p, &free, &[false; 2]));
+    }
+
+    #[test]
+    fn sign_region_uses_the_distance_where_the_regions_of_the_fault_mask() {
+        let mut chain = chain(true);
+        // The region of coordinate 0 of fault 0 has no point: no field value is below -100.
+        Arc::get_mut(&mut chain.faults[0]).unwrap().regions[0] = vec![Region::Unconformity {
+            field: Arc::new(field([0.0; 3], [11; 3], |p| p[0])),
+            faults: Vec::new(),
+            value: -100.0,
+            sign: true,
+        }];
         let sign = Region::Sign {
             positive: true,
             fault: 0,
             vector: Some([1.0, 0.0, 0.0]),
             point: Some([5.0, 0.0, 0.0]),
         };
-        let p = [8.0, 8.0, 5.0];
-        assert!(!sign.contains(&chain, p, &[Side::Free; 2], &[false; 2]));
+        // The region has no point here, so the field is NaN. The distance is positive at x = 4.
+        let p = [4.0, 8.0, 5.0];
+        assert!(!chain.faults[0].regions[0][0].contains(&chain, p, &[Side::Free; 2], &[false; 2]));
+        assert!(sign.contains(&chain, p, &[Side::Free; 2], &[false; 2]));
+    }
+
+    fn feature_sign(positive: bool, extents: Vec<Region>) -> Region {
+        Region::FeatureSign {
+            positive,
+            field: Arc::new(field([0.0; 3], [11; 3], |p| p[0] - 5.0)),
+            faults: Vec::new(),
+            extents,
+            point: [5.0, 0.0, 0.0],
+            vector: [1.0, 0.0, 0.0],
+        }
+    }
+
+    #[test]
+    fn feature_sign_reads_the_field_when_the_extents_contain_the_point() {
+        let chain = chain(true);
+        let free = [Side::Free; 2];
+        let none = [false; 2];
+        // The extent is the positive side of fault 0 (x > 5).
+        let extent = Region::Sign {
+            positive: true,
+            fault: 0,
+            vector: Some([1.0, 0.0, 0.0]),
+            point: Some([5.0, 0.0, 0.0]),
+        };
+        let p = [6.0, 4.0, 5.0];
+        assert!(feature_sign(true, vec![extent.clone()]).contains(&chain, p, &free, &none));
+        assert!(!feature_sign(false, vec![extent]).contains(&chain, p, &free, &none));
+        // Outside the support of the field, the value is extended.
+        assert!(feature_sign(true, Vec::new()).contains(&chain, [20.0, 4.0, 5.0], &free, &none));
+    }
+
+    #[test]
+    fn feature_sign_uses_the_plane_when_an_extent_does_not_contain_the_point() {
+        let chain = chain(true);
+        let free = [Side::Free; 2];
+        let none = [false; 2];
+        let extent = Region::Sign {
+            positive: true,
+            fault: 0,
+            vector: Some([1.0, 0.0, 0.0]),
+            point: Some([5.0, 0.0, 0.0]),
+        };
+        // At x = 4 the extent has no point. The field is negative, the distance is positive.
+        let p = [4.0, 4.0, 5.0];
+        assert!(feature_sign(true, vec![extent.clone()]).contains(&chain, p, &free, &none));
+        assert!(!feature_sign(false, vec![extent]).contains(&chain, p, &free, &none));
     }
 
     #[test]

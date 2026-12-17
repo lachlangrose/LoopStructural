@@ -336,10 +336,14 @@ fn s1_a_splay_blocks_no_fault() {
 #[test]
 fn s1_a_blocked_main_fault_blocks_the_splay() {
     let text = splay_with(
-        json!({"regions": [{"kind": "positive", "feature": "E"}]}),
+        json!({"regions": [{"kind": "positive", "feature": "Efr"}]}),
         json!({}),
         json!({}),
-        &[fault_e()],
+        &[
+            fault_e(),
+            r#"{"kind":"fold_frame","name":"Efr","regions":[{"kind":"positive","feature":"E"}]}"#
+                .to_string(),
+        ],
     );
     let mut engine = engine(&text);
     let report = engine.update().expect("the update");
@@ -1413,7 +1417,8 @@ fn remove_fields_of(path: &Path, fault: &str) {
     let prefix = format!("{fault}__");
     fields.retain(|f| !f.name.starts_with(&prefix));
     assert_eq!(fields.len(), count - 3, "the file has no {prefix}0..2");
-    loop_model_core::write_solved_fields(&fields_path, &digest, &fields).expect("write fields");
+    loop_model_core::write_solved_fields(&fields_path, &digest, &fields, &Default::default())
+        .expect("write fields");
 }
 
 #[test]
