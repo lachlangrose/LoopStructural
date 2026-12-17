@@ -1129,7 +1129,7 @@ fn us6_a_pending_edit_gives_the_last_good_surfaces_and_names_the_stale_feature()
     assert_eq!(after.skipped, before.skipped);
 
     let other = engine
-        .isosurfaces("b", &Isovalues::Values(vec![750.0]), None)
+        .isosurfaces("b", &Isovalues::Values(vec![250.0]), None)
         .expect("b");
     assert_eq!(names(&other), texts(&["b"]));
     assert!(other.stale.is_empty());

@@ -1,18 +1,349 @@
 //! Surface and block model requests on `Model`.
 
-use super::Model;
+use std::collections::{BTreeSet, HashSet};
+use std::sync::Arc;
+
+use super::{Model, blocked_features, group_seeds, not_built};
 use crate::error::ModelError;
-use crate::surfaces::{BlockModelRequest, BlockModelResult, Isovalues, SurfaceResult};
+use crate::fault::{Region, Side};
+use crate::model::Feature as Field;
+use crate::recipe::{Colour, Feature};
+use crate::surfaces::clip::{ClipSource, clip_surface};
+use crate::surfaces::grid::{NodeGrid, surface_grid};
+use crate::surfaces::kernel::{Mesh, choose_values};
+use crate::surfaces::{
+    BlockModelRequest, BlockModelResult, Isovalues, SkipReason, Skipped, SurfaceResult,
+};
+use loop_io_core::{
+    Association, COLOUR, DataArray, FEATURE, NORMALS, Surface, UNIT, VALUE, Values,
+};
 
 /// The error of a request that is not built yet.
-fn not_built() -> ModelError {
+fn block_pending() -> ModelError {
     ModelError::Recipe {
-        path: "surfaces".into(),
+        path: "block model".into(),
         reason: "not built".into(),
     }
 }
 
+/// What a request evaluates.
+enum Target {
+    /// A feature of the caller: only the kernel, no fault and no cut.
+    External,
+    /// A foliation of the snapshot.
+    Foliation(Arc<Field>),
+    /// Coordinate 0 of a fault: its chain index and the regions of the surface.
+    Fault { index: usize, regions: Vec<Region> },
+}
+
+/// Why a feature cannot give a surface.
+enum Gate {
+    Blocked,
+    NotBuilt,
+}
+
+impl Gate {
+    /// Return the skip reason of this gate.
+    fn reason(&self) -> SkipReason {
+        match self {
+            Gate::Blocked => SkipReason::Blocked,
+            Gate::NotBuilt => SkipReason::NotBuilt,
+        }
+    }
+
+    /// Return the error of a request for one named feature.
+    fn error(&self, name: &str) -> ModelError {
+        match self {
+            Gate::Blocked => ModelError::Blocked {
+                features: vec![name.to_string()],
+            },
+            Gate::NotBuilt => not_built(name),
+        }
+    }
+}
+
+/// One surface that a request wants.
+struct Wanted {
+    name: String,
+    value: f64,
+    /// The unit name and its colour.
+    unit: Option<(String, [i64; 4])>,
+}
+
+/// Return the colour of a unit as 8-bit RGBA (plan OP4).
+fn colour_bytes(colour: Option<&Colour>) -> [i64; 4] {
+    const GREY: [i64; 4] = [128, 128, 128, 255];
+    match colour {
+        Some(Colour::Numbers(v)) if v.len() >= 3 && v.iter().all(|x| x.is_finite()) => {
+            let byte = |x: f64| (x.clamp(0.0, 1.0) * 255.0).round() as i64;
+            [byte(v[0]), byte(v[1]), byte(v[2]), 255]
+        }
+        Some(Colour::Text(t)) => {
+            let hex = t.strip_prefix('#').unwrap_or("");
+            let byte = |k: usize| {
+                hex.get(2 * k..2 * k + 2)
+                    .and_then(|h| i64::from_str_radix(h, 16).ok())
+            };
+            match (hex.len(), byte(0), byte(1), byte(2)) {
+                (6 | 8, Some(r), Some(g), Some(b)) if hex.is_ascii() => [r, g, b, 255],
+                _ => GREY,
+            }
+        }
+        _ => GREY,
+    }
+}
+
+/// Make the surface of a mesh with the arrays of plan D7.
+fn make_surface(
+    mesh: Mesh,
+    name: String,
+    feature: &str,
+    value: f64,
+    unit: Option<&(String, [i64; 4])>,
+) -> Surface {
+    let object = |name: &str, components: usize, values: Values| DataArray {
+        name: name.to_string(),
+        association: Association::Object,
+        components,
+        values,
+        value_map: None,
+    };
+    let mut data = vec![
+        DataArray {
+            name: NORMALS.to_string(),
+            association: Association::Vertex,
+            components: 3,
+            values: Values::Float(mesh.normals.iter().flatten().copied().collect()),
+            value_map: None,
+        },
+        object(VALUE, 1, Values::Float(vec![value])),
+        object(FEATURE, 1, Values::Text(vec![feature.to_string()])),
+    ];
+    if let Some((unit, colour)) = unit {
+        data.push(object(UNIT, 1, Values::Text(vec![unit.clone()])));
+        data.push(object(COLOUR, 4, Values::Integer(colour.to_vec())));
+    }
+    Surface {
+        name,
+        vertices: mesh.vertices,
+        triangles: mesh.triangles,
+        data,
+    }
+}
+
 impl Model {
+    /// Return the names of the blocked features.
+    fn blocked_set(&self) -> BTreeSet<String> {
+        blocked_features(self.recipe(), &group_seeds(&self.definition))
+    }
+
+    /// Return the surface grid: `nodes`, else the box `nsteps`.
+    fn surface_grid_of(&self, nodes: Option<[usize; 3]>) -> Result<NodeGrid, ModelError> {
+        let nodes = nodes.unwrap_or_else(|| {
+            self.recipe()
+                .model
+                .bounding_box
+                .nsteps
+                .map(|n| n.max(0) as usize)
+        });
+        surface_grid(&self.snapshot.bounds, nodes).map_err(|reason| ModelError::Recipe {
+            path: "nodes".into(),
+            reason,
+        })
+    }
+
+    /// Return the stale features among `names` and the features that they need, in build order.
+    fn stale_with(&self, names: &[String]) -> Vec<String> {
+        let mut seen: HashSet<String> = names.iter().cloned().collect();
+        let mut stack: Vec<String> = names.to_vec();
+        while let Some(n) = stack.pop() {
+            for d in self.needs.get(&n).into_iter().flatten() {
+                if seen.insert(d.clone()) {
+                    stack.push(d.clone());
+                }
+            }
+        }
+        self.order
+            .iter()
+            .filter(|n| seen.contains(*n) && self.stale.contains(*n))
+            .cloned()
+            .collect()
+    }
+
+    /// Return what a request evaluates for the feature `name`, or the reason why it cannot.
+    fn target(&self, name: &str, blocked: &BTreeSet<String>) -> Result<Target, Gate> {
+        if self.is_external(name) {
+            return Ok(Target::External);
+        }
+        if blocked.contains(name) {
+            return Err(Gate::Blocked);
+        }
+        if self.is_fault(name) {
+            let index = *self.fault_indices.get(name).ok_or(Gate::NotBuilt)?;
+            if self.snapshot.chain.faults.get(index).is_none() {
+                return Err(Gate::NotBuilt);
+            }
+            let regions = self.fault_regions(name, index);
+            return Ok(Target::Fault { index, regions });
+        }
+        let slot = self.indices.get(name).ok_or(Gate::NotBuilt)?;
+        match self.snapshot.features.get(*slot) {
+            Some(Some(f)) => Ok(Target::Foliation(f.clone())),
+            _ => Err(Gate::NotBuilt),
+        }
+    }
+
+    /// Return the regions of the surface of a fault: its own regions of coordinate 0 and, for a
+    /// splay, one `Abut` region for each main fault (plan D6, OP3).
+    fn fault_regions(&self, name: &str, index: usize) -> Vec<Region> {
+        let chain = &self.snapshot.chain;
+        let mut regions = chain.faults[index].regions[0].clone();
+        let entry = self
+            .recipe()
+            .model
+            .features
+            .iter()
+            .flatten()
+            .find_map(|f| match f {
+                Feature::Fault(e) if e.name == name => Some(e),
+                _ => None,
+            });
+        let Some(entry) = entry else {
+            return regions;
+        };
+        let Ok(own) = self.fault_instructions(name) else {
+            return regions;
+        };
+        let centre = own.geometry.center;
+        let free = vec![Side::Free; chain.faults.len()];
+        let none = vec![false; chain.faults.len()];
+        for main in entry.splays.iter().flatten() {
+            let Some(&m) = self.fault_indices.get(main) else {
+                continue;
+            };
+            let Ok(plane) = self.fault_instructions(main) else {
+                continue;
+            };
+            let (normal, mc) = (plane.geometry.normal, plane.geometry.center);
+            let mut v = chain.frame_value(m, 0, centre, &free, &none);
+            if v.is_nan() {
+                v = (0..3).map(|i| (centre[i] - mc[i]) * normal[i]).sum();
+            }
+            regions.push(Region::Abut {
+                positive: v > 0.0,
+                fault: m,
+                normal,
+                centre: mc,
+            });
+        }
+        regions
+    }
+
+    /// Evaluate the feature at all grid nodes, one time.
+    fn grid_values(
+        &self,
+        name: &str,
+        target: &Target,
+        pts: &[[f64; 3]],
+    ) -> Result<Vec<f64>, ModelError> {
+        if let Target::Fault { index, .. } = target {
+            let chain = &self.snapshot.chain;
+            let n = chain.faults.len();
+            let (free, none) = (vec![Side::Free; n], vec![false; n]);
+            let threads = self.threads;
+            return Ok(self.run(|| chain.frame_value_batch(*index, 0, pts, &free, &none, threads)));
+        }
+        let flat: Vec<f64> = pts.iter().flatten().copied().collect();
+        self.evaluate_feature(name, &flat)
+    }
+
+    /// Make the meshes of the isovalues `isos` from the node values, with the same crossed cells.
+    fn meshes(
+        &self,
+        target: &Target,
+        grid: &NodeGrid,
+        pts: &[[f64; 3]],
+        values: &[f64],
+        isos: &[f64],
+    ) -> Vec<Mesh> {
+        let snapshot = &*self.snapshot;
+        let chain = &snapshot.chain;
+        let threads = self.threads;
+        self.run(|| {
+            let n = chain.faults.len();
+            let (free, none) = (vec![Side::Free; n], vec![false; n]);
+            let (faults, regions): (Vec<usize>, &[Region]) = match target {
+                Target::External => (Vec::new(), &[]),
+                Target::Foliation(f) => (f.order.clone(), &f.regions),
+                Target::Fault { index, regions } => (chain.faults[*index].cutters.clone(), regions),
+            };
+            let fault_values: Vec<Vec<f64>> = faults
+                .iter()
+                .map(|&k| chain.frame_value_batch(k, 0, pts, &free, &none, threads))
+                .collect();
+            let uncut = |p: [f64; 3], sides: &[Side]| -> f64 {
+                match target {
+                    Target::External => f64::NAN,
+                    Target::Foliation(f) => snapshot.feature_value_uncut(f, p, sides, &none),
+                    Target::Fault { index, .. } => {
+                        chain.frame_value_uncut(*index, 0, p, sides, &none)
+                    }
+                }
+            };
+            let margin = |r: usize, p: [f64; 3], sides: &[Side]| -> f64 {
+                regions[r].margin(chain, p, sides, &none)
+            };
+            let src = ClipSource {
+                faults,
+                fault_values,
+                regions: regions.len(),
+                uncut: &uncut,
+                margin: &margin,
+                chain_len: n,
+                epsilon: chain.block.side_epsilon,
+            };
+            isos.iter()
+                .map(|&iso| clip_surface(grid, values, iso, &src, threads))
+                .collect()
+        })
+    }
+
+    /// Make the surfaces of one feature from one evaluation and add them to `result`.
+    fn emit(
+        &self,
+        feature: &str,
+        target: &Target,
+        (grid, pts): (&NodeGrid, &[[f64; 3]]),
+        values: &[f64],
+        want: Vec<Wanted>,
+        result: &mut SurfaceResult,
+    ) {
+        if !values.iter().any(|v| v.is_finite()) {
+            result.skipped.push(Skipped {
+                feature: feature.to_string(),
+                unit: None,
+                value: None,
+                reason: SkipReason::NoValues,
+            });
+            return;
+        }
+        let isos: Vec<f64> = want.iter().map(|w| w.value).collect();
+        let meshes = self.meshes(target, grid, pts, values, &isos);
+        for (w, mesh) in want.into_iter().zip(meshes) {
+            if mesh.triangles.is_empty() {
+                result.skipped.push(Skipped {
+                    feature: feature.to_string(),
+                    unit: w.unit.map(|(name, _)| name),
+                    value: Some(w.value),
+                    reason: SkipReason::NoSurface,
+                });
+            } else {
+                let surface = make_surface(mesh, w.name, feature, w.value, w.unit.as_ref());
+                result.surfaces.push(surface);
+            }
+        }
+    }
+
     /// Make the isosurfaces of one feature (a foliation, coordinate 0 of a fault by the fault
     /// name, or an external feature).
     ///
@@ -23,11 +354,42 @@ impl Model {
     /// nodes : the node counts of the surface grid. `None`: the box `nsteps`.
     pub fn isosurfaces(
         &self,
-        _feature: &str,
-        _values: &Isovalues,
-        _nodes: Option<[usize; 3]>,
+        feature: &str,
+        values: &Isovalues,
+        nodes: Option<[usize; 3]>,
     ) -> Result<SurfaceResult, ModelError> {
-        Err(not_built())
+        if !self.order.iter().any(|n| n == feature) {
+            return Err(ModelError::UnknownFeature {
+                name: feature.to_string(),
+            });
+        }
+        let target = self
+            .target(feature, &self.blocked_set())
+            .map_err(|gate| gate.error(feature))?;
+        let grid = self.surface_grid_of(nodes)?;
+        let pts = grid.points();
+        let field = self.grid_values(feature, &target, &pts)?;
+        let chosen = choose_values(&field, values);
+        let many = chosen.len() != 1;
+        let want = chosen
+            .into_iter()
+            .map(|value| Wanted {
+                name: if many {
+                    format!("{feature}_{value}")
+                } else {
+                    feature.to_string()
+                },
+                value,
+                unit: None,
+            })
+            .collect();
+        let mut result = SurfaceResult {
+            surfaces: Vec::new(),
+            skipped: Vec::new(),
+            stale: self.stale_with(&[feature.to_string()]),
+        };
+        self.emit(feature, &target, (&grid, &pts), &field, want, &mut result);
+        Ok(result)
     }
 
     /// Make the stratigraphic surfaces.
@@ -39,11 +401,83 @@ impl Model {
     /// nodes : the node counts of the surface grid. `None`: the box `nsteps`.
     pub fn stratigraphic_surfaces(
         &self,
-        _units: Option<&[String]>,
-        _tops: bool,
-        _nodes: Option<[usize; 3]>,
+        units: Option<&[String]>,
+        tops: bool,
+        nodes: Option<[usize; 3]>,
     ) -> Result<SurfaceResult, ModelError> {
-        Err(not_built())
+        let history = self.history();
+        for name in units.into_iter().flatten() {
+            let known = history
+                .groups
+                .iter()
+                .any(|g| g.units.iter().any(|u| u.name == *name));
+            if !known {
+                return Err(ModelError::UnknownFeature { name: name.clone() });
+            }
+        }
+        let grid = self.surface_grid_of(nodes)?;
+        let pts = grid.points();
+        let blocked = self.blocked_set();
+        let mut result = SurfaceResult {
+            surfaces: Vec::new(),
+            skipped: Vec::new(),
+            stale: Vec::new(),
+        };
+        let mut used = Vec::new();
+        for group in history.groups.iter().rev() {
+            let selected: Vec<_> = group
+                .units
+                .iter()
+                .enumerate()
+                .rev()
+                .filter(|(_, u)| units.is_none_or(|list| list.contains(&u.name)))
+                .collect();
+            if selected.is_empty() {
+                continue;
+            }
+            let function = group.function.as_str();
+            let skip = |unit: &str, value: Option<f64>, reason| Skipped {
+                feature: function.to_string(),
+                unit: Some(unit.to_string()),
+                value,
+                reason,
+            };
+            let target = match self.target(function, &blocked) {
+                Ok(target) => target,
+                Err(gate) => {
+                    for (_, u) in &selected {
+                        result.skipped.push(skip(&u.name, None, gate.reason()));
+                    }
+                    continue;
+                }
+            };
+            let boundaries = self.boundary_values(&group.name).unwrap_or_default();
+            let mut want = Vec::new();
+            for (k, u) in &selected {
+                let at = if tops { k + 1 } else { *k };
+                let value = boundaries.get(at).copied().unwrap_or(f64::NAN);
+                if value.is_nan() {
+                    result
+                        .skipped
+                        .push(skip(&u.name, None, SkipReason::NoBoundary));
+                    continue;
+                }
+                let colour = colour_bytes(u.colour.as_ref());
+                want.push(Wanted {
+                    name: u.name.clone(),
+                    value,
+                    unit: Some((u.name.clone(), colour)),
+                });
+            }
+            if want.is_empty() {
+                continue;
+            }
+            let field = self.grid_values(function, &target, &pts)?;
+            used.push(function.to_string());
+            self.emit(function, &target, (&grid, &pts), &field, want, &mut result);
+        }
+        result.stale = self.stale_with(&used);
+        Ok(result)
     }
 
     /// Make the fault surfaces.
@@ -54,10 +488,57 @@ impl Model {
     /// nodes : the node counts of the surface grid. `None`: the box `nsteps`.
     pub fn fault_surfaces(
         &self,
-        _faults: Option<&[String]>,
-        _nodes: Option<[usize; 3]>,
+        faults: Option<&[String]>,
+        nodes: Option<[usize; 3]>,
     ) -> Result<SurfaceResult, ModelError> {
-        Err(not_built())
+        let names: Vec<String> = match faults {
+            Some(list) => {
+                for name in list {
+                    if !self.is_fault(name) {
+                        return Err(ModelError::UnknownFeature { name: name.clone() });
+                    }
+                }
+                list.to_vec()
+            }
+            None => self
+                .order
+                .iter()
+                .filter(|n| self.is_fault(n))
+                .cloned()
+                .collect(),
+        };
+        let grid = self.surface_grid_of(nodes)?;
+        let pts = grid.points();
+        let blocked = self.blocked_set();
+        let mut result = SurfaceResult {
+            surfaces: Vec::new(),
+            skipped: Vec::new(),
+            stale: Vec::new(),
+        };
+        for name in &names {
+            let target = match self.target(name, &blocked) {
+                Ok(target) => target,
+                Err(gate) if faults.is_some() => return Err(gate.error(name)),
+                Err(gate) => {
+                    result.skipped.push(Skipped {
+                        feature: name.clone(),
+                        unit: None,
+                        value: None,
+                        reason: gate.reason(),
+                    });
+                    continue;
+                }
+            };
+            let field = self.grid_values(name, &target, &pts)?;
+            let want = vec![Wanted {
+                name: name.clone(),
+                value: 0.0,
+                unit: None,
+            }];
+            self.emit(name, &target, (&grid, &pts), &field, want, &mut result);
+        }
+        result.stale = self.stale_with(&names);
+        Ok(result)
     }
 
     /// Make a block model.
@@ -69,7 +550,7 @@ impl Model {
         &self,
         _request: &BlockModelRequest,
     ) -> Result<BlockModelResult, ModelError> {
-        Err(not_built())
+        Err(block_pending())
     }
 
     /// Set the number of threads of the evaluations.
