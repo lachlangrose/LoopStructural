@@ -291,7 +291,7 @@
     `fn fold_weights(feature, order, keys) -> Result<(FoldWeights, Vec<String>), ModelError>` (`FoldWeights` of `model/build.rs:202`): from `fold_weights` only; P1 defaults orientation 10, axis 10, regularisation `[0.1, 0.01, 0.01]`, normalisation 1, norm -1, alignment `Warn`; P2 no regularisation, `sample_rule` `Gauss4`; P2 with `fold_regularisation`: `Instructions` "the fold weight fold_regularisation is not supported by P2Fold"; P1 with `sample_rule`: `Instructions`; `norm` = `fold_norm * fold_normalisation` (P1) or `fold_norm` (P2); each top-level fold weight key set gives the warning "the setting {key} of {feature} has no effect; use fold_weights.{key}" (OP5).
     `fn normals_to_gradients(data: &mut Data)` (normalisation weight `Some(0.0)`). `frame_instructions` and `folded_instructions` with the signatures of plan D5 and `unimplemented!()` bodies; `mod.rs`: `pub(crate) use fold::{frame_instructions, folded_instructions};`. Unit tests for each rule above. Rules: `///` docs; clippy, fmt.
 
-- [ ] T026 [US5] [M] Make the instructions of a fold frame on FDI, PLI and P2 (plan D5 `frame_instructions`, FR-001, FR-014, OP13, OP14).
+- [x] T026 [US5] [M] Make the instructions of a fold frame on FDI, PLI and P2 (plan D5 `frame_instructions`, FR-001, FR-014, OP13, OP14).
   - Files: `packages/loop_model_core/src/instructions/fold.rs`, `packages/loop_model_core/src/instructions/support.rs`
   - Needs: T025
   - Wave: 6
@@ -317,7 +317,7 @@
     `history_relations.rs` `relations_placeholders_are_events_and_not_built` (about line 375): `fold_1` (no frame) is no longer in `not_built_events`; `intrusion_1` stays.
     `unconformity.rs`: add a test: a cut by a fold frame is blocked (the frame coordinate is not a foliation); a folded foliation as a base is not blocked. `update_foliation.rs`: change an expectation only if it says that a fold kind is blocked; report each change.
 
-- [ ] T029 [US1] [M] Change the blocked rule and the supported events for fold kinds (plan D5, FR-017, FR-019).
+- [x] T029 [US1] [M] Change the blocked rule and the supported events for fold kinds (plan D5, FR-017, FR-019).
   - Files: `packages/loop_model_core/src/instructions/mod.rs`, `packages/loop_model_core/src/api.rs`
   - Needs: T023, T025, T028
   - Wave: 6
@@ -409,7 +409,7 @@
     SC-002: the recipe without supplied profiles, the same load: `fold_instructions(feature)?.fold` angles within `1e-8` degrees of `rotation_angle`. SC-003: `wavelength_guess` within `1e-9` relative; the fitted profile at each data point within 0.1 degree of `fitted_angle`.
     SC-011: `an_fold` from the recipe to `evaluate_feature` with `StandardFactory` (no Python). SC-012: `an_fold` with `s0` a `foliation` (no fold keys) and the history event `{kind: fold, name: f1, frame: s1, settings: <the fold keys of s0>}` after the units of its group: after `update` of both models, `fold_instructions("s0")` equal to the explicit one ("equal" as SC-001) and values within `1e-8 *` the largest box side.
 
-- [ ] T039 [US1] [M] Test: re-solve tier, unit ids and the faulted fold against Python (SC-004, SC-005, SC-009).
+- [x] T039 [US1] [M] Test: re-solve tier, unit ids and the faulted fold against Python (SC-004, SC-005, SC-009).
   - Files: `packages/loop_model_core/tests/golden_fold.rs`
   - Needs: T038
   - Wave: 6

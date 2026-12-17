@@ -134,7 +134,40 @@ pub(crate) fn support_geometry(
     nelements: f64,
     restore: Option<(&FaultChain, &[usize])>,
 ) -> Result<StructuredGrid3D, ModelError> {
-    let (frame, low, cells, step) = base_grid(bbox, buffer, nelements)?;
+    let base = base_grid(bbox, buffer, nelements)?;
+    with_domain_growth(bbox, base, restore)
+}
+
+/// Return the support grid of a fold frame or a folded feature, in the local frame of the box.
+///
+/// Python grows the box of a fold kind twice (factory, then interpolator factory). The base
+/// grid is the model box grown by `b1` and then by the buffer `b2`. The domain growth uses the
+/// original model box. `restore` is as in `support_geometry`. With `b1 = 0`, the result is the
+/// result of `support_geometry` with the buffer `b2`.
+pub(crate) fn fold_support_geometry(
+    bbox: &BoundingBoxEntry,
+    b1: f64,
+    b2: f64,
+    nelements: f64,
+    restore: Option<(&FaultChain, &[usize])>,
+) -> Result<StructuredGrid3D, ModelError> {
+    let (origin, maximum) = grow(bbox.origin, bbox.maximum, b1);
+    let grown = BoundingBoxEntry {
+        origin,
+        maximum,
+        ..bbox.clone()
+    };
+    let base = base_grid(&grown, b2, nelements)?;
+    with_domain_growth(bbox, base, restore)
+}
+
+/// Return the grid of a base grid with the domain growth of the model box `bbox`.
+fn with_domain_growth(
+    bbox: &BoundingBoxEntry,
+    base: BaseGrid,
+    restore: Option<(&FaultChain, &[usize])>,
+) -> Result<StructuredGrid3D, ModelError> {
+    let (frame, low, cells, step) = base;
 
     // Domain growth. The step does not change.
     let (domain_low, domain_high) = match restore {
@@ -490,6 +523,39 @@ mod tests {
                 .expect("box");
         let grid = support_geometry(&bbox, 0.3, 2000.0, None).expect("grid");
         check(&grid, &expected);
+    }
+
+    /// The box 0 to 10 on each axis, with no local frame.
+    fn cube() -> BoundingBoxEntry {
+        BoundingBoxEntry {
+            local_origin: None,
+            local_rotation: None,
+            maximum: [10.0; 3],
+            nsteps: [5; 3],
+            origin: [0.0; 3],
+        }
+    }
+
+    #[test]
+    fn fold_support_grows_the_box_two_times() {
+        // The box grown by 0.1 is -1 to 11 (side 12). Then 0.2 of 12 gives -3.4 to 13.4. The
+        // domain growth of the original box (-3 to 13) is inside this box.
+        let grid = fold_support_geometry(&cube(), 0.1, 0.2, 1000.0, None).expect("grid");
+        for k in 0..3 {
+            assert!((grid.origin[k] + 3.4).abs() < 1e-12, "{:?}", grid.origin);
+            let last = grid.origin[k] + (grid.nsteps[k] - 1) as f64 * grid.step_vector[k];
+            assert!(last >= 13.4 - 1e-9 && last < 13.4 + grid.step_vector[k]);
+        }
+    }
+
+    #[test]
+    fn fold_support_with_no_first_buffer_is_the_support_geometry() {
+        let bbox = cube();
+        let fold = fold_support_geometry(&bbox, 0.0, 0.2, 1000.0, None).expect("grid");
+        let plain = support_geometry(&bbox, 0.2, 1000.0, None).expect("grid");
+        assert_eq!(fold.origin, plain.origin);
+        assert_eq!(fold.nsteps, plain.nsteps);
+        assert_eq!(fold.step_vector, plain.step_vector);
     }
 
     /// Return the 4 point sets of a fault fixture and its settings: the edges, the tips, the

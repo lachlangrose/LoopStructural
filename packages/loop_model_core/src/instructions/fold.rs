@@ -1,25 +1,30 @@
 //! The instructions of a fold frame and of a folded feature.
 
 use super::NO_SETTINGS;
-use super::frame::FrameOrthogonality;
-use super::settings::SharedSettings;
+use super::frame::{
+    FrameOrthogonality, MeshFrame, cell_centres, coordinate_rows, frame_pairs, mesh_frame,
+};
+use super::rows::{data_tables, grid_inputs, mesh_inputs};
+use super::settings::{SharedSettings, check_shared, solve_settings};
+use super::support::fold_support_geometry;
 use crate::definition::Definition;
 use crate::error::ModelError;
 use crate::fault::FaultChain;
 use crate::model::ModelSnapshot;
 use crate::model::build::{
-    Alignment, Data, FoldWeights, Job, SampleRule as BuildSampleRule, Table,
+    Alignment, Data, FeatureShell, FoldWeights, Job, MeshJob, MeshWeights, Orthogonal, Reference,
+    SampleRule as BuildSampleRule, Table, Target,
 };
 use crate::model::fold::FoldReport;
 use crate::recipe::{
     DgzAlignment, Feature, FoldSettings, FoldedFoldFrameSettings, FoldedFoliationSettings,
     FrameSettings, InterpolatorType, SampleRule, ScalarOrVec3,
 };
+use loop_common_core::grid::StructuredGrid3D;
 use loop_common_core::mesh::Order;
+use loop_common_core::transform::RigidTransform;
 
 /// The default buffer of a fold frame, a folded foliation and a folded fold frame.
-// No code uses this constant until the fold instructions are built.
-#[allow(dead_code)]
 pub(crate) const FOLD_BUFFER: f64 = 0.1;
 
 /// The instructions of a fold frame or a folded feature. They solve nothing.
@@ -374,8 +379,6 @@ fn foliation_keys<'a>(
 
 /// Return the settings of a fold feature in one form. A feature that is not a fold frame, a
 /// folded foliation, a foliation with a `fold` block or a folded fold frame gives `None`.
-// No code calls this function until the fold instructions are built.
-#[allow(dead_code)]
 pub(crate) fn fold_keys(feature: &Feature) -> Option<FoldKeys<'_>> {
     match feature {
         Feature::FoldFrame(e) => Some(frame_keys(
@@ -532,18 +535,222 @@ pub(crate) fn normals_to_gradients(data: &mut Data) {
     data.normal.cols = normal.cols;
 }
 
+/// Return the error of a setting that is not valid.
+fn invalid_setting(feature: &str, reason: String) -> ModelError {
+    ModelError::Instructions {
+        feature: feature.to_string(),
+        reason,
+    }
+}
+
 /// The instructions of a fold frame: 3 jobs with targets `Target::Feature(slots[c])`.
 ///
-/// The body is not written yet.
-// No code calls this function until the fold instructions are built.
+/// The result is the instructions and the number of excluded data rows. `faults` is the chain
+/// and the chain indices of the faults of the frame, in restore order. The data rows stay raw:
+/// `build_features` restores them. A name that the recipe does not have gives `UnknownFeature`.
+/// A feature that is not a fold frame gives `UnsupportedEvents`. A setting or a datum that the
+/// engine cannot use gives `Instructions`.
+// No code calls this function until the models build fold frames.
 #[allow(dead_code)]
 pub(crate) fn frame_instructions(
-    _def: &Definition,
-    _frame: &str,
-    _slots: [usize; 3],
-    _faults: Option<(&FaultChain, &[usize])>,
+    def: &Definition,
+    frame: &str,
+    slots: [usize; 3],
+    faults: Option<(&FaultChain, &[usize])>,
 ) -> Result<(FoldInstructions, usize), ModelError> {
-    unimplemented!("the instructions of a fold frame are not built yet")
+    let restore: Vec<usize> = faults.map_or_else(Vec::new, |(_chain, order)| order.to_vec());
+    let model = &def.recipe().model;
+    let feature = model
+        .features
+        .iter()
+        .flatten()
+        .find(|f| f.name() == frame)
+        .ok_or_else(|| ModelError::UnknownFeature {
+            name: frame.to_string(),
+        })?;
+    let (Feature::FoldFrame(_), Some(keys)) = (feature, fold_keys(feature)) else {
+        return Err(ModelError::UnsupportedEvents {
+            events: vec![frame.to_string()],
+        });
+    };
+    let error = |reason: String| invalid_setting(frame, reason);
+    let mut shared = keys.shared;
+    shared.model_position_tolerance = model.position_tolerance.is_some();
+    let checked = check_shared(frame, &shared)?;
+    let order = checked.order;
+    let weights = checked.weights;
+    let nelements = checked.nelements;
+    let buffer = shared.buffer.unwrap_or(FOLD_BUFFER);
+    let mut orthogonality = keys.frame.expect("a fold frame has orthogonality settings");
+    if order.is_none() && orthogonality.sample_rule.is_some() {
+        return Err(error(
+            "the setting orthogonal_sample_rule is not supported".to_string(),
+        ));
+    }
+    if orthogonality.step < 1 {
+        return Err(error(
+            "the setting step is not valid: it must be 1 or more".to_string(),
+        ));
+    }
+    let weight_settings = [
+        ("w1", orthogonality.w1),
+        ("w2", orthogonality.w2),
+        ("w3", orthogonality.w3),
+    ];
+    if let Some((name, v)) = weight_settings.iter().find(|(_, v)| !v.is_finite()) {
+        return Err(error(format!("the setting {name} = {v} is not valid")));
+    }
+    let regularisation: [f64; 3] = match keys.regularisation[..] {
+        [a, b, c] => [a, b, c],
+        _ => [1.0; 3],
+    };
+
+    // The support. Python grows the box of a fold kind twice (factory, then interpolator
+    // factory).
+    let bbox = &model.bounding_box;
+    let transform = RigidTransform::from_optional(bbox.local_origin, bbox.local_rotation)?;
+    let support_error = |e: ModelError| {
+        error(format!(
+            "the support (nelements = {nelements}, buffer = {buffer}): {e}"
+        ))
+    };
+    let grid =
+        fold_support_geometry(bbox, buffer, 0.2, nelements, faults).map_err(support_error)?;
+
+    // The tables of the 3 coordinates.
+    let data = def.prepared_data(frame)?;
+    if data.rows == 0 {
+        return Err(error("no data".to_string()));
+    }
+    let mut excluded = 0;
+    let mut tables = Vec::with_capacity(3);
+    for c in 0..3 {
+        let (table, n) = data_tables(frame, &coordinate_rows(&data, c), transform.as_ref())?;
+        excluded += n;
+        tables.push(table);
+    }
+    let has_data: [bool; 3] = std::array::from_fn(|c| {
+        let t = &tables[c];
+        [
+            &t.value,
+            &t.gradient,
+            &t.normal,
+            &t.tangent,
+            &t.interface,
+            &t.inequality,
+            &t.inequality_pairs,
+        ]
+        .iter()
+        .any(|t| !t.values.is_empty())
+    });
+    // A coordinate 1 or 2 with no data has one value row 0 at a node near the middle.
+    for c in 1..3 {
+        if !has_data[c] {
+            let node: Vec<f64> = (0..3)
+                .map(|k| grid.origin[k] + (grid.nsteps[k] / 2) as f64 * grid.step_vector[k])
+                .chain([0.0, 1.0])
+                .collect();
+            tables[c].value = Table {
+                cols: 5,
+                values: node,
+            };
+        }
+    }
+
+    // The orthogonal rows.
+    orthogonality.scale = (0..3)
+        .map(|k| (bbox.maximum[k] - bbox.origin[k]) / bbox.nsteps[k] as f64)
+        .fold(f64::INFINITY, f64::min)
+        / 10.0;
+    let reference = |c: usize| Reference::Feature(slots[c]);
+    let (mesh, mut orthogonal): (Option<MeshFrame>, [Vec<Orthogonal>; 3]) = match order {
+        None => {
+            let sampled = cell_centres(&grid, orthogonality.step);
+            let orthogonal = frame_pairs(has_data, &orthogonality).map(|pairs| {
+                pairs
+                    .into_iter()
+                    .map(|(r, weight)| Orthogonal {
+                        reference: reference(r),
+                        points: sampled.clone(),
+                        weight,
+                        scale: orthogonality.scale,
+                    })
+                    .collect()
+            });
+            (None, orthogonal)
+        }
+        Some(order) => {
+            let made = mesh_frame(&grid, order, transform, has_data, &orthogonality, reference)
+                .map_err(support_error)?;
+            let orthogonal = made.orthogonal.clone();
+            (Some(made), orthogonal)
+        }
+    };
+
+    // The settings of the solver, as for a foliation.
+    let nodes = mesh
+        .as_ref()
+        .map_or_else(|| grid.nsteps.iter().product(), |m| m.support.nodes().len());
+    let kwargs = shared.solver_kwargs;
+    let solver_settings = solve_settings(kwargs, shared.tol, bbox, order, nodes);
+
+    let mut jobs = Vec::with_capacity(3);
+    for (c, table) in tables.into_iter().enumerate() {
+        let (mut inputs, mesh_job, job_grid) = match &mesh {
+            Some(m) => {
+                let inputs = mesh_inputs(frame, &table)?;
+                let job = MeshJob {
+                    support: m.support.clone(),
+                    extra: m.extra.clone(),
+                    weights: MeshWeights {
+                        cgw: regularisation[c],
+                        cpw: weights.cpw,
+                        npw: weights.npw,
+                        gpw: weights.gpw,
+                        tpw: weights.tpw,
+                        steepness: 0.01,
+                        quadrature_points: None,
+                    },
+                    fold: None,
+                };
+                // Python gives this grid to each mesh job. The mesh is the support.
+                let placeholder = StructuredGrid3D::new([0.0; 3], [2; 3], [1.0; 3]);
+                (inputs, Some(job), placeholder)
+            }
+            None => (
+                grid_inputs(frame, &table, &grid, &weights, regularisation[c])?,
+                None,
+                grid,
+            ),
+        };
+        inputs.ridge_factor = Some(1e-8);
+        inputs.settings = solver_settings.clone();
+        jobs.push(Job {
+            target: Target::Feature(slots[c]),
+            name: format!("{frame}__{c}"),
+            grid: job_grid,
+            frame: transform,
+            order: restore.clone(),
+            vector_order: restore.clone(),
+            data: table,
+            inputs,
+            orthogonal: std::mem::take(&mut orthogonal[c]),
+            equality: Vec::new(),
+            warm_start: false,
+            feature: Some(FeatureShell {
+                order: restore.clone(),
+                regions: Vec::new(),
+            }),
+            mesh: mesh_job,
+            data_restored: false,
+        });
+    }
+    let instructions = FoldInstructions {
+        jobs,
+        fold: None,
+        warnings: Vec::new(),
+    };
+    Ok((instructions, excluded))
 }
 
 /// The instructions of a folded foliation (1 slot), of a foliation with a `fold` block (1
@@ -734,6 +941,130 @@ mod tests {
                 "the setting fold_norm of s1 has no effect; use fold_weights.fold_norm",
             ]
         );
+    }
+
+    /// Make the definition of a model with 1 fold frame `ff`. `rows` are
+    /// `[X, Y, Z, val, nx, ny, nz, gx, gy, gz, coord]`.
+    fn frame_definition(rows: &[[Option<f64>; 11]], settings: serde_json::Value) -> Definition {
+        use serde_json::json;
+        let data: Vec<serde_json::Value> = rows
+            .iter()
+            .map(|r| {
+                let mut row: Vec<serde_json::Value> = r.iter().map(|v| json!(v)).collect();
+                row.push(json!("ff"));
+                json!(row)
+            })
+            .collect();
+        let recipe = json!({"schema": "LoopStructural.GeologicalModelRecipe", "version": 3,
+            "model": {
+            "history": [],
+            "bounding_box": {"maximum": [10.0, 10.0, 10.0], "nsteps": [5, 5, 5],
+                "origin": [0.0, 0.0, 0.0]},
+            "data_source": {"kind": "inline", "dataframe": {
+                "columns": ["X", "Y", "Z", "val", "nx", "ny", "nz", "gx", "gy", "gz", "coord",
+                    "feature_name"],
+                "data": data}},
+            "features": [{"kind": "fold_frame", "name": "ff", "settings": settings}],
+        }});
+        let source = crate::test_v3::fault_source(&recipe.to_string());
+        Definition::load(source, None).expect("definition")
+    }
+
+    /// A row with a position, a value and a coordinate.
+    fn value_row(p: [f64; 3], val: f64, coord: f64) -> [Option<f64>; 11] {
+        let mut r = [None; 11];
+        r[..3].copy_from_slice(&p.map(Some));
+        r[3] = Some(val);
+        r[10] = Some(coord);
+        r
+    }
+
+    /// The rows of a frame with data on coordinates 0 and 1 only.
+    fn frame_rows() -> Vec<[Option<f64>; 11]> {
+        let mut gradient = value_row([5.0, 5.0, 5.0], 0.0, 0.0);
+        gradient[7..10].copy_from_slice(&[Some(1.0), Some(0.0), Some(0.0)]);
+        vec![
+            value_row([2.0, 3.0, 4.0], 1.0, 0.0),
+            gradient,
+            value_row([4.0, 3.0, 2.0], 2.0, 1.0),
+        ]
+    }
+
+    #[test]
+    fn a_fdi_frame_has_3_jobs_with_the_buffer_and_the_orthogonal_rows() {
+        let def = frame_definition(&frame_rows(), serde_json::json!({}));
+        let (instructions, excluded) = frame_instructions(&def, "ff", [4, 5, 6], None).unwrap();
+        assert_eq!(excluded, 0);
+        assert!(instructions.fold.is_none() && instructions.warnings.is_empty());
+        let jobs = &instructions.jobs;
+        assert_eq!(jobs.len(), 3);
+        for (c, job) in jobs.iter().enumerate() {
+            assert_eq!(job.name, format!("ff__{c}"));
+            assert_eq!(job.target, Target::Feature(4 + c));
+            assert!(job.mesh.is_none() && !job.warm_start && !job.data_restored);
+            let shell = job.feature.as_ref().expect("shell");
+            assert!(shell.order.is_empty() && shell.regions.is_empty());
+            assert_eq!(job.inputs.ridge_factor, Some(1e-8));
+        }
+        // The box 0 to 10 grown by 0.1 and then by 0.2 starts at -3.4.
+        for c in 0..3 {
+            assert!((jobs[0].grid.origin[c] + 3.4).abs() < 1e-9);
+        }
+        // Coordinate 0 has no orthogonal row. Coordinate 1 uses coordinate 0 (coordinate 2 has
+        // no data). Coordinate 2 has none.
+        assert!(jobs[0].orthogonal.is_empty() && jobs[2].orthogonal.is_empty());
+        assert_eq!(jobs[1].orthogonal.len(), 1);
+        let row = &jobs[1].orthogonal[0];
+        assert_eq!(row.reference, Reference::Feature(4));
+        assert_eq!(row.weight, 1.0);
+        assert!((row.scale - 0.2).abs() < 1e-12, "{}", row.scale);
+        // Coordinate 2 has no data: 1 value row 0 at the middle node.
+        let value = &jobs[2].data.value;
+        assert_eq!(value.cols, 5);
+        assert_eq!(&value.values[3..], &[0.0, 1.0]);
+        assert_eq!(jobs[1].data.value.values.len(), 5);
+        assert_eq!(jobs[0].data.value.values.len(), 10);
+        assert_eq!(jobs[0].data.normal.values.len(), 7);
+    }
+
+    #[test]
+    fn a_pli_frame_has_3_mesh_jobs_with_the_regularisation() {
+        let def = frame_definition(
+            &frame_rows(),
+            serde_json::json!({"interpolatortype": "PLI", "regularisation": [2.0, 3.0, 4.0],
+                "step": 5, "w1": 0.5}),
+        );
+        let (instructions, _) = frame_instructions(&def, "ff", [0, 1, 2], None).unwrap();
+        let jobs = &instructions.jobs;
+        assert_eq!(jobs.len(), 3);
+        for (c, job) in jobs.iter().enumerate() {
+            let mesh = job.mesh.as_ref().expect("mesh job");
+            assert_eq!(mesh.weights.cgw, [2.0, 3.0, 4.0][c]);
+            assert!(mesh.fold.is_none());
+            assert_eq!(job.name, format!("ff__{c}"));
+        }
+        let row = &jobs[1].orthogonal[0];
+        assert_eq!(row.reference, Reference::Feature(0));
+        assert_eq!(row.weight, 0.5);
+        let n = jobs[0].mesh.as_ref().unwrap().support.n_elements();
+        assert_eq!(row.points.len(), 3 * n.div_ceil(5));
+        assert_eq!(&jobs[2].data.value.values[3..], &[0.0, 1.0]);
+    }
+
+    #[test]
+    fn a_frame_setting_that_is_not_valid_gives_an_error() {
+        for (settings, text) in [
+            (
+                serde_json::json!({"orthogonal_sample_rule": "centroid"}),
+                "orthogonal_sample_rule",
+            ),
+            (serde_json::json!({"step": 0}), "step"),
+            (serde_json::json!({"interpolatortype": "DFI"}), "DFI"),
+        ] {
+            let def = frame_definition(&frame_rows(), settings);
+            let e = frame_instructions(&def, "ff", [0, 1, 2], None).unwrap_err();
+            assert!(reason(e).contains(text), "{text}");
+        }
     }
 
     #[test]

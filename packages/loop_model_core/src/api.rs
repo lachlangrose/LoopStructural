@@ -76,7 +76,7 @@ mod engine {
     use crate::groups::snapshot_groups;
     use crate::history::closure::fault_closure;
     use crate::history::resolve::write_ids;
-    use crate::history::{GroupMode, History, HistoryRecipe, parse_history};
+    use crate::history::{GroupMode, History, HistoryEvent, HistoryRecipe, parse_history};
     use crate::impact::{Effect, Impact};
     use crate::instructions::{
         FaultInstructions, FoldInstructions, abut_block_reasons, blocked_features,
@@ -203,8 +203,12 @@ mod engine {
                     built.contains(&event.name) || faults.contains(&event.name)
                 }
                 EventKind::Fault => faults.contains(&event.name),
-                EventKind::Fold | EventKind::Intrusion => !placeholders,
-                _ => false,
+                EventKind::FoldFrame | EventKind::FoldedFoliation | EventKind::FoldedFoldFrame => {
+                    !blocked.contains(&event.name)
+                }
+                EventKind::Fold => fold_frame_ok(def, &event.name, &blocked),
+                EventKind::Intrusion => !placeholders,
+                EventKind::DomainFault => false,
             };
             if !supported && !names.contains(&event.name) {
                 names.push(event.name);
@@ -213,11 +217,22 @@ mod engine {
         names
     }
 
-    /// Return the names of the foliations of the definition.
+    /// Return whether a fold placeholder has no frame, or a frame that is not blocked.
+    fn fold_frame_ok(def: &Definition, name: &str, blocked: &BTreeSet<String>) -> bool {
+        def.source.model.history.iter().all(|event| match event {
+            HistoryEvent::Fold(f) if f.name == name => f
+                .frame
+                .as_ref()
+                .is_none_or(|frame| !blocked.contains(frame)),
+            _ => true,
+        })
+    }
+
+    /// Return the names of the foliations of the definition. A folded foliation is one.
     fn foliations(def: &Definition) -> HashSet<String> {
         def.events()
             .into_iter()
-            .filter(|e| e.kind == EventKind::Foliation)
+            .filter(|e| matches!(e.kind, EventKind::Foliation | EventKind::FoldedFoliation))
             .map(|e| e.name)
             .collect()
     }
