@@ -20,6 +20,12 @@
     {
       "wave": 3,
       "base": "e079b4cf0030037340ef4df9a6c7bb61c39209a6",
+      "commit": "6cef8d8e4918a0575cefeabf95b447074beac6da",
+      "review": "pass (2 minor)"
+    },
+    {
+      "wave": 4,
+      "base": "6cef8d8e4918a0575cefeabf95b447074beac6da",
       "commit": null,
       "review": null
     }
@@ -102,15 +108,23 @@
         "model": "sonnet",
         "result": "pass"
       }
+    ],
+    "T005": [
+      {
+        "model": "sonnet",
+        "result": "pass (1 rework: keep explicit crops of free domain faults)"
+      }
     ]
   },
   "findings": {
-    "found": 2,
+    "found": 4,
     "rejected": 0,
     "dropped": 0,
     "fixed": 0,
     "open_minor": [
-      "wave 2: mesh/field.rs value_extended clamp can panic if an axis extent < 2 x shrink (use shrink.min(extent/2))"
+      "wave 2: mesh/field.rs value_extended clamp can panic if an axis extent < 2 x shrink (use shrink.min(extent/2))",
+      "wave 3: make_instruction_fixtures.py import move unrelated to T018",
+      "wave 3: resolve.rs domain_paths computed twice (check_events and resolve)"
     ]
   }
 }

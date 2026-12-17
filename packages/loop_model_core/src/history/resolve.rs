@@ -1548,6 +1548,54 @@ impl CutBuilder<'_> {
     }
 }
 
+/// The crops of a feature on the path `path`: one entry for each step of the path, outer
+/// first. An explicit crop of the same domain fault in `explicit` replaces the derived entry.
+/// Each other explicit crop follows the derived entries.
+fn domain_crop_entries(path: &[DomainSide], explicit: &[CutEntry]) -> Vec<CutEntry> {
+    let mut crops: Vec<CutEntry> = path
+        .iter()
+        .map(|step| {
+            explicit
+                .iter()
+                .find(|c| c.feature == step.fault)
+                .cloned()
+                .unwrap_or_else(|| CutEntry {
+                    feature: step.fault.clone(),
+                    value: 0.0,
+                    keep: if step.positive {
+                        Keep::Above
+                    } else {
+                        Keep::Below
+                    },
+                })
+        })
+        .collect();
+    let others = explicit
+        .iter()
+        .filter(|c| !path.iter().any(|step| step.fault == c.feature));
+    crops.extend(others.cloned());
+    crops
+}
+
+/// The explicit crops of the declared feature `name`: its `cut_by` entries whose source is a
+/// declared domain fault.
+fn explicit_cuts(declared: &[Feature], name: &str) -> Vec<CutEntry> {
+    let Some(feature) = declared.iter().find(|f| f.name() == name) else {
+        return Vec::new();
+    };
+    feature
+        .cuts_and_regions()
+        .0
+        .iter()
+        .filter(|c| {
+            declared
+                .iter()
+                .any(|d| matches!(d, Feature::DomainFault(_)) && d.name() == c.feature)
+        })
+        .cloned()
+        .collect()
+}
+
 /// Steps 7 and 8: the relations that the history gives (plan D4).
 fn derive_relations(
     source: &HistoryRecipe,
@@ -1599,13 +1647,16 @@ fn derive_relations(
             .iter()
             .filter(|(i, _, acts_on)| match acts_on {
                 Some(list) => list.contains(&group.name),
-                None => *i > last,
+                None => *i > last && acts_on_path(&paths[*i], &group.path),
             })
             .map(|&(i, name, _)| (name, i))
             .collect();
         let faults = restore_order(&acting, &before)?;
         let mut cuts: Vec<CutEntry> = Vec::new();
-        for contact in contacts.iter().filter(|c| c.pos > last) {
+        for contact in contacts
+            .iter()
+            .filter(|c| c.pos > last && acts_on_path(&paths[c.pos], &group.path))
+        {
             match (contact.kind, contact.above, contact.below) {
                 (ContactType::Erode, Some(a), _) => {
                     builder.cut(&group.function, &mut cuts, (a, 0), Keep::Below);
@@ -1627,6 +1678,10 @@ fn derive_relations(
             let top = builder.top(b);
             builder.cut(&group.function, &mut cuts, (b, top), Keep::Above);
         }
+        cuts.extend(domain_crop_entries(
+            &group.path,
+            &explicit_cuts(declared, &group.function),
+        ));
         lists.insert(group.function.clone(), (faults, cuts));
     }
     for &(pos, name, _) in &fault_events {
@@ -1634,13 +1689,48 @@ fn derive_relations(
         for contact in contacts.iter().filter(|c| c.kind == ContactType::Erode) {
             let truncated = match contact.truncates {
                 Some(list) => list.iter().any(|f| f == name),
-                None => contact.pos > pos,
+                None => contact.pos > pos && acts_on_path(&paths[contact.pos], &paths[pos]),
             };
             if let (true, Some(a)) = (truncated, contact.above) {
                 builder.cut(name, &mut cuts, (a, 0), Keep::Below);
             }
         }
+        cuts.extend(domain_crop_entries(
+            &paths[pos],
+            &explicit_cuts(declared, name),
+        ));
         lists.insert(name.to_string(), (Vec::new(), cuts));
+    }
+    // A domain fault is displaced by the younger faults on a prefix path, and truncated by the
+    // younger erodes on a prefix path.
+    for (pos, event) in history.iter().enumerate() {
+        let HistoryEvent::DomainFault(df) = event else {
+            continue;
+        };
+        let name = df.feature.as_str();
+        let acting: Vec<(&str, usize)> = fault_events
+            .iter()
+            .filter(|(i, _, acts_on)| {
+                *i > pos && acts_on.is_none() && acts_on_path(&paths[*i], &paths[pos])
+            })
+            .map(|&(i, n, _)| (n, i))
+            .collect();
+        let faults = restore_order(&acting, &before)?;
+        let mut cuts: Vec<CutEntry> = Vec::new();
+        for contact in contacts.iter().filter(|c| c.kind == ContactType::Erode) {
+            let truncated = match contact.truncates {
+                Some(list) => list.iter().any(|f| f == name),
+                None => contact.pos > pos && acts_on_path(&paths[contact.pos], &paths[pos]),
+            };
+            if let (true, Some(a)) = (truncated, contact.above) {
+                builder.cut(name, &mut cuts, (a, 0), Keep::Below);
+            }
+        }
+        cuts.extend(domain_crop_entries(
+            &paths[pos],
+            &explicit_cuts(declared, name),
+        ));
+        lists.insert(name.to_string(), (faults, cuts));
     }
     let mut unconformities: Vec<UnconformityEntry> = Vec::new();
     for contact in &contacts {
@@ -1772,12 +1862,13 @@ fn empty_folded_settings() -> FoldedFoliationSettings {
 ///
 /// `history` is the event list, `groups` and `spans` as in `derive_relations`. A fold
 /// event with a frame folds the function of each group whose span ends before the
-/// event. The feature keys win over the defaults of the event. Faults and fold frames
-/// are never folded.
+/// event on a prefix of its domain path. The feature keys win over the defaults of the event.
+/// Faults and fold frames are never folded.
 fn apply_fold_events(
     history: &[HistoryEvent],
     groups: &[HistoryGroup],
     spans: &[(usize, usize)],
+    paths: &[Vec<DomainSide>],
     features: &mut [Feature],
 ) -> Result<(), ModelError> {
     let frames: BTreeSet<String> = features
@@ -1803,8 +1894,10 @@ fn apply_fold_events(
     }
     for (g, group) in groups.iter().enumerate() {
         let last = spans.get(g).map_or(0, |s| s.1);
-        let events: Vec<&(usize, &str, Option<&FoldSettings>)> =
-            folds.iter().filter(|e| e.0 > last).collect();
+        let events: Vec<&(usize, &str, Option<&FoldSettings>)> = folds
+            .iter()
+            .filter(|e| e.0 > last && acts_on_path(&paths[e.0], &group.path))
+            .collect();
         let Some(&&(_, frame, settings)) = events.first() else {
             continue;
         };
@@ -1867,7 +1960,7 @@ fn event_name(history: &[HistoryEvent], index: usize) -> &str {
 
 /// Write the derived `faults` and `cut_by` lists into a feature.
 ///
-/// A fault gets its `cut_by` list only. A feature of another kind is not changed.
+/// A fault gets its `cut_by` list only. A domain fault keeps its own `faults` list. A feature of another kind is not changed.
 fn set_relations(feature: &mut Feature, faults: Vec<String>, cuts: Vec<CutEntry>) {
     let faults = (!faults.is_empty()).then_some(faults);
     let cuts = (!cuts.is_empty()).then_some(cuts);
@@ -1881,6 +1974,12 @@ fn set_relations(feature: &mut Feature, faults: Vec<String>, cuts: Vec<CutEntry>
             e.cut_by = cuts;
         }
         Feature::Fault(e) => e.cut_by = cuts,
+        Feature::DomainFault(e) => {
+            if e.faults.is_none() {
+                e.faults = faults;
+            }
+            e.cut_by = cuts;
+        }
         _ => {}
     }
 }
@@ -1938,7 +2037,13 @@ pub(crate) fn resolve_history_keeping(
             set_relations(feature, faults, cuts);
         }
     }
-    apply_fold_events(&source.model.history, &groups, &spans, &mut features)?;
+    apply_fold_events(
+        &source.model.history,
+        &groups,
+        &spans,
+        &paths,
+        &mut features,
+    )?;
     let domains: BTreeMap<String, Vec<DomainSide>> = source
         .model
         .history
@@ -2466,6 +2571,40 @@ mod tests {
             "model.history[0]",
             &["fol", "cut_by"],
         );
+    }
+
+    #[test]
+    fn resolve_free_domain_fault_keeps_the_explicit_crops() {
+        let domain = r#"{"kind":"domain_fault","name":"D"}"#;
+        let crop =
+            |keep: &str| format!(r#","cut_by":[{{"feature":"D","keep":"{keep}","value":0.0}}]"#);
+        let (above, below) = (crop("above"), crop("below"));
+        let (f1, f2) = (
+            foliation_feature("fol1", &above),
+            foliation_feature("fol2", &below),
+        );
+        let src = source(
+            &[
+                unit_group("a", Some(1.0), r#"{"feature":"fol1"}"#),
+                unconformity("u", "erode"),
+                unit_group("b", Some(1.0), r#"{"feature":"fol2"}"#),
+            ],
+            &[domain, &f1, &f2],
+        );
+        let r = ok(&src, &inside(&["a", "b"]));
+        let find = |name: &str| {
+            let features = r.recipe.model.features.as_deref().unwrap_or(&[]);
+            let feature = features.iter().find(|f| f.name() == name);
+            let cuts = feature.map(|f| f.cuts_and_regions().0.to_vec());
+            cuts.unwrap_or_default()
+        };
+        let has = |name: &str, keep: Keep| {
+            find(name)
+                .iter()
+                .any(|c| c.feature == "D" && c.keep == keep && c.value == 0.0)
+        };
+        assert!(has("fol1", Keep::Above));
+        assert!(has("fol2", Keep::Below));
     }
 
     #[test]

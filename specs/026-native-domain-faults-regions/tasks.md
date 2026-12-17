@@ -75,7 +75,7 @@
     `split_groups`: a unit whose path differs from the path of the open group starts a new group with `below: None`. A domain fault event between two units with the same path: the `pending` error of spec 020 FR-017.
     OP2 (b): a unit with a group block after a unit of an open group starts a new group with no contact if both group functions have explicit domain crops of one domain fault with opposite `keep`; else the error "the group has one already" stays.
 
-- [ ] T005 [US1] [M] Derived relations by path, crops, domain crops, the lists of the domain fault, cross-list relations and fold events (plan D3, D4).
+- [x] T005 [US1] [M] Derived relations by path, crops, domain crops, the lists of the domain fault, cross-list relations and fold events (plan D3, D4).
   - Files: `packages/loop_model_core/src/history/resolve.rs`
   - Needs: T004
   - Wave: 4
