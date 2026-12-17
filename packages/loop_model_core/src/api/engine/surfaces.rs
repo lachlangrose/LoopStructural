@@ -271,6 +271,9 @@ impl Model {
             Target::Fault { regions, .. } => regions,
         };
         let mut skip = vec![false; regions.len()];
+        if regions.is_empty() {
+            return skip;
+        }
         if let Ok(extents) = self.extents(feature) {
             for ((off, region), extent) in skip.iter_mut().zip(regions).zip(&extents) {
                 let same =

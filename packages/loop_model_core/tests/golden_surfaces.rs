@@ -625,7 +625,9 @@ const CHANGED_BY_SPEC_020: [(&str, &str, f64, &str); 3] = [
 /// 1e-3 L. All other surfaces of the case keep 1e-3 L.
 const ADVANCED_1_SPEC_020: [(&str, f64, f64, usize); 8] = [
     // Measured first after T025 (the surface was fully on its own cut before): engine to
-    // Python 43.4 with 16 over, Python to engine 86.7 with 12 over.
+    // Python 43.4 with 16 over, Python to engine 86.7 with 12 over. Cause: the field of
+    // supergroup_0 differs from Python (spec 020). SC-001 on the Python node values passes for
+    // this surface, so the mesh code is correct (managing session decision).
     ("Bunjinah_Formation", 0.0, 87.0, 16),
     ("Wittenoom_Formation", 1224.0, 38.0, 4),
     (

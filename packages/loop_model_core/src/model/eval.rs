@@ -41,6 +41,7 @@ impl ModelSnapshot {
         skip: &[bool],
         threads: usize,
     ) -> Vec<f64> {
+        debug_assert_eq!(skip.len(), f.regions.len());
         let (sides, restored) = self.free_state();
         Self::map_points(points, threads, |p| {
             let inside = f

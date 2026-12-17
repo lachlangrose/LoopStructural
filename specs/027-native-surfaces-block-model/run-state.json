@@ -28,6 +28,12 @@
       "base": "6de3d511",
       "commit": "9a346701",
       "review": "pass (6 minor; 5 to T024, 1 to T019 check)"
+    },
+    {
+      "wave": "11-12",
+      "base": "333db481",
+      "commit": "e0229a82",
+      "review": "pass (6 minor: 3 fixed by orchestrator, 3 open)"
     }
   ],
   "runs": {
@@ -171,14 +177,17 @@
     ]
   },
   "findings": {
-    "found": 12,
+    "found": 18,
     "rejected": 0,
     "dropped": 0,
-    "fixed": 2,
+    "fixed": 5,
     "open_minor": [
       "xml_write float_text writes inf as 'inf' (no test)",
       "write_vtp/vti always warn: intended (object name always left out, SC-009)",
-      "splay region: plane-distance fallback when frame_value is NaN has no test (surfaces.rs fault_regions)"
+      "splay region: plane-distance fallback when frame_value is NaN has no test (surfaces.rs fault_regions)",
+      "emit NoValues check uses values with the own cut applied (edge case, no known case)",
+      "export stem suffix not exercised by a duplicate-stem golden case",
+      "base-surface test: confirmed failing before fix by the T025 worker (boundary edge at x=500.00005)"
     ]
   },
   "notes_for_verification": [
