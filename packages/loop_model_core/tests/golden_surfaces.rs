@@ -154,8 +154,10 @@ fn fixture(case: &'static str) -> Arc<Fixture> {
 /// The vertices at 2 grid cell sizes or less from a fault or an unconformity surface of the
 /// engine. SC-001 and SC-002 do not compare them (spec: "Assumptions").
 struct Exclusion<'a> {
-    faults: MeshIndex,
-    regions: Vec<&'a Region>,
+    /// The name and the mesh of each fault surface.
+    faults: Vec<(String, MeshIndex)>,
+    /// The unconformity regions with the source feature and the value of their cut.
+    regions: Vec<(&'a Region, String, f64)>,
     engine: &'a Model,
     limit: f64,
     step: f64,
@@ -163,28 +165,54 @@ struct Exclusion<'a> {
 
 impl<'a> Exclusion<'a> {
     fn new(fixture: &'a Fixture) -> Exclusion<'a> {
-        let (mut vertices, mut triangles) = (Vec::new(), Vec::new());
-        for surface in &fixture.faults.surfaces {
-            let base = vertices.len() as u32;
-            vertices.extend_from_slice(&surface.vertices);
-            triangles.extend(surface.triangles.iter().map(|t| t.map(|i| i + base)));
-        }
-        let snapshot = fixture.engine.snapshot();
-        let mut regions: Vec<&Region> = Vec::new();
-        let in_features = snapshot.features.iter().flatten().flat_map(|f| &f.regions);
-        let in_faults = snapshot
-            .chain
+        let faults: Vec<(String, MeshIndex)> = fixture
             .faults
+            .surfaces
             .iter()
-            .flat_map(|f| f.regions.iter().flatten());
-        for region in in_features.chain(in_faults) {
-            if matches!(region, Region::Unconformity { .. }) {
-                regions.push(region);
+            .map(|s| (s.name.clone(), MeshIndex::new(&s.vertices, &s.triangles)))
+            .collect();
+        let snapshot = fixture.engine.snapshot();
+        // The regions of a feature, or the first list of regions of a fault, are one region
+        // for each extent of `Model::extents`, in the same order. The extent names the source
+        // feature and the value of the cut. Abut regions of a fault come after the cuts.
+        let mut regions: Vec<(&Region, String, f64)> = Vec::new();
+        let mut add = |name: &str, list: &'a [Region]| {
+            let extents = fixture.engine.extents(name).expect("extents");
+            for (region, extent) in list.iter().zip(&extents) {
+                if matches!(region, Region::Unconformity { .. }) {
+                    regions.push((region, extent.source.clone(), extent.value));
+                }
+            }
+        };
+        for f in snapshot.features.iter().flatten() {
+            add(&f.name, &f.regions);
+        }
+        // The chain index of a fault is its place among the faults of the recipe
+        // (`fault_indices` checks this).
+        let fault_names = fixture
+            .engine
+            .recipe()
+            .model
+            .features
+            .iter()
+            .flatten()
+            .filter_map(|f| match f {
+                loop_model_core::recipe::Feature::Fault(e) => Some(e.name.as_str()),
+                _ => None,
+            });
+        for (index, name) in fault_names.enumerate() {
+            if let Some(list) = snapshot
+                .chain
+                .faults
+                .get(index)
+                .and_then(|f| f.regions.first())
+            {
+                add(name, list);
             }
         }
         let h = fixture.h();
         Exclusion {
-            faults: MeshIndex::new(&vertices, &triangles),
+            faults,
             regions,
             engine: &fixture.engine,
             limit: 2.0 * h,
@@ -193,15 +221,26 @@ impl<'a> Exclusion<'a> {
     }
 
     /// True if `p` is within 2 cell sizes of a fault surface or of an unconformity. The
-    /// distance to an unconformity is the margin divided by the norm of its gradient.
-    fn excluded(&self, p: [f64; 3]) -> bool {
-        if self.faults.distance(p, self.limit) <= self.limit {
+    /// distance to an unconformity is the margin divided by the norm of its gradient. The
+    /// vertices of the surface of the fault `own` do not count its own mesh: only the other
+    /// cuts and faults end the surface. For a surface that is not a fault, `own` is its
+    /// feature name and matches no fault.
+    fn excluded(&self, p: [f64; 3], own: &str, value: f64) -> bool {
+        if self
+            .faults
+            .iter()
+            .any(|(name, mesh)| name != own && mesh.distance(p, self.limit) <= self.limit)
+        {
             return true;
         }
         let chain = &self.engine.snapshot().chain;
         let free = vec![Side::Free; chain.faults.len()];
         let none = vec![false; chain.faults.len()];
-        self.regions.iter().any(|region| {
+        self.regions.iter().any(|(region, source, cut)| {
+            // The cut that defines the surface does not exclude it.
+            if source == own && same_value(*cut, value) {
+                return false;
+            }
             let m = region.margin(chain, p, &free, &none);
             if !m.is_finite() {
                 return false;
@@ -247,6 +286,7 @@ fn directed(
     mesh: &MeshIndex,
     limit: f64,
     exclusion: &Exclusion,
+    own: (&str, f64),
     faces: &[(usize, f64)],
     face_tolerance: f64,
 ) -> Stat {
@@ -259,7 +299,7 @@ fn directed(
             stat.on_face += 1;
             continue;
         }
-        if exclusion.excluded(p) {
+        if exclusion.excluded(p, own.0, own.1) {
             stat.excluded += 1;
             continue;
         }
@@ -283,13 +323,14 @@ fn both_directions(
     b: &Mesh,
     limit: f64,
     exclusion: &Exclusion,
+    own: (&str, f64),
     faces: &[(usize, f64)],
     face_tolerance: f64,
 ) -> (Stat, Stat) {
     let (index_a, index_b) = (MeshIndex::new(&a.0, &a.1), MeshIndex::new(&b.0, &b.1));
     (
-        directed(&a.0, &index_b, limit, exclusion, faces, face_tolerance),
-        directed(&b.0, &index_a, limit, exclusion, faces, face_tolerance),
+        directed(&a.0, &index_b, limit, exclusion, own, faces, face_tolerance),
+        directed(&b.0, &index_a, limit, exclusion, own, faces, face_tolerance),
     )
 }
 
@@ -344,6 +385,49 @@ fn mesh_of(surface: &Surface) -> Mesh {
     (surface.vertices.clone(), surface.triangles.clone())
 }
 
+/// The cases where SC-001 or SC-002 measure no vertex, because the exclusion removes every
+/// vertex: (case, reason). The surface that a cut defines is not excluded by that cut. The test
+/// fails if a listed case measures a vertex, so the list is exact.
+const NOTHING_FAR_FROM_A_CUT: [(&str, &str); 2] = [
+    (
+        "ex_basic_5_using_stratigraphic_column",
+        "the only surface unit1 is strati2 = 0 and the unconformity of strati2 is at value 1.0, not 0: at its vertices the margin to this cut is at most 1.0 (measured range -0.99997 to 0.99997), and the grid of 22 x 32 x 16 nodes has 2 cells = 352.4, so all 704 vertices are within 2 cells of this cut",
+    ),
+    (
+        "ex_basic_7_fault_parameters_c",
+        "surface grid 37 x 37 x 8: besides the cuts strati2 = 0 and strati = 0 this case has the unconformity nconf at value 0. The cut strati excludes all vertices of series1 (strati2 = 0) and the cut nconf too; the cuts strati2 and nconf exclude all vertices of series3 (strati = 0); all 3 cuts and the fault exclude the fault surface. So every vertex is within 2 cells of a cut that does not define its surface",
+    ),
+];
+
+/// The reason of a case in `NOTHING_FAR_FROM_A_CUT`, if it is in the list.
+fn nothing_far_reason(case: &str) -> Option<&'static str> {
+    NOTHING_FAR_FROM_A_CUT
+        .iter()
+        .find(|(c, _)| *c == case)
+        .map(|(_, reason)| *reason)
+}
+
+/// The rule of the measured vertices of SC-001 and SC-002: at least 1 measured vertex, or
+/// no Python surface to compare, or the case is in `NOTHING_FAR_FROM_A_CUT` and measures none.
+fn check_measured(verdict: &mut Verdict, sc: &str, case: &str, counted: usize, nothing: bool) {
+    match (nothing_far_reason(case), counted) {
+        (Some(_), 1..) => verdict.check(
+            false,
+            format!("{sc} {case}: {counted} vertices measured: remove {case} from NOTHING_FAR_FROM_A_CUT"),
+        ),
+        (Some(reason), 0) => {
+            println!("MEASURE {sc} {case}: nothing farther than 2 cells from a cut: {reason} -> pass");
+        }
+        (None, 0) if nothing => {
+            println!("MEASURE {sc} {case}: no Python surface to compare -> pass");
+        }
+        (None, _) => verdict.check(
+            counted > 0,
+            format!("{sc} {case}: vertices measured in both directions={counted} (at least 1)"),
+        ),
+    }
+}
+
 // ---- SC-001 ----
 
 /// SC-001: the kernel on the Python node values against the Python mesh, 1e-6 L.
@@ -358,6 +442,7 @@ fn sc001(case: &'static str) {
         "MEASURE SC-001 {case}: L={} limit={limit:.3e}",
         reference.longest_side()
     );
+    let mut counted = 0usize;
     for (name, feature, value, python) in python_surfaces(reference) {
         let nodes = reference.nodes(&feature);
         let mesh = isosurface(&grid, &nodes, value, &|_| false);
@@ -372,8 +457,16 @@ fn sc001(case: &'static str) {
             );
             continue;
         }
-        let (kernel_to_python, python_to_kernel) =
-            both_directions(&kernel, &python, limit, &exclusion, &[], 0.0);
+        let (kernel_to_python, python_to_kernel) = both_directions(
+            &kernel,
+            &python,
+            limit,
+            &exclusion,
+            (&feature, value),
+            &[],
+            0.0,
+        );
+        counted += kernel_to_python.counted + python_to_kernel.counted;
         let ok = kernel_to_python.over == 0 && python_to_kernel.over == 0;
         verdict.check(
             ok,
@@ -384,6 +477,8 @@ fn sc001(case: &'static str) {
             ),
         );
     }
+    let nothing = python_surfaces(reference).iter().all(|p| p.3.0.is_empty());
+    check_measured(&mut verdict, "SC-001", case, counted, nothing);
     verdict.finish();
 }
 
@@ -525,17 +620,25 @@ const CHANGED_BY_SPEC_020: [(&str, &str, f64, &str); 3] = [
 
 /// The known difference of spec 020 in `ex_advanced_1_map_with_faults` (see
 /// `update_fault.rs`, `gold_uncut_advanced_1_gives_the_reference_unit_ids`): the surface name,
-/// the largest measured distance (rounded up to a whole unit) and the largest number of
+/// its isovalue, the largest measured distance (rounded up to a whole unit) and the largest number of
 /// vertices over the limit in one direction. These surfaces keep these limits in place of
 /// 1e-3 L. All other surfaces of the case keep 1e-3 L.
-const ADVANCED_1_SPEC_020: [(&str, f64, usize); 7] = [
-    ("Wittenoom_Formation", 38.0, 4),
-    ("Mount_McRae_Shale_and_Mount_Sylvia_Formation", 36.0, 2),
-    ("Brockman_Iron_Formation", 49.0, 4),
-    ("Weeli_Wolli_Formation", 55.0, 5),
-    ("Woongarra_Rhyolite", 35.0, 2),
-    ("Boolgeeda_Iron_Formation", 79.0, 3),
-    ("Turee_Creek_Group", 43.0, 2),
+const ADVANCED_1_SPEC_020: [(&str, f64, f64, usize); 8] = [
+    // Measured first after T025 (the surface was fully on its own cut before): engine to
+    // Python 43.4 with 16 over, Python to engine 86.7 with 12 over.
+    ("Bunjinah_Formation", 0.0, 87.0, 16),
+    ("Wittenoom_Formation", 1224.0, 38.0, 4),
+    (
+        "Mount_McRae_Shale_and_Mount_Sylvia_Formation",
+        1460.0,
+        36.0,
+        2,
+    ),
+    ("Brockman_Iron_Formation", 1684.5, 49.0, 4),
+    ("Weeli_Wolli_Formation", 2241.5, 55.0, 5),
+    ("Woongarra_Rhyolite", 2483.0, 35.0, 2),
+    ("Boolgeeda_Iron_Formation", 2872.0, 79.0, 3),
+    ("Turee_Creek_Group", 3038.5, 43.0, 2),
 ];
 
 /// The largest number of far cells that differ in `ex_advanced_1_map_with_faults` (SC-004).
@@ -566,6 +669,7 @@ fn sc002(case: &'static str) {
     let python = python_surfaces(reference);
     let mut used = vec![false; engine.len()];
     let mut order: Vec<(usize, &str)> = Vec::new();
+    let mut counted = 0usize;
     for (position, (name, feature, value, mesh)) in python.iter().enumerate() {
         if let Some((.., reason)) = CHANGED_BY_SPEC_020
             .iter()
@@ -616,14 +720,20 @@ fn sc002(case: &'static str) {
             mesh,
             limit,
             &exclusion,
+            (feature, *value),
             &faces,
             face_tolerance,
         );
+        counted += to_python.counted + to_engine.counted;
         let known = (case == "ex_advanced_1_map_with_faults")
-            .then(|| ADVANCED_1_SPEC_020.iter().find(|(n, ..)| n == name))
+            .then(|| {
+                ADVANCED_1_SPEC_020
+                    .iter()
+                    .find(|(n, v, ..)| n == name && same_value(*v, *value))
+            })
             .flatten();
         let ok = match known {
-            Some(&(_, max, over)) => [to_python, to_engine]
+            Some(&(_, _, max, over)) => [to_python, to_engine]
                 .iter()
                 .all(|s| s.max <= max && s.over <= over),
             None => to_python.over == 0 && to_engine.over == 0,
@@ -664,6 +774,13 @@ fn sc002(case: &'static str) {
             format!("SC-002 {case} feature {f}: the matched pairs have the Python order (engine indices {inside:?})"),
         );
     }
+    let nothing_to_compare = python.iter().all(|(_, feature, value, mesh)| {
+        mesh.0.is_empty()
+            || CHANGED_BY_SPEC_020
+                .iter()
+                .any(|(c, f, v, _)| *c == case && f == feature && same_value(*v, *value))
+    });
+    check_measured(&mut verdict, "SC-002", case, counted, nothing_to_compare);
     let all: Vec<usize> = order.iter().map(|&(i, _)| i).collect();
     println!(
         "MEASURE SC-002 {case}: engine indices of the matched pairs in Python order {all:?} (information only)"
@@ -874,7 +991,16 @@ fn sc004(case: &'static str) {
         distinct(&python)
     );
     if compared == 0 {
-        println!("MEASURE SC-004 {case}: no compared cell -> pass");
+        // Only a reference with no unit at all (all ids -1) has no cell to compare.
+        let only_outside = distinct(&python) == [-1];
+        verdict.check(
+            only_outside,
+            format!(
+                "SC-004 {case}: no compared cell; python ids={:?} (allowed only if they are [-1])",
+                distinct(&python)
+            ),
+        );
+        verdict.finish();
         return;
     }
     let allowed = if case == "ex_advanced_1_map_with_faults" {
@@ -1256,6 +1382,7 @@ fn sc013(case: &'static str, extra_isosurfaces: bool) {
         reference.longest_side(),
         surfaces.len()
     );
+    let mut measured = 0usize;
     for surface in &surfaces {
         let feature = surface
             .data
@@ -1278,7 +1405,15 @@ fn sc013(case: &'static str, extra_isosurfaces: bool) {
             .find(|f| f.name == feature)
         {
             clippers.extend(f.order.iter().map(|&c| Clipper::Fault(c)));
-            clippers.extend(f.regions.iter().map(Clipper::Region));
+            // The surface is not cut by the region that it defines: the own cut at its value.
+            let extents = fixture.engine.extents(&feature).expect("extents");
+            let value = surface_value(surface);
+            for (region, extent) in f.regions.iter().zip(&extents) {
+                let own = extent.source == feature && same_value(extent.value, value);
+                if !(own && matches!(region, Region::Unconformity { .. })) {
+                    clippers.push(Clipper::Region(region));
+                }
+            }
         } else {
             panic!("{case}: no feature {feature} for surface {}", surface.name);
         }
@@ -1289,6 +1424,7 @@ fn sc013(case: &'static str, extra_isosurfaces: bool) {
             );
             continue;
         }
+        measured += 1;
         let mut measure = ClipMeasure {
             engine: &fixture.engine,
             lattice,
@@ -1334,6 +1470,10 @@ fn sc013(case: &'static str, extra_isosurfaces: bool) {
             );
         }
     }
+    verdict.check(
+        measured > 0,
+        format!("SC-013 {case}: surfaces measured={measured} (at least 1)"),
+    );
     verdict.finish();
 }
 

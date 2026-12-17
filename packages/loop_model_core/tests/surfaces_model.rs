@@ -559,6 +559,13 @@ fn assert_height(s: &Surface, z: f64, tolerance: f64) {
     }
 }
 
+/// Check that all vertices of a surface have x within `tolerance` of `x`.
+fn assert_height_x(s: &Surface, x: f64, tolerance: f64) {
+    for v in &s.vertices {
+        assert!((v[0] - x).abs() <= tolerance, "{}: vertex {v:?}", s.name);
+    }
+}
+
 /// Check that no 2 vertices of a surface are at the same place (distance below 1e-9).
 fn assert_no_duplicate(s: &Surface) {
     for i in 0..s.vertices.len() {
@@ -719,6 +726,43 @@ fn us1_a_group_cut_by_an_unconformity_ends_at_the_cut() {
 }
 
 #[test]
+fn us1_a_base_surface_is_not_cut_by_the_region_that_it_defines() {
+    // The group "base" (field x, base value 500) has its own region: the cut of the erode
+    // keeps x >= 500, and the base surface "cover" is at x = 500. The value of "cover" is the
+    // boundary of the region of its own feature. No cell must lose the surface because of it.
+    // Expected: the surface "cover" is the plane x = 500 for the whole box. Each boundary edge
+    // of the mesh (an edge of 1 triangle) has its 2 vertices on the same face of the box
+    // (y = 0, y = 1000, z = 0 or z = 1000). A hole in the mesh gives a boundary edge inside
+    // the box, and fails the check.
+    let engine = built(&unconformity_model());
+    let list = texts(&["cover"]);
+    let result = engine
+        .stratigraphic_surfaces(Some(&list), false, None)
+        .expect("surfaces");
+    assert_eq!(names(&result), texts(&["cover"]));
+    assert_valid(&result);
+    let s = &result.surfaces[0];
+    assert_height_x(s, 500.0, 1.0);
+    let mut uses: std::collections::HashMap<(u32, u32), usize> = std::collections::HashMap::new();
+    for t in &s.triangles {
+        for (a, b) in [(t[0], t[1]), (t[1], t[2]), (t[2], t[0])] {
+            *uses.entry((a.min(b), a.max(b))).or_insert(0) += 1;
+        }
+    }
+    let on_face = |v: [f64; 3], axis: usize, at: f64| (v[axis] - at).abs() < 1e-6;
+    for (&(a, b), &n) in &uses {
+        if n != 1 {
+            continue;
+        }
+        let (va, vb) = (s.vertices[a as usize], s.vertices[b as usize]);
+        let on_box = [(1, 0.0), (1, 1000.0), (2, 0.0), (2, 1000.0)]
+            .iter()
+            .any(|&(axis, at)| on_face(va, axis, at) && on_face(vb, axis, at));
+        assert!(on_box, "a boundary edge inside the box: {va:?} {vb:?}");
+    }
+}
+
+#[test]
 fn us1_and_sc010_no_request_solves_again() {
     // Expected: the factory makes some methods during `update` (more than 0), and 0 methods
     // during all the surface and block model requests after it. All requests succeed.
@@ -797,6 +841,59 @@ fn us2_one_surface_for_each_fault_with_the_name_of_the_fault() {
         Err(ModelError::UnknownFeature { name }) => assert_eq!(name, "nothing"),
         other => panic!("UnknownFeature is expected, found {other:?}"),
     }
+}
+
+#[test]
+fn us2_the_fault_surfaces_follow_the_recipe_order_and_not_the_build_order() {
+    // The fault "a" abuts the fault "c", so "c" is built first. The recipe order is "a", "c".
+    // Expected: the update builds ["c", "a"] (the build order) and fault_surfaces(None) gives
+    // "a" first. A result in build order would give "c" first and fail the last check.
+    // Before the first update no fault is built: each recipe fault is skipped with NotBuilt.
+    let axes = [600.0, 600.0, 300.0];
+    let a = fault_entry(
+        "a",
+        [500.0, 500.0, 500.0],
+        [1.0, 0.0, 0.0],
+        [0.0, 0.0, 1.0],
+        axes,
+        json!({"abuts": [{"fault": "c", "side": 1}]}),
+    );
+    let c = fault_entry(
+        "c",
+        [500.0, 500.0, 500.0],
+        [0.0, 1.0, 0.0],
+        [0.0, 0.0, 1.0],
+        axes,
+        json!({}),
+    );
+    let text = recipe(&[a, c], vec![fault_event("a"), fault_event("c")], vec![]);
+    let mut engine = engine(&text);
+    let before = engine
+        .fault_surfaces(None, None)
+        .expect("before the update");
+    assert!(before.surfaces.is_empty());
+    let found: Vec<(String, SkipReason)> = before
+        .skipped
+        .iter()
+        .map(|s| (s.feature.clone(), s.reason.clone()))
+        .collect();
+    assert_eq!(
+        found,
+        vec![
+            ("a".to_string(), SkipReason::NotBuilt),
+            ("c".to_string(), SkipReason::NotBuilt)
+        ]
+    );
+    let report = engine.update().expect("update");
+    let faults: Vec<String> = report
+        .built
+        .iter()
+        .filter(|n| *n == "a" || *n == "c")
+        .cloned()
+        .collect();
+    assert_eq!(faults, texts(&["c", "a"]), "the build order");
+    let result = engine.fault_surfaces(None, None).expect("surfaces");
+    assert_eq!(names(&result), texts(&["a", "c"]));
 }
 
 #[test]

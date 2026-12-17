@@ -261,9 +261,35 @@ impl Model {
         self.evaluate_feature(name, &flat)
     }
 
+    /// Tell which regions of `target` do not apply to the surface at `iso`. A surface is not
+    /// cut by the unconformity that it defines: the region of the feature that has the feature
+    /// as its source, with a value equal to `iso`. The list has one entry for each region.
+    fn own_cuts(&self, feature: &str, target: &Target, iso: f64) -> Vec<bool> {
+        let regions: &[Region] = match target {
+            Target::External => &[],
+            Target::Foliation(f) => &f.regions,
+            Target::Fault { regions, .. } => regions,
+        };
+        let mut skip = vec![false; regions.len()];
+        if let Ok(extents) = self.extents(feature) {
+            for ((off, region), extent) in skip.iter_mut().zip(regions).zip(&extents) {
+                let same =
+                    (extent.value - iso).abs() <= 1e-6 * (1.0 + extent.value.abs().max(iso.abs()));
+                *off = matches!(region, Region::Unconformity { .. })
+                    && extent.source == feature
+                    && same;
+            }
+        }
+        skip
+    }
+
     /// Make the meshes of the isovalues `isos` from the node values, with the same crossed cells.
+    ///
+    /// For an isovalue that the own cut of the feature defines, the node values and the clip
+    /// do not apply that cut (see `own_cuts`).
     fn meshes(
         &self,
+        feature: &str,
         target: &Target,
         grid: &NodeGrid,
         pts: &[[f64; 3]],
@@ -276,12 +302,12 @@ impl Model {
         self.run(|| {
             let n = chain.faults.len();
             let (free, none) = (vec![Side::Free; n], vec![false; n]);
-            let (faults, regions): (Vec<usize>, &[Region]) = match target {
+            let (faults, all): (Vec<usize>, &[Region]) = match target {
                 Target::External => (Vec::new(), &[]),
                 Target::Foliation(f) => (f.order.clone(), &f.regions),
                 Target::Fault { index, regions } => (chain.faults[*index].cutters.clone(), regions),
             };
-            let fault_values: Vec<Vec<f64>> = faults
+            let mut fault_values: Vec<Vec<f64>> = faults
                 .iter()
                 .map(|&k| chain.frame_value_batch(k, 0, pts, &free, &none, threads))
                 .collect();
@@ -294,21 +320,41 @@ impl Model {
                     }
                 }
             };
-            let margin = |r: usize, p: [f64; 3], sides: &[Side]| -> f64 {
-                regions[r].margin(chain, p, sides, &none)
-            };
-            let src = ClipSource {
-                faults,
-                fault_values,
-                regions: regions.len(),
-                uncut: &uncut,
-                margin: &margin,
-                chain_len: n,
-                epsilon: chain.block.side_epsilon,
-            };
-            isos.iter()
-                .map(|&iso| clip_surface(grid, values, iso, &src, threads))
-                .collect()
+            let mut meshes = Vec::with_capacity(isos.len());
+            for &iso in isos {
+                {
+                    let skip = self.own_cuts(feature, target, iso);
+                    let regions: Vec<Region> = all
+                        .iter()
+                        .zip(&skip)
+                        .filter(|(_, off)| !**off)
+                        .map(|(r, _)| r.clone())
+                        .collect();
+                    let own_values;
+                    let node_values = match target {
+                        Target::Foliation(f) if skip.contains(&true) => {
+                            own_values = snapshot.feature_values_except(f, pts, &skip, threads);
+                            &own_values[..]
+                        }
+                        _ => values,
+                    };
+                    let margin = |r: usize, p: [f64; 3], sides: &[Side]| -> f64 {
+                        regions[r].margin(chain, p, sides, &none)
+                    };
+                    let src = ClipSource {
+                        faults: faults.clone(),
+                        fault_values: std::mem::take(&mut fault_values),
+                        regions: regions.len(),
+                        uncut: &uncut,
+                        margin: &margin,
+                        chain_len: n,
+                        epsilon: chain.block.side_epsilon,
+                    };
+                    meshes.push(clip_surface(grid, node_values, iso, &src, threads));
+                    fault_values = src.fault_values;
+                }
+            }
+            meshes
         })
     }
 
@@ -332,7 +378,7 @@ impl Model {
             return;
         }
         let isos: Vec<f64> = want.iter().map(|w| w.value).collect();
-        let meshes = self.meshes(target, grid, pts, values, &isos);
+        let meshes = self.meshes(feature, target, grid, pts, values, &isos);
         for (w, mesh) in want.into_iter().zip(meshes) {
             if mesh.triangles.is_empty() {
                 result.skipped.push(Skipped {
@@ -485,6 +531,8 @@ impl Model {
     }
 
     /// Make the fault surfaces, in the order of the faults in the recipe (the order of Python).
+    /// This order can differ from the build order. With `faults` = `None`, a recipe fault that
+    /// is not built gives a `Skipped` entry with the reason `NotBuilt`.
     ///
     /// Parameters
     /// ----------

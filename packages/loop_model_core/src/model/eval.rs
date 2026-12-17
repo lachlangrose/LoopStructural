@@ -32,6 +32,31 @@ impl ModelSnapshot {
         f.field.value(q)
     }
 
+    /// Values of `f` at `points`. The regions of `f` with `skip[i]` set do not apply. NaN:
+    /// outside the other regions. `skip` has one entry for each region of `f`.
+    pub fn feature_values_except(
+        &self,
+        f: &Feature,
+        points: &[[f64; 3]],
+        skip: &[bool],
+        threads: usize,
+    ) -> Vec<f64> {
+        let (sides, restored) = self.free_state();
+        Self::map_points(points, threads, |p| {
+            let inside = f
+                .regions
+                .iter()
+                .zip(skip)
+                .all(|(r, &off)| off || r.contains(&self.chain, p, &sides, &restored));
+            if inside {
+                let q = self.chain.restore(&f.order, p, false, &sides, &restored);
+                f.field.value(q)
+            } else {
+                f64::NAN
+            }
+        })
+    }
+
     /// True if all regions of `f` contain the unrestored point `p`.
     fn in_regions(&self, f: &Feature, p: [f64; 3], sides: &[Side], restored: &[bool]) -> bool {
         f.regions

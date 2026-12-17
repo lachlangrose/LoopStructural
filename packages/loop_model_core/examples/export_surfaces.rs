@@ -109,8 +109,22 @@ fn run(recipe: &str, out: &Path) -> Result<(), String> {
 
     let file = std::fs::File::create(out.join("expected.npz")).map_err(|e| e.to_string())?;
     let mut zip = zip::ZipWriter::new(file);
+    // The stems in use. "block_model" is the stem of the block model file.
+    let mut used: std::collections::HashSet<String> = std::collections::HashSet::new();
+    used.insert("block_model".to_string());
     for (i, surface) in surfaces.iter().enumerate() {
-        let stem = file_stem(&surface.name);
+        let mut stem = file_stem(&surface.name);
+        if !used.insert(stem.clone()) {
+            // A stem that is already used gets the surface index. The file name and the
+            // name key of expected.npz use the same stem.
+            let base = stem.clone();
+            let mut extra = i;
+            stem = format!("{base}_{extra}");
+            while !used.insert(stem.clone()) {
+                extra += surfaces.len();
+                stem = format!("{base}_{extra}");
+            }
+        }
         let flat = surface.vertices.iter().flatten().copied();
         put(
             &mut zip,

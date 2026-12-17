@@ -148,6 +148,26 @@
         "model": "haiku",
         "result": "pass"
       }
+    ],
+    "T024": [
+      {
+        "model": "sonnet",
+        "result": "blocked"
+      },
+      {
+        "model": "sonnet",
+        "result": "blocked"
+      },
+      {
+        "model": "sonnet",
+        "result": "blocked"
+      }
+    ],
+    "T025": [
+      {
+        "model": "sonnet",
+        "result": "pass (1 surface left; manager cap)"
+      }
     ]
   },
   "findings": {
@@ -164,6 +184,9 @@
   "notes_for_verification": [
     "Possible spec 020 defects (not explained by 020 Changed references): an_erosional upper group has only upper_1 at erode value 300 (Python upper at 0 and 100); ex_basic_5 strati2 boundaries [1,9] (Python 0); ex_basic_6/7 history group order strati before strati2 (Python column reverse).",
     "ex_advanced_1: 7 surfaces capped (ADVANCED_1_SPEC_020), 72 far cells (known 020 difference).",
-    "SC-004 all-compared-cell agreement ex_basic_6/7a-c 97.31 %, ex_advanced_1 98.63 % (information)."
+    "SC-004 all-compared-cell agreement ex_basic_6/7a-c 97.31 %, ex_advanced_1 98.63 % (information).",
+    "T024: the at-least-1-vertex check found 2 test defects (a fault and a cut excluded their own surfaces); fixed by self-exclusion. NOTHING_FAR_FROM_A_CUT: ex_basic_5 (SC-001), ex_basic_7_c (SC-001, SC-002).",
+    "T025 engine defect: a surface at the value of its feature's own unconformity region had noise holes (NaN node values). Fixed; test us1_a_base_surface_is_not_cut_by_the_region_that_it_defines.",
+    "Bunjinah_Formation (ex_advanced_1, supergroup_0, 0): newly measured spec 020 field difference, capped 87 / 16 (manager decision); SC-001 passes with Python node values."
   ]
 }
