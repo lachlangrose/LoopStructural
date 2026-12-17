@@ -63,3 +63,13 @@ spec use `uvx black` (line length 100 from `pyproject.toml`).
 ### Root pytest
 
 (Running at the time of the wave 1 commit. A later wave commit adds the result.)
+
+## Rust lint and format
+
+The toolchain is `stable-x86_64-unknown-linux-gnu`, clippy 1.100. `rustfmt` and
+`clippy` were added with `rustup component add rustfmt clippy` on 2026-12-17.
+
+| Package | `cargo fmt --check` | `cargo clippy --all-targets -- -D warnings` |
+|---|---|---|
+| `loop_interpolation_core` | pass | 1 error before this spec: `needless_range_loop` in `src/mesh_method/view.rs:471` (test code; a lint of the newer clippy). The rule is no new error. |
+| `loop_model_core` | pass | pass (2 manifest warnings about an unused dependency) |

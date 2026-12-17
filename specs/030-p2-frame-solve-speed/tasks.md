@@ -57,7 +57,7 @@
 
 ## Phase 2: User story 1, find the cause (priority P1)
 
-- [ ] T002 [P] [US1] [M] Write the `measure` part of the study script (plan D1).
+- [x] T002 [P] [US1] [M] Write the `measure` part of the study script (plan D1).
   - Files: `tests/native/study_p2_frame_solve.py`
   - Needs: T001
   - Wave: 2
@@ -74,7 +74,7 @@
     (spec 029 verification.md, scipy): PLI an_fault_throw 7052/2877/1342, P2
     78943/32313/6405. numpy docstrings and type hints (Ruff D, ANN; py39).
 
-- [ ] T003 [P] [US1] [M] Write SSOR and IC(0) preconditioners in Python with tests (plan D4, Python part).
+- [x] T003 [P] [US1] [M] Write SSOR and IC(0) preconditioners in Python with tests (plan D4, Python part).
   - Files: `packages/loop_interpolation/src/loop_interpolation/_preconditioner.py`, `packages/loop_interpolation/tests/unit/test_preconditioner.py`
   - Needs: T001
   - Wave: 2
@@ -94,7 +94,7 @@
 
 ## Phase 3: User story 2, a P2 frame in 2 min (priority P1), first part
 
-- [ ] T004 [P] [US2] [M] Test: the P2 frame iteration gate and the PLI guard in `check_frame` (FR-012, SC-001, SC-007).
+- [x] T004 [P] [US2] [M] Test: the P2 frame iteration gate and the PLI guard in `check_frame` (FR-012, SC-001, SC-007).
   - Files: `packages/loop_model_core/tests/update_mesh_fault.rs`
   - Needs: T001
   - Wave: 2

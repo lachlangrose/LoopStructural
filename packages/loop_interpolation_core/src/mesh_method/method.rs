@@ -500,7 +500,8 @@ impl Interpolator for MeshMethod {
             problem.set_start(&self.solution)?;
         }
         let bounded = problem.n_bounds() > 0;
-        let (solution, mut report) = if self.mesh.order() == Order::P1 {
+        // Without bounds, P1 and P2 use the assembled normal matrix.
+        let (solution, mut report) = if self.mesh.order() == Order::P1 || !bounded {
             problem.solve_assembled(&self.cfg.solver)?
         } else {
             problem.solve_bounded(&self.cfg.solver)?

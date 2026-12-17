@@ -186,4 +186,74 @@ mod tests {
             assert!((actual - expected).abs() < 1e-12);
         }
     }
+
+    /// A P2 mesh of five tetrahedra: the problem has the regularisation rows and one value
+    /// row for each node.
+    fn p2_problem() -> SparseProblem {
+        use crate::mesh_method::regularise::regularisation_rows;
+        use crate::mesh_method::rows::MeshSettings;
+        use crate::mesh_method::view::MeshView;
+        use loop_common_core::mesh::{Orientation, TetraSupport};
+        use std::sync::Arc;
+
+        let mut nodes = vec![
+            [0.0, 0.0, 0.0],
+            [1.0, 0.0, 0.0],
+            [0.0, 1.0, 0.0],
+            [0.0, 0.0, 1.0],
+        ];
+        let apices = [
+            [1.0, 1.0, 1.0],
+            [-1.0, 0.3, 0.3],
+            [0.3, -1.0, 0.3],
+            [0.3, 0.3, -1.0],
+        ];
+        let faces = [[3, 2, 1], [0, 2, 3], [0, 3, 1], [0, 1, 2]];
+        let mut elements = vec![0, 1, 2, 3];
+        for (apex, face) in apices.into_iter().zip(faces) {
+            elements.push(nodes.len() as u32);
+            elements.extend(face);
+            nodes.push(apex);
+        }
+        let mesh =
+            TetraSupport::new_p2_from_p1(nodes, elements, None, Orientation::Any, None).unwrap();
+        let view = MeshView::new(Arc::new(mesh));
+        let n = view.n_nodes();
+        let mut problem = SparseProblem::new(n).unwrap();
+        for b in regularisation_rows(&view, &MeshSettings::default()) {
+            problem
+                .add_rows(&b.name, b.width, &b.cols, &b.coefs, &b.rhs, &b.weights)
+                .unwrap();
+        }
+        let cols: Vec<usize> = (0..n).collect();
+        let rhs: Vec<f64> = (0..n)
+            .map(|i| {
+                let [x, y, z] = view.node(i);
+                1.0 + x - 2.0 * y + 0.5 * z + x * y + 0.3 * z * z
+            })
+            .collect();
+        problem
+            .add_rows("value", 1, &cols, &vec![1.0; n], &rhs, &vec![1.0; n])
+            .unwrap();
+        problem
+    }
+
+    #[test]
+    fn assembled_and_implicit_p2_give_the_same_iterations() {
+        let problem = p2_problem();
+        let (reference, reference_report) = problem.clone().solve(&Settings::default()).unwrap();
+        let (solution, report) = problem.solve_assembled(&Settings::default()).unwrap();
+        assert!(reference_report.converged && report.converged);
+        let largest = solution
+            .iter()
+            .zip(&reference)
+            .map(|(a, b)| (a - b).abs())
+            .fold(0.0, f64::max);
+        eprintln!(
+            "iterations implicit={} assembled={} largest difference={:e}",
+            reference_report.iterations, report.iterations, largest
+        );
+        assert_eq!(report.iterations, reference_report.iterations);
+        assert!(largest < 1e-10, "largest difference {largest:e}");
+    }
 }

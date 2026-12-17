@@ -349,11 +349,26 @@ const FRAME_TOLERANCE_PLI: f64 = 1e-2;
 /// coordinate 1).
 const FRAME_TOLERANCE_P2: f64 = 3e-2;
 
+/// The most iterations that the 3 frame jobs of a P2 fault can use in total.
+/// SC-001 of spec 030: sum of the 3 coordinates.
+const P2_FRAME_ITERATION_LIMIT: usize = 10_000;
+
+/// The sums of the iterations of the 3 frame jobs of a PLI fault in spec 029 (T014). The PLI
+/// guard of spec 030 allows at most 10 percent more than these sums (SC-007).
+const PLI_FRAME_ITERATIONS_029: [(&str, usize); 4] = [
+    ("an_fault_throw", 12715),
+    ("an_fault_tip", 12448),
+    ("ex_fault_1_fault_only", 12250),
+    ("ex_basic_7_fault_parameters_a", 12926),
+];
+
 /// Compare the 3 frame coordinates of a mesh fault with the Python reference (SC-002). The
 /// tolerance is `FRAME_TOLERANCE_PLI` or `FRAME_TOLERANCE_P2` times `(max - min)` of the finite
 /// reference values. All 3 coordinates are
 /// compared; the test fails once, listing every coordinate that fails. Each of the 3 jobs of the
-/// fault must also converge in at most `10 * n_nodes` iterations (SC-002).
+/// fault must also converge in at most `10 * n_nodes` iterations (SC-002). The sum of the
+/// iterations of the 3 jobs must not be more than `P2_FRAME_ITERATION_LIMIT` for P2 (SC-001), or
+/// 110 percent of the sum in `PLI_FRAME_ITERATIONS_029` for PLI (SC-007).
 fn check_frame(case: &str, method: &str) {
     let mut engine = case_engine(case, method, 1);
     let update = engine
@@ -362,6 +377,7 @@ fn check_frame(case: &str, method: &str) {
     let path = reference_path(case, method);
     let points = npz_values(&path, "points::fault");
     let mut failures: Vec<String> = Vec::new();
+    let mut iteration_sum = 0usize;
     for c in 0..3 {
         let job = format!("fault__{c}");
         let place = update
@@ -370,6 +386,7 @@ fn check_frame(case: &str, method: &str) {
             .position(|(n, _)| *n == job)
             .unwrap_or_else(|| panic!("{case} {method}: no report for {job}"));
         let iterations = update.reports[place].iterations;
+        iteration_sum += iterations;
         // CG stops at the limit and only warns, so the limit alone cannot fail.
         let converged = update.reports[place].converged;
         let n_nodes = match &engine.snapshot().chain.faults[0].frame[c] {
@@ -451,9 +468,33 @@ fn check_frame(case: &str, method: &str) {
             failures.push(line);
         }
     }
+    let (pass, limit_text) = if method == "P2" {
+        (
+            iteration_sum <= P2_FRAME_ITERATION_LIMIT,
+            format!("limit {P2_FRAME_ITERATION_LIMIT}"),
+        )
+    } else {
+        let base = PLI_FRAME_ITERATIONS_029
+            .iter()
+            .find(|(name, _)| *name == case)
+            .unwrap_or_else(|| panic!("{case}: no sum of spec 029 for PLI"))
+            .1;
+        (
+            iteration_sum * 100 <= 110 * base,
+            format!("limit 110 percent of {base}"),
+        )
+    };
+    let line = format!(
+        "{case} {method}: {} iteration sum {iteration_sum}, {limit_text}",
+        if pass { "PASS" } else { "FAIL" }
+    );
+    eprintln!("{line}");
+    if !pass {
+        failures.push(line);
+    }
     assert!(
         failures.is_empty(),
-        "{} coordinate(s) fail:\n{}",
+        "{} check(s) fail:\n{}",
         failures.len(),
         failures.join("\n")
     );

@@ -9,8 +9,15 @@
     {
       "wave": 1,
       "base": "2c12337f",
-      "commit": null,
+      "commit": "c2bd194f",
       "review": "none (setup and measurement only, no code)"
+    },
+    {
+      "wave": 2,
+      "base": "c2bd194f",
+      "commit": null,
+      "review": null,
+      "note": "T005 code committed; T005 stays open until its timing runs on a quiet machine"
     }
   ],
   "runs": {
@@ -34,6 +41,24 @@
       {
         "model": "sonnet",
         "result": "pass"
+      }
+    ],
+    "T004": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T005": [
+      {
+        "model": "sonnet",
+        "result": "pass (code and tests; timing left to the orchestrator)"
+      }
+    ],
+    "T007": [
+      {
+        "model": "sonnet",
+        "result": "running"
       }
     ]
   },
