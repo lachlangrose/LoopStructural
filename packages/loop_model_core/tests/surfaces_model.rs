@@ -426,10 +426,7 @@ fn blocked_group_model() -> String {
         unit("upper", 2, json!({})),
     ];
     recipe(
-        &[
-            declared_blocked("A"),
-            flat_foliation("clean", 0.0),
-        ],
+        &[declared_blocked("A"), flat_foliation("clean", 0.0)],
         events,
         flat_rows("lower"),
     )
