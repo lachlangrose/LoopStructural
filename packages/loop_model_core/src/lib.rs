@@ -14,6 +14,9 @@ pub mod fault;
 #[cfg(feature = "recipe")]
 pub mod fields_file;
 #[cfg(feature = "recipe")]
+#[allow(dead_code)]
+pub(crate) mod fold_fit;
+#[cfg(feature = "recipe")]
 mod groups;
 #[cfg(feature = "recipe")]
 pub mod history;

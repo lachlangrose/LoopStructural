@@ -171,6 +171,48 @@ pub enum ProfileType {
     Trigonometric,
 }
 
+/// A rotation profile that the recipe gives (FR-007). The engine does not fit it.
+///
+/// `c0 + c1 cos(2 pi s / w) + c2 sin(2 pi s / w)` is the tangent of the angle.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "type")]
+pub enum SuppliedProfile {
+    /// A Fourier series profile.
+    #[serde(rename = "FOURIER_SERIES")]
+    FourierSeries(FourierParams),
+    /// The trigonometric profile of Laurent 2016. The angles are in radians.
+    #[serde(rename = "TRIGONOMETRIC")]
+    Trigonometric(TrigonometricParams),
+}
+
+/// The parameters of a Fourier series profile.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct FourierParams {
+    /// The constant term.
+    pub c0: f64,
+    /// The cosine coefficient.
+    pub c1: f64,
+    /// The sine coefficient.
+    pub c2: f64,
+    /// The period.
+    pub w: f64,
+}
+
+/// The parameters of a trigonometric profile.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct TrigonometricParams {
+    /// The origin of the profile.
+    pub origin: f64,
+    /// The wavelength of the profile.
+    pub wavelength: f64,
+    /// The minimum inflection point angle.
+    pub inflectionpointangle_min: f64,
+    /// The maximum inflection point angle.
+    pub inflectionpointangle_max: f64,
+}
+
 /// The action for the alignment of the fold gradient.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -555,6 +597,9 @@ pub struct FoldSettings {
     /// The `axis_calculate_wavelength` key.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub axis_calculate_wavelength: Option<bool>,
+    /// The `axis_profile` key: a supplied fold axis rotation profile (FR-007).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub axis_profile: Option<SuppliedProfile>,
     /// The `axis_profile_type` key.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub axis_profile_type: Option<ProfileType>,
@@ -588,6 +633,9 @@ pub struct FoldSettings {
     /// The `limb_calculate_wavelength` key.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub limb_calculate_wavelength: Option<bool>,
+    /// The `limb_profile` key: a supplied fold limb rotation profile (FR-007).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub limb_profile: Option<SuppliedProfile>,
     /// The `limb_profile_type` key.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub limb_profile_type: Option<ProfileType>,
@@ -661,6 +709,9 @@ pub struct FoldedFoldFrameSettings {
     /// The `axis_calculate_wavelength` key.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub axis_calculate_wavelength: Option<bool>,
+    /// The `axis_profile` key: a supplied fold axis rotation profile (FR-007).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub axis_profile: Option<SuppliedProfile>,
     /// The `axis_profile_type` key.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub axis_profile_type: Option<ProfileType>,
@@ -706,6 +757,9 @@ pub struct FoldedFoldFrameSettings {
     /// The `limb_calculate_wavelength` key.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub limb_calculate_wavelength: Option<bool>,
+    /// The `limb_profile` key: a supplied fold limb rotation profile (FR-007).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub limb_profile: Option<SuppliedProfile>,
     /// The `limb_profile_type` key.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub limb_profile_type: Option<ProfileType>,
@@ -791,6 +845,9 @@ pub struct FoldedFoliationSettings {
     /// The `axis_calculate_wavelength` key.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub axis_calculate_wavelength: Option<bool>,
+    /// The `axis_profile` key: a supplied fold axis rotation profile (FR-007).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub axis_profile: Option<SuppliedProfile>,
     /// The `axis_profile_type` key.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub axis_profile_type: Option<ProfileType>,
@@ -842,6 +899,9 @@ pub struct FoldedFoliationSettings {
     /// The `limb_calculate_wavelength` key.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub limb_calculate_wavelength: Option<bool>,
+    /// The `limb_profile` key: a supplied fold limb rotation profile (FR-007).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub limb_profile: Option<SuppliedProfile>,
     /// The `limb_profile_type` key.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub limb_profile_type: Option<ProfileType>,

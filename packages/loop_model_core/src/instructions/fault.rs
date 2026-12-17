@@ -9,6 +9,7 @@ use crate::data::PreparedData;
 use crate::definition::Definition;
 use crate::error::ModelError;
 use crate::fault::FaultChain;
+use crate::fold_fit::pairwise_sum;
 use crate::model::build::{
     FaultShell, Job, MeshJob, MeshWeights, Orthogonal, Reference, Table, Target,
 };
@@ -191,33 +192,6 @@ fn column<'a>(data: &'a PreparedData, name: &str) -> &'a [f64] {
         .iter()
         .find(|(n, _)| *n == name)
         .map_or(&[][..], |(_, v)| v.as_slice())
-}
-
-/// Return the sum of the numbers in the order that NumPy uses: 8 partial sums for a block of up
-/// to 128 numbers, and halves for more. A different order can change the last bit.
-fn pairwise_sum(values: &[f64]) -> f64 {
-    const BLOCK: usize = 128;
-    let n = values.len();
-    if n < 8 {
-        return values.iter().fold(0.0, |s, v| s + v);
-    }
-    if n <= BLOCK {
-        let mut r: [f64; 8] = std::array::from_fn(|k| values[k]);
-        let mut i = 8;
-        while i + 8 <= n {
-            for (k, rk) in r.iter_mut().enumerate() {
-                *rk += values[i + k];
-            }
-            i += 8;
-        }
-        let mut sum = ((r[0] + r[1]) + (r[2] + r[3])) + ((r[4] + r[5]) + (r[6] + r[7]));
-        for v in &values[i..] {
-            sum += v;
-        }
-        return sum;
-    }
-    let half = n / 2 - (n / 2) % 8;
-    pairwise_sum(&values[..half]) + pairwise_sum(&values[half..])
 }
 
 /// Return the mean of the 3 columns over the rows. NaN values give a NaN mean.

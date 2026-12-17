@@ -54,6 +54,23 @@ the decisions of 2026-12-17 are not open points here.
   OP8 the spec text is corrected: FR-015 and story 6 scenario 2 (angles from
   the data rows as given), FR-021 (only the raw volume of the discrete fold
   rows changes).
+- OP14 addition (managing session, 2026-12-17, after T001): Python grows the
+  support box of a fold kind twice. The factory gives the builder
+  `model.bounding_box.with_buffer(buffer)` (`_model_feature_factory.py:179`, `278`,
+  `383`), then the interpolator factory of the builder grows it again with
+  `kwargs.get("buffer", 0.2)` (`_geological_feature_builder.py:85`). The named
+  `buffer` of `create_and_add_fold_frame` and `create_and_add_folded_foliation` is
+  not in `kwargs`; the folded fold frame keeps `buffer` in `kwargs`. Rule: a fold kind
+  makes its support from the model box grown by `b1`, with the support buffer `b2`.
+  `b1 = settings.buffer.unwrap_or(FOLD_BUFFER)` (0.1). `b2 = 0.2` for a fold frame and
+  a folded foliation (also a foliation with a `fold` block); `b2 =
+  settings.buffer.unwrap_or(0.2)` for a folded fold frame. The domain growth
+  (`DOMAIN_BUFFER` of `check_interpolation_geometry`) uses the original model box.
+  A one-line code comment says that this copies the double buffer of Python. SC-001
+  checks the support. Example: `an_fold` s0 support origin -340, not -100.
+- The `LoopStructural` and `loop_interpolation` copies of `_svariogram.py` and
+  `fold_function/` differ (`baseline.md` (c)). The port reference is the
+  `LoopStructural` copy (the builder imports it). Neither copy changes.
 
 ## Summary
 

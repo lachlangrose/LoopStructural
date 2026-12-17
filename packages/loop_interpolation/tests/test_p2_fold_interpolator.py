@@ -3,6 +3,7 @@
 import numpy as np
 import pytest
 from loop_interpolation import P2Interpolator, P2UnstructuredTetMesh
+from loop_interpolation._measure import element_volume_factors
 from loop_interpolation._p2_fold_interpolator import P2FoldInterpolator
 from loop_interpolation._quadrature import tet_quadrature_points
 
@@ -40,14 +41,15 @@ def _setup(mesh, **fw):
 def test_counts_and_weights(mesh, rule, n):
     i = _setup(mesh, sample_rule=rule)
     names = {"fold orientation": 10.0, "fold axis": 10.0, "fold normalisation": 1.0}
-    _, _, q = tet_quadrature_points(mesh.nodes, mesh.elements, rule)
+    _, tet, q = tet_quadrature_points(mesh.nodes, mesh.elements, rule)
+    factor = element_volume_factors(mesh, tet)
     for name, w in names.items():
         c = i.constraints[name]
         assert c["matrix"].shape[0] == mesh.elements.shape[0] * n
-        np.testing.assert_allclose(c["w"], w * np.sqrt(q))
+        np.testing.assert_allclose(c["w"], w * np.sqrt(q) * factor)
 
 
-def test_rows_have_no_volume_scaling(mesh):
+def test_rows_have_the_measure_weight(mesh):
     i = _setup(mesh, sample_rule="centroid")
     c = i.constraints["fold normalisation"]
     A = c["matrix"].toarray()
@@ -55,8 +57,12 @@ def test_rows_have_no_volume_scaling(mesh):
     pts, tet, _ = tet_quadrature_points(mesh.nodes, mesh.elements, "centroid")
     dN = mesh.evaluate_shape_derivatives(pts, elements=tet)[0]
     raw = dN[:, 0, :]  # dgz = x
-    # B = target / |row|, with no volume factor
+    # B = target / |row|: rows are normalised and carry no volume factor;
+    # the measure factor is in the weight
     np.testing.assert_allclose(c["b"], -1.0 / np.linalg.norm(raw, axis=1))
+    factor = element_volume_factors(mesh, tet)
+    _, _, q = tet_quadrature_points(mesh.nodes, mesh.elements, "centroid")
+    np.testing.assert_allclose(c["w"], 1.0 * np.sqrt(q) * factor)
 
 
 def test_invalid_rule_raises(mesh):
@@ -75,7 +81,10 @@ def test_update_keeps_fold_weights(mesh):
     i = _setup(mesh, sample_rule="centroid", fold_axis_w=3.0)
     assert i._setup_kwargs["fold_weights"]["fold_axis_w"] == 3.0
     i.setup_interpolator(**i._setup_kwargs)
-    np.testing.assert_allclose(i.constraints["fold axis"]["w"], 3.0)
+    np.testing.assert_allclose(
+        i.constraints["fold axis"]["w"],
+        3.0 * np.sqrt(_q_centroid(mesh)) * _factor_centroid(mesh),
+    )
 
 
 def test_update_replays_setup_kwargs(mesh):
@@ -91,7 +100,9 @@ def test_update_replays_setup_kwargs(mesh):
     for name, w in (("fold orientation", 7.0), ("fold axis", 3.0)):
         c = i.constraints[name]
         assert c["matrix"].shape[0] == mesh.elements.shape[0]  # centroid: 1 per tet
-        np.testing.assert_allclose(c["w"], w * np.sqrt(0.0 + _q_centroid(mesh)))
+        np.testing.assert_allclose(
+            c["w"], w * np.sqrt(0.0 + _q_centroid(mesh)) * _factor_centroid(mesh)
+        )
     assert i._setup_kwargs["regularisation"] == 0.3
     assert i._setup_kwargs["fold_weights"] == fw
     assert (
@@ -104,6 +115,11 @@ def test_update_replays_setup_kwargs(mesh):
 
 def _q_centroid(mesh):
     return tet_quadrature_points(mesh.nodes, mesh.elements, "centroid")[2]
+
+
+def _factor_centroid(mesh):
+    tet = tet_quadrature_points(mesh.nodes, mesh.elements, "centroid")[1]
+    return element_volume_factors(mesh, tet)
 
 
 def test_copy_is_independent_fold_interpolator(mesh):
@@ -146,7 +162,7 @@ def test_weights_stay_aligned_with_rows_unequal_weights(mesh):
     raw = np.einsum("ij,ijk->ik", vec, dN)
     raw /= np.linalg.norm(raw, axis=1)[:, None]
     idc = mesh.elements[tet]
-    expected_w = 10.0 * np.sqrt(q) * (~mask_fn(pts))
+    expected_w = 10.0 * np.sqrt(q) * element_volume_factors(mesh, tet) * (~mask_fn(pts))
     # unequal weights: zero on masked samples, in an irregular pattern
     assert len(np.unique(np.round(expected_w, 12))) == 2
     A = c["matrix"].toarray()

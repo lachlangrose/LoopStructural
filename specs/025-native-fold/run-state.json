@@ -8,7 +8,11 @@
     {
       "wave": 1,
       "base": "f2eb962d",
-      "commit": "pending"
+      "commit": "5a8e5dfd"
+    },
+    {
+      "wave": 2,
+      "base": "5a8e5dfd"
     }
   ],
   "runs": {
@@ -16,6 +20,36 @@
       {
         "model": "sonnet",
         "result": "pass (2 D1 facts differ, asked manager)"
+      }
+    ],
+    "T002": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T009": [
+      {
+        "model": "haiku",
+        "result": "pass"
+      }
+    ],
+    "T010": [
+      {
+        "model": "haiku",
+        "result": "pass"
+      }
+    ],
+    "T014": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T028": [
+      {
+        "model": "sonnet",
+        "result": "pass"
       }
     ]
   },

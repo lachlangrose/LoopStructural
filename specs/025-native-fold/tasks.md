@@ -71,7 +71,7 @@
 
 ## Phase 2: Stage S2, measure weight of the fold rows (US1, FR-021, FR-023)
 
-- [ ] T002 [P] [US1] [M] Test: the Python fold rows have the measure weight (FR-021).
+- [x] T002 [P] [US1] [M] Test: the Python fold rows have the measure weight (FR-021).
   - Files: `packages/loop_interpolation/tests/test_discrete_fold_interpolator.py`, `packages/loop_interpolation/tests/test_p2_fold_interpolator.py`
   - Needs: T001
   - Wave: 2
@@ -138,7 +138,7 @@
 
 ## Phase 3: Stage S3, recipe keys and positional folds (US1, US2)
 
-- [ ] T009 [P] [US2] [S] Add `SuppliedProfile` and the keys `axis_profile`, `limb_profile` to the recipe (plan D3, FR-007, FR-022).
+- [x] T009 [P] [US2] [S] Add `SuppliedProfile` and the keys `axis_profile`, `limb_profile` to the recipe (plan D3, FR-007, FR-022).
   - Files: `packages/loop_model_core/src/recipe.rs`
   - Needs: T001
   - Wave: 2
@@ -148,7 +148,7 @@
     `FoldSettings` (line 551), `FoldedFoldFrameSettings` (line 657), `FoldedFoliationSettings` (line 787) each get, in alphabetical place, with `#[serde(skip_serializing_if = "Option::is_none")]`: `/// The axis_profile key: a supplied fold axis rotation profile (FR-007).` `pub axis_profile: Option<SuppliedProfile>,` and `/// The limb_profile key: a supplied fold limb rotation profile (FR-007).` `pub limb_profile: Option<SuppliedProfile>,`.
     No struct literal of these 3 types exists in the crate today; if `cargo check` finds one, add `axis_profile: None, limb_profile: None`. Rules: `///` docs; fmt.
 
-- [ ] T010 [P] [US1] [S] Add the default fold settings `settings` to `FoldPlaceholder` (plan D3, OP11).
+- [x] T010 [P] [US1] [S] Add the default fold settings `settings` to `FoldPlaceholder` (plan D3, OP11).
   - Files: `packages/loop_model_core/src/history/mod.rs`
   - Needs: T001
   - Wave: 2
@@ -185,7 +185,7 @@
 
 ## Phase 4: Stage S4, the fit module (US2)
 
-- [ ] T014 [P] [Found] [M] Add the module `fold_fit` with its types and stub functions; move `pairwise_sum` (plan D4).
+- [x] T014 [P] [Found] [M] Add the module `fold_fit` with its types and stub functions; move `pairwise_sum` (plan D4).
   - Files: `packages/loop_model_core/src/lib.rs`, `packages/loop_model_core/src/fold_fit/mod.rs`, `packages/loop_model_core/src/fold_fit/svariogram.rs`, `packages/loop_model_core/src/fold_fit/lm.rs`, `packages/loop_model_core/src/fold_fit/profile.rs`, `packages/loop_model_core/src/instructions/fault.rs`
   - Needs: T001
   - Wave: 2
@@ -285,11 +285,12 @@
     `fn normals_to_gradients(data: &mut Data)` (normalisation weight `Some(0.0)`). `frame_instructions` and `folded_instructions` with the signatures of plan D5 and `unimplemented!()` bodies; `mod.rs`: `pub(crate) use fold::{frame_instructions, folded_instructions};`. Unit tests for each rule above. Rules: `///` docs; clippy, fmt.
 
 - [ ] T026 [US5] [M] Make the instructions of a fold frame on FDI, PLI and P2 (plan D5 `frame_instructions`, FR-001, FR-014, OP13, OP14).
-  - Files: `packages/loop_model_core/src/instructions/fold.rs`
+  - Files: `packages/loop_model_core/src/instructions/fold.rs`, `packages/loop_model_core/src/instructions/support.rs`
   - Needs: T025
   - Wave: 6
   - Done when: `cargo test --release --lib instructions::fold` passes in `packages/loop_model_core` with new unit tests of the jobs of an FDI and a PLI fold frame (3 jobs, names `{frame}__{c}`, targets, buffer 0.1, orthogonal rows, coordinate 2 with no data).
   - Context: Port of `build_fold_frame` and `StructuralFrameBuilder.build`. (1) `check_shared` with `allow_lu: true`; buffer default `FOLD_BUFFER`; `orthogonal_sample_rule` with FDI is an error; `step` default 10 (`step < 1` error); `w1 = w2 = w3 = 1`; `regularisation` scalar or 3 values (default `[1, 1, 1]`). (2) `support_geometry(bbox, buffer, nelements, faults)` (`instructions/support.rs:131`). (3) `data_tables(frame, &coordinate_rows(&data, c), frame_transform)` (`rows.rs:74`) for each coordinate; a coordinate 1 or 2 with no data gets one value row 0 at the middle node (spec 019 difference 6). (4) `reference = |c| Reference::Feature(slots[c])`; FDI: `frame_pairs` (`frame.rs:48`) with `cell_centres(&grid, step)`, scale `min(model step) / 10` (as `fault_instructions`); PLI and P2: `mesh_frame(&grid, order, frame, has_data, &orthogonality, reference)` (`frame.rs:98`). (5) Jobs `"{frame}__{c}"`, `Target::Feature(slots[c])`, `feature: Some(FeatureShell { order, regions: vec![] })`, `data_restored: false`, `warm_start: false`, `inputs.ridge_factor = Some(1e-8)`, solver settings of `solve_settings`; mesh jobs `MeshJob::fold: None`, `cgw = regularisation[c]`. Return `(FoldInstructions { jobs, fold: None, warnings }, excluded)`.
+    Support buffer (plan "Answers", OP14 addition): add to `instructions/support.rs` `pub(crate) fn fold_support_geometry(bbox: &BoundingBoxEntry, b1: f64, b2: f64, nelements: f64, restore: Option<(&FaultChain, &[usize])>) -> Result<StructuredGrid3D, ModelError>`: the base grid of the model box grown by `b1` (the arithmetic of `grow`, as Python `with_buffer`) with the buffer `b2`, then the domain growth of `support_geometry` on the original model box. Share the code with `support_geometry` (no copy); `support_geometry` gives the same results as before. Comment: "Python grows the box of a fold kind twice (factory, then interpolator factory)". A fold frame uses `b1 = buffer.unwrap_or(FOLD_BUFFER)`, `b2 = 0.2`. Unit test: `fold_support_geometry` of a box with `b1 = 0.1`, `b2 = 0.2` against stated numbers, and `b1 = 0` gives `support_geometry`.
     Follow `fault_instructions` (`instructions/fault.rs:660`) for the order of the steps. Rules: `///` docs; clippy, fmt.
 
 - [ ] T027 [US1] [M] Make the instructions of a folded foliation, a foliation with a `fold` block and a folded fold frame (plan D5 `folded_instructions` steps 1 to 11, FR-002 to FR-005, FR-012, FR-015).
@@ -297,10 +298,10 @@
   - Needs: T021, T022, T026
   - Wave: 7
   - Done when: `cargo test --release --lib instructions::fold` passes in `packages/loop_model_core` with new unit tests of a folded foliation on a plane frame (axis sources, supplied profile, `fold_normalisation: 0`, a frame with no valid value).
-  - Context: Steps of plan D5: (1) entry kinds; `Foliation` with `frame` gives `Blocked`; other kinds `UnsupportedEvents`. (2) `fold_mesh_order`; a folded fold frame: coordinate 0 only; coordinates 1 and 2 are FDI jobs as `frame_instructions` steps 3 to 5, orthogonal against `slots[0]` and `slots[2]`. (3) `fold_weights`. (4) `def.prepared_data(feature)`; `data_tables`; `normals_to_gradients` if normalisation is `Some(0.0)`; `restore_data(chain, &frame, &order, &order, &data, threads)`; `data_restored: true`. (5) buffer `FOLD_BUFFER`; `support_geometry`; `mesh_job(&support, order, frame, weights)` (`support.rs:366`) with `cgw: cgw.unwrap_or(0.0)`, `steepness: 0.01`, `quadrature_points: None`. (6) `frame_slots[0]` and `[1]` need a finite value at one data point or more; else `Instructions` "the fold frame {frame} coordinate {c} has no valid value at the data points". (7) `FoldSpec { frame: [Reference::Feature(frame_slots[0]), Reference::Feature(frame_slots[1])], scale: [s, s], axis, limb, invert_norm }`, `s = min(model step) / 10`. (8) Axis: `fold_axis` gives `Constant`; else `av_fold_axis.is_some()` (OP3) gives `Constant(mean_lineation(intersection_lineations(..)?))`; else `axis_profile` (no fit) or `axis_rotation_angles` + `fit_profile(axis_profile_type or Fourier, .., axis_wl, axis_calculate_wavelength.unwrap_or(true))`; `axis_profile` with `fold_axis` or `av_fold_axis` gives the warning "axis_profile of {feature} has no effect" (OP12). (9) Limb: `limb_rotation_angles` always (FR-009); then `limb_profile` or `fit_profile(.., limb_wl, limb_calculate_wavelength.unwrap_or(true))`. (10) Fit `Err`: `Instructions` naming the feature and "limb" or "axis"; `converged == false`: warning "the fit of the {limb|axis} profile of {feature} failed; the first guess is kept". (11) `MeshJob::fold: Some(FoldJob { geometry, weights })`, `Target::Feature(slots[0])`, name `feature` or `"{feature}__0"`, `warm_start: false`. Fill `FoldReport` (`AxisSource`, `ProfileReport` with source, angles, coordinate, svariogram).
+  - Context: Steps of plan D5: (1) entry kinds; `Foliation` with `frame` gives `Blocked`; other kinds `UnsupportedEvents`. (2) `fold_mesh_order`; a folded fold frame: coordinate 0 only; coordinates 1 and 2 are FDI jobs as `frame_instructions` steps 3 to 5, orthogonal against `slots[0]` and `slots[2]`. (3) `fold_weights`. (4) `def.prepared_data(feature)`; `data_tables`; `normals_to_gradients` if normalisation is `Some(0.0)`; `restore_data(chain, &frame, &order, &order, &data, threads)`; `data_restored: true`. (5) `fold_support_geometry` (T026) with `b1 = buffer.unwrap_or(FOLD_BUFFER)`, `b2 = 0.2` (folded foliation, foliation with `fold`) or `b2 = buffer.unwrap_or(0.2)` (folded fold frame, coordinate 0 and the FDI coordinates 1 and 2) (plan "Answers", OP14 addition); `mesh_job(&support, order, frame, weights)` (`support.rs:366`) with `cgw: cgw.unwrap_or(0.0)`, `steepness: 0.01`, `quadrature_points: None`. (6) `frame_slots[0]` and `[1]` need a finite value at one data point or more; else `Instructions` "the fold frame {frame} coordinate {c} has no valid value at the data points". (7) `FoldSpec { frame: [Reference::Feature(frame_slots[0]), Reference::Feature(frame_slots[1])], scale: [s, s], axis, limb, invert_norm }`, `s = min(model step) / 10`. (8) Axis: `fold_axis` gives `Constant`; else `av_fold_axis.is_some()` (OP3) gives `Constant(mean_lineation(intersection_lineations(..)?))`; else `axis_profile` (no fit) or `axis_rotation_angles` + `fit_profile(axis_profile_type or Fourier, .., axis_wl, axis_calculate_wavelength.unwrap_or(true))`; `axis_profile` with `fold_axis` or `av_fold_axis` gives the warning "axis_profile of {feature} has no effect" (OP12). (9) Limb: `limb_rotation_angles` always (FR-009); then `limb_profile` or `fit_profile(.., limb_wl, limb_calculate_wavelength.unwrap_or(true))`. (10) Fit `Err`: `Instructions` naming the feature and "limb" or "axis"; `converged == false`: warning "the fit of the {limb|axis} profile of {feature} failed; the first guess is kept". (11) `MeshJob::fold: Some(FoldJob { geometry, weights })`, `Target::Feature(slots[0])`, name `feature` or `"{feature}__0"`, `warm_start: false`. Fill `FoldReport` (`AxisSource`, `ProfileReport` with source, angles, coordinate, svariogram).
     The angles and the fit use the raw `FoldData` (OP1); only the job rows are restored. Rules: `///` docs; clippy, fmt.
 
-- [ ] T028 [P] [US1] [M] Test: fold kinds are not blocked; the fold placeholder is supported (FR-017, FR-019, edge cases).
+- [x] T028 [P] [US1] [M] Test: fold kinds are not blocked; the fold placeholder is supported (FR-017, FR-019, edge cases).
   - Files: `packages/loop_model_core/tests/instructions.rs`, `packages/loop_model_core/tests/history_relations.rs`, `packages/loop_model_core/tests/unconformity.rs`, `packages/loop_model_core/tests/update_foliation.rs`
   - Needs: T001
   - Wave: 2
@@ -353,7 +354,7 @@
   - Wave: 9
   - Done when: `cargo test --release --test fold_build --test update_fold s6_` and `cargo test --release` pass in `packages/loop_model_core` (also with `--features parallel`), except the `s7_` tests (T036).
   - Context: `build_native` (line 1318): the filter is "fault, or foliation, or fold kind". New arms in `self.order`: (a) fold frame, and coordinates 1 and 2 of a folded fold frame: slots from `frame_slots` or 3 new slots at the end of `model.features`; skip if built, not stale and no fault of its closure was built; else `frame_instructions`, `self.solve(model, jobs, vec![], report)`, `indices[name] = slots[0]`, `frame_slots[name] = slots`, push the warnings. (b) folded foliation or foliation with a `fold` block: skip as a foliation, but rebuild when its fold frame is in `report.built`; else `folded_instructions` with `view = &model`, solve, `folds[name]`, then `interface_values` as a foliation. (c) folded fold frame: one `folded_instructions` call, 3 jobs in one `solve`; store `frame_slots`, `indices`, `folds[name]`.
-    Each instruction error is named by `name_feature` (US3 scenario 5); a failed build undoes the maps (`undo`). Remove `#[allow(dead_code)]` of `fold_fit` (T014). No change of `impact.rs` (plan D6). Rules: `///` docs; clippy, fmt.
+    Each instruction error is named by `name_feature` (US3 scenario 5); a failed build undoes the maps (`undo`). Remove `#[allow(dead_code)]` of `fold_fit` and the 2 `#[allow(unused_imports)]` on its `pub use` lines (T014). No change of `impact.rs` (plan D6). Rules: `///` docs; clippy, fmt.
 
 ## Phase 7: Stage S7, save and load (US7)
 

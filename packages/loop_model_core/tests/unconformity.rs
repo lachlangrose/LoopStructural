@@ -573,6 +573,25 @@ fn us1_a_blocked_base_blocks_a_chain_of_2_cuts() {
 }
 
 #[test]
+fn us1_a_cut_by_a_fold_frame_is_blocked_and_a_folded_base_is_not() {
+    // The coordinate of a fold frame is not a foliation: a cut by it is blocked. "folded" has
+    // a fold with a frame that is not blocked, so it is not blocked as a base of a cut.
+    let frame = r#"{"kind":"fold_frame","name":"fr"}"#.to_string();
+    let features = [
+        frame,
+        flat("by_frame", 0.0, &cut_by(&[("fr", "below", 0.0)])),
+        flat("folded", 0.0, r#","fold":{"fold_frame":"fr"}"#),
+        flat("on_folded", 0.0, &cut_by(&[("folded", "below", 500.0)])),
+    ];
+    let mut engine = engine(&recipe_text_raw(&features));
+
+    let report = engine.update().expect("update");
+    assert_eq!(report.blocked, names(&["by_frame"]));
+    assert!(!report.blocked.contains(&"folded".to_string()));
+    assert!(!report.blocked.contains(&"on_folded".to_string()));
+}
+
+#[test]
 fn us1_a_cut_from_a_fault_blocks_the_foliation() {
     // "ok" has a cut from a foliation: it is not blocked.
     let features = [
