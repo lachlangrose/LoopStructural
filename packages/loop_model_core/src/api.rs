@@ -97,7 +97,7 @@ mod engine {
     use loop_common_core::bbox::BoundingBox;
     use loop_common_core::factory::MethodFactory;
     use loop_common_core::mesh::{NO_NEIGHBOUR, Order, TetraSupport};
-    use loop_common_core::report::SolveReport;
+    use loop_common_core::report::{DroppedCount, SolveReport};
     use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
     use std::hash::{BuildHasher, RandomState};
     use std::sync::Arc;
@@ -558,6 +558,12 @@ mod engine {
         /// an external feature gives `Edit`.
         pub fn edit(&mut self, edit: Edit) -> Result<Impact, ModelError> {
             let mut next = self.definition.clone();
+            let moved: BTreeSet<String> = match &edit {
+                Edit::FaultDisplacement { fault, .. }
+                | Edit::FaultProfile { fault, .. }
+                | Edit::FaultSteps { fault, .. } => [fault.clone()].into(),
+                _ => BTreeSet::new(),
+            };
             let direct = crate::edit::apply(&mut next, edit)?;
             let mut order = next.build_order()?;
             next.check_data()?;
@@ -588,7 +594,7 @@ mod engine {
                     });
                 }
             }
-            let impact = crate::impact::propagate(&next, direct)?;
+            let impact = crate::impact::propagate(&next, direct, &moved)?;
 
             // No step after this line can fail.
             for name in &removed {
@@ -1066,7 +1072,13 @@ mod engine {
             }
             let faults =
                 (!indices.is_empty()).then_some((&self.snapshot.chain, indices.as_slice()));
-            fault_instructions(&self.definition, fault, index, faults)
+            let hosts: HashMap<String, usize> = self
+                .fault_indices
+                .iter()
+                .filter(|(name, _)| !self.stale.contains(*name))
+                .map(|(name, &i)| (name.clone(), i))
+                .collect();
+            fault_instructions(&self.definition, fault, index, faults, &hosts)
                 .map(|(instructions, _)| instructions)
         }
 
@@ -1551,17 +1563,24 @@ mod engine {
             report
                 .build_seconds
                 .extend(build.iter().map(|r| (r.name.clone(), r.seconds)));
-            report
-                .reports
-                .extend(build.into_iter().map(|r| SolveReport {
+            report.reports.extend(build.into_iter().map(|r| {
+                SolveReport {
                     converged: r.converged,
                     iterations: r.iterations,
                     residual: r.residual,
                     max_violation: 0.0,
                     peak_bytes: 0,
                     warnings: r.warnings,
-                    dropped: Vec::new(),
-                }));
+                    dropped: r
+                        .excluded
+                        .iter()
+                        .map(|(c, n)| DroppedCount {
+                            constraint: c.clone(),
+                            count: *n,
+                        })
+                        .collect(),
+                }
+            }));
             Ok(model)
         }
 
@@ -1692,7 +1711,7 @@ mod engine {
                         .map_err(|e| name_feature(e, name))?;
                     let faults = (!order.is_empty()).then_some((&model.chain, order.as_slice()));
                     let (instructions, excluded) =
-                        fault_instructions(&self.definition, name, index, faults)
+                        fault_instructions(&self.definition, name, index, faults, fault_indices)
                             .map_err(|e| name_feature(e, name))?;
                     if excluded > 0 {
                         report.excluded_rows.push((name.clone(), excluded));

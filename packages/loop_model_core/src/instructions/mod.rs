@@ -110,11 +110,11 @@ pub(crate) fn abut_block_reasons(recipe: &Recipe, blocked: &BTreeSet<String>) ->
 
 /// Return the names of the blocked features. The model cannot build them.
 ///
-/// A fault is blocked if it has `splays` or `regions`, or a cut whose source is not
-/// a foliation. A `faults` list is not a reason by itself. A fault that an entry with
-/// `splays` or `regions` names is blocked too, so both ends of such a link are
-/// blocked. A fault is also blocked if a fault of its `faults` list is blocked, or if a
-/// fault that its `abuts` names is blocked. An `abuts` entry is not a reason by itself.
+/// A fault is blocked if it has `regions`, or a cut whose source is not a foliation.
+/// A `faults` list is not a reason by itself. A fault that an entry with `regions`
+/// names is blocked too, so both ends of such a link are blocked. A fault is also
+/// blocked if a fault of its `faults` list, a fault that its `abuts` names, or a main
+/// fault of its `splays` is blocked. An `abuts` entry is not a reason by itself.
 /// A domain fault is blocked.
 ///
 /// A foliation is blocked if it has a region, a `frame` block, a name in `faults` that is
@@ -156,9 +156,7 @@ pub(crate) fn blocked_features(recipe: &Recipe, seeds: &BTreeSet<String>) -> BTr
             Feature::FoldFrame(_) | Feature::FoldedFoliation(_) | Feature::FoldedFoldFrame(_) => {
                 !regions.is_empty() || bad_faults()
             }
-            Feature::Fault(e) => {
-                !regions.is_empty() || e.splays.as_ref().is_some_and(|s| !s.is_empty())
-            }
+            Feature::Fault(_) => !regions.is_empty(),
             Feature::DomainFault(_) => true,
         };
         let bad_cut = cuts
@@ -168,15 +166,9 @@ pub(crate) fn blocked_features(recipe: &Recipe, seeds: &BTreeSet<String>) -> BTr
             blocked.insert(feature.name().to_string());
         }
         // Both ends of a link are blocked. The fault of a link is blocked above.
-        if let Feature::Fault(e) = feature {
-            let named = e.splays.iter().flatten();
+        if matches!(feature, Feature::Fault(_)) {
             let regioned = regions.iter().filter_map(|r| r.feature.as_ref());
-            blocked.extend(
-                named
-                    .chain(regioned)
-                    .filter(|n| faults.contains(n.as_str()))
-                    .cloned(),
-            );
+            blocked.extend(regioned.filter(|n| faults.contains(n.as_str())).cloned());
         }
     }
     blocked.extend(seeds.iter().cloned());
@@ -189,6 +181,7 @@ pub(crate) fn blocked_features(recipe: &Recipe, seeds: &BTreeSet<String>) -> BTr
                 let abuts_blocked = match f {
                     Feature::Fault(e) => {
                         e.abuts.iter().flatten().any(|a| blocked.contains(&a.fault))
+                            || e.splays.iter().flatten().any(|n| blocked.contains(n))
                     }
                     _ => false,
                 };
@@ -449,7 +442,7 @@ mod tests {
         }
     }
 
-    /// Make the recipe of the faults A, B and C. A abuts B, and B has a splay C.
+    /// Make the recipe of the faults A, B and C. A abuts B, and B has a region on C.
     fn abut_recipe() -> Recipe {
         let fault = |name: &str, extra: &str| {
             format!(
@@ -463,7 +456,7 @@ mod tests {
            "bounding_box":{{"origin":[0,0,0],"maximum":[1,1,1],"nsteps":[2,2,2]}},
            "features":[{},{},{}]}}}}"#,
             fault("A", r#""abuts":[{"fault":"B","side":1}],"#),
-            fault("B", r#""splays":["C"],"#),
+            fault("B", r#""regions":[{"kind":"positive","feature":"C"}],"#),
             fault("C", "")
         );
         serde_yaml_ng::from_str(&text).expect("recipe")

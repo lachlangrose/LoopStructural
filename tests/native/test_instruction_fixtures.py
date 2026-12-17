@@ -58,12 +58,12 @@ def test_there_is_one_file_for_each_name() -> None:
 
 
 def test_there_is_one_file_for_each_fault() -> None:
-    """Each fault of the 15 cases has a file with 3 jobs (SC-001).
+    """Each fault of the 16 cases has a file with 3 jobs (SC-001).
 
     The flag of the scaled fallback row is true only for the 6 faults of
     ``ex_advanced_1_map_with_faults`` and the 2 faults of ``ex_fault_2_fault_network``.
     """
-    assert len(fixtures.FAULT_CASES) == 15
+    assert len(fixtures.FAULT_CASES) == 16
     assert len(fixtures.FAULT_CASES["ex_advanced_1_map_with_faults"]) == 6
     for case, faults in fixtures.FAULT_CASES.items():
         for fault in faults:

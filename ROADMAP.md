@@ -324,13 +324,15 @@ One spec for each step:
    - Mesh fault frames (`specs/021-native-mesh-fault-frames`). Built on branch `feat/021-native-mesh-fault-frames`. PLI and P2 fault frames, mixed methods, one settings check for faults and foliations, the save and load of mesh frames, and the frame build times (`specs/021-native-mesh-fault-frames/measurements.md`) are in `loop-model-core`.
 5. Faulted fault (`specs/022-native-faulted-fault`). Built on branch `feat/022-native-faulted-fault`. A younger fault displaces an older fault: the older fault is built from data restored through the closure of its `faults` list, with FDI, PLI or P2. An older fault that displaces a younger one is an error at load and at each edit. A foliation is restored through the closure of its list, with a warning for a fault that an explicit list does not name. Abutting faults and splays stay blocked (steps 6 and 7).
 6. Abutting fault (`specs/023-native-abutting-fault`). Built on branch `feat/023-native-abutting-fault`. A fault that abuts another fault has values of coordinate 0 only on the stated side of the abutted fault, with FDI, PLI or P2, also when a younger fault displaces it. Outside the support of the abutted fault the plane decides with the sign of the field (a difference from Python). An abut edit or a new solve of the abutted fault gives the abutting frame only a new mask. Splays stay blocked (step 7).
-7. Splay (`specs/024-native-splay-fault`, draft).
+7. Splay fault (`specs/024-native-splay-fault`). Built on branch `feat/024-native-splay-fault`. A splay fault builds with rows that fix its surface to the main fault surface in the default region of Python, with FDI, PLI or P2. A splay relation no longer blocks a fault. A fault is still blocked by a `regions` entry (spec 026), a cut whose source is not a foliation, a domain fault, or a blocked fault in its `faults` list, its `abuts` or its main faults.
 8. Fold (`specs/025-native-fold`). Built on branch `feat/025-native-fold`. Fold frames (FDI, PLI, P2), folded foliations and folded fold frames (DFI, P2Fold) build from the recipe. The engine fits the rotation profiles (S-variogram guess, MINPACK fit) or reads supplied profiles. A history fold event folds the older groups. The fold rows have the measure weight. This changes spec 011 C-004.
 
 Step 3 is `specs/018-native-unconformity` (built) and step 4 is `specs/019-native-fault`.
 Decision of 2026-12-09 (maintainer): step 4 solves FDI
 fault frames only. PLI and P2 fault frames are the next spec, before step 5.
 `regions` entries get a later spec.
+
+Decision of 2026-12-17 (spec 024): spec 024 refines the impact rule of spec 016 FR-007. An edit of the displacement, the profile or the steps of a main fault does not solve its splay frame again.
 
 Draft specs for the remaining steps were written on 2026-12-10. Specs 021 to
 023 were reviewed on 2026-12-10. Specs 024 to 028 are not reviewed yet:

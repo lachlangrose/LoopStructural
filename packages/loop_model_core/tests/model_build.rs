@@ -564,6 +564,7 @@ fn splay_constraint_selects_the_nodes_on_the_low_side() {
     // Surface points: the first has the smallest |x|, so iv = 1. The median of z is 3 > iv.
     let spec = Equality {
         host: 0,
+        host_name: "host".into(),
         scale: 2.0,
         weight: 0.5,
         surface_points: vec![[0.0, 0.0, 1.0], [0.1, 0.0, 3.0], [0.2, 0.0, 5.0]],
@@ -837,6 +838,7 @@ fn rotated_frame_job_equals_local_job_and_splay_counts_nan_nodes() {
     let mut splay = frame_job(Some(rot));
     splay.equality = vec![Equality {
         host: 0,
+        host_name: "host".into(),
         scale: 1.0,
         weight: 0.5,
         surface_points: vec![[0.0, 0.0, 1.0], [0.1, 0.0, 3.0], [0.2, 0.0, 5.0]],

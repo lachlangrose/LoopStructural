@@ -578,6 +578,34 @@ fn impact_extent_change_of_a_splay_host_gives_its_users_a_new_solve() {
 }
 
 #[test]
+fn impact_displacement_of_a_splay_host_gives_no_splay_solve() {
+    // A displacement of the host changes only the extent of the host. The splay does not
+    // need a new solve for it.
+    let features = [
+        fault("s", json!({"splays": ["h"]})),
+        fault("h", json!({})),
+        foliation("layer", json!({"faults": ["s", "h"]})),
+        foliation("other", json!({})),
+    ];
+    check(
+        &mut engine(&features),
+        Edit::FaultDisplacement {
+            fault: "h".into(),
+            value: 10.0,
+        },
+        &[("h", ExtentOnly), ("layer", NewSolve)],
+    );
+    check(
+        &mut engine(&features),
+        Edit::FaultSteps {
+            fault: "h".into(),
+            steps: Some(3),
+        },
+        &[("h", ExtentOnly), ("layer", NewSolve)],
+    );
+}
+
+#[test]
 fn impact_new_solve_replaces_extent_only() {
     // `layer` is cut by `f` and `f` also acts on it.
     let mut layer = cut_by("f");
