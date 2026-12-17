@@ -534,12 +534,13 @@ fn s6_a_fault_on_the_frame_is_built_before_the_frame_and_the_folded_feature() {
 fn s6_a_blocked_folded_feature_gives_blocked_and_not_the_old_fold() {
     let mut model = built(&fold());
     assert!(model.fold_report("s0").is_ok());
-    // A region on the frame blocks the frame and its fold.
+    // A region on the frame blocks the frame and its fold. A sign entry needs a source (spec
+    // 026): the foliation `g`.
     model
         .edit(Edit::AddRelationship(Relationship::Region {
             target: "s1".to_string(),
             entry: RegionEntry {
-                feature: None,
+                feature: Some("g".to_string()),
                 kind: RegionKind::Positive,
                 point: Some([500.0, 500.0, 250.0]),
                 vector: Some([1.0, 0.0, 0.0]),
