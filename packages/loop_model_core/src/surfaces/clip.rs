@@ -90,7 +90,9 @@ fn corner_point(grid: &NodeGrid, base: [usize; 3], c: usize) -> [f64; 3] {
 /// -------
 /// The crossed cells. A fault crosses a cell when its 8 corner values are finite and have
 /// both signs (more than epsilon from zero). A region crosses a candidate cell (a cell with
-/// NaN and finite values) when its 8 margins at free sides are finite and have both signs.
+/// NaN and finite values) when its 8 margins at free sides are finite and have both signs. If
+/// a fault crosses a cell with a NaN corner, all regions cross it (the clip tests the margins with the
+/// sides of each block).
 pub fn crossed_cells(grid: &NodeGrid, values: &[f64], src: &ClipSource) -> Vec<CrossedCell> {
     let n = grid.cell_count();
     let mut out = Vec::new();
@@ -118,7 +120,14 @@ pub fn crossed_cells(grid: &NodeGrid, values: &[f64], src: &ClipSource) -> Vec<C
             .collect();
         let feature: [f64; 8] = nodes.map(|k| values[k]);
         let candidate = feature.iter().any(|v| v.is_nan()) && feature.iter().any(|v| v.is_finite());
-        let regions: Vec<usize> = if candidate {
+        let has_nan = feature.iter().any(|v| v.is_nan());
+        let regions: Vec<usize> = if has_nan && !faults.is_empty() {
+            // A fault crosses a cell where the feature has no value at a corner. The clip uses
+            // the block sides there, so the margins at free sides cannot tell which region
+            // limits the feature. List all regions: the clip evaluates their margins with the
+            // block sides and drops a block with a NaN margin.
+            (0..src.regions).collect()
+        } else if candidate {
             (0..src.regions)
                 .filter(|&r| {
                     if margins[r].is_empty() {

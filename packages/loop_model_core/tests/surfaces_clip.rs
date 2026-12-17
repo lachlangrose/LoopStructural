@@ -6,7 +6,8 @@ use std::collections::HashMap;
 
 use loop_model_core::fault::Side;
 use loop_model_core::surfaces::clip::{
-    ClipSource, UncutCache, clip_surface, clip_surfaces, clip_surfaces_cached, crossed_cells,
+    ClipSource, MarginFn, UncutCache, clip_surface, clip_surfaces, clip_surfaces_cached,
+    crossed_cells,
 };
 use loop_model_core::surfaces::grid::NodeGrid;
 use loop_model_core::surfaces::kernel::Mesh;
@@ -351,4 +352,75 @@ fn shared_uncut_cache_and_free_node_values_do_not_change_the_meshes() {
         flagged = clip_surfaces(grid, values, &[0.45, 0.25], &src, 1);
     });
     assert_eq!(flagged, plain, "the flag changes a mesh");
+}
+
+/// The source of the one-cell tests below: the fault x = 0.5 crosses the cell, the uncut value
+/// is z, and the margin of the only region is `margin`.
+fn one_cell_source<'a>(
+    grid: &NodeGrid,
+    uncut: &'a (dyn Fn([f64; 3], &[Side]) -> f64 + Sync),
+    margin: &'a MarginFn<'a>,
+) -> ClipSource<'a> {
+    ClipSource {
+        free_is_value: false,
+        faults: vec![0],
+        fault_values: vec![grid.points().iter().map(|p| p[0] - 0.5).collect()],
+        regions: 1,
+        uncut,
+        margin,
+        chain_len: 1,
+        epsilon: 1e-9,
+    }
+}
+
+/// A fault crosses a cell where one corner of the feature has no value, because the margin of
+/// its only region is NaN there. The kernel masks such a cell. The clip must give no triangle
+/// too (plan D5 rule 2: a candidate with no crossing region gives no triangle; rule 4: a NaN
+/// margin gives no triangle).
+#[test]
+fn fault_crossed_cell_with_nan_margin_gives_no_triangle() {
+    let one = NodeGrid {
+        origin: [0.0; 3],
+        step: [1.0; 3],
+        nodes: [2; 3],
+    };
+    let values: Vec<f64> = one
+        .points()
+        .iter()
+        .enumerate()
+        .map(|(i, p)| if i == 0 { f64::NAN } else { p[2] })
+        .collect();
+    let uncut = |p: [f64; 3], _s: &[Side]| p[2];
+    let margin = |_r: usize, p: [f64; 3], _s: &[Side]| {
+        if p == [0.0, 0.0, 0.0] { f64::NAN } else { 1.0 }
+    };
+    let src = one_cell_source(&one, &uncut, &margin);
+    let mesh = clip_surface(&one, &values, 0.5, &src, 1);
+    assert!(
+        mesh.triangles.is_empty(),
+        "{} triangles in a masked cell",
+        mesh.triangles.len()
+    );
+}
+
+/// A fault crosses a cell that is fully outside the only region of the feature: all node
+/// values are NaN and the margin is -1 at each corner. The uncut field z crosses the iso, but
+/// the feature has no value in the cell, so the clip must give no triangle.
+#[test]
+fn fault_crossed_cell_fully_outside_the_region_gives_no_triangle() {
+    let one = NodeGrid {
+        origin: [0.0; 3],
+        step: [1.0; 3],
+        nodes: [2; 3],
+    };
+    let values = vec![f64::NAN; one.points().len()];
+    let uncut = |p: [f64; 3], _s: &[Side]| p[2];
+    let margin = |_r: usize, _p: [f64; 3], _s: &[Side]| -1.0;
+    let src = one_cell_source(&one, &uncut, &margin);
+    let mesh = clip_surface(&one, &values, 0.5, &src, 1);
+    assert!(
+        mesh.triangles.is_empty(),
+        "{} triangles outside the region",
+        mesh.triangles.len()
+    );
 }

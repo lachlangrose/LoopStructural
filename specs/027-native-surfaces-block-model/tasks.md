@@ -298,7 +298,7 @@
   - Done when: `measurements.md` has run 3 with the commit, the load average at each start, the other processes, and the SC-007 time, limit and result.
   - Context: Before the run, the orchestrator tells the managing session and waits for "go". The steps are the same as T028.
 
-- [ ] T032 [US1] [M] Fix the end review blocker: no triangle in a fault-crossed cell where the feature has no value (FR-006).
+- [x] T032 [US1] [M] Fix the end review blocker: no triangle in a fault-crossed cell where the feature has no value (FR-006).
   - Files: `packages/loop_model_core/src/surfaces/clip.rs`, `packages/loop_model_core/tests/surfaces_clip.rs`, `packages/loop_model_core/tests/surfaces_model.rs`
   - Needs: T031
   - Wave: 18

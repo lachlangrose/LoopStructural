@@ -34,6 +34,12 @@
       "base": "333db481",
       "commit": "e0229a82",
       "review": "pass (6 minor: 3 fixed by orchestrator, 3 open)"
+    },
+    {
+      "wave": "end",
+      "base": "723ef283",
+      "commit": "6bdd0ce5",
+      "review": "changes needed (opus): 1 blocker (T032 fixed, reviewer tests now pass), 4 minor (3 fixed in T033 / 1 to verification)"
     }
   ],
   "runs": {
@@ -167,6 +173,10 @@
       {
         "model": "sonnet",
         "result": "blocked"
+      },
+      {
+        "model": "sonnet",
+        "result": "pass"
       }
     ],
     "T025": [
@@ -174,20 +184,58 @@
         "model": "sonnet",
         "result": "pass (1 surface left; manager cap)"
       }
+    ],
+    "T026": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T027": [
+      {
+        "model": "haiku",
+        "result": "pass"
+      }
+    ],
+    "T029": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T030": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T032": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T033": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
     ]
   },
   "findings": {
-    "found": 18,
+    "found": 23,
     "rejected": 0,
     "dropped": 0,
-    "fixed": 5,
+    "fixed": 8,
     "open_minor": [
       "xml_write float_text writes inf as 'inf' (no test)",
       "write_vtp/vti always warn: intended (object name always left out, SC-009)",
       "splay region: plane-distance fallback when frame_value is NaN has no test (surfaces.rs fault_regions)",
       "emit NoValues check uses values with the own cut applied (edge case, no known case)",
       "export stem suffix not exercised by a duplicate-stem golden case",
-      "base-surface test: confirmed failing before fix by the T025 worker (boundary edge at x=500.00005)"
+      "base-surface test: confirmed failing before fix by the T025 worker (boundary edge at x=500.00005)",
+      "same_field sample check kept: region holds a clone of the source field; exact by construction (T033 note)",
+      "CHANGED_BY_SPEC_020 entries not in the 020 table: record as possible 020 defects"
     ]
   },
   "notes_for_verification": [

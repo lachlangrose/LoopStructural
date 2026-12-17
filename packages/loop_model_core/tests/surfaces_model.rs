@@ -1512,3 +1512,49 @@ fn edge_a_rotated_box_gives_a_frame_and_the_centres_of_python() {
     let expected = engine.evaluate_ids(&centres(DEFAULT_CELLS)).expect("ids");
     assert_eq!(integers(array(&b.data, UNIT_ID)), expected);
 }
+
+/// The isosurface of a faulted feature of a golden case (spec 027, T032, FR-006). The feature
+/// strati4 of ex_basic_6 has a fault and one region. At value 20 the kernel alone gives no
+/// triangle. The clip must not add a strip along the fault where the feature has no value.
+/// Each triangle centroid of the surface has a finite value of the feature, or there is no
+/// surface.
+#[test]
+fn isosurface_of_a_faulted_feature_has_no_triangle_where_it_has_no_value() {
+    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../tests/model_golden/cases/ex_basic_6_unconformities_and_faults");
+    let recipe = common::v3::v3_recipe(&dir.join("recipe.yaml"));
+    let load = LoadOptions {
+        solved_fields: false,
+        threads: 1,
+    };
+    let mut model = Model::from_recipe_file(&recipe, Arc::new(StandardFactory), load)
+        .expect("engine of the golden recipe");
+    model.update().expect("update");
+    let result = model
+        .isosurfaces("strati4", &Isovalues::Values(vec![20.0]), None)
+        .expect("isosurfaces");
+    for surface in &result.surfaces {
+        let centroids: Vec<f64> = surface
+            .triangles
+            .iter()
+            .flat_map(|t| {
+                (0..3).map(move |a| {
+                    t.iter()
+                        .map(|&i| surface.vertices[i as usize][a])
+                        .sum::<f64>()
+                        / 3.0
+                })
+            })
+            .collect();
+        let values = model
+            .evaluate_feature("strati4", &centroids)
+            .expect("evaluate");
+        let empty = values.iter().filter(|v| !v.is_finite()).count();
+        assert_eq!(
+            empty,
+            0,
+            "{empty} of {} triangle centroids have no strati4 value",
+            surface.triangles.len()
+        );
+    }
+}
