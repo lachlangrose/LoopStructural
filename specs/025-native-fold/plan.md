@@ -109,6 +109,10 @@ the decisions of 2026-12-17 are not open points here.
   is the zero field (spec 019 difference 6); the `correct` alignment warning is in
   the `UpdateReport`, not in `FoldInstructions`; the SC-012 event recipe needs unit
   rows for group `s0`.
+- Difference from Python (T033 triage): when the S-variogram step guess gives more
+  than 100000 lags (data points almost equal, for example 1e-6 apart on a range of
+  800), Rust skips the variogram and uses the 2x range rule. Python makes all the
+  lags (about 4.5e8) and does not end in a useful time.
 
 ## Summary
 

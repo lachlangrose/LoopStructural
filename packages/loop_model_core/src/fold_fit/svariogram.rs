@@ -92,10 +92,14 @@ fn arange(start: f64, stop: f64, step: f64) -> Vec<f64> {
         .collect()
 }
 
+/// The most lags that Rust calculates. A larger number of lags comes from data points that
+/// are almost equal, and Python does not end with it.
+const MAX_LAGS: f64 = 100_000.0;
+
 /// The lags of `initialise_lags` with no step and no nsteps. Python guesses the step as
 /// 4 times the mean of the nearest neighbour distances. If there are more than 200
 /// steps, Python changes only the step and keeps the number of steps.
-fn initial_lags(x: &[f64], range: f64) -> Result<Vec<f64>, String> {
+fn initial_lags(x: &[f64], range: f64) -> Result<Option<Vec<f64>>, String> {
     let mut nearest = Vec::with_capacity(x.len());
     for (i, xi) in x.iter().enumerate() {
         let mut min = f64::NAN;
@@ -123,11 +127,14 @@ fn initial_lags(x: &[f64], range: f64) -> Result<Vec<f64>, String> {
     if !nsteps.is_finite() {
         return Err("the S-variogram number of steps is not finite".to_string());
     }
+    if nsteps > MAX_LAGS {
+        return Ok(None);
+    }
     if nsteps > 200.0 {
         let maximum = step * nsteps;
         step = maximum / 200.0;
     }
-    Ok(arange(step / 2.0, nsteps * step, step))
+    Ok(Some(arange(step / 2.0, nsteps * step, step)))
 }
 
 /// Port of `SVariogram(coordinate, angle).find_wavelengths()` with no step, no nsteps
@@ -144,7 +151,16 @@ pub(crate) fn semivariogram(coordinate: &[f64], angle: &[f64]) -> Result<Semivar
     let xmax = x.iter().copied().fold(f64::NAN, f64::max);
     let xmin = x.iter().copied().fold(f64::NAN, f64::min);
     let range = xmax - xmin;
-    let lags = initial_lags(&x, range)?;
+    let Some(lags) = initial_lags(&x, range)? else {
+        // Python would make this many lags and not end in a useful time. Rust uses the
+        // rule of no peak: the wavelength is 2 times the range.
+        return Ok(Semivariogram {
+            lags: Vec::new(),
+            variogram: Vec::new(),
+            npairs: Vec::new(),
+            wavelengths: vec![2.0 * range, 0.0],
+        });
+    };
     if lags.len() < 2 {
         return Err("the S-variogram has fewer than 2 lags".to_string());
     }
@@ -945,6 +961,17 @@ mod tests {
             .collect();
         assert_eq!(D_LAGS.len(), 242);
         check(&x, &angle, D_LAGS, D_VARIOGRAM, D_NPAIRS, D_WAVELENGTHS);
+    }
+
+    #[test]
+    fn almost_equal_points_give_no_hang_and_the_2x_range_wavelength() {
+        let x: Vec<f64> = (0..10)
+            .flat_map(|i| [i as f64 * 100.0, i as f64 * 100.0 + 1e-9])
+            .collect();
+        let angle: Vec<f64> = x.iter().map(|v| 0.01 * v).collect();
+        let sv = semivariogram(&x, &angle).unwrap();
+        assert!(sv.lags.is_empty());
+        assert_eq!(sv.wavelengths, vec![2.0 * (x[19] - x[0]), 0.0]);
     }
 
     #[test]
