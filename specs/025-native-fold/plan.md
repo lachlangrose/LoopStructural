@@ -71,6 +71,12 @@ the decisions of 2026-12-17 are not open points here.
 - The `LoopStructural` and `loop_interpolation` copies of `_svariogram.py` and
   `fold_function/` differ (`baseline.md` (c)). The port reference is the
   `LoopStructural` copy (the builder imports it). Neither copy changes.
+- Plan gap (managing session, 2026-12-17, after T003): the `loop_interpolation`
+  golden files of `fold_sparse` and `refolded_sparse` (`DFI`, `P2Fold`) in
+  `packages/loop_interpolation/tests/golden/golden_files/` hold the old fold row
+  weights. New task T042 (wave 4, needs T003) makes them again with
+  `--update-golden -k "fold_sparse or refolded_sparse"` and the reason of FR-021, and
+  checks that the weights change only by the measure factor.
 
 ## Summary
 

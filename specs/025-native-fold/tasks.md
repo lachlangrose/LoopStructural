@@ -136,6 +136,13 @@
     `- This is a minor change. It needs no major-version note. The fold references are regenerated.`
     Change nothing else.
 
+- [ ] T042 [P] [US1] [M] Regenerate the 4 `loop_interpolation` fold goldens with the reason of FR-021 (plan "Answers", plan gap).
+  - Files: `packages/loop_interpolation/tests/golden/golden_files/fold_sparse__DFI.json`, `packages/loop_interpolation/tests/golden/golden_files/fold_sparse__DFI.npz`, `packages/loop_interpolation/tests/golden/golden_files/fold_sparse__P2Fold.json`, `packages/loop_interpolation/tests/golden/golden_files/fold_sparse__P2Fold.npz`, `packages/loop_interpolation/tests/golden/golden_files/refolded_sparse__DFI.json`, `packages/loop_interpolation/tests/golden/golden_files/refolded_sparse__DFI.npz`, `packages/loop_interpolation/tests/golden/golden_files/refolded_sparse__P2Fold.json`, `packages/loop_interpolation/tests/golden/golden_files/refolded_sparse__P2Fold.npz`
+  - Needs: T003
+  - Wave: 4
+  - Done when: `.venv/bin/python -m pytest packages/loop_interpolation/tests` passes; `git status` shows no other changed golden file.
+  - Context: After T003, `test_matches_golden_field` and `test_matches_golden_constraints` fail for `fold_sparse` and `refolded_sparse` with `DFI` and `P2Fold` (the files hold the old fold row weights; no Rust test reads them). In `packages/loop_interpolation`: `.venv/bin/python -m pytest tests/golden --update-golden -k "fold_sparse or refolded_sparse"` (only these 4 cases; see `tests/golden/README.md`). Before the write, record for each case the largest difference of the field between the old and the new values. Check that the new constraint weights differ from the old ones only by the measure factor (the old weight becomes `w * element volume / reference volume`); a difference beyond that is a bug of T003: stop and report it. Put the numbers in the task result (T041 copies them to `verification.md`). The orchestrator commits with the line "Golden-reference-reason: spec 025 FR-021: fold rows have the measure weight". Change no code.
+
 ## Phase 3: Stage S3, recipe keys and positional folds (US1, US2)
 
 - [x] T009 [P] [US2] [S] Add `SuppliedProfile` and the keys `axis_profile`, `limb_profile` to the recipe (plan D3, FR-007, FR-022).
@@ -415,7 +422,7 @@
 
 - [ ] T040 [Finish] [S] Record the step 8 status in `ROADMAP.md`.
   - Files: `ROADMAP.md`
-  - Needs: T006, T007, T008, T012, T013, T036, T039
+  - Needs: T006, T007, T008, T012, T013, T036, T039, T042
   - Wave: 12
   - Done when: `git diff ROADMAP.md` shows only the change of the step 8 line and 1 new dated entry.
   - Context: Step 8 line (about line 328): "8. Fold: fold frames and folded features (`specs/025-native-fold`, draft). The rotation profile is supplied or fitted in Rust. This changes spec 011 C-004, which keeps the fit in Python." Replace it with "8. Fold (`specs/025-native-fold`). Built on branch `feat/025-native-fold`. Fold frames (FDI, PLI, P2), folded foliations and folded fold frames (DFI, P2Fold) build from the recipe. The engine fits the rotation profiles (S-variogram guess, MINPACK fit) or reads supplied profiles. A history fold event folds the older groups. The fold rows have the measure weight. This changes spec 011 C-004."
@@ -427,7 +434,7 @@
   - Wave: 13
   - Done when: `verification.md` lists each command with its result, each FR and SC with its test, the result of the "Not verified" items of the plan, and there is no new failure against `baseline.md`.
   - Context: In `packages/loop_model_core` and `packages/loop_interpolation_core`: `cargo fmt --check`; `cargo clippy --all-targets -- -D warnings` (`loop_model_core` also `--features parallel`); `cargo test --release` (`loop_model_core` also `--features parallel`). `cargo check --all-targets` in `packages/loop_model_core_py` and `packages/loop_interpolation_core_py`. From the root: `python3 packages/loop_common_core/tools/check_layers.py`; `ruff check LoopStructural packages`; `black --check` on the changed Python files; `pytest`.
-    Copy from T007 the old and new largest difference of each fold reference (or "insensitive"). List the ignored P2 tests with their reason, the tests that T011, T028 and T035 changed, the limits of the plan "Gaps and limits" (OP1, OP2, OP6, OP8, SC-008 without a fit counter, one faulted reference, no S-variogram after load) and the answers to OP1 to OP14. Pass rule: no new failed test and no new ruff error. Say what was not run. Change no code.
+    Copy from T007 the old and new largest difference of each fold reference (or "insensitive"), and from T042 the numbers of the 4 `loop_interpolation` fold goldens. List the ignored P2 tests with their reason, the tests that T011, T028 and T035 changed, the limits of the plan "Gaps and limits" (OP1, OP2, OP6, OP8, SC-008 without a fit counter, one faulted reference, no S-variogram after load) and the answers to OP1 to OP14. Pass rule: no new failed test and no new ruff error. Say what was not run. Change no code.
 
 ## Wave table
 
@@ -436,7 +443,7 @@
 | 1 | T001 | 0 | 1 |
 | 2 | T002, T009, T010, T014, T028 | 2 | 3 |
 | 3 | T003, T011, T015, T016, T017, T018, T023 | 0 | 7 |
-| 4 | T004, T007, T008, T012, T013, T019, T020, T021, T024, T030, T031, T037 | 1 | 11 |
+| 4 | T004, T007, T008, T012, T013, T019, T020, T021, T024, T030, T031, T037, T042 | 1 | 12 |
 | 5 | T005, T022, T025, T034, T038 | 0 | 5 |
 | 6 | T006, T026, T029, T039 | 0 | 4 |
 | 7 | T027 | 0 | 1 |

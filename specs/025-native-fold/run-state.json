@@ -18,7 +18,13 @@
     },
     {
       "wave": 3,
-      "base": "6cafafa5"
+      "base": "6cafafa5",
+      "commit": "8f459d0b",
+      "review": "pass"
+    },
+    {
+      "wave": 4,
+      "base": "8f459d0b"
     }
   ],
   "runs": {
@@ -106,12 +112,17 @@
     ]
   },
   "findings": {
-    "found": 2,
+    "found": 7,
     "rejected": 0,
     "dropped": 0,
     "fixed": 0,
     "open_minor": [
-      "T028: instructions.rs folded-frame test only checks not Blocked; add exact assertion after T029"
+      "T028: instructions.rs folded-frame test only checks not Blocked; add exact assertion after T029",
+      "T011: unknown-key test checks model.features[ path, not <feature>.settings.limb_profile (serde error first)",
+      "T011: case 6 fold frame s3 has no history event before the fold event",
+      "T018: assert_rel uses max(|x|,1) so small c0 gets absolute tol; cases 1,2 could use 1e-9 rel",
+      "T018: case 6 comment should say the wavelength 2552.2255 is given, not from the S-variogram",
+      "T003: formatter blank line after module docstring in 2 files"
     ]
   }
 }
