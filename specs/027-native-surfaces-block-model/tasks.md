@@ -9,7 +9,7 @@
 
 - Run this file with the spec-orchestrator skill. It has the rules for the
   worktree, the sub agents, the checks and the commits.
-- Waves: 14. Tiers: [S] = simple model, [M] = standard model.
+- Waves: 16. Tiers: [S] = simple model, [M] = standard model.
 - Do not start a task with "Blocked by".
 - Build branch: `feat/027-native-surfaces-block-model` (worktree
   `/Users/lgrose/dev/LoopStructural-rs-027`). Do not push, open a pull request or merge.
@@ -249,17 +249,38 @@
   - Done when: `cargo test --release --test surfaces_model --test golden_surfaces --test export_surfaces` passes in `packages/loop_model_core`, and `cargo clippy --all-targets -- -D warnings` passes.
   - Context: In `ex_basic_6`, the foliation `strati2` has its own region `Unconformity { value: 0, sign: false }` (the base of its group, from spec 020). Its surface `series1` is at `strati2 = 0`. That is the boundary of the region, so noise of 1e-7 in the values selects the cells, and the engine mesh has holes: 191 of the 1369 Python vertices are farther than 1.0 from it. Python keeps the full plane. Rule (the same as the test exclusion of T024): when the engine makes the surface of feature F at value v, a `Region::Unconformity` of F is not applied if its source is F and its value is equal to v. All other regions and faults still apply. Find the source in the same way as the T024 exclusion (`Model::extents`). Check also the grid values: if the node values are NaN outside the region, the same rule applies to them. Add a test in `surfaces_model.rs`: a group with a base cut at the value of its lowest unit gives a base surface with no hole (the number of triangles is equal to that of the same model with no cut, or the mesh has no boundary edge inside the box). Then run the golden tests. In the T024 run, SC-002 failed for `ex_basic_6`, `ex_basic_7_a`, `_b`, `_d` (`series1`) and `ex_advanced_1` (`Bunjinah_Formation`, (supergroup_0, 0)). Report the new numbers. Do not change a tolerance. If `Bunjinah_Formation` still fails after the fix, report its numbers and the cause.
 
-- [ ] T019 [Finish] [M] Run the timing tests 1 time each and record the times (SC-006 to SC-008).
+- [x] T019 [Finish] [M] Run the timing tests 1 time each and record the times (SC-006 to SC-008).
   - Files: `specs/027-native-surfaces-block-model/measurements.md`
   - Needs: T015, T016, T018, T025
   - Wave: 13
   - Done when: `measurements.md` has the machine, the commit, the date, and for SC-006, SC-007 and SC-008 the measured time, the limit and pass or fail (1 run each).
   - Context: Run in the background, with no other build or test on the machine (say in the result if another build ran). Machine: Apple M2 Pro, 10 cores, 16 GB (plan Technical context). First `.venv/bin/python tests/native/make_surface_references.py --time ex_advanced_1_map_with_faults` with `OMP_NUM_THREADS=1` (1 run; the Python reference time). Then in `packages/loop_model_core`: `PYTHON_SURFACE_SECONDS=<t> cargo test --release --test surface_timing -- --ignored --nocapture --test-threads=1` (1 run). Record the `TIMING` lines. Change no code.
 
+- [ ] T026 [US3] [M] Clip all isovalues of one feature with one set of crossed cells and cached corner values (SC-007).
+  - Files: `packages/loop_model_core/src/surfaces/clip.rs`, `packages/loop_model_core/src/api/engine/surfaces.rs`, `packages/loop_model_core/tests/surfaces_clip.rs`
+  - Needs: T025
+  - Wave: 13
+  - Done when: `cargo test --release --test surfaces_clip --test surfaces_model --test golden_surfaces --test export_surfaces` and `cargo test --release --features parallel --test golden_surfaces sc005` pass in `packages/loop_model_core`, and both clippy commands pass.
+  - Context: The T019 run (fad5f2f7) gave 81 s for the 11 stratigraphic surfaces of `ex_advanced_1` on 100 x 100 x 50 nodes with 1 thread. One evaluation of `supergroup_0` on those nodes takes 4.5 s, and the fault surfaces take 0.14 s. The cost is the clip. `clip_surface` (clip.rs:384) runs `crossed_cells` again for each iso, which evaluates the margins at the corners. Then `cell_triangles` (clip.rs:240) evaluates `uncut` and `margin` at the 8 corners of each block of EACH crossed cell, also when the iso does not cross that cell. Make `pub fn clip_surfaces(grid, values, isos: &[f64], src, threads) -> Vec<Mesh>`. It computes `crossed_cells` once and computes the corner `uncut` values and margins of each (cell, block) once, then uses them for each iso. A cell that the iso does not cross in any block makes no triangle, so skip it without evaluating it again. Keep `clip_surface` as a call to `clip_surfaces` with one iso. The meshes must be equal bit for bit to the old ones: add a test in `surfaces_clip.rs` that compares `clip_surfaces` with a loop of the old single-iso path on a faulted case. In `surfaces.rs` (about line 356), call `clip_surfaces` once for each group of isos that share the same regions and node values. The own-cut rule of T025 gives different regions for some isos. Report the time of `stratigraphic_surfaces` of `ex_advanced_1` on 100 x 100 x 50 nodes, 1 thread, before and after (1 run each; this is a check, not the record).
+
+- [ ] T027 [Finish] [S] Time Python on the same grid as the engine (SC-007), and use a block model case with real groups (SC-008).
+  - Files: `tests/native/make_surface_references.py`, `packages/loop_model_core/tests/surface_timing.rs`
+  - Needs: T019
+  - Wave: 14
+  - Done when: `.venv/bin/ruff check tests/native/make_surface_references.py`, `uvx black --check tests/native/make_surface_references.py` and `cargo clippy --all-targets -- -D warnings` (in `packages/loop_model_core`) pass. Do not run the timing.
+  - Context: SC-007 says "on a grid of 100 x 100 x 50 nodes ... with 1 thread for both". `time_case` in the script times `get_stratigraphic_surfaces()` and `get_fault_surfaces()` on the recipe grid (41 x 34 x 8 for `ex_advanced_1`). Before the timer starts, set `model.bounding_box.nsteps = np.array([100, 100, 50])`. Keep the build outside the timer. Write the grid in the printed line. SC-008: `ex_basic_4_multiple_groups` has no group in the engine, so `evaluate_ids` takes 2 ms and the fixed cost of the block model is the ratio. In `surface_timing.rs` `sc008_block_model_against_lookup`, use `ex_basic_6_unconformities_and_faults` (3 groups and a fault). Change the doc comment. Change nothing else.
+
+- [ ] T028 [Finish] [M] Run the timing tests again after T026 and T027 (1 run each) and record the times.
+  - Files: `specs/027-native-surfaces-block-model/measurements.md`
+  - Needs: T026, T027
+  - Wave: 15
+  - Done when: `measurements.md` has the T019 run and this run, with the machine, the commit, the date, the load average at the start, the other processes that used the CPU, and for SC-006 to SC-008 the time, the limit and pass or fail.
+  - Context: Before the run, the orchestrator tells the managing session, and it waits for "go" (build-026 pauses). Then do the same steps as T019: Python `--time` (now on 100 x 100 x 50 nodes) with `OMP_NUM_THREADS=1`, then `PYTHON_SURFACE_SECONDS=<t> cargo test --release --test surface_timing -- --ignored --nocapture --test-threads=1`. Change no code.
+
 - [ ] T020 [Finish] [M] Run the final checks and write `verification.md`.
   - Files: `specs/027-native-surfaces-block-model/verification.md`
-  - Needs: T017, T019
-  - Wave: 14
+  - Needs: T017, T019, T028
+  - Wave: 16
   - Done when: `verification.md` lists each command with its result, each FR and SC with its test, and there is no new failure against `baseline.md`.
   - Context: In `packages/loop_io_core` and `packages/loop_model_core`: `cargo fmt --check`; `cargo clippy --all-targets -- -D warnings` (also `--features parallel` in `loop_model_core`); `cargo test --release --no-fail-fast` with `--lib` and one `--test` per file except `update_mesh_fault` (as `baseline.md`); `cargo test --release --features parallel --test golden_surfaces`. In `packages/loop_model_core_py`: `cargo check --all-targets`. From the root: `python3 packages/loop_common_core/tools/check_layers.py`; `ruff check LoopStructural packages`; `black --check tests/native/make_surface_references.py tests/native/test_vtk_export.py`; `.venv/bin/python -m pytest tests/native/test_vtk_export.py -rs`. The second-reader test MUST run, not skip (story 5): if `vtk` is not in the `.venv`, install it there (`.venv/bin/python -m pip install vtk` or `uv pip install --python .venv/bin/python vtk`) and record in `verification.md` that the test ran and the `vtk` version.
     Copy the times of `measurements.md`. List the answers OP1 to OP11 and the measures of OP1 and OP2. Name the final commit. Pass rule: no new failed test and no new ruff error. Say what was not run (`pytest` in full and `pytest -m golden_slow`: no Python production change). Change no code.
@@ -280,12 +301,14 @@
 | 10 | T015 | 0 | 1 |
 | 11 | T017, T024 | 1 | 1 |
 | 12 | T025 | 0 | 1 |
-| 13 | T019 | 0 | 1 |
-| 14 | T020 | 0 | 1 |
+| 13 | T019, T026 | 0 | 2 |
+| 14 | T027 | 1 | 0 |
+| 15 | T028 | 0 | 1 |
+| 16 | T020 | 0 | 1 |
 
 ## Critical path
 
-T001 -> T002 -> T005 -> T006 -> T007 -> T010 -> T012 -> T013 -> T022 -> T015 -> T024 -> T025 -> T019 -> T020
+T001 -> T002 -> T005 -> T006 -> T007 -> T010 -> T012 -> T013 -> T022 -> T015 -> T024 -> T025 -> T019 -> T027 -> T028 -> T020
 
 ## Dependencies
 
@@ -296,4 +319,4 @@ T001 -> T002 -> T005 -> T006 -> T007 -> T010 -> T012 -> T013 -> T022 -> T015 -> 
 - Model: T010, T011 -> T012 -> T013.
 - References: T001 -> T014 (runs early, in wave 2).
 - Golden and export: T013, T014, T021, T022, T023 -> T015 (T022: Python order; T023: float64 vertices; both from the first T015 run); T004, T013 -> T016; T013 -> T018.
-- Finish: T015, T016 -> T017; T015, T022 -> T024 (review minors of waves 9-10) -> T025 (self cut) -> T019; T015, T016, T018 -> T019 (timing, wave 13, no code in that wave); T017, T019 -> T020.
+- Finish: T015, T016 -> T017; T015, T022 -> T024 (review minors of waves 9-10) -> T025 (self cut) -> T019 (first timing run) -> T027 (timing setup); T025 -> T026 (clip speed); T026, T027 -> T028 (second timing run) -> T020; T015, T016, T018 -> T019 (timing, wave 13, no code in that wave); T017, T019 -> T020.
