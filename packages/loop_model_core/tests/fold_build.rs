@@ -1352,6 +1352,32 @@ mod s5 {
         expect_instructions(engine.fold_instructions("s0"), "s0", "P1_CN");
     }
 
+    /// Edge case: the data of `s0` are far outside the support of the frame `s1`. The frame
+    /// has no valid value at the data points: `Instructions` names the frame and the
+    /// coordinate.
+    #[test]
+    fn s5_a_frame_with_no_value_at_the_data_is_an_instructions_error() {
+        let mut root = fold_root();
+        let rows = root["model"]["features"]
+            .as_array_mut()
+            .expect("features")
+            .iter_mut()
+            .find(|f| f["name"] == "s0")
+            .expect("s0")["data_source"]["dataframe"]["data"]
+            .as_array_mut()
+            .expect("rows");
+        for row in rows {
+            row[0] = json!(row[0].as_f64().expect("x") + 50_000.0);
+        }
+        let mut engine = engine(&root);
+        let _ = engine.update();
+        expect_instructions(
+            engine.fold_instructions("s0"),
+            "s0",
+            "the fold frame s1 coordinate 0 has no valid value at the data points",
+        );
+    }
+
     // ---- scenario 6: ids ----
 
     /// A model where `s0` is the function of a group of 2 units. The boundary of the units is

@@ -234,9 +234,9 @@ fn check_profile(feature: &str, key: &str, profile: &SuppliedProfile) -> Result<
     rule.map_or(Ok(()), |reason| Err(fail(reason)))
 }
 
-/// Check the values of the supplied profiles of all features of the source.
-fn check_profiles(source: &HistoryRecipe) -> Result<(), ModelError> {
-    for feature in source.model.features.iter().flatten() {
+/// Check the values of the supplied profiles of all features of the resolved recipe.
+fn check_profiles(recipe: &Recipe) -> Result<(), ModelError> {
+    for feature in recipe.model.features.iter().flatten() {
         let name = feature.name();
         let (limb, axis) = match feature {
             Feature::FoldedFoliation(e) => e
@@ -326,7 +326,7 @@ impl Definition {
         }
         check_tables(&source, &tables, folder)?;
         let resolved = resolve_history(&source, &tables)?;
-        check_profiles(&source)?;
+        check_profiles(&resolved.recipe)?;
         Ok(Definition {
             source,
             recipe: resolved.recipe,
@@ -455,4 +455,43 @@ fn check_tables(
         _ => "inline data".to_string(),
     };
     check_model_table(table, &file)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    /// A profile from a history fold event is checked after the resolve.
+    #[test]
+    fn a_profile_of_a_fold_event_is_checked() {
+        let text = json!({
+            "schema": "LoopStructural.GeologicalModelRecipe",
+            "version": 3,
+            "model": {
+                "bounding_box": {
+                    "origin": [0, 0, 0], "maximum": [1000, 1000, 1000], "nsteps": [5, 5, 5]},
+                "data_source": {"kind": "inline", "dataframe": {
+                    "columns": ["unit", "kind", "X", "Y", "Z", "nx", "ny", "nz", "thickness"],
+                    "data": [["u0", "inside", 100.0, 100.0, 100.0, null, null, null, null]]}},
+                "history": [
+                    {"kind": "unit", "name": "u0", "thickness": 10.0,
+                        "group": {"name": "s0", "feature": "s0"}},
+                    {"kind": "fold", "name": "f1", "frame": "s1", "settings": {
+                        "limb_profile": {"type": "FOURIER_SERIES",
+                            "c0": 0, "c1": 0, "c2": 0, "w": 0}}},
+                ],
+                "features": [
+                    {"kind": "fold_frame", "name": "s1"},
+                    {"kind": "foliation", "name": "s0"},
+                ],
+            },
+        })
+        .to_string();
+        let source = crate::history::parse_history(&text, true).expect("history");
+        match Definition::load(source, None) {
+            Err(ModelError::Recipe { path, .. }) => assert_eq!(path, "s0.settings.limb_profile"),
+            other => panic!("expected a Recipe error, got {:?}", other.map(|_| ())),
+        }
+    }
 }
