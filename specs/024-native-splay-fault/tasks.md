@@ -195,7 +195,7 @@
   - Context: `splay()`; `update`; `save_with_fields` to a temporary folder; load with `LoadOptions` whose factory panics (`PanicFactory`). Expected: 0 solves; `stale()` empty; equal `evaluate_ids`; `evaluate_feature` of each feature, `evaluate_fault_frame` of M and S and `evaluate_displacement` within `1e-8 * 1000`.
     A fields file without `M__0`, `M__1`, `M__2` (or a model saved with M stale): S and F stay stale after the load (OP5). Use the save and load helpers of the `s6_` tests of `tests/update_abutting_fault.rs`.
 
-- [ ] T015 [US5] [M] Load a splay from the solved fields (plan D7).
+- [x] T015 [US5] [M] Load a splay from the solved fields (plan D7).
   - Files: `packages/loop_model_core/src/load.rs`
   - Needs: T010, T014
   - Wave: 7

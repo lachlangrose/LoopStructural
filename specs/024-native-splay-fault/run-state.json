@@ -40,6 +40,12 @@
     {
       "wave": 6,
       "base": "3856f7c8",
+      "commit": "4993bf61",
+      "review": "pass"
+    },
+    {
+      "wave": 7,
+      "base": "4993bf61",
       "commit": null,
       "review": "pending"
     }
@@ -153,6 +159,12 @@
       }
     ],
     "T014": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T015": [
       {
         "model": "sonnet",
         "result": "pass"
