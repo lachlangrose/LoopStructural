@@ -16,6 +16,10 @@ pub struct ClipSource<'a> {
     pub faults: Vec<usize>,
     /// Coordinate 0 of each fault of `faults` at each grid node (free sides), x fastest.
     pub fault_values: Vec<Vec<f64>>,
+    /// True if, at a node with all sides free, `uncut` gives the node value of `values` where
+    /// that value is finite (the same formula, the same bits). Then the clip uses the node
+    /// value and does not evaluate `uncut` again.
+    pub free_is_value: bool,
     /// The number of regions (cuts) of the feature.
     pub regions: usize,
     /// The uncut value at a point with forced sides.
@@ -26,6 +30,14 @@ pub struct ClipSource<'a> {
     pub chain_len: usize,
     /// The side epsilon of the chain.
     pub epsilon: f64,
+}
+
+/// The uncut values that earlier clips made, for one `ClipSource::uncut`. The key is the node
+/// index and the side vector. Clips of the same grid and the same `uncut` can share it: then a
+/// node with one side vector is evaluated 1 time for all clips.
+#[derive(Default)]
+pub struct UncutCache {
+    known: HashMap<(usize, Vec<u8>), f64>,
 }
 
 /// A cell that a fault or a cut crosses.
@@ -86,6 +98,9 @@ pub fn crossed_cells(grid: &NodeGrid, values: &[f64], src: &ClipSource) -> Vec<C
         return out;
     }
     let free = vec![Side::Free; src.chain_len];
+    // The margin of region r at node k with free sides, made at the first use. A node is a
+    // corner of up to 8 cells, so the margin is made 1 time.
+    let mut margins: Vec<Vec<Option<f64>>> = vec![Vec::new(); src.regions];
     for cell in 0..n[0] * n[1] * n[2] {
         let base = cell_base(grid, cell);
         let nodes = corner_nodes(grid, base);
@@ -106,8 +121,13 @@ pub fn crossed_cells(grid: &NodeGrid, values: &[f64], src: &ClipSource) -> Vec<C
         let regions: Vec<usize> = if candidate {
             (0..src.regions)
                 .filter(|&r| {
+                    if margins[r].is_empty() {
+                        margins[r] = vec![None; values.len()];
+                    }
                     let m: [f64; 8] = std::array::from_fn(|c| {
-                        (src.margin)(r, corner_point(grid, base, c), &free)
+                        *margins[r][nodes[c]].get_or_insert_with(|| {
+                            (src.margin)(r, corner_point(grid, base, c), &free)
+                        })
                     });
                     m.iter().all(|x| x.is_finite())
                         && m.iter().any(|&x| x > 0.0)
@@ -202,9 +222,136 @@ fn clip_polygon(poly: &[[f64; 3]], g: &dyn Fn([f64; 3]) -> f64) -> Vec<[f64; 3]>
     out
 }
 
+/// The data of a crossed cell that the clip makes before the triangles.
+struct Prepared {
+    /// The place of the cell in the list of crossed cells.
+    cell: usize,
+    /// The crossing faults: the place in `src.faults` and the corner values.
+    crossing: Vec<(usize, [f64; 8])>,
+    /// The blocks: the distinct side vectors of the corners, in first-corner order.
+    blocks: Vec<Vec<Side>>,
+    /// For each block, the place of the uncut value of each corner in the list of uncut values.
+    uncut: Vec<[usize; 8]>,
+}
+
+/// Return a code of a side vector that can be a key.
+fn side_code(sides: &[Side]) -> Vec<u8> {
+    sides
+        .iter()
+        .map(|s| match s {
+            Side::Free => 0,
+            Side::Absent => 1,
+            Side::Hanging => 2,
+            Side::Foot => 3,
+        })
+        .collect()
+}
+
+/// Find the crossing faults and the blocks of each crossed cell, and make the uncut values of
+/// all block corners.
+///
+/// A node is a corner of up to 8 cells. Cells that cross the same faults give the same side
+/// vector for the node, so the uncut value of a node with one side vector is made 1 time. A
+/// corner with all sides free and a finite node value takes the node value (`free_is_value`).
+fn prepare(
+    grid: &NodeGrid,
+    values: &[f64],
+    cells: &[CrossedCell],
+    src: &ClipSource,
+    threads: usize,
+    cache: &mut UncutCache,
+) -> (Vec<Prepared>, Vec<f64>) {
+    let mut codes: HashMap<Vec<u8>, usize> = HashMap::new();
+    let mut side_table: Vec<Vec<Side>> = Vec::new();
+    let mut slots: HashMap<(usize, usize), usize> = HashMap::new();
+    // The jobs: the point, the place of the side vector in `side_table`, and the node value to
+    // use (NaN: evaluate).
+    let mut jobs: Vec<([f64; 3], usize, f64)> = Vec::new();
+    // The node of each job.
+    let mut job_nodes: Vec<usize> = Vec::new();
+    let mut prepared = Vec::with_capacity(cells.len());
+    for (place, cc) in cells.iter().enumerate() {
+        let base = cell_base(grid, cc.cell);
+        let nodes = corner_nodes(grid, base);
+        let crossing: Vec<(usize, [f64; 8])> = cc
+            .faults
+            .iter()
+            .filter_map(|f| src.faults.iter().position(|x| x == f))
+            .map(|k| (k, nodes.map(|n| src.fault_values[k][n])))
+            .collect();
+        let mut blocks: Vec<Vec<Side>> = Vec::new();
+        for c in 0..8 {
+            let mut sides = vec![Side::Free; src.chain_len];
+            for (k, v) in &crossing {
+                sides[src.faults[*k]] = if v[c] > 0.0 {
+                    Side::Hanging
+                } else {
+                    Side::Foot
+                };
+            }
+            if !blocks.contains(&sides) {
+                blocks.push(sides);
+            }
+        }
+        let uncut: Vec<[usize; 8]> = blocks
+            .iter()
+            .map(|sides| {
+                let free = src.free_is_value && sides.iter().all(|s| *s == Side::Free);
+                let code = side_code(sides);
+                let id = *codes.entry(code).or_insert_with(|| {
+                    side_table.push(sides.clone());
+                    side_table.len() - 1
+                });
+                std::array::from_fn(|c| {
+                    *slots.entry((nodes[c], id)).or_insert_with(|| {
+                        let known = if free { values[nodes[c]] } else { f64::NAN };
+                        jobs.push((corner_point(grid, base, c), id, known));
+                        job_nodes.push(nodes[c]);
+                        jobs.len() - 1
+                    })
+                })
+            })
+            .collect();
+        prepared.push(Prepared {
+            cell: place,
+            crossing,
+            blocks,
+            uncut,
+        });
+    }
+    // The jobs that no clip made before. The node value of a job with `known` is not cached.
+    let codes_of: Vec<Vec<u8>> = side_table.iter().map(|s| side_code(s)).collect();
+    let todo: Vec<usize> = (0..jobs.len())
+        .filter(|&j| {
+            !jobs[j].2.is_finite()
+                && !cache
+                    .known
+                    .contains_key(&(job_nodes[j], codes_of[jobs[j].1].clone()))
+        })
+        .collect();
+    let fresh = map_items(&todo, threads, |&j| {
+        (src.uncut)(jobs[j].0, &side_table[jobs[j].1])
+    });
+    for (&j, v) in todo.iter().zip(fresh) {
+        cache
+            .known
+            .insert((job_nodes[j], codes_of[jobs[j].1].clone()), v);
+    }
+    let made: Vec<f64> = (0..jobs.len())
+        .map(|j| {
+            if jobs[j].2.is_finite() {
+                jobs[j].2
+            } else {
+                cache.known[&(job_nodes[j], codes_of[jobs[j].1].clone())]
+            }
+        })
+        .collect();
+    (prepared, made)
+}
+
 /// Make the clipped triangles of all blocks of one crossed cell for each iso, in block order.
 ///
-/// The corner values of a block are evaluated 1 time for all isos. The margins of a block are
+/// The corner values of a block come from `uncut_values`. The margins of a block are
 /// evaluated 1 time, and only if an iso crosses the block.
 ///
 /// Returns
@@ -213,41 +360,21 @@ fn clip_polygon(poly: &[[f64; 3]], g: &dyn Fn([f64; 3]) -> f64) -> Vec<[f64; 3]>
 fn cell_triangles(
     grid: &NodeGrid,
     cc: &CrossedCell,
+    prep: &Prepared,
+    uncut_values: &[f64],
     isos: &[f64],
     src: &ClipSource,
     table: &CaseTable,
 ) -> Vec<Vec<ClipTri>> {
     let base = cell_base(grid, cc.cell);
-    let nodes = corner_nodes(grid, base);
     let origin = grid.point(base[0], base[1], base[2]);
     let points: [[f64; 3]; 8] = std::array::from_fn(|c| corner_point(grid, base, c));
-    // The crossing faults: the place in `src.faults` and the corner values.
-    let crossing: Vec<(usize, [f64; 8])> = cc
-        .faults
-        .iter()
-        .filter_map(|f| src.faults.iter().position(|x| x == f))
-        .map(|k| (k, nodes.map(|n| src.fault_values[k][n])))
-        .collect();
-    // The blocks: the distinct side vectors of the corners, in first-corner order.
-    let mut blocks: Vec<Vec<Side>> = Vec::new();
-    for c in 0..8 {
-        let mut sides = vec![Side::Free; src.chain_len];
-        for (k, v) in &crossing {
-            sides[src.faults[*k]] = if v[c] > 0.0 {
-                Side::Hanging
-            } else {
-                Side::Foot
-            };
-        }
-        if !blocks.contains(&sides) {
-            blocks.push(sides);
-        }
-    }
+    let crossing = &prep.crossing;
     let local =
         |p: [f64; 3]| -> [f64; 3] { std::array::from_fn(|a| (p[a] - origin[a]) / grid.step[a]) };
     let mut out: Vec<Vec<ClipTri>> = vec![Vec::new(); isos.len()];
-    for sides in &blocks {
-        let u: [f64; 8] = std::array::from_fn(|c| (src.uncut)(points[c], sides));
+    for (sides, slots) in prep.blocks.iter().zip(&prep.uncut) {
+        let u: [f64; 8] = slots.map(|slot| uncut_values[slot]);
         if u.iter().any(|x| x.is_nan()) {
             continue;
         }
@@ -278,7 +405,7 @@ fn cell_triangles(
             };
             // The clip functions: the faults, then the regions.
             let mut funcs: Vec<Box<dyn Fn([f64; 3]) -> f64 + '_>> = Vec::new();
-            for (k, v) in &crossing {
+            for (k, v) in crossing {
                 let s = if sides[src.faults[*k]] == Side::Hanging {
                     1.0
                 } else {
@@ -323,22 +450,21 @@ fn cell_triangles(
     out
 }
 
-/// Map `f` over the crossed cells, in order. With the feature `parallel`, the thread pool
-/// does the work.
-fn map_cells<T: Send>(
-    cells: &[CrossedCell],
+/// Map `f` over `items`, in order. With the feature `parallel`, the thread pool does the work.
+fn map_items<C: Sync, T: Send>(
+    items: &[C],
     threads: usize,
-    f: impl Fn(&CrossedCell) -> T + Sync + Send,
+    f: impl Fn(&C) -> T + Sync + Send,
 ) -> Vec<T> {
     #[cfg(feature = "parallel")]
     {
         use rayon::prelude::*;
-        crate::fault::pool::scoped(threads, || cells.par_iter().map(&f).collect())
+        crate::fault::pool::scoped(threads, || items.par_iter().map(&f).collect())
     }
     #[cfg(not(feature = "parallel"))]
     {
         let _ = threads;
-        cells.iter().map(f).collect()
+        items.iter().map(f).collect()
     }
 }
 
@@ -380,7 +506,7 @@ fn add_triangles(mesh: &mut Mesh, triangles: impl Iterator<Item = ClipTri>) {
 /// crossed cell can reach an iso with its forced-side values, so its surface is kept.
 ///
 /// The crossed cells, and the corner values and margins of each block, are made 1 time for
-/// all isos.
+/// all isos. The uncut value of a node with one side vector is made 1 time for all cells.
 ///
 /// Parameters
 /// ----------
@@ -400,6 +526,20 @@ pub fn clip_surfaces(
     src: &ClipSource,
     threads: usize,
 ) -> Vec<Mesh> {
+    clip_surfaces_cached(grid, values, isos, src, threads, &mut UncutCache::default())
+}
+
+/// Make the isosurfaces as `clip_surfaces` does, and share the uncut values with other clips.
+///
+/// `cache` must be used only with 1 grid and 1 `ClipSource::uncut`.
+pub fn clip_surfaces_cached(
+    grid: &NodeGrid,
+    values: &[f64],
+    isos: &[f64],
+    src: &ClipSource,
+    threads: usize,
+    cache: &mut UncutCache,
+) -> Vec<Mesh> {
     let cells = crossed_cells(grid, values, src);
     let n = grid.cell_count();
     let mut crossed = vec![false; n.iter().product()];
@@ -407,8 +547,17 @@ pub fn clip_surfaces(
         crossed[c.cell] = true;
     }
     let table = CaseTable::new();
-    let per_cell = map_cells(&cells, threads, |cc| {
-        cell_triangles(grid, cc, isos, src, &table)
+    let (prepared, uncut_values) = prepare(grid, values, &cells, src, threads, cache);
+    let per_cell = map_items(&prepared, threads, |prep| {
+        cell_triangles(
+            grid,
+            &cells[prep.cell],
+            prep,
+            &uncut_values,
+            isos,
+            src,
+            &table,
+        )
     });
     isos.iter()
         .enumerate()

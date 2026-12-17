@@ -5,7 +5,9 @@
 use std::collections::HashMap;
 
 use loop_model_core::fault::Side;
-use loop_model_core::surfaces::clip::{ClipSource, clip_surface, clip_surfaces, crossed_cells};
+use loop_model_core::surfaces::clip::{
+    ClipSource, UncutCache, clip_surface, clip_surfaces, clip_surfaces_cached, crossed_cells,
+};
 use loop_model_core::surfaces::grid::NodeGrid;
 use loop_model_core::surfaces::kernel::Mesh;
 
@@ -54,6 +56,7 @@ fn with_fault<R>(support_edge: bool, f: impl FnOnce(&NodeGrid, &[f64], &ClipSour
     };
     let margin = |_r: usize, _p: [f64; 3], _s: &[Side]| 1.0;
     let src = ClipSource {
+        free_is_value: false,
         faults: vec![0],
         fault_values: vec![fault_values],
         regions: 0,
@@ -195,6 +198,7 @@ fn flat_cut_ends_the_surface_at_the_cut() {
     let uncut = |p: [f64; 3], _s: &[Side]| p[0];
     let margin = |_r: usize, p: [f64; 3], _s: &[Side]| 0.5 - p[2];
     let src = ClipSource {
+        free_is_value: false,
         faults: vec![],
         fault_values: vec![],
         regions: 1,
@@ -232,6 +236,7 @@ fn clip_keeps_a_surface_that_exists_only_in_crossed_cells() {
     };
     let margin = |_r: usize, _p: [f64; 3], _s: &[Side]| 1.0;
     let src = ClipSource {
+        free_is_value: false,
         faults: vec![0],
         fault_values: vec![fault_values],
         regions: 0,
@@ -299,6 +304,7 @@ fn clip_surfaces_evaluates_each_corner_one_time() {
     };
     let margin = |_r: usize, _p: [f64; 3], _s: &[Side]| 1.0;
     let src = ClipSource {
+        free_is_value: false,
         faults: vec![0],
         fault_values: vec![fault_values],
         regions: 0,
@@ -313,4 +319,36 @@ fn clip_surfaces_evaluates_each_corner_one_time() {
     let four = calls.load(Ordering::Relaxed);
     assert!(one > 0);
     assert_eq!(one, four, "more evaluations for more isos");
+}
+
+#[test]
+fn shared_uncut_cache_and_free_node_values_do_not_change_the_meshes() {
+    let plain = with_fault(false, |grid, values, src| {
+        clip_surfaces(grid, values, &[0.45, 0.25], src, 1)
+    });
+    // Two clips share one cache. The second clip takes all uncut values from it.
+    let (first, second) = with_fault(false, |grid, values, src| {
+        let mut cache = UncutCache::default();
+        let first = clip_surfaces_cached(grid, values, &[0.45, 0.25], src, 1, &mut cache);
+        let second = clip_surfaces_cached(grid, values, &[0.45, 0.25], src, 1, &mut cache);
+        (first, second)
+    });
+    assert_eq!(first, plain, "the first clip with a cache is not the same");
+    assert_eq!(second, plain, "the clip with a used cache is not the same");
+    // The uncut value at free sides is the node value: the flag changes no mesh.
+    let mut flagged = plain.clone();
+    with_fault(false, |grid, values, src| {
+        let src = ClipSource {
+            free_is_value: true,
+            faults: src.faults.clone(),
+            fault_values: src.fault_values.clone(),
+            regions: src.regions,
+            uncut: src.uncut,
+            margin: src.margin,
+            chain_len: src.chain_len,
+            epsilon: src.epsilon,
+        };
+        flagged = clip_surfaces(grid, values, &[0.45, 0.25], &src, 1);
+    });
+    assert_eq!(flagged, plain, "the flag changes a mesh");
 }

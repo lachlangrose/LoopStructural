@@ -9,7 +9,7 @@ use crate::fault::{Region, Side};
 use crate::history::HistoryUnit;
 use crate::model::Feature as Field;
 use crate::recipe::{Colour, Feature};
-use crate::surfaces::clip::{ClipSource, clip_surfaces};
+use crate::surfaces::clip::{ClipSource, UncutCache, clip_surfaces_cached};
 use crate::surfaces::grid::{NodeGrid, cell_centres, surface_grid};
 use crate::surfaces::kernel::{Mesh, choose_values};
 use crate::surfaces::{
@@ -19,6 +19,28 @@ use loop_io_core::{
     Association, BlockModel, COLOUR, DISPLACEMENT, DataArray, FEATURE, Frame, NORMALS, Surface,
     UNIT, UNIT_ID, VALUE, ValueMapEntry, Values,
 };
+
+/// Return the node values of `f` with the regions of `skip` off.
+///
+/// Only a NaN node can change when a region is off. A finite node is inside all regions, so
+/// it keeps its value in `values`. The function evaluates again only the NaN nodes.
+fn own_cut_values(
+    snapshot: &crate::model::ModelSnapshot,
+    f: &Field,
+    pts: &[[f64; 3]],
+    values: &[f64],
+    skip: &[bool],
+    threads: usize,
+) -> Vec<f64> {
+    let list: Vec<usize> = (0..values.len()).filter(|&m| values[m].is_nan()).collect();
+    let points: Vec<[f64; 3]> = list.iter().map(|&m| pts[m]).collect();
+    let fresh = snapshot.feature_values_except(f, &points, skip, threads);
+    let mut out = values.to_vec();
+    for (&m, v) in list.iter().zip(fresh) {
+        out[m] = v;
+    }
+    out
+}
 
 /// What a request evaluates.
 enum Target {
@@ -332,6 +354,7 @@ impl Model {
                     None => groups.push((skip, vec![slot])),
                 }
             }
+            let mut cache = UncutCache::default();
             let mut meshes: Vec<Mesh> = vec![Mesh::default(); isos.len()];
             for (skip, slots) in &groups {
                 let regions: Vec<Region> = all
@@ -343,7 +366,7 @@ impl Model {
                 let own_values;
                 let node_values = match target {
                     Target::Foliation(f) if skip.contains(&true) => {
-                        own_values = snapshot.feature_values_except(f, pts, skip, threads);
+                        own_values = own_cut_values(snapshot, f, pts, values, skip, threads);
                         &own_values[..]
                     }
                     _ => values,
@@ -355,13 +378,15 @@ impl Model {
                     faults: faults.clone(),
                     fault_values: std::mem::take(&mut fault_values),
                     regions: regions.len(),
+                    free_is_value: matches!(target, Target::Foliation(_)),
                     uncut: &uncut,
                     margin: &margin,
                     chain_len: n,
                     epsilon: chain.block.side_epsilon,
                 };
                 let group_isos: Vec<f64> = slots.iter().map(|&slot| isos[slot]).collect();
-                let made = clip_surfaces(grid, node_values, &group_isos, &src, threads);
+                let made =
+                    clip_surfaces_cached(grid, node_values, &group_isos, &src, threads, &mut cache);
                 for (&slot, mesh) in slots.iter().zip(made) {
                     meshes[slot] = mesh;
                 }

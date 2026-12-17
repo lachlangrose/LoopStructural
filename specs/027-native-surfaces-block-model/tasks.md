@@ -270,7 +270,7 @@
   - Done when: `.venv/bin/ruff check tests/native/make_surface_references.py`, `uvx black --check tests/native/make_surface_references.py` and `cargo clippy --all-targets -- -D warnings` (in `packages/loop_model_core`) pass. Do not run the timing.
   - Context: SC-007 says "on a grid of 100 x 100 x 50 nodes ... with 1 thread for both". `time_case` in the script times `get_stratigraphic_surfaces()` and `get_fault_surfaces()` on the recipe grid (41 x 34 x 8 for `ex_advanced_1`). Before the timer starts, set `model.bounding_box.nsteps = np.array([100, 100, 50])`. Keep the build outside the timer. Write the grid in the printed line. SC-008: `ex_basic_4_multiple_groups` has no group in the engine, so `evaluate_ids` takes 2 ms and the fixed cost of the block model is the ratio. In `surface_timing.rs` `sc008_block_model_against_lookup`, use `ex_basic_6_unconformities_and_faults` (3 groups and a fault). Change the doc comment. Change nothing else.
 
-- [ ] T029 [US3] [M] Find and remove the rest of the SC-007 cost: profile, then fix what the spec owns.
+- [x] T029 [US3] [M] Find and remove the rest of the SC-007 cost: profile, then fix what the spec owns.
   - Files: `packages/loop_model_core/src/surfaces/clip.rs`, `packages/loop_model_core/src/api/engine/surfaces.rs`, `packages/loop_model_core/src/model/eval.rs`, `packages/loop_model_core/tests/surfaces_clip.rs`, `packages/loop_model_core/tests/surfaces_model.rs`
   - Needs: T026
   - Wave: 14
