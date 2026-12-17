@@ -57,6 +57,49 @@ fn write_surfaces(
     Ok(())
 }
 
+/// The error of `build_files`: an engine error, or a file system step that failed.
+enum BuildError {
+    /// The engine gave an error.
+    Engine(ModelError),
+    /// A file system step failed. The text names the final output path.
+    Io(String),
+}
+
+impl From<ModelError> for BuildError {
+    fn from(error: ModelError) -> Self {
+        BuildError::Engine(error)
+    }
+}
+
+/// The text of an error on one line.
+fn one_line(error: &ModelError) -> String {
+    error.to_string().replace('\n', " ")
+}
+
+/// True for an error that says a feature or an event is not built.
+fn is_not_built(error: &ModelError) -> bool {
+    matches!(
+        error,
+        ModelError::Blocked { .. } | ModelError::UnsupportedEvents { .. }
+    )
+}
+
+/// Take the result of a step. A "not built" error becomes a warning and gives `None`.
+fn or_warn<T>(
+    step: &str,
+    result: Result<T, ModelError>,
+    warnings: &mut Vec<String>,
+) -> Result<Option<T>, BuildError> {
+    match result {
+        Ok(value) => Ok(Some(value)),
+        Err(error) if is_not_built(&error) => {
+            warnings.push(format!("{step}: {}", one_line(&error)));
+            Ok(None)
+        }
+        Err(error) => Err(error.into()),
+    }
+}
+
 /// Load, update and write the model. Return the report and the warnings of the writers.
 fn build_files(
     args: &BuildArgs,
@@ -64,11 +107,7 @@ fn build_files(
     cancel: &AtomicBool,
     poll: Option<&(dyn Fn() -> bool + Sync)>,
     err: &mut dyn Write,
-) -> Result<(UpdateReport, Vec<String>), ModelError> {
-    let io = |reason: String| ModelError::Recipe {
-        path: tmp.display().to_string(),
-        reason,
-    };
+) -> Result<(UpdateReport, Vec<String>), BuildError> {
     let options = LoadOptions {
         solved_fields: !args.no_saved_fields,
         threads: args.threads.unwrap_or(LoadOptions::default().threads),
@@ -84,68 +123,106 @@ fn build_files(
     let show = args.progress;
     let report = std::thread::scope(|scope| {
         let model = &mut model;
-        let worker = scope.spawn(move || {
-            let hook = move |event: &ProgressEvent| {
-                if show {
-                    let line = match event.stage {
-                        Stage::Start => format!("start {}", event.feature),
-                        Stage::End => {
-                            format!("end {} {} s", event.feature, event.seconds.unwrap_or(0.0))
-                        }
-                    };
-                    let _ = sender.send(line);
-                }
-                if let Some(poll) = poll
-                    && poll()
-                {
-                    cancel.store(true, Ordering::SeqCst);
-                }
-            };
-            model.update_with(UpdateControl {
-                progress: Some(&hook),
-                cancel: Some(cancel),
+        // The update needs more stack than the default of 2 MiB.
+        let worker = std::thread::Builder::new()
+            .stack_size(8 * 1024 * 1024)
+            .spawn_scoped(scope, move || {
+                let hook = move |event: &ProgressEvent| {
+                    if show {
+                        let line = match event.stage {
+                            Stage::Start => format!("start {}", event.feature),
+                            Stage::End => {
+                                format!("end {} {} s", event.feature, event.seconds.unwrap_or(0.0))
+                            }
+                        };
+                        let _ = sender.send(line);
+                    }
+                    if let Some(poll) = poll
+                        && poll()
+                    {
+                        cancel.store(true, Ordering::SeqCst);
+                    }
+                };
+                model.update_with(UpdateControl {
+                    progress: Some(&hook),
+                    cancel: Some(cancel),
+                })
             })
-        });
+            .map_err(|e| {
+                BuildError::Io(format!(
+                    "cannot start the update thread for {}: {e}",
+                    args.out.display()
+                ))
+            })?;
         for line in &receiver {
             let _ = writeln!(err, "{line}");
         }
-        worker
-            .join()
-            .unwrap_or_else(|p| std::panic::resume_unwind(p))
-    })?;
+        Ok::<_, BuildError>(
+            worker
+                .join()
+                .unwrap_or_else(|p| std::panic::resume_unwind(p)),
+        )
+    })??;
 
+    let io = |reason: String| BuildError::Io(format!("{}: {reason}", args.out.display()));
     let file_name = args
         .recipe
         .file_name()
         .ok_or_else(|| io("the recipe path has no file name".to_string()))?;
-    model.save_with_fields(&tmp.join(file_name))?;
+    let recipe_path = tmp.join(file_name);
     let mut warnings = Vec::new();
+    if report.blocked.is_empty() && report.not_built_events.is_empty() {
+        model.save_with_fields(&recipe_path)?;
+    } else {
+        // The solved fields are not complete. Write the recipe and the data only.
+        match model.save_with_fields(&recipe_path) {
+            Ok(()) => {}
+            Err(error) if is_not_built(&error) => {
+                model.save(&recipe_path)?;
+                warnings.push(format!("solved fields not written: {}", one_line(&error)));
+            }
+            Err(error) => return Err(error.into()),
+        }
+    }
     if args.surfaces {
         let dir = tmp.join("surfaces");
         std::fs::create_dir_all(&dir)
-            .map_err(|e| io(format!("cannot make {}: {e}", dir.display())))?;
+            .map_err(|e| io(format!("cannot make the surfaces folder: {e}")))?;
         let mut used = HashSet::new();
-        let strat = model.stratigraphic_surfaces(None, false, None)?.surfaces;
-        write_surfaces(strat, &dir, &mut used, &mut warnings).map_err(io)?;
-        let fault = model.fault_surfaces(None, None)?.surfaces;
-        write_surfaces(fault, &dir, &mut used, &mut warnings).map_err(io)?;
+        if let Some(found) = or_warn(
+            "stratigraphic surfaces",
+            model.stratigraphic_surfaces(None, false, None),
+            &mut warnings,
+        )? {
+            write_surfaces(found.surfaces, &dir, &mut used, &mut warnings).map_err(io)?;
+        }
+        if let Some(found) = or_warn(
+            "fault surfaces",
+            model.fault_surfaces(None, None),
+            &mut warnings,
+        )? {
+            write_surfaces(found.surfaces, &dir, &mut used, &mut warnings).map_err(io)?;
+        }
     }
     if args.block_model {
         let cells = match args.cells.as_deref() {
             Some([x, y, z]) => Some([*x, *y, *z]),
             _ => None,
         };
-        let block = model
-            .block_model(&BlockModelRequest {
-                cells,
-                features: vec![],
-                displacement: false,
-            })?
-            .block_model;
-        let (_, warning) = write_object(&ModelObject::BlockModel(block), &tmp.join("block_model"))
+        let request = BlockModelRequest {
+            cells,
+            features: vec![],
+            displacement: false,
+        };
+        if let Some(found) = or_warn("block model", model.block_model(&request), &mut warnings)? {
+            let (_, warning) = write_object(
+                &ModelObject::BlockModel(found.block_model),
+                &tmp.join("block_model"),
+            )
             .map_err(|e| io(format!("block_model: {e}")))?;
-        if let Some(warning) = warning {
-            warnings.push(warning.to_string());
+            if let Some(warning) = warning {
+                warnings.push(warning.to_string());
+            }
         }
     }
     Ok((report, warnings))
@@ -171,11 +248,14 @@ pub fn run(
         Ok(result) => result,
         Err(error) => {
             output::discard(&tmp);
-            if matches!(error, ModelError::Cancelled { .. }) {
-                let _ = writeln!(err, "cancelled");
-                return 130;
-            }
-            let text = error.to_string().replace('\n', " ");
+            let text = match error {
+                BuildError::Engine(ModelError::Cancelled { .. }) => {
+                    let _ = writeln!(err, "cancelled");
+                    return 130;
+                }
+                BuildError::Engine(error) => one_line(&error),
+                BuildError::Io(text) => text,
+            };
             let _ = writeln!(err, "error: {text}");
             return 2;
         }

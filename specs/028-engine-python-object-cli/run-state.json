@@ -33,7 +33,7 @@
       "wave": 5,
       "base": "6e8f0b4d",
       "commit": "c85d9361",
-      "review": "pending"
+      "review": "changes needed (1 blocker, 4 minor), all fixed"
     }
   ],
   "runs": {
@@ -96,13 +96,19 @@
         "model": "sonnet",
         "result": "pass"
       }
+    ],
+    "fix-wave5": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
     ]
   },
   "findings": {
-    "found": 7,
+    "found": 12,
     "rejected": 1,
     "dropped": 0,
-    "fixed": 5,
+    "fixed": 10,
     "open_minor": [
       "wave 2: convert_file returns notes only on success; a fields-copy error hides the notes (src/convert.rs convert_file)"
     ]

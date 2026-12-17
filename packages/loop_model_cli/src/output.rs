@@ -16,6 +16,9 @@ fn sibling(out: &Path, suffix: &str) -> PathBuf {
 /// Check `out` and make a new empty temporary folder next to it. Return its path.
 /// An existing `out` that is not an empty folder is an error, unless `force` is set.
 pub fn prepare(out: &Path, force: bool) -> Result<PathBuf, String> {
+    if out.file_name().is_none() {
+        return Err(format!("--out must name a folder, not '{}'", out.display()));
+    }
     if !force && out.exists() {
         let empty = out.is_dir()
             && std::fs::read_dir(out)

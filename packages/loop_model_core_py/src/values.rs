@@ -4,7 +4,7 @@ use ::loop_model_core::{CellValue, RawColumn, RawTable};
 use numpy::{PyReadonlyArray1, PyReadonlyArray2, PyUntypedArrayMethods};
 use pyo3::exceptions::{PyTypeError, PyValueError};
 use pyo3::prelude::*;
-use pyo3::types::{PyBool, PyDict, PyFloat, PyInt, PyString};
+use pyo3::types::{PyBool, PyDict, PyFloat, PyInt, PyList, PyString, PyTuple};
 
 /// The text of the error for a Python function in a recipe value.
 const FUNCTION_TEXT: &str = "a Python function is not accepted as a feature, a profile or a region; this needs a later spec";
@@ -25,13 +25,34 @@ fn json_default(obj: &Bound<'_, PyAny>) -> PyResult<Py<PyAny>> {
     )))
 }
 
-/// Write a Python value as JSON text. NaN is allowed.
+/// Write a Python value as JSON text. A NaN or an infinite number is an error.
 pub fn to_json_text(py: Python<'_>, obj: &Bound<'_, PyAny>) -> PyResult<String> {
     let json = py.import("json")?;
     let kwargs = PyDict::new(py);
     kwargs.set_item("default", wrap_pyfunction!(json_default, py)?)?;
-    kwargs.set_item("allow_nan", true)?;
-    json.call_method("dumps", (obj,), Some(&kwargs))?.extract()
+    kwargs.set_item("allow_nan", false)?;
+    match json.call_method("dumps", (obj,), Some(&kwargs)) {
+        Ok(text) => text.extract(),
+        // `json.dumps` raises ValueError for a NaN or an infinite number.
+        Err(e) if e.is_instance_of::<PyValueError>(py) => Err(PyValueError::new_err(
+            "a NaN or infinite number is not accepted in a recipe or an edit argument",
+        )),
+        Err(e) => Err(e),
+    }
+}
+
+/// True when the item is a missing value: it is not equal to itself (for example
+/// `pandas.NA`), or its comparison raises a `TypeError` and its type is `NAType`.
+fn is_missing(item: &Bound<'_, PyAny>) -> PyResult<bool> {
+    match item.ne(item) {
+        Ok(true) => Ok(true),
+        Ok(false) => Ok(false),
+        Err(_) => {
+            // `pandas.NA != pandas.NA` gives `NA`, and `bool(NA)` raises `TypeError`.
+            let name = item.get_type().name()?;
+            Ok(name.to_string_lossy() == "NAType")
+        }
+    }
 }
 
 /// Make a cell from a Python item.
@@ -53,6 +74,8 @@ fn cell(item: &Bound<'_, PyAny>) -> PyResult<CellValue> {
         Ok(CellValue::Text(item.extract()?))
     } else if item.is_callable() {
         Err(PyTypeError::new_err(FUNCTION_TEXT))
+    } else if is_missing(item)? {
+        Ok(CellValue::Null)
     } else {
         let name = item.get_type().name()?;
         Err(PyTypeError::new_err(format!(
@@ -65,6 +88,27 @@ fn cell(item: &Bound<'_, PyAny>) -> PyResult<CellValue> {
 fn column(py: Python<'_>, name: &str, value: &Bound<'_, PyAny>) -> PyResult<RawColumn> {
     if value.is_callable() {
         return Err(PyTypeError::new_err(FUNCTION_TEXT));
+    }
+    // A list or a tuple is read item by item, so a mixed list keeps the type of each item.
+    if value.is_instance_of::<PyList>() || value.is_instance_of::<PyTuple>() {
+        let cells = value
+            .try_iter()?
+            .map(|item| cell(&item?))
+            .collect::<PyResult<Vec<_>>>()?;
+        // A list of only numbers is a number column, as for an array.
+        let numbers = cells
+            .iter()
+            .map(|c| match c {
+                CellValue::Float(x) => Some(*x),
+                CellValue::Int(i) => Some(*i as f64),
+                CellValue::Bool(b) => Some(f64::from(u8::from(*b))),
+                _ => None,
+            })
+            .collect::<Option<Vec<f64>>>();
+        return Ok(match numbers {
+            Some(v) => RawColumn::Number(v),
+            None => RawColumn::Value(cells),
+        });
     }
     let array = py.import("numpy")?.call_method1("asarray", (value,))?;
     if array.getattr("ndim")?.extract::<usize>()? != 1 {

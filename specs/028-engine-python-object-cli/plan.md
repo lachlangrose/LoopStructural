@@ -41,6 +41,12 @@ points here.
 
 ## Answers
 
+- Wave 5 review (2026-12-18, managing session decision A): an exit-1 build (the report has
+  `blocked` or `not_built_events`) writes the recipe and data with `Model::save` and no
+  fields file, and adds the summary warning "solved fields not written: <engine reason>".
+  It writes the surfaces and the block model of the built features; an engine error there
+  for a blocked feature becomes a warning. The save rule of the earlier spec does not change.
+
 - Wave 3 review (2026-12-18, build decision): the JSON form of a `data` edit that adds rows
   is `{"add": true, ...}` with the rows in the `rows` argument of `edit_from_json`. The
   binding (T012) sends `"add": true` when the Python call gives `add=<rows>`. A history
