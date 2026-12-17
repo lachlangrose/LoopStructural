@@ -54,10 +54,22 @@ impl NodeGrid {
 ///
 /// Returns
 /// -------
-/// The grid, or an error text with the axis if one axis has fewer than 2 nodes. The stub
-/// always gives an error.
-pub fn surface_grid(_bounds: &BoundingBox, _nodes: [usize; 3]) -> Result<NodeGrid, String> {
-    Err("not built".into())
+/// The grid, or an error text with the axis if one axis has fewer than 2 nodes.
+pub fn surface_grid(bounds: &BoundingBox, nodes: [usize; 3]) -> Result<NodeGrid, String> {
+    for (axis, &n) in nodes.iter().enumerate() {
+        if n < 2 {
+            return Err(format!(
+                "axis {axis} has {n} nodes: a surface grid needs at least 2 nodes on each axis"
+            ));
+        }
+    }
+    Ok(NodeGrid {
+        origin: bounds.origin,
+        step: std::array::from_fn(|a| {
+            (bounds.maximum[a] - bounds.origin[a]) / (nodes[a] - 1) as f64
+        }),
+        nodes,
+    })
 }
 
 /// Make the cell centres of Python: `cells` cells on each axis that fill the box. Centre i is
@@ -70,11 +82,28 @@ pub fn surface_grid(_bounds: &BoundingBox, _nodes: [usize; 3]) -> Result<NodeGri
 ///
 /// Returns
 /// -------
-/// The centres, x fastest, and the cell size. An error text if one axis has 0 cells. The
-/// stub always gives an error.
+/// The centres, x fastest, and the cell size. An error text if one axis has 0 cells.
 pub fn cell_centres(
-    _bounds: &BoundingBox,
-    _cells: [usize; 3],
+    bounds: &BoundingBox,
+    cells: [usize; 3],
 ) -> Result<(Vec<[f64; 3]>, [f64; 3]), String> {
-    Err("not built".into())
+    for (axis, &n) in cells.iter().enumerate() {
+        if n == 0 {
+            return Err(format!("axis {axis} has 0 cells"));
+        }
+    }
+    let size: [f64; 3] =
+        std::array::from_fn(|a| (bounds.maximum[a] - bounds.origin[a]) / cells[a] as f64);
+    let mut out = Vec::with_capacity(cells.iter().product());
+    for k in 0..cells[2] {
+        for j in 0..cells[1] {
+            for i in 0..cells[0] {
+                let n = [i, j, k];
+                out.push(std::array::from_fn(|a| {
+                    bounds.origin[a] + (n[a] as f64 + 0.5) * size[a]
+                }));
+            }
+        }
+    }
+    Ok((out, size))
 }

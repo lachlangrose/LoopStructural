@@ -1,8 +1,10 @@
 //! The exact end of a surface at a cut or a fault.
 
+use std::collections::HashMap;
+
 use super::grid::NodeGrid;
-use super::kernel::Mesh;
-use super::table::CaseTable;
+use super::kernel::{Mesh, isosurface};
+use super::table::{CaseTable, EDGE_CORNERS};
 use crate::fault::Side;
 
 /// A function that gives the margin of region r at a point with forced sides.
@@ -37,22 +39,382 @@ pub struct CrossedCell {
     pub regions: Vec<usize>,
 }
 
+/// The 8 corner node indices of a cell, corner c = (c & 1, (c >> 1) & 1, (c >> 2) & 1).
+fn corner_nodes(grid: &NodeGrid, base: [usize; 3]) -> [usize; 8] {
+    std::array::from_fn(|c| {
+        grid.index(
+            base[0] + (c & 1),
+            base[1] + ((c >> 1) & 1),
+            base[2] + ((c >> 2) & 1),
+        )
+    })
+}
+
+/// Return the base node (i, j, k) of a cell.
+fn cell_base(grid: &NodeGrid, cell: usize) -> [usize; 3] {
+    let n = grid.cell_count();
+    [cell % n[0], (cell / n[0]) % n[1], cell / (n[0] * n[1])]
+}
+
+/// Return the world point of corner c of the cell with base node `base`.
+fn corner_point(grid: &NodeGrid, base: [usize; 3], c: usize) -> [f64; 3] {
+    grid.point(
+        base[0] + (c & 1),
+        base[1] + ((c >> 1) & 1),
+        base[2] + ((c >> 2) & 1),
+    )
+}
+
 /// Find the cells that a fault or a cut crosses, in index order, with the faults and regions
-/// of each. The stub gives no cell.
-pub fn crossed_cells(_grid: &NodeGrid, _values: &[f64], _src: &ClipSource) -> Vec<CrossedCell> {
-    Vec::new()
+/// of each.
+///
+/// Parameters
+/// ----------
+/// grid : the node grid.
+/// values : the feature value at each node (NaN where the feature has no value).
+/// src : the fault values, the margins and the side epsilon.
+///
+/// Returns
+/// -------
+/// The crossed cells. A fault crosses a cell when its 8 corner values are finite and have
+/// both signs (more than epsilon from zero). A region crosses a candidate cell (a cell with
+/// NaN and finite values) when its 8 margins at free sides are finite and have both signs.
+pub fn crossed_cells(grid: &NodeGrid, values: &[f64], src: &ClipSource) -> Vec<CrossedCell> {
+    let n = grid.cell_count();
+    let mut out = Vec::new();
+    if n.contains(&0) || values.len() != grid.nodes.iter().product::<usize>() {
+        return out;
+    }
+    let free = vec![Side::Free; src.chain_len];
+    for cell in 0..n[0] * n[1] * n[2] {
+        let base = cell_base(grid, cell);
+        let nodes = corner_nodes(grid, base);
+        let faults: Vec<usize> = src
+            .faults
+            .iter()
+            .zip(&src.fault_values)
+            .filter(|(_, fv)| {
+                let v: [f64; 8] = nodes.map(|k| fv[k]);
+                v.iter().all(|x| x.is_finite())
+                    && v.iter().any(|&x| x > src.epsilon)
+                    && v.iter().any(|&x| x < -src.epsilon)
+            })
+            .map(|(&f, _)| f)
+            .collect();
+        let feature: [f64; 8] = nodes.map(|k| values[k]);
+        let candidate = feature.iter().any(|v| v.is_nan()) && feature.iter().any(|v| v.is_finite());
+        let regions: Vec<usize> = if candidate {
+            (0..src.regions)
+                .filter(|&r| {
+                    let m: [f64; 8] = std::array::from_fn(|c| {
+                        (src.margin)(r, corner_point(grid, base, c), &free)
+                    });
+                    m.iter().all(|x| x.is_finite())
+                        && m.iter().any(|&x| x > 0.0)
+                        && m.iter().any(|&x| x < 0.0)
+                })
+                .collect()
+        } else {
+            Vec::new()
+        };
+        if !faults.is_empty() || !regions.is_empty() {
+            out.push(CrossedCell {
+                cell,
+                faults,
+                regions,
+            });
+        }
+    }
+    out
+}
+
+/// One clipped triangle: 3 positions and 3 normals.
+type ClipTri = ([[f64; 3]; 3], [[f64; 3]; 3]);
+
+/// Return the trilinear interpolation of the 8 corner values at the local point `s`.
+fn trilinear(v: &[f64; 8], s: [f64; 3]) -> f64 {
+    (0..8)
+        .map(|c| {
+            let w: f64 = (0..3)
+                .map(|a| if (c >> a) & 1 == 1 { s[a] } else { 1.0 - s[a] })
+                .product();
+            v[c] * w
+        })
+        .sum()
+}
+
+/// Return the gradient (per world unit) of the trilinear interpolation at the local point.
+fn trilinear_gradient(v: &[f64; 8], s: [f64; 3], step: [f64; 3]) -> [f64; 3] {
+    std::array::from_fn(|a| {
+        (0..8)
+            .map(|c| {
+                let w: f64 = (0..3)
+                    .map(|b| {
+                        let hi = (c >> b) & 1 == 1;
+                        if b == a {
+                            if hi { 1.0 } else { -1.0 }
+                        } else if hi {
+                            s[b]
+                        } else {
+                            1.0 - s[b]
+                        }
+                    })
+                    .product();
+                v[c] * w
+            })
+            .sum::<f64>()
+            / step[a]
+    })
+}
+
+/// Clip a polygon with `g >= 0`. A cut edge gets the root of `g` by 60 bisection steps from
+/// the inside end, so two polygons that share an edge find the same point.
+fn clip_polygon(poly: &[[f64; 3]], g: &dyn Fn([f64; 3]) -> f64) -> Vec<[f64; 3]> {
+    let values: Vec<f64> = poly.iter().map(|&p| g(p)).collect();
+    let mut out = Vec::new();
+    for i in 0..poly.len() {
+        let j = (i + 1) % poly.len();
+        let (inside_i, inside_j) = (values[i] >= 0.0, values[j] >= 0.0);
+        if inside_i {
+            out.push(poly[i]);
+        }
+        if inside_i != inside_j {
+            let (inner, outer) = if inside_i {
+                (poly[i], poly[j])
+            } else {
+                (poly[j], poly[i])
+            };
+            let at = |t: f64| -> [f64; 3] {
+                std::array::from_fn(|a| inner[a] + t * (outer[a] - inner[a]))
+            };
+            let (mut lo, mut hi) = (0.0_f64, 1.0_f64);
+            for _ in 0..60 {
+                let mid = 0.5 * (lo + hi);
+                if g(at(mid)) >= 0.0 {
+                    lo = mid;
+                } else {
+                    hi = mid;
+                }
+            }
+            out.push(at(lo));
+        }
+    }
+    out
+}
+
+/// Make the clipped triangles of all blocks of one crossed cell, in block order.
+fn cell_triangles(
+    grid: &NodeGrid,
+    cc: &CrossedCell,
+    iso: f64,
+    src: &ClipSource,
+    table: &CaseTable,
+) -> Vec<ClipTri> {
+    let base = cell_base(grid, cc.cell);
+    let nodes = corner_nodes(grid, base);
+    let origin = grid.point(base[0], base[1], base[2]);
+    let points: [[f64; 3]; 8] = std::array::from_fn(|c| corner_point(grid, base, c));
+    // The crossing faults: the place in `src.faults` and the corner values.
+    let crossing: Vec<(usize, [f64; 8])> = cc
+        .faults
+        .iter()
+        .filter_map(|f| src.faults.iter().position(|x| x == f))
+        .map(|k| (k, nodes.map(|n| src.fault_values[k][n])))
+        .collect();
+    // The blocks: the distinct side vectors of the corners, in first-corner order.
+    let mut blocks: Vec<Vec<Side>> = Vec::new();
+    for c in 0..8 {
+        let mut sides = vec![Side::Free; src.chain_len];
+        for (k, v) in &crossing {
+            sides[src.faults[*k]] = if v[c] > 0.0 {
+                Side::Hanging
+            } else {
+                Side::Foot
+            };
+        }
+        if !blocks.contains(&sides) {
+            blocks.push(sides);
+        }
+    }
+    let mut out = Vec::new();
+    for sides in &blocks {
+        let u: [f64; 8] = std::array::from_fn(|c| (src.uncut)(points[c], sides));
+        let margins: Vec<[f64; 8]> = cc
+            .regions
+            .iter()
+            .map(|&r| std::array::from_fn(|c| (src.margin)(r, points[c], sides)))
+            .collect();
+        if u.iter().any(|x| x.is_nan()) || margins.iter().flatten().any(|x| x.is_nan()) {
+            continue;
+        }
+        let local = |p: [f64; 3]| -> [f64; 3] {
+            std::array::from_fn(|a| (p[a] - origin[a]) / grid.step[a])
+        };
+        let case = (0..8).fold(0u8, |acc, c| acc | (u8::from(u[c] >= iso) << c));
+        // The position of the cut on a cell edge of this block (the formula of the kernel).
+        let edge_point = |e: usize| -> [f64; 3] {
+            let [c0, c1] = EDGE_CORNERS[e];
+            let (a, b) = (u[c0 as usize], u[c1 as usize]);
+            let t = ((iso - a) / (b - a)).clamp(0.0, 1.0);
+            let axis = e / 4;
+            if t == 1.0 {
+                points[c1 as usize]
+            } else {
+                let mut p = points[c0 as usize];
+                p[axis] += t * grid.step[axis];
+                p
+            }
+        };
+        // The clip functions: the faults, then the regions.
+        let mut funcs: Vec<Box<dyn Fn([f64; 3]) -> f64 + '_>> = Vec::new();
+        for (k, v) in &crossing {
+            let s = if sides[src.faults[*k]] == Side::Hanging {
+                1.0
+            } else {
+                -1.0
+            };
+            funcs.push(Box::new(move |p| s * trilinear(v, local(p))));
+        }
+        for m in &margins {
+            funcs.push(Box::new(move |p| trilinear(m, local(p))));
+        }
+        for tri in table.triangles(case) {
+            let poly0: Vec<[f64; 3]> = tri.iter().map(|&e| edge_point(e as usize)).collect();
+            if poly0[0] == poly0[1] || poly0[1] == poly0[2] || poly0[0] == poly0[2] {
+                continue;
+            }
+            let mut poly = poly0;
+            for g in &funcs {
+                poly = clip_polygon(&poly, g.as_ref());
+                if poly.len() < 3 {
+                    break;
+                }
+            }
+            if poly.len() < 3 {
+                continue;
+            }
+            let normal = |p: [f64; 3]| -> [f64; 3] {
+                let g = trilinear_gradient(&u, local(p), grid.step);
+                let len = (g[0] * g[0] + g[1] * g[1] + g[2] * g[2]).sqrt();
+                if len.is_finite() && len > 0.0 {
+                    g.map(|c| -c / len)
+                } else {
+                    [f64::NAN; 3]
+                }
+            };
+            for i in 1..poly.len() - 1 {
+                let p = [poly[0], poly[i], poly[i + 1]];
+                out.push((p, p.map(normal)));
+            }
+        }
+    }
+    out
+}
+
+/// Map `f` over the crossed cells, in order. With the feature `parallel`, the thread pool
+/// does the work.
+fn map_cells<T: Send>(
+    cells: &[CrossedCell],
+    threads: usize,
+    f: impl Fn(&CrossedCell) -> T + Sync + Send,
+) -> Vec<T> {
+    #[cfg(feature = "parallel")]
+    {
+        use rayon::prelude::*;
+        crate::fault::pool::scoped(threads, || cells.par_iter().map(&f).collect())
+    }
+    #[cfg(not(feature = "parallel"))]
+    {
+        let _ = threads;
+        cells.iter().map(f).collect()
+    }
+}
+
+/// Return the exact bits of a point, with -0.0 equal to 0.0. They are the weld key.
+fn point_key(p: [f64; 3]) -> [u64; 3] {
+    p.map(|c| (c + 0.0).to_bits())
 }
 
 /// Add the clipped triangles of the crossed cells to `mesh`, in cell order, then block order.
-/// The stub adds nothing.
-#[allow(dead_code)]
+///
+/// A vertex joins an existing vertex of `mesh` (or of an earlier clip triangle) when the
+/// positions are bit equal. The kernel and the clip use the same formula on equal values, so
+/// the parts join on the cell edges that no clip cuts.
 pub(crate) fn clip_cells(
-    _grid: &NodeGrid,
-    _cells: &[CrossedCell],
-    _iso: f64,
-    _src: &ClipSource,
-    _table: &CaseTable,
-    _mesh: &mut Mesh,
-    _threads: usize,
+    grid: &NodeGrid,
+    cells: &[CrossedCell],
+    iso: f64,
+    src: &ClipSource,
+    table: &CaseTable,
+    mesh: &mut Mesh,
+    threads: usize,
 ) {
+    let per_cell = map_cells(cells, threads, |cc| {
+        cell_triangles(grid, cc, iso, src, table)
+    });
+    let mut index: HashMap<[u64; 3], u32> = HashMap::new();
+    for (i, v) in mesh.vertices.iter().enumerate() {
+        index.entry(point_key(*v)).or_insert(i as u32);
+    }
+    for (p, n) in per_cell.into_iter().flatten() {
+        let ids: [u32; 3] = std::array::from_fn(|i| {
+            *index.entry(point_key(p[i])).or_insert_with(|| {
+                mesh.vertices.push(p[i]);
+                mesh.normals.push(n[i]);
+                (mesh.vertices.len() - 1) as u32
+            })
+        });
+        if ids[0] != ids[1] && ids[1] != ids[2] && ids[0] != ids[2] {
+            mesh.triangles.push(ids);
+        }
+    }
+}
+
+/// Make the isosurface of `values` at `iso`, ended exactly at the faults and cuts of `src`.
+///
+/// The kernel makes the mesh with the crossed cells skipped. Then the clip adds the clipped
+/// triangles of the crossed cells. A value outside the range of the finite node values gives
+/// an empty mesh.
+///
+/// Parameters
+/// ----------
+/// grid : the node grid.
+/// values : the feature value at each node, x fastest.
+/// iso : the isovalue.
+/// src : the fault and cut data.
+/// threads : the number of threads for the per-cell work (0 = all cores).
+///
+/// Returns
+/// -------
+/// The mesh. It is the same for each thread count.
+pub fn clip_surface(
+    grid: &NodeGrid,
+    values: &[f64],
+    iso: f64,
+    src: &ClipSource,
+    threads: usize,
+) -> Mesh {
+    let cells = crossed_cells(grid, values, src);
+    let n = grid.cell_count();
+    let mut crossed = vec![false; n.iter().product()];
+    for c in &cells {
+        crossed[c.cell] = true;
+    }
+    let mut mesh = isosurface(grid, values, iso, &|c| crossed[c]);
+    let finite = || values.iter().copied().filter(|v| v.is_finite());
+    let min = finite().fold(f64::INFINITY, f64::min);
+    let max = finite().fold(f64::NEG_INFINITY, f64::max);
+    if !(iso >= min && iso <= max) {
+        return Mesh::default();
+    }
+    clip_cells(
+        grid,
+        &cells,
+        iso,
+        src,
+        &CaseTable::new(),
+        &mut mesh,
+        threads,
+    );
+    mesh
 }

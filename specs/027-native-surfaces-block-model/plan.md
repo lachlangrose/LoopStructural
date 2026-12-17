@@ -34,6 +34,7 @@ open points here.
 
 <!-- The answers to OP1 to OP11. -->
 
+- Build note (2026-12-17, T005/T008): `clip_cells` is `pub(crate)` (its `CaseTable` argument is crate-private). The public entry is `surfaces::clip::clip_surface(grid, values, iso, src, threads) -> Mesh` (kernel with the crossed cells skipped, then the clipped cells). The `margin` closure type is the alias `MarginFn<'a>`.
 - OP1 to OP11 (2026-12-17): the user told this build session to take the recommended
   defaults. The managing session got the list for a check. All defaults apply.
 

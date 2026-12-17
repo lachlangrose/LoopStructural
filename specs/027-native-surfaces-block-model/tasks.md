@@ -90,7 +90,7 @@
 
 ## Phase 3: Marching cubes kernel and grids (US3)
 
-- [ ] T006 [P] [US3] [M] Test: case table, kernel, grids and value choice (FR-001, FR-002, FR-003, FR-007, FR-015).
+- [x] T006 [P] [US3] [M] Test: case table, kernel, grids and value choice (FR-001, FR-002, FR-003, FR-007, FR-015).
   - Files: `packages/loop_model_core/tests/surfaces_kernel.rs`
   - Needs: T005
   - Wave: 4
@@ -100,7 +100,7 @@
     Grid: `surface_grid(&BoundingBox::new([0.;3],[10.,20.,5.])?, [11, 21, 6])` step `[1, 1, 1]`; `[1, 5, 5]` gives `Err`. `cell_centres(.., [10, 20, 5])`: first centre `[0.5, 0.5, 0.5]`, size `[1, 1, 1]`, x fastest; 0 cells gives `Err`.
     `choose_values` with values 0 to 10 (and some NaN): `Mean` → `[5]`; `Count(5)` → `linspace(0.5, 9.5, 5)`; `Values(v)` → v.
 
-- [ ] T007 [US3] [M] Write the case table, the kernel and the grids (plan D3, D4; OP1, OP7).
+- [x] T007 [US3] [M] Write the case table, the kernel and the grids (plan D3, D4; OP1, OP7).
   - Files: `packages/loop_model_core/src/surfaces/table.rs`, `packages/loop_model_core/src/surfaces/kernel.rs`, `packages/loop_model_core/src/surfaces/grid.rs`
   - Needs: T006
   - Wave: 5
@@ -112,7 +112,7 @@
 
 ## Phase 4: Exact end at cuts and faults (US1, US2)
 
-- [ ] T008 [P] [US1] [M] Test: `Region::margin`, the crossed cells and the clip (FR-006).
+- [x] T008 [P] [US1] [M] Test: `Region::margin`, the crossed cells and the clip (FR-006).
   - Files: `packages/loop_model_core/tests/surfaces_clip.rs`
   - Needs: T005
   - Wave: 4
@@ -121,24 +121,25 @@
     Clip, with a `ClipSource` of closures (no model): grid 21^3, step 0.05. (a) A fault x = 0.5 (`fault_values = x - 0.5`), uncut value `z + 0.1` on the Hanging side and `z` on the Foot side, iso 0.45: 0 triangles whose 3 trilinear fault values have opposite signs beyond 1e-9; each clip vertex has |x - 0.5| < 1e-12; the 2 parts have vertices with z = 0.35 and z = 0.45. (b) The fault values are NaN for y > 0.6 (support edge): for y > 0.7 the mesh has no boundary edge except on the box faces. (c) A flat cut z <= 0.5 (one region, margin `0.5 - z`) and field `x`, iso 0.3: the mesh ends at z = 0.5 (1e-12). (d) The same call with `threads` 1 and 4 gives equal meshes.
     Use `surfaces::{grid::NodeGrid, kernel::{isosurface, Mesh}, clip::{ClipSource, crossed_cells, clip_cells}}` and the free/`Hanging`/`Foot` `Side` of `loop_model_core::fault::Side`. `CaseTable` is crate-private: if the test needs it, T010 adds `pub fn clip_surface(grid, values, iso, src, threads) -> Mesh` that does the kernel and the clip together; write the test against that function and say so in the task result.
 
-- [ ] T009 [P] [US1] [S] Test: `margin` against `contains` inside the crate.
+- [x] T009 [P] [US1] [S] Test: `margin` against `contains` inside the crate.
   - Files: `packages/loop_model_core/src/fault/region.rs`
   - Needs: T005
   - Wave: 4
   - Done when: `cargo test --release --lib fault::region` passes in `packages/loop_model_core`.
   - Context: Add to the `#[cfg(test)] mod tests` of `src/fault/region.rs` one test `margin_agrees_with_contains`: use the existing `chain(positive)` helper (fault 0 = B, fault 1 = A with an `Abut` region); for 1000 points on a 10 x 10 x 10 lattice in [0, 10]^3 and for `sides` all `Side::Free`, assert `r.contains(..) == (r.margin(..) > 0.0)` for the `Abut` region of A, for a `Region::Sign { positive: true, fault: 0, vector: Some([1.0, 0.0, 0.0]), point: Some([5.0, 0.0, 0.0]) }`, and `contains == (margin >= 0.0)` for a `Region::Unconformity` on `field([0.0; 3], [11; 3], |p| p[2])` with `value 5.0`, `sign true`, `faults: vec![]`. NaN margin must give `contains == false`.
 
-- [ ] T010 [US1] [M] Write the crossed cells and the clip (plan D5).
+- [x] T010 [US1] [M] Write the crossed cells and the clip (plan D5).
   - Files: `packages/loop_model_core/src/surfaces/clip.rs`
   - Needs: T007, T008, T009
   - Wave: 6
   - Done when: `cargo test --release --test surfaces_clip` and `cargo test --release --lib fault::region` pass in `packages/loop_model_core`; `cargo clippy --all-targets -- -D warnings` passes (also `--features parallel`).
   - Context: Follow plan D5 rules 1 to 9 exactly. Crossed by fault k: all 8 corner values finite, one > epsilon, one < -epsilon. Crossed by a cut: a candidate cell (>= 1 NaN and >= 1 finite feature value) where the 8 margins of region r (free sides) are finite and of different sign. Blocks: distinct corner side vectors (Hanging for > 0, Foot for < 0 on each crossing fault, Free else), first-corner order. Per block: `u` and the crossing margins at the 8 corners with the block sides; NaN → no triangle. Triangles: the `CaseTable` of the 8 `u` values. Clip by each crossing fault (`s_k * trilinear`), then each crossing region (`trilinear(m_r)`), keep `g >= 0`, edge root by 60 bisection steps on the trilinear g. Fan of the kept polygon. Vertices on uncut cell edges use the D3 key (so they join the kernel vertices); clip vertices are new. Normals from the trilinear gradient of `u` (OP7).
+    Also add `pub fn clip_surface(grid: &NodeGrid, values: &[f64], iso: f64, src: &ClipSource, threads: usize) -> Mesh` (the kernel mesh with the crossed cells skipped, then the clipped triangles of the crossed cells); `tests/surfaces_clip.rs` calls it (`clip_cells` stays `pub(crate)`, because `CaseTable` is crate-private). T012 uses `clip_surface`.
     Parallel part: the per-cell values (map in index order, `#[cfg(feature = "parallel")]` with `crate::fault::pool::scoped(threads, ..)` as `model/eval.rs` `map_points`); the mesh is assembled in one thread in cell order, then block order (FR-014).
 
 ## Phase 5: Surface requests on the model (US1, US2, US3, US6)
 
-- [ ] T011 [P] [US1] [M] Test: surface and block model requests on `Model`, edge cases, no solve (US1 to US4, US6, SC-010, SC-011).
+- [x] T011 [P] [US1] [M] Test: surface and block model requests on `Model`, edge cases, no solve (US1 to US4, US6, SC-010, SC-011).
   - Files: `packages/loop_model_core/tests/surfaces_model.rs`
   - Needs: T005
   - Wave: 4
