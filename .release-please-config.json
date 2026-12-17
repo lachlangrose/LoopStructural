@@ -12,6 +12,7 @@
         "packages/loop_interpolation_core",
         "packages/loop_common_core",
         "packages/loop_model_core",
+        "packages/loop_model_cli",
         "packages/loop_io_core",
         "packages/map2loop",
         "packages/loop_link",

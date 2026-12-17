@@ -13,3 +13,6 @@ loop-model-core = { workspace = true, features = ["parallel"] }
 pyo3.workspace = true
 numpy.workspace = true
 rayon.workspace = true
+loop-interpolation-core = { workspace = true, features = ["parallel"] }
+serde_json = "1"
+loop-model-cli = { path = "../loop_model_cli" }

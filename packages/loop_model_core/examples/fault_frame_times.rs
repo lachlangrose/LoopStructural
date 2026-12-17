@@ -13,8 +13,7 @@ use serde_json::{Value, json};
 use std::path::Path;
 use std::sync::Arc;
 
-#[path = "convert_recipe/convert.rs"]
-mod convert;
+use loop_model_core::convert;
 
 fn fail(message: String) -> ! {
     eprintln!("error: {message}");

@@ -52,7 +52,7 @@
 
 ## Phase 2: Foundation (engine parts and crate skeletons)
 
-- [ ] T002 [Found] [M] Engine foundation: progress types, `Cancelled`, the new modules with stubs, the converter move and the version 2 text (plan D1 types, D2, D4 and D5 signatures).
+- [x] T002 [Found] [M] Engine foundation: progress types, `Cancelled`, the new modules with stubs, the converter move and the version 2 text (plan D1 types, D2, D4 and D5 signatures).
   - Files: `packages/loop_model_core/src/lib.rs`, `packages/loop_model_core/src/progress.rs`, `packages/loop_model_core/src/error.rs`, `packages/loop_model_core/src/edit_json.rs`, `packages/loop_model_core/src/report_json.rs`, `packages/loop_model_core/src/convert.rs`, `packages/loop_model_core/examples/convert_recipe/`, `packages/loop_model_core/examples/fault_frame_times.rs`, `packages/loop_model_core/tests/common/v3.rs`, `packages/loop_model_core/tests/history_read.rs`, `packages/loop_model_core/tests/recipe_read.rs`
   - Needs: T001
   - Wave: 2
@@ -62,7 +62,7 @@
     Stubs: `edit_json::edit_from_json(kind: &str, args: &serde_json::Value, rows: Option<RawTable>) -> Result<Edit, String>` returns `Err("not built".into())`; `report_json::update_report(&UpdateReport) -> serde_json::Value` and `report_json::impact(&Impact) -> serde_json::Value` return `serde_json::Value::Null`.
     Converter (plan D2): `git mv examples/convert_recipe/convert.rs src/convert.rs`; `loop_model_core::` paths become `crate::`; add `pub fn convert_file(input: &Path, output: &Path) -> Result<(Vec<String>, Vec<String>), String>` (the body of `run` in `examples/convert_recipe/main.rs`, without the printing; returns notes, differences). `main.rs` calls it and prints, with the same exit codes. `fault_frame_times.rs` and `tests/common/v3.rs` use `loop_model_core::convert`; `tests/common/v3.rs:38` hashes `include_str!("../../src/convert.rs")`.
 
-- [ ] T003 [Found] [P] [M] Workspace and crate skeletons: the command line crate, its dependencies and the binding dependencies (plan D7 header, D3 header).
+- [x] T003 [Found] [P] [M] Workspace and crate skeletons: the command line crate, its dependencies and the binding dependencies (plan D7 header, D3 header).
   - Files: `Cargo.toml`, `pyproject.toml`, `.release-please-config.json`, `.dev-tools/project.json`, `packages/loop_model_cli/Cargo.toml`, `packages/loop_model_cli/src/lib.rs`, `packages/loop_model_cli/src/main.rs`, `packages/loop_model_cli/src/args.rs`, `packages/loop_model_core_py/Cargo.toml`, `packages/loop_model_core_py/src/lib.rs`
   - Needs: T001
   - Wave: 2

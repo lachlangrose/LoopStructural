@@ -5,6 +5,7 @@ members = [
     "packages/loop_io_core",
     "packages/loop_interpolation_core",
     "packages/loop_model_core",
+    "packages/loop_model_cli",
     "packages/loop_interpolation_core_py",
     "packages/loop_interpolation_core_wasm",
     "packages/loop_model_core_py",
@@ -24,6 +25,9 @@ rayon = "1.10"
 pyo3 = { version = "0.29", features = ["extension-module", "abi3-py39"] }
 numpy = "0.29"
 wasm-bindgen = "0.2"
+clap = { version = "4", features = ["derive"] }
+ctrlc = "3"
+tempfile = "3"
 
 [profile.wasm-size]
 inherits = "release"
