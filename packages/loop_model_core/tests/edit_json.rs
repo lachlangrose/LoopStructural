@@ -607,3 +607,29 @@ fn impact_of_a_displacement_edit_is_in_impact_order() {
         json!({"features": [["a", "new_solve"], ["b", "extent_only"]]})
     );
 }
+
+/// A `data` value in the JSON of `add_feature` or a history `insert` is not read: the table
+/// comes from `rows`. The edit is an error that names the key and `rows`, not a silent loss.
+#[test]
+fn a_data_value_in_add_feature_or_insert_is_an_error_that_says_to_use_rows() {
+    let table = json!({"columns": ["X"], "data": [[1.0]]});
+    let cases = [
+        edit_from_json(
+            "add_feature",
+            &json!({"entry": {"kind": "foliation", "name": "f"}, "data": table}),
+            None,
+        ),
+        edit_from_json(
+            "history",
+            &json!({"op": "insert", "index": 0, "event": {"kind": "fault", "feature": "f"}, "data": table}),
+            None,
+        ),
+    ];
+    for result in cases {
+        let error = result.expect_err("a data value must be an error");
+        assert!(
+            error.contains("'data'") && error.contains("rows"),
+            "the error must name 'data' and rows: {error}"
+        );
+    }
+}

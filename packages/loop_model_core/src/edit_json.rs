@@ -101,6 +101,7 @@ pub fn edit_from_json(
                 .map_err(|e| format!("{kind}: {e}"))
         }
         "add_feature" => {
+            no_data_key(kind, args)?;
             let a = Args::new(kind, args, &["entry", "data"])?;
             Ok(Edit::AddFeature {
                 entry: Box::new(a.get("entry")?),
@@ -193,6 +194,17 @@ fn data(kind: &str, args: &Value, rows: Option<RawTable>) -> Result<Edit, String
     Ok(Edit::Data { target, rows })
 }
 
+/// Refuse a `data` key that has a value. `add_feature` and a history `insert` take their
+/// table from `rows`, so a value in `data` would be lost. A `null` value is the same as no key.
+fn no_data_key(kind: &str, args: &Value) -> Result<(), String> {
+    match args.get("data") {
+        None | Some(Value::Null) => Ok(()),
+        Some(_) => Err(format!(
+            "{kind}: the key 'data' is not read; give the table as `rows`"
+        )),
+    }
+}
+
 /// Make a `history` edit.
 fn history(kind: &str, args: &Value, rows: Option<RawTable>) -> Result<Edit, String> {
     let keys = [
@@ -210,6 +222,9 @@ fn history(kind: &str, args: &Value, rows: Option<RawTable>) -> Result<Edit, Str
         other => return Err(format!("{kind}: 'op': unknown op '{other}'")),
     };
     let a = Args::new(kind, args, allowed)?;
+    if op == "insert" {
+        no_data_key(kind, args)?;
+    }
     let edit = match op.as_str() {
         "insert" => HistoryEdit::Insert {
             index: a.get("index")?,

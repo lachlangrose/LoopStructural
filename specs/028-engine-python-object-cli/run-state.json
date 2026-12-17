@@ -32,7 +32,7 @@
     {
       "wave": 5,
       "base": "6e8f0b4d",
-      "commit": "PENDING",
+      "commit": "c85d9361",
       "review": "pending"
     }
   ],
@@ -102,10 +102,9 @@
     "found": 7,
     "rejected": 1,
     "dropped": 0,
-    "fixed": 4,
+    "fixed": 5,
     "open_minor": [
-      "wave 2: convert_file returns notes only on success; a fields-copy error hides the notes (src/convert.rs convert_file)",
-      "wave 4: add_feature/history insert ignore a data value in args; only rows is read (edit_json.rs); binding always sends rows"
+      "wave 2: convert_file returns notes only on success; a fields-copy error hides the notes (src/convert.rs convert_file)"
     ]
   }
 }
