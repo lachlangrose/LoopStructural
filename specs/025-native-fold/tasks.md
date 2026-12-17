@@ -355,7 +355,7 @@
     `fold_instructions`: a fold frame calls `frame_instructions` with its slots; a folded feature calls `folded_instructions` with `view` = the snapshot and `frame_slots[frame]`; a frame that is not in `frame_slots` or is stale gives `Instructions` "fold frame {name} is not built; call update"; the fault closure as in `instructions` (line 696).
     `fold_report`: not a folded feature gives `UnsupportedEvents`; not built gives `Instructions` "call update"; else a clone of `folds[name]`. `evaluate_fold_frame`: `feature_values` of `frame_slots[frame][coordinate]`; a coordinate > 2 or a frame not built gives an error. Rules: `///` docs; clippy, fmt.
 
-- [ ] T033 [US1] [M] Build fold frames, folded foliations and folded fold frames in `update` (plan D6).
+- [x] T033 [US1] [M] Build fold frames, folded foliations and folded fold frames in `update` (plan D6).
   - Files: `packages/loop_model_core/src/api.rs`
   - Needs: T030, T031, T032
   - Wave: 9
