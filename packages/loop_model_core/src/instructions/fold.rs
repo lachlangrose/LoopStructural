@@ -6,7 +6,7 @@ use super::frame::{
 };
 use super::rows::{data_tables, data_tables_with, grid_inputs, mesh_inputs};
 use super::settings::{SharedSettings, check_shared, solve_settings};
-use super::support::{fold_support_geometry, mesh_job};
+use super::support::{fold_p2_support_geometry, fold_support_geometry, mesh_job};
 use crate::data::PreparedData;
 use crate::definition::Definition;
 use crate::error::ModelError;
@@ -490,7 +490,7 @@ pub(crate) fn fold_weights(
             (
                 fold_norm * normalisation,
                 Some(regularisation.unwrap_or([0.1, 0.01, 0.01])),
-                BuildSampleRule::Gauss4,
+                BuildSampleRule::Centroid,
             )
         }
         Order::P2 => {
@@ -1019,7 +1019,11 @@ pub(crate) fn folded_instructions(
             "the support (nelements = {nelements}, buffer = {b1}): {e}"
         ))
     };
-    let support = fold_support_geometry(bbox, b1, b2, nelements, faults).map_err(support_error)?;
+    let support = match order {
+        Order::P2 => fold_p2_support_geometry(bbox, b1, b2, nelements),
+        Order::P1 => fold_support_geometry(bbox, b1, b2, nelements, faults),
+    }
+    .map_err(support_error)?;
     let mesh_weights = MeshWeights {
         cgw: checked.cgw.unwrap_or(0.0),
         cpw: weights.cpw,
@@ -1030,6 +1034,10 @@ pub(crate) fn folded_instructions(
         quadrature_points: None,
     };
     let mut mesh = mesh_job(&support, order, transform, mesh_weights).map_err(support_error)?;
+    // Python searches a P2 fold mesh with buckets.
+    if order == Order::P2 {
+        mesh.extra.search = std::sync::Arc::new(crate::load::mesh_buckets(&mesh.support));
+    }
 
     // The fold.
     let scale = model_scale(bbox);
@@ -1160,7 +1168,12 @@ pub(crate) fn folded_instructions(
         let reference = |c: usize| Reference::Feature(slots[c]);
         let mut orthogonal = fdi_orthogonal(&support, has_data, &orthogonality, reference);
         let nodes = support.nsteps.iter().product();
-        let solver_settings = solve_settings(shared.solver_kwargs, shared.tol, bbox, None, nodes);
+        let mut solver_settings =
+            solve_settings(shared.solver_kwargs, shared.tol, bbox, None, nodes);
+        // Python gives the tolerance to an FDI member of a fold frame only if the recipe has it.
+        if shared.tol.is_none() {
+            solver_settings.retain(|(name, _)| name != "tol");
+        }
         for (c, table) in tables.into_iter().enumerate().skip(1) {
             let mut inputs = grid_inputs(feature, &table, &support, &weights, regularisation[c])?;
             inputs.ridge_factor = Some(1e-8);
@@ -1446,7 +1459,10 @@ mod tests {
         assert_eq!(&value.values[3..], &[0.0, 1.0]);
         assert_eq!(jobs[1].data.value.values.len(), 5);
         assert_eq!(jobs[0].data.value.values.len(), 10);
-        assert_eq!(jobs[0].data.normal.values.len(), 7);
+        // Coordinate 0 has 2 different values (1 and 0), so Python keeps its gradient row as a
+        // gradient row (`add_data_to_interpolator`, `_geological_feature_builder.py:292`).
+        assert!(jobs[0].data.normal.values.is_empty());
+        assert_eq!(jobs[0].data.gradient.values.len(), 7);
     }
 
     #[test]

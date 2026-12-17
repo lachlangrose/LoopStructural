@@ -283,14 +283,14 @@ fn bounds(points: impl Iterator<Item = [f64; 3]>) -> Bounds {
 /// A regular grid of cells that holds element boxes.
 struct Cells {
     origin: [f64; 3],
-    size: [f64; 3],
+    step: [f64; 3],
     count: [usize; 3],
 }
 
 impl Cells {
     /// Return the size of one cell on each axis.
     fn step(&self) -> [f64; 3] {
-        std::array::from_fn(|k| self.size[k] / self.count[k] as f64)
+        self.step
     }
 
     /// Return the first and the last cell of a box on each axis.
@@ -325,12 +325,21 @@ impl Cells {
     }
 }
 
+/// Make the bucket search of a P2 mesh from the corner nodes of its elements.
+pub(crate) fn mesh_buckets(support: &TetraSupport) -> Search {
+    let nodes = support.nodes();
+    let boxes: Vec<Bounds> = (0..support.n_elements())
+        .map(|e| bounds(support.element(e)[..4].iter().map(|&n| nodes[n as usize])))
+        .collect();
+    buckets(&boxes, bounds(nodes.iter().copied()))
+}
+
 /// Make the bucket search of the Python class `UnStructuredTetMesh`. `boxes` has the box of
 /// each element and `mesh` is the box of all nodes.
 ///
 /// The buckets are made larger if they need too much memory. The element that the search finds
 /// does not change, because each bucket keeps its elements in the order of their index.
-fn buckets(boxes: &[Bounds], mesh: Bounds) -> Search {
+pub(crate) fn buckets(boxes: &[Bounds], mesh: Bounds) -> Search {
     let (lo, hi) = mesh;
     let length: [f64; 3] = std::array::from_fn(|k| hi[k] - lo[k]);
     let origin: [f64; 3] = std::array::from_fn(|k| lo[k] - 0.1 * length[k]);
@@ -342,13 +351,15 @@ fn buckets(boxes: &[Bounds], mesh: Bounds) -> Search {
         extent.sort_by(f64::total_cmp);
         let n = extent.len();
         let median = 0.5 * (extent[(n - 1) / 2] + extent[n / 2]);
-        // Python counts nodes: 2 or more, thus 1 cell or more.
+        // Python counts steps: 2 or more. It makes this number of cells, with the size of the
+        // box divided by 1 less than this number as the step. The last cell is empty.
         let nodes = (size[k] / (0.5 * median.max(longest * 1e-6))).ceil() as usize;
-        nodes.clamp(2, MAX_CELLS_AXIS + 1) - 1
+        nodes.clamp(2, MAX_CELLS_AXIS + 1)
     });
+    let step = std::array::from_fn(|k| size[k] / (count[k] - 1) as f64);
     let mut grid = Cells {
         origin,
-        size,
+        step,
         count,
     };
     let n = boxes.len();
@@ -357,6 +368,7 @@ fn buckets(boxes: &[Bounds], mesh: Bounds) -> Search {
         || grid.entries(boxes) > n.saturating_mul(MAX_BUCKETS_PER_ELEMENT)
     {
         grid.count = grid.count.map(|c| c.div_ceil(2));
+        grid.step = grid.step.map(|s| 2.0 * s);
     }
     let mut starts = vec![0u32; grid.count.iter().product::<usize>() + 1];
     for b in boxes {

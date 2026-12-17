@@ -161,6 +161,32 @@ pub(crate) fn fold_support_geometry(
     with_domain_growth(bbox, base, restore)
 }
 
+/// Return the support grid of a P2 fold job. Python makes no domain growth for a P2 mesh. The
+/// grid is the base grid of `fold_support_geometry` and its nodes are its cells plus 1.
+pub(crate) fn fold_p2_support_geometry(
+    bbox: &BoundingBoxEntry,
+    b1: f64,
+    b2: f64,
+    nelements: f64,
+) -> Result<StructuredGrid3D, ModelError> {
+    let (origin, maximum) = grow(bbox.origin, bbox.maximum, b1);
+    let grown = BoundingBoxEntry {
+        origin,
+        maximum,
+        ..bbox.clone()
+    };
+    let (_, low, cells, step) = base_grid(&grown, b2, nelements)?;
+    let nodes = cells.map(|c| c + 1.0);
+    let total = nodes[0] * nodes[1] * nodes[2];
+    if total.is_nan() || total > f64::from(u32::MAX) {
+        return Err(ModelError::Core(CoreError::GridTooLarge {
+            nodes: total as u64,
+            max_nodes: u64::from(u32::MAX),
+        }));
+    }
+    Ok(StructuredGrid3D::new(low, nodes.map(|n| n as usize), step))
+}
+
 /// Return the grid of a base grid with the domain growth of the model box `bbox`.
 fn with_domain_growth(
     bbox: &BoundingBoxEntry,
