@@ -515,6 +515,12 @@ mod engine {
         /// an external feature gives `Edit`.
         pub fn edit(&mut self, edit: Edit) -> Result<Impact, ModelError> {
             let mut next = self.definition.clone();
+            let moved: BTreeSet<String> = match &edit {
+                Edit::FaultDisplacement { fault, .. }
+                | Edit::FaultProfile { fault, .. }
+                | Edit::FaultSteps { fault, .. } => [fault.clone()].into(),
+                _ => BTreeSet::new(),
+            };
             let direct = crate::edit::apply(&mut next, edit)?;
             let mut order = next.build_order()?;
             next.check_data()?;
@@ -545,7 +551,7 @@ mod engine {
                     });
                 }
             }
-            let impact = crate::impact::propagate(&next, direct)?;
+            let impact = crate::impact::propagate(&next, direct, &moved)?;
 
             // No step after this line can fail.
             for name in &removed {

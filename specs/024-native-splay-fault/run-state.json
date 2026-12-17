@@ -33,9 +33,15 @@
     {
       "wave": 5,
       "base": "fe6d3833",
-      "commit": null,
-      "review": "pending",
+      "commit": "3856f7c8",
+      "review": "pass",
       "check": "all targets except update_mesh_fault: 999 passed, 7 failed (5 s4_/impact tests of T013, 2 base failures), 9 ignored"
+    },
+    {
+      "wave": 6,
+      "base": "3856f7c8",
+      "commit": null,
+      "review": "pending"
     }
   ],
   "runs": {
@@ -127,9 +133,26 @@
         "model": "sonnet",
         "result": "pass",
         "note": "s4_a_cut_of_m_changes_only_the_extent_of_m fails on built ([M,S,F], plan D6 says [S,F]); impact is right. Sent to T013 to find the cause."
+      },
+      {
+        "model": "sonnet",
+        "result": "pass",
+        "note": "cut-row setup fixed: the first update blocked M and S; now history [b1, contact, M, S, c1] and HistoryEdit::Move of the contact; built [S, F] as plan D6"
       }
     ],
     "T010": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T013": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T014": [
       {
         "model": "sonnet",
         "result": "pass"
@@ -158,6 +181,7 @@
     "T006": "No public chain index: the test asserts host == 0 (history M then S). No PanicFactory: Model::fault_instructions takes no factory; the read after update runs no solve.",
     "T017_fields": "Plan error: after T008 a splay needs a built main fault, so the instruction rows of fault_b load the case with an_fault_splay__faults.fields.npz (CaseFolder) when the fault has splays.",
     "T009": "FR-006 test uses an abut of M on a fault B (y = 200) in place of cut_by: a cut makes all 3 frame members NaN, so the extent is NaN and no region node is dropped. Failed solve uses maxiter 1 (NoConvergence S__0) in place of a failing factory. 3 P2 tests ignored (P2 parked): s3_foliation_p2_has_the_restore_order_and_the_horizons, s3_s_p2_and_m_pli_hold_the_splay, s3_s_fdi_and_m_p2_hold_the_splay. Note: SC-009 limit 1e-3*1000 = 1.0 is weak, because fault frame values are about 0.005 per unit length (report to maintainer, tolerance not changed).",
-    "T012": "A fault cannot take cut_by (history derives it). The cut row uses an erode contact and a unit of group H after M and S, and the edit removes the contact (HistoryEdit::Remove)."
+    "T012": "A fault cannot take cut_by (history derives it). The cut row uses an erode contact and a unit of group H after M and S, and the edit removes the contact (HistoryEdit::Remove).",
+    "T013": "Known limit (OP3): a displacement edit of a fault that the main fault abuts still solves the splay (the abut raise removes the main fault from moved)."
   }
 }

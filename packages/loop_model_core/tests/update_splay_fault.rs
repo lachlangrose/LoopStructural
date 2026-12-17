@@ -9,9 +9,13 @@
 
 pub mod common;
 
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use common::recipe_text_raw;
+use loop_common_core::error::CoreError;
+use loop_common_core::factory::{MethodFactory, SupportSpec};
+use loop_common_core::interpolator::Interpolator;
 use loop_interpolation_core::StandardFactory;
 use loop_model_core::HistoryEdit;
 use loop_model_core::api::{LoadOptions, Model};
@@ -1162,29 +1166,61 @@ fn s4_a_geometry_update_of_m_solves_m_s_and_f() {
 
 #[test]
 fn s4_a_cut_of_m_changes_only_the_extent_of_m() {
-    // The history has an erode contact and then the unit of the group H. The faults M and S
-    // are older than the contact, so H cuts them. The edit removes the contact: H does not
-    // cut the faults, and only the extent of M changes.
-    // The group H has no data source of its own: the table of the model gives its rows.
-    let mut h: Value = serde_json::from_str(&foliation("H", &[], &[])).expect("entry");
-    h.as_object_mut().expect("object").remove("data_source");
-    let text = splay_with(json!({}), json!({}), json!({}), &[h.to_string()]);
+    // The history has the unit b1, an erode contact, the faults M and S, and the unit c1.
+    // The contact is older than both faults, so it does not cut them. The edit moves the
+    // contact between M and S: the contact cuts M, and only the extent of M changes.
+    let text = splay_with(json!({}), json!({}), json!({}), &[]);
     let mut root: Value = serde_json::from_str(&text).expect("recipe text");
+    let mut rows = Vec::new();
+    for unit in ["b1", "c1"] {
+        for (x, y, z) in [
+            (100.0, 100.0, 100.0),
+            (500.0, 500.0, 300.0),
+            (900.0, 900.0, 450.0),
+        ] {
+            rows.push(json!([unit, "value", x, y, z, z, null, null, null]));
+            rows.push(json!([unit, "orientation", x, y, z, null, 0, 0, 1]));
+        }
+    }
     root["model"]["data_source"] = json!({"kind": "inline", "dataframe": {
-        "columns": ["X", "Y", "Z", "val", "coord", "feature_name"],
-        "data": [
-            [100.0, 100.0, 100.0, 0.0, 0.0, "H"],
-            [500.0, 500.0, 500.0, 1.0, 1.0, "H"],
-        ],
+        "columns": ["unit", "kind", "X", "Y", "Z", "val", "nx", "ny", "nz"],
+        "data": rows,
     }});
     let history = root["model"]["history"].as_array_mut().expect("history");
-    history.push(json!({"kind": "unconformity", "name": "contact", "type": "erode"}));
-    history.push(json!({"kind": "unit", "name": "top_unit", "group": {"feature": "H"}}));
+    history.insert(
+        0,
+        json!({"kind": "unconformity", "name": "contact", "type": "erode"}),
+    );
+    history.insert(
+        0,
+        json!({"kind": "unit", "name": "b1", "id": 1, "thickness": 300.0,
+        "group": {"name": "base", "settings": {"nelements": 1000}, "mode": "values",
+                  "base_value": 0.0}}),
+    );
+    history.push(
+        json!({"kind": "unit", "name": "c1", "id": 2, "thickness": 100.0,
+        "group": {"name": "cover", "settings": {"nelements": 1000}, "mode": "values",
+                  "base_value": 500.0}}),
+    );
     let mut engine = engine(&root.to_string());
-    engine.update().expect("the first update");
+    let first = engine.update().expect("the first update");
+    assert!(first.blocked.is_empty(), "blocked: {:?}", first.blocked);
+    assert!(
+        first.not_built_events.is_empty(),
+        "not built: {:?}",
+        first.not_built_events
+    );
+    for name in ["M", "S"] {
+        assert!(
+            first.built.iter().any(|n| n == name),
+            "built: {:?}",
+            first.built
+        );
+    }
     let impact = engine
-        .edit(Edit::History(HistoryEdit::Remove {
+        .edit(Edit::History(HistoryEdit::Move {
             name: "contact".to_string(),
+            index: 2,
         }))
         .expect("the edit");
     let report = engine.update().expect("the update");
@@ -1282,4 +1318,120 @@ fn s4_a_removed_and_added_splay_relationship_solves_s_and_f() {
         .collect();
     assert_eq!(impact.features, expected);
     assert_eq!(engine.update().expect("the update").built, ["S", "F"]);
+}
+
+// ---- S5: save and load of a model with a splay (FR-011, SC-007, OP5) ----
+// These tests need the load of a fault with splays (T015): the first one fails until then.
+
+/// A factory that must not be called.
+struct PanicFactory;
+
+impl MethodFactory for PanicFactory {
+    fn create(&self, _: &str, _: &SupportSpec) -> Result<Box<dyn Interpolator>, CoreError> {
+        panic!("a load of solved fields calls no method factory");
+    }
+}
+
+/// The folder of one test. The test removes it.
+fn temp_dir(tag: &str) -> PathBuf {
+    let dir = std::env::temp_dir().join(format!("update_splay_{tag}_{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).expect("folder");
+    dir
+}
+
+/// Load `path` with the fields file and a factory that must not be called.
+fn load_fields(path: &Path) -> Model {
+    let opts = LoadOptions {
+        solved_fields: true,
+        threads: 1,
+    };
+    Model::from_recipe_file(path, Arc::new(PanicFactory), opts).expect("load")
+}
+
+/// Check that two lists of values are equal within `tol`. A NaN must be at the same places.
+#[track_caller]
+fn assert_same_values(what: &str, a: &[f64], b: &[f64], tol: f64) {
+    assert_eq!(a.len(), b.len(), "{what}: length");
+    for (i, (x, y)) in a.iter().zip(b).enumerate() {
+        let same = (x.is_nan() && y.is_nan()) || (x - y).abs() <= tol;
+        assert!(same, "{what} at value {i}: {x} and {y}");
+    }
+}
+
+#[test]
+fn s5_a_saved_model_with_a_splay_loads_with_no_solve_and_the_same_values() {
+    let mut engine = engine(&splay());
+    engine.update().expect("first update");
+    let dir = temp_dir("s5_splay");
+    let path = dir.join("model.json");
+    engine.save_with_fields(&path).expect("save with fields");
+
+    let loaded = load_fields(&path);
+    assert!(loaded.stale().is_empty(), "stale: {:?}", loaded.stale());
+
+    let mut points = near_m([100.0, 300.0, 500.0, 700.0, 900.0]);
+    points.extend_from_slice(&[[100.0, 500.0, 150.0], [900.0, 500.0, 350.0]]);
+    // A point outside the box has NaN values.
+    points.push([-500.0, 500.0, 100.0]);
+    let flat_points = flat(&points);
+    let tol = 1e-8 * 1000.0;
+
+    assert_eq!(
+        loaded.evaluate_ids(&flat_points).unwrap(),
+        engine.evaluate_ids(&flat_points).unwrap(),
+        "unit ids"
+    );
+    for name in ["F", "G"] {
+        let a = engine.evaluate_feature(name, &flat_points).unwrap();
+        let b = loaded.evaluate_feature(name, &flat_points).unwrap();
+        assert_same_values(name, &a, &b, tol);
+    }
+    for fault in ["M", "S"] {
+        for coordinate in 0..3 {
+            let a = frame(&engine, fault, coordinate, &points);
+            let b = frame(&loaded, fault, coordinate, &points);
+            assert_same_values(&format!("{fault} frame {coordinate}"), &a, &b, tol);
+        }
+    }
+    let a = engine.evaluate_displacement(&flat_points).unwrap();
+    let b = loaded.evaluate_displacement(&flat_points).unwrap();
+    assert!(a.iter().any(|v| v.abs() > 1.0), "the faults move the model");
+    assert_same_values("displacement", &a, &b, tol);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// Remove the fields of `fault` from the fields file next to `path`.
+fn remove_fields_of(path: &Path, fault: &str) {
+    let text = std::fs::read_to_string(path).expect("recipe text");
+    let digest = loop_model_core::recipe_digest(&text, true).expect("digest");
+    let fields_path = path.with_file_name("model.fields.npz");
+    let mut fields = loop_model_core::load_solved_fields(&fields_path, &digest)
+        .expect("fields file")
+        .fields;
+    let count = fields.len();
+    let prefix = format!("{fault}__");
+    fields.retain(|f| !f.name.starts_with(&prefix));
+    assert_eq!(fields.len(), count - 3, "the file has no {prefix}0..2");
+    loop_model_core::write_solved_fields(&fields_path, &digest, &fields).expect("write fields");
+}
+
+#[test]
+fn s5_a_fields_file_without_the_main_fault_leaves_s_and_f_stale() {
+    let mut engine = engine(&splay());
+    engine.update().expect("first update");
+    let dir = temp_dir("s5_missing");
+    let path = dir.join("model.json");
+    engine.save_with_fields(&path).expect("save with fields");
+    remove_fields_of(&path, "M");
+
+    let loaded = load_fields(&path);
+    let stale = loaded.stale();
+    for name in ["S", "F"] {
+        assert!(
+            stale.iter().any(|n| n == name),
+            "{name} is stale: {stale:?}"
+        );
+    }
+    let _ = std::fs::remove_dir_all(&dir);
 }

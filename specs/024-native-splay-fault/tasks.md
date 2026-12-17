@@ -175,7 +175,7 @@
     `Edit::RemoveRelationship(Relationship::Splay { target: "S", host: "M" })`, then `AddRelationship` of it: S, F `NewSolve`; built S, F.
     G is never in an impact.
 
-- [ ] T013 [US3] [M] A displacement, profile or steps edit of a main fault does not reach its splay (plan D6, OP3).
+- [x] T013 [US3] [M] A displacement, profile or steps edit of a main fault does not reach its splay (plan D6, OP3).
   - Files: `packages/loop_model_core/src/impact.rs`, `packages/loop_model_core/src/api.rs`
   - Needs: T010, T011, T012
   - Wave: 6
@@ -187,7 +187,7 @@
 
 ## Phase 6: Stage S5, load (US5)
 
-- [ ] T014 [US5] [M] Test: save and load of a model with a splay (FR-011, SC-007, OP5).
+- [x] T014 [US5] [M] Test: save and load of a model with a splay (FR-011, SC-007, OP5).
   - Files: `packages/loop_model_core/tests/update_splay_fault.rs`
   - Needs: T012
   - Wave: 6
