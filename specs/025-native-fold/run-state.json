@@ -33,11 +33,18 @@
       "wave": 5,
       "base": "6379b68b",
       "commit": "15077562",
-      "review": "changes needed (1 major: T005 gauss4 keys; fix by T005 retry in wave 6)"
+      "review": "pass (T005 fix closed in wave 6 review)"
     },
     {
       "wave": 6,
-      "base": "15077562"
+      "base": "15077562",
+      "commit": "e26cbbeb",
+      "t006_commit": "58f19e6d",
+      "review": "changes needed (1 major: T039 faulted displacement test compares 2 places; fix after T036 when it can run)"
+    },
+    {
+      "wave": 7,
+      "base": "e26cbbeb"
     }
   ],
   "runs": {
@@ -270,10 +277,16 @@
         "model": "sonnet",
         "result": "pass"
       }
+    ],
+    "T027": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
     ]
   },
   "findings": {
-    "found": 18,
+    "found": 24,
     "rejected": 0,
     "dropped": 0,
     "fixed": 3,
@@ -291,7 +304,15 @@
       "T038: same_within is absolute below 1",
       "T038: SC-003 guess taken from recipe limb_wl when set",
       "T022: inf points dropped (Python check_finite fails); w setter order edge cases",
-      "T025: fold_mesh_order doc about default method name"
+      "T025: fold_mesh_order doc about default method name",
+      "T039: re-solve tier has no misfit check (ids, surfaces, NaN masks only)",
+      "T026: FoldKeys allow(dead_code) check after T027",
+      "T026: no tests for no-data frame, frame with faults, P2 frame",
+      "T029: buildable_foliation doc line badly joined",
+      "T005: check_element_block does not check key element against Rust row element"
     ]
-  }
+  },
+  "pending_fixes": [
+    "T039 retry after T036: gold_faulted_the_fault_displacement_moves_the_unit_back must compare the same location (hanging value vs unfaulted value at the restored point); time gold_resolve_ex_fold_3_p2_fold"
+  ]
 }

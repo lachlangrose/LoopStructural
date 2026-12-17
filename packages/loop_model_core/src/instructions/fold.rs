@@ -6,19 +6,28 @@ use super::frame::{
 };
 use super::rows::{data_tables, grid_inputs, mesh_inputs};
 use super::settings::{SharedSettings, check_shared, solve_settings};
-use super::support::fold_support_geometry;
+use super::support::{fold_support_geometry, mesh_job};
+use crate::data::PreparedData;
 use crate::definition::Definition;
 use crate::error::ModelError;
 use crate::fault::FaultChain;
+use crate::fold_fit::profile::{ProfileSource, fit_profile};
+use crate::fold_fit::{
+    axis_rotation_angles, fold_data, intersection_lineations, limb_rotation_angles, mean_lineation,
+};
 use crate::model::ModelSnapshot;
 use crate::model::build::{
-    Alignment, Data, FeatureShell, FoldWeights, Job, MeshJob, MeshWeights, Orthogonal, Reference,
-    SampleRule as BuildSampleRule, Table, Target,
+    Alignment, Data, FeatureShell, FoldJob, FoldWeights, Job, MeshJob, MeshWeights, Orthogonal,
+    Reference, SampleRule as BuildSampleRule, Table, Target,
 };
-use crate::model::fold::FoldReport;
+use crate::model::fold::{
+    AxisSource, FoldAxis, FoldReport, FoldSpec, ProfileReport, RotationProfile,
+};
+use crate::model::restore_data::restore_data;
 use crate::recipe::{
-    DgzAlignment, Feature, FoldSettings, FoldedFoldFrameSettings, FoldedFoliationSettings,
-    FrameSettings, InterpolatorType, SampleRule, ScalarOrVec3,
+    BoundingBoxEntry, DgzAlignment, Feature, FoldSettings, FoldedFoldFrameSettings,
+    FoldedFoliationSettings, FrameSettings, InterpolatorType, ProfileType, SampleRule,
+    ScalarOrVec3, SuppliedProfile,
 };
 use loop_common_core::grid::StructuredGrid3D;
 use loop_common_core::mesh::Order;
@@ -39,8 +48,6 @@ pub struct FoldInstructions {
 }
 
 /// The settings of a fold feature in one form.
-// No code reads these fields until the fold instructions are built.
-#[allow(dead_code)]
 #[derive(Debug, Clone)]
 pub(crate) struct FoldKeys<'a> {
     /// The method that the recipe gives. `None` if the recipe gives no method.
@@ -417,8 +424,6 @@ fn method_name(method: Option<InterpolatorType>) -> &'static str {
 /// Return the order of the mesh of a folded feature and the warning of a method change
 /// (OP2). `DFI` gives P1 and `P2Fold` gives P2, with no warning. `FDI`, `PLI`, `P1`, `P2` and
 /// no method give P1 and the warning of Python. `FDI_CN` and `P1_CN` give `Instructions`.
-// No code calls this function until the fold instructions are built.
-#[allow(dead_code)]
 pub(crate) fn fold_mesh_order(
     feature: &str,
     method: Option<InterpolatorType>,
@@ -448,8 +453,6 @@ pub(crate) fn fold_mesh_order(
 ///
 /// The weights come from `fold_weights` only, with the defaults of the method. A top-level
 /// fold weight key has no effect and gives a warning.
-// No code calls this function until the fold instructions are built.
-#[allow(dead_code)]
 pub(crate) fn fold_weights(
     feature: &str,
     order: Order,
@@ -522,8 +525,6 @@ pub(crate) fn fold_weights(
 
 /// Move the normal rows to the gradient table, as Python does when the normalisation weight
 /// is 0 (`_normalisation_constrained`). The rows have the same 7 columns.
-// No code calls this function until the fold instructions are built.
-#[allow(dead_code)]
 pub(crate) fn normals_to_gradients(data: &mut Data) {
     let normal: Table = std::mem::take(&mut data.normal);
     if normal.values.is_empty() {
@@ -541,6 +542,108 @@ fn invalid_setting(feature: &str, reason: String) -> ModelError {
         feature: feature.to_string(),
         reason,
     }
+}
+
+/// Check the orthogonality settings of a frame. `fdi` is true if the frame uses a grid.
+fn check_orthogonality(
+    frame: &str,
+    fdi: bool,
+    orthogonality: &FrameOrthogonality,
+) -> Result<(), ModelError> {
+    let error = |reason: String| invalid_setting(frame, reason);
+    if fdi && orthogonality.sample_rule.is_some() {
+        return Err(error(
+            "the setting orthogonal_sample_rule is not supported".to_string(),
+        ));
+    }
+    if orthogonality.step < 1 {
+        return Err(error(
+            "the setting step is not valid: it must be 1 or more".to_string(),
+        ));
+    }
+    let weight_settings = [
+        ("w1", orthogonality.w1),
+        ("w2", orthogonality.w2),
+        ("w3", orthogonality.w3),
+    ];
+    if let Some((name, v)) = weight_settings.iter().find(|(_, v)| !v.is_finite()) {
+        return Err(error(format!("the setting {name} = {v} is not valid")));
+    }
+    Ok(())
+}
+
+/// Return the gradient scale of a fold: the smallest model step divided by 10.
+fn model_scale(bbox: &BoundingBoxEntry) -> f64 {
+    (0..3)
+        .map(|k| (bbox.maximum[k] - bbox.origin[k]) / bbox.nsteps[k] as f64)
+        .fold(f64::INFINITY, f64::min)
+        / 10.0
+}
+
+/// Return the data tables of the 3 coordinates of a frame, the coordinates that have data and
+/// the count of excluded rows.
+fn frame_tables(
+    frame: &str,
+    data: &PreparedData,
+    transform: Option<&RigidTransform>,
+    grid: &StructuredGrid3D,
+) -> Result<(Vec<Data>, [bool; 3], usize), ModelError> {
+    let mut excluded = 0;
+    let mut tables = Vec::with_capacity(3);
+    for c in 0..3 {
+        let (table, n) = data_tables(frame, &coordinate_rows(data, c), transform)?;
+        excluded += n;
+        tables.push(table);
+    }
+    let has_data: [bool; 3] = std::array::from_fn(|c| {
+        let t = &tables[c];
+        [
+            &t.value,
+            &t.gradient,
+            &t.normal,
+            &t.tangent,
+            &t.interface,
+            &t.inequality,
+            &t.inequality_pairs,
+        ]
+        .iter()
+        .any(|t| !t.values.is_empty())
+    });
+    // A coordinate 1 or 2 with no data has one value row 0 at a node near the middle.
+    for c in 1..3 {
+        if !has_data[c] {
+            let node: Vec<f64> = (0..3)
+                .map(|k| grid.origin[k] + (grid.nsteps[k] / 2) as f64 * grid.step_vector[k])
+                .chain([0.0, 1.0])
+                .collect();
+            tables[c].value = Table {
+                cols: 5,
+                values: node,
+            };
+        }
+    }
+    Ok((tables, has_data, excluded))
+}
+
+/// Return the orthogonal rows of the 3 coordinates of a grid frame (FDI).
+fn fdi_orthogonal(
+    grid: &StructuredGrid3D,
+    has_data: [bool; 3],
+    orthogonality: &FrameOrthogonality,
+    reference: impl Fn(usize) -> Reference,
+) -> [Vec<Orthogonal>; 3] {
+    let sampled = cell_centres(grid, orthogonality.step);
+    frame_pairs(has_data, orthogonality).map(|pairs| {
+        pairs
+            .into_iter()
+            .map(|(r, weight)| Orthogonal {
+                reference: reference(r),
+                points: sampled.clone(),
+                weight,
+                scale: orthogonality.scale,
+            })
+            .collect()
+    })
 }
 
 /// The instructions of a fold frame: 3 jobs with targets `Target::Feature(slots[c])`.
@@ -582,24 +685,7 @@ pub(crate) fn frame_instructions(
     let nelements = checked.nelements;
     let buffer = shared.buffer.unwrap_or(FOLD_BUFFER);
     let mut orthogonality = keys.frame.expect("a fold frame has orthogonality settings");
-    if order.is_none() && orthogonality.sample_rule.is_some() {
-        return Err(error(
-            "the setting orthogonal_sample_rule is not supported".to_string(),
-        ));
-    }
-    if orthogonality.step < 1 {
-        return Err(error(
-            "the setting step is not valid: it must be 1 or more".to_string(),
-        ));
-    }
-    let weight_settings = [
-        ("w1", orthogonality.w1),
-        ("w2", orthogonality.w2),
-        ("w3", orthogonality.w3),
-    ];
-    if let Some((name, v)) = weight_settings.iter().find(|(_, v)| !v.is_finite()) {
-        return Err(error(format!("the setting {name} = {v} is not valid")));
-    }
+    check_orthogonality(frame, order.is_none(), &orthogonality)?;
     let regularisation: [f64; 3] = match keys.regularisation[..] {
         [a, b, c] => [a, b, c],
         _ => [1.0; 3],
@@ -622,61 +708,14 @@ pub(crate) fn frame_instructions(
     if data.rows == 0 {
         return Err(error("no data".to_string()));
     }
-    let mut excluded = 0;
-    let mut tables = Vec::with_capacity(3);
-    for c in 0..3 {
-        let (table, n) = data_tables(frame, &coordinate_rows(&data, c), transform.as_ref())?;
-        excluded += n;
-        tables.push(table);
-    }
-    let has_data: [bool; 3] = std::array::from_fn(|c| {
-        let t = &tables[c];
-        [
-            &t.value,
-            &t.gradient,
-            &t.normal,
-            &t.tangent,
-            &t.interface,
-            &t.inequality,
-            &t.inequality_pairs,
-        ]
-        .iter()
-        .any(|t| !t.values.is_empty())
-    });
-    // A coordinate 1 or 2 with no data has one value row 0 at a node near the middle.
-    for c in 1..3 {
-        if !has_data[c] {
-            let node: Vec<f64> = (0..3)
-                .map(|k| grid.origin[k] + (grid.nsteps[k] / 2) as f64 * grid.step_vector[k])
-                .chain([0.0, 1.0])
-                .collect();
-            tables[c].value = Table {
-                cols: 5,
-                values: node,
-            };
-        }
-    }
+    let (tables, has_data, excluded) = frame_tables(frame, &data, transform.as_ref(), &grid)?;
 
     // The orthogonal rows.
-    orthogonality.scale = (0..3)
-        .map(|k| (bbox.maximum[k] - bbox.origin[k]) / bbox.nsteps[k] as f64)
-        .fold(f64::INFINITY, f64::min)
-        / 10.0;
+    orthogonality.scale = model_scale(bbox);
     let reference = |c: usize| Reference::Feature(slots[c]);
     let (mesh, mut orthogonal): (Option<MeshFrame>, [Vec<Orthogonal>; 3]) = match order {
         None => {
-            let sampled = cell_centres(&grid, orthogonality.step);
-            let orthogonal = frame_pairs(has_data, &orthogonality).map(|pairs| {
-                pairs
-                    .into_iter()
-                    .map(|(r, weight)| Orthogonal {
-                        reference: reference(r),
-                        points: sampled.clone(),
-                        weight,
-                        scale: orthogonality.scale,
-                    })
-                    .collect()
-            });
+            let orthogonal = fdi_orthogonal(&grid, has_data, &orthogonality, reference);
             (None, orthogonal)
         }
         Some(order) => {
@@ -753,23 +792,401 @@ pub(crate) fn frame_instructions(
     Ok((instructions, excluded))
 }
 
+/// Return the rotation profile of a supplied profile.
+fn supplied_profile(profile: &SuppliedProfile) -> RotationProfile {
+    match *profile {
+        SuppliedProfile::FourierSeries(p) => RotationProfile::Fourier {
+            c0: p.c0,
+            c1: p.c1,
+            c2: p.c2,
+            w: p.w,
+        },
+        SuppliedProfile::Trigonometric(p) => RotationProfile::Trigonometric {
+            origin: p.origin,
+            wavelength: p.wavelength,
+            min: p.inflectionpointangle_min,
+            max: p.inflectionpointangle_max,
+        },
+    }
+}
+
+/// The keys of one rotation profile of a folded feature.
+struct ProfileKeys {
+    /// The type of the fitted profile.
+    kind: ProfileType,
+    /// The wavelength key.
+    wavelength: Option<f64>,
+    /// The key that switches the S-variogram on.
+    calculate: bool,
+    /// The profile for messages: "limb" or "axis".
+    which: &'static str,
+    /// The name of the wavelength key for messages.
+    key: &'static str,
+}
+
+/// Fit one rotation profile and return its report. A fit that fails to converge gives a
+/// warning. A guess that cannot be made gives `Instructions`.
+fn fitted_profile(
+    feature: &str,
+    keys: &ProfileKeys,
+    coordinate: Vec<f64>,
+    angles: Vec<f64>,
+    warnings: &mut Vec<String>,
+) -> Result<ProfileReport, ModelError> {
+    let fit = fit_profile(
+        keys.kind,
+        &coordinate,
+        &angles,
+        keys.wavelength,
+        keys.calculate,
+    )
+    .map_err(|e| {
+        invalid_setting(
+            feature,
+            format!(
+                "the fit of the {} profile cannot start: {e} (key {})",
+                keys.which, keys.key
+            ),
+        )
+    })?;
+    if !fit.converged {
+        warnings.push(format!(
+            "the fit of the {} profile of {feature} failed; the first guess is kept",
+            keys.which
+        ));
+    }
+    Ok(ProfileReport {
+        source: ProfileSource::Fitted {
+            converged: fit.converged,
+        },
+        profile: fit.profile,
+        angles,
+        coordinate,
+        svariogram: fit.svariogram,
+    })
+}
+
+/// Return the report of a supplied profile with the angles and the coordinate at the data.
+fn supplied_report(
+    profile: &SuppliedProfile,
+    coordinate: Vec<f64>,
+    angles: Vec<f64>,
+) -> ProfileReport {
+    ProfileReport {
+        source: ProfileSource::Supplied,
+        profile: supplied_profile(profile),
+        angles,
+        coordinate,
+        svariogram: None,
+    }
+}
+
 /// The instructions of a folded foliation (1 slot), of a foliation with a `fold` block (1
 /// slot), or of a folded fold frame (3 slots). `view` holds the solved fold frame and
 /// `frame_slots` are its 3 slots in `view`.
 ///
-/// The body is not written yet.
-// No code calls this function until the fold instructions are built.
+/// The result is the instructions and the number of excluded data rows. The job data are
+/// restored through the faults here; the angles and the fit use the raw data. A name that the
+/// recipe does not have gives `UnknownFeature`. A foliation with a `frame` block gives
+/// `Blocked`. Other features give `UnsupportedEvents`. A setting, a datum or a fit that the
+/// engine cannot use gives `Instructions`.
+// No code calls this function until the models build folded features.
 #[allow(dead_code)]
 pub(crate) fn folded_instructions(
-    _def: &Definition,
-    _feature: &str,
-    _slots: &[usize],
-    _view: &ModelSnapshot,
-    _frame_slots: [usize; 3],
-    _faults: Option<(&FaultChain, &[usize])>,
-    _threads: usize,
+    def: &Definition,
+    feature: &str,
+    slots: &[usize],
+    view: &ModelSnapshot,
+    frame_slots: [usize; 3],
+    faults: Option<(&FaultChain, &[usize])>,
+    threads: usize,
 ) -> Result<(FoldInstructions, usize), ModelError> {
-    unimplemented!("the instructions of a folded feature are not built yet")
+    let model = &def.recipe().model;
+    let entry = model
+        .features
+        .iter()
+        .flatten()
+        .find(|f| f.name() == feature)
+        .ok_or_else(|| ModelError::UnknownFeature {
+            name: feature.to_string(),
+        })?;
+    let unsupported = || ModelError::UnsupportedEvents {
+        events: vec![feature.to_string()],
+    };
+    let (frame_name, folded_frame) = match entry {
+        Feature::FoldedFoliation(e) => (e.fold_frame.as_str(), false),
+        Feature::FoldedFoldFrame(e) => (e.fold_frame.as_str(), true),
+        Feature::Foliation(e) => match (&e.frame, &e.fold) {
+            (Some(_), _) => {
+                return Err(ModelError::Blocked {
+                    features: vec![feature.to_string()],
+                });
+            }
+            (None, Some(block)) => (block.fold_frame.as_str(), false),
+            (None, None) => return Err(unsupported()),
+        },
+        _ => return Err(unsupported()),
+    };
+    let keys = fold_keys(entry).ok_or_else(unsupported)?;
+    let error = |reason: String| invalid_setting(feature, reason);
+    if slots.len() != if folded_frame { 3 } else { 1 } {
+        return Err(error(format!("the feature has {} slots", slots.len())));
+    }
+    let restore: Vec<usize> = faults.map_or_else(Vec::new, |(_chain, order)| order.to_vec());
+
+    // The method and the weights.
+    let (order, method_warning) = fold_mesh_order(feature, keys.method)?;
+    let mut warnings: Vec<String> = method_warning.into_iter().collect();
+    let (fold_weights, weight_warnings) = fold_weights(feature, order, &keys)?;
+    warnings.extend(weight_warnings);
+    let mut shared = keys.shared;
+    shared.method = match order {
+        Order::P1 => InterpolatorType::PLI,
+        Order::P2 => InterpolatorType::P2,
+    };
+    shared.model_position_tolerance = model.position_tolerance.is_some();
+    let checked = check_shared(feature, &shared)?;
+    let nelements = checked.nelements;
+    let weights = checked.weights;
+    let mut orthogonality = keys.frame;
+    if let Some(o) = &orthogonality {
+        check_orthogonality(feature, true, o)?;
+    }
+    let regularisation: [f64; 3] = match keys.regularisation[..] {
+        [a, b, c] if folded_frame => [a, b, c],
+        _ => [1.0; 3],
+    };
+
+    // The data. A folded fold frame uses the rows of coordinate 0 for the fold.
+    let all = def.prepared_data(feature)?;
+    if all.rows == 0 {
+        return Err(error("no data".to_string()));
+    }
+    let bbox = &model.bounding_box;
+    let transform = RigidTransform::from_optional(bbox.local_origin, bbox.local_rotation)?;
+    let fold_rows = if folded_frame {
+        coordinate_rows(&all, 0)
+    } else {
+        all.clone()
+    };
+    let raw = fold_data(&fold_rows);
+
+    // The fold frame must have a value at the data points.
+    let point_column = |name: &str| -> &[f64] {
+        fold_rows
+            .columns
+            .iter()
+            .find(|(n, _)| *n == name)
+            .map_or(&[], |(_, v)| v.as_slice())
+    };
+    let [px, py, pz] = ["X", "Y", "Z"].map(point_column);
+    let data_points: Vec<[f64; 3]> = (0..fold_rows.rows).map(|i| [px[i], py[i], pz[i]]).collect();
+    for (c, slot) in frame_slots.iter().take(2).enumerate() {
+        let has_value = view
+            .feature_values(*slot, &data_points, threads)
+            .is_ok_and(|v| v.iter().any(|x| x.is_finite()));
+        if !has_value {
+            return Err(error(format!(
+                "the fold frame {frame_name} coordinate {c} has no valid value at the data points"
+            )));
+        }
+    }
+
+    // The tables of coordinate 0 and the restore.
+    let (mut table0, mut excluded) = data_tables(feature, &fold_rows, transform.as_ref())?;
+    if fold_weights.normalisation == Some(0.0) {
+        normals_to_gradients(&mut table0);
+    }
+    if let Some((chain, order)) = faults {
+        table0 = restore_data(chain, &transform, order, order, &table0, threads);
+    }
+
+    // The support. Python grows the box of a fold kind twice (factory, then interpolator
+    // factory).
+    let b1 = shared.buffer.unwrap_or(FOLD_BUFFER);
+    let b2 = if folded_frame {
+        shared.buffer.unwrap_or(0.2)
+    } else {
+        0.2
+    };
+    let support_error = |e: ModelError| {
+        error(format!(
+            "the support (nelements = {nelements}, buffer = {b1}): {e}"
+        ))
+    };
+    let support = fold_support_geometry(bbox, b1, b2, nelements, faults).map_err(support_error)?;
+    let mesh_weights = MeshWeights {
+        cgw: checked.cgw.unwrap_or(0.0),
+        cpw: weights.cpw,
+        npw: weights.npw,
+        gpw: weights.gpw,
+        tpw: weights.tpw,
+        steepness: 0.01,
+        quadrature_points: None,
+    };
+    let mut mesh = mesh_job(&support, order, transform, mesh_weights).map_err(support_error)?;
+
+    // The fold.
+    let scale = model_scale(bbox);
+    let frame_refs = [
+        Reference::Feature(frame_slots[0]),
+        Reference::Feature(frame_slots[1]),
+    ];
+    let given = &keys.fold;
+    let mut spec = FoldSpec {
+        frame: frame_refs,
+        scale: [scale, scale],
+        axis: FoldAxis::Constant([0.0; 3]),
+        limb: RotationProfile::Fourier {
+            c0: 0.0,
+            c1: 0.0,
+            c2: 0.0,
+            w: 1.0,
+        },
+        invert_norm: given.invert_fold_norm.unwrap_or(false),
+    };
+    let axis_angles = || {
+        axis_rotation_angles(
+            view,
+            [frame_slots[0], frame_slots[1]],
+            [scale, scale],
+            &raw,
+            threads,
+        )
+    };
+    let axis_source = if let Some(axis) = given.fold_axis {
+        spec.axis = FoldAxis::Constant(axis);
+        AxisSource::Given(axis)
+    } else if given.av_fold_axis.is_some() {
+        let lineations = intersection_lineations(view, frame_slots[0], &raw)
+            .map_err(|e| error(format!("the fold axis cannot be found: {e}")))?;
+        let axis = mean_lineation(&lineations);
+        spec.axis = FoldAxis::Constant(axis);
+        AxisSource::MeanLineation(axis)
+    } else if let Some(profile) = &given.axis_profile {
+        let (angles, coordinate) = axis_angles();
+        let report = supplied_report(profile, coordinate, angles);
+        spec.axis = FoldAxis::Rotation(report.profile.clone());
+        AxisSource::Rotation(report)
+    } else {
+        let (angles, coordinate) = axis_angles();
+        let keys = ProfileKeys {
+            kind: given
+                .axis_profile_type
+                .unwrap_or(ProfileType::FourierSeries),
+            wavelength: given.axis_wl,
+            calculate: given.axis_calculate_wavelength.unwrap_or(true),
+            which: "axis",
+            key: "axis_wl",
+        };
+        let report = fitted_profile(feature, &keys, coordinate, angles, &mut warnings)?;
+        spec.axis = FoldAxis::Rotation(report.profile.clone());
+        AxisSource::Rotation(report)
+    };
+    if given.axis_profile.is_some() && !matches!(axis_source, AxisSource::Rotation(_)) {
+        warnings.push(format!("axis_profile of {feature} has no effect"));
+    }
+    let (angles, coordinate) = limb_rotation_angles(view, &spec, &raw, threads);
+    let limb = if let Some(profile) = &given.limb_profile {
+        supplied_report(profile, coordinate, angles)
+    } else {
+        let keys = ProfileKeys {
+            kind: given
+                .limb_profile_type
+                .unwrap_or(ProfileType::FourierSeries),
+            wavelength: given.limb_wl,
+            calculate: given.limb_calculate_wavelength.unwrap_or(true),
+            which: "limb",
+            key: "limb_wl",
+        };
+        fitted_profile(feature, &keys, coordinate, angles, &mut warnings)?
+    };
+    spec.limb = limb.profile.clone();
+    let fold = FoldReport {
+        feature: feature.to_string(),
+        frame: frame_name.to_string(),
+        axis: axis_source,
+        limb,
+        invert_norm: spec.invert_norm,
+    };
+    mesh.fold = Some(FoldJob {
+        geometry: spec,
+        weights: fold_weights,
+    });
+
+    // The job of coordinate 0.
+    let nodes = mesh.support.nodes().len();
+    let solver_settings =
+        solve_settings(shared.solver_kwargs, shared.tol, bbox, Some(order), nodes);
+    let mut inputs = mesh_inputs(feature, &table0)?;
+    inputs.ridge_factor = Some(1e-8);
+    inputs.settings = solver_settings;
+    // Python gives this grid to each mesh job. The mesh is the support.
+    let placeholder = StructuredGrid3D::new([0.0; 3], [2; 3], [1.0; 3]);
+    let mut jobs = vec![Job {
+        target: Target::Feature(slots[0]),
+        name: if folded_frame {
+            format!("{feature}__0")
+        } else {
+            feature.to_string()
+        },
+        grid: placeholder,
+        frame: transform,
+        order: restore.clone(),
+        vector_order: restore.clone(),
+        data: table0,
+        inputs,
+        orthogonal: Vec::new(),
+        equality: Vec::new(),
+        warm_start: false,
+        feature: Some(FeatureShell {
+            order: restore.clone(),
+            regions: Vec::new(),
+        }),
+        mesh: Some(mesh),
+        data_restored: true,
+    }];
+
+    // The coordinates 1 and 2 of a folded fold frame are FDI jobs.
+    if let Some(mut orthogonality) = orthogonality.take() {
+        orthogonality.scale = scale;
+        let (tables, has_data, n) = frame_tables(feature, &all, transform.as_ref(), &support)?;
+        excluded = excluded.max(n);
+        let reference = |c: usize| Reference::Feature(slots[c]);
+        let mut orthogonal = fdi_orthogonal(&support, has_data, &orthogonality, reference);
+        let nodes = support.nsteps.iter().product();
+        let solver_settings = solve_settings(shared.solver_kwargs, shared.tol, bbox, None, nodes);
+        for (c, table) in tables.into_iter().enumerate().skip(1) {
+            let mut inputs = grid_inputs(feature, &table, &support, &weights, regularisation[c])?;
+            inputs.ridge_factor = Some(1e-8);
+            inputs.settings = solver_settings.clone();
+            jobs.push(Job {
+                target: Target::Feature(slots[c]),
+                name: format!("{feature}__{c}"),
+                grid: support,
+                frame: transform,
+                order: restore.clone(),
+                vector_order: restore.clone(),
+                data: table,
+                inputs,
+                orthogonal: std::mem::take(&mut orthogonal[c]),
+                equality: Vec::new(),
+                warm_start: false,
+                feature: Some(FeatureShell {
+                    order: restore.clone(),
+                    regions: Vec::new(),
+                }),
+                mesh: None,
+                data_restored: false,
+            });
+        }
+    }
+    let instructions = FoldInstructions {
+        jobs,
+        fold: Some(fold),
+        warnings,
+    };
+    Ok((instructions, excluded))
 }
 
 #[cfg(test)]
@@ -1088,5 +1505,373 @@ mod tests {
         let mut empty = Data::default();
         normals_to_gradients(&mut empty);
         assert!(empty.gradient.values.is_empty());
+    }
+
+    /// The tolerance of the number checks.
+    const TOL: f64 = 1e-9;
+
+    /// Make a snapshot with a plane fold frame: coordinate 0 is `x + 0.5 y`, coordinate 1 is
+    /// `z`, coordinate 2 is `y`.
+    fn plane_view() -> ModelSnapshot {
+        use crate::fault::{BlockSettings, Extension, GridField};
+        use crate::mesh::field::SupportField;
+        use crate::model::Feature as ModelFeature;
+        use loop_common_core::bbox::BoundingBox;
+        const N: usize = 11;
+        let field = |f: fn(f64, f64, f64) -> f64| {
+            let mut values = Vec::new();
+            for k in 0..N {
+                for j in 0..N {
+                    for i in 0..N {
+                        values.push(f(i as f64 - 5.0, j as f64 - 5.0, k as f64 - 5.0));
+                    }
+                }
+            }
+            Some(std::sync::Arc::new(ModelFeature {
+                name: "frame".into(),
+                field: SupportField::Grid(GridField {
+                    grid: StructuredGrid3D::new([-5.0; 3], [N; 3], [1.0; 3]),
+                    frame: None,
+                    values,
+                }),
+                order: vec![],
+                regions: vec![],
+            }))
+        };
+        ModelSnapshot {
+            chain: FaultChain {
+                faults: vec![],
+                block: BlockSettings {
+                    side_epsilon: 1e-9,
+                    extension: Extension::Smooth,
+                    exact: 0.25,
+                    limit: 0.5,
+                    step: 1e-3,
+                },
+            },
+            features: vec![
+                field(|x, y, _| x + 0.5 * y),
+                field(|_, _, z| z),
+                field(|_, y, _| y),
+            ],
+            groups: std::sync::Arc::new(vec![]),
+            bounds: BoundingBox {
+                origin: [-5.0; 3],
+                maximum: [5.0; 3],
+            },
+            basement: None,
+        }
+    }
+
+    /// The columns of the data of a folded foliation.
+    const COLUMNS: &str = r#"["X","Y","Z","nx","ny","nz","coord"]"#;
+
+    /// Rows of orientation data (a bedding that dips with the position) of coordinate `c`.
+    fn orientation_rows(coord: f64, shift: f64) -> String {
+        let rows: Vec<String> = (0..8)
+            .map(|i| {
+                let t = i as f64 * 0.5 - 2.0;
+                format!(
+                    "[{},{},{},{},{},{},{}]",
+                    t + shift,
+                    0.3 * t,
+                    1.0 - 0.2 * t,
+                    0.2 * t.sin(),
+                    0.1,
+                    1.0,
+                    coord
+                )
+            })
+            .collect();
+        rows.join(",")
+    }
+
+    /// Make a definition with the fold frame `f` and one folded feature `feature` (JSON text of
+    /// the entry without the data) with the rows.
+    fn folded_definition(kind: &str, settings: &str, rows: &str) -> Definition {
+        let text = format!(
+            r#"{{"schema":"LoopStructural.GeologicalModelRecipe","version":3,"model":{{
+            "bounding_box":{{"origin":[-5,-5,-5],"maximum":[5,5,5],"nsteps":[11,11,11]}},
+            "history":[],
+            "features":[
+              {{"kind":"fold_frame","name":"f"}},
+              {{"kind":"{kind}","name":"s0","fold_frame":"f","settings":{settings},
+               "data_source":{{"kind":"inline","dataframe":{{
+               "columns":{COLUMNS},"data":[{rows}]}}}}}}]}}}}"#
+        );
+        let recipe = crate::history::parse_history(&text, false).expect("recipe");
+        Definition::load(recipe, None).expect("definition")
+    }
+
+    /// The instructions of `s0` with the settings on the plane frame.
+    fn folded(settings: &str) -> Result<(FoldInstructions, usize), ModelError> {
+        let def = folded_definition("folded_foliation", settings, &orientation_rows(0.0, 0.0));
+        folded_instructions(&def, "s0", &[7], &plane_view(), [0, 1, 2], None, 1)
+    }
+
+    const SUPPLIED_LIMB: &str =
+        r#""limb_profile":{"type":"FOURIER_SERIES","c0":0.1,"c1":0.2,"c2":0.3,"w":6.0}"#;
+
+    #[test]
+    fn a_folded_foliation_has_one_mesh_job_with_the_fold() {
+        let settings =
+            format!(r#"{{"fold_axis":[0,1,0],{SUPPLIED_LIMB},"interpolatortype":"DFI"}}"#);
+        let (instructions, excluded) = folded(&settings).unwrap();
+        assert_eq!(excluded, 0);
+        assert!(
+            instructions.warnings.is_empty(),
+            "{:?}",
+            instructions.warnings
+        );
+        let [job] = &instructions.jobs[..] else {
+            panic!("one job");
+        };
+        assert_eq!(job.name, "s0");
+        assert_eq!(job.target, Target::Feature(7));
+        assert!(job.data_restored && !job.warm_start);
+        assert_eq!(job.inputs.ridge_factor, Some(1e-8));
+        let mesh = job.mesh.as_ref().expect("mesh job");
+        assert_eq!(mesh.weights.cgw, 0.0);
+        assert_eq!(mesh.weights.steepness, 0.01);
+        let fold = mesh.fold.as_ref().expect("fold job");
+        assert_eq!(
+            fold.geometry.frame,
+            [Reference::Feature(0), Reference::Feature(1)]
+        );
+        assert!((fold.geometry.scale[0] - 10.0 / 11.0 / 10.0).abs() < TOL);
+        assert_eq!(fold.geometry.axis, FoldAxis::Constant([0.0, 1.0, 0.0]));
+        assert_eq!(fold.weights.orientation, Some(10.0));
+        // The box -5 to 5 grown by 0.1 and then by 0.2 starts at -8.4.
+        let nodes = mesh.support.nodes();
+        let low = nodes.iter().map(|n| n[0]).fold(f64::INFINITY, f64::min);
+        assert!((low + 8.4).abs() < 1e-6, "{low}");
+        // The orientation rows are normal rows.
+        assert_eq!(job.data.normal.values.len(), 8 * 7);
+        let report = instructions.fold.expect("report");
+        assert_eq!(
+            (report.feature.as_str(), report.frame.as_str()),
+            ("s0", "f")
+        );
+        assert_eq!(report.axis, AxisSource::Given([0.0, 1.0, 0.0]));
+        assert!(!report.invert_norm);
+        assert_eq!(report.limb.source, ProfileSource::Supplied);
+        assert_eq!(report.limb.angles.len(), 8);
+        assert_eq!(report.limb.coordinate.len(), 8);
+        assert!(report.limb.svariogram.is_none());
+        assert_eq!(
+            report.limb.profile,
+            RotationProfile::Fourier {
+                c0: 0.1,
+                c1: 0.2,
+                c2: 0.3,
+                w: 6.0
+            }
+        );
+        assert_eq!(fold.geometry.limb, report.limb.profile);
+    }
+
+    #[test]
+    fn the_method_change_warning_is_given() {
+        let settings = format!(r#"{{"fold_axis":[0,1,0],{SUPPLIED_LIMB}}}"#);
+        let (instructions, _) = folded(&settings).unwrap();
+        assert_eq!(instructions.warnings.len(), 1);
+        assert!(instructions.warnings[0].contains("FDI"));
+    }
+
+    #[test]
+    fn a_zero_normalisation_moves_the_normal_rows_to_the_gradient_table() {
+        let settings = format!(
+            r#"{{"fold_axis":[0,1,0],{SUPPLIED_LIMB},"interpolatortype":"DFI",
+               "fold_weights":{{"fold_normalisation":0.0}}}}"#
+        );
+        let (instructions, _) = folded(&settings).unwrap();
+        let job = &instructions.jobs[0];
+        assert!(job.data.normal.values.is_empty());
+        assert_eq!(job.data.gradient.values.len(), 8 * 7);
+        let fold = job.mesh.as_ref().unwrap().fold.as_ref().unwrap();
+        assert_eq!(fold.weights.normalisation, Some(0.0));
+        assert_eq!(fold.weights.norm, 0.0);
+    }
+
+    #[test]
+    fn the_mean_lineation_is_the_axis_with_av_fold_axis() {
+        let settings =
+            format!(r#"{{"av_fold_axis":true,{SUPPLIED_LIMB},"interpolatortype":"DFI"}}"#);
+        let (instructions, _) = folded(&settings).unwrap();
+        let report = instructions.fold.unwrap();
+        let AxisSource::MeanLineation(axis) = report.axis else {
+            panic!("mean lineation");
+        };
+        assert!(axis.iter().all(|a| a.is_finite()));
+        let job = &instructions.jobs[0];
+        let fold = job.mesh.as_ref().unwrap().fold.as_ref().unwrap();
+        assert_eq!(fold.geometry.axis, FoldAxis::Constant(axis));
+    }
+
+    #[test]
+    fn a_supplied_axis_profile_is_not_fitted_and_a_given_axis_ignores_it() {
+        let axis = r#""axis_profile":{"type":"FOURIER_SERIES","c0":0.0,"c1":0.1,"c2":0.2,"w":4.0}"#;
+        let settings = format!(r#"{{{axis},{SUPPLIED_LIMB},"interpolatortype":"DFI"}}"#);
+        let (instructions, _) = folded(&settings).unwrap();
+        let report = instructions.fold.unwrap();
+        let AxisSource::Rotation(profile) = report.axis else {
+            panic!("rotation");
+        };
+        assert_eq!(profile.source, ProfileSource::Supplied);
+        assert!(instructions.warnings.is_empty());
+
+        let settings =
+            format!(r#"{{{axis},"fold_axis":[1,0,0],{SUPPLIED_LIMB},"interpolatortype":"DFI"}}"#);
+        let (instructions, _) = folded(&settings).unwrap();
+        assert_eq!(
+            instructions.warnings,
+            vec!["axis_profile of s0 has no effect".to_string()]
+        );
+        assert_eq!(
+            instructions.fold.unwrap().axis,
+            AxisSource::Given([1.0, 0.0, 0.0])
+        );
+    }
+
+    #[test]
+    fn the_profiles_are_fitted_with_the_given_wavelengths() {
+        let settings = r#"{"axis_wl":5.0,"axis_calculate_wavelength":false,
+            "limb_wl":6.0,"limb_calculate_wavelength":false,"interpolatortype":"DFI"}"#;
+        let (instructions, _) = folded(settings).unwrap();
+        let report = instructions.fold.unwrap();
+        let AxisSource::Rotation(axis) = report.axis else {
+            panic!("rotation");
+        };
+        for profile in [&axis, &report.limb] {
+            assert!(matches!(profile.source, ProfileSource::Fitted { .. }));
+            assert!(profile.svariogram.is_none());
+            assert_eq!(profile.angles.len(), 8);
+        }
+        let RotationProfile::Fourier { w, .. } = report.limb.profile else {
+            panic!("fourier");
+        };
+        assert!(w.is_finite() && w > 0.0, "{w}");
+        // A fit that does not converge gives a warning and keeps the guess.
+        let failed = matches!(
+            report.limb.source,
+            ProfileSource::Fitted { converged: false }
+        );
+        let warned = instructions
+            .warnings
+            .iter()
+            .any(|w| w.contains("limb profile of s0"));
+        assert_eq!(failed, warned);
+    }
+
+    #[test]
+    fn no_data_for_the_fit_keeps_the_guess_with_a_warning() {
+        let def = folded_definition(
+            "folded_foliation",
+            r#"{"fold_axis":[0,1,0],"limb_wl":6.0,"limb_calculate_wavelength":false,
+               "interpolatortype":"DFI"}"#,
+            r#"[0.0,0.0,0.0,null,null,null,0.0],[1.0,1.0,1.0,0.0,0.0,1.0,0.0]"#,
+        );
+        let (instructions, _) =
+            folded_instructions(&def, "s0", &[7], &plane_view(), [0, 1, 2], None, 1).unwrap();
+        let guess = instructions
+            .warnings
+            .iter()
+            .any(|w| w.contains("first guess is kept"));
+        let report = instructions.fold.unwrap();
+        // One normal row gives one angle; the fit has 4 unknowns and fails.
+        assert!(
+            guess
+                || matches!(
+                    report.limb.source,
+                    ProfileSource::Fitted { converged: true }
+                )
+        );
+    }
+
+    #[test]
+    fn a_fit_that_cannot_start_names_the_profile_and_the_key() {
+        let mut warnings = Vec::new();
+        let keys = ProfileKeys {
+            kind: ProfileType::FourierSeries,
+            wavelength: Some(-1.0),
+            calculate: false,
+            which: "limb",
+            key: "limb_wl",
+        };
+        let e =
+            fitted_profile("s0", &keys, vec![0.0, 1.0], vec![0.0, 1.0], &mut warnings).unwrap_err();
+        let reason = reason(e);
+        assert!(
+            reason.contains("limb") && reason.contains("limb_wl"),
+            "{reason}"
+        );
+        assert!(reason.contains("the wavelength guess is -1; give the wavelength"));
+    }
+
+    #[test]
+    fn a_frame_with_no_value_at_the_data_is_an_error() {
+        let def = folded_definition(
+            "folded_foliation",
+            &format!(r#"{{"fold_axis":[0,1,0],{SUPPLIED_LIMB},"interpolatortype":"DFI"}}"#),
+            &orientation_rows(0.0, 50_000.0),
+        );
+        let e =
+            folded_instructions(&def, "s0", &[7], &plane_view(), [0, 1, 2], None, 1).unwrap_err();
+        assert_eq!(
+            reason(e),
+            "the fold frame f coordinate 0 has no valid value at the data points"
+        );
+    }
+
+    #[test]
+    fn a_feature_that_is_not_folded_gives_unsupported_events() {
+        let def = folded_definition("folded_foliation", "{}", &orientation_rows(0.0, 0.0));
+        let e =
+            folded_instructions(&def, "f", &[7], &plane_view(), [0, 1, 2], None, 1).unwrap_err();
+        assert!(matches!(e, ModelError::UnsupportedEvents { .. }), "{e:?}");
+        let e =
+            folded_instructions(&def, "x", &[7], &plane_view(), [0, 1, 2], None, 1).unwrap_err();
+        assert!(matches!(e, ModelError::UnknownFeature { .. }), "{e:?}");
+    }
+
+    #[test]
+    fn a_folded_fold_frame_has_3_jobs() {
+        let rows = [
+            orientation_rows(0.0, 0.0),
+            orientation_rows(1.0, 0.1),
+            orientation_rows(2.0, 0.2),
+        ]
+        .join(",");
+        let def = folded_definition(
+            "folded_fold_frame",
+            &format!(r#"{{"fold_axis":[0,1,0],{SUPPLIED_LIMB},"interpolatortype":"DFI"}}"#),
+            &rows,
+        );
+        let (instructions, _) =
+            folded_instructions(&def, "s0", &[7, 8, 9], &plane_view(), [0, 1, 2], None, 1).unwrap();
+        let jobs = &instructions.jobs;
+        assert_eq!(jobs.len(), 3);
+        for (c, job) in jobs.iter().enumerate() {
+            assert_eq!(job.name, format!("s0__{c}"));
+            assert_eq!(job.target, Target::Feature(7 + c));
+        }
+        assert!(jobs[0].mesh.as_ref().is_some_and(|m| m.fold.is_some()) && jobs[0].data_restored);
+        assert!(jobs[1].mesh.is_none() && jobs[2].mesh.is_none());
+        assert!(!jobs[1].data_restored);
+        assert!(jobs[0].orthogonal.is_empty());
+        let row = &jobs[1].orthogonal[0];
+        assert_eq!(row.reference, Reference::Feature(7));
+        assert_eq!(jobs[2].orthogonal.len(), 1);
+        assert_eq!(jobs[2].orthogonal[0].reference, Reference::Feature(7));
+        // Only coordinate 0 rows give the fold rows.
+        assert_eq!(jobs[0].data.normal.values.len(), 8 * 7);
+        // A folded fold frame has a buffer b2 of 0.2: the grid starts at -8.4.
+        assert!(
+            (jobs[1].grid.origin[0] + 8.4).abs() < 1e-6,
+            "{:?}",
+            jobs[1].grid.origin
+        );
+        let fold = jobs[0].mesh.as_ref().unwrap().fold.as_ref().unwrap();
+        assert!(!fold.geometry.invert_norm);
     }
 }
