@@ -1,0 +1,10 @@
+{
+  "spec": "027-native-surfaces-block-model",
+  "worktree": "/Users/lgrose/dev/LoopStructural-rs-027",
+  "branch": "feat/027-native-surfaces-block-model",
+  "review_mode": "wave",
+  "start_commit": "723ef28356d553ffb37d439476718cccb4cb82d4",
+  "waves": [],
+  "runs": {},
+  "findings": { "found": 0, "rejected": 0, "dropped": 0, "fixed": 0, "open_minor": [] }
+}
