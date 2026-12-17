@@ -300,6 +300,35 @@ fn groups_onlap_entry_of_the_older_group_gives_an_onlap() {
 }
 
 #[test]
+#[ignore = "spec 020 converter defect: an onlap entry on the younger group (rules R3 and R5, keep_groups) drops the units of that group; see specs/026-native-domain-faults-regions/verification.md"]
+fn groups_onlap_entry_of_the_younger_group_gives_an_onlap() {
+    // The pattern of tests/data/onlap_domain with no domain fault. `old` keeps the part below
+    // the value 2 of `young`, so the cut rule makes `old` the older group. The onlap entry is
+    // on `young`. Python keeps the units of both groups. The converter today makes `young` a
+    // free feature and drops the unit `up`.
+    let body = "\x20 stratigraphic_column:
+    elements:
+    - {name: lo, id: 1, min_value: 0.0, max_value: 10.0, thickness: 10.0}
+    - {name: marker, unconformity_type: erode}
+    - {name: up, id: 2, min_value: 0.0, max_value: 5.0, thickness: 5.0}
+    group_mapping: {Group_0: young, Group_1: old}
+  features:
+  - {kind: foliation, name: young}
+  - kind: foliation
+    name: old
+    cut_by: [{feature: young, keep: below, value: 2.0}]
+  unconformities:
+  - {feature: young, type: onlap, value: 2.0}
+";
+    let c = convert_ok(body);
+    assert_eq!(group_names(&c), ["old", "young"]);
+    assert_eq!(unit_names(&c), ["lo", "up"]);
+    let list = unconformities(&c);
+    assert_eq!(list.len(), 1);
+    assert_eq!(list[0].kind, ContactType::Onlap);
+}
+
+#[test]
 fn groups_no_unconformity_makes_a_free_feature() {
     let c = convert_ok(TWO_GROUPS);
     // The younger group is a free feature and its units are dropped.

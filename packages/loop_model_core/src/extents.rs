@@ -176,7 +176,9 @@ pub(crate) fn steps_of(entry: &FaultEntry) -> usize {
 }
 
 /// Set the regions of each foliation, domain fault and fault of `recipe` that is not in
-/// `blocked` and has a field, with no region frames. See `apply_extents_framed`.
+/// `blocked` and has a field, with no region frames. See `apply_extents_framed`. Only the
+/// unit tests use it.
+#[cfg(test)]
 pub(crate) fn apply_extents(
     recipe: &Recipe,
     blocked: &BTreeSet<String>,
@@ -444,7 +446,8 @@ fn same_regions(a: &[Region], b: &[Region]) -> bool {
 }
 
 /// Set the profile, displacement and steps of the faults `names` from the recipe, with no
-/// region frames. See `refresh_faults_framed`.
+/// region frames. See `refresh_faults_framed`. Only the unit tests use it.
+#[cfg(test)]
 pub(crate) fn refresh_faults(
     recipe: &Recipe,
     names: &[String],

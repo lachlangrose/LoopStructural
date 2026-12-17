@@ -27,7 +27,7 @@ pub(crate) use profile::profile_of;
 use rows::{data_tables, grid_inputs, mesh_inputs};
 use settings::{CheckedSettings, SharedSettings, check_shared, solve_settings};
 use std::collections::BTreeSet;
-use support::{mesh_job, support_geometry};
+use support::{base_support_geometry, mesh_job, support_geometry};
 
 /// The settings of a foliation that has no `settings` key.
 const NO_SETTINGS: ScalarSettings = ScalarSettings {
@@ -307,6 +307,9 @@ pub(crate) struct ScalarView<'a> {
     pub settings: Option<&'a ScalarSettings>,
     /// The `fold` key. A domain fault has none.
     pub fold: Option<&'a FoldBlock>,
+    /// True if the support has the domain growth (a foliation). Python builds a domain fault
+    /// with no `domain` build argument, so its support is the base grid only.
+    pub domain: bool,
 }
 
 /// Return the view of a foliation or a domain fault that the model can build.
@@ -334,6 +337,7 @@ pub(crate) fn buildable_scalar<'a>(
             name: &entry.name,
             settings: entry.settings.as_ref(),
             fold: None,
+            domain: false,
         });
     }
     let entry = buildable_foliation(def, feature)?;
@@ -341,6 +345,7 @@ pub(crate) fn buildable_scalar<'a>(
         name: &entry.name,
         settings: entry.settings.as_ref(),
         fold: entry.fold.as_ref(),
+        domain: true,
     })
 }
 
@@ -456,7 +461,12 @@ pub(crate) fn make_job(
         ))
     };
     let frame = RigidTransform::from_optional(bbox.local_origin, bbox.local_rotation)?;
-    let support = support_geometry(bbox, buffer, nelements, faults).map_err(support_error)?;
+    let support = if view.domain {
+        support_geometry(bbox, buffer, nelements, faults)
+    } else {
+        base_support_geometry(bbox, buffer, nelements)
+    }
+    .map_err(support_error)?;
     let (data, excluded) = data_tables(feature, &def.prepared_data(feature)?, frame.as_ref())?;
 
     let bbox_nodes = |nodes: usize| solve_settings(kwargs, settings.tol, bbox, order, nodes);
@@ -484,6 +494,11 @@ pub(crate) fn make_job(
             (placeholder, Some(mesh), inputs, solver_settings)
         }
     };
+    let mut solver_settings = solver_settings;
+    // Python gives a domain fault the `tol` of its settings only: there is no model default.
+    if !view.domain && settings.tol.is_none() {
+        solver_settings.retain(|(name, _)| name != "tol");
+    }
     inputs.ridge_factor = Some(1e-8);
     inputs.settings = solver_settings;
 

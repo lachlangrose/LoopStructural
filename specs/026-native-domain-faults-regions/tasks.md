@@ -178,7 +178,7 @@
     SC-004: a data edit of D gives 1 solved feature (D) and new extents; a crop or region edit of F gives 0 solves; a region edit of X gives 1 solve for each feature that X acts on and none of X; a new solve of D (data edit) when D crops X solves the features that X acts on (US3 scenario 4).
     SC-007: save and load give 0 solves, identical unit ids, the same point and vector of the F entry, each value within 1e-8 x 1000. A fields file with no `regions` key loads and sets the frame from the loaded fields.
 
-- [ ] T015 [US4] [M] Save and load the domain faults and the region frames (plan D10, OP12); fix the impact if a T014 test shows a need (plan D11).
+- [x] T015 [US4] [M] Save and load the domain faults and the region frames (plan D10, OP12); fix the impact if a T014 test shows a need (plan D11).
   - Files: `packages/loop_model_core/src/fields_file.rs`, `packages/loop_model_core/src/load.rs`, `packages/loop_model_core/src/api.rs`, `packages/loop_model_core/src/impact.rs`
   - Needs: T008, T012, T014
   - Wave: 7
@@ -214,7 +214,7 @@
   - Context: `make_instruction_fixtures.py`: add `"an_domain_fault": "<domain fault name>"` to `CASES` (`_native_build.make_job` accepts the plain builder of a domain fault), and the domain fault of `onlap_domain` if the script can load that model. Run only the new names (the `build(name)` dispatch); other fixtures must not change.
     `make_onlap_domain.py` (numpy docstrings, type hints): build `onlap_domain` with `tests/fault_evaluation/models.py`, write `recipe.yaml` (`to_recipe_dict(data_reference="data.csv")`), `data.csv`, and `reference.npz` with the 166 `points`, `model_ids` and the value of each feature at the points, from `tests/fault_evaluation/data/onlap_domain.npz`, into `packages/loop_model_core/tests/data/onlap_domain/`.
 
-- [ ] T019 [US1] [M] Golden test of the domain fault cases: instructions, unit ids, values, no Python (FR-002, FR-014; SC-001, SC-002, SC-003, SC-008).
+- [x] T019 [US1] [M] Golden test of the domain fault cases: instructions, unit ids, values, no Python (FR-002, FR-014; SC-001, SC-002, SC-003, SC-008).
   - Files: `packages/loop_model_core/tests/golden_domain_fault.rs`
   - Needs: T008, T016, T018
   - Wave: 7
@@ -231,7 +231,7 @@
   - Done when: `cargo test --release --test golden_regions` passes in `packages/loop_model_core`.
   - Context: Pattern of `tests/golden_splay_fault.rs`. Compare only the points inside the support of each region source (FR-007 difference 2) and farther than 1e-3 x the largest box side from a boundary. The region with no point and no vector: the engine point comes from FR-009, Python from the first query point below 0 (FR-007 difference 1): compare the values only where the source has a value. Tolerance rule: do not change a tolerance; report numbers.
 
-- [ ] T023 [US2] [M] Fix the 2 Python region bugs, then regenerate `an_regions` with no patch and with an `everywhere` entry (managing session answer, 2026-12-18).
+- [x] T023 [US2] [M] Fix the 2 Python region bugs, then regenerate `an_regions` with no patch and with an `everywhere` entry (managing session answer, 2026-12-18).
   - Files: `LoopStructural/modelling/core/_recipe_loader.py`, `LoopStructural/utils/regions.py`, `tests/unit/modelling/test_region_loader_026.py`, `tests/model_golden/analytic.py`, `tests/model_golden/cases/an_regions/`
   - Needs: T012, T017
   - Wave: 7
@@ -253,7 +253,7 @@
   - Needs: T001, T002, T003, T004, T005, T006, T007, T008, T009, T010, T011, T012, T013, T014, T015, T016, T017, T018, T019, T020, T021, T023
   - Wave: 10
   - Done when: `verification.md` has the results of: in `packages/loop_model_core` `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings` (also `--features parallel`), `cargo test --release --no-fail-fast` and `cargo test --release --features parallel --no-fail-fast`; in `packages/loop_interpolation_core` `cargo test --release --no-fail-fast`; from the root `ruff check LoopStructural packages`, `.venv/bin/python -m pytest packages/loop_interpolation/tests`, `.venv/bin/python -m pytest tests/model_golden`; each FR and SC with its test; no new failure against `baseline.md`.
-  - Context: Use the form of `specs/025-native-fold/verification.md`. Name the final commit. Update the 026 row of `specs/README.md` (built on `feat/026-native-domain-faults-regions`). List each task marked `[!]` with its reason.
+  - Context: Use the form of `specs/025-native-fold/verification.md`. Name the final commit. Update the 026 row of `specs/README.md` (built on `feat/026-native-domain-faults-regions`). List each task marked `[!]` with its reason. Also record (orchestrator, 2026-12-18): (1) a section "Possible spec 020 defects": onlap_domain is ignored; the converter returns no error but gives the note "group group_0 has no unconformity to the group below: it becomes a free feature and its units are dropped: unit_0_high, unit_0_low"; cause: `age_order` (rule R3) makes group_1 older from its cut `keep: below` of group_0, and `keep_groups` (rule R5, examples/convert_recipe/convert.rs about line 870, `entry_of(&below.feature, Onlap)`) accepts an onlap entry only on the lower group, but the entry is on group_0, the younger group; 59 of 158 compared ids differ at the 166 points; a recipe with the same onlap pattern and no domain fault fails the same way: the ignored test `groups_onlap_entry_of_the_younger_group_gives_an_onlap` in tests/convert_v2.rs waits for the fix. (2) The two Python fixes (T023, commit daf87ae5): `_region` converts point and vector with `np.asarray(..., dtype=float)`; `RegionEverywhere` has `feature=None`; an_regions made again with no patch and with an `everywhere` entry. (3) Engine fixes found by T019 that match Python: a domain fault support has no domain growth (Python has no `domain` build argument), and a domain fault with no `tol` gets no `tol` solver setting. (4) tests/fault_evaluation/test_native_field.py::test_unconformity_region_uses_native_path fails with and without the T023 change (not in baseline.md): check it at the start commit and report it. (5) The v3 recipe cache of tests/common/v3.rs is keyed by the converter hash and the case name only: a changed v2 recipe needs its cache folder in target/tmp/v3 removed.
 
 ## Wave table
 

@@ -43,7 +43,7 @@
     },
     {
       "wave": 7,
-      "base": null,
+      "base": "b08acec03f0c0d9867420f07812ef6dedb85933f",
       "commit": null,
       "review": null
     }
@@ -154,6 +154,24 @@
         "model": "sonnet",
         "result": "blocked: 3 test failures outside Files, fixed by orchestrator"
       }
+    ],
+    "T015": [
+      {
+        "model": "sonnet",
+        "result": "pass (dead-code wrappers made cfg(test) by orchestrator)"
+      }
+    ],
+    "T019": [
+      {
+        "model": "sonnet",
+        "result": "blocked: 2 engine differences fixed by orchestrator; onlap_domain ignored (manager answer, option a)"
+      }
+    ],
+    "T023": [
+      {
+        "model": "sonnet",
+        "result": "pass (fixtures and old bug test fixed by orchestrator)"
+      }
     ]
   },
   "findings": {
@@ -169,7 +187,8 @@
       "wave 4: set_relations doc comment line not wrapped",
       "sc011_a_p2 test takes ~22 min in a debug build (T008 must keep it practical)",
       "blocked_features propagation counts an everywhere entry with a feature; region_block_reasons skips it (instructions/mod.rs:284)",
-      "no unit test of lookup_order/bottom_groups with non-empty paths (T008)"
+      "no unit test of lookup_order/bottom_groups with non-empty paths (T008)",
+      "tests/common/v3.rs cache is keyed by converter hash and case name only; a changed v2 recipe uses a stale cache"
     ]
   }
 }

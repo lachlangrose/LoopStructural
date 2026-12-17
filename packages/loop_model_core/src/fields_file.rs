@@ -1,6 +1,7 @@
 //! The file of solved fields.
 
 use crate::error::ModelError;
+use crate::region_frame::RegionFrame;
 use npyz::WriterBuilder;
 use serde::Deserialize;
 use serde::de::IgnoredAny;
@@ -84,6 +85,9 @@ pub struct SolvedFields {
     pub fields: Vec<SolvedField>,
     /// The fold state of each folded feature, by the name of its field.
     pub folds: BTreeMap<String, SavedFold>,
+    /// The frames of the `positive` and `negative` region entries, by feature name and entry
+    /// index. A file with no `regions` key gives an empty map.
+    pub regions: BTreeMap<String, BTreeMap<usize, RegionFrame>>,
 }
 
 /// Make the error of a bad file.
@@ -436,6 +440,76 @@ fn fold_info(name: &str, fold: &SavedFold, path: &Path) -> Result<Value, ModelEr
     }))
 }
 
+/// Make the metadata of the region frames. The numbers must be finite, as JSON has no other
+/// number.
+fn regions_info(
+    regions: &BTreeMap<String, BTreeMap<usize, RegionFrame>>,
+    path: &Path,
+) -> Result<Value, ModelError> {
+    let mut features = serde_json::Map::new();
+    for (name, entries) in regions {
+        let mut frames = serde_json::Map::new();
+        for (index, frame) in entries {
+            if !frame
+                .point
+                .iter()
+                .chain(&frame.vector)
+                .all(|v| v.is_finite())
+            {
+                return Err(bad(
+                    path,
+                    format!("the region frame {index} of {name} is not finite"),
+                ));
+            }
+            frames.insert(
+                index.to_string(),
+                json!({ "point": frame.point, "vector": frame.vector }),
+            );
+        }
+        features.insert(name.clone(), Value::Object(frames));
+    }
+    Ok(Value::Object(features))
+}
+
+/// Read the metadata of the region frames. A missing key gives no frames.
+fn read_regions(
+    metadata: &Value,
+    path: &Path,
+) -> Result<BTreeMap<String, BTreeMap<usize, RegionFrame>>, ModelError> {
+    let mut regions = BTreeMap::new();
+    let features = match metadata.get("regions") {
+        None | Some(Value::Null) => return Ok(regions),
+        Some(Value::Object(features)) => features,
+        Some(_) => return Err(bad(path, "regions is not an object")),
+    };
+    for (name, entries) in features {
+        let entries = entries
+            .as_object()
+            .ok_or_else(|| bad(path, format!("the regions of {name} are not an object")))?;
+        let mut frames = BTreeMap::new();
+        for (index, frame) in entries {
+            let wrong = || {
+                bad(
+                    path,
+                    format!("the region frame {index} of {name} is not valid"),
+                )
+            };
+            let triple = |key: &str| -> Option<[f64; 3]> {
+                let list = frame.get(key)?.as_array()?;
+                let [x, y, z] = list.as_slice() else {
+                    return None;
+                };
+                Some([x.as_f64()?, y.as_f64()?, z.as_f64()?])
+            };
+            let index: usize = index.parse().map_err(|_| wrong())?;
+            let (point, vector) = triple("point").zip(triple("vector")).ok_or_else(wrong)?;
+            frames.insert(index, RegionFrame { point, vector });
+        }
+        regions.insert(name.clone(), frames);
+    }
+    Ok(regions)
+}
+
 /// Make the metadata of one field.
 fn field_info(field: &SolvedField, path: &Path) -> Result<Value, ModelError> {
     let name = &field.name;
@@ -503,6 +577,34 @@ pub fn write_solved_fields(
     fields: &[SolvedField],
     folds: &BTreeMap<String, SavedFold>,
 ) -> Result<(), ModelError> {
+    write_file(path, digest, fields, folds, None)
+}
+
+/// Write a fields file with the region frames of `fields`. It is [`write_solved_fields`] with
+/// the key `regions`, which holds the frames of the `positive` and `negative` region entries
+/// by feature name and entry index. The frames must be finite.
+pub fn write_solved_fields_full(
+    path: &Path,
+    digest: &str,
+    fields: &SolvedFields,
+) -> Result<(), ModelError> {
+    write_file(
+        path,
+        digest,
+        &fields.fields,
+        &fields.folds,
+        Some(&fields.regions),
+    )
+}
+
+/// Write a fields file. `regions` is `None` where the file has no `regions` key.
+fn write_file(
+    path: &Path,
+    digest: &str,
+    fields: &[SolvedField],
+    folds: &BTreeMap<String, SavedFold>,
+    regions: Option<&BTreeMap<String, BTreeMap<usize, RegionFrame>>>,
+) -> Result<(), ModelError> {
     let mut infos = serde_json::Map::new();
     for field in fields {
         infos.insert(field.name.clone(), field_info(field, path)?);
@@ -511,13 +613,16 @@ pub fn write_solved_fields(
     for (name, fold) in folds {
         fold_infos.insert(name.clone(), fold_info(name, fold, path)?);
     }
-    let metadata = json!({
+    let mut metadata = json!({
         "schema": "LoopStructural.SolvedFields",
         "version": 1,
         "recipe_sha256": digest,
         "fields": infos,
         "folds": fold_infos,
     });
+    if let Some(regions) = regions {
+        metadata["regions"] = regions_info(regions, path)?;
+    }
     let mut text = metadata.to_string();
     // Put the parameters of each profile in their place, in their own order.
     for fold in folds.values() {
@@ -654,5 +759,10 @@ pub fn load_solved_fields(path: &Path, recipe_digest: &str) -> Result<SolvedFiel
         }
         Some(_) => return Err(bad(path, "folds is not an object")),
     }
-    Ok(SolvedFields { fields, folds })
+    let regions = read_regions(&metadata, path)?;
+    Ok(SolvedFields {
+        fields,
+        folds,
+        regions,
+    })
 }

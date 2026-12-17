@@ -73,7 +73,7 @@ mod engine {
     };
     use crate::fault::Region;
     use crate::fields_file::{
-        FieldGrid, FieldSupport, SavedFold, SolvedField, write_solved_fields,
+        FieldGrid, FieldSupport, SavedFold, SolvedField, SolvedFields, write_solved_fields_full,
     };
     use crate::groups::snapshot_groups;
     use crate::history::closure::fault_closure;
@@ -472,10 +472,12 @@ mod engine {
                 engine.committed.fault_indices = loaded.fault_indices.clone();
                 engine.committed.frame_slots = loaded.frame_slots.clone();
                 engine.committed.folds = loaded.folds.clone();
+                engine.committed.region_frames = loaded.region_frames.clone();
                 engine.indices = loaded.indices;
                 engine.fault_indices = loaded.fault_indices;
                 engine.frame_slots = loaded.frame_slots;
                 engine.folds = loaded.folds;
+                engine.region_frames = loaded.region_frames;
             }
             Ok(engine)
         }
@@ -719,6 +721,11 @@ mod engine {
         /// base restrictions, also for a model built with a `JobSource`.
         pub fn save_with_fields(&self, path: &std::path::Path) -> Result<(), ModelError> {
             let (fields, folds) = self.solved_fields()?;
+            let solved = SolvedFields {
+                fields,
+                folds,
+                regions: self.region_frames.clone(),
+            };
             self.save(path)?;
             let fail = |reason: String| ModelError::Recipe {
                 path: path.display().to_string(),
@@ -734,7 +741,7 @@ mod engine {
             // A reader must not see an incomplete file. Each save has its own name.
             let tag = RandomState::new().hash_one(std::process::id());
             let temp = path.with_file_name(format!(".{stem}.fields.npz.{tag:016x}.tmp"));
-            let written = write_solved_fields(&temp, &digest, &fields, &folds).and_then(|()| {
+            let written = write_solved_fields_full(&temp, &digest, &solved).and_then(|()| {
                 std::fs::rename(&temp, &target)
                     .map_err(|e| fail(format!("the fields file cannot be written: {e}")))
             });
@@ -1586,6 +1593,10 @@ mod engine {
                     )
                     .map_err(|e| name_feature(e, name))?;
                 }
+                // A blocked or removed holder, and a holder with no field, has no frames. Thus
+                // a save writes no frame that is out of date.
+                self.region_frames
+                    .retain(|n, _| holders.contains(n) || fault_indices.contains_key(n));
                 refresh_faults_framed(
                     &recipe,
                     &names,
