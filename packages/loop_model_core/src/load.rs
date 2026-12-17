@@ -1035,7 +1035,12 @@ pub(crate) fn model_from_fields(
                 Some(frame) => *frame,
                 // `apply_extents_framed` drops a holder that has no frame.
                 None if !source_loaded => continue,
-                None => region_frame(def, &model, &indices, &fault_indices, name, i, entry)?,
+                // A frame that cannot be set is not a load error. The holder gets no frame
+                // for this entry, as for a source that is not loaded.
+                None => match region_frame(def, &model, &indices, &fault_indices, name, i, entry) {
+                    Ok(frame) => frame,
+                    Err(_) => continue,
+                },
             };
             found.insert(i, frame);
         }

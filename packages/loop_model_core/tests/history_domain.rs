@@ -499,3 +499,42 @@ fn s1_fold_in_the_other_list_does_not_count() {
     assert_eq!(fold_frame_of(&loaded, "g1").as_deref(), Some("s1"));
     assert_eq!(fold_frame_of(&loaded, "g2").as_deref(), Some("s2"));
 }
+
+#[test]
+fn s1_unit_after_the_event_with_no_unconformity_is_an_error() {
+    // The unit c is younger than the event D, which ends the lists. The units b and c would
+    // be in two groups with no contact between them.
+    for c in [
+        json!({"kind": "unit", "name": "c", "thickness": 10.0}),
+        group_unit("c", "g3", false),
+    ] {
+        let history = vec![
+            group_unit("a", "g1", false),
+            group_unit("b", "g2", false),
+            domain("D", &["a"], &["b"]),
+            c,
+        ];
+        assert_load_error(
+            history,
+            vec![domain_feature("D")],
+            &["a", "b", "c"],
+            &["D", "'b'", "'c'", "unconformity"],
+        );
+    }
+}
+
+#[test]
+fn s1_group_with_a_default_name_is_found_by_that_name() {
+    // The group block has no `name`: the group takes the name of its first unit. A list that
+    // names the group has all units of the group.
+    let history = vec![
+        json!({"kind": "unit", "name": "a", "thickness": 10.0, "group": {"feature": "g1"}}),
+        json!({"kind": "unit", "name": "a2", "thickness": 10.0}),
+        group_unit("b", "g2", false),
+        domain("D", &["a"], &["b"]),
+    ];
+    let g1 = json!({"kind": "foliation", "name": "g1"});
+    let loaded = model(history, vec![domain_feature("D"), g1], &["a", "a2", "b"]);
+    assert_eq!(cuts_of(&loaded, "g1"), [crop("D", Keep::Above)]);
+    assert_eq!(cuts_of(&loaded, "g2"), [crop("D", Keep::Below)]);
+}

@@ -310,19 +310,20 @@ fn item_indexes(
     items: &BTreeSet<&str>,
 ) -> Option<Vec<usize>> {
     let older = &history[..at];
-    if let Some(i) = older
-        .iter()
-        .position(|e| event_name_of(e).is_some_and(|n| n == item))
-    {
-        return Some(vec![i]);
-    }
+    // A group name comes first: a group block with no `name` has the name of its first unit.
     let first = older.iter().position(|e| match e {
         HistoryEvent::Unit(u) => u
             .group
             .as_ref()
             .is_some_and(|b| b.name.as_deref().unwrap_or(&u.name) == item),
         _ => false,
-    })?;
+    });
+    let Some(first) = first else {
+        let i = older
+            .iter()
+            .position(|e| event_name_of(e).is_some_and(|n| n == item))?;
+        return Some(vec![i]);
+    };
     let mut found = vec![first];
     for (j, e) in older.iter().enumerate().skip(first + 1) {
         match e {
@@ -701,8 +702,14 @@ fn split_groups(
             HistoryEvent::Basement(_) => {}
             HistoryEvent::Unit(u) => {
                 // The end of a list ends a group. So does a crop of a domain fault on each side.
+                // A unit that is younger than the domain fault event that ended the lists does
+                // not end the group: the event lies between the units, and this is an error.
                 let splits = groups.last().filter(|_| open).is_some_and(|group| {
-                    group.path != paths[i] || splits_by_crops(history, declared, group, u)
+                    let after_event = pending.is_some()
+                        && group.path.len() > paths[i].len()
+                        && group.path.starts_with(&paths[i]);
+                    !after_event
+                        && (group.path != paths[i] || splits_by_crops(history, declared, group, u))
                 });
                 match groups.last_mut() {
                     Some(group) if open && !splits => {

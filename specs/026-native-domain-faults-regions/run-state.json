@@ -222,7 +222,7 @@
     "found": 6,
     "rejected": 0,
     "dropped": 0,
-    "fixed": 2,
+    "fixed": 6,
     "open_minor": [
       "wave 2: mesh/field.rs value_extended clamp can panic if an axis extent < 2 x shrink (use shrink.min(extent/2))",
       "wave 3: make_instruction_fixtures.py import move unrelated to T018",
@@ -233,7 +233,14 @@
       "blocked_features propagation counts an everywhere entry with a feature; region_block_reasons skips it (instructions/mod.rs:284)",
       "no unit test of lookup_order/bottom_groups with non-empty paths (T008)",
       "tests/common/v3.rs cache is keyed by converter hash and case name only; a changed v2 recipe uses a stale cache",
-      "ROADMAP step 7 row still says a regions entry or a domain fault blocks a fault (left unchanged: no other step may change)"
+      "end review minor 4: every fold event younger than the first domain fault event is an error, also one that cannot fold it (plan D1 item 5, cascade row 11); possible over-strictness"
     ]
+  },
+  "end_review": {
+    "model": "opus",
+    "verdict": "changes needed",
+    "major": 2,
+    "minor": 3,
+    "fixed": "2 major, minor 3 and 5; minor 4 recorded"
   }
 }

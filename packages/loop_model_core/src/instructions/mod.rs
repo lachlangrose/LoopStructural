@@ -129,9 +129,8 @@ fn source_reason(recipe: &Recipe, holder: &Feature, index: usize) -> Option<Stri
     if entry.kind == RegionKind::Everywhere {
         return None;
     }
-    let Some(source) = entry.feature.as_deref() else {
-        return Some("the entry has no source feature".to_string());
-    };
+    // The load of the recipe gives an error for a sign entry with no source feature.
+    let source = entry.feature.as_deref()?;
     let found = recipe
         .model
         .features

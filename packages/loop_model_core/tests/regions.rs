@@ -769,3 +769,26 @@ fn s4_outside_the_support_the_side_is_the_sign_of_the_clamped_source_value() {
     assert!(has_value(&engine, "N", p), "N must have a value at P");
     assert!(!has_value(&engine, "N", q), "N must have no value at Q");
 }
+
+#[test]
+fn s4_a_sign_entry_with_no_feature_is_a_load_error_that_names_the_entry() {
+    for kind in ["positive", "negative"] {
+        let features = [
+            plane_foliation("FLAT", 2, 500.0, json!({})),
+            holder("HOLD", json!([{"kind": "everywhere"}, {"kind": kind}])),
+        ];
+        let text = common::with_fault_events(&recipe(&features, &[]));
+        let result =
+            Model::from_recipe_str(&text, true, None, Arc::new(StandardFactory), options());
+        match result {
+            Err(ModelError::Recipe { path, .. }) => {
+                assert!(path.contains("HOLD"), "the holder is not named: {path}");
+                assert!(
+                    path.contains("regions[1]"),
+                    "the entry is not named: {path}"
+                );
+            }
+            other => panic!("a Recipe error is expected, found {:?}", other.map(|_| ())),
+        }
+    }
+}
