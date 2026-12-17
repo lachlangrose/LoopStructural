@@ -16,6 +16,12 @@
       "base": "54ebf85e",
       "commit": "7fa4e595",
       "review": "pass"
+    },
+    {
+      "wave": "7-8",
+      "base": "cdde15ee",
+      "commit": "6de3d511",
+      "review": "pass"
     }
   ],
   "runs": {
@@ -84,18 +90,41 @@
         "model": "haiku",
         "result": "pass"
       }
+    ],
+    "T012": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T013": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T014": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T021": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
     ]
   },
   "findings": {
-    "found": 4,
+    "found": 5,
     "rejected": 0,
     "dropped": 0,
-    "fixed": 0,
+    "fixed": 2,
     "open_minor": [
-      "kernel.rs edge_vertex unused; clip.rs edge_point duplicates the cut formula (weld needs bit-equal positions)",
-      "clip_surface returns empty when iso is outside the finite values, also for crossed cells (uncut values)",
       "xml_write float_text writes inf as 'inf' (no test)",
-      "write_vtp/vti always warn: intended (object name always left out, SC-009)"
+      "write_vtp/vti always warn: intended (object name always left out, SC-009)",
+      "splay region: plane-distance fallback when frame_value is NaN has no test (surfaces.rs fault_regions)"
     ]
   }
 }

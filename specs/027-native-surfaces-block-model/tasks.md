@@ -196,7 +196,7 @@
     SC-005 (`#[cfg(feature = "parallel")]`, names start `sc005`): `an_fault_throw`, `ex_basic_6_unconformities_and_faults`, `an_erosional_unconformity`: build once; `set_threads(1)` and `set_threads(8)`; equal results bit for bit (compare `f64` by `to_bits`).
     SC-013: `an_fault_throw`, `an_fault_tip`, `ex_basic_6_unconformities_and_faults`, `an_erosional_unconformity`, measure of OP2 (trilinear of the 8 corner values from `evaluate_fault_frame`/`evaluate_feature` in the cell of the triangle centroid): 0 crossing triangles; kept side >= -1e-6 L; clip vertices within 1e-6 L of the zero set; `an_fault_tip` past the support edge: 0 boundary edges off the box faces. `ex_advanced_1_map_with_faults` SC-004 can fail (known OP8 of spec 020): keep the assert, report it.
 
-- [ ] T016 [P] [US5] [M] Export end to end: example, Rust round trip and second reader (plan D12; SC-009, SC-012).
+- [x] T016 [P] [US5] [M] Export end to end: example, Rust round trip and second reader (plan D12; SC-009, SC-012).
   - Files: `packages/loop_model_core/Cargo.toml`, `packages/loop_model_core/examples/export_surfaces.rs`, `packages/loop_model_core/tests/export_surfaces.rs`, `tests/native/test_vtk_export.py`
   - Needs: T004, T013
   - Wave: 9
@@ -205,7 +205,7 @@
     Rust test: SC-012: `an_erosional_unconformity` version 3 recipe (`common::v3::v3_recipe`) to files with the library calls (no Python), files exist and are not empty. SC-009: 3 cases (`an_flat_layers`, `an_fault_throw`, `an_erosional_unconformity`): write, read back with a copy of the parser of `packages/loop_io_core/tests/common/read.rs` (copy the file into this test or `#[path]` it), same vertices, triangles, cells and arrays within 1e-9 L; exactly 1 warning per write naming `value map` (block model), `colour` and `object name`.
     Python test: `pytest.importorskip("vtk")`; run `cargo run --release --example export_surfaces -- <v3 recipe> <tmp_path>` (make the v3 recipe as `tests/common/v3.rs` does, or with `cargo run --example convert_recipe`); read with `vtkXMLPolyDataReader`/`vtkXMLImageDataReader` and compare with `expected.npz` (1e-9 L). Numpy docstrings, type hints.
 
-- [ ] T018 [P] [US3] [M] Write the timing tests (SC-006 to SC-008), marked `#[ignore]`.
+- [x] T018 [P] [US3] [M] Write the timing tests (SC-006 to SC-008), marked `#[ignore]`.
   - Files: `packages/loop_model_core/tests/surface_timing.rs`
   - Needs: T013
   - Wave: 9
