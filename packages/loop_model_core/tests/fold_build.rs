@@ -782,6 +782,8 @@ mod s5 {
     use loop_common_core::interpolator::Interpolator;
     use loop_interpolation_core::StandardFactory;
     use loop_model_core::api::{LoadOptions, Model, UpdateReport};
+    use loop_model_core::data::{CellValue, DataTarget};
+    use loop_model_core::edit::{Edit, RowEdit, SettingsBlock};
     use loop_model_core::error::ModelError;
     use loop_model_core::{AxisSource, ProfileSource};
     use serde_json::{Value, json};
@@ -1112,12 +1114,6 @@ mod s5 {
         }
     }
 
-    fn norm_of(root: &Value) -> f64 {
-        let (engine, _) = updated(root);
-        let fold = engine.fold_instructions("s0").expect("instructions");
-        mesh_fold(&fold.jobs[0]).weights.norm
-    }
-
     // ---- story 1 ----
 
     /// Scenario 1, FR-001: the frame is the analytic frame and `s1` is built before `s0`.
@@ -1345,10 +1341,15 @@ mod s5 {
     /// FR-004: `P1_CN` gives `Instructions` that names `s0` and `P1_CN`.
     #[test]
     fn s5_p1_cn_is_an_instructions_error() {
-        let root = with_settings(fold_root(), "s0", json!({"interpolatortype": "P1_CN"}));
-        let mut engine = engine(&root);
-        // The update may report the error or skip the feature: the frame is built.
-        let _ = engine.update();
+        let (mut engine, _) = updated(&fold_root());
+        engine
+            .edit(Edit::Setting {
+                feature: "s0".into(),
+                block: SettingsBlock::Main,
+                key: "interpolatortype".into(),
+                value: Some(json!("P1_CN")),
+            })
+            .expect("edit");
         expect_instructions(engine.fold_instructions("s0"), "s0", "P1_CN");
     }
 
@@ -1357,20 +1358,31 @@ mod s5 {
     /// coordinate.
     #[test]
     fn s5_a_frame_with_no_value_at_the_data_is_an_instructions_error() {
-        let mut root = fold_root();
-        let rows = root["model"]["features"]
-            .as_array_mut()
+        let root = fold_root();
+        let rows: Vec<f64> = root["model"]["features"]
+            .as_array()
             .expect("features")
-            .iter_mut()
+            .iter()
             .find(|f| f["name"] == "s0")
             .expect("s0")["data_source"]["dataframe"]["data"]
-            .as_array_mut()
-            .expect("rows");
-        for row in rows {
-            row[0] = json!(row[0].as_f64().expect("x") + 50_000.0);
+            .as_array()
+            .expect("rows")
+            .iter()
+            .map(|row| row[0].as_f64().expect("x"))
+            .collect();
+        let (mut engine, _) = updated(&root);
+        for (row, x) in rows.into_iter().enumerate() {
+            engine
+                .edit(Edit::Data {
+                    target: DataTarget::Feature("s0".into()),
+                    rows: RowEdit::Set {
+                        row,
+                        column: "X".into(),
+                        value: CellValue::Float(x + 50_000.0),
+                    },
+                })
+                .expect("edit");
         }
-        let mut engine = engine(&root);
-        let _ = engine.update();
         expect_instructions(
             engine.fold_instructions("s0"),
             "s0",
@@ -1468,13 +1480,18 @@ mod s5 {
         let want = engine.fold_instructions("s0").expect("folded foliation");
 
         let mut as_foliation = folded_entry("s0", "s1");
-        let settings = as_foliation["settings"].take();
+        let mut fold_settings = as_foliation["settings"].take();
+        // The `fold` block has the keys of `FoldSettings`; the scalar settings stay in the
+        // settings of the foliation.
+        let fold_object = fold_settings.as_object_mut().expect("settings");
+        fold_object.remove("nelements");
+        fold_object.remove("interpolatortype");
         let object = as_foliation.as_object_mut().expect("entry");
         object.remove("fold_frame");
         object.insert("kind".into(), json!("foliation"));
         object.insert(
             "fold".into(),
-            json!({"fold_frame": "s1", "settings": settings}),
+            json!({"fold_frame": "s1", "settings": fold_settings}),
         );
         object.insert(
             "settings".into(),
@@ -1500,16 +1517,24 @@ mod s5 {
     #[test]
     fn s5_a_foliation_with_a_frame_block_is_blocked() {
         let mut as_foliation = folded_entry("s0", "s1");
-        let settings = as_foliation["settings"].take();
+        let mut fold_settings = as_foliation["settings"].take();
+        // The `fold` block has the keys of `FoldSettings`; the scalar settings stay in the
+        // settings of the foliation.
+        let fold_object = fold_settings.as_object_mut().expect("settings");
+        fold_object.remove("nelements");
+        fold_object.remove("interpolatortype");
         let object = as_foliation.as_object_mut().expect("entry");
         object.remove("fold_frame");
         object.insert("kind".into(), json!("foliation"));
         object.insert(
             "fold".into(),
-            json!({"fold_frame": "s1", "settings": settings}),
+            json!({"fold_frame": "s1", "settings": fold_settings}),
         );
         object.insert("frame".into(), json!({}));
-        object.insert("settings".into(), json!({"nelements": 8000}));
+        object.insert(
+            "settings".into(),
+            json!({"nelements": 8000, "interpolatortype": "DFI"}),
+        );
         let mut root = fold_root();
         *entry(&mut root, "s0") = as_foliation;
         let (engine, report) = updated(&root);
@@ -1602,8 +1627,8 @@ mod s5 {
         check_frame(&engine);
     }
 
-    /// A frame with no data for the coordinate 2 builds. The coordinate 2 is the field of the
-    /// fault rule: it follows `z` (the gradient is orthogonal to the other 2 gradients).
+    /// A frame with no data for the coordinate 2 builds. The coordinate 2 is the zero field of
+    /// spec 019 difference 6.
     #[test]
     fn s5_a_frame_with_no_coordinate_2_data_builds() {
         let (engine, _) = updated(&fold_root());
@@ -1617,9 +1642,7 @@ mod s5 {
             .evaluate_fold_frame("s1", 2, &flat(&points))
             .expect("c2");
         assert!(c2.iter().all(|v| v.is_finite()), "{c2:?}");
-        let across = (c2[0] - c2[1]).abs().max((c2[0] - c2[2]).abs());
-        let along = (c2[0] - c2[3]).abs();
-        assert!(along > 0.0 && across < 0.1 * along, "{c2:?}");
+        assert!(c2.iter().all(|v| *v == 0.0), "{c2:?}");
     }
 
     // ---- support ----
@@ -1660,27 +1683,33 @@ mod s5 {
         assert!(!job.data.gradient.values.is_empty());
     }
 
-    /// `dgz_alignment: correct` with inverted normals: a warning and the target is inverted.
+    /// `dgz_alignment: correct` with inverted normals: the build has the warnings and inverts
+    /// the target. The alignment is resolved at the build, not in the instructions.
     #[test]
     fn s5_the_correct_alignment_inverts_the_target() {
-        let upside_down = |alignment: &str| {
-            with_settings(
+        let warnings = |alignment: &str| -> Vec<String> {
+            let root = with_settings(
                 fold_root(),
                 "s0",
-                json!({"fold_axis": [0, 1, 0], "fold_weights": {"dgz_alignment": alignment}}),
-            )
+                json!({"fold_axis": [0, -1, 0], "fold_weights": {"dgz_alignment": alignment}}),
+            );
+            let (_, report) = updated(&root);
+            report
+                .reports
+                .iter()
+                .flat_map(|r| r.warnings.clone())
+                .collect()
         };
-        let none = norm_of(&upside_down("none"));
-        let correct = norm_of(&upside_down("correct"));
-        assert!(none != 0.0);
-        assert_eq!(correct, -none);
-
-        let (engine, _) = updated(&upside_down("correct"));
-        let fold = engine.fold_instructions("s0").expect("instructions");
+        let has = |w: &[String], text: &str| w.iter().any(|x| x.contains(text));
+        let (none, warn, correct) = (warnings("none"), warnings("warn"), warnings("correct"));
+        assert!(!has(&none, "Detected dgz"), "{none:?}");
         assert!(
-            fold.warnings.iter().any(|w| w.contains("Auto-correcting")),
-            "{:?}",
-            fold.warnings
+            has(&warn, "Detected dgz") && !has(&warn, "Auto-correcting"),
+            "{warn:?}"
+        );
+        assert!(
+            has(&correct, "Detected dgz") && has(&correct, "Auto-correcting"),
+            "{correct:?}"
         );
     }
 
@@ -1754,14 +1783,32 @@ mod s5 {
         assert!(values[1].is_finite());
     }
 
-    /// No clear S-variogram peak and no wavelength: `Instructions` asks for a wavelength.
+    /// Flat layers have no S-variogram peak. The wavelength guess is that of Python: 2 x the
+    /// range of the limb coordinate (Python: `SVariogram(x, 0).find_wavelengths()` gives
+    /// 1600 for the range 800), so the fit runs and there is no error.
     #[test]
-    fn s5_no_wavelength_and_no_peak_asks_for_a_wavelength() {
+    fn s5_flat_layers_use_the_python_wavelength_guess() {
         let mut root = without_setting(fold_root(), "s0", "limb_wl");
         root = without_setting(root, "s0", "limb_calculate_wavelength");
         entry(&mut root, "s0")["data_source"] = inline(&FOLD_COLUMNS, flat_fold_rows());
         let (engine, _) = updated(&root);
-        expect_instructions(engine.fold_instructions("s0"), "s0", "limb_wl");
+        assert!(engine.fold_instructions("s0").is_ok());
+        let report = engine.fold_report("s0").expect("report");
+        let coordinate = &report.limb.coordinate;
+        let low = coordinate.iter().copied().fold(f64::INFINITY, f64::min);
+        let high = coordinate.iter().copied().fold(f64::NEG_INFINITY, f64::max);
+        let guess = report
+            .limb
+            .svariogram
+            .as_ref()
+            .expect("the S-variogram")
+            .wavelengths[0];
+        assert!(guess > 0.0);
+        assert!(
+            (guess - 2.0 * (high - low)).abs() < 1e-6,
+            "{guess} for the range {}",
+            high - low
+        );
     }
 
     /// No orientation data for the fit with a wavelength: a warning, and the first guess is

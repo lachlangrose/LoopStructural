@@ -93,6 +93,15 @@ the decisions of 2026-12-17 are not open points here.
   investigation compares the fold rows near the fault (which points, restore across
   the fault, row weights). The Python fault moves the fold result by about 4%, the
   Rust fault by 0.05%.
+  Finding (2026-12-17): no fault bug. The fixture had `limb_wl: 1.0` with
+  `limb_calculate_wavelength: false` on a coordinate of about ±4500, so the Fourier
+  fit aliases: Python (c1 -1.1397, c2 0.2946, w 1.000095) and Rust (c1 0.2792,
+  c2 -1.1436, w 0.999905) fit the data equally well but differ off the data. With
+  Python's profile given to Rust as a supplied `limb_profile`, the values agree to
+  median 0.095, max 2.97 (distance median 2.0, max 156). Decision (managing
+  session): option C, regenerate the `faulted_fold` fixture and its Python reference
+  with a well-posed limb wavelength (`limb_calculate_wavelength: true` preferred),
+  with a Golden-reference-reason; keep the tolerances (distance 10, angles 1e-4).
 - Plan gap (T033 triage): the fold frame coordinates keep the gradient rows as
   gradient rows when the coordinate has a normal row or 2 different values, as
   Python `add_data_to_interpolator`; else they become normal rows (ex_fold_2 `s2`).
