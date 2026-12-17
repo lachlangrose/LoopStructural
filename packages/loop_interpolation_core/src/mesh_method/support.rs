@@ -38,10 +38,11 @@ pub(crate) fn support_rows(
             weight,
         } => fixed_values(v, &**reference, *scale, &**region, *weight, asm),
         SupportConstraint::GradientOrthogonal { vectors, weight } => {
+            // Fold rows carry no measure factor, as in Python; spec 025 decides if they should.
             // The row is "gradient . t = 0".
             let target = |t: [f64; 3]| finite(t).then_some((t, 0.0));
             let name = "gradient_orthogonal";
-            gradient_rows(v, cfg, &**vectors, (*weight, true), name, target, asm)
+            gradient_rows(v, cfg, &**vectors, *weight, name, target, asm)
         }
         SupportConstraint::GradientNorm { vectors, weight } => {
             // The row is "gradient . t / |t| = |t|".
@@ -50,7 +51,7 @@ pub(crate) fn support_rows(
                 (length.is_finite() && length > 0.0).then(|| (t.map(|x| x / length), length))
             };
             let name = "gradient_norm";
-            gradient_rows(v, cfg, &**vectors, (*weight, false), name, target, asm)
+            gradient_rows(v, cfg, &**vectors, *weight, name, target, asm)
         }
         SupportConstraint::DirectionalRegularisation { directions, weight } => {
             directional_rows(v, &**directions, *weight, asm)
@@ -121,13 +122,12 @@ fn fixed_values(
 
 /// Add one row on the gradient for each sample point of each element. `target` gives the
 /// direction and the right side of the row from the local vector, or None to drop the point.
-/// A PLI method has one sample point, at the centre. The weight is a pair: the row weight and
-/// `measure`. If `measure` is true, the row weight has the volume factor of the element.
+/// A PLI method has one sample point, at the centre.
 fn gradient_rows(
     v: &MeshView,
     cfg: &MeshSettings,
     vectors: &dyn VectorEvaluator,
-    (weight, measure): (f64, bool),
+    weight: f64,
     name: &str,
     target: impl Fn([f64; 3]) -> Option<([f64; 3], f64)> + Sync + Send,
     asm: &mut Assembly,
@@ -155,10 +155,9 @@ fn gradient_rows(
     let n = v.width();
     let rows = par_map(points.len(), |p| {
         let (e, (bary, factor)) = (p / q, rule[p % q]);
-        let volume = if measure { v.volume_factor(e) } else { 1.0 };
         target(t[p]).map(|(direction, rhs)| {
             let a = contract(&v.shape_gradients(e, bary), direction, n);
-            Row::new(&[(v.element(e), &a[..n])], rhs, weight * factor * volume)
+            Row::new(&[(v.element(e), &a[..n])], rhs, weight * factor)
         })
     });
     let dropped = rows.iter().filter(|r| r.is_none()).count();

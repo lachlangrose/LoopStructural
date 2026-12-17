@@ -56,9 +56,11 @@ def element_volume_factors(support, elements: np.ndarray | None = None) -> np.nd
     size = np.asarray(support.element_size, dtype=float)
     if size.ndim == 0:
         size = np.full(support.n_elements, float(size))
+    ids = np.arange(size.size) if elements is None else np.asarray(elements)
     if elements is not None:
         size = size[elements]
-    _check(size, lambda i, m: f"element {i} has a measure of {m}")
+    # The message names the element, not its place in `elements`.
+    _check(size, lambda i, m: f"element {ids[i]} has a measure of {m}")
     return size / reference_volume(support)
 
 

@@ -370,6 +370,26 @@ Decisions of 2026-12-10 (maintainer, review of specs 021 to 023):
 - PLI and P2 fault frames are not an error after spec 021. This changes spec
   019 FR-003 (cascade into spec 019).
 
+### Measure weight of PLI and P2 mesh terms (spec 029)
+Decision date: 2026-12-17 (spec 029).
+
+- A PLI or P2 row that is integrated over an element or a face has the
+  weight `w * measure / reference measure`.
+- The reference volume is the volume of the axis-aligned box of the nodes,
+  divided by the element count.
+- The reference area is the mean area of the faces of the mesh. The mean
+  area factor is 1.
+- Point data rows, tangent data included, have the weight `w`.
+- Frame and fold orthogonal rows ask for the factor: `element_weighted=True`
+  in Python, `Observation::Tangent { element_weighted: true, .. }` in Rust,
+  and kind `"orthogonal"` in the binding. There is no opt-out.
+- This is a minor change. It needs no major-version note.
+- `scaled_stop` is removed. Rust mesh fault frames now stop on the default
+  CG rule, with the P1 limit of 10 times the number of nodes.
+- P2 mesh fault solves are parked (user, 2026-12-17). They converge now, but
+  one P2 frame takes 20 to 40 min of CG. The slow and failing P2 tests are
+  `#[ignore]` and run with `-- --ignored`. A later spec studies P2 speed.
+
 ## Stage sequence
 
 - [x] **Stage 0 — Planning infra.** This file, release/versioning/compat
@@ -1176,3 +1196,4 @@ Decisions of 2026-12-10 (maintainer, review of specs 021 to 023):
   - Stage status: `specs/020-geological-history` is built on this branch. Not in this spec: the warning for two faults of one level (spec 019). Folds and intrusions are placeholders.
   - Spec 019 builds after this spec. On this branch a foliation with a `faults` list stays blocked until spec 019 adds the fault conditions to `blocked_foliations`.
   - 2026-12-10: spec 019 is ported onto this spec (branch `feat/019-native-fault`). The blocked rule is one function, `blocked_features(recipe, seeds)`, with the fault conditions. The warning for two intersecting faults of one level is in `UpdateReport::warnings`. See `specs/019-native-fault/verification.md`, "Port onto spec 020".
+- **2026-12-17:** Spec 029 (`specs/029-pli-orthogonal-weight`) on branch `feat/029-pli-orthogonal-weight`. Decision: see "Measure weight of PLI and P2 mesh terms (spec 029)".

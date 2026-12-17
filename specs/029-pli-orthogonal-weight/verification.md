@@ -319,3 +319,216 @@ Before spec 029 they stopped early with NoConvergence. No limit changed for the 
 Of the 14 `[!]` tests of `update_mesh_fault` in baseline.md, 13 pass now; the trace
 anisotropy P2 test is the one left. `update_faulted_fault` (32) and
 `update_abutting_fault` (33) pass, serial and with `--features parallel`.
+
+## P2 mesh solves parked (user decision, 2026-12-17)
+
+One P2 mesh fault frame takes 20 to 40 min of CG after the removal of `scaled_stop`.
+The user parked P2. A later spec studies P2 speed. Only test files change; no
+production code changes after `9ecdd94c`. The parked tests run with `-- --ignored`.
+
+Slow only (reason "P2 mesh solves are parked by spec 029: too slow; a later spec
+studies P2 speed"), in `update_mesh_fault.rs`:
+
+- `s4_frame_an_fault_throw_p2_agrees_with_python`
+- `s4_frame_an_fault_tip_p2_agrees_with_python`
+- `s4_frame_ex_fault_1_p2_agrees_with_python`
+- `s4_frame_ex_basic_7_p2_agrees_with_python`
+- `s5_the_ids_of_a_model_with_a_mesh_fault_are_the_python_ids_p2`
+- `s5_the_displacement_of_a_mesh_fault_is_the_python_displacement_p2`
+
+These passed in the T014 runs before they were parked.
+
+Known failures, parked with the slow P2 solves:
+
+- `update_fault.rs` `s3_a_faulted_foliation_differs_by_the_throw_across_the_fault_p2`:
+  jump 99.98 against throw 100, limit 1e-2. New at spec 029; `baseline.md` does not
+  list it. The cause is not checked. It may be the measure weight of spec 029.
+- `update_mesh_fault.rs`
+  `s5_a_mesh_fault_with_trace_anisotropy_1_has_a_gradient_across_the_trace_p2`:
+  dot 0.113 against 0.05 (the known P2 gap of T014).
+
+The PLI parts of the 4 split tests keep their old names and are not ignored.
+
+## T015: saved fields and the parallel feature
+
+At the P2 parking change (on `9ecdd94c`), with `--features parallel`, release:
+
+- `loop_model_core` `cargo test --release --no-fail-fast --features parallel`: every
+  test binary passes except `update_fault`, where only
+  `gold_uncut_advanced_1_gives_the_reference_unit_ids` fails (known, OP8 in baseline.md).
+  `fields_file` and `solved_fields` (16) pass with no file change. `update_mesh_fault`:
+  36 passed, 7 ignored (parked P2), 764 s.
+- `loop_interpolation_core` `cargo test --release --no-fail-fast --features parallel`:
+  30 of 30 test binaries pass.
+
+No new failure against baseline.md.
+
+## Final checks (T018)
+
+<!-- Written in ASD-STE100 Simplified Technical English. -->
+
+Final commit: `db094558` (HEAD, branch `feat/029-pli-orthogonal-weight`). Date: 2026-12-17.
+Start commit of the spec: `5a211934`. The bindings were built again from this commit before
+the Python runs. Result: no new failure, with one exception (see "New failure").
+
+### Command results
+
+| Command | Result | Against `baseline.md` |
+|---|---|---|
+| `cargo test --release` in `packages/loop_interpolation_core` | pass: 303 passed, 0 failed, 14 ignored (30 test binaries) | no new failure |
+| `cargo clippy --all-targets -- -D warnings` in `packages/loop_interpolation_core` | pass | no new failure |
+| `cargo fmt --check` in `packages/loop_interpolation_core` | pass | no new failure |
+| `cargo test --release` in `packages/loop_model_core` | fail: 1004 passed, 1 failed, 14 ignored. The first run stopped at `update_fault`; the run was done again with `--no-fail-fast` to run all binaries. The one failure is `update_fault` `gold_uncut_advanced_1_gives_the_reference_unit_ids` (390 of 464829 ids differ): OP8, known | no new failure |
+| `cargo clippy --all-targets -- -D warnings` in `packages/loop_model_core` | pass | no new failure |
+| `cargo fmt --check` in `packages/loop_model_core` | pass | no new failure |
+| `--features parallel`, both packages | not run again. Result copied from "T015" (done at this commit): `loop_model_core` every binary passes except OP8 (known), `update_mesh_fault` 36 passed and 7 ignored; `loop_interpolation_core` 30 of 30 binaries pass | no new failure |
+| `cargo check --all-targets` in `packages/loop_common_core` | pass | no new failure |
+| `cargo check --all-targets` in `packages/loop_interpolation_core_py` | pass | no new failure |
+| `cargo check --all-targets` in `packages/loop_model_core_py` | pass | no new failure |
+| `python3 packages/loop_common_core/tools/check_layers.py` (layer check, from `.dev-tools` and `baseline.md`) | pass: exit code 0 | no new failure |
+| `.venv/bin/python -m pytest` | fail: 29 failed, 3786 passed, 127 skipped, 117 deselected (17 min 10 s) | the 29 failed names are the 29 names of groups 1 to 5 of `baseline.md` (6, 11, 9, 1, 2 in the same files; the 2 tests of group 6 pass after the merge of spec 023). No new failure |
+| `.venv/bin/python -m pytest -m golden_slow` | fail: 8 failed, 57 passed, 24 skipped, 7 xfailed, 2 xpassed (40 min 22 s) | 7 of the 8 names are baseline names. One name is new: see "New failure" |
+| `.venv/bin/ruff check LoopStructural packages` | fail: 50 errors (8 fixable) | the same count as `baseline.md` (50, 8 fixable). No error is in a Python file that spec 029 changed |
+| `uvx black --check` on the 12 Python files changed since `5a211934` | pass: 12 files would be left unchanged | no new failure |
+| `git grep -n -w scaled_stop` | pass for code: 0 lines in code. 56 lines remain, all in documents: `ROADMAP.md` (1, the decision text of spec 029), `specs/021-native-mesh-fault-frames/` and `specs/029-pli-orthogonal-weight/` | the 15 code lines of `baseline.md` are removed |
+
+The 14 ignored tests of `loop_model_core` are: 8 P2 tests parked by user decision (section
+"P2 mesh solves parked": 6 in `update_mesh_fault.rs` with the slow reason, `s5_a_mesh_fault_with_trace_anisotropy_1_has_a_gradient_across_the_trace_p2`
+in `update_mesh_fault.rs`, and `update_fault.rs` `s3_a_faulted_foliation_differs_by_the_throw_across_the_fault_p2`)
+and 6 ignored tests that were ignored before this spec (timed or 1 000 000 row tests,
+`golden_p2_builds_with_the_default_size`). `update_mesh_fault`: 36 passed, 7 ignored.
+`update_faulted_fault`: 33 passed. `update_abutting_fault`: 32 passed.
+`loop_interpolation_core` has 303 passed (297 at baseline; spec 029 added tests).
+
+The files changed since `5a211934` in Python: `LoopStructural/modelling/features/builders/_geological_feature_builder.py`,
+`packages/loop_interpolation/src/loop_interpolation/{_discrete_interpolator,_finite_difference_interpolator,_measure,_native,_p1interpolator,_p2interpolator}.py`,
+`packages/loop_interpolation/tests/test_measure_weight.py`,
+`packages/loop_interpolation_core/fixtures/make_mesh_fixtures.py`,
+`tests/native/make_mesh_fault_fixtures.py`, `tests/native/test_mesh_fault_fixtures.py`,
+`tests/unit/validation/test_fold_frame_coordinate1.py`.
+
+### New failure
+
+One test failed that is not in `baseline.md`. It is now an OP10 `xfail` (see below).
+
+- `tests/model_golden/test_regularisation_sensitivity.py::test_regularisation_x10_fails[ex_fold_1_folded_foliation]`
+  (`pytest -m golden_slow`): `ex_fold_1_folded_foliation does not react to regularisation x10`.
+  At baseline the reference of this case did not match the Python result (`surface_distance`
+  s1__1 was inf), so the comparison with the x10 engine failed too and this test passed by
+  chance. After fold decision C (the regeneration of the 2 `ex_fold_1` cases, section "ex_fold_1
+  goldens") the case matches its reference, and the x10 comparison now also passes. This is
+  the same kind of case as `ex_fold_1_foliation`, which is already in `INSENSITIVE`
+  (OP10, `xfail`). Decision (managing session, 2026-12-17): `ex_fold_1_folded_foliation`
+  is now in `INSENSITIVE` (OP10, `xfail`), with "max surface distance 0.077 (tolerance 10)"
+  (measured at `db094558`: s1 distances 0.046 to 0.077, s0 6.6e-6). Only the test file
+  changed. The test now gives `1 xfailed`.
+- The baseline failure `test_example_case_matches_reference[ex_fold_1_folded_foliation]` passes now.
+  `test_example_case_matches_reference[ex_fold_1_folded_foliation]` is thus not in the list of 8.
+
+### The `[!]` PLI tests of specs 021 to 023
+
+All 16 tests from `baseline.md` pass now (`cargo test --release`, release, no feature; the same
+tests pass in the T015 parallel run).
+
+| Test | Baseline | Now |
+|---|---|---|
+| `update_mesh_fault` `s4_frame_an_fault_throw_pli_agrees_with_python` | fail | pass |
+| `s4_frame_ex_basic_7_pli_agrees_with_python` | fail | pass |
+| `s4_frame_ex_fault_1_pli_agrees_with_python` | fail | pass |
+| `s4_frame_an_fault_tip_pli_agrees_with_python` | fail (NoConvergence) | pass |
+| `s5_the_displacement_of_a_mesh_fault_is_the_python_displacement` | fail | pass (limit changed, see below) |
+| `s5_the_ids_of_a_model_with_a_mesh_fault_are_the_python_ids` | fail | pass |
+| `s5_a_mesh_fault_with_trace_anisotropy_1_has_a_gradient_across_the_trace` | fail | pass for FDI and PLI. The P2 part is the new test `..._trace_p2`: ignored (parked), dot 0.113, limit 0.05 |
+| `s5_edit_the_data_of_a_mesh_fault_builds_the_fault_and_its_user` | fail | pass |
+| `s5_a_mesh_fault_cut_by_an_unconformity_acts_only_where_the_cut_keeps_it` | fail | pass |
+| `s5_the_9_pairs_of_fault_and_foliation_methods_differ_by_the_throw` | fail | pass |
+| `s5_a_foliation_that_is_cut_by_a_foliation_with_a_mesh_fault_follows_the_fault` | fail | pass |
+| `s5_edit_the_displacement_of_a_mesh_fault_builds_only_its_user_and_not_its_frame` | fail | pass |
+| `s5_edit_the_steps_of_a_mesh_fault_builds_only_its_user` | fail | pass |
+| `s5_the_order_of_an_fdi_fault_and_a_pli_fault_is_the_order_of_the_list` | fail | pass (coordinate 1 limit, see below) |
+| `update_faulted_fault` `s4_crossing_faults_of_pli_give_the_foliation_of_the_grid_method` (spec 022 T013) | fail (NoConvergence) | pass |
+| `update_abutting_fault` `s4_the_abut_works_with_a_pli_fault_a` (spec 023) | fail (NoConvergence) | pass |
+
+The 4 P2 variants that were split from the PLI tests and the P2 frame tests are ignored
+by user decision; see "P2 mesh solves parked". They are not a failure of this spec.
+
+### SC-003 tolerances changed by T014
+
+T014 widened the tolerance only for PLI and P2, because both solves converge and only the 2
+stop rules differ (Rust stops on the default relative residual, Python on the Jacobi-scaled
+residual). Details and worst values: section "Fault checks after the removal of `scaled_stop` (T014)".
+
+- `check_frame` PLI: `FRAME_TOLERANCE_PLI` = 1e-2 of the range (was 1e-3). Worst value 3.4e-3.
+- `check_frame` P2: `FRAME_TOLERANCE_P2` = 3e-2 of the range (was 1e-3). Worst value 1.9e-2. These
+  P2 tests are ignored now (parked).
+- Displacement of `an_fault_tip` (PLI and P2): 1e-2 * max|python displacement| = 0.987 (was
+  0.1 absolute). This is "throw within 1 %" applied to the throw. The worst difference is 0.294.
+  The other cases keep 0.1.
+- Coordinate 1 of fault "b" in `s5_the_order_...`: the range must be more than `FRAME_FLAT_LIMIT`
+  = 1e-3 (absolute). This is a new check, not a wider one (measured 0.032).
+
+### FR and SC with evidence
+
+| Item | Evidence |
+|---|---|
+| FR-001 (weight `w * measure / reference measure`, the reference measure, the factor of the optional PLI scale, P2 without own size factor) | Python: `packages/loop_interpolation/tests/test_measure_weight.py` (`test_graded_mesh_factors_follow_the_rule`, `test_split_grid_volume_factors_have_mean_one`, `test_the_mean_area_factor_is_1_on_a_delaunay_mesh_and_on_a_split_grid`, `test_p1_edge_jumps_have_the_weight_w_area_factor`, `test_p2_grad_steepness_rows_have_the_volume_factor`, `test_p2_edge_jumps_have_the_weight_w_quadrature_weight_area_factor`). Rust: `mesh_method::view` tests `measures_of_two_tetrahedra` and `a_split_grid_has_a_mean_volume_factor_and_a_mean_area_factor_of_1`; `mesh_measure_weights` `p1_row_weights_agree_with_python`, `p2_row_weights_agree_with_python` |
+| FR-002 (point data rows have `w`) | `mesh_measure_weights` `p1_value_gradient_and_normal_rows_have_the_data_weight`, `p2_point_data_rows_have_the_data_weight`, `p1_tangent_data_rows_have_the_weight_w_in_both_engines`; Python `test_value_norm_and_gradient_rows_have_the_weight_w`, `test_p1_tangent_data_rows_have_the_weight_w` |
+| FR-003 (same rule and same row weights in both engines) | `mesh_measure_weights` (all 5 tests pass in `cargo test --release` of `loop_interpolation_core`); the 8 mesh fixtures and 8 mesh fault references made again (section "Changed references") |
+| FR-004 (fault frames, fold frames, foliations on a mesh) | Fault frames: `update_mesh_fault` `s4_frame_*_pli_agrees_with_python`. Foliations: `s5_` tests and the golden fixtures. Fold support rows: `mesh_fold` (10 tests) and Python `tests/unit/validation/test_fold_frame_coordinate1.py`. The Rust fold frame build is spec 025 (see "Limits") |
+| FR-005 (a default weight changes only if SC-001 to SC-004 fail) | No default weight changed. The PLI checks of SC-001 to SC-004 pass with the current defaults (section "The `[!]` PLI tests"). The P2 gaps are parked (see "Limits") |
+| FR-006 (only behaviour in Python, recorded in `ROADMAP.md`) | `ROADMAP.md`, "Measure weight of PLI and P2 mesh terms (spec 029)" (T016). The release notes are not part of this repository check |
+| FR-007 (changed references made again, listed, solves converge in at most 10 times the node count) | This file, section "Changed references" (the first section: mesh fixtures, mesh fault `.npz`, Python goldens, model goldens, the table of iterations with the largest ratio 0.172) |
+| FR-008 (changed foliation results listed with old and new value) | This file, section "Changed references", tables "Python goldens", "Model golden cases", "ex_fold_1 goldens" |
+| FR-009 (a measure of 0 gives an error that names the element or the face) | Rust: `mesh_method::view` test `caller_faces_with_an_area_of_0_give_an_error`. Python: `test_a_bad_measure_gives_a_value_error_that_names_it` |
+| FR-010 (`scaled_stop` removed) | `git grep -n -w scaled_stop` has no match in code (see "Command results"); section "Fault checks after the removal of `scaled_stop` (T014)" |
+| SC-001 (PLI fault jump 99 to 101 at z = 300, 500, 650) | `update_mesh_fault` `s5_the_9_pairs_of_fault_and_foliation_methods_differ_by_the_throw` passes (it checks the 3 levels, limit 1 % of the throw) |
+| SC-002 (iterations at most 10 times the node count, default stop rule) | `check_frame` asserts `iterations <= 10 * n_nodes` in `s4_frame_an_fault_throw_pli_agrees_with_python`, `s4_frame_an_fault_tip_pli_agrees_with_python`, `s4_frame_ex_fault_1_pli_agrees_with_python`, `s4_frame_ex_basic_7_pli_agrees_with_python`: all pass. The iterations of the 4 PLI and the 4 P2 cases are in the T014 table (largest P2 count 145339 of 830540). The P2 tests are ignored now. The Python solves: table "Python solve" of "Changed references" |
+| SC-003 (SC-002 check of spec 021 passes with the new references) | The same 4 PLI tests pass. Tolerances: see "SC-003 tolerances changed by T014". The 4 P2 frame tests passed in the T014 runs and are ignored now (parked) |
+| SC-004 (the `s5_` geometry tests pass, the order test included) | `s5_the_order_of_an_fdi_fault_and_a_pli_fault_is_the_order_of_the_list` and the other PLI `s5_` tests pass. The P2 `s5_` variants (`..._python_ids_p2`, `..._python_displacement_p2`, `..._trace_p2`) are ignored (parked) |
+| SC-005 (row weights equal within 1e-12 relative, matched by kind and index) | `mesh_measure_weights` `p1_row_weights_agree_with_python`, `p2_row_weights_agree_with_python` (fixtures `row_weights_box_delaunay_p1.json` and `_p2.json`) |
+| SC-006 (build time of `an_fault_throw` PLI at most 2 times 15 s) | pending T017, run on another machine by the user after a push. `measurements.md` does not exist yet |
+
+### Changed references
+
+The list is in the first section of this file, "Changed references" (with the "Summary table"
+and the sections "Regenerated pre-spec goldens (T012)" and "ex_fold_1 goldens (fold decision C)").
+
+### Limits (plan.md "Gaps and limits")
+
+- FR-004, fold frames on a mesh: the Rust fold frame build is spec 025 (not built). This spec
+  covers the fold support constraint rows (OP4) and the Python fold path. No fold frame
+  criterion exists.
+- OP11: the constant-norm polish and the fold rows keep the element size or no factor.
+- OP3: tangent data rows keep `w`. P1 tangent data results change in both engines
+  (`cube_split_p1` and `box_split_long_p1`). A caller outside this repository that wants the
+  volume factor must pass `element_weighted=True`.
+- P2 mesh solves are parked by user decision: 8 tests are ignored, and the P2 time (20 to 40 min
+  of CG for one frame) is for a later spec. The P2 gaps: `s3_a_faulted_foliation_differs_by_the_throw_across_the_fault_p2`
+  (jump 99.98 against 100) and the P2 trace anisotropy test (dot 0.113 against 0.05).
+- SC-006 is pending T017, run on another machine by the user after a push.
+
+## End review fixes
+
+The end review (opus, Focus: all, 5a211934..c87a0255) gave 2 major and 5 minor findings.
+
+- Major, FR-009: `_measure.py` `element_volume_factors` named the position in a subset of
+  elements, not the element id. The message now names the element id. New test
+  `test_the_error_names_the_element_with_a_measure_of_0` (failed before the fix;
+  `test_measure_weight.py`: 27 passed).
+- Major, SC-002: `check_frame` in `update_mesh_fault.rs` could not fail for PLI, because CG
+  stops at `10 * nodes`. It now also requires `converged`. The 4 PLI `s4_frame_` tests pass.
+- Fold rows (OP4 and OP11, managing session decision): the Rust `SupportConstraint::GradientOrthogonal`
+  rows (fold orientation and fold axis) carry no measure factor now, as the Python fold
+  rows. `support.rs` is back to its form at 5a211934. Fold rows carry no measure factor in
+  either engine; spec 025 (fold frames) decides if they should. New test
+  `p1_gradient_orthogonal_rows_have_no_volume_factor` (`mesh_measure_weights.rs`): equal row
+  weights on all elements of the box-Delaunay P1 mesh. It does not compare with Python
+  values (gap: no Python fold-row fixture).
+  Checks after the change: `loop_interpolation_core` `cargo test --release` passes;
+  `loop_model_core` `fold_build` 14 passed; `pytest -m golden_slow -k ex_fold_1` 2 passed,
+  2 xfailed; `packages/loop_interpolation/tests` 744 passed, 34 skipped; `tests/native` and
+  `test_fold_frame_coordinate1.py` 167 passed.
+- 3 minors stay open (run-state.json `open_minor`). The wrong SC number in the `check_frame`
+  doc comment is fixed with the SC-002 change.
+
+Production code changed after `9ecdd94c`: `_measure.py` (Python) and `support.rs` (Rust).

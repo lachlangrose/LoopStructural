@@ -205,7 +205,7 @@
 
 ## Phase 6: Finish
 
-- [ ] T015 [P] [Finish] [M] Check the old saved fields and the parallel feature with the final code.
+- [x] T015 [P] [Finish] [M] Check the old saved fields and the parallel feature with the final code.
   - Files: `packages/loop_model_core/tests/solved_fields.rs`
   - Needs: T014
   - Wave: 12
@@ -213,7 +213,7 @@
   - Context: Edge case of the spec: a saved solved field from before this spec loads and evaluates with no new solve. The load tests must pass with no change. If one fails, change no expected value: report it. `solved_fields.rs` is in `Files` only as a lock; leave it with no change.
     Run in `packages/loop_interpolation_core` also `cargo test --release --features parallel`. Do not assert bit-equality of solved values across thread counts.
 
-- [ ] T016 [P] [Finish] [S] Record the decision and the stage in `ROADMAP.md` (FR-006, constitution: `ROADMAP.md` is the source of truth).
+- [x] T016 [P] [Finish] [S] Record the decision and the stage in `ROADMAP.md` (FR-006, constitution: `ROADMAP.md` is the source of truth).
   - Files: `ROADMAP.md`
   - Needs: T014
   - Wave: 12
@@ -228,7 +228,7 @@
   - Context: Run `packages/loop_model_core/examples/fault_frame_times.rs` (spec 021) for `an_fault_throw` PLI, release, 1 thread, in the background. No other build or test may run on the machine while it measures (do not start it while another worktree builds). Median of 3 runs if a run is less than 60 s, else 1 run (record it).
     Limit: sum of the 3 coordinates <= 2 * 15.005 s = 30.01 s (spec 021 wave 9 time, Apple M2 Pro, read from `specs/021-native-mesh-fault-frames/measurements.md`; do not measure it again). If the machine differs, record it; the ratio cannot be checked. Do not time Python; write that the spec 021 Python PLI and P2 times are now stale.
 
-- [ ] T018 [Finish] [M] Run the final checks and write `verification.md`.
+- [x] T018 [Finish] [M] Run the final checks and write `verification.md`.
   - Files: `specs/029-pli-orthogonal-weight/verification.md`
   - Needs: T001, T002, T004, T005, T003, T006, T007, T008, T009, T010, T011, T012, T013, T014, T015, T016, T017, T019, T020
   - Wave: 14

@@ -56,6 +56,9 @@ INSENSITIVE = {
     "ex_fault_4_minor_axis_3": "max surface distance 1.0e-3 (tolerance 0.01)",
     "ex_fault_4_minor_axis_6": "max surface distance 1.0e-3 (tolerance 0.01)",
     "ex_fold_1_foliation": "max surface distance 0.70 (tolerance 10)",
+    # Spec 029: it matches its reference only after fold decision C, so before that the
+    # x10 test passed by chance.
+    "ex_fold_1_folded_foliation": "max surface distance 0.077 (tolerance 10)",
 }
 
 
