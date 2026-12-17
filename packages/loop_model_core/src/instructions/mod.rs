@@ -14,7 +14,7 @@ use crate::fault::FaultChain;
 use crate::history::GroupMode;
 use crate::model::build::{FeatureShell, Job, MeshWeights, Target};
 use crate::observations::MethodClass;
-use crate::recipe::{Feature, FoliationEntry, InterpolatorType, Recipe, ScalarSettings};
+use crate::recipe::{Feature, FoldBlock, FoliationEntry, InterpolatorType, Recipe, ScalarSettings};
 pub use fault::{FaultGeometry, FaultInstructions};
 pub(crate) use fault::{fault_geometry, fault_instructions};
 pub use fold::FoldInstructions;
@@ -115,7 +115,8 @@ pub(crate) fn abut_block_reasons(recipe: &Recipe, blocked: &BTreeSet<String>) ->
 /// names is blocked too, so both ends of such a link are blocked. A fault is also
 /// blocked if a fault of its `faults` list, a fault that its `abuts` names, or a main
 /// fault of its `splays` is blocked. An `abuts` entry is not a reason by itself.
-/// A domain fault is blocked.
+/// A domain fault is blocked for a name in `faults` that is not a fault. The region rule
+/// of a domain fault is not here yet.
 ///
 /// A foliation is blocked if it has a region, a `frame` block, a name in `faults` that is
 /// not a fault, or a cut whose source is not a foliation. A `fold` block is not a reason. A
@@ -127,7 +128,7 @@ pub(crate) fn abut_block_reasons(recipe: &Recipe, blocked: &BTreeSet<String>) ->
 /// A cut source can be a foliation, a folded foliation or a foliation with a `fold` block.
 /// It cannot be a fold frame or a folded fold frame.
 ///
-/// Each kind but a domain fault is also blocked if a fault of its list, the source of one of
+/// Each kind is also blocked if a fault of its list, the source of one of
 /// its cuts, or its fold frame is blocked.
 ///
 /// The recipe load rejects a fault with a cut whose source depends on that fault as a cycle
@@ -141,7 +142,15 @@ pub(crate) fn blocked_features(recipe: &Recipe, seeds: &BTreeSet<String>) -> BTr
     let of_kind = |faults: bool| -> BTreeSet<&str> {
         features()
             .filter(|f| matches!(f, Feature::Fault(_)) == faults)
-            .filter(|f| faults || matches!(f, Feature::Foliation(_) | Feature::FoldedFoliation(_)))
+            .filter(|f| {
+                faults
+                    || matches!(
+                        f,
+                        Feature::Foliation(_)
+                            | Feature::FoldedFoliation(_)
+                            | Feature::DomainFault(_)
+                    )
+            })
             .map(Feature::name)
             .collect()
     };
@@ -157,7 +166,7 @@ pub(crate) fn blocked_features(recipe: &Recipe, seeds: &BTreeSet<String>) -> BTr
                 !regions.is_empty() || bad_faults()
             }
             Feature::Fault(_) => !regions.is_empty(),
-            Feature::DomainFault(_) => true,
+            Feature::DomainFault(_) => bad_faults(),
         };
         let bad_cut = cuts
             .iter()
@@ -174,7 +183,7 @@ pub(crate) fn blocked_features(recipe: &Recipe, seeds: &BTreeSet<String>) -> BTr
     blocked.extend(seeds.iter().cloned());
     loop {
         let more: Vec<String> = features()
-            .filter(|f| !matches!(f, Feature::DomainFault(_)) && !blocked.contains(f.name()))
+            .filter(|f| !blocked.contains(f.name()))
             .filter(|f| {
                 let cuts = f.cuts_and_regions().0;
                 let (list, frame) = f.faults_and_frame();
@@ -197,6 +206,52 @@ pub(crate) fn blocked_features(recipe: &Recipe, seeds: &BTreeSet<String>) -> BTr
         }
         blocked.extend(more);
     }
+}
+
+/// The scalar settings and the fold block of a foliation or a domain fault that the model can
+/// build.
+pub(crate) struct ScalarView<'a> {
+    /// The name of the feature.
+    pub name: &'a str,
+    /// The `settings` key.
+    pub settings: Option<&'a ScalarSettings>,
+    /// The `fold` key. A domain fault has none.
+    pub fold: Option<&'a FoldBlock>,
+}
+
+/// Return the view of a foliation or a domain fault that the model can build.
+///
+/// A blocked domain fault gives `Blocked`. A foliation gives the errors of
+/// `buildable_foliation`. Any other kind gives `UnsupportedEvents`.
+pub(crate) fn buildable_scalar<'a>(
+    def: &'a Definition,
+    feature: &str,
+) -> Result<ScalarView<'a>, ModelError> {
+    let found = def
+        .recipe()
+        .model
+        .features
+        .iter()
+        .flatten()
+        .find(|f| f.name() == feature);
+    if let Some(Feature::DomainFault(entry)) = found {
+        if blocked_features(def.recipe(), &group_seeds(def)).contains(feature) {
+            return Err(ModelError::Blocked {
+                features: vec![feature.to_string()],
+            });
+        }
+        return Ok(ScalarView {
+            name: &entry.name,
+            settings: entry.settings.as_ref(),
+            fold: None,
+        });
+    }
+    let entry = buildable_foliation(def, feature)?;
+    Ok(ScalarView {
+        name: &entry.name,
+        settings: entry.settings.as_ref(),
+        fold: entry.fold.as_ref(),
+    })
 }
 
 /// Return the entry of a foliation that the model can build.
@@ -261,16 +316,16 @@ pub(crate) fn make_job(
 ) -> Result<(Job, usize), ModelError> {
     let chain_order = faults.map_or_else(Vec::new, |(_, order)| order.to_vec());
     let model = &def.recipe().model;
-    let entry = buildable_foliation(def, feature)?;
+    let view = buildable_scalar(def, feature)?;
 
     let error = |reason: String| ModelError::Instructions {
         feature: feature.to_string(),
         reason,
     };
-    if entry.fold.is_some() {
+    if view.fold.is_some() {
         return Err(error("use fold_instructions".to_string()));
     }
-    let settings = entry.settings.as_ref().unwrap_or(&NO_SETTINGS);
+    let settings = view.settings.unwrap_or(&NO_SETTINGS);
     let regularisation = settings.regularisation;
     let checked = check_shared(
         feature,
@@ -344,7 +399,7 @@ pub(crate) fn make_job(
 
     let job = Job {
         target: Target::Feature(slot),
-        name: feature.to_string(),
+        name: view.name.to_string(),
         grid,
         frame,
         order: chain_order.clone(),

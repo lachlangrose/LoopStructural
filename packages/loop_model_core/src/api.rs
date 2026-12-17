@@ -82,8 +82,8 @@ mod engine {
     use crate::impact::{Effect, Impact};
     use crate::instructions::{
         FaultInstructions, FoldInstructions, abut_block_reasons, blocked_features,
-        buildable_foliation, fault_instructions, folded_instructions, frame_instructions,
-        group_seeds, make_job, method_class,
+        buildable_scalar, fault_instructions, folded_instructions, frame_instructions, group_seeds,
+        make_job, method_class,
     };
     use crate::load::{empty_model, model_from_fields, recipe_digest, saved_fold};
     use crate::mesh::field::{FieldEval, SupportField};
@@ -227,7 +227,7 @@ mod engine {
                 }
                 EventKind::Fold => fold_frame_ok(def, &event.name, &blocked),
                 EventKind::Intrusion => !placeholders,
-                EventKind::DomainFault => false,
+                EventKind::DomainFault => !blocked.contains(&event.name),
             };
             if !supported && !names.contains(&event.name) {
                 names.push(event.name);
@@ -251,7 +251,12 @@ mod engine {
     fn foliations(def: &Definition) -> HashSet<String> {
         def.events()
             .into_iter()
-            .filter(|e| matches!(e.kind, EventKind::Foliation | EventKind::FoldedFoliation))
+            .filter(|e| {
+                matches!(
+                    e.kind,
+                    EventKind::Foliation | EventKind::FoldedFoliation | EventKind::DomainFault
+                )
+            })
             .map(|e| e.name)
             .collect()
     }
@@ -788,7 +793,7 @@ mod engine {
             if self.job_source.is_some() {
                 return make_job(&self.definition, feature, slot, None).map(|(job, _)| job);
             }
-            buildable_foliation(&self.definition, feature)?;
+            buildable_scalar(&self.definition, feature)?;
             let named = self.fault_list(feature);
             let order = self.built_faults(feature, &named)?;
             let faults = (!order.is_empty()).then_some((&self.snapshot.chain, order.as_slice()));
@@ -860,9 +865,7 @@ mod engine {
         /// Return true if `name` is a fault of the recipe that is blocked.
         fn is_blocked_fault(&self, name: &str) -> bool {
             let mut features = self.recipe().model.features.iter().flatten();
-            let kind = features.any(|f| {
-                f.name() == name && matches!(f, Feature::Fault(_) | Feature::DomainFault(_))
-            });
+            let kind = features.any(|f| f.name() == name && matches!(f, Feature::Fault(_)));
             kind && blocked_features(self.recipe(), &group_seeds(&self.definition)).contains(name)
         }
 
@@ -1095,7 +1098,7 @@ mod engine {
                 });
             }
             if !self.is_fault(feature) {
-                buildable_foliation(&self.definition, feature)?;
+                buildable_scalar(&self.definition, feature)?;
             }
             let recipe = self.definition.recipe_with(&self.boundaries);
             Ok(extents_of(&recipe, feature))
@@ -1866,7 +1869,23 @@ mod engine {
                     }
                     model = self.solve(model, vec![job], Vec::new(), report)?;
                     indices.insert(name.clone(), slot);
-                    self.interface_values(name, slot, &model, &mut boundaries)?;
+                    if self.definition.history().domains.contains_key(name) {
+                        let values = model.features[slot]
+                            .as_ref()
+                            .map_or(&[][..], |f| f.field.node_values());
+                        let crosses =
+                            values.iter().any(|&v| v > 0.0) && values.iter().any(|&v| v < 0.0);
+                        if !crosses {
+                            return Err(ModelError::Instructions {
+                                feature: name.clone(),
+                                reason: format!(
+                                    "the zero surface of the domain fault '{name}' does not cross its support"
+                                ),
+                            });
+                        }
+                    } else {
+                        self.interface_values(name, slot, &model, &mut boundaries)?;
+                    }
                 }
                 report.built.push(name.clone());
             }

@@ -116,7 +116,11 @@ pub(crate) fn apply_extents(
     let mut lost = Vec::new();
     for entry in recipe.model.features.iter().flatten() {
         let name = entry.name();
-        if !matches!(entry, Feature::Foliation(_) | Feature::Fault(_)) || blocked.contains(name) {
+        if !matches!(
+            entry,
+            Feature::Foliation(_) | Feature::Fault(_) | Feature::DomainFault(_)
+        ) || blocked.contains(name)
+        {
             continue;
         }
         let Some((slot, target)) = slot_of(name).and_then(|i| Some((i, field_of(i)?))) else {

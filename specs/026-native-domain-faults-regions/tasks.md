@@ -99,7 +99,7 @@
     SC-010 first test: an older fault in the positive list has displacement exactly 0 on the negative side (20 x 20 x 20 grid, points farther than 1 from x = 500).
     SC-011: the domain fault with `interpolatortype` PLI, then P2, each with a crop of 1 group: the unit ids of the SC-009 rule. A point on the zero surface gets the positive side (FR-022).
 
-- [ ] T007 [US1] [M] Build a domain fault: blocked rule, `buildable_scalar`, supported event, crossing check, extents (plan D6).
+- [x] T007 [US1] [M] Build a domain fault: blocked rule, `buildable_scalar`, supported event, crossing check, extents (plan D6).
   - Files: `packages/loop_model_core/src/instructions/mod.rs`, `packages/loop_model_core/src/api.rs`, `packages/loop_model_core/src/extents.rs`
   - Needs: T005, T006, T010
   - Wave: 5

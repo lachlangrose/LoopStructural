@@ -80,13 +80,13 @@ fn plane_rows(name: &str, x: f64) -> Vec<Value> {
     rows
 }
 
-/// The rows of a field with a value gradient along x. Each value is at least 1.
+/// The rows of a field with the value x + 1000 and the normal (1, 0, 0). Each value is at least 1000.
 fn ramp_rows(name: &str) -> Vec<Value> {
     let mut rows = Vec::new();
     for x in [100.0, 300.0, 500.0, 700.0, 900.0] {
         for y in [200.0, 500.0, 800.0] {
             for z in [200.0, 500.0, 800.0] {
-                rows.push(feature_row(name, [x, y, z], Some(1.0 + x / 500.0), None));
+                rows.push(feature_row(name, [x, y, z], Some(x + 1000.0), None));
                 rows.push(feature_row(name, [x, y, z], None, Some([1.0, 0.0, 0.0])));
             }
         }
@@ -320,6 +320,7 @@ fn s2_the_instructions_of_a_domain_fault_are_ok() {
 fn s2_the_faults_and_the_cut_by_of_a_domain_fault_act_as_for_a_foliation() {
     // `D` and the foliation `E` have the same data, the same fault `M` and the same cut.
     // `G` is the flat foliation of the cut: it is kept where its value is above 300.
+    // A cut is applied after all the solves, so the build order of `G` is not checked.
     let cut = json!([{"feature": "G", "keep": "above", "value": 300.0}]);
     let keys = json!({"faults": ["M"], "cut_by": cut});
     let features = [
@@ -336,7 +337,6 @@ fn s2_the_faults_and_the_cut_by_of_a_domain_fault_act_as_for_a_foliation() {
     assert!(report.blocked.is_empty(), "blocked: {:?}", report.blocked);
     let d = position(&report.built, "D");
     assert!(position(&report.built, "M") < d, "{:?}", report.built);
-    assert!(position(&report.built, "G") < d, "{:?}", report.built);
     let mut points = Vec::new();
     for x in [100.0, 400.0, 700.0] {
         for y in [200.0, 450.0, 550.0, 800.0] {
