@@ -37,6 +37,26 @@ open points here.
 - Build note (2026-12-17, T005/T008): `clip_cells` is `pub(crate)` (its `CaseTable` argument is crate-private). The public entry is `surfaces::clip::clip_surface(grid, values, iso, src, threads) -> Mesh` (kernel with the crossed cells skipped, then the clipped cells). The `margin` closure type is the alias `MarginFn<'a>`.
 - OP1 to OP11 (2026-12-17): the user told this build session to take the recommended
   defaults. The managing session got the list for a check. All defaults apply.
+- T015 findings (2026-12-17, build decisions; the spec text is not changed):
+  - OP8 corrected. The first reading of `get_isovalues` was wrong. Python order is: oldest
+    group first; in a group, the lowest unit first; then the faults in model order. FR-004
+    says "in the order of Python", so D8 changes to this order (task T022).
+  - SC-002 matches the surfaces by (feature, value), not by name. The v3 converter renames
+    duplicate unit names (`series3` -> `series3_2`, `series3_4`), and Python keeps only the
+    last of two equal names. A Python surface with 0 vertices (value -inf) matches an engine
+    `Skipped` entry or no engine surface of that feature.
+  - SC-004 uses the rule of spec 020 (`tests/update_fault.rs`
+    `gold_cut_cases_give_the_reference_unit_ids`, and the table "Changed references" of
+    `specs/020-geological-history/verification.md`): a reference -1 above the top boundary
+    of the youngest group is its top unit; a reference id that is not a unit of the engine
+    history is not compared. A case with no compared cell (Python "Group ... not found":
+    all ids -1) prints the fact and does not fail.
+  - `surfaces.npz` stores the vertices as float64 (task T023). Python adds the origin in
+    float64; float32 storage has a step of 0.5 at y = 7.5e6 (`ex_advanced_1`).
+  - A surface whose value is equal to the node values on a box face (`an_flat_layers`
+    `unit_0` at z = 0) is degenerate: noise of 1e-13 in the node values selects the cells.
+    SC-002 does not compare the vertices of such a surface that are within 1e-6 L of that
+    box face, and prints the count.
 
 ## Summary
 
@@ -579,7 +599,7 @@ Rules:
 
 ### D8. Stratigraphic surfaces (FR-004; S5; OP8)
 
-For each group of `history().groups` (youngest first) and each unit (youngest first): the
+For each group of `history().groups` (oldest first, Python order; see Answers) and each unit (lowest first): the
 value is `boundaries[k]` (base) or `boundaries[k + 1]` (top) of the built group
 (`snapshot.groups` by name, as `boundary_values`). NaN → `Skipped { NoBoundary, unit }`.
 The top of the top unit has no value in Python (`inf`): NaN gives `NoBoundary` too. The

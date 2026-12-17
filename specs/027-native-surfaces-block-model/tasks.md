@@ -9,7 +9,7 @@
 
 - Run this file with the spec-orchestrator skill. It has the rules for the
   worktree, the sub agents, the checks and the commits.
-- Waves: 11. Tiers: [S] = simple model, [M] = standard model.
+- Waves: 12. Tiers: [S] = simple model, [M] = standard model.
 - Do not start a task with "Blocked by".
 - Build branch: `feat/027-native-surfaces-block-model` (worktree
   `/Users/lgrose/dev/LoopStructural-rs-027`). Do not push, open a pull request or merge.
@@ -185,16 +185,30 @@
   - Context: Cases: `an_flat_layers`, `an_dipping_plane`, `an_erosional_unconformity`, `ex_basic_4_multiple_groups`, `ex_basic_5_using_stratigraphic_column`, `an_fault_throw`, `an_fault_tip`, `ex_basic_6_unconformities_and_faults`, `ex_basic_7_fault_parameters_a`, `_b`, `_c`, `_d`, `ex_advanced_1_map_with_faults`, `ex_fault_1_fault_only`, `ex_fault_2_fault_network`, `an_fault_splay` (16 cases). For `an_dipping_plane` also store the 3 isosurfaces of `feature.surfaces(3)` (US3) as more `v{i}`/`t{i}` items. Load each `tests/model_golden/cases/<case>/recipe.yaml` (version 2) as `tests/native/make_recipe_model_fixtures.py` does, build with Python (no native build), then write with `np.savez_compressed`: `surface_names`; `v{i}` (float32 vertices), `t{i}` (int32), `feature{i}`, `value{i}` for each surface of `get_stratigraphic_surfaces()` then `get_fault_surfaces()` (Python order); `nodes__<feature>` = `feature.evaluate_value(bb.regular_grid(local=False, order='C'))` reshaped to `nsteps` (C order) and written x fastest (`.ravel(order='F')`), float32; `block_ids` = `model.evaluate_model` at the 100 x 100 x 50 cell centres `origin + (i + 0.5) * (maximum - origin) / n`, x fastest, int16; `nsteps`, `origin`, `maximum`.
     Option `--time <case>`: print the wall time of `get_stratigraphic_surfaces()` + `get_fault_surfaces()` with 1 thread (`OMP_NUM_THREADS=1`), for T019. Numpy docstrings, type hints, py39. Report the size of each file; if the total is above 50 MB, stop and report.
 
+- [ ] T022 [US1] [M] Put the stratigraphic and fault surfaces in Python order (plan Answers, "T015 findings"; FR-004).
+  - Files: `packages/loop_model_core/src/api/engine/surfaces.rs`, `packages/loop_model_core/tests/surfaces_model.rs`
+  - Needs: T013
+  - Wave: 9
+  - Done when: `cargo test --release --test surfaces_model` runs in `packages/loop_model_core` and passes.
+  - Context: `stratigraphic_surfaces` iterates `history.groups.iter().rev()` and the units with `.rev()` (youngest group first, top unit first). Python order is the reverse: oldest group first (`history.groups` order, the last group is the youngest), and in a group the lowest unit first. Remove the two `.rev()` calls; keep the rest (the `units` filter, the `Skipped` entries in the same order). `fault_surfaces` with no list uses the build order (`self.order`); Python uses the order of the fault entries in the recipe (`self.recipe().model.features`, the fault entries in list order). Change it to the recipe order; a given list keeps its own order. Change the tests in `surfaces_model.rs` that assert the old order (near the comment "the youngest unit first", about line 635, and the fault order test near line 775) to the new order, and update their comments. Add no other change.
+
+- [ ] T023 [P] [US1] [M] Store the reference vertices as float64 and make the references again (plan Answers, "T015 findings").
+  - Files: `tests/native/make_surface_references.py`, `tests/model_golden/cases/*/surfaces.npz`
+  - Needs: T014
+  - Wave: 3
+  - Done when: `.venv/bin/python tests/native/make_surface_references.py` writes the 16 files, `v{i}` is float64 in each file, and `black --check` and `ruff check` pass on the script.
+  - Context: In `make_surface_references.py` the vertices `v{i}` are written as float32. Write them as float64 (the Python vertices are float64 after the origin is added). Keep all other items as they are (`nodes__<feature>` float32, `block_ids` int16, `t{i}` int32). Change the module docstring line about the vertex type. Report the size of each file and the total (stop if above 50 MB).
+
 - [ ] T015 [US1] [M] Golden tests: SC-001 to SC-005 and SC-013 (plan D11, D13).
   - Files: `packages/loop_model_core/tests/common/surfaces.rs`, `packages/loop_model_core/tests/golden_surfaces.rs`
-  - Needs: T013, T014, T021
-  - Wave: 9
+  - Needs: T013, T014, T021, T022, T023
+  - Wave: 10
   - Done when: `cargo test --release --test golden_surfaces` and `cargo test --release --features parallel --test golden_surfaces sc005` run in `packages/loop_model_core`; each case passes, or its failure has measured numbers in the task result (tolerance rule).
   - Context: `common/surfaces.rs`: read `surfaces.npz` (`zip` + `npyz`, dev use as `tests/common/v3.rs` reads npz), vertex-to-mesh distance with a uniform bucket grid, trilinear value and gradient in a cell. Build each case with `common::v3::v3_recipe(case_dir.join("recipe.yaml"))` and `update()` as `tests/golden_splay_fault.rs` `golden()`. L = largest box side, h = grid cell size.
-    SC-001: `surfaces::kernel::isosurface(grid, python_nodes as f64, value, &|_| false)` vs the Python mesh, both directions at the vertices, <= 1e-6 L, for vertices farther than 2h from all engine fault surfaces and the unconformity surfaces of the case. SC-002: the engine stratigraphic and fault surfaces vs Python by name (equal name lists and order, OP8), <= 1e-3 L with the same exclusion; one `#[test]` per case. SC-003: `an_flat_layers` depths and the `an_fault_throw` plane from `tests/model_golden/analytic.py`, 1e-3 L. SC-004: `block_model` 100 x 100 x 50 vs `block_ids`: 100 % of cells farther than 1e-3 L from a unit boundary, cut or fault surface; >= 99.5 % of all.
-    Python reference facts (T014): some cases have fewer Python surfaces than the engine (Python logs "Group ... not found" for a column group that is not a model group): `ex_basic_4_multiple_groups` has 0 surfaces and all `block_ids` -1; `an_dipping_plane` holds only the 3 isosurfaces of `feature.surfaces(3)` (compare with `isosurfaces(.., Count(3), ..)`); a Python surface with 0 vertices (value -inf, `series4` in ex_basic_6 and ex_basic_7) must be a `Skipped` entry in the engine. Compare by name the surfaces that Python has, in Python order; list (do not fail on) the engine surfaces that Python lacks. `nodes__<feature>` was evaluated with the feature's own regions off, as `feature.surfaces` does.
+    SC-001: `surfaces::kernel::isosurface(grid, python_nodes as f64, value, &|_| false)` vs the Python mesh, both directions at the vertices, <= 1e-6 L, for vertices farther than 2h from all engine fault surfaces and the unconformity surfaces of the case. SC-002: the engine stratigraphic and fault surfaces vs Python, matched by (feature, value) (plan Answers, "T015 findings": the v3 converter renames duplicate unit names; Python keeps one of two equal names); the matched pairs must be in the same relative order in both lists (Python order, after T022); <= 1e-3 L with the same exclusion; one `#[test]` per case. A Python surface with 0 vertices matches an engine `Skipped` entry or no engine surface of that feature. A Python surface with vertices and no engine surface fails. A surface whose value equals the node values on a box face: do not compare its vertices within 1e-6 L of that face, print the count (`an_flat_layers` `unit_0`). SC-003: `an_flat_layers` depths and the `an_fault_throw` plane from `tests/model_golden/analytic.py`, 1e-3 L. SC-004: `block_model` 100 x 100 x 50 vs `block_ids`: 100 % of cells farther than 1e-3 L from a unit boundary, cut or fault surface; >= 99.5 % of all. Map the reference ids with the rule of spec 020 (copy it from `tests/update_fault.rs` `gold_cut_cases_give_the_reference_unit_ids`, the block after the comment "Spec 020 changed the reference ids"): a reference -1 where the value of the youngest group function is above its top boundary is the top unit id; a reference id that is not a unit id of `engine.history()` (groups and basement) is not compared. The percentages are of the compared cells. A case with no compared cell prints that fact and passes (the Python reference has all ids -1).
+    Python reference facts (T014): some cases have fewer Python surfaces than the engine (Python logs "Group ... not found" for a column group that is not a model group): `ex_basic_4_multiple_groups` has 0 surfaces and all `block_ids` -1; `an_dipping_plane` holds only the 3 isosurfaces of `feature.surfaces(3)` (compare with `isosurfaces(.., Count(3), ..)`); a Python surface with 0 vertices (value -inf, `series4` in ex_basic_6 and ex_basic_7) must be a `Skipped` entry in the engine. List (do not fail on) the engine surfaces that Python lacks. `nodes__<feature>` was evaluated with the feature's own regions off, as `feature.surfaces` does.
     SC-005 (`#[cfg(feature = "parallel")]`, names start `sc005`): `an_fault_throw`, `ex_basic_6_unconformities_and_faults`, `an_erosional_unconformity`: build once; `set_threads(1)` and `set_threads(8)`; equal results bit for bit (compare `f64` by `to_bits`).
-    SC-013: `an_fault_throw`, `an_fault_tip`, `ex_basic_6_unconformities_and_faults`, `an_erosional_unconformity`, measure of OP2 (trilinear of the 8 corner values from `evaluate_fault_frame`/`evaluate_feature` in the cell of the triangle centroid): 0 crossing triangles; kept side >= -1e-6 L; clip vertices within 1e-6 L of the zero set; `an_fault_tip` past the support edge: 0 boundary edges off the box faces. `ex_advanced_1_map_with_faults` SC-004 can fail (known OP8 of spec 020): keep the assert, report it.
+    SC-013: `an_fault_throw`, `an_fault_tip`, `ex_basic_6_unconformities_and_faults`, `an_erosional_unconformity`, measure of OP2 (trilinear of the 8 corner values from `evaluate_fault_frame`/`evaluate_feature` in the cell of the triangle centroid): 0 crossing triangles; kept side >= -1e-6 L; clip vertices within 1e-6 L of the zero set; `an_fault_tip` past the support edge: 0 boundary edges off the box faces. `ex_advanced_1_map_with_faults` SC-002 and SC-004 can fail (the known difference of spec 020, `update_fault.rs` `gold_uncut_advanced_1_gives_the_reference_unit_ids` fails at the base): keep the assert, report the numbers. Retry note: the first run left the two files; read them and change them, do not start again.
 
 - [x] T016 [P] [US5] [M] Export end to end: example, Rust round trip and second reader (plan D12; SC-009, SC-012).
   - Files: `packages/loop_model_core/Cargo.toml`, `packages/loop_model_core/examples/export_surfaces.rs`, `packages/loop_model_core/tests/export_surfaces.rs`, `tests/native/test_vtk_export.py`
@@ -217,21 +231,21 @@
 - [ ] T017 [Finish] [S] Record the step as built in `ROADMAP.md`.
   - Files: `ROADMAP.md`
   - Needs: T015, T016
-  - Wave: 10
+  - Wave: 11
   - Done when: `git diff ROADMAP.md` shows only the changed line of spec 027 in the list of the remaining steps.
   - Context: The line "- Surfaces and block model export: `specs/027-native-surfaces-block-model`." becomes "- Surfaces and block model export: `specs/027-native-surfaces-block-model`. Built on branch `feat/027-native-surfaces-block-model`: isosurfaces, stratigraphic and fault surfaces that end exactly at cuts and faults, a block model of unit ids, and the common IO package `loop-io-core` with a VTK XML writer." Simplified Technical English. Do not change the decision item of 2026-12-17.
 
 - [ ] T019 [Finish] [M] Run the timing tests 1 time each and record the times (SC-006 to SC-008).
   - Files: `specs/027-native-surfaces-block-model/measurements.md`
   - Needs: T015, T016, T018
-  - Wave: 10
+  - Wave: 11
   - Done when: `measurements.md` has the machine, the commit, the date, and for SC-006, SC-007 and SC-008 the measured time, the limit and pass or fail (1 run each).
   - Context: Run in the background, with no other build or test on the machine (say in the result if another build ran). Machine: Apple M2 Pro, 10 cores, 16 GB (plan Technical context). First `.venv/bin/python tests/native/make_surface_references.py --time ex_advanced_1_map_with_faults` with `OMP_NUM_THREADS=1` (1 run; the Python reference time). Then in `packages/loop_model_core`: `PYTHON_SURFACE_SECONDS=<t> cargo test --release --test surface_timing -- --ignored --nocapture --test-threads=1` (1 run). Record the `TIMING` lines. Change no code.
 
 - [ ] T020 [Finish] [M] Run the final checks and write `verification.md`.
   - Files: `specs/027-native-surfaces-block-model/verification.md`
   - Needs: T017, T019
-  - Wave: 11
+  - Wave: 12
   - Done when: `verification.md` lists each command with its result, each FR and SC with its test, and there is no new failure against `baseline.md`.
   - Context: In `packages/loop_io_core` and `packages/loop_model_core`: `cargo fmt --check`; `cargo clippy --all-targets -- -D warnings` (also `--features parallel` in `loop_model_core`); `cargo test --release --no-fail-fast` with `--lib` and one `--test` per file except `update_mesh_fault` (as `baseline.md`); `cargo test --release --features parallel --test golden_surfaces`. In `packages/loop_model_core_py`: `cargo check --all-targets`. From the root: `python3 packages/loop_common_core/tools/check_layers.py`; `ruff check LoopStructural packages`; `black --check tests/native/make_surface_references.py tests/native/test_vtk_export.py`; `.venv/bin/python -m pytest tests/native/test_vtk_export.py -rs`. The second-reader test MUST run, not skip (story 5): if `vtk` is not in the `.venv`, install it there (`.venv/bin/python -m pip install vtk` or `uv pip install --python .venv/bin/python vtk`) and record in `verification.md` that the test ran and the `vtk` version.
     Copy the times of `measurements.md`. List the answers OP1 to OP11 and the measures of OP1 and OP2. Name the final commit. Pass rule: no new failed test and no new ruff error. Say what was not run (`pytest` in full and `pytest -m golden_slow`: no Python production change). Change no code.
@@ -242,19 +256,20 @@
 |---|---|---|---|
 | 1 | T001 | 0 | 1 |
 | 2 | T002, T014 | 0 | 2 |
-| 3 | T003, T005 | 0 | 2 |
+| 3 | T003, T005, T023 | 0 | 3 |
 | 4 | T004, T006, T008, T009, T011 | 1 | 4 |
 | 5 | T007 | 0 | 1 |
 | 6 | T010 | 0 | 1 |
-| 7 | T012 | 0 | 1 |
+| 7 | T021, T012 | 0 | 2 |
 | 8 | T013 | 0 | 1 |
-| 9 | T015, T016, T018 | 0 | 3 |
-| 10 | T017, T019 | 1 | 1 |
-| 11 | T020 | 0 | 1 |
+| 9 | T022, T016, T018 | 0 | 3 |
+| 10 | T015 | 0 | 1 |
+| 11 | T017, T019 | 1 | 1 |
+| 12 | T020 | 0 | 1 |
 
 ## Critical path
 
-T001 -> T002 -> T005 -> T006 -> T007 -> T010 -> T012 -> T013 -> T015 -> T017 -> T020
+T001 -> T002 -> T005 -> T006 -> T007 -> T010 -> T012 -> T013 -> T022 -> T015 -> T017 -> T020
 
 ## Dependencies
 
@@ -264,5 +279,5 @@ T001 -> T002 -> T005 -> T006 -> T007 -> T010 -> T012 -> T013 -> T015 -> T017 -> 
 - Kernel: T006 -> T007. Clip: T007, T008, T009 -> T010.
 - Model: T010, T011 -> T012 -> T013.
 - References: T001 -> T014 (runs early, in wave 2).
-- Golden and export: T013, T014 -> T015; T004, T013 -> T016; T013 -> T018.
-- Finish: T015, T016 -> T017; T015, T016, T018 -> T019 (timing, wave 10, no code in that wave); T017, T019 -> T020.
+- Golden and export: T013, T014, T021, T022, T023 -> T015 (T022: Python order; T023: float64 vertices; both from the first T015 run); T004, T013 -> T016; T013 -> T018.
+- Finish: T015, T016 -> T017; T015, T016, T018 -> T019 (timing, wave 11, no code in that wave); T017, T019 -> T020.
