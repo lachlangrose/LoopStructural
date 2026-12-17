@@ -52,7 +52,7 @@
     {
       "wave": 8,
       "base": "43c3ffcc",
-      "commit": null,
+      "commit": "6112289b",
       "review": "skipped: ROADMAP.md text only, checked by the orchestrator"
     }
   ],
@@ -184,7 +184,7 @@
     ]
   },
   "findings": {
-    "found": 6,
+    "found": 8,
     "rejected": 0,
     "dropped": 0,
     "fixed": 0,
@@ -194,7 +194,9 @@
       "W3 T006: no PanicFactory read (decision); 'no solve' comment not checked.",
       "W4 T009: SC-009 limit 1.0 is weak against frame values of about 0.005 per unit length; add a check that fails with no splay, or ask the maintainer about the tolerance.",
       "W4 T008 fault.rs ~800: surface_points rebuilt for each main fault; build once.",
-      "W7 T015 load.rs ~496: very long doc line; re-wrap."
+      "W7 T015 load.rs ~496: very long doc line; re-wrap.",
+      "End T019 ROADMAP.md:327: 'Only regions still blocks a fault' is not exact (cuts with a non-foliation source, domain faults and propagation also block). Text was the task text.",
+      "End T016: _splay_reference computes junction and low_side again from the Python rule; region_nodes come from the Python region and are the real check."
     ]
   },
   "decisions": {
@@ -209,5 +211,14 @@
     "T012": "A fault cannot take cut_by (history derives it). The cut row uses an erode contact and a unit of group H after M and S, and the edit removes the contact (HistoryEdit::Remove).",
     "T013": "Known limit (OP3): a displacement edit of a fault that the main fault abuts still solves the splay (the abut raise removes the main fault from moved).",
     "merge_029": "Managing session: before T020, merge the final commit of feat/029-pli-orthogonal-weight into feat/024 (029 has code after 9ecdd94c: _measure.py fix, mesh_fold GradientOrthogonal rows without the volume factor). Wait for its final hash if 029 is not final. After the merge, run the 024 tests and the fold tests again; verification.md numbers from the merged commit."
+  },
+  "end_review": {
+    "model": "opus",
+    "range": "79c3b94d..6112289b",
+    "verdict": "pass",
+    "blocker": 0,
+    "major": 0,
+    "minor": 2,
+    "sc009_scratch": "no splay rows: max |S0-1.25*M0| = 1.47 (fails the 1.0 limit); with rows: 5.4e-7"
   }
 }
