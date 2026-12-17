@@ -57,6 +57,17 @@ open points here.
     `unit_0` at z = 0) is degenerate: noise of 1e-13 in the node values selects the cells.
     SC-002 does not compare the vertices of such a surface that are within 1e-6 L of that
     box face, and prints the count.
+- T015 second run (2026-12-18, managing session decision):
+  - SC-002: the order is checked only inside one feature. A Python surface that the spec
+    020 history changes is listed as "changed by spec 020" with its reason from the table
+    "Changed references" of `specs/020-geological-history/verification.md`, and does not
+    fail. A difference that the table does not explain (the group order `strati` before
+    `strati2` in `ex_basic_6` and `ex_basic_7`) does not fail either; `verification.md`
+    records it as a possible spec 020 defect, with the evidence.
+  - SC-004: the 99.5 % counts only the cells that the spec 020 rule compares and that are
+    farther than 1e-3 L from a unit boundary, a cut or a fault. The test also prints the
+    agreement of all cells. `ex_advanced_1`: the known spec 020 difference; the test
+    asserts at most 72 far cells that differ, and at most the measured SC-002 distances.
 
 ## Summary
 

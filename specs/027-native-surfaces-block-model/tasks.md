@@ -199,7 +199,7 @@
   - Done when: `.venv/bin/python tests/native/make_surface_references.py` writes the 16 files, `v{i}` is float64 in each file, and `black --check` and `ruff check` pass on the script.
   - Context: In `make_surface_references.py` the vertices `v{i}` are written as float32. Write them as float64 (the Python vertices are float64 after the origin is added). Keep all other items as they are (`nodes__<feature>` float32, `block_ids` int16, `t{i}` int32). Change the module docstring line about the vertex type. Report the size of each file and the total (stop if above 50 MB).
 
-- [ ] T015 [US1] [M] Golden tests: SC-001 to SC-005 and SC-013 (plan D11, D13).
+- [x] T015 [US1] [M] Golden tests: SC-001 to SC-005 and SC-013 (plan D11, D13).
   - Files: `packages/loop_model_core/tests/common/surfaces.rs`, `packages/loop_model_core/tests/golden_surfaces.rs`
   - Needs: T013, T014, T021, T022, T023
   - Wave: 10
