@@ -739,7 +739,9 @@ fn with_key(name: &str, key: &str, v: Value) -> String {
 fn rules_a_blocked_foliation_gives_blocked() {
     let plain = |name: &str| foliation(name, json!({}), &point_rows());
     let cut = json!([{"feature": "base", "keep": "below", "value": 0.0}]);
-    let region = json!([{"kind": "positive", "feature": "base"}]);
+    // Spec 026: a region entry does not block a foliation by itself. The source "fold_frame"
+    // is a fold frame, and a fold frame cannot be a region source, so "region" is blocked.
+    let region = json!([{"kind": "positive", "feature": "fold_frame"}]);
     let text = recipe_text_raw(&[
         r#"{"kind":"fault","name":"f","displacement":1.0}"#.to_string(),
         // The fault "lf" has a region of the fold frame "fold_frame". A fold frame cannot be

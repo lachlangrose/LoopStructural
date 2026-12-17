@@ -41,6 +41,10 @@ open point. So each point below has its answer in "Answers".
 
 ## Answers
 
+- OP7 change (orchestrator, 2026-12-18): a solved flat field has a small horizontal gradient (about 2e-7). The horizontal length is 0 when it is below 1e-12 or below 1e-5 times the full gradient length.
+
+- D5 change (orchestrator, 2026-12-18): `ModelSnapshot` gets no `lookup` field, because many struct literals would change. `Group` gets `path: Vec<DomainSide>`; `lookup_units` computes the lookup order and the bottom flag from the paths for each call. The result is the same as D5.
+
 - OP1 to OP15 (managing session, 2026-12-17): the recommended defaults apply.
 - OP14 condition (managing session, 2026-12-17): before the `onlap_domain` test
   is ignored or a task is `[!]`, send the exact conversion error to the managing

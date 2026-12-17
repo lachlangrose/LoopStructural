@@ -109,13 +109,13 @@
     `extents.rs` `apply_extents`: also `Feature::DomainFault`.
     Update the unit tests of `instructions/mod.rs` that expect a blocked domain fault.
 
-- [ ] T008 [US1] [M] Unit lookup by side: `Group::bottom`, `ModelSnapshot::lookup` (plan D5).
-  - Files: `packages/loop_model_core/src/model/mod.rs`, `packages/loop_model_core/src/model/eval.rs`, `packages/loop_model_core/src/groups.rs`
+- [x] T008 [US1] [M] Unit lookup by side: `Group::path`, lookup order and bottom in `lookup_units` (plan D5).
+  - Files: `packages/loop_model_core/src/model/mod.rs`, `packages/loop_model_core/src/model/eval.rs`, `packages/loop_model_core/src/groups.rs`, `packages/loop_model_core/tests/model_eval.rs`, `packages/loop_model_core/tests/unit_lookup.rs`
   - Needs: T007
   - Wave: 6
   - Done when: `cargo test --release --test domain_fault` and `cargo test --release --lib` pass in `packages/loop_model_core`.
-  - Context: `Group` (model/mod.rs:45) gets `pub bottom: bool`; `ModelSnapshot` gets `pub lookup: Vec<usize>`. `snapshot_groups` (groups.rs:14) sets them from `HistoryGroup::path` (T004): `bottom` = no older group h whose path has the path of g as a prefix; `lookup` = paths compared step by step (`positive` before negative), shorter path first, then youngest first.
-    `lookup_units` (eval.rs:122) walks `lookup` and calls `unit_of(group, group.bottom, v)`. With no domain fault event: `lookup` is youngest first and only the oldest group is `bottom` (today's result). Set `lookup` wherever a `ModelSnapshot` is made (load and update both call `snapshot_groups`).
+  - Context: Design changed by the orchestrator (2026-12-18), so that no `ModelSnapshot` literal changes: `ModelSnapshot` gets no new field. `Group` (model/mod.rs:45) gets one new field `pub path: Vec<DomainSide>` (`crate::history::resolve::DomainSide`; use the public re-export if one exists). `snapshot_groups` (groups.rs:14) copies `HistoryGroup::path` (T004) into it. The `Group` literals in tests/model_eval.rs and tests/unit_lookup.rs get `path: Vec::new()`.
+    `lookup_units` (eval.rs:122) computes, once for each call, before the point loop: the lookup order = the group indices sorted by path, compared step by step (`positive` before negative), a shorter path (a prefix) before a longer one, then youngest (the higher index) first; and for each group `bottom` = no older group (lower index) whose path has the path of this group as a prefix. It walks that order and calls `unit_of(group, bottom[index], v)`. With all paths empty: the order is youngest first and only the oldest group is `bottom` (today's result).
 
 ## Phase 4: Stage S4, region entries (US2)
 
@@ -149,7 +149,7 @@
     Rule (OP7): rows of `def.prepared_data(source)` in row order (for a fault source only coordinate 0 rows); value = source field at the row position restored through `source.order` (fault: its cutters), no extent; skip NaN; point = smallest |value|, first in row order on a tie; vector = field gradient at the restored point, z = 0, divided by its length; length < 1e-12 or no row: `ModelError::Instructions { feature, reason }` with the entry index. A recipe `point` or `vector` is kept; only the missing one is set.
     `recipe.rs` `build_needs` (about :1277): a `Fault` also needs the `feature` of each `positive` or `negative` region entry.
 
-- [ ] T012 [US2] [M] Wire the region entries: blocked rule, block reasons, regions of foliations, domain faults and faults, frames in the model (plan D7, D8, D9).
+- [x] T012 [US2] [M] Wire the region entries: blocked rule, block reasons, regions of foliations, domain faults and faults, frames in the model (plan D7, D8, D9).
   - Files: `packages/loop_model_core/src/instructions/mod.rs`, `packages/loop_model_core/src/extents.rs`, `packages/loop_model_core/src/api.rs`, `packages/loop_model_core/src/lib.rs`
   - Needs: T007, T009, T010, T011
   - Wave: 6
@@ -185,7 +185,7 @@
   - Done when: `cargo test --release --test update_domain_fault`, `--test fields_file`, `--test solved_fields` and `--lib` pass in `packages/loop_model_core`.
   - Context: `SolvedFields` (fields_file.rs:82) gets `pub regions: BTreeMap<String, BTreeMap<usize, RegionFrame>>`. New `pub fn write_solved_fields_full(path: &Path, digest: &str, fields: &SolvedFields) -> Result<(), ModelError>`; `write_solved_fields` keeps its 4 arguments and writes no `regions` key. Metadata key `regions`: `{"<feature>": {"<index>": {"point": [x,y,z], "vector": [x,y,z]}}}`, finite numbers only (as `fold_info`); `load_solved_fields` reads it, missing = empty.
     `api.rs` `save_with_fields` writes `region_frames` with `write_solved_fields_full`.
-    `load.rs` `model_from_fields` (about :748): a `DomainFault` loads as a foliation (not blocked, faults of its list loaded, a saved field); a fault with `regions` loads if its region sources are loaded (remove `simple`); frames from the file, a missing frame set by `region_frame` from the loaded fields.
+    `load.rs` `model_from_fields` (about :748): a `DomainFault` loads as a foliation (not blocked, faults of its list loaded, a saved field); a fault with `regions` loads if its region sources are loaded (remove `simple`); frames from the file, a missing frame set by `region_frame` from the loaded fields. T012 left `refresh_faults` and `apply_extents` (extents.rs) as wrappers that pass empty frames; load.rs must call `refresh_faults_framed` and `apply_extents_framed` (extents.rs, T012) with the frames, so that a holder with positive or negative regions keeps its field after a load from a fields file.
     `impact.rs`: change only if a T014 test fails; report the change.
 
 ## Phase 6: Stage S6, converter and Python references (US1, US2)

@@ -121,7 +121,8 @@ fn unit_rows(name: &str, east: bool, zs: [f64; 2]) -> Vec<Value> {
     rows
 }
 
-/// A unit event with the id `id` and a group block. The function of the group is `feature`.
+/// A unit event with the id `id` and a group block. The function of the group is the declared
+/// feature `feature`, so the block has no settings.
 fn unit_event(name: &str, id: i64, thickness: f64, group: &str, feature: &str, base: f64) -> Value {
     json!({
         "kind": "unit",
@@ -133,7 +134,6 @@ fn unit_event(name: &str, id: i64, thickness: f64, group: &str, feature: &str, b
             "feature": feature,
             "mode": "values",
             "base_value": base,
-            "settings": {"nelements": 1000, "interpolatortype": "FDI"},
         },
     })
 }
@@ -467,9 +467,16 @@ fn s3_a_region_edit_of_a_foliation_starts_no_solve() {
 fn s3_a_region_edit_of_a_fault_solves_the_features_that_it_acts_on() {
     // Scenario 3. X acts on GP, so on its function P. X has a new extent and no new solve.
     let mut engine = engine(&story(false));
-    let remove = Edit::RemoveRelationship(region("X", sign(RegionKind::Negative)));
+    // The region of X is a negative region on S with no point and no vector.
+    let entry = RegionEntry {
+        feature: Some("S".to_string()),
+        kind: RegionKind::Negative,
+        point: None,
+        vector: None,
+    };
+    let remove = Edit::RemoveRelationship(region("X", entry));
     let framed = RegionEntry {
-        feature: Some("D".to_string()),
+        feature: Some("S".to_string()),
         kind: RegionKind::Negative,
         point: Some([500.0, 500.0, 500.0]),
         vector: Some([1.0, 0.0, 0.0]),

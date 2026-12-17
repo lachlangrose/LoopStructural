@@ -34,8 +34,6 @@ pub mod observations;
 #[cfg(feature = "recipe")]
 pub mod recipe;
 #[cfg(feature = "recipe")]
-// The builder of the region faults uses this module in a later task.
-#[allow(dead_code)]
 mod region_frame;
 #[cfg(feature = "recipe")]
 pub mod relations;

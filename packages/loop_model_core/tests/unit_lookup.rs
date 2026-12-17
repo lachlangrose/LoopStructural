@@ -57,6 +57,7 @@ fn group(name: &str, feature: Option<usize>, ids: Vec<i64>, boundaries: Vec<f64>
         feature,
         ids,
         boundaries,
+        path: Vec::new(),
     }
 }
 

@@ -37,7 +37,7 @@
     },
     {
       "wave": 6,
-      "base": "cb872f8dae780086ef489c787dc11aa8fcddeedf",
+      "base": "d3e01362278ae28f5440bddf04507bbec980af85",
       "commit": null,
       "review": null
     }
@@ -131,6 +131,22 @@
       {
         "model": "sonnet",
         "result": "blocked: 2 wrong tests in T006 file, fixed by orchestrator"
+      }
+    ],
+    "T008": [
+      {
+        "model": "sonnet",
+        "result": "blocked: design needed files outside Files"
+      },
+      {
+        "model": "sonnet",
+        "result": "pass (Group::path design)"
+      }
+    ],
+    "T012": [
+      {
+        "model": "sonnet",
+        "result": "blocked: 3 test failures outside Files, fixed by orchestrator"
       }
     ]
   },

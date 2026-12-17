@@ -831,7 +831,13 @@ fn us2_the_points_of_a_blocked_group_function_have_no_id() {
         ERODE.to_string(),
         unit("young", 10, &group_of("B")),
     ];
-    let features = [declared("A"), declared("B"), flat("C", 250.0, "", false)];
+    // "Q" has a `frame` block, so it is blocked from the start.
+    let features = [
+        declared("A"),
+        declared("B"),
+        flat("C", 250.0, "", false),
+        flat("Q", 0.0, r#","frame":{}"#, false),
+    ];
     let mut rows = flat_rows("old", 0.0);
     rows.extend(flat_rows("young", 500.0));
     let mut engine = built(&with_history(&features, &events, &rows));
@@ -839,11 +845,12 @@ fn us2_the_points_of_a_blocked_group_function_have_no_id() {
     assert_eq!(engine.evaluate_ids(&points).expect("ids"), vec![1, 10]);
     let (b, c) = (bits(&engine, "B"), bits(&engine, "C"));
 
-    // A region blocks only its target. It makes no unconformity.
+    // Spec 026: a region entry is not a reason by itself, but a blocked source blocks the
+    // holder. The region of "A" on the blocked "Q" blocks only "A". It makes no unconformity.
     let region = Relationship::Region {
         target: "A".to_string(),
         entry: RegionEntry {
-            feature: Some("C".to_string()),
+            feature: Some("Q".to_string()),
             kind: RegionKind::Positive,
             point: None,
             vector: None,
@@ -852,7 +859,7 @@ fn us2_the_points_of_a_blocked_group_function_have_no_id() {
     apply(&mut engine, [Edit::AddRelationship(region)]);
     let report = engine.update().expect("update");
     assert!(report.built.is_empty(), "built: {:?}", report.built);
-    assert_eq!(report.blocked, names(&["A"]));
+    assert_eq!(sorted(report.blocked), names(&["A", "Q"]));
     assert!(report.not_built_events.is_empty());
     match engine.evaluate_ids(&points) {
         Err(ModelError::Blocked { features }) => assert_eq!(features, names(&["A"])),

@@ -29,6 +29,7 @@ pub(crate) fn snapshot_groups(
                 feature: indices.get(&g.function).copied(),
                 ids: g.units.iter().map(|u| u.id).collect(),
                 boundaries,
+                path: g.path.clone(),
             }
         })
         .collect()

@@ -22,9 +22,10 @@ use serde_json::{Value, json};
 const THROW: f64 = 100.0;
 
 /// The columns of the table of the model.
-const MODEL_COLUMNS: [&str; 10] = [
+const MODEL_COLUMNS: [&str; 11] = [
     "unit",
     "kind",
+    "feature_name",
     "X",
     "Y",
     "Z",
@@ -134,8 +135,9 @@ fn domain_source(name: &str) -> (String, Vec<Value>) {
     let mut rows = Vec::new();
     for p in plane_points() {
         rows.push(json!([
-            name,
+            null,
             "value",
+            name,
             p[0],
             p[1],
             p[2],
@@ -146,8 +148,9 @@ fn domain_source(name: &str) -> (String, Vec<Value>) {
             null
         ]));
         rows.push(json!([
-            name,
+            null,
             "orientation",
+            name,
             p[0],
             p[1],
             p[2],

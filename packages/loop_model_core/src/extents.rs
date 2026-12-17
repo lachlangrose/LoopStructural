@@ -7,8 +7,9 @@ use crate::history::closure::fault_closure;
 use crate::instructions::{fault_geometry, profile_of};
 use crate::mesh::field::SupportField;
 use crate::model::ModelSnapshot;
-use crate::recipe::{self, FaultEntry, Feature, Keep, Recipe, UnconformityType};
-use std::collections::{BTreeSet, HashMap};
+use crate::recipe::{self, FaultEntry, Feature, Keep, Recipe, RegionKind, UnconformityType};
+use crate::region_frame::RegionFrame;
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::sync::Arc;
 
 /// One limit of a feature: it has values only where the solved field of `source` is on
@@ -82,6 +83,89 @@ fn regions_of(
         .collect()
 }
 
+/// The frames of the region entries: for each holder, the frame of each entry by entry index.
+pub(crate) type RegionFrames = BTreeMap<String, BTreeMap<usize, RegionFrame>>;
+
+/// The deepest chain of sources that `holder_regions` follows. A deeper chain gives `None`.
+const MAX_DEPTH: usize = 64;
+
+/// The maps that the regions of a feature need.
+struct Maps<'a> {
+    recipe: &'a Recipe,
+    indices: &'a HashMap<String, usize>,
+    fault_indices: &'a HashMap<String, usize>,
+    frames: &'a RegionFrames,
+}
+
+/// The regions of the feature `name`: the regions of its cuts, then the regions of its
+/// `positive` and `negative` entries. An `everywhere` entry gives none.
+///
+/// A fault source gives `Region::Sign`. Any other source gives `Region::FeatureSign`, with
+/// the new regions of the source as `extents`. The result is `None` if a source has no field,
+/// a source fault is not built, or an entry has no frame.
+fn holder_regions(
+    maps: &Maps,
+    name: &str,
+    model: &ModelSnapshot,
+    fields: &mut HashMap<usize, Arc<SupportField>>,
+    depth: usize,
+) -> Option<(Vec<Region>, Vec<Region>)> {
+    if depth > MAX_DEPTH {
+        return None;
+    }
+    let cuts = regions_of(&extents_of(maps.recipe, name), maps.indices, model, fields)?;
+    let mut features = maps.recipe.model.features.iter().flatten();
+    let entries = features
+        .find(|f| f.name() == name)
+        .map_or(&[][..], |f| f.cuts_and_regions().1);
+    let mut signs = Vec::new();
+    for (i, entry) in entries.iter().enumerate() {
+        if entry.kind == RegionKind::Everywhere {
+            continue;
+        }
+        let positive = entry.kind == RegionKind::Positive;
+        let source = entry.feature.as_deref()?;
+        let frame = maps.frames.get(name)?.get(&i)?;
+        if fault_entry(maps.recipe, source).is_some() {
+            signs.push(Region::Sign {
+                positive,
+                fault: *maps.fault_indices.get(source)?,
+                vector: Some(frame.vector),
+                point: Some(frame.point),
+            });
+            continue;
+        }
+        let slot = *maps.indices.get(source)?;
+        let built = model.features.get(slot)?.as_ref()?;
+        let field = fields
+            .entry(slot)
+            .or_insert_with(|| Arc::new(built.field.clone()))
+            .clone();
+        let (mut extents, more) = holder_regions(maps, source, model, fields, depth + 1)?;
+        extents.extend(more);
+        signs.push(Region::FeatureSign {
+            positive,
+            field,
+            faults: built.order.clone(),
+            extents,
+            point: frame.point,
+            vector: frame.vector,
+        });
+    }
+    Some((cuts, signs))
+}
+
+/// Return true if the recipe gives the feature `name` a `positive` or `negative` region entry.
+fn has_sign_entries(recipe: &Recipe, name: &str) -> bool {
+    let mut features = recipe.model.features.iter().flatten();
+    features.find(|f| f.name() == name).is_some_and(|f| {
+        f.cuts_and_regions()
+            .1
+            .iter()
+            .any(|r| r.kind != RegionKind::Everywhere)
+    })
+}
+
 /// The number of steps of a fault: the value of the recipe if it is 1 or more, else 10.
 pub(crate) fn steps_of(entry: &FaultEntry) -> usize {
     entry
@@ -91,14 +175,8 @@ pub(crate) fn steps_of(entry: &FaultEntry) -> usize {
         .unwrap_or(10)
 }
 
-/// Set the regions of each foliation and each fault of `recipe` that is not in `blocked`
-/// and has a field. The new list replaces the old list. A region holds the field of its
-/// source with no regions applied.
-///
-/// The slot feature of a fault that is in `fault_indices` gets a copy of `regions[0]` of
-/// the fault in the chain: the cuts and the abuts. `refresh_faults` must run before.
-///
-/// Return the names of the features that lose their field because a source has none.
+/// Set the regions of each foliation, domain fault and fault of `recipe` that is not in
+/// `blocked` and has a field, with no region frames. See `apply_extents_framed`.
 pub(crate) fn apply_extents(
     recipe: &Recipe,
     blocked: &BTreeSet<String>,
@@ -106,16 +184,62 @@ pub(crate) fn apply_extents(
     fault_indices: &HashMap<String, usize>,
     model: &mut ModelSnapshot,
 ) -> Vec<String> {
+    let frames = RegionFrames::new();
+    apply_extents_framed(recipe, blocked, indices, fault_indices, &frames, model)
+}
+
+/// Set the regions of each foliation, domain fault and fault of `recipe` that is not in
+/// `blocked` and has a field. The new list replaces the old list. A region holds the field of
+/// its source with no regions applied. The features are handled in the build order of the
+/// recipe.
+///
+/// First come the regions of the cuts. Then a `positive` or `negative` entry gives
+/// `Region::FeatureSign` (a foliation or domain fault source, with the new regions of the
+/// source as `extents`) or `Region::Sign` (a fault source), with the frame of the entry in
+/// `frames`. An `everywhere` entry gives none.
+///
+/// The slot feature of a fault that is in `fault_indices` gets a copy of `regions[0]` of
+/// the fault in the chain: the cuts, the abuts and the regions. `refresh_faults` must run
+/// before.
+///
+/// Return the names of the features that lose their field because a source has none, or an
+/// entry has no frame.
+pub(crate) fn apply_extents_framed(
+    recipe: &Recipe,
+    blocked: &BTreeSet<String>,
+    indices: &HashMap<String, usize>,
+    fault_indices: &HashMap<String, usize>,
+    frames: &RegionFrames,
+    model: &mut ModelSnapshot,
+) -> Vec<String> {
     let slot_of = |name: &str| indices.get(name).copied();
     let field_of = |i: usize| model.features.get(i).and_then(Option::as_ref);
+    let maps = Maps {
+        recipe,
+        indices,
+        fault_indices,
+        frames,
+    };
+    let by_name: HashMap<&str, &Feature> = recipe
+        .model
+        .features
+        .iter()
+        .flatten()
+        .map(|f| (f.name(), f))
+        .collect();
+    let order = recipe
+        .build_order()
+        .unwrap_or_else(|_| by_name.keys().map(|n| n.to_string()).collect());
     // shortcut: each update clones each source field; add a cache only if a measurement
     // shows a need.
     let mut fields = HashMap::new();
     // All changes come from the input model. None: the target loses its field.
     let mut changes: Vec<(usize, Option<Vec<Region>>)> = Vec::new();
     let mut lost = Vec::new();
-    for entry in recipe.model.features.iter().flatten() {
-        let name = entry.name();
+    for name in &order {
+        let Some(&entry) = by_name.get(name.as_str()) else {
+            continue;
+        };
         if !matches!(
             entry,
             Feature::Foliation(_) | Feature::Fault(_) | Feature::DomainFault(_)
@@ -136,12 +260,16 @@ pub(crate) fn apply_extents(
             _ => None,
         };
         if extents.is_empty()
+            && !has_sign_entries(recipe, name)
             && target.regions.is_empty()
             && chain_regions.as_ref().is_none_or(Vec::is_empty)
         {
             continue;
         }
-        let mut regions = regions_of(&extents, indices, model, &mut fields);
+        let mut regions = holder_regions(&maps, name, model, &mut fields, 0).map(|(mut c, s)| {
+            c.extend(s);
+            c
+        });
         if regions.is_none() {
             lost.push(name.to_string());
         } else if chain_regions.is_some() {
@@ -253,6 +381,8 @@ fn abut_regions(
 }
 
 /// Return true if the 2 lists hold the same regions. A `Sign` region is never equal to another.
+/// A `FeatureSign` region is equal to another if all its values are equal and the 2 fields are
+/// the same `Arc`.
 fn same_regions(a: &[Region], b: &[Region]) -> bool {
     a.len() == b.len()
         && a.iter().zip(b).all(|pair| match pair {
@@ -284,20 +414,37 @@ fn same_regions(a: &[Region], b: &[Region]) -> bool {
                     sign: s,
                 },
             ) => Arc::ptr_eq(field, fi) && faults == fa && value == v && sign == s,
+            (
+                Region::FeatureSign {
+                    positive,
+                    field,
+                    faults,
+                    extents,
+                    point,
+                    vector,
+                },
+                Region::FeatureSign {
+                    positive: po,
+                    field: fi,
+                    faults: fa,
+                    extents: ex,
+                    point: pt,
+                    vector: ve,
+                },
+            ) => {
+                positive == po
+                    && Arc::ptr_eq(field, fi)
+                    && faults == fa
+                    && point == pt
+                    && vector == ve
+                    && same_regions(extents, ex)
+            }
             _ => false,
         })
 }
 
-/// Set the profile, displacement and steps of the faults `names` from the recipe. A
-/// fault that is not in `fault_indices` or not in the recipe stays as it is. It solves
-/// nothing. A fault that has cuts gets the regions of its cut sources in the 3 lists of
-/// `Fault::regions`; a cut source with no field leaves the cut regions as they are. A fault
-/// that abuts gets the abut regions in `regions[0]` only (after the cuts).
-///
-/// The `Arc<Fault>` of a fault changes only if a value differs. The frame is cloned.
-///
-/// A bad profile gives `ModelError::Instructions`. An abutted fault that has no index or no
-/// plane gives `ModelError::Instructions`.
+/// Set the profile, displacement and steps of the faults `names` from the recipe, with no
+/// region frames. See `refresh_faults_framed`.
 pub(crate) fn refresh_faults(
     recipe: &Recipe,
     names: &[String],
@@ -306,6 +453,45 @@ pub(crate) fn refresh_faults(
     planes: &AbutPlanes,
     model: &mut ModelSnapshot,
 ) -> Result<(), ModelError> {
+    let frames = RegionFrames::new();
+    refresh_faults_framed(
+        recipe,
+        names,
+        indices,
+        fault_indices,
+        planes,
+        &frames,
+        model,
+    )
+}
+
+/// Set the profile, displacement and steps of the faults `names` from the recipe. A
+/// fault that is not in `fault_indices` or not in the recipe stays as it is. It solves
+/// nothing. A fault that has cuts or regions gets the regions of its cut sources and of its
+/// `positive` and `negative` entries (with the frames in `frames`) in the 3 lists of
+/// `Fault::regions`; a source with no field leaves these regions as they are. A fault
+/// that abuts gets the abut regions in `regions[0]` only: `[cuts + abuts + regions,
+/// cuts + regions, cuts + regions]`.
+///
+/// The `Arc<Fault>` of a fault changes only if a value differs. The frame is cloned.
+///
+/// A bad profile gives `ModelError::Instructions`. An abutted fault that has no index or no
+/// plane gives `ModelError::Instructions`.
+pub(crate) fn refresh_faults_framed(
+    recipe: &Recipe,
+    names: &[String],
+    indices: &HashMap<String, usize>,
+    fault_indices: &HashMap<String, usize>,
+    planes: &AbutPlanes,
+    frames: &RegionFrames,
+    model: &mut ModelSnapshot,
+) -> Result<(), ModelError> {
+    let maps = Maps {
+        recipe,
+        indices,
+        fault_indices,
+        frames,
+    };
     for name in names {
         let (Some(&i), Some(entry)) = (fault_indices.get(name), fault_entry(recipe, name)) else {
             continue;
@@ -314,18 +500,22 @@ pub(crate) fn refresh_faults(
         let abuts = abut_regions(recipe, name, planes, fault_indices)?;
         let old = model.chain.faults.get(i).map(|f| f.regions.clone());
         let skip = extents.is_empty()
+            && !has_sign_entries(recipe, name)
             && abuts.is_empty()
             && old.as_ref().is_none_or(|l| l.iter().all(Vec::is_empty));
         let regions = if skip {
             None
         } else {
-            // A cut source with no field keeps the old cut regions (`regions[1]`).
-            let cuts = regions_of(&extents, indices, model, &mut HashMap::new())
-                .or_else(|| old.as_ref().map(|l| l[1].clone()));
-            cuts.map(|cuts| {
+            // A source with no field keeps the old regions (`regions[1]`).
+            let found = holder_regions(&maps, name, model, &mut HashMap::new(), 0)
+                .or_else(|| old.as_ref().map(|l| (l[1].clone(), Vec::new())));
+            found.map(|(cuts, signs)| {
                 let mut first = cuts.clone();
                 first.extend(abuts);
-                [first, cuts.clone(), cuts]
+                first.extend(signs.iter().cloned());
+                let mut second = cuts;
+                second.extend(signs);
+                [first, second.clone(), second]
             })
         };
         let Some(slot) = model.chain.faults.get_mut(i) else {

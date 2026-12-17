@@ -21,6 +21,10 @@ pub struct RegionFrame {
 /// Below this length the gradient has no direction.
 const MIN_LENGTH: f64 = 1e-12;
 
+/// Below this ratio of the horizontal length to the full length of the gradient, the
+/// horizontal gradient has no direction. A solved flat field has a small horizontal part.
+const MIN_RATIO: f64 = 1e-5;
+
 /// Return the frame of the region entry `entry` (the entry number `index`) of `feature`.
 ///
 /// A `point` or a `vector` of the entry is kept, and only the missing one is set. The
@@ -111,8 +115,9 @@ pub(crate) fn region_frame(
         None => {
             let g = field.gradient(restore(point));
             let length = (g[0] * g[0] + g[1] * g[1]).sqrt();
+            let full = (length * length + g[2] * g[2]).sqrt();
             // A NaN length is not above the limit.
-            if length.is_nan() || length < MIN_LENGTH {
+            if length.is_nan() || length < MIN_LENGTH || length < MIN_RATIO * full {
                 return Err(fail(format!(
                     "the gradient of the source {source} at the point has the length 0"
                 )));
