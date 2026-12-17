@@ -821,9 +821,16 @@ mod engine {
         /// A fold frame gives 3 jobs (coordinates 0, 1 and 2). A folded foliation gives 1 job
         /// and its fold. A name that the recipe does not have gives `UnknownFeature`. A
         /// feature that is not a fold frame or a folded feature gives `UnsupportedEvents`. A
-        /// setting or data that the model cannot use gives `Instructions`.
+        /// setting or data that the model cannot use gives `Instructions`. A blocked feature
+        /// gives `Blocked`.
         pub fn fold_instructions(&self, feature: &str) -> Result<FoldInstructions, ModelError> {
             let role = self.fold_role(feature)?;
+            let blocked = blocked_features(self.recipe(), &group_seeds(&self.definition));
+            if blocked.contains(feature) {
+                return Err(ModelError::Blocked {
+                    features: vec![feature.to_string()],
+                });
+            }
             let named = self.fault_list(feature);
             let order = self.built_faults(feature, &named)?;
             let faults = (!order.is_empty()).then_some((&self.snapshot.chain, order.as_slice()));
@@ -1398,11 +1405,18 @@ mod engine {
                     blocked = all;
                 }
                 // A blocked or removed feature has no field.
-                let used: HashSet<usize> = indices
+                let mut used: HashSet<usize> = indices
                     .iter()
                     .filter(|(name, _)| !blocked.contains(*name))
                     .map(|(_, &i)| i)
                     .collect();
+                // The 3 slots of a fold frame, or of a folded fold frame, stay.
+                let frames = self.frame_slots.iter();
+                used.extend(
+                    frames
+                        .filter(|(name, _)| !blocked.contains(*name))
+                        .flat_map(|(_, slots)| slots.iter().copied()),
+                );
                 for (i, slot) in model.features.iter_mut().enumerate() {
                     if !used.contains(&i) {
                         *slot = None;
@@ -1510,10 +1524,12 @@ mod engine {
             Ok(order)
         }
 
-        /// Build the faults and the foliations that need a build, one after the other, on a
-        /// copy of the snapshot. Change `indices` and `fault_indices` to the new values.
+        /// Build the faults, the foliations and the fold kinds that need a build, one after the
+        /// other, on a copy of the snapshot. Change `indices` and `fault_indices` to the new
+        /// values. The fold maps of the model (`frame_slots`, `folds`) change at once: a failed
+        /// update restores them with `undo`.
         fn build_native(
-            &self,
+            &mut self,
             report: &mut UpdateReport,
             indices: &mut HashMap<String, usize>,
             fault_indices: &mut HashMap<String, usize>,
@@ -1561,7 +1577,12 @@ mod engine {
             let mut boundaries = self.boundaries.clone();
             for name in &self.order {
                 let is_fault = self.is_fault(name);
-                if !is_fault && !foliations.contains(name) {
+                let role = if is_fault {
+                    None
+                } else {
+                    self.fold_role(name).ok()
+                };
+                if !is_fault && role.is_none() && !foliations.contains(name) {
                     continue;
                 }
                 if blocked.contains(name) {
@@ -1640,6 +1661,87 @@ mod engine {
                     let regions = model.chain.faults[index].regions[0].clone();
                     if let Some(Some(feature)) = model.features.get_mut(slot) {
                         Arc::make_mut(feature).regions = regions;
+                    }
+                } else if let Some(role) = role {
+                    // A fold frame or a folded feature. The frame (3 slots) has its own build.
+                    let (frame, three) = match &role {
+                        FoldRole::Frame => (None, true),
+                        FoldRole::Folded { frame, three } => (Some(frame.as_str()), *three),
+                    };
+                    let known = if three {
+                        self.frame_slots.get(name).copied()
+                    } else {
+                        None
+                    };
+                    let built = match known {
+                        Some(slots) => slots.iter().all(|&i| has_field(&model, i)),
+                        None => !three && slot.is_some_and(|i| has_field(&model, i)),
+                    };
+                    let closure = fault_closure(self.recipe(), &self.fault_list(name))
+                        .map_err(|e| name_feature(e, name))?;
+                    let list = closure.order;
+                    // A fault or a fold frame that this update built makes the feature stale.
+                    let moved = list.iter().any(|n| report.built.contains(n))
+                        || frame.is_some_and(|f| report.built.iter().any(|n| n == f));
+                    if built && !self.stale.contains(name) && !moved {
+                        continue;
+                    }
+                    let next = model.features.len();
+                    let slots: [usize; 3] = known.unwrap_or([next, next + 1, next + 2]);
+                    let recipe = self.definition.recipe_with(&boundaries);
+                    refresh_faults(&recipe, &list, indices, fault_indices, planes, &mut model)
+                        .map_err(|e| name_feature(e, name))?;
+                    let order: Vec<usize> = list
+                        .iter()
+                        .filter_map(|n| fault_indices.get(n).copied())
+                        .filter(|&i| model.chain.faults[i].displacement != 0.0)
+                        .collect();
+                    let faults = (!order.is_empty()).then_some((&model.chain, order.as_slice()));
+                    let instructions = match frame {
+                        None => frame_instructions(&self.definition, name, slots, faults),
+                        Some(frame) => {
+                            let frame_slots =
+                                self.frame_slots.get(frame).copied().ok_or_else(|| {
+                                    ModelError::Instructions {
+                                        feature: name.clone(),
+                                        reason: format!(
+                                            "fold frame {frame} is not built; call update"
+                                        ),
+                                    }
+                                })?;
+                            let own = if three {
+                                slots.to_vec()
+                            } else {
+                                vec![slot.unwrap_or(next)]
+                            };
+                            folded_instructions(
+                                &self.definition,
+                                name,
+                                &own,
+                                &model,
+                                frame_slots,
+                                faults,
+                                self.threads,
+                            )
+                        }
+                    };
+                    let (instructions, excluded) =
+                        instructions.map_err(|e| name_feature(e, name))?;
+                    if excluded > 0 {
+                        report.excluded_rows.push((name.clone(), excluded));
+                    }
+                    report.warnings.extend(instructions.warnings);
+                    model = self.solve(model, instructions.jobs, Vec::new(), report)?;
+                    if three {
+                        self.frame_slots.insert(name.clone(), slots);
+                        indices.insert(name.clone(), slots[0]);
+                    } else {
+                        let slot = slot.unwrap_or(next);
+                        indices.insert(name.clone(), slot);
+                        self.interface_values(name, slot, &model, &mut boundaries)?;
+                    }
+                    if let Some(fold) = instructions.fold {
+                        self.folds.insert(name.clone(), Arc::new(fold));
                     }
                 } else {
                     let built = slot.is_some_and(|i| has_field(&model, i));

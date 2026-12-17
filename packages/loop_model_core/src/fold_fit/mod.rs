@@ -4,10 +4,7 @@ pub mod lm;
 pub mod profile;
 pub mod svariogram;
 
-// No code uses these exports until T033. Remove the allow then.
-#[allow(unused_imports)]
-pub use profile::{ProfileFit, ProfileSource};
-#[allow(unused_imports)]
+pub use profile::ProfileSource;
 pub use svariogram::Semivariogram;
 
 use crate::data::PreparedData;

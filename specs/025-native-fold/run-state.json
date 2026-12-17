@@ -50,7 +50,13 @@
     },
     {
       "wave": 8,
-      "base": "e8561655"
+      "base": "e8561655",
+      "commit": "95edb7b3",
+      "review": "pass"
+    },
+    {
+      "wave": 9,
+      "base": "95edb7b3"
     }
   ],
   "runs": {
@@ -295,10 +301,16 @@
         "model": "sonnet",
         "result": "pass (also removed the temporary allows in instructions/fold.rs and mod.rs, by orchestrator permission)"
       }
+    ],
+    "T033": [
+      {
+        "model": "sonnet",
+        "result": "failed (build arms done; 7 fold_build, unconformity, observations, golden failures, see triage)"
+      }
     ]
   },
   "findings": {
-    "found": 27,
+    "found": 29,
     "rejected": 0,
     "dropped": 0,
     "fixed": 3,
@@ -324,7 +336,9 @@
       "T005: check_element_block does not check key element against Rust row element",
       "T027: with both fold_axis and av_fold_axis Python uses the mean lineation (av overwrites); plan D5 and code use fold_axis (report to maintainer)",
       "T027: no unit tests for fault restore, Blocked frame block, fold block name, b2 buffer override of folded fold frame",
-      "T027: folded fold frame builds coordinate 0 tables twice (no wrong result)"
+      "T027: folded fold frame builds coordinate 0 tables twice (no wrong result)",
+      "T032: fold_report errors on stale stored fold (sent to T033 for scenario 5)",
+      "T032: fold_report on a foliation with frame block gives Blocked, not UnsupportedEvents"
     ]
   },
   "pending_fixes": [
