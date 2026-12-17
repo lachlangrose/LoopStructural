@@ -1255,6 +1255,7 @@ impl CaseFolder {
             &folder.join("recipe.fields.npz"),
             &v3_digest,
             &fields.fields,
+            &std::collections::BTreeMap::new(),
         )
         .expect("fields file");
         CaseFolder(folder)

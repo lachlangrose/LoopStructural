@@ -2087,7 +2087,13 @@ fn s6_change_fields(path: &Path, change: impl FnOnce(&mut Vec<loop_model_core::S
         .expect("fields file")
         .fields;
     change(&mut fields);
-    loop_model_core::write_solved_fields(&fields_path, &digest, &fields).expect("write fields");
+    loop_model_core::write_solved_fields(
+        &fields_path,
+        &digest,
+        &fields,
+        &std::collections::BTreeMap::new(),
+    )
+    .expect("write fields");
 }
 
 #[test]

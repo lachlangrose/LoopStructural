@@ -5,6 +5,7 @@ use npyz::WriterBuilder;
 use serde::Deserialize;
 use serde::de::IgnoredAny;
 use serde_json::{Value, json};
+use std::collections::BTreeMap;
 use std::io::{Read, Write};
 use std::path::Path;
 
@@ -46,11 +47,43 @@ pub struct SolvedField {
     pub values: Vec<f64>,
 }
 
+/// One rotation profile in the `folds` metadata (the Python `_profile_state`).
+#[derive(Debug, Clone, PartialEq)]
+pub struct SavedProfile {
+    /// The kind of the profile: `FourierSeriesFoldRotationAngleProfile` or
+    /// `TrigoFoldRotationAngleProfile`.
+    pub kind: String,
+    /// The rotation angles of the data, in degrees.
+    pub rotation_angle: Vec<f64>,
+    /// The fold frame coordinate of each rotation angle.
+    pub fold_frame_coordinate: Vec<f64>,
+    /// The parameters of the profile by name. The file is a JSON object, so the reader
+    /// returns them in the order of their names.
+    pub params: Vec<(String, f64)>,
+    /// The coordinates where the profile was evaluated at save.
+    pub evaluation_points: Vec<f64>,
+}
+
+/// The fold state of one feature (the Python `_fold_state`).
+#[derive(Debug, Clone, PartialEq)]
+pub struct SavedFold {
+    /// The constant fold axis, or `None` if the axis is not constant.
+    pub fold_axis: Option<[f64; 3]>,
+    /// `true` if the normal of the fold is inverted.
+    pub invert_norm: bool,
+    /// The profile of the fold axis rotation.
+    pub fold_axis_rotation: Option<SavedProfile>,
+    /// The profile of the fold limb rotation.
+    pub fold_limb_rotation: Option<SavedProfile>,
+}
+
 /// The solved fields that a fields file holds.
 #[derive(Debug, Clone)]
 pub struct SolvedFields {
     /// The fields, ordered by feature name.
     pub fields: Vec<SolvedField>,
+    /// The fold state of each folded feature, by the name of its field.
+    pub folds: BTreeMap<String, SavedFold>,
 }
 
 /// Make the error of a bad file.
@@ -210,6 +243,114 @@ fn node_count(support: &FieldSupport) -> Option<u64> {
     count.filter(|&n| n <= MAX_NODES)
 }
 
+/// Read a list of numbers from a JSON array.
+fn read_numbers(value: &Value, key: &str, path: &Path) -> Result<Vec<f64>, ModelError> {
+    value
+        .get(key)
+        .and_then(Value::as_array)
+        .ok_or_else(|| bad(path, format!("{key} is missing or is not a list")))?
+        .iter()
+        .map(|v| {
+            v.as_f64()
+                .ok_or_else(|| bad(path, format!("{key} has a value that is not a number")))
+        })
+        .collect()
+}
+
+/// Read one rotation profile of a fold. `null` gives `None`.
+fn read_profile(value: &Value, path: &Path) -> Result<Option<SavedProfile>, ModelError> {
+    if value.is_null() {
+        return Ok(None);
+    }
+    let kind = value
+        .get("type")
+        .and_then(Value::as_str)
+        .ok_or_else(|| bad(path, "a fold profile has no type"))?
+        .to_string();
+    let params = value
+        .get("params")
+        .and_then(Value::as_object)
+        .ok_or_else(|| bad(path, "a fold profile has no params"))?
+        .iter()
+        .map(|(k, v)| {
+            let number = v
+                .as_f64()
+                .ok_or_else(|| bad(path, format!("the parameter {k} is not a number")))?;
+            Ok((k.clone(), number))
+        })
+        .collect::<Result<_, ModelError>>()?;
+    Ok(Some(SavedProfile {
+        kind,
+        rotation_angle: read_numbers(value, "rotation_angle", path)?,
+        fold_frame_coordinate: read_numbers(value, "fold_frame_coordinate", path)?,
+        params,
+        evaluation_points: read_numbers(value, "evaluation_points", path)?,
+    }))
+}
+
+/// Read the fold state of one feature.
+fn read_fold(name: &str, info: &Value, path: &Path) -> Result<SavedFold, ModelError> {
+    let in_fold = |e: ModelError| match e {
+        ModelError::Recipe { reason, .. } => bad(path, format!("the fold of {name}: {reason}")),
+        other => other,
+    };
+    let fold_axis = match info.get("fold_axis") {
+        None | Some(Value::Null) => None,
+        Some(_) => Some(read_vec3(info, "fold_axis", path).map_err(in_fold)?),
+    };
+    let invert_norm = info
+        .get("invert_norm")
+        .and_then(Value::as_bool)
+        .ok_or_else(|| bad(path, format!("the fold of {name} has no invert_norm")))?;
+    let profile =
+        |key: &str| read_profile(info.get(key).unwrap_or(&Value::Null), path).map_err(in_fold);
+    Ok(SavedFold {
+        fold_axis,
+        invert_norm,
+        fold_axis_rotation: profile("fold_axis_rotation")?,
+        fold_limb_rotation: profile("fold_limb_rotation")?,
+    })
+}
+
+/// Make the metadata of one rotation profile.
+fn profile_info(profile: &SavedProfile) -> Value {
+    let params: serde_json::Map<String, Value> = profile
+        .params
+        .iter()
+        .map(|(k, v)| (k.clone(), json!(v)))
+        .collect();
+    json!({
+        "type": profile.kind,
+        "rotation_angle": profile.rotation_angle,
+        "fold_frame_coordinate": profile.fold_frame_coordinate,
+        "params": params,
+        "evaluation_points": profile.evaluation_points,
+    })
+}
+
+/// Make the metadata of the fold state of one feature. The numbers must be finite, as JSON
+/// has no other number.
+fn fold_info(name: &str, fold: &SavedFold, path: &Path) -> Result<Value, ModelError> {
+    let profiles = [&fold.fold_axis_rotation, &fold.fold_limb_rotation];
+    let numbers = profiles.into_iter().flatten().flat_map(|p| {
+        p.rotation_angle
+            .iter()
+            .chain(&p.fold_frame_coordinate)
+            .chain(&p.evaluation_points)
+            .chain(p.params.iter().map(|(_, v)| v))
+    });
+    let axis = fold.fold_axis.iter().flatten();
+    if !axis.chain(numbers).all(|v| v.is_finite()) {
+        return Err(bad(path, format!("the fold of {name} is not finite")));
+    }
+    Ok(json!({
+        "fold_axis": fold.fold_axis,
+        "invert_norm": fold.invert_norm,
+        "fold_axis_rotation": fold.fold_axis_rotation.as_ref().map(profile_info),
+        "fold_limb_rotation": fold.fold_limb_rotation.as_ref().map(profile_info),
+    }))
+}
+
 /// Make the metadata of one field.
 fn field_info(field: &SolvedField, path: &Path) -> Result<Value, ModelError> {
     let name = &field.name;
@@ -269,22 +410,28 @@ fn metadata_array(text: &str) -> Vec<u8> {
 /// Write a fields file. `digest` is the digest of the recipe of the fields.
 ///
 /// The format is the format of the Python package. Data that [`load_solved_fields`] cannot
-/// read is an error. After an error of the file system the file at `path` can be incomplete.
+/// read is an error. `folds` is the fold state of each folded feature; it is empty where
+/// no feature is folded. After an error of the file system the file at `path` can be incomplete.
 pub fn write_solved_fields(
     path: &Path,
     digest: &str,
     fields: &[SolvedField],
+    folds: &BTreeMap<String, SavedFold>,
 ) -> Result<(), ModelError> {
     let mut infos = serde_json::Map::new();
     for field in fields {
         infos.insert(field.name.clone(), field_info(field, path)?);
+    }
+    let mut fold_infos = serde_json::Map::new();
+    for (name, fold) in folds {
+        fold_infos.insert(name.clone(), fold_info(name, fold, path)?);
     }
     let metadata = json!({
         "schema": "LoopStructural.SolvedFields",
         "version": 1,
         "recipe_sha256": digest,
         "fields": infos,
-        "folds": {},
+        "folds": fold_infos,
     });
     let metadata = metadata_array(&metadata.to_string());
     if metadata.len() as u64 > METADATA_TEXT_CAP {
@@ -391,5 +538,15 @@ pub fn load_solved_fields(path: &Path, recipe_digest: &str) -> Result<SolvedFiel
             values,
         });
     }
-    Ok(SolvedFields { fields })
+    let mut folds = BTreeMap::new();
+    match metadata.get("folds") {
+        None | Some(Value::Null) => {}
+        Some(Value::Object(entries)) => {
+            for (name, info) in entries {
+                folds.insert(name.clone(), read_fold(name, info, path)?);
+            }
+        }
+        Some(_) => return Err(bad(path, "folds is not an object")),
+    }
+    Ok(SolvedFields { fields, folds })
 }

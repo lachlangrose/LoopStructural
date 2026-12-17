@@ -1248,7 +1248,13 @@ fn s6_change_fields(
         .expect("fields file")
         .fields;
     change(&mut fields);
-    loop_model_core::write_solved_fields(&fields_path, &digest, &fields).expect("write fields");
+    loop_model_core::write_solved_fields(
+        &fields_path,
+        &digest,
+        &fields,
+        &std::collections::BTreeMap::new(),
+    )
+    .expect("write fields");
 }
 
 /// Two lists of values are equal within `tol`. A NaN must be at the same places.

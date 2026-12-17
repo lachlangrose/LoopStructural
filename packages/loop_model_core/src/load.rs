@@ -736,6 +736,7 @@ model:
 "#,
         );
         let fields = SolvedFields {
+            folds: Default::default(),
             fields: vec![SolvedField {
                 name: "a".to_string(),
                 support,
@@ -829,6 +830,7 @@ model:
 "#,
         );
         let fields = SolvedFields {
+            folds: Default::default(),
             fields: names
                 .iter()
                 .map(|n| SolvedField {
@@ -897,6 +899,7 @@ model:
         );
         // The file has the field of the target `a`, but not the field of its source `b`.
         let fields = SolvedFields {
+            folds: Default::default(),
             fields: vec![SolvedField {
                 name: "a".to_string(),
                 support: FieldSupport::Tet(tet_grid([3, 3, 3])),

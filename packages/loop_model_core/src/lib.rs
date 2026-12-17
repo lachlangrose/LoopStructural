@@ -54,7 +54,8 @@ pub use error::ModelError;
 pub use extents::Extent;
 #[cfg(feature = "recipe")]
 pub use fields_file::{
-    FieldGrid, FieldSupport, SolvedField, SolvedFields, load_solved_fields, write_solved_fields,
+    FieldGrid, FieldSupport, SavedFold, SavedProfile, SolvedField, SolvedFields,
+    load_solved_fields, write_solved_fields,
 };
 #[cfg(feature = "recipe")]
 pub use fold_fit::{ProfileSource, Semivariogram};

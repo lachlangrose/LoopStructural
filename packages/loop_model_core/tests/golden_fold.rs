@@ -162,6 +162,7 @@ fn supplied_engine(case: &str) -> (Folder, Model) {
         &folder.path("recipe_supplied.fields.npz"),
         &digest,
         &frame_fields(case).fields,
+        &Default::default(),
     )
     .expect("fields");
     let engine = Model::from_recipe_file(&path, Arc::new(PanicFactory), options(true))

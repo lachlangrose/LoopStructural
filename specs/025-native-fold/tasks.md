@@ -372,7 +372,7 @@
   - Done when: `cargo test --release --test update_fold s7_` in `packages/loop_model_core` FAILS before T036, then passes after T036.
   - Context: Use `fold()`. `s7_save_and_load_give_no_solve`: `update`, `save_with_fields`, load with `PanicFactory`: `stale()` empty, `fold_report("s0")` equal except `svariogram == None` and `source == Fitted { converged: true }`, `evaluate_ids` equal, values within `1e-8 * 1000`. `s7_the_folds_key_has_the_python_keys`: the `folds` metadata of the file has `s0` with `fold_axis`, `invert_norm`, `fold_axis_rotation`, `fold_limb_rotation`; each profile has `type` (`FourierSeriesFoldRotationAngleProfile`), `rotation_angle`, `fold_frame_coordinate`, `params` (`c0 c1 c2 w`), `evaluation_points` (300 values from min to max of the coordinate). `s7_no_folds_key_leaves_the_folded_feature_stale`: a fields file without `folds`: `s1` is loaded, `s0` is stale. A fold frame saves 3 fields `s1__0`, `s1__1`, `s1__2`.
 
-- [ ] T035 [US7] [M] Add the fold state to the fields file (plan D7).
+- [x] T035 [US7] [M] Add the fold state to the fields file (plan D7).
   - Files: `packages/loop_model_core/src/fields_file.rs`, `packages/loop_model_core/src/lib.rs`, `packages/loop_model_core/src/api.rs`, `packages/loop_model_core/examples/convert_recipe/main.rs`, `packages/loop_model_core/tests/fields_file.rs`, `packages/loop_model_core/tests/solved_fields.rs`, `packages/loop_model_core/tests/engine_update.rs`, `packages/loop_model_core/tests/instructions_fault.rs`, `packages/loop_model_core/tests/recipe_digest.rs`, `packages/loop_model_core/tests/update_abutting_fault.rs`, `packages/loop_model_core/tests/update_faulted_fault.rs`, `packages/loop_model_core/tests/update_mesh_fault.rs`
   - Needs: T033
   - Wave: 10

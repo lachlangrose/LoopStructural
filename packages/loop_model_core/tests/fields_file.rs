@@ -2,7 +2,11 @@
 //! `tests/native/make_fields_fixture.py`; the literals are its output.
 #![cfg(feature = "recipe")]
 
-use loop_model_core::{FieldSupport, ModelError, SolvedFields, load_solved_fields};
+use loop_model_core::{
+    FieldGrid, FieldSupport, ModelError, SavedFold, SavedProfile, SolvedField, SolvedFields,
+    load_solved_fields, write_solved_fields,
+};
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 const DIGEST: &str = "b788f32211a2c76ddcc2c739896c2fe9b75ffbadbb0e5076f14c96fa4ed8c252";
@@ -316,4 +320,61 @@ fn grid_above_the_node_cap_is_an_error_without_reading_the_array() {
     let reason = recipe_error_reason(load_solved_fields(&path, DIGEST));
     assert_eq!(reason, "the grid of f is too large");
     std::fs::remove_dir_all(&dir).unwrap();
+}
+
+/// A profile with every field set.
+fn saved_profile(kind: &str, shift: f64) -> SavedProfile {
+    SavedProfile {
+        kind: kind.to_string(),
+        rotation_angle: vec![10.5 + shift, -20.25, 30.0],
+        fold_frame_coordinate: vec![-1.5, 0.0 + shift, 2.5],
+        params: vec![
+            ("c0".to_string(), 0.1 + shift),
+            ("c1".to_string(), -0.2),
+            ("c2".to_string(), 0.3),
+            ("w".to_string(), 1.0 / 3.0),
+        ],
+        evaluation_points: vec![-1.5, 0.5, 2.5],
+    }
+}
+
+#[test]
+fn a_fold_state_round_trips() {
+    let grid = FieldGrid {
+        origin: [0.0; 3],
+        step_vector: [1.0; 3],
+        nsteps: [2, 2, 2],
+        rotation_xy: [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]],
+    };
+    let fields = [SolvedField {
+        name: "s1".to_string(),
+        support: FieldSupport::Grid(grid),
+        values: (0..8).map(f64::from).collect(),
+    }];
+    let mut folds = BTreeMap::new();
+    folds.insert(
+        "s1".to_string(),
+        SavedFold {
+            fold_axis: Some([0.0, 1.0, 0.5]),
+            invert_norm: true,
+            fold_axis_rotation: Some(saved_profile("FourierSeriesFoldRotationAngleProfile", 0.0)),
+            fold_limb_rotation: None,
+        },
+    );
+    folds.insert(
+        "s2__0".to_string(),
+        SavedFold {
+            fold_axis: None,
+            invert_norm: false,
+            fold_axis_rotation: None,
+            fold_limb_rotation: Some(saved_profile("TrigoFoldRotationAngleProfile", 0.5)),
+        },
+    );
+    let dir = temp_dir("fold_round_trip");
+    let path = dir.join("fold.fields.npz");
+    write_solved_fields(&path, DIGEST, &fields, &folds).unwrap();
+    let read = load_solved_fields(&path, DIGEST).unwrap();
+    assert_eq!(read.fields.len(), 1);
+    assert_eq!(read.folds, folds);
+    std::fs::remove_dir_all(dir).unwrap();
 }

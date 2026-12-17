@@ -665,10 +665,11 @@ mod engine {
             // A reader must not see an incomplete file. Each save has its own name.
             let tag = RandomState::new().hash_one(std::process::id());
             let temp = path.with_file_name(format!(".{stem}.fields.npz.{tag:016x}.tmp"));
-            let written = write_solved_fields(&temp, &digest, &fields).and_then(|()| {
-                std::fs::rename(&temp, &target)
-                    .map_err(|e| fail(format!("the fields file cannot be written: {e}")))
-            });
+            let written = write_solved_fields(&temp, &digest, &fields, &Default::default())
+                .and_then(|()| {
+                    std::fs::rename(&temp, &target)
+                        .map_err(|e| fail(format!("the fields file cannot be written: {e}")))
+                });
             if written.is_err() {
                 // A temporary file that is not there is not an error.
                 let _ = std::fs::remove_file(&temp);
