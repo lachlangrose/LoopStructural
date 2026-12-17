@@ -23,7 +23,7 @@ open points here.
 | OP3 | The engine has no region at the junction of a splay (spec 024 uses fixed values, not a region). FR-006 says a splay ends on the kept side of the main fault. | The surface of a splay is clipped to the side of each main fault that holds the centre of the splay (the sign of coordinate 0 of the main fault at the splay centre), as an `Abut` region that only the surface uses (D6). The splay field does not change. | none |
 | OP4 | Colours: a history colour is numbers or text. FR-008 needs 8-bit RGBA. | Numbers (3 or 4, from 0 to 1): `round(v * 255)` for r, g, b; alpha 255. Text `#rrggbb` or `#rrggbbaa`: the hex bytes, alpha 255. Other text, or no colour: grey `[128, 128, 128, 255]`; no report entry (Python gives a random colour there). All golden cases have numbers. | none |
 | OP5 | SC-009 and story 5 need "a second reader". The viewer reader cannot be a dependency (the viewer repo is read only and is not in this workspace). | A `pytest` test reads the files with the Python `vtk` package (in the `.venv`, version 9.6.2) and compares with an `.npz` that a Rust example writes. The test is skipped when `vtk` is not installed. The Rust tests of the IO package also read the files back with a small test-only parser. | none |
-| OP6 | The new golden data of SC-001, SC-002 and SC-004 (full Python meshes, node values, block model ids). Where, and in which form? | One file `tests/model_golden/cases/<case>/surfaces.npz` for each of the 18 cases: for each Python surface its vertices (`float32`, as skimage makes them), triangles (`int32`), name; for each feature its node values on the surface grid (`float32`, the values that skimage uses); the unit ids at the 100 x 100 x 50 cell centres (`int16`). Compressed. A new script `tests/native/make_surface_references.py` writes them from the version 2 recipes. | S7 |
+| OP6 | The new golden data of SC-001, SC-002 and SC-004 (full Python meshes, node values, block model ids). Where, and in which form? | One file `tests/model_golden/cases/<case>/surfaces.npz` for each of the 16 cases: for each Python surface its vertices (`float32`, as skimage makes them), triangles (`int32`), name; for each feature its node values on the surface grid (`float32`, the values that skimage uses); the unit ids at the 100 x 100 x 50 cell centres (`int16`). Compressed. A new script `tests/native/make_surface_references.py` writes them from the version 2 recipes. | S7 |
 | OP7 | Normals: what convention? | As skimage `descent` (confirmed by a run of skimage 0.25): the normal is `-grad / |grad|`, and the triangle order gives `(v1 - v0) x (v2 - v0)` along `+grad`. The gradient at a vertex is the linear interpolation along its edge of the central differences of the node values (one-sided at the grid edge), as skimage. In a crossed cell, the gradient is that of the trilinear interpolation of the block values. A vertex with no finite gradient gets the normal `[NaN; 3]`. | none |
 | OP8 | The order of the stratigraphic surfaces. | Python `get_isovalues` order, as read: youngest group first; in a group, youngest unit first. The golden test checks the order of the names against the Python reference file (D8). | none |
 | OP9 | SC-005 needs 2 thread counts on one model. The model has no way to change its thread count after the load. | New `Model::set_threads(&mut self, threads: usize)`. It changes only the pool that `run` uses. | none |
@@ -631,7 +631,7 @@ pub struct BlockModelResult {
 ### D11. Python references and golden tests (SC-001 to SC-004, SC-013; S7; OP6)
 
 New script `tests/native/make_surface_references.py` (numpy docstrings, type hints,
-`black`). For each case of SC-002 (18 cases: the 15 names of SC-002 with
+`black`). For each case of SC-002 (16 cases: the names of SC-002, with
 `ex_basic_7_fault_parameters_a` to `d` as 4): load the version 2 `recipe.yaml` with
 Python, build the model, and write `tests/model_golden/cases/<case>/surfaces.npz`:
 
@@ -744,7 +744,7 @@ with the same arrays (for the Python reader test).
 | `packages/loop_model_core/tests/export_surfaces.rs` (new) | SC-009, SC-012 | S8 |
 | `packages/loop_model_core/tests/surface_timing.rs` (new) | SC-006 to SC-008 | S9 |
 | `tests/native/make_surface_references.py` (new) | D11 | S7 |
-| `tests/model_golden/cases/<18 cases>/surfaces.npz` (new) | D11 | S7 |
+| `tests/model_golden/cases/<16 cases>/surfaces.npz` (new) | D11 | S7 |
 | `tests/native/test_vtk_export.py` (new) | D12 | S8 |
 | `ROADMAP.md` | IO package decision (plan commit); step built (S9) | plan, S9 |
 | `specs/027-native-surfaces-block-model/{baseline.md, verification.md}` | records | first, last |
