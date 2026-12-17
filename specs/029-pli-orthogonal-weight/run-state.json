@@ -84,14 +84,14 @@
     {
       "wave": 14,
       "base": "db094558",
-      "commit": null,
-      "review": "end review"
+      "commit": "c87a0255",
+      "review": "end review: changes needed, fixed in wave 15"
     },
     {
       "wave": 15,
       "base": "c87a0255",
-      "commit": null,
-      "review": null,
+      "commit": "6a412ca9",
+      "review": "pass (re-review)",
       "note": "end review fixes"
     }
   ],
