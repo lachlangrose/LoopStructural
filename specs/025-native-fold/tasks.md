@@ -421,7 +421,7 @@
 
 ## Phase 9: Finish
 
-- [ ] T040 [Finish] [S] Record the step 8 status in `ROADMAP.md`.
+- [x] T040 [Finish] [S] Record the step 8 status in `ROADMAP.md`.
   - Files: `ROADMAP.md`
   - Needs: T006, T007, T008, T012, T013, T036, T039, T042
   - Wave: 12

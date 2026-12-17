@@ -325,8 +325,7 @@ One spec for each step:
 5. Faulted fault (`specs/022-native-faulted-fault`). Built on branch `feat/022-native-faulted-fault`. A younger fault displaces an older fault: the older fault is built from data restored through the closure of its `faults` list, with FDI, PLI or P2. An older fault that displaces a younger one is an error at load and at each edit. A foliation is restored through the closure of its list, with a warning for a fault that an explicit list does not name. Abutting faults and splays stay blocked (steps 6 and 7).
 6. Abutting fault (`specs/023-native-abutting-fault`). Built on branch `feat/023-native-abutting-fault`. A fault that abuts another fault has values of coordinate 0 only on the stated side of the abutted fault, with FDI, PLI or P2, also when a younger fault displaces it. Outside the support of the abutted fault the plane decides with the sign of the field (a difference from Python). An abut edit or a new solve of the abutted fault gives the abutting frame only a new mask. Splays stay blocked (step 7).
 7. Splay (`specs/024-native-splay-fault`, draft).
-8. Fold: fold frames and folded features (`specs/025-native-fold`, draft). The rotation profile is supplied or
-   fitted in Rust. This changes spec 011 C-004, which keeps the fit in Python.
+8. Fold (`specs/025-native-fold`). Built on branch `feat/025-native-fold`. Fold frames (FDI, PLI, P2), folded foliations and folded fold frames (DFI, P2Fold) build from the recipe. The engine fits the rotation profiles (S-variogram guess, MINPACK fit) or reads supplied profiles. A history fold event folds the older groups. The fold rows have the measure weight. This changes spec 011 C-004.
 
 Step 3 is `specs/018-native-unconformity` (built) and step 4 is `specs/019-native-fault`.
 Decision of 2026-12-09 (maintainer): step 4 solves FDI
@@ -1203,3 +1202,4 @@ Decision date: 2026-12-17 (spec 025).
   - Spec 019 builds after this spec. On this branch a foliation with a `faults` list stays blocked until spec 019 adds the fault conditions to `blocked_foliations`.
   - 2026-12-10: spec 019 is ported onto this spec (branch `feat/019-native-fault`). The blocked rule is one function, `blocked_features(recipe, seeds)`, with the fault conditions. The warning for two intersecting faults of one level is in `UpdateReport::warnings`. See `specs/019-native-fault/verification.md`, "Port onto spec 020".
 - **2026-12-17:** Spec 029 (`specs/029-pli-orthogonal-weight`) on branch `feat/029-pli-orthogonal-weight`. Decision: see "Measure weight of PLI and P2 mesh terms (spec 029)".
+- **2026-12-17:** Spec 025 (`specs/025-native-fold`) on branch `feat/025-native-fold`. Decision: see "Measure weight of the fold rows (spec 025)".
