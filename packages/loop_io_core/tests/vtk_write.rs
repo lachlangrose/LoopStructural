@@ -338,3 +338,12 @@ fn the_package_has_no_dependency() {
         }
     }
 }
+
+#[test]
+fn write_object_keeps_a_dot_in_the_name() {
+    let dir = temp_dir("dot");
+    let (path, _) =
+        write_object(&ModelObject::Surface(surface()), &dir.join("a_0.25")).expect("surface");
+    assert_eq!(path, dir.join("a_0.25.vtp"));
+    assert!(path.is_file());
+}

@@ -327,6 +327,10 @@ impl Model {
     /// Tell which regions of the foliation `f` are own cuts with the same field and the same
     /// faults as `f`. Return `None` if there is no such region. For such a region, the field
     /// value of the node is the value of `f` at the node, so one evaluation gives both.
+    ///
+    /// The region holds a clone of the field of its source, not a shared `Arc` of the field of
+    /// `f`. No identity test is possible, so the check compares the values of both fields at
+    /// up to 9 sample nodes.
     fn own_cut_flags(&self, feature: &str, f: &Field, pts: &[[f64; 3]]) -> Option<Vec<bool>> {
         if f.regions.is_empty() {
             return None;
@@ -408,7 +412,10 @@ impl Model {
         if regions.is_empty() {
             return skip;
         }
-        if let Ok(extents) = self.extents(feature) {
+        // If the lists do not match in length, use no own cut (as `own_cut_flags` does).
+        if let Ok(extents) = self.extents(feature)
+            && extents.len() == regions.len()
+        {
             for ((off, region), extent) in skip.iter_mut().zip(regions).zip(&extents) {
                 let same =
                     (extent.value - iso).abs() <= 1e-6 * (1.0 + extent.value.abs().max(iso.abs()));

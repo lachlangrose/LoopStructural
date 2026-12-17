@@ -341,7 +341,10 @@ pub fn write_object(
     let path = if path.extension().and_then(|e| e.to_str()) == Some(extension) {
         path.to_path_buf()
     } else {
-        path.with_extension(extension)
+        // Add the suffix to the full file name: `with_extension` would replace a dotted part.
+        let mut name = path.file_name().unwrap_or_default().to_os_string();
+        name.push(format!(".{extension}"));
+        path.with_file_name(name)
     };
     // Write into memory first: a failed write must not leave a file.
     let mut bytes = Vec::new();
