@@ -1302,12 +1302,18 @@ fn gold_resolve_ex_fold_2_refolded_folds() {
     check_resolve_tier(case, &golden(case));
 }
 
-/// SC-004: `ex_fold_3_p2_fold` with the engine fit passes the re-solve tier.
+/// SC-004: `ex_fold_3_p2_fold` with the Python profiles passes the re-solve tier.
 #[test]
-#[ignore = "P2 mesh solves parked; see spec 030"]
 fn gold_resolve_ex_fold_3_p2_fold() {
     let case = "ex_fold_3_p2_fold";
-    check_resolve_tier(case, &golden(case));
+    // limb_wl 1 aliases on a coordinate of about +-6850: each engine finds a different but
+    // equally good fit, so this test uses the supplied Python profile (plan.md, Answers).
+    let folder = Folder::new(case);
+    let mut engine = solving_engine(&folder, &supplied_value(case));
+    engine
+        .update()
+        .unwrap_or_else(|e| panic!("{case}: update: {e}"));
+    check_resolve_tier(case, &engine);
 }
 
 // ---- SC-005: the unit ids ----
