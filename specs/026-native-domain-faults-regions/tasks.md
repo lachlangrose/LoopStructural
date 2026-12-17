@@ -239,7 +239,7 @@
   - Context: Bug 1: `_region` (`_recipe_loader.py` about :193) passes `region.point` and `region.vector` as lists to `PositiveRegion`/`NegativeRegion`; `regions.py` about :77 fails with "list indices must be integers or slices, not tuple". Fix: convert each with `np.asarray(..., dtype=float)` when it is not None. Bug 2: `RegionEverywhere()` (`regions.py` about :26) raises TypeError because the base `__init__` needs `feature`; give it a `feature=None` default. Change only these two places (no API change, a bug fix). One unit test for each in the new test file (numpy docstrings, type hints).
     Then in `analytic.py` `_regions()`: add a foliation with a `RegionEverywhere` entry, remove any patch of `_region`, and run `python -m tests.model_golden.regenerate --write --reason "spec 026: region references with the loader fix" --case an_regions`. Report the new feature list of the recipe. The orchestrator commits this task with a `fix(...)` message.
 
-- [ ] T024 [US2] [M] Engine test of FR-007 difference 2: outside the support of the source, the side comes from the sign of the clamped source value (OP5), also where Python's d sign differs (managing session, 2026-12-18).
+- [x] T024 [US2] [M] Engine test of FR-007 difference 2: outside the support of the source, the side comes from the sign of the clamped source value (OP5), also where Python's d sign differs (managing session, 2026-12-18).
   - Files: `packages/loop_model_core/tests/regions.rs`
   - Needs: T012, T020
   - Wave: 9
@@ -248,7 +248,7 @@
 
 ## Phase 7: Finish
 
-- [ ] T021 [Finish] [M] `ROADMAP.md`: decision entry for the domain fault event, the domain crops and group split of OP2, and the FR-007 differences; the step row of spec 026 (FR-018).
+- [x] T021 [Finish] [M] `ROADMAP.md`: decision entry for the domain fault event, the domain crops and group split of OP2, and the FR-007 differences; the step row of spec 026 (FR-018).
   - Files: `ROADMAP.md`
   - Needs: T015, T019, T020
   - Wave: 9

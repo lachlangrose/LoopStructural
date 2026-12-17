@@ -688,3 +688,84 @@ fn s4_a_region_on_a_splay_main_fault_stays_blocked() {
         );
     }
 }
+
+/// A domain fault with the value `(x - 500) + 2 (z - 500)`. Its rows are rows of the table of
+/// the model: value rows on the plane (value 0) and normal rows with the unit normal of
+/// (1, 0, 2). Return the entry and its rows.
+fn tilted_domain_source(name: &str) -> (String, Vec<Value>) {
+    let length = 5.0_f64.sqrt();
+    let mut rows = Vec::new();
+    for x in XS {
+        for y in YS {
+            let z = 500.0 - (x - 500.0) / 2.0;
+            rows.push(json!([
+                null, "value", name, x, y, z, 0.0, null, null, null, null
+            ]));
+            rows.push(json!([
+                null,
+                "orientation",
+                name,
+                x,
+                y,
+                z,
+                null,
+                1.0 / length,
+                0,
+                2.0 / length,
+                null
+            ]));
+        }
+    }
+    let entry = json!({
+        "kind": "domain_fault",
+        "name": name,
+        "settings": {"nelements": 1000, "interpolatortype": "FDI"},
+    });
+    (entry.to_string(), rows)
+}
+
+/// FR-007 difference 2 and OP5 (`SupportField::value_extended`). The support of a domain fault
+/// has no domain growth: its nodes start at -200 on each axis. The support of the holder `H`
+/// has a domain growth to -300. Outside the support of the source, the engine clamps the point
+/// into the support and takes the side from the sign of the clamped value. Python takes the
+/// side from the sign of d = (P - point) . vector, and d can have the other sign.
+#[test]
+fn s4_outside_the_support_the_side_is_the_sign_of_the_clamped_source_value() {
+    let (source, rows) = tilted_domain_source("D");
+    let region = json!([{
+        "kind": "positive",
+        "feature": "D",
+        "point": [500.0, 500.0, 500.0],
+        "vector": [1.0, 0.0, 0.0],
+    }]);
+    // "N" has the negative entry with the same point and vector. It is the control: H and N
+    // have the same data and support, so a point where N has a value is inside that support.
+    let negative = json!([{
+        "kind": "negative",
+        "feature": "D",
+        "point": [500.0, 500.0, 500.0],
+        "vector": [1.0, 0.0, 0.0],
+    }]);
+    let features = [source, holder("H", region), holder("N", negative)];
+    let engine = built(&recipe(&features, &rows));
+    // P is outside the support of D (z = -250 is below -200) and inside the support of H.
+    // d = (P - point) . vector = 50 > 0, so Python gives the positive side. The clamped point
+    // is (550, 500, -200), with the value 50 - 1400 < 0: the negative side.
+    let p = [550.0, 500.0, -250.0];
+    // Q is outside the support of D (z = 1250 is above 1200). d = 50 > 0 and the clamped value
+    // 50 + 1400 > 0: the positive side, so Python and the engine agree.
+    let q = [550.0, 500.0, 1250.0];
+    // The source has no value outside its support: the value of D at P is NaN.
+    assert!(!has_value(&engine, "D", p), "D has no value at P");
+    assert!(
+        !has_value(&engine, "H", p),
+        "H must have no value at P: the clamped value of D is negative"
+    );
+    assert!(
+        has_value(&engine, "H", q),
+        "H must have a value at Q: the clamped value of D is positive"
+    );
+    // The control: the negative side holds P and not Q.
+    assert!(has_value(&engine, "N", p), "N must have a value at P");
+    assert!(!has_value(&engine, "N", q), "N must have no value at Q");
+}

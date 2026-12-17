@@ -55,7 +55,7 @@
     },
     {
       "wave": 9,
-      "base": null,
+      "base": "26c6e4df8f780ff199e1cee747a42d758d990aae",
       "commit": null,
       "review": null
     }
@@ -198,6 +198,18 @@
         "model": "sonnet",
         "result": "pass after the orchestrator tilted the source"
       }
+    ],
+    "T021": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T024": [
+      {
+        "model": "sonnet",
+        "result": "pass (control holder N added by orchestrator)"
+      }
     ]
   },
   "findings": {
@@ -214,7 +226,8 @@
       "sc011_a_p2 test takes ~22 min in a debug build (T008 must keep it practical)",
       "blocked_features propagation counts an everywhere entry with a feature; region_block_reasons skips it (instructions/mod.rs:284)",
       "no unit test of lookup_order/bottom_groups with non-empty paths (T008)",
-      "tests/common/v3.rs cache is keyed by converter hash and case name only; a changed v2 recipe uses a stale cache"
+      "tests/common/v3.rs cache is keyed by converter hash and case name only; a changed v2 recipe uses a stale cache",
+      "ROADMAP step 7 row still says a regions entry or a domain fault blocks a fault (left unchanged: no other step may change)"
     ]
   }
 }

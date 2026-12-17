@@ -326,6 +326,7 @@ One spec for each step:
 6. Abutting fault (`specs/023-native-abutting-fault`). Built on branch `feat/023-native-abutting-fault`. A fault that abuts another fault has values of coordinate 0 only on the stated side of the abutted fault, with FDI, PLI or P2, also when a younger fault displaces it. Outside the support of the abutted fault the plane decides with the sign of the field (a difference from Python). An abut edit or a new solve of the abutted fault gives the abutting frame only a new mask. Splays stay blocked (step 7).
 7. Splay fault (`specs/024-native-splay-fault`). Built on branch `feat/024-native-splay-fault`. A splay fault builds with rows that fix its surface to the main fault surface in the default region of Python, with FDI, PLI or P2. A splay relation no longer blocks a fault. A fault is still blocked by a `regions` entry (spec 026), a cut whose source is not a foliation, a domain fault, or a blocked fault in its `faults` list, its `abuts` or its main faults.
 8. Fold (`specs/025-native-fold`). Built on branch `feat/025-native-fold`. Fold frames (FDI, PLI, P2), folded foliations and folded fold frames (DFI, P2Fold) build from the recipe. The engine fits the rotation profiles (S-variogram guess, MINPACK fit) or reads supplied profiles. A history fold event folds the older groups. The fold rows have the measure weight. This changes spec 011 C-004.
+9. Domain fault and `regions` (`specs/026-native-domain-faults-regions`). Built on branch `feat/026-native-domain-faults-regions`. A domain fault builds with FDI, PLI or P2 and is an event of the history with a positive list and a negative list of older events. The `everywhere`, `positive` and `negative` region entries of foliations, domain faults and faults are applied. A domain fault, a crop or a region entry no longer blocks a feature. See the decision entry "Domain fault event and region differences (spec 026)".
 
 Step 3 is `specs/018-native-unconformity` (built) and step 4 is `specs/019-native-fault`.
 Decision of 2026-12-09 (maintainer): step 4 solves FDI
@@ -396,6 +397,21 @@ Decision date: 2026-12-17 (spec 025).
 - Python DFI no longer multiplies these rows by the raw element volume. Row normalisation cancelled that factor, so the weight now carries it.
 - The fold regularisation rows and the fold frame orthogonal rows have had the factor since spec 029.
 - This is a minor change. It needs no major-version note. The fold references are regenerated.
+
+### Domain fault event and region differences (spec 026)
+Decision date: 2026-12-18 (spec 026, FR-018).
+
+- The domain fault event is a new, optional event kind of recipe version 3. A recipe without it loads and builds as before. Python has no such event.
+- The event has a positive list and a negative list of older events. The engine crops each feature of a list to its side at value 0, as an explicit `cut_by` entry does. An explicit `cut_by` entry wins over the position.
+- Each side has one column for each side of the domain fault. Both sides share one basement. The positive side is on the zero surface (value 0 belongs to the positive side).
+- Load errors: an older event in no list or in both lists, and a list item that is not older than the event (FR-019); a group that holds units of both lists (FR-020); a younger fold event that would fold the domain fault (FR-021); a relation between events of the two lists that crosses the lists.
+- Domain crops (OP2): a group function and the feature of a fault event can have explicit `cut_by` entries whose source is a domain fault. Other explicit `cut_by` entries stay an error. A domain crop replaces the derived crop of the same domain fault.
+- Group split (OP2): a unit with a group block that follows a unit of an open group starts a new group with no contact, when the two group functions have domain crops of one domain fault with opposite `keep`. The converter keeps the domain crops of v2 group functions and v2 faults.
+- FR-007 difference 1: a sign region entry with no point or no vector gets them from the solved source (rule of FR-009: the data point with the smallest |v(x)|, and the horizontal gradient there). Python uses the first query point below 0.
+- FR-007 difference 2: outside the support of the region source, the side is the sign of the source value, extended outside its support. Python uses d = (point - x) . vector. The Python comparison (SC-003) skips these points.
+- A domain fault support has no domain growth and no default tol (as Python).
+- `onlap_domain` is ignored because of a spec 020 converter defect (an onlap entry on the younger group). See `specs/026-native-domain-faults-regions/verification.md`.
+- This changes the edge cases of spec 018 and spec 019 that block a feature with a `regions` entry. It is a minor change. It needs no major-version note.
 
 ## Stage sequence
 
