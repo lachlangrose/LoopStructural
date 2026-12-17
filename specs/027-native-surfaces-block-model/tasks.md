@@ -9,7 +9,7 @@
 
 - Run this file with the spec-orchestrator skill. It has the rules for the
   worktree, the sub agents, the checks and the commits.
-- Waves: 12. Tiers: [S] = simple model, [M] = standard model.
+- Waves: 13. Tiers: [S] = simple model, [M] = standard model.
 - Do not start a task with "Blocked by".
 - Build branch: `feat/027-native-surfaces-block-model` (worktree
   `/Users/lgrose/dev/LoopStructural-rs-027`). Do not push, open a pull request or merge.
@@ -29,7 +29,7 @@
   blocked.
 - Tolerance rule: if a comparison with Python fails, do not change a tolerance. Measure,
   report the numbers in the task result and mark the task `[!]` if it cannot pass.
-- Timing: T019 is the only timing task. Before T019 starts, the orchestrator tells the managing session (`local_9edce66c-5f1d-4045-80cc-472acd5b9a1d`) so that build-026 can pause. It runs each case 1 time, in wave 10, when nothing
+- Timing: T019 is the only timing task. Before T019 starts, the orchestrator tells the managing session (`local_9edce66c-5f1d-4045-80cc-472acd5b9a1d`) so that build-026 can pause. It runs each case 1 time, in wave 12, when nothing
   else builds. Another build can share the machine later: say in the result if one ran.
 - Hot files: `packages/loop_model_core/src/api/engine/surfaces.rs` is a chain (T005, T012,
   T013). `packages/loop_model_core/Cargo.toml` changes in T005 and T016.
@@ -228,24 +228,31 @@
 
 ## Phase 7: Finish
 
-- [ ] T017 [Finish] [S] Record the step as built in `ROADMAP.md`.
+- [x] T017 [Finish] [S] Record the step as built in `ROADMAP.md`.
   - Files: `ROADMAP.md`
   - Needs: T015, T016
   - Wave: 11
   - Done when: `git diff ROADMAP.md` shows only the changed line of spec 027 in the list of the remaining steps.
   - Context: The line "- Surfaces and block model export: `specs/027-native-surfaces-block-model`." becomes "- Surfaces and block model export: `specs/027-native-surfaces-block-model`. Built on branch `feat/027-native-surfaces-block-model`: isosurfaces, stratigraphic and fault surfaces that end exactly at cuts and faults, a block model of unit ids, and the common IO package `loop-io-core` with a VTK XML writer." Simplified Technical English. Do not change the decision item of 2026-12-17.
 
+- [ ] T024 [Finish] [M] Fix 5 minor findings of the wave 9 and 10 review.
+  - Files: `packages/loop_model_core/src/api/engine/surfaces.rs`, `packages/loop_model_core/tests/surfaces_model.rs`, `packages/loop_model_core/tests/golden_surfaces.rs`, `packages/loop_model_core/examples/export_surfaces.rs`
+  - Needs: T015, T022
+  - Wave: 11
+  - Done when: `cargo test --release --test surfaces_model --test golden_surfaces --test export_surfaces` passes in `packages/loop_model_core`, and `cargo clippy --all-targets -- -D warnings` passes.
+  - Context: (1) Add a test in `surfaces_model.rs`: 2 faults where the recipe order is not the build order (the first fault in the recipe is cut by, or needs, the second); `fault_surfaces(None, ..)` gives the recipe order. (2) In the doc comment of `fault_surfaces`, say that a recipe fault that is not built gives `Skipped` with reason `NotBuilt`; add one assert of this in the same test or a new one. (3) `golden_surfaces.rs` SC-004: the "no compared cell: print and pass" rule applies only when `distinct(&python) == [-1]`; else fail. (4) SC-001, SC-002, SC-013: each case must measure at least 1 vertex (SC-001, SC-002: the sum of `counted` over the surfaces of the case > 0; SC-013: at least 1 surface measured); else fail. Do not change a tolerance. (5) `ADVANCED_1_SPEC_020`: add the isovalue to each entry and match with `same_value`. (6) `examples/export_surfaces.rs`: when a file stem is already used, add `_<index>` to make it unique. Run the full `golden_surfaces` test (about 4 min).
+
 - [ ] T019 [Finish] [M] Run the timing tests 1 time each and record the times (SC-006 to SC-008).
   - Files: `specs/027-native-surfaces-block-model/measurements.md`
-  - Needs: T015, T016, T018
-  - Wave: 11
+  - Needs: T015, T016, T018, T024
+  - Wave: 12
   - Done when: `measurements.md` has the machine, the commit, the date, and for SC-006, SC-007 and SC-008 the measured time, the limit and pass or fail (1 run each).
   - Context: Run in the background, with no other build or test on the machine (say in the result if another build ran). Machine: Apple M2 Pro, 10 cores, 16 GB (plan Technical context). First `.venv/bin/python tests/native/make_surface_references.py --time ex_advanced_1_map_with_faults` with `OMP_NUM_THREADS=1` (1 run; the Python reference time). Then in `packages/loop_model_core`: `PYTHON_SURFACE_SECONDS=<t> cargo test --release --test surface_timing -- --ignored --nocapture --test-threads=1` (1 run). Record the `TIMING` lines. Change no code.
 
 - [ ] T020 [Finish] [M] Run the final checks and write `verification.md`.
   - Files: `specs/027-native-surfaces-block-model/verification.md`
   - Needs: T017, T019
-  - Wave: 12
+  - Wave: 13
   - Done when: `verification.md` lists each command with its result, each FR and SC with its test, and there is no new failure against `baseline.md`.
   - Context: In `packages/loop_io_core` and `packages/loop_model_core`: `cargo fmt --check`; `cargo clippy --all-targets -- -D warnings` (also `--features parallel` in `loop_model_core`); `cargo test --release --no-fail-fast` with `--lib` and one `--test` per file except `update_mesh_fault` (as `baseline.md`); `cargo test --release --features parallel --test golden_surfaces`. In `packages/loop_model_core_py`: `cargo check --all-targets`. From the root: `python3 packages/loop_common_core/tools/check_layers.py`; `ruff check LoopStructural packages`; `black --check tests/native/make_surface_references.py tests/native/test_vtk_export.py`; `.venv/bin/python -m pytest tests/native/test_vtk_export.py -rs`. The second-reader test MUST run, not skip (story 5): if `vtk` is not in the `.venv`, install it there (`.venv/bin/python -m pip install vtk` or `uv pip install --python .venv/bin/python vtk`) and record in `verification.md` that the test ran and the `vtk` version.
     Copy the times of `measurements.md`. List the answers OP1 to OP11 and the measures of OP1 and OP2. Name the final commit. Pass rule: no new failed test and no new ruff error. Say what was not run (`pytest` in full and `pytest -m golden_slow`: no Python production change). Change no code.
@@ -264,12 +271,13 @@
 | 8 | T013 | 0 | 1 |
 | 9 | T022, T016, T018 | 0 | 3 |
 | 10 | T015 | 0 | 1 |
-| 11 | T017, T019 | 1 | 1 |
-| 12 | T020 | 0 | 1 |
+| 11 | T017, T024 | 1 | 1 |
+| 12 | T019 | 0 | 1 |
+| 13 | T020 | 0 | 1 |
 
 ## Critical path
 
-T001 -> T002 -> T005 -> T006 -> T007 -> T010 -> T012 -> T013 -> T022 -> T015 -> T017 -> T020
+T001 -> T002 -> T005 -> T006 -> T007 -> T010 -> T012 -> T013 -> T022 -> T015 -> T024 -> T019 -> T020
 
 ## Dependencies
 
@@ -280,4 +288,4 @@ T001 -> T002 -> T005 -> T006 -> T007 -> T010 -> T012 -> T013 -> T022 -> T015 -> 
 - Model: T010, T011 -> T012 -> T013.
 - References: T001 -> T014 (runs early, in wave 2).
 - Golden and export: T013, T014, T021, T022, T023 -> T015 (T022: Python order; T023: float64 vertices; both from the first T015 run); T004, T013 -> T016; T013 -> T018.
-- Finish: T015, T016 -> T017; T015, T016, T018 -> T019 (timing, wave 11, no code in that wave); T017, T019 -> T020.
+- Finish: T015, T016 -> T017; T015, T022 -> T024 (review minors of waves 9-10) -> T019; T015, T016, T018 -> T019 (timing, wave 12, no code in that wave); T017, T019 -> T020.

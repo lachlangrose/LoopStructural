@@ -22,6 +22,12 @@
       "base": "cdde15ee",
       "commit": "6de3d511",
       "review": "pass"
+    },
+    {
+      "wave": "9-10",
+      "base": "6de3d511",
+      "commit": "9a346701",
+      "review": "pass (6 minor; 5 to T024, 1 to T019 check)"
     }
   ],
   "runs": {
@@ -136,10 +142,16 @@
         "model": "sonnet",
         "result": "pass"
       }
+    ],
+    "T017": [
+      {
+        "model": "haiku",
+        "result": "pass"
+      }
     ]
   },
   "findings": {
-    "found": 5,
+    "found": 12,
     "rejected": 0,
     "dropped": 0,
     "fixed": 2,
