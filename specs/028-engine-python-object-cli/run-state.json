@@ -26,8 +26,8 @@
     {
       "wave": 4,
       "base": "e963672b",
-      "commit": "PENDING",
-      "review": "pending"
+      "commit": "f9c4b47d",
+      "review": "pass (3 minor)"
     }
   ],
   "runs": {
@@ -81,12 +81,14 @@
     ]
   },
   "findings": {
-    "found": 4,
+    "found": 7,
     "rejected": 0,
     "dropped": 0,
-    "fixed": 3,
+    "fixed": 4,
     "open_minor": [
-      "wave 2: convert_file returns notes only on success; a fields-copy error hides the notes (src/convert.rs convert_file)"
+      "wave 2: convert_file returns notes only on success; a fields-copy error hides the notes (src/convert.rs convert_file)",
+      "wave 4: bounding_box missing-key error is serde text, not \"{kind}: missing key '{key}'\" (edit_json.rs bounding_box)",
+      "wave 4: add_feature/history insert ignore a data value in args; only rows is read (edit_json.rs); binding always sends rows"
     ]
   }
 }

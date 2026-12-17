@@ -190,8 +190,8 @@ pub struct UpdateControl<'a> {
   counter)` get the extra arguments. `update()` becomes `self.update_with(UpdateControl::default())`.
 - At the start, `update_with` stores `false` in the cancel flag (`Ordering::SeqCst`) and
   keeps `let frames = self.region_frames.clone();`.
-- `solve` (and the job-source solve at `:1458`, with the name of the first job, or
-  `"jobs"` when there are many) does, in this order: if the flag is `true`, return
+- `solve` (and the job-source solve at `:1458`, with the name of the first job; T006 and the
+  wave 4 review set this: one name, also when there are many jobs) does, in this order: if the flag is `true`, return
   `Err(ModelError::Cancelled { before: name })`; increase a counter (a `Cell<usize>` local
   to `update_with`, passed as `counter: &Cell<usize>`); call
   `progress` with `Stage::Start`; run the solve; on success call `progress` with
