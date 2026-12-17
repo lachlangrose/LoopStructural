@@ -28,3 +28,23 @@ Causes found after the run:
 - SC-008: in the engine, `ex_basic_4_multiple_groups` has no group, so `evaluate_ids` takes
   2 ms and the fixed cost of the block model (centres, copy, value map, about 2 ms) is the
   ratio. The case does not measure the lookup (T027 uses `ex_basic_6`).
+
+## Run 2 (T028)
+
+- Commit: `189475ad` (after T026, T027, T029). Date: 2026-12-18 (UTC 2026-12-17 15:34 to 15:36).
+- Like for like: the Python time now covers `get_stratigraphic_surfaces()` and
+  `get_fault_surfaces()` on 100 x 100 x 50 nodes, the same as the Rust test. Both evaluate
+  the features on the grid and run marching cubes, with 1 thread.
+- Other load: build-026 paused (no cargo, rustc, test binary or pytest; the managing session
+  checked). `geoviewer-headless` about 1.3 cores, `suggestd` about 0.9 core.
+- Load average at the start: Python run 5.17 (1 min), Rust run 4.49 (1 min).
+
+| SC | Measure | Time | Limit | Result |
+|---|---|---|---|---|
+| Python reference | `--time ex_advanced_1_map_with_faults`, 100 x 100 x 50 nodes, `OMP_NUM_THREADS=1` | 16.288 s | - | - |
+| SC-006 | 1 isosurface, 100^3 nodes, 1 thread | 0.0201 s | 0.2 s | pass |
+| SC-007 | strat + fault surfaces of `ex_advanced_1`, 100 x 100 x 50 nodes, 1 thread | 8.368 s | 8.144 s | FAIL (3 % over) |
+| SC-008 | block model / `evaluate_ids`, 500,000 cells, `ex_basic_6_unconformities_and_faults` | ratio 1.016 | 1.05 | pass |
+
+Information run (not a record), loaded machine, 2026-12-18: Python on 100 x 100 x 50
+nodes 20.406 s (load 6.08).

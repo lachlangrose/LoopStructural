@@ -9,7 +9,7 @@
 
 - Run this file with the spec-orchestrator skill. It has the rules for the
   worktree, the sub agents, the checks and the commits.
-- Waves: 16. Tiers: [S] = simple model, [M] = standard model.
+- Waves: 18. Tiers: [S] = simple model, [M] = standard model.
 - Do not start a task with "Blocked by".
 - Build branch: `feat/027-native-surfaces-block-model` (worktree
   `/Users/lgrose/dev/LoopStructural-rs-027`). Do not push, open a pull request or merge.
@@ -277,17 +277,31 @@
   - Done when: the same tests as T026 pass, both clippy commands pass, and the stratigraphic and fault surfaces of `ex_advanced_1` on 100 x 100 x 50 nodes, 1 thread, take at most 10 s in one check run (a check, not the record; Python like for like: 20.4 s, 1 run with load).
   - Context: After T026: 17.75 s (Python 20.4 s on the same grid, limit 50 %). Estimated parts: the evaluation of `supergroup_0` on the grid (about 4.5 s); for the own cut of T025 (`Bunjinah_Formation` at the base value) a second evaluation of the whole grid with `feature_values_except` (about 4.5 s); the clip (about 8 s). Steps: (1) add temporary timers and report the real parts. (2) Own cut: only nodes that are NaN in the normal values can change when a region is off, and only a cell with a finite node can hold the surface at the own cut value. So evaluate again only the NaN nodes of cells that have a finite node; keep the other values. (3) Clip: a block corner whose forced sides are the free sides of that node (the node is not in a crossed fault cell at that corner, or its side is equal) has the uncut value equal to the node value: reuse it instead of a new evaluation, if this gives the same bits; else skip this step and say why. (4) Report other large parts. The meshes must be equal bit for bit to the meshes at the T026 commit: compare a hash of all surfaces of `ex_advanced_1` and `ex_basic_6` before and after. Do not change a tolerance.
 
-- [ ] T028 [Finish] [M] Run the timing tests again after T026 and T027 (1 run each) and record the times.
+- [x] T028 [Finish] [M] Run the timing tests again after T026 and T027 (1 run each) and record the times.
   - Files: `specs/027-native-surfaces-block-model/measurements.md`
   - Needs: T026, T027, T029
   - Wave: 15
   - Done when: `measurements.md` has the T019 run and this run, with the machine, the commit, the date, the load average at the start, the other processes that used the CPU, and for SC-006 to SC-008 the time, the limit and pass or fail.
   - Context: Before the run, the orchestrator tells the managing session, and it waits for "go" (build-026 pauses). Then do the same steps as T019: Python `--time` (now on 100 x 100 x 50 nodes) with `OMP_NUM_THREADS=1`, then `PYTHON_SURFACE_SECONDS=<t> cargo test --release --test surface_timing -- --ignored --nocapture --test-threads=1`. Change no code.
 
+- [ ] T030 [US3] [M] Evaluate a foliation with its own cut once and make the normal values from it (SC-007).
+  - Files: `packages/loop_model_core/src/api/engine/surfaces.rs`, `packages/loop_model_core/src/model/eval.rs`, `packages/loop_model_core/src/surfaces/clip.rs`, `packages/loop_model_core/tests/surfaces_clip.rs`, `packages/loop_model_core/tests/surfaces_model.rs`
+  - Needs: T028
+  - Wave: 16
+  - Done when: the tests of T029 pass, both clippy commands and `python3 packages/loop_common_core/tools/check_layers.py` pass, and the mesh hashes of T029 are equal.
+  - Context: Run 2 of SC-007: 8.37 s against 8.14 s. About 4.5 s is the grid evaluation of `supergroup_0`, and 2.2 s is the second evaluation of the NaN nodes for the own cut. The normal evaluation tests each region with `contains`, and the own unconformity region evaluates the same field again. So each node evaluates the field 2 times. Fix: for the surfaces of a feature with an own cut, evaluate one time with the own cut regions off, then make the normal values from the same value (the side test of the own region on that value, as `Region::contains` does). This is exact only if the region restores with the same faults and evaluates the same field. Check that, and prove it with the hashes of T029 (`ex_advanced_1` 100 x 100 x 50: c23e3ce808b59ed4; `ex_basic_6` default grid: 92b75499df707706, the same hash method). If it is not exact, report it and change nothing. Report one check time (not the record).
+
+- [ ] T031 [Finish] [M] Run SC-007 again on a quiet machine (Python and Rust, 1 run each) and record it.
+  - Files: `specs/027-native-surfaces-block-model/measurements.md`
+  - Needs: T030
+  - Wave: 17
+  - Done when: `measurements.md` has run 3 with the commit, the load average at each start, the other processes, and the SC-007 time, limit and result.
+  - Context: Before the run, the orchestrator tells the managing session and waits for "go". The steps are the same as T028.
+
 - [ ] T020 [Finish] [M] Run the final checks and write `verification.md`.
   - Files: `specs/027-native-surfaces-block-model/verification.md`
-  - Needs: T017, T019, T028
-  - Wave: 16
+  - Needs: T017, T019, T028, T031
+  - Wave: 18
   - Done when: `verification.md` lists each command with its result, each FR and SC with its test, and there is no new failure against `baseline.md`.
   - Context: In `packages/loop_io_core` and `packages/loop_model_core`: `cargo fmt --check`; `cargo clippy --all-targets -- -D warnings` (also `--features parallel` in `loop_model_core`); `cargo test --release --no-fail-fast` with `--lib` and one `--test` per file except `update_mesh_fault` (as `baseline.md`); `cargo test --release --features parallel --test golden_surfaces`. In `packages/loop_model_core_py`: `cargo check --all-targets`. From the root: `python3 packages/loop_common_core/tools/check_layers.py`; `ruff check LoopStructural packages`; `black --check tests/native/make_surface_references.py tests/native/test_vtk_export.py`; `.venv/bin/python -m pytest tests/native/test_vtk_export.py -rs`. The second-reader test MUST run, not skip (story 5): if `vtk` is not in the `.venv`, install it there (`.venv/bin/python -m pip install vtk` or `uv pip install --python .venv/bin/python vtk`) and record in `verification.md` that the test ran and the `vtk` version.
     Copy the times of `measurements.md`. List the answers OP1 to OP11 and the measures of OP1 and OP2. Name the final commit. Pass rule: no new failed test and no new ruff error. Say what was not run (`pytest` in full and `pytest -m golden_slow`: no Python production change). Change no code.
@@ -309,13 +323,15 @@
 | 11 | T017, T024 | 1 | 1 |
 | 12 | T025 | 0 | 1 |
 | 13 | T019, T026 | 0 | 2 |
-| 14 | T027 | 1 | 0 |
+| 14 | T027, T029 | 1 | 1 |
 | 15 | T028 | 0 | 1 |
-| 16 | T020 | 0 | 1 |
+| 16 | T030 | 0 | 1 |
+| 17 | T031 | 0 | 1 |
+| 18 | T020 | 0 | 1 |
 
 ## Critical path
 
-T001 -> T002 -> T005 -> T006 -> T007 -> T010 -> T012 -> T013 -> T022 -> T015 -> T024 -> T025 -> T019 -> T027 -> T028 -> T020
+T001 -> T002 -> T005 -> T006 -> T007 -> T010 -> T012 -> T013 -> T022 -> T015 -> T024 -> T025 -> T019 -> T027 -> T028 -> T030 -> T031 -> T020
 
 ## Dependencies
 
