@@ -58,6 +58,8 @@ pub enum HistoryEvent {
     Unconformity(UnconformityEvent),
     /// A fault.
     Fault(FaultEvent),
+    /// A domain fault.
+    DomainFault(DomainFaultEvent),
     /// A fold. The engine builds no fold for it. It folds the foliation of each older group (FR-018).
     Fold(FoldPlaceholder),
     /// An intrusion. It is a placeholder.
@@ -219,6 +221,18 @@ pub struct FaultEvent {
     /// The group names that the fault acts on.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub acts_on: Option<Vec<String>>,
+}
+
+/// A domain fault event.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct DomainFaultEvent {
+    /// The name of a declared domain fault.
+    pub feature: String,
+    /// The names of the features on the positive side.
+    pub positive: Vec<String>,
+    /// The names of the features on the negative side.
+    pub negative: Vec<String>,
 }
 
 /// A placeholder for a fold event.

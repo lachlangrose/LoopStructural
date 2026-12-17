@@ -130,6 +130,7 @@ fn event_label(event: &HistoryEvent) -> String {
         HistoryEvent::Unit(u) => format!("unit '{}'", u.name),
         HistoryEvent::Unconformity(u) => format!("unconformity '{}'", u.name),
         HistoryEvent::Fault(f) => format!("fault '{}'", f.feature),
+        HistoryEvent::DomainFault(f) => format!("domain fault event '{}'", f.feature),
         HistoryEvent::Fold(f) => format!("fold '{}'", f.name),
         HistoryEvent::Intrusion(i) => format!("intrusion '{}'", i.name),
     }
@@ -330,6 +331,9 @@ fn check_events(source: &HistoryRecipe, kept: Option<i64>) -> Result<Events, Mod
                 }
                 positions.entry(f.feature.clone()).or_insert(i);
             }
+            HistoryEvent::DomainFault(f) => {
+                positions.entry(f.feature.clone()).or_insert(i);
+            }
         }
     }
     for (j, feature) in declared.iter().enumerate() {
@@ -430,7 +434,10 @@ fn split_groups(history: &[HistoryEvent]) -> Result<Vec<RawGroup>, ModelError> {
                 pending = None;
                 last = Some((i, c));
             }
-            HistoryEvent::Fault(_) | HistoryEvent::Fold(_) | HistoryEvent::Intrusion(_) => {
+            HistoryEvent::Fault(_)
+            | HistoryEvent::DomainFault(_)
+            | HistoryEvent::Fold(_)
+            | HistoryEvent::Intrusion(_) => {
                 if open && pending.is_none() {
                     pending = Some(i);
                 }
@@ -925,6 +932,7 @@ fn find_levels(history: &[HistoryEvent]) -> (Vec<Vec<String>>, BTreeMap<String, 
     for event in history {
         let name = match event {
             HistoryEvent::Fault(f) => Some(f.feature.as_str()),
+            HistoryEvent::DomainFault(f) => Some(f.feature.as_str()),
             HistoryEvent::Fold(f) => Some(f.name.as_str()),
             HistoryEvent::Intrusion(i) => Some(i.name.as_str()),
             _ => None,

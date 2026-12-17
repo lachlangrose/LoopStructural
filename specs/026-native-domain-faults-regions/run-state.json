@@ -8,12 +8,78 @@
     {
       "wave": 1,
       "base": "97408bd39bd6848784c6455205bbe04b4411d991",
-      "commit": null,
+      "commit": "71bdc3bfbb71939cfeaf4a26e0ece80301bd7751",
       "review": "n/a (baseline document only)"
+    },
+    {
+      "wave": 2,
+      "base": "71bdc3bfbb71939cfeaf4a26e0ece80301bd7751",
+      "commit": null,
+      "review": null
     }
   ],
   "runs": {
     "T001": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T002": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T003": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T006": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T009": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T010": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T011": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T013": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T014": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T016": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T017": [
       {
         "model": "sonnet",
         "result": "pass"

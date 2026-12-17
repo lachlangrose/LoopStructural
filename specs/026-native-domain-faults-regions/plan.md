@@ -46,6 +46,13 @@ open point. So each point below has its answer in "Answers".
   is ignored or a task is `[!]`, send the exact conversion error to the managing
   session. If the fix is small and in the domain fault handling of the converter
   (which OP2 extends), make it in this spec.
+- Python region bugs (managing session, 2026-12-18, found by T017): fix in this
+  spec, in the last code wave, as a `fix(...)` commit with no API change: `_region`
+  in `LoopStructural/modelling/core/_recipe_loader.py` converts `point` and
+  `vector` with `np.asarray(..., dtype=float)`; `RegionEverywhere`
+  (`LoopStructural/utils/regions.py`) gets a `feature=None` default. One unit test
+  each. Then regenerate `an_regions` with no patch and with an `everywhere` entry.
+  `verification.md` notes both fixes.
 
 ## Summary
 
@@ -525,6 +532,7 @@ kept or dropped item is in the notes, as today.
 | Converter | `examples/convert_recipe/convert.rs`, `tests/convert_v2.rs` |
 | Python references | `tests/model_golden/analytic.py`, `tests/model_golden/cases.py`, `tests/model_golden/stages/010.yaml`, `tests/model_golden/stages/011.yaml`, `tests/model_golden/cases/an_domain_fault/*`, `tests/model_golden/cases/an_regions/*`, `tests/native/make_instruction_fixtures.py`, `tests/native/make_onlap_domain.py` (new), `packages/loop_model_core/tests/data/instructions/*`, `packages/loop_model_core/tests/data/onlap_domain/*` (new) |
 | Rust tests | `tests/history_domain.rs` (new), `tests/domain_fault.rs` (new), `tests/regions.rs` (new), `tests/update_domain_fault.rs` (new), `tests/golden_domain_fault.rs` (new), `tests/golden_regions.rs` (new); changed: the tests that use a domain fault or a `regions` entry to get a blocked feature (`tests/instructions.rs`, `tests/update_fault.rs`, `tests/solved_fields.rs`, `tests/unconformity.rs`, `tests/update_abutting_fault.rs`, `tests/update_faulted_fault.rs`, `tests/update_splay_fault.rs`, unit tests in `src/instructions/mod.rs`) |
+| Python bug fixes | `LoopStructural/modelling/core/_recipe_loader.py`, `LoopStructural/utils/regions.py`, `tests/unit/modelling/test_region_loader_026.py` (new) |
 | Docs | `ROADMAP.md`, `specs/README.md`, `specs/026-native-domain-faults-regions/baseline.md` (new), `specs/026-native-domain-faults-regions/verification.md` (new) |
 
 Test paths without a package name are under `packages/loop_model_core/`.

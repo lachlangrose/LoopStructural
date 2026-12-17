@@ -1,0 +1,72 @@
+model:
+  bounding_box:
+    local_origin: [0.0, 0.0, 0.0]
+    local_rotation:
+    - [1.0, 0.0, 0.0]
+    - [0.0, 1.0, 0.0]
+    - [0.0, 0.0, 1.0]
+    maximum: [1000.0, 1000.0, 500.0]
+    nsteps: [28, 28, 14]
+    origin: [0.0, 0.0, 0.0]
+  data_source: {kind: reference, path: data.csv}
+  features:
+  - cut_by:
+    - {feature: dfault, keep: above, value: 0.0}
+    faults: []
+    kind: foliation
+    name: older
+    regions: []
+    settings: {cpw: 1.0, interpolatortype: FDI, nelements: 10000, npw: 1.0, 
+        regularisation: 1.0, tol: 1.0000000000000001e-07}
+  - cut_by: []
+    faults: []
+    kind: domain_fault
+    name: dfault
+    regions: []
+    settings: {cpw: 1.0, interpolatortype: FDI, nelements: 10000, npw: 1.0, 
+        regularisation: 1.0}
+  - cut_by:
+    - {feature: dfault, keep: below, value: 0.0}
+    faults: []
+    kind: foliation
+    name: younger
+    regions: []
+    settings: {cpw: 1.0, interpolatortype: FDI, nelements: 10000, npw: 1.0, 
+        regularisation: 1.0, tol: 1.0000000000000001e-07}
+  position_tolerance: null
+  stratigraphic_column:
+    elements:
+    - colour: [0.8379772322516537, 0.45748234511869956, 0.8268894723300305]
+      id: 0
+      max_value: 150.0
+      min_value: 0
+      name: older_0
+      thickness: 150.0
+      uuid: 863d7725-357a-408e-8cd3-cf40a6761bb4
+    - colour: [0.44787074173420405, 0.7165961961267354, 0.14337753098593675]
+      id: 1
+      max_value: .inf
+      min_value: 150.0
+      name: older_1
+      thickness: .inf
+      uuid: 60747d13-2115-4ccb-8a37-81d463f6bdf8
+    - {name: domain_unconformity, unconformity_type: erode, uuid: 
+        7402c68e-6117-49b6-8de4-36a27ba3321a}
+    - colour: [0.8142963797908029, 0.9277507359423753, 0.3555942934842904]
+      id: 2
+      max_value: 350.0
+      min_value: 0
+      name: younger_0
+      thickness: 350.0
+      uuid: 12af76b3-3571-4723-846f-7e979dfd09d9
+    - colour: [0.03754147797413532, 0.8454655219506109, 0.45462939148207104]
+      id: 3
+      max_value: .inf
+      min_value: 350.0
+      name: younger_1
+      thickness: .inf
+      uuid: fd3a974b-2aa4-47b8-aa89-161dd7bf056f
+    group_mapping: {Group_0: younger, Group_1: older}
+  unconformities: []
+schema: LoopStructural.GeologicalModelRecipe
+version: 2

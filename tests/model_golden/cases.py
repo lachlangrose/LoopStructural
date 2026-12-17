@@ -140,6 +140,8 @@ ANALYTIC_CASES: Dict[str, BuildCase] = {
         "fold",
         "fault_splay",
         "abutting_fault",
+        "domain_fault",
+        "regions",
     )
 }
 

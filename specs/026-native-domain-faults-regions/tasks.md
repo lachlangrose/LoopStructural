@@ -9,7 +9,7 @@
 
 - Run this file with the spec-orchestrator skill. It has the rules for the
   worktree, the sub agents, the checks and the commits.
-- Waves: 9. Tiers: [S] = simple model, [M] = standard model.
+- Waves: 10. Tiers: [S] = simple model, [M] = standard model.
 - Do not start a task with "Blocked by".
 - Build branch: `feat/026-native-domain-faults-regions` in the worktree
   `/Users/lgrose/dev/LoopStructural-rs-026`. It holds 025 with 024 merged in.
@@ -45,7 +45,7 @@
 
 ## Phase 2: Stage S1, the history event (US1)
 
-- [ ] T002 [P] [US1] [M] Test: the domain fault event in the history: load errors, paths, crops, relations, fold events (FR-005, FR-015, FR-017, FR-019 to FR-021).
+- [x] T002 [P] [US1] [M] Test: the domain fault event in the history: load errors, paths, crops, relations, fold events (FR-005, FR-015, FR-017, FR-019 to FR-021).
   - Files: `packages/loop_model_core/tests/history_domain.rs`
   - Needs: T001
   - Wave: 2
@@ -56,8 +56,8 @@
     Derived lists: a group function of the positive list gets `cut_by {feature: D, value: 0, keep: above}`, of the negative list `keep: below`; an older fault in the positive list acts only on the positive groups; a younger fault acts on the groups of both lists and is in the `faults` of `D`; a younger erode truncates `D` (`cut_by {feature: <above group function>, value: 0, keep: below}`); the end of a list ends a group (2 groups, no unconformity); a group function with an explicit domain crop of `D` keeps it (it replaces the derived crop); another explicit `cut_by` is still an error; a nested event `D2` in the positive list of `D`: a group in a list of `D2` has both crops, outer first (OP1).
     Fold: a fold event in the positive list folds only positive groups; a group older than a fold in the other list and one more fold: no error (spec 025 edge case, amended).
 
-- [ ] T003 [P] [US1] [M] Add the event type `DomainFaultEvent` and an arm for it in each match (plan D1).
-  - Files: `packages/loop_model_core/src/history/mod.rs`, `packages/loop_model_core/src/history/resolve.rs`, `packages/loop_model_core/src/history_edit.rs`, `packages/loop_model_core/src/relations.rs`, `packages/loop_model_core/src/edit.rs`, `packages/loop_model_core/src/api.rs`
+- [x] T003 [P] [US1] [M] Add the event type `DomainFaultEvent` and an arm for it in each match (plan D1).
+  - Files: `packages/loop_model_core/src/history/mod.rs`, `packages/loop_model_core/src/history/resolve.rs`, `packages/loop_model_core/src/history_edit.rs`, `packages/loop_model_core/src/relations.rs`, `packages/loop_model_core/src/edit.rs`, `packages/loop_model_core/src/api.rs`, `packages/loop_model_core/tests/history_edit.rs`
   - Needs: T001
   - Wave: 2
   - Done when: `cargo check --all-targets` and `cargo test --release --lib` pass in `packages/loop_model_core`.
@@ -88,7 +88,7 @@
 
 ## Phase 3: Stage S2 and S3, build and unit lookup (US1)
 
-- [ ] T006 [P] [US1] [M] Test: build of a domain fault, crops, unit ids by side, crossing check, PLI and P2 (US1; FR-001 to FR-006, FR-016, FR-022; SC-009, SC-010, SC-011).
+- [x] T006 [P] [US1] [M] Test: build of a domain fault, crops, unit ids by side, crossing check, PLI and P2 (US1; FR-001 to FR-006, FR-016, FR-022; SC-009, SC-010, SC-011).
   - Files: `packages/loop_model_core/tests/domain_fault.rs`
   - Needs: T001
   - Wave: 2
@@ -119,7 +119,7 @@
 
 ## Phase 4: Stage S4, region entries (US2)
 
-- [ ] T009 [P] [US2] [M] Test: region entries on a foliation, a domain fault and a fault (US2; FR-007 to FR-010, FR-013; SC-005, SC-006).
+- [x] T009 [P] [US2] [M] Test: region entries on a foliation, a domain fault and a fault (US2; FR-007 to FR-010, FR-013; SC-005, SC-006).
   - Files: `packages/loop_model_core/tests/regions.rs`
   - Needs: T001
   - Wave: 2
@@ -131,8 +131,8 @@
     FR-010: a fault with a `negative` region displaces 0 outside it (displacement query) and the restored data of the acted-on foliation change.
     FR-008: a fold frame as a source blocks the holder; the report gives a text with the holder and the entry index. A region on a fold kind or a splay main fault stays blocked.
 
-- [ ] T010 [P] [US2] [M] `SupportField::value_extended`, `SupportField::node_values`, `Region::FeatureSign`, and the fault sign region read with its cutters restored (plan D7, OP5, OP13).
-  - Files: `packages/loop_model_core/src/mesh/field.rs`, `packages/loop_model_core/src/fault/region.rs`
+- [x] T010 [P] [US2] [M] `SupportField::value_extended`, `SupportField::node_values`, `Region::FeatureSign`, and the fault sign region read with its cutters restored (plan D7, OP5, OP13).
+  - Files: `packages/loop_model_core/src/mesh/field.rs`, `packages/loop_model_core/src/fault/region.rs`, `packages/loop_model_core/src/extents.rs` (only the match arm of `Region::FeatureSign` in `same_regions`)
   - Needs: T001
   - Wave: 2
   - Done when: `cargo test --release --lib region` and `cargo test --release --lib field` pass in `packages/loop_model_core`, with new unit tests for each item.
@@ -140,7 +140,7 @@
     New variant `Region::FeatureSign { positive: bool, field: Arc<SupportField>, faults: Vec<usize>, extents: Vec<Region>, point: [f64; 3], vector: [f64; 3] }`. `contains`: if all `extents` contain p, v = `field.value_extended(chain.restore(&faults, p, false, sides, restored))` and the result is `v > 0` (positive) or `v < 0`; else d = (point - p) . vector, `d > 0` or `d < 0`.
     `Region::Sign`: read coordinate 0 of the fault with the cutters of that fault restored (the fault's own `cutters` in the chain), extended outside the support; the NaN rule (the fault's own regions) then uses the distance. Keep the `Option` fields.
 
-- [ ] T011 [P] [US2] [M] `RegionFrame`, `region_frame` (point and vector of FR-009) and the build edge of a fault to its region sources (plan D8, OP7, OP8).
+- [x] T011 [P] [US2] [M] `RegionFrame`, `region_frame` (point and vector of FR-009) and the build edge of a fault to its region sources (plan D8, OP7, OP8).
   - Files: `packages/loop_model_core/src/region_frame.rs`, `packages/loop_model_core/src/lib.rs`, `packages/loop_model_core/src/recipe.rs`
   - Needs: T001
   - Wave: 2
@@ -150,15 +150,16 @@
     `recipe.rs` `build_needs` (about :1277): a `Fault` also needs the `feature` of each `positive` or `negative` region entry.
 
 - [ ] T012 [US2] [M] Wire the region entries: blocked rule, block reasons, regions of foliations, domain faults and faults, frames in the model (plan D7, D8, D9).
-  - Files: `packages/loop_model_core/src/instructions/mod.rs`, `packages/loop_model_core/src/extents.rs`, `packages/loop_model_core/src/api.rs`
+  - Files: `packages/loop_model_core/src/instructions/mod.rs`, `packages/loop_model_core/src/extents.rs`, `packages/loop_model_core/src/api.rs`, `packages/loop_model_core/src/lib.rs`
   - Needs: T007, T009, T010, T011
   - Wave: 6
   - Done when: `cargo test --release --test regions`, `--test domain_fault` and `--lib` pass in `packages/loop_model_core`.
   - Context: `blocked_features`: a `regions` entry is not a reason by itself on a `Foliation`, `DomainFault` or `Fault`; remove the "both ends" rule of fault regions; a source that is a `FoldFrame`, `FoldedFoldFrame` or not declared blocks the holder; a blocked source blocks the holder; a region on a fold kind, or on a fault that has `splays` or is named in another fault's `splays`, blocks it. New `region_block_reasons(recipe) -> Vec<String>` (as `abut_block_reasons`), given in the update report as those are.
     `extents.rs`: `apply_extents` handles features in `Recipe::build_order` order; after the cuts, `positive`/`negative` entries give `Region::FeatureSign` (foliation or domain fault source; `extents` = the new regions of the source) or `Region::Sign` (fault source), with the frame; `everywhere` gives none. `refresh_faults`: regions of a fault = `[cuts + abuts + regions, cuts + regions, cuts + regions]`.
     `api.rs`: `Model` gets `region_frames: BTreeMap<String, BTreeMap<usize, RegionFrame>>`, committed and undone with the other state; a frame is set again after each new solve of its source and when its entry changes; a fault gets its frames before `refresh_faults` in `build_native`; foliations and domain faults before `apply_extents`.
+    Remove the temporary `#[allow(dead_code)]` on `mod region_frame` in `src/lib.rs` (T011 put it there until a caller exists); add `src/lib.rs` changes only for that line. Block texts go in `report.warnings` and name the holder, the word "region" and the entry index (the T009 tests expect this); the length-0 error comes from `update()` with the holder and entry index in `feature` or `reason`.
 
-- [ ] T013 [P] [US2] [M] Change the tests that use a domain fault or a `regions` entry only to get a blocked feature (plan "Tests that change").
+- [x] T013 [P] [US2] [M] Change the tests that use a domain fault or a `regions` entry only to get a blocked feature (plan "Tests that change").
   - Files: `packages/loop_model_core/tests/instructions.rs`, `packages/loop_model_core/tests/update_fault.rs`, `packages/loop_model_core/tests/solved_fields.rs`, `packages/loop_model_core/tests/unconformity.rs`, `packages/loop_model_core/tests/update_abutting_fault.rs`, `packages/loop_model_core/tests/update_faulted_fault.rs`, `packages/loop_model_core/tests/update_splay_fault.rs`, `packages/loop_model_core/tests/update_foliation.rs`
   - Needs: T001
   - Wave: 2
@@ -167,7 +168,7 @@
 
 ## Phase 5: Stage S5, save, load and impact (US3, US4)
 
-- [ ] T014 [P] [US3] [M] Test: edits and update report; save and load (US3, US4; FR-011, FR-012; SC-004, SC-007).
+- [x] T014 [P] [US3] [M] Test: edits and update report; save and load (US3, US4; FR-011, FR-012; SC-004, SC-007).
   - Files: `packages/loop_model_core/tests/update_domain_fault.rs`
   - Needs: T001
   - Wave: 2
@@ -189,7 +190,7 @@
 
 ## Phase 6: Stage S6, converter and Python references (US1, US2)
 
-- [ ] T016 [P] [US1] [M] Converter: keep the domain crops of v2 group functions and faults; two v2 groups split only by domain crops stay two groups (plan D12, OP2 c and d; FR-023).
+- [x] T016 [P] [US1] [M] Converter: keep the domain crops of v2 group functions and faults; two v2 groups split only by domain crops stay two groups (plan D12, OP2 c and d; FR-023).
   - Files: `packages/loop_model_core/examples/convert_recipe/convert.rs`, `packages/loop_model_core/tests/convert_v2.rs`
   - Needs: T001
   - Wave: 2
@@ -197,7 +198,7 @@
   - Context: A `cut_by` entry whose source is a v2 `domain_fault` feature is a domain crop. A v2 group function with domain crops stays a declared feature with its settings and only its domain crops, and the group block names it (today it is dropped at about :175). A v2 group with no unconformity to the group below (about :796) stays a group when its function and the function below have domain crops of one domain fault with opposite `keep`: write a group block on its first unit, no unconformity event. A v2 fault keeps its domain crops on the declared fault. A v2 domain fault stays a free declared feature with its keys; no domain fault event. Each change is in the notes.
     New tests: a v2 recipe with a domain fault D and 2 groups cropped `keep: above` and `keep: below`: the v3 recipe has 2 groups, both functions declared with their crop, D free, no `domain_fault` event.
 
-- [ ] T017 [P] [US1] [M] Python golden cases `an_domain_fault` and `an_regions` (plan D13; SC-001).
+- [x] T017 [P] [US1] [M] Python golden cases `an_domain_fault` and `an_regions` (plan D13; SC-001).
   - Files: `tests/model_golden/analytic.py`, `tests/model_golden/cases.py`, `tests/model_golden/stages/010.yaml`, `tests/model_golden/stages/011.yaml`, `tests/model_golden/cases/an_domain_fault/`, `tests/model_golden/cases/an_regions/`
   - Needs: T001
   - Wave: 2
@@ -225,24 +226,32 @@
 
 - [ ] T020 [US2] [M] Golden test of `an_regions`: values and unit ids inside the support of each region source (FR-007; SC-001, SC-002, SC-003).
   - Files: `packages/loop_model_core/tests/golden_regions.rs`
-  - Needs: T008, T012, T016, T017
-  - Wave: 7
+  - Needs: T008, T012, T016, T017, T023
+  - Wave: 8
   - Done when: `cargo test --release --test golden_regions` passes in `packages/loop_model_core`.
   - Context: Pattern of `tests/golden_splay_fault.rs`. Compare only the points inside the support of each region source (FR-007 difference 2) and farther than 1e-3 x the largest box side from a boundary. The region with no point and no vector: the engine point comes from FR-009, Python from the first query point below 0 (FR-007 difference 1): compare the values only where the source has a value. Tolerance rule: do not change a tolerance; report numbers.
+
+- [ ] T023 [US2] [M] Fix the 2 Python region bugs, then regenerate `an_regions` with no patch and with an `everywhere` entry (managing session answer, 2026-12-18).
+  - Files: `LoopStructural/modelling/core/_recipe_loader.py`, `LoopStructural/utils/regions.py`, `tests/unit/modelling/test_region_loader_026.py`, `tests/model_golden/analytic.py`, `tests/model_golden/cases/an_regions/`
+  - Needs: T012, T017
+  - Wave: 7
+  - Done when: `.venv/bin/python -m pytest tests/unit/modelling/test_region_loader_026.py` fails before the fix and passes after; `.venv/bin/python -m pytest tests/model_golden -k "an_regions or stage"` passes; the existing Python tests of regions and of the recipe loader pass (`.venv/bin/python -m pytest tests -k "region or recipe" -q`), with no new failure against `baseline.md`; `.venv/bin/ruff check` passes on the changed files.
+  - Context: Bug 1: `_region` (`_recipe_loader.py` about :193) passes `region.point` and `region.vector` as lists to `PositiveRegion`/`NegativeRegion`; `regions.py` about :77 fails with "list indices must be integers or slices, not tuple". Fix: convert each with `np.asarray(..., dtype=float)` when it is not None. Bug 2: `RegionEverywhere()` (`regions.py` about :26) raises TypeError because the base `__init__` needs `feature`; give it a `feature=None` default. Change only these two places (no API change, a bug fix). One unit test for each in the new test file (numpy docstrings, type hints).
+    Then in `analytic.py` `_regions()`: add a foliation with a `RegionEverywhere` entry, remove any patch of `_region`, and run `python -m tests.model_golden.regenerate --write --reason "spec 026: region references with the loader fix" --case an_regions`. Report the new feature list of the recipe. The orchestrator commits this task with a `fix(...)` message.
 
 ## Phase 7: Finish
 
 - [ ] T021 [Finish] [M] `ROADMAP.md`: decision entry for the domain fault event, the domain crops and group split of OP2, and the FR-007 differences; the step row of spec 026 (FR-018).
   - Files: `ROADMAP.md`
   - Needs: T015, T019, T020
-  - Wave: 8
+  - Wave: 9
   - Done when: `ROADMAP.md` has the entry and the row; `git diff ROADMAP.md` changes no other step.
   - Context: Write in the form of the 024 and 025 rows (step list near line 327) and their decision entries. Name: the event (positive and negative lists, crops at value 0, one column for each side, one shared basement, the positive side on the zero surface), the load errors (FR-019, FR-020, FR-021, cross-list relations), the domain crops and the group split of OP2, and the FR-007 differences (FR-009 rule; the sign outside the support).
 
 - [ ] T022 [Finish] [M] Final checks, `specs/README.md` and `verification.md`.
   - Files: `specs/README.md`, `specs/026-native-domain-faults-regions/verification.md`
-  - Needs: T001, T002, T003, T004, T005, T006, T007, T008, T009, T010, T011, T012, T013, T014, T015, T016, T017, T018, T019, T020, T021
-  - Wave: 9
+  - Needs: T001, T002, T003, T004, T005, T006, T007, T008, T009, T010, T011, T012, T013, T014, T015, T016, T017, T018, T019, T020, T021, T023
+  - Wave: 10
   - Done when: `verification.md` has the results of: in `packages/loop_model_core` `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings` (also `--features parallel`), `cargo test --release --no-fail-fast` and `cargo test --release --features parallel --no-fail-fast`; in `packages/loop_interpolation_core` `cargo test --release --no-fail-fast`; from the root `ruff check LoopStructural packages`, `.venv/bin/python -m pytest packages/loop_interpolation/tests`, `.venv/bin/python -m pytest tests/model_golden`; each FR and SC with its test; no new failure against `baseline.md`.
   - Context: Use the form of `specs/025-native-fold/verification.md`. Name the final commit. Update the 026 row of `specs/README.md` (built on `feat/026-native-domain-faults-regions`). List each task marked `[!]` with its reason.
 
@@ -256,13 +265,14 @@
 | 4 | T005 | 0 | 1 |
 | 5 | T007 | 0 | 1 |
 | 6 | T008, T012 | 0 | 2 |
-| 7 | T015, T019, T020 | 0 | 3 |
-| 8 | T021 | 0 | 1 |
-| 9 | T022 | 0 | 1 |
+| 7 | T015, T019, T023 | 0 | 3 |
+| 8 | T020 | 0 | 1 |
+| 9 | T021 | 0 | 1 |
+| 10 | T022 | 0 | 1 |
 
 ## Critical path
 
-T001 -> T002 -> T004 -> T005 -> T007 -> T008 -> T015 -> T021 -> T022
+T001 -> T002 -> T004 -> T005 -> T007 -> T012 -> T023 -> T020 -> T021 -> T022
 
 ## Dependencies
 
@@ -274,4 +284,5 @@ T001 -> T002 -> T004 -> T005 -> T007 -> T008 -> T015 -> T021 -> T022
 - S5 (save, load): T015 needs T008, T012 and the test T014.
 - S6 (references): T016 (converter) and T017 (Python cases) start at once;
   T018 needs T017; T019 and T020 need the engine and the references.
+- T023 fixes the 2 Python region bugs and regenerates `an_regions` before T020.
 - Finish: T021 (`ROADMAP.md`), then T022 (checks, `verification.md`).

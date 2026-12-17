@@ -341,8 +341,12 @@ fn s3_instructions_after_the_update_have_the_chain_order() {
 #[test]
 fn s3_a_faulted_fault_with_a_region_stays_blocked() {
     let text = crossing_a_keys(
-        json!({"regions": [{"kind": "positive", "feature": "G"}]}),
-        &[fault_g()],
+        json!({"regions": [{"kind": "positive", "feature": "Gfr"}]}),
+        &[
+            fault_g(),
+            r#"{"kind":"fold_frame","name":"Gfr","regions":[{"kind":"positive","feature":"G"}]}"#
+                .to_string(),
+        ],
     );
     assert_stays_blocked(&text, &["A"]);
 }
@@ -350,24 +354,28 @@ fn s3_a_faulted_fault_with_a_region_stays_blocked() {
 #[test]
 fn s3_a_faulted_fault_that_has_regions_stays_blocked() {
     let text = crossing_a_keys(
-        json!({"regions": [{"kind": "positive", "feature": "G"}]}),
-        &[fault_g()],
+        json!({"regions": [{"kind": "positive", "feature": "Gfr"}]}),
+        &[
+            fault_g(),
+            r#"{"kind":"fold_frame","name":"Gfr","regions":[{"kind":"positive","feature":"G"}]}"#
+                .to_string(),
+        ],
     );
     assert_stays_blocked(&text, &["A"]);
 }
 
 #[test]
-fn s3_a_domain_fault_stays_blocked() {
-    // A recipe cannot name a domain fault in the `faults` list of a fault: the loader refuses
-    // it. So "d" is a feature of its own. A keeps its list ["B"] and is not blocked. The
-    // instructions of "d" give `Blocked`, as in spec 019.
-    let text = crossing_a_keys(
-        json!({}),
-        &[r#"{"kind":"domain_fault","name":"d"}"#.to_string()],
-    );
-    assert_stays_blocked(&text, &["d"]);
+fn s3_a_fold_frame_with_a_region_stays_blocked() {
+    // "d" is a feature of its own. A keeps its list ["B"] and is not blocked.
+    let frame = r#"{"kind":"fold_frame","name":"d","regions":[{"kind":"positive","feature":"B"}]}"#;
+    let text = crossing_a_keys(json!({}), &[frame.to_string()]);
     let mut engine = engine(&text);
     let report = engine.update().expect("update");
+    assert!(
+        report.blocked.contains(&"d".to_string()),
+        "{:?}",
+        report.blocked
+    );
     assert!(
         report.built.contains(&"A".to_string()),
         "{:?}",
@@ -379,14 +387,14 @@ fn s3_a_domain_fault_stays_blocked() {
 
 #[test]
 fn s3_a_blocked_displacing_fault_blocks_the_faulted_fault() {
-    // B has a region of the third fault G, so B is blocked. A has B in its list, so A is blocked too.
+    // B has a region of the fold frame Gfr, so B is blocked. A has B in its list, so A is blocked too.
     let text = {
         let text = crossing_with(|a, b| {
             (
                 a,
                 with_keys(
                     b,
-                    json!({"regions": [{"kind": "positive", "feature": "G"}]}),
+                    json!({"regions": [{"kind": "positive", "feature": "Gfr"}]}),
                 ),
             )
         });
@@ -394,7 +402,10 @@ fn s3_a_blocked_displacing_fault_blocks_the_faulted_fault() {
         root["model"]["features"]
             .as_array_mut()
             .expect("features")
-            .push(serde_json::from_str(&fault_g()).expect("entry"));
+            .extend([
+                serde_json::from_str(&fault_g()).expect("entry"),
+                serde_json::json!({"kind": "fold_frame", "name": "Gfr", "regions": [{"kind": "positive", "feature": "G"}]}),
+            ]);
         root.to_string()
     };
     assert_stays_blocked(&text, &["A", "B"]);

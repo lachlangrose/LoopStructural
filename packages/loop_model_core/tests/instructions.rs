@@ -742,9 +742,9 @@ fn rules_a_blocked_foliation_gives_blocked() {
     let region = json!([{"kind": "positive", "feature": "base"}]);
     let text = recipe_text_raw(&[
         r#"{"kind":"fault","name":"f","displacement":1.0}"#.to_string(),
-        // The fault "lf" has a region of "lg". Both are blocked (spec 019).
-        r#"{"kind":"fault","name":"lf","displacement":1.0,"regions":[{"kind":"positive","feature":"lg"}]}"#.to_string(),
-        r#"{"kind":"fault","name":"lg","displacement":1.0}"#.to_string(),
+        // The fault "lf" has a region of the fold frame "fold_frame". A fold frame cannot be
+        // a region source, so "lf" is blocked.
+        r#"{"kind":"fault","name":"lf","displacement":1.0,"regions":[{"kind":"positive","feature":"fold_frame"}]}"#.to_string(),
         plain("base"),
         with_key("cut", "cut_by", cut),
         // A foliation with a fault that is not blocked is not blocked.
@@ -773,7 +773,7 @@ fn rules_a_blocked_foliation_gives_blocked() {
             json!([{"feature": "linked", "keep": "below", "value": 0.0}]),
         ),
     ]);
-    let engine = engine(&with_fault_events(&text, &["f", "lf", "lg"]));
+    let engine = engine(&with_fault_events(&text, &["f", "lf"]));
     for name in [
         "linked",
         "region",
@@ -817,14 +817,14 @@ fn rules_a_blocked_foliation_gives_blocked() {
 #[test]
 fn rules_extents_errors() {
     // `PanicFactory` stops the test if the engine calls it.
-    // The fault "f" has a region of "g", so "f" is blocked.
+    // The fault "f" has a region of the fold frame "g", so "f" is blocked.
     let text = recipe_text_raw(&[
         r#"{"kind":"fault","name":"f","displacement":1.0,"regions":[{"kind":"positive","feature":"g"}]}"#.to_string(),
-        r#"{"kind":"fault","name":"g","displacement":1.0}"#.to_string(),
+        r#"{"kind":"fold_frame","name":"g"}"#.to_string(),
         with_key("faulted", "faults", json!(["f"])),
         foliation("free", json!({}), &point_rows()),
     ]);
-    let engine = engine(&with_fault_events(&text, &["f", "g"]));
+    let engine = engine(&with_fault_events(&text, &["f"]));
     match engine.extents("nothing") {
         Err(ModelError::UnknownFeature { name }) => assert_eq!(name, "nothing"),
         other => panic!("not UnknownFeature: {other:?}"),
@@ -850,10 +850,10 @@ fn rules_a_fault_and_an_unknown_name_give_their_errors() {
     let text = recipe_text_raw(&[
         r#"{"kind":"fault","name":"north_fault","displacement":1.0,"regions":[{"kind":"positive","feature":"south_fault"}]}"#
             .to_string(),
-        r#"{"kind":"fault","name":"south_fault","displacement":1.0}"#.to_string(),
+        r#"{"kind":"fold_frame","name":"south_fault"}"#.to_string(),
         foliation("a", json!({}), &point_rows()),
     ]);
-    let engine = engine(&with_fault_events(&text, &["north_fault", "south_fault"]));
+    let engine = engine(&with_fault_events(&text, &["north_fault"]));
     match engine.instructions("north_fault") {
         Err(ModelError::UnsupportedEvents { events }) => {
             assert!(

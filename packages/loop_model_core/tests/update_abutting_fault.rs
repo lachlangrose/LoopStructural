@@ -299,8 +299,12 @@ fn s3_instructions_do_not_change_with_an_abut() {
 fn s3_an_abut_on_a_blocked_fault_blocks_the_abutting_fault() {
     let text = recipe_with(
         json!({"abuts": [{"fault": "B", "side": 1}]}),
-        json!({"regions": [{"kind": "positive", "feature": "E"}]}),
-        &[fault_e()],
+        json!({"regions": [{"kind": "positive", "feature": "Efr"}]}),
+        &[
+            fault_e(),
+            r#"{"kind":"fold_frame","name":"Efr","regions":[{"kind":"positive","feature":"E"}]}"#
+                .to_string(),
+        ],
     );
     let mut engine = engine(&text);
     let report = engine.update().expect("the update");
@@ -327,20 +331,16 @@ fn s3_an_abut_on_a_blocked_fault_blocks_the_abutting_fault() {
 }
 
 #[test]
-fn s3_a_domain_fault_stays_blocked() {
-    let domain = r#"{"kind":"domain_fault","name":"d"}"#.to_string();
-    let text = recipe_with(json!({}), json!({}), &[domain]);
+fn s3_a_fold_frame_with_a_region_stays_blocked() {
+    let frame = r#"{"kind":"fold_frame","name":"d","regions":[{"kind":"positive","feature":"B"}]}"#;
+    let text = recipe_with(json!({}), json!({}), &[frame.to_string()]);
     let mut engine = engine(&text);
     let report = engine.update().expect("the update");
     assert!(
-        report.not_built_events.contains(&"d".to_string()),
-        "not built: {:?}",
-        report.not_built_events
+        report.blocked.contains(&"d".to_string()),
+        "blocked: {:?}",
+        report.blocked
     );
-    assert!(matches!(
-        engine.fault_instructions("d"),
-        Err(ModelError::Blocked { .. })
-    ));
 }
 
 #[test]

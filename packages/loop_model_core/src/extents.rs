@@ -534,7 +534,9 @@ model:
             .map(|r| match r {
                 Region::Unconformity { value, sign, .. } => (*value, *sign),
                 Region::Sign { .. } => panic!("not an unconformity region"),
-                Region::Abut { .. } => panic!("not an unconformity region"),
+                Region::Abut { .. } | Region::FeatureSign { .. } => {
+                    panic!("not an unconformity region")
+                }
             })
             .collect()
     }
