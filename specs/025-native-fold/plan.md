@@ -105,6 +105,16 @@ the decisions of 2026-12-17 are not open points here.
   Done: the S-variogram guess is too slow on this data in Python (about 4e9 lag
   steps), so the fixture uses a fixed `limb_wl: 4500.0` (half the coordinate range).
   The Python fit: c0 -0.07854, c1 0.24699, c2 0.11158, w 4055.25.
+- Decision (managing session, T033 triage): `gold_resolve_ex_fold_3_p2_fold` uses
+  the supplied-profile recipe. The case has `limb_wl: 1` on a frame coordinate of
+  about ±6850, so the limb fit aliases (Python c1 -1.0818, c2 -1.3858, w 1.000062;
+  Rust c1 0.9381, c2 1.4866, w 0.999938; equal at the data to 0.005 degrees). The P2
+  fold matrices agree; with Python's profile Rust s0 equals Python s0 to max 0.0039.
+  The shared golden in `tests/model_golden` does not change. verification.md lists
+  the aliasing of an ill-posed fixed limb wavelength as a limit.
+- Fix (T033 triage): `evaluate_gradients` uses the Python `element_scale_parameter`
+  (the smallest box step, side / nsteps, divided by 10) as the start tetra size of
+  the fault gradient. The largest box side gave NaN gradients far from a fault.
 - Plan gap (T033 triage): the fold frame coordinates keep the gradient rows as
   gradient rows when the coordinate has a normal row or 2 different values, as
   Python `add_data_to_interpolator`; else they become normal rows (ex_fold_2 `s2`).
