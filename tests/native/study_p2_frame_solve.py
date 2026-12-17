@@ -81,8 +81,12 @@ VARIANTS = (
     "reg_x10",
     "steep_x0.1",
     "steep_x10",
+    "steep_x100",
+    "steep_x1000",
     "no_measure",
 )
+#: The preconditioners that a variant name can use.
+PRECONDITIONERS = ("jacobi", "ssor_1.0", "ssor_1.5", "ic0")
 #: The families of the blocks, in the order of the output.
 FAMILIES = ("regularisation", "value", "gradient", "orthogonal", "norm", "other")
 
@@ -555,6 +559,47 @@ def _self_check(case: str, method: str, results: list) -> int:
     return 1 if failed else 0
 
 
+def split_variant(name: str) -> tuple[str, str | None]:
+    """Split a variant name into a preconditioner and a system variant.
+
+    A name has the form ``<preconditioner>``, ``<system variant>`` or
+    ``<preconditioner>+<system variant>``. A system variant alone uses Jacobi.
+
+    Parameters
+    ----------
+    name : str
+        Name of the variant.
+
+    Returns
+    -------
+    tuple
+        The preconditioner name and the system variant name. The system variant is None
+        for a preconditioner variant.
+
+    Raises
+    ------
+    ValueError
+        If a part of the name is not known.
+    """
+    preconditioner, _, system = name.rpartition("+")
+    if not preconditioner and name in PRECONDITIONERS:
+        return name, None
+    if not preconditioner:
+        preconditioner = "jacobi"
+    if preconditioner not in PRECONDITIONERS or system not in VARIANTS[len(PRECONDITIONERS) :]:
+        raise ValueError(f"unknown variant {name!r}")
+    return preconditioner, system
+
+
+def _variant_name(text: str) -> str:
+    """Check a variant name of the command line."""
+    try:
+        split_variant(text)
+    except ValueError as error:
+        raise argparse.ArgumentTypeError(str(error)) from error
+    return text
+
+
 def _variant_weights(system: FrameSystem, name: str) -> dict[str, np.ndarray] | None:
     """Make the row weights of a system variant.
 
@@ -860,6 +905,67 @@ def load_systems(folder: pathlib.Path, set_name: str) -> tuple[list[FrameSystem]
     return systems, references, infos
 
 
+def _own_error(
+    x: np.ndarray,
+    n: sparse.csr_matrix,
+    rhs: np.ndarray,
+    system: FrameSystem,
+    system_name: str,
+    coordinate: int,
+    own_references: dict[int, np.ndarray] | None,
+    own_info: dict | None,
+    own_cache: dict,
+) -> dict:
+    """Make the fields of the error against the reference of the own system.
+
+    The function uses a saved reference if there is one. Otherwise it solves ``N`` of the
+    variant with ``reference_solution`` and keeps the solution in ``own_cache``. If the
+    solve fails, the field ``ref_error_own`` has the error text.
+
+    Parameters
+    ----------
+    x : numpy.ndarray
+        The solution of the variant.
+    n : scipy.sparse.csr_matrix
+        The normal matrix of the variant.
+    rhs : numpy.ndarray
+        The right side of the variant.
+    system : FrameSystem
+        The system of the variant.
+    system_name : str
+        Name of the system variant.
+    coordinate : int
+        The coordinate.
+    own_references : dict of int to numpy.ndarray or None
+        The saved references of the system variant.
+    own_info : dict or None
+        Information on the saved references.
+    own_cache : dict
+        The references of earlier variants.
+
+    Returns
+    -------
+    dict
+        ``ref_error_own``, ``ref_seconds_own`` and ``reference_own``.
+    """
+    key = (system_name, coordinate)
+    try:
+        if own_references is not None and coordinate in own_references:
+            info = (own_info or {}).get(coordinate, {})
+            own_cache[key] = (own_references[coordinate], info)
+        if key not in own_cache:
+            x_own, info = reference_solution(n, rhs, system.atol)
+            own_cache[key] = (x_own, info)
+        x_own, info = own_cache[key]
+        return {
+            "ref_error_own": _relative_change(x, x_own),
+            "ref_seconds_own": info.get("seconds"),
+            "reference_own": info.get("reference"),
+        }
+    except (MemoryError, RuntimeError, ValueError, np.linalg.LinAlgError) as error:
+        return {"ref_error_own": f"{type(error).__name__}: {error}"}
+
+
 def _run_variant(
     name: str,
     systems: list[FrameSystem],
@@ -868,13 +974,15 @@ def _run_variant(
     infos: dict,
     maxiter: int | None = None,
     own_references: dict[int, np.ndarray] | None = None,
+    own_info: dict | None = None,
+    own_cache: dict | None = None,
 ) -> dict:
     """Run one variant on each system.
 
     Parameters
     ----------
     name : str
-        Name of the variant.
+        Name of the variant: a preconditioner, a system variant or both with ``+``.
     systems : list of FrameSystem
         The systems of the variant, one for each coordinate.
     references : dict of int to numpy.ndarray
@@ -887,7 +995,12 @@ def _run_variant(
     maxiter : int, optional
         The step limit of each coordinate. The default is ``10 * dof``.
     own_references : dict of int to numpy.ndarray, optional
-        The references of the systems of this variant, for ``ref_error_own``.
+        The saved references of the systems of this variant (``no_measure``).
+    own_info : dict, optional
+        Information on ``own_references`` by coordinate.
+    own_cache : dict, optional
+        The own references of earlier variants, by system variant and coordinate. A
+        system variant that has no saved reference gets a direct solve of its own ``N``.
 
     Returns
     -------
@@ -895,16 +1008,20 @@ def _run_variant(
         For each coordinate: ``iterations``, ``converged``, ``seconds``,
         ``setup_seconds``, ``kappa``, ``residual``, ``stop_limit``, ``reference``,
         ``ref_error`` and ``frame_change`` (the same value: the change against the
-        reference of the base system). A failed coordinate has ``error``.
+        reference of the base system). A system variant also has ``ref_error_own`` (the
+        error against a direct solve of its own ``N``), ``ref_seconds_own`` and
+        ``reference_own``. A failed coordinate has ``error``.
     """
+    preconditioner, system_name = split_variant(name)
+    own_cache = {} if own_cache is None else own_cache
     result: dict = {}
     for system, base in zip(systems, reference_systems):
         c = system.coordinate
         try:
             setup_started = perf_counter()
-            weights = _variant_weights(system, name)
+            weights = _variant_weights(system, system_name) if system_name else None
             n, rhs = normal(system, weights)
-            apply_m = _preconditioner_variant(name, n)
+            apply_m = _preconditioner_variant(preconditioner, n)
             setup_seconds = perf_counter() - setup_started
             scale = column_scale(n)
             run = pcg(
@@ -933,8 +1050,12 @@ def _run_variant(
                 "ref_error": change,
                 "frame_change": change,
             }
-            if own_references is not None and c in own_references:
-                entry["ref_error_own"] = _relative_change(run.x, own_references[c])
+            if system_name is not None:
+                entry.update(
+                    _own_error(
+                        run.x, n, rhs, system, system_name, c, own_references, own_info, own_cache
+                    )
+                )
             result[str(c)] = entry
         except (MemoryError, RuntimeError, ValueError, np.linalg.LinAlgError) as error:
             result[str(c)] = {"error": f"{type(error).__name__}: {error}"}
@@ -986,8 +1107,8 @@ def variants(
     if save_dir is not None:
         save_systems(case, method, save_dir, coordinates)
         return 0
-    names = [v for v in VARIANTS if only is None or v in only]
-    own_references = None
+    names = list(VARIANTS) if only is None else list(only)
+    own_cache: dict = {}
     if load_dir is not None:
         reference, references, infos = load_systems(load_dir, "base")
         reference = [s for s in reference if s.coordinate in coordinates]
@@ -998,10 +1119,12 @@ def variants(
     path = out / f"variants__{case}.json"
     results: dict = {}
     for name in names:
-        if name == "no_measure" and load_dir is not None:
-            systems, own_references, _ = load_systems(load_dir, "no_measure")
+        system_name = split_variant(name)[1]
+        own_references = own_info = None
+        if system_name == "no_measure" and load_dir is not None:
+            systems, own_references, own_info = load_systems(load_dir, "no_measure")
             systems = [s for s in systems if s.coordinate in coordinates]
-        elif name == "no_measure":
+        elif system_name == "no_measure":
             with _measure_factors_off():
                 systems = [s for s in frame_systems(case, method) if s.coordinate in coordinates]
         else:
@@ -1013,7 +1136,9 @@ def variants(
             reference,
             infos,
             maxiter,
-            own_references if name == "no_measure" else None,
+            own_references,
+            own_info,
+            own_cache,
         )
         path.write_text(json.dumps(results, indent=1))
         print(f"wrote {path}", flush=True)
@@ -1043,7 +1168,7 @@ def main(argv: list | None = None) -> int:
     variants_parser.add_argument("--case", required=True, choices=CASES)
     variants_parser.add_argument("--method", default="P2", choices=("PLI", "P2"))
     variants_parser.add_argument("--out", type=pathlib.Path)
-    variants_parser.add_argument("--only", nargs="+", choices=VARIANTS)
+    variants_parser.add_argument("--only", nargs="+", type=_variant_name)
     variants_parser.add_argument("--coordinates", nargs="+", type=int, default=[0, 1, 2])
     variants_parser.add_argument("--maxiter", type=int, help="step limit of each coordinate")
     variants_parser.add_argument("--save-systems", type=pathlib.Path, metavar="DIR")

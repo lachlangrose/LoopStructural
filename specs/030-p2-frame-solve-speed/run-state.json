@@ -28,7 +28,7 @@
     {
       "wave": 4,
       "base": "ef21623f",
-      "commit": null,
+      "commit": "c8165e2c",
       "review": "none (documents and data only, no code)"
     }
   ],
@@ -82,7 +82,7 @@
       },
       {
         "model": "sonnet",
-        "result": "running (combined and steep_x100 variants for the gate)"
+        "result": "pass (combined variants, steep_x100/x1000, ref_error_own)"
       }
     ],
     "T006": [
@@ -103,6 +103,16 @@
       {
         "model": "sonnet",
         "result": "pass (verification.md Variants, Cause, Trace anisotropy)"
+      }
+    ],
+    "T009": [
+      {
+        "model": "orchestrator (combined runs)",
+        "result": "pass (14 jobs)"
+      },
+      {
+        "model": "sonnet",
+        "result": "pass (gate report written; waiting for the maintainer)"
       }
     ]
   },
@@ -128,7 +138,9 @@
     "trace_anisotropy_dot": {
       "head_assembled": 0.1134467441912558,
       "measure_factor_1": 0.08505353408344213,
-      "limit": 0.05
+      "limit": 0.05,
+      "steepness_weight_0.1": 0.1134467441912558
     }
-  }
+  },
+  "gate": "waiting for the maintainer: OP3, OP4, OP5, version effect, SC-002 machine"
 }

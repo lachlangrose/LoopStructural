@@ -246,6 +246,86 @@ Answer to OP5:
 - The test model is small and solves in a few seconds. So its failure is not the slow-solve case. The slow-solve cause above (near-null modes, steepness weight against the other rows) is not shown to be the cause of the anisotropy failure. The anisotropy failure has at least one other cause that the study did not find.
 - The gate (T009) decides if US3 stays.
 
-## Gate report (T009)
+## Gate report (T009, FR-005)
 
-(T009 adds this section.)
+Source data: `study/variants__*.json` (T008) and `study/combined__*.json` (T009 run). Machine for all study times: Intel Core i7-12700H (14 cores, 20 threads), 15 GiB RAM, WSL2, Ubuntu 24.04.1 LTS; 4 processes at a time, 1 BLAS thread each. Cases: `an_fault_throw` (A) and `ex_basic_7_fault_parameters_a` (B). Coordinates 0, 1, 2 are the three frame coordinates. All runs stop on the same residual rule (limit 1e-7) and the same cap (20,000 iterations).
+
+### Options
+
+"Sum" is the frame sum of the iterations of the 3 coordinates. A "(cap)" mark shows that one or more coordinates stopped at the cap of 20,000 without convergence; the sum is then a lower bound. "Est. Rust s" is the sum times the cost of one iteration. The cost of one Jacobi iteration is 3.94 ms (T005, Rust, assembled matrix). Rust has no IC(0) or SSOR yet. For IC(0) and SSOR the cost is estimated as 2.9 times Jacobi (Python ratio, about 14 to 15 ms against about 5.0 ms), that is 11.4 ms. Confirm this value in T014. The estimate does not include the setup of the preconditioner. "ref_error" and "ref_error_own" are the maximum of the 3 coordinates, as a fraction of the value range. For options 1 to 3 the system does not change, so ref_error_own is the same as ref_error.
+
+| # | Option | Iterations A (c0 / c1 / c2) | Sum A | Iterations B (c0 / c1 / c2) | Sum B | Meets SC-001 (sum <= 10,000) | Est. Rust s (A / B) | ref_error (A / B) | ref_error_own (A / B) | What it changes |
+|---|---|---|---|---|---|---|---|---|---|---|
+| 1 | Jacobi, assembled matrix (today, after T005) | 78886 / 6427 / 32320 | 117633 | 142477 / 6185 / 34236 | 182898 | No | 463 / 721 | 0.274 / 0.362 | 0.274 / 0.362 | Nothing |
+| 2 | IC(0) only | 18231 / 1360 / 7027 | 26618 | 20000 / 1205 / 7019 | more than 28224 (cap) | No | 303 / more than 322 | 0.617 / 0.531 | 0.617 / 0.531 | Iterate path only |
+| 3 | SSOR 1.0 only | 20000 / 2326 / 10132 | more than 32458 (cap) | 20000 / 2160 / 12386 | more than 34546 (cap) | No | more than 370 / more than 394 | 0.952 / 1.09 | 0.952 / 1.09 | Iterate path only |
+| 4 | Steepness x10 only | 14789 / 3051 / 9561 | 27401 | 20000 / 2719 / 9013 | more than 31732 (cap) | No | 108 / more than 125 | 0.274 / 0.361 | 0.263 / 0.349 | The system |
+| 5 | IC(0) + steepness x10 | 2864 / 477 / 2125 | 5466 | 4066 / 338 / 1748 | 6152 | Yes (both) | 62.3 / 70.1 | 1.11 / 0.812 | 1.10 / 0.800 | The system and the iterate path |
+| 6 | IC(0) + steepness x100 | 4653 / 733 / 3147 | 8533 | 6281 / 571 / 2882 | 9734 | Yes (both, small margin) | 97.3 / 111 | 0.815 / 1.03 | 0.819 / 1.03 | The system and the iterate path |
+| 7 | SSOR 1.0 + steepness x10 | 5135 / 1022 / 3560 | 9717 | 7572 / 977 / 3248 | 11797 | No (B fails; A has a small margin) | 111 / 134 | 0.917 / 1.06 | 0.921 / 1.07 | The system and the iterate path |
+
+Notes on the table:
+
+- Option 1 is the converged Python Jacobi count. The Rust time of the T005 measurement for A, P2 frame, is 596 s. The estimate 463 s is lower, because the Python count and the Rust count are not the same.
+- ref_error is the error against the direct solve of the base system. Option 5 has ref_error 1.11 (A) and 0.812 (B): the P2 solution moves by about the size of the value range. ref_error_own is the error against the direct solve of the variant's own system. It is almost equal to ref_error for options 5 to 7. So the change of the solution comes from the system and not from the iterations.
+- Jacobi on the base system is 0.274 to 0.362 from the direct solve today. The solution is not at the direct solution with any option (see "Risk: accuracy").
+
+Other measured variants (T008 and the combined run). None helps more than option 5:
+
+| Variant | Sum A | Sum B | Remark |
+|---|---|---|---|
+| `equilibrate` | more than 46346 (cap) | more than 45998 (cap) | Two coordinates capped |
+| `reg_x10` | more than 45991 (cap) | more than 45701 (cap) | Two coordinates capped |
+| `reg_x0.1` | 60000 (cap, all 3) | 60000 (cap, all 3) | Worse |
+| `no_measure` | more than 45384 (cap) | more than 45584 (cap) | Two coordinates capped |
+| `steep_x0.1` | more than 50045 (cap) | more than 58399 (cap) | Worse |
+| `steep_x100` alone | more than 36189 (cap) | more than 36338 (cap) | Coordinate 0 capped |
+| `steep_x1000` alone | more than 50089 (cap) | more than 48222 (cap) | Two coordinates capped |
+| `ic0+steep_x1000` | 37335 | 30667 | Converges, but too many iterations |
+| `ssor_1.5` | more than 35990 (cap) | more than 38263 (cap) | Coordinate 0 capped |
+
+Not tried: the two-level P1 correction (plan OP1). It is out of scope: the spec puts multigrid out of scope. AMG is not proposed (FR-003).
+
+### Recommendation
+
+Use option 5: IC(0) preconditioner and steepness weight 0.01 -> 0.1 (x10), in both engines, for all P2 solves.
+
+Reasons:
+
+- It is the only measured option with both sums under 10,000: 5466 (A) and 6152 (B). The margin is 1.6 to 1.8 times.
+- The estimated Rust frame is 62.3 s (A) and 70.1 s (B), against 463 s and 721 s for option 1 (an estimated gain of 7 to 10 times).
+- Steepness x10 alone, and IC(0) alone, do not reach the target. The two together do. The IC(0) cut of the condition number is large (kappa for A coordinate 0: 7.56e7 for steepness x10 alone, 2.70e6 with IC(0)).
+- Option 6 is under the limit but with a small margin (8533, 9734). Option 7 fails on B.
+
+Risks:
+
+- It changes the system (the steepness weight). The P2 results change by about the value range (ref_error 0.812 to 1.11). The references must be made again (T013) and the P2 goldens change (SC-006).
+- The version effect of a system change must be decided by the maintainer (minor or major).
+- IC(0) setup time per solve: 7.6 to 16.5 s per coordinate in Python on this machine (about 10 s typical). It is not in the estimate of Rust seconds. A frame has 3 solves.
+- The IC(0) shift rule and the pattern must be the same in Python and Rust (same factor). Rust IC(0) does not exist yet. The Rust cost of 11.4 ms per iteration is an estimate to confirm in T014.
+- Only 2 of 4 cases were measured (A and B). The other two cases are not measured with option 5.
+- Parity: today Rust and Python pass FRAME_TOLERANCE_P2 (3e-2) because both run Jacobi CG on the same system and stop on the same rule. With the same algorithm in both engines (FR-007, plan D4, D5) parity is expected, but it is not measured. All options that reach the target move the P2 solution far from today's references, so the references are made again (T013).
+- CG with `--features parallel` differs by about 1e-9 between thread counts. Do not assert bit-equality across thread counts on solved values.
+
+Risk: accuracy. All options stop on the same residual rule. With any option, the solution is 0.26 to 1.1 of the range from the direct least-squares solution. This is true today also (Jacobi: 0.26 to 0.36). The spec does not ask to change the stop rule. This is a risk for the maintainer. It is not an option in this report.
+
+### OP4: iteration limit
+
+The rule: if one iteration costs more than 1.5 times a Jacobi iteration, propose `limit = 120 s / seconds per iteration`, rounded down to 1,000.
+
+- Cost of one IC(0) iteration (estimate): 2.9 x 3.94 ms = 11.4 ms.
+- 1.5 x 3.94 ms = 5.91 ms. 11.4 ms is more than 5.91 ms, so the rule applies.
+- limit = 120 s / 0.0114 s = 10,526 iterations.
+- Rounded down to 1,000: 10,000.
+
+Proposed limit: `P2_FRAME_ITERATION_LIMIT = 10_000`. Option 5 has sums of 5466 and 6152, under this limit. The cost of one iteration is an estimate; confirm it in T014 and calculate the limit again if the measured value is different.
+
+### Open decisions for the maintainer
+
+1. OP3: which option to build. Recommended: option 5.
+2. OP4: the SC-001 limit. Proposed: 10,000 iterations.
+3. OP5: US3 (trace anisotropy) stays or leaves. No measured option fixes it. The P2 dot is 0.11345 today, 0.08505 with measure factor 1, and 0.1134467441912558 (unchanged to 16 digits) with the Rust default `steepness_weight` 0.01 -> 0.1 (throw-away worktree, not committed). The unchanged value suggests that this small test model does not use the default steepness weight, or has no rows that it changes; this was not checked.
+4. The version effect of a system change (minor or major).
+5. The timing machine for SC-002. The spec says the development Mac. This build machine is the i7-12700H above. Say which machine is to be used.
+
+The build stops here until the maintainer answers (FR-005). OP3, OP4 and OP5 wait for the maintainer.
