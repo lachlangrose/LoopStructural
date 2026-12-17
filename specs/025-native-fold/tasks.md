@@ -89,7 +89,7 @@
     `_p2_fold_interpolator.py` `add_fold_constraints` (about lines 116 to 160): after `sq` is made and masked, `sq = sq * element_volume_factors(support, tet_idx)`. The comment "no volume factor: row normalisation would cancel it" becomes "the measure factor of spec 025 is on the weight; row normalisation does not cancel it".
     Commit message (release note, FR-023): `feat(loop_interpolation): fold rows have the measure weight`, body "Fold rows on a mesh change: orientation, axis and normalisation rows have the weight w * measure / reference measure". Rules: numpy docstrings, type hints, py39, black, ruff.
 
-- [ ] T004 [US1] [M] Write the fold row-weight fixtures and regenerate the fold mesh fixtures (plan D2, SC-013).
+- [x] T004 [US1] [M] Write the fold row-weight fixtures and regenerate the fold mesh fixtures (plan D2, SC-013).
   - Files: `packages/loop_interpolation_core/fixtures/make_mesh_fixtures.py`, `packages/loop_interpolation_core/fixtures/mesh/row_weights_fold_split_p1.json`, `packages/loop_interpolation_core/fixtures/mesh/row_weights_fold_split_p2.json`, `packages/loop_interpolation_core/fixtures/mesh/fold_an_fold_p1.json`, `packages/loop_interpolation_core/fixtures/mesh/fold_an_fold_p2.json`
   - Needs: T003
   - Wave: 4
@@ -116,14 +116,14 @@
   - Context: `gradient_rows` (about line 126): the row weight is `weight * factor * v.volume_factor(e)` for `GradientOrthogonal` and `GradientNorm`, P1 and P2. Remove the comment at about line 41 ("Fold rows carry no measure factor ... spec 025 decides"). Doc: "Each row has the volume factor of its element (spec 025 FR-021)." Update the unit tests of `support.rs` that state the old weight.
     `tests/mesh_fold.rs`: change only a stated number that the regenerated `fold_an_fold_p{1,2}.json` (T004) moves; keep each tolerance. Report each change. Rules: `///` docs; clippy, fmt.
 
-- [ ] T007 [P] [US1] [M] Regenerate the 4 fold golden references with the reason of FR-021.
+- [x] T007 [P] [US1] [M] Regenerate the 4 fold golden references with the reason of FR-021.
   - Files: `tests/model_golden/cases/an_fold/`, `tests/model_golden/cases/ex_fold_1_folded_foliation/`, `tests/model_golden/cases/ex_fold_2_refolded_folds/`, `tests/model_golden/cases/ex_fold_3_p2_fold/`
   - Needs: T003
   - Wave: 4
   - Done when: `pytest tests/model_golden -k "an_fold or ex_fold"` passes, and each changed `reference.json` has the reason text.
   - Context: From the root: `python tests/model_golden/regenerate.py --write --reason "spec 025 FR-021: fold rows have the measure weight" --case an_fold ex_fold_1_folded_foliation ex_fold_2_refolded_folds ex_fold_3_p2_fold`. Before the write, run without `--write` and record, for each case, the largest difference between the old and the new values. A case that does not change is "insensitive" (`ex_fold_1_folded_foliation` was insensitive to spec 029). Put the list in the task result (T041 copies it to `verification.md`). Change no code.
 
-- [ ] T008 [P] [US1] [S] Add the decision "Measure weight of the fold rows (spec 025)" to `ROADMAP.md` (FR-023).
+- [x] T008 [P] [US1] [S] Add the decision "Measure weight of the fold rows (spec 025)" to `ROADMAP.md` (FR-023).
   - Files: `ROADMAP.md`
   - Needs: T003
   - Wave: 4
@@ -136,7 +136,7 @@
     `- This is a minor change. It needs no major-version note. The fold references are regenerated.`
     Change nothing else.
 
-- [ ] T042 [P] [US1] [M] Regenerate the 4 `loop_interpolation` fold goldens with the reason of FR-021 (plan "Answers", plan gap).
+- [x] T042 [P] [US1] [M] Regenerate the 4 `loop_interpolation` fold goldens with the reason of FR-021 (plan "Answers", plan gap).
   - Files: `packages/loop_interpolation/tests/golden/golden_files/fold_sparse__DFI.json`, `packages/loop_interpolation/tests/golden/golden_files/fold_sparse__DFI.npz`, `packages/loop_interpolation/tests/golden/golden_files/fold_sparse__P2Fold.json`, `packages/loop_interpolation/tests/golden/golden_files/fold_sparse__P2Fold.npz`, `packages/loop_interpolation/tests/golden/golden_files/refolded_sparse__DFI.json`, `packages/loop_interpolation/tests/golden/golden_files/refolded_sparse__DFI.npz`, `packages/loop_interpolation/tests/golden/golden_files/refolded_sparse__P2Fold.json`, `packages/loop_interpolation/tests/golden/golden_files/refolded_sparse__P2Fold.npz`
   - Needs: T003
   - Wave: 4
@@ -174,14 +174,14 @@
   - Context: New file. Copy the load helpers of `tests/history_relations.rs`. Cases of plan D9 `fold_history.rs`: (1) a supplied Fourier and a trigonometric profile load and round-trip with `save`; `w: 0`, a NaN and an unknown key each give `ModelError::Recipe` with the path `<feature>.settings.limb_profile`. (2) a recipe with no new key loads and builds as before. (3) one fold event `{kind: fold, name: f1, frame: s1, settings: {limb_wl: 500}}` after the group of `s0` (a `foliation`): the resolved `s0` (`definition().recipe()`) has `fold.fold_frame == "s1"` and `limb_wl == 500`. (4) `s0` a `folded_foliation` with `fold_frame: s2`, `limb_wl: 100`; event frame `s1` with `limb_wl: 500, svario: true`: resolved frame `s2`, `limb_wl` 100, `svario` true. (5) 2 fold events younger than a group with no own frame: `Recipe` error whose text names the group and both events; the same with an own `fold_frame`: no error (OP10). (6) a fault and a fold frame older than a fold event are not folded. (7) an event frame that is not a fold frame: `Recipe` error at `model.history[<i>].frame`. (8) an event with no frame: no feature changes. (9) `HistoryEdit::Replace` of the event with a new `limb_wl`: the impact is `NewSolve` of `s0` only.
     `recipe_read.rs`, `history_read.rs`: change an expectation only if the new optional keys change it; report each change.
 
-- [ ] T012 [US2] [M] Check the values of a supplied profile at load (plan D3).
+- [x] T012 [US2] [M] Check the values of a supplied profile at load (plan D3).
   - Files: `packages/loop_model_core/src/definition.rs`
   - Needs: T009, T011
   - Wave: 4
   - Done when: `cargo test --release --test fold_history` case (1) passes in `packages/loop_model_core`; `cargo check --all-targets` passes.
   - Context: In `Definition::load` (about line 215), after the history resolve: for each feature with `limb_profile` or `axis_profile` (in `FoldedFoliationSettings`, `FoldedFoldFrameSettings`, or the `fold.settings` of a `Foliation`): each value is finite; a Fourier `w > 0`; a trigonometric `wavelength != 0`. Else `ModelError::Recipe { path: format!("{feature}.settings.limb_profile"), reason }` (or `axis_profile`). The reason names the value. Unknown keys are serde errors already (`deny_unknown_fields`). Rules: `///` docs; clippy, fmt.
 
-- [ ] T013 [US1] [M] Fold the function of each group older than a history fold event (plan D3, FR-018, OP10).
+- [x] T013 [US1] [M] Fold the function of each group older than a history fold event (plan D3, FR-018, OP10).
   - Files: `packages/loop_model_core/src/history/resolve.rs`
   - Needs: T010, T011
   - Wave: 4
@@ -232,21 +232,21 @@
   - Context: Unit tests of `fit_profile(kind: ProfileType, coordinate: &[f64], angle: &[f64], wavelength: Option<f64>, calculate_wavelength: bool) -> Result<ProfileFit, String>`. Numbers from a Python run of `FourierSeriesFoldRotationAngleProfile` and `TrigoFoldRotationAngleProfile` `.fit(...)` (paste as constants with the snippet as a comment).
     Cases: (1) a sine profile of 50 points, Fourier, `calculate_wavelength`: `converged`, `wavelength_guess` within `1e-9` relative, the fitted angle at each point within 0.1 degree. (2) the same with `wavelength: Some(400)`: the guess is 400. (3) 3 points (`m < n`): `converged == false`, the guess is kept. (4) a guess of 0 (no wavelength, a profile with no peak): `Err` with "give the wavelength". (5) trigonometric: `converged == false`, origin = mean coordinate, wavelength = guess, min = max of `arctan(deg2rad(angle))`, max = 0 (OP6). (6) a Fourier fit that gives `w <= 0`: partial update, `converged == false`.
 
-- [ ] T019 [US2] [M] Port the Python S-variogram (plan D4).
+- [x] T019 [US2] [M] Port the Python S-variogram (plan D4).
   - Files: `packages/loop_model_core/src/fold_fit/svariogram.rs`
   - Needs: T015
   - Wave: 4
   - Done when: `cargo test --release --lib fold_fit::svariogram` passes in `packages/loop_model_core`.
   - Context: Port `LoopStructural/modelling/features/fold/_svariogram.py` (`SVariogram` with no step, no nsteps, no lags; `initialise_lags`, `calc_semivariogram`, `find_wavelengths`, `find_peaks_and_troughs`). Rules: NaN pairs removed; step `4 * nanmean(nanmin(dist))`; the `nsteps > 200` branch sets `step` only (the quirk); `np.arange(start, stop, step)` has `ceil((stop - start) / step)` values `start + k * step`; `tol = lags[1] - lags[0]`; pair test `dist > lag - tol / 2 && dist < lag + tol / 2` over all ordered pairs `(i, j)`, `i == j` included; means with `pairwise_sum` (NumPy order); NumPy `sign` (0 for 0; NaN is not equal to anything). `find_wavelengths` thresholds `py > 10`, `0.7`, `0.90`, `2 * wl1`; returns `[2 * range, 0]`, `[wl2]` (not doubled) or `[2 * wl1, 2 * wl2]`. Keep the order of the operations (spec risk 2). Rules: `///` docs; clippy, fmt.
 
-- [ ] T020 [US2] [M] Port MINPACK `lmdif` (plan D4, OP7).
+- [x] T020 [US2] [M] Port MINPACK `lmdif` (plan D4, OP7).
   - Files: `packages/loop_model_core/src/fold_fit/lm.rs`
   - Needs: T016
   - Wave: 4
   - Done when: `cargo test --release --lib fold_fit::lm` passes in `packages/loop_model_core`.
   - Context: Port `lmdif.f`, `lmpar.f`, `qrfac.f`, `qrsolv.f`, `enorm.f`, `fdjac2.f` line by line, with the `enorm` constants (`rdwarf`, `rgiant`), column pivoting, and the forward-difference step `sqrt(max(epsfcn, epsmch)) * |x_j|` (`h = eps` when `x_j == 0`). Defaults of `scipy.optimize.leastsq`: `ftol = xtol = 1.49012e-8`, `gtol = 0`, `maxfev = 200 * (n + 1)`, `epsfcn = f64::EPSILON`, `factor = 100`, `mode = 1`. `info` 1 to 4 is a success. `m < n`: `info = 0`, no call. No new dependency. Rules: `///` docs (cite the MINPACK routine of each function); clippy, fmt.
 
-- [ ] T021 [US2] [M] Port the rotation angles and the intersection lineation (plan D4, OP1).
+- [x] T021 [US2] [M] Port the rotation angles and the intersection lineation (plan D4, OP1).
   - Files: `packages/loop_model_core/src/fold_fit/mod.rs`
   - Needs: T017
   - Wave: 4
@@ -273,7 +273,7 @@
     New `instructions/fold.rs`: `pub(crate) const FOLD_BUFFER: f64 = 0.1;` and `pub struct FoldInstructions { pub jobs: Vec<Job>, pub fold: Option<FoldReport>, pub warnings: Vec<String> }` with the docs of plan D5. `instructions/mod.rs`: `mod fold; pub use fold::FoldInstructions;`. `lib.rs`: re-export `FoldInstructions` beside `FaultInstructions`, and `AxisSource`, `FoldReport`, `ProfileReport`, `ProfileSource`, `Semivariogram`.
     `api.rs` `impl Model`: `pub fn fold_instructions(&self, feature: &str) -> Result<FoldInstructions, ModelError>`, `pub fn fold_report(&self, feature: &str) -> Result<FoldReport, ModelError>`, `pub fn evaluate_fold_frame(&self, frame: &str, coordinate: usize, points: &[f64]) -> Result<Vec<f64>, ModelError>`, each with the doc of plan D5 or D6 and the body `Err(ModelError::Instructions { feature: feature.into(), reason: "folds are not built yet (spec 025)".into() })`. Rules: `///` docs; clippy, fmt.
 
-- [ ] T024 [Found] [M] Accept `solver: lu` for fold kinds and share `cell_centres` and `coordinate_rows` (plan D5, OP4).
+- [x] T024 [Found] [M] Accept `solver: lu` for fold kinds and share `cell_centres` and `coordinate_rows` (plan D5, OP4).
   - Files: `packages/loop_model_core/src/instructions/settings.rs`, `packages/loop_model_core/src/instructions/frame.rs`, `packages/loop_model_core/src/instructions/fault.rs`, `packages/loop_model_core/src/instructions/mod.rs`
   - Needs: T023
   - Wave: 4
@@ -329,7 +329,7 @@
 
 ## Phase 6: Stage S6, build, reports and queries (US1, US3, US4, US5, US6)
 
-- [ ] T030 [P] [US1] [M] Test: the build of fold frames and folded features with stated results (US1, US4, US5, edge cases; plan D9 `fold_build.rs`).
+- [x] T030 [P] [US1] [M] Test: the build of fold frames and folded features with stated results (US1, US4, US5, edge cases; plan D9 `fold_build.rs`).
   - Files: `packages/loop_model_core/tests/fold_build.rs`
   - Needs: T009, T023
   - Wave: 4
@@ -338,7 +338,7 @@
     Tests `s5_*` of plan D9: scenario 1 (frame within `1e-2 * range` of the analytic frame for c = 0, 1; `s1` before `s0` in `report.built`); scenario 2 (`fold_weights: {fold_orientation: 5}` gives 5) and 7 (no solve with `PanicFactory`); scenarios 3, 4 (`AxisSource::MeanLineation`, `Rotation`); scenario 5 (DFI, P2Fold `centroid` and `gauss4`; `FDI` gives the OP2 warning; `P1_CN` gives `Instructions` naming `s0` and `P1_CN`); scenario 6 (`evaluate_ids` at 10 stated points); scenario 8 (`fold` block gives the same `fold_instructions`; `frame` block is blocked); story 4 (built order `s2, s1, s0`; `s1__0` mesh job with a fold, `s1__1`, `s1__2` FDI; `s2` with `solver: lu` builds; a foliation with `lu` is an error); story 5 (`s1` PLI and P2; coordinate 2 with no data); the edge cases of D9.
     P2 rule: a P2 solve test that takes more than 60 s gets `#[ignore = "P2 mesh solves parked; see spec 030"]`; PLI and FDI tests stay.
 
-- [ ] T031 [P] [US3] [M] Test: the update after each fold edit and the faulted fold (SC-006 to SC-009, US3, US6; plan D9 `update_fold.rs`).
+- [x] T031 [P] [US3] [M] Test: the update after each fold edit and the faulted fold (SC-006 to SC-009, US3, US6; plan D9 `update_fold.rs`).
   - Files: `packages/loop_model_core/tests/update_fold.rs`
   - Needs: T009, T023
   - Wave: 4
@@ -390,7 +390,7 @@
 
 ## Phase 8: Stage S8, Python references and golden tests (US1, US2, US4, US5, US6)
 
-- [ ] T037 [P] [US1] [M] Write `make_fold_fixtures.py` and the fold reference files (plan D8).
+- [x] T037 [P] [US1] [M] Write `make_fold_fixtures.py` and the fold reference files (plan D8).
   - Files: `tests/native/make_fold_fixtures.py`, `packages/loop_model_core/tests/data/folds/`
   - Needs: T003, T009
   - Wave: 4
@@ -405,6 +405,7 @@
   - Done when: `cargo test --release --test golden_fold` in `packages/loop_model_core` FAILS before T033 (stubs), then passes after T036. Tolerance rule: on a failure after T036, report the numbers; do not change a tolerance.
   - Context: New file. Copy helpers of `tests/golden_abutting_fault.rs` (`options`, `v3_recipe_of`, `case_dir`, `golden`, `npz_bytes`, `npz_names`, `reference`) and of `tests/instructions_faulted_fault.rs` (`PanicFactory`, `CaseFolder`, `engine_with_fields`, `reference_json`, `same_within`).
     SC-001 (4 cases): load `recipe_supplied.yaml` with `frames.fields.npz` (no solve); `fold_instructions(feature)` against `jobs`: data tables, support, weights, settings, `FoldJob` (axis, profile parameters, `invert_norm`, weights, `norm`, `sample_rule`), `fold_norm_target` against `norm_target`; integers equal, numbers within `1e-12` relative. A fresh `update`: `report.built` against `solve_order` (`ex_fold_3_p2_fold`: this part only gets the P2 ignore rule).
+    Fixture facts (T037 result): `frames.fields.npz` has the digest of the plain v3 recipe. To load `recipe_supplied.yaml` with it, the test reads it with `load_solved_fields` and writes it again to a temporary folder with `write_solved_fields(path, &recipe_digest(supplied_text, false)?, ..)` (no fixture change). `faulted_fold` data is `model_data.csv` (the converter name). `<feature>.json`: `jobs` has 1 job (3 for the folded fold frame `s1` of `ex_fold_2`), the `make_instruction_fixtures` keys plus `orthogonal` and `fold`; `fold.frame` indices follow the native slots (a frame takes 3 slots; `ex_fold_2` `s0` frame `[3, 4]`, `s1` frame `[0, 1]`); `axis` is `{"given"}`, `{"mean_lineation"}` or `{"rotation"}` (no case has a rotation axis; `axis_profile` null); the S-variogram keys are null when `*_calculate_wavelength` is false (`an_fold`); the P2 job (`ex_fold_3`) has `cells` = the node counts of its bucket grid, plus `buckets`, `n_nodes`, `n_elements`.
     SC-002: the recipe without supplied profiles, the same load: `fold_instructions(feature)?.fold` angles within `1e-8` degrees of `rotation_angle`. SC-003: `wavelength_guess` within `1e-9` relative; the fitted profile at each data point within 0.1 degree of `fitted_angle`.
     SC-011: `an_fold` from the recipe to `evaluate_feature` with `StandardFactory` (no Python). SC-012: `an_fold` with `s0` a `foliation` (no fold keys) and the history event `{kind: fold, name: f1, frame: s1, settings: <the fold keys of s0>}` after the units of its group: after `update` of both models, `fold_instructions("s0")` equal to the explicit one ("equal" as SC-001) and values within `1e-8 *` the largest box side.
 

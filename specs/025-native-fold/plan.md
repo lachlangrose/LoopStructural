@@ -77,6 +77,14 @@ the decisions of 2026-12-17 are not open points here.
   weights. New task T042 (wave 4, needs T003) makes them again with
   `--update-golden -k "fold_sparse or refolded_sparse"` and the reason of FR-021, and
   checks that the weights change only by the measure factor.
+- Tolerance decision (managing session, 2026-12-17, after T020): the 2 `lmdif`
+  tests of T016 asserted 1e-10, which scipy `leastsq` also misses (the
+  forward-difference Jacobian limits the accuracy to about 3e-8). New tolerances:
+  MINPACK problem 1 `|x + 1| <= 1e-7` and the final norm within 1e-7 relative; the
+  Fourier fit `nfev == 41` and `info == 1` exactly, `x` within
+  `|x_i - x_scipy_i| <= 1e-6 * max_j |x_scipy_j|` (norm-relative, as the `ftol` stop;
+  the small `c0` differs by 9e-8 absolute, 2.55e-6 relative). FR-008
+  does not change (wavelength guess 1e-9, angle 0.1 degree).
 
 ## Summary
 

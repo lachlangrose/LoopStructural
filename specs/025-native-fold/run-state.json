@@ -24,7 +24,7 @@
     },
     {
       "wave": 4,
-      "base": "8f459d0b"
+      "base": "f4ba36bb"
     }
   ],
   "runs": {
@@ -90,6 +90,10 @@
       {
         "model": "sonnet",
         "result": "pass"
+      },
+      {
+        "model": "sonnet",
+        "result": "pass (retry: tolerances by maintainer decision)"
       }
     ],
     "T017": [
@@ -108,6 +112,84 @@
       {
         "model": "sonnet",
         "result": "pass"
+      }
+    ],
+    "T004": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T007": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T012": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T013": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T019": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T021": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T024": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T030": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T031": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T037": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T042": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T008": [
+      {
+        "model": "haiku",
+        "result": "pass"
+      }
+    ],
+    "T020": [
+      {
+        "model": "sonnet",
+        "result": "blocked (test tolerance; maintainer loosened T016 tolerances)"
       }
     ]
   },

@@ -39,9 +39,9 @@ model:
   stratigraphic_column:
     elements:
     - {colour: grey, id: 0, max_value: 0, min_value: -.inf, name: Basement, 
-        thickness: .inf, uuid: 0475be87-ea47-4da4-8377-cf6e6d69736c}
+        thickness: .inf, uuid: 26f16715-6c0f-4e32-b148-74e0c5021025}
     - {name: Base Unconformity, unconformity_type: erode, uuid: 
-        f2128e01-20e6-479e-a2c3-e12a94a899bd}
+        676810c9-f056-4a68-baf2-f0b60d45d8f8}
     group_mapping: {}
   unconformities: []
 schema: LoopStructural.GeologicalModelRecipe

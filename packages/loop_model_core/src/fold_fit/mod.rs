@@ -11,8 +11,10 @@ pub use profile::{ProfileFit, ProfileSource};
 pub use svariogram::Semivariogram;
 
 use crate::data::PreparedData;
+use crate::mesh::field::FieldEval;
 use crate::model::ModelSnapshot;
-use crate::model::fold::FoldSpec;
+use crate::model::build::Reference;
+use crate::model::fold::{FoldSpec, deformed_orientation};
 
 /// The data of a folded feature for the angles: world points and vectors, the gradient
 /// rows first, then the normal rows (OP1: raw, not restored).
@@ -24,45 +26,170 @@ pub struct FoldData {
 
 /// Return the rows of the prepared data with a finite `gx gy gz`, then those with a
 /// finite `nx ny nz` (the order of `get_gradient_constraints` and `get_norm_constraints`).
-pub(crate) fn fold_data(_data: &PreparedData) -> FoldData {
-    unimplemented!("spec 025 T015")
+pub(crate) fn fold_data(data: &PreparedData) -> FoldData {
+    let column = |name: &str| -> Option<&Vec<f64>> {
+        data.columns
+            .iter()
+            .find(|(n, _)| *n == name)
+            .map(|(_, v)| v)
+    };
+    let mut out = FoldData::default();
+    let (Some(x), Some(y), Some(z)) = (column("X"), column("Y"), column("Z")) else {
+        return out;
+    };
+    for names in [["gx", "gy", "gz"], ["nx", "ny", "nz"]] {
+        let (Some(a), Some(b), Some(c)) = (column(names[0]), column(names[1]), column(names[2]))
+        else {
+            continue;
+        };
+        for i in 0..data.rows {
+            let v = [a[i], b[i], c[i]];
+            if v.iter().all(|t| t.is_finite()) {
+                out.points.push([x[i], y[i], z[i]]);
+                out.vectors.push(v);
+            }
+        }
+    }
+    out
 }
 
 /// Port of `calculate_intersection_lineation`. Coordinate 0 is read with no fault (its
 /// field only, `faults_enabled = False`). An empty `data` is an error.
 pub(crate) fn intersection_lineations(
-    _view: &ModelSnapshot,
-    _frame0: usize,
-    _data: &FoldData,
+    view: &ModelSnapshot,
+    frame0: usize,
+    data: &FoldData,
 ) -> Result<Vec<[f64; 3]>, String> {
-    unimplemented!("spec 025 T016")
+    if data.points.is_empty() {
+        return Err("No data points to calculate the intersection lineation".to_string());
+    }
+    let Some(Some(feature)) = view.features.get(frame0) else {
+        return Err(format!("feature index {frame0} is not available"));
+    };
+    Ok(data
+        .points
+        .iter()
+        .zip(&data.vectors)
+        .map(|(&p, &v)| {
+            // Python divides the gradient by the length of the point (not of the gradient).
+            let s1g = feature.field.gradient(p).map(|x| x / dot(p, p).sqrt());
+            unit(cross(s1g, unit(v)))
+        })
+        .collect())
 }
 
 /// The mean of the rows, as `np.mean(axis=0)` (NaN gives NaN).
-pub(crate) fn mean_lineation(_lineations: &[[f64; 3]]) -> [f64; 3] {
-    unimplemented!("spec 025 T016")
+pub(crate) fn mean_lineation(lineations: &[[f64; 3]]) -> [f64; 3] {
+    let mut sum = [0.0; 3];
+    for row in lineations {
+        for (s, v) in sum.iter_mut().zip(row) {
+            *s += v;
+        }
+    }
+    sum.map(|s| s / lineations.len() as f64)
+}
+
+type V3 = [f64; 3];
+
+fn cross(a: V3, b: V3) -> V3 {
+    [
+        a[1] * b[2] - a[2] * b[1],
+        a[2] * b[0] - a[0] * b[2],
+        a[0] * b[1] - a[1] * b[0],
+    ]
+}
+
+fn dot(a: V3, b: V3) -> f64 {
+    a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
+}
+
+/// Divide the vector by its length.
+fn unit(v: V3) -> V3 {
+    let n = dot(v, v).sqrt();
+    v.map(|x| x / n)
+}
+
+/// Return the unit projection of `v` on the plane normal to the unit vector `n`
+/// (`n x (v x n)`, then divided by its length).
+fn project_unit(n: V3, v: V3) -> V3 {
+    unit(cross(n, cross(v, n)))
 }
 
 /// Port of `calculate_fold_axis_rotation`: (angles in degrees, frame coordinate 1).
+/// No data gives `([0.0], [0.0])`.
 pub(crate) fn axis_rotation_angles(
-    _view: &ModelSnapshot,
-    _frame: [usize; 2],
-    _scale: [f64; 2],
-    _data: &FoldData,
-    _threads: usize,
+    view: &ModelSnapshot,
+    frame: [usize; 2],
+    scale: [f64; 2],
+    data: &FoldData,
+    threads: usize,
 ) -> (Vec<f64>, Vec<f64>) {
-    unimplemented!("spec 025 T017")
+    let points = &data.points;
+    if points.is_empty() {
+        return (vec![0.0], vec![0.0]);
+    }
+    let g0 = view
+        .feature_gradients(frame[0], points, scale[0], threads)
+        .expect("fold frame feature exists")
+        .0;
+    let g1 = view
+        .feature_gradients(frame[1], points, scale[1], threads)
+        .expect("fold frame feature exists")
+        .0;
+    let coordinate = view
+        .feature_values(frame[1], points, threads)
+        .expect("fold frame feature exists");
+    let angles = (0..points.len())
+        .map(|k| {
+            let s1g = unit(g0[k]);
+            let s1gyg = unit(g1[k]);
+            let l1 = unit(data.vectors[k]);
+            let far = dot(project_unit(s1g, l1), project_unit(s1g, s1gyg));
+            let mut far = far.clamp(-1.0, 1.0).acos().to_degrees() - 90.0;
+            if far > 90.0 {
+                far -= 180.0;
+            }
+            if far < -90.0 {
+                far += 180.0;
+            }
+            far
+        })
+        .collect();
+    (angles, coordinate)
 }
 
 /// Port of `calculate_fold_limb_rotation` with an axis: (angles in degrees, frame
 /// coordinate 0). `fold.limb` is not read. No data gives `([0.0], [0.0])`.
 pub(crate) fn limb_rotation_angles(
-    _view: &ModelSnapshot,
-    _fold: &FoldSpec,
-    _data: &FoldData,
-    _threads: usize,
+    view: &ModelSnapshot,
+    fold: &FoldSpec,
+    data: &FoldData,
+    threads: usize,
 ) -> (Vec<f64>, Vec<f64>) {
-    unimplemented!("spec 025 T018")
+    let points = &data.points;
+    if points.is_empty() {
+        return (vec![0.0], vec![0.0]);
+    }
+    let [Reference::Feature(f0), _] = &fold.frame else {
+        return (vec![f64::NAN; points.len()], vec![f64::NAN; points.len()]);
+    };
+    let g0 = view
+        .feature_gradients(*f0, points, fold.scale[0], threads)
+        .expect("fold frame feature exists")
+        .0;
+    let coordinate = view
+        .feature_values(*f0, points, threads)
+        .expect("fold frame feature exists");
+    let axis = deformed_orientation(view, fold, points, threads).1;
+    let angles = (0..points.len())
+        .map(|k| {
+            let s0g = unit(data.vectors[k]);
+            let s1g = unit(g0[k]);
+            let r2 = dot(project_unit(axis[k], s1g), project_unit(axis[k], s0g));
+            r2.asin().to_degrees()
+        })
+        .collect();
+    (angles, coordinate)
 }
 
 /// Return the sum of the numbers in the order that NumPy uses: 8 partial sums for a block of up

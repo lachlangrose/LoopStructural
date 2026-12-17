@@ -10,16 +10,217 @@ pub struct Semivariogram {
     pub wavelengths: Vec<f64>,
 }
 
+/// The NumPy `sign`: 0 for 0, NaN for NaN.
+fn np_sign(v: f64) -> f64 {
+    if v.is_nan() {
+        f64::NAN
+    } else if v > 0.0 {
+        1.0
+    } else if v < 0.0 {
+        -1.0
+    } else {
+        0.0
+    }
+}
+
+/// The NumPy `pairwise_sum` for a contiguous array. The order of the additions is the
+/// order of NumPy, so the result is the same bit for bit.
+fn pairwise_sum(a: &[f64]) -> f64 {
+    let n = a.len();
+    if n < 8 {
+        let mut res = 0.0;
+        for v in a {
+            res += v;
+        }
+        res
+    } else if n <= 128 {
+        let mut r = [a[0], a[1], a[2], a[3], a[4], a[5], a[6], a[7]];
+        let mut i = 8;
+        while i < n - (n % 8) {
+            for (j, rj) in r.iter_mut().enumerate() {
+                *rj += a[i + j];
+            }
+            i += 8;
+        }
+        let mut res = ((r[0] + r[1]) + (r[2] + r[3])) + ((r[4] + r[5]) + (r[6] + r[7]));
+        while i < n {
+            res += a[i];
+            i += 1;
+        }
+        res
+    } else {
+        let mut n2 = n / 2;
+        n2 -= n2 % 8;
+        pairwise_sum(&a[..n2]) + pairwise_sum(&a[n2..])
+    }
+}
+
 /// Port of `find_peaks_and_troughs` (NumPy `sign`: 0 for 0; NaN is not equal to anything).
-pub(crate) fn peaks_and_troughs(_x: &[f64], _y: &[f64]) -> (Vec<f64>, Vec<f64>) {
-    unimplemented!("spec 025 T019")
+/// The first and last point are always kept. If `x` and `y` have different lengths,
+/// only the common length is used (Python raises).
+pub(crate) fn peaks_and_troughs(x: &[f64], y: &[f64]) -> (Vec<f64>, Vec<f64>) {
+    let n = x.len().min(y.len());
+    let mut px = Vec::new();
+    let mut py = Vec::new();
+    for i in 0..n {
+        let keep = if i == 0 || i == n - 1 {
+            true
+        } else {
+            let left = (y[i - 1] - y[i]) / (x[i - 1] - x[i]);
+            let right = (y[i] - y[i + 1]) / (x[i] - x[i + 1]);
+            np_sign(left) != np_sign(right)
+        };
+        if keep {
+            px.push(x[i]);
+            py.push(y[i]);
+        }
+    }
+    (px, py)
+}
+
+/// The values of `np.arange(start, stop, step)` for a positive step: `ceil((stop - start) /
+/// step)` values. NumPy fills them with `start + k * delta`, where `delta` is
+/// `(start + step) - start`.
+fn arange(start: f64, stop: f64, step: f64) -> Vec<f64> {
+    let len = ((stop - start) / step).ceil();
+    if len.is_nan() || len < 1.0 {
+        return Vec::new();
+    }
+    let delta = (start + step) - start;
+    (0..len as usize)
+        .map(|k| start + k as f64 * delta)
+        .collect()
+}
+
+/// The lags of `initialise_lags` with no step and no nsteps. Python guesses the step as
+/// 4 times the mean of the nearest neighbour distances. If there are more than 200
+/// steps, Python changes only the step and keeps the number of steps.
+fn initial_lags(x: &[f64], range: f64) -> Result<Vec<f64>, String> {
+    let mut nearest = Vec::with_capacity(x.len());
+    for (i, xi) in x.iter().enumerate() {
+        let mut min = f64::NAN;
+        for (j, xj) in x.iter().enumerate() {
+            let d = (xi - xj).abs();
+            if i == j || d == 0.0 || d.is_nan() {
+                continue;
+            }
+            if min.is_nan() || d < min {
+                min = d;
+            }
+        }
+        nearest.push(min);
+    }
+    let count = nearest.iter().filter(|v| !v.is_nan()).count();
+    let filled: Vec<f64> = nearest
+        .iter()
+        .map(|v| if v.is_nan() { 0.0 } else { *v })
+        .collect();
+    let mut step = pairwise_sum(&filled) / count as f64 * 4.0;
+    if !step.is_finite() || step <= 0.0 {
+        return Err("the S-variogram step is not finite".to_string());
+    }
+    let nsteps = (range / step).ceil();
+    if !nsteps.is_finite() {
+        return Err("the S-variogram number of steps is not finite".to_string());
+    }
+    if nsteps > 200.0 {
+        let maximum = step * nsteps;
+        step = maximum / 200.0;
+    }
+    Ok(arange(step / 2.0, nsteps * step, step))
 }
 
 /// Port of `SVariogram(coordinate, angle).find_wavelengths()` with no step, no nsteps
 /// and no lags. An error is a case where Python raises (fewer than 2 lags, a step that
 /// is not finite).
-pub(crate) fn semivariogram(_coordinate: &[f64], _angle: &[f64]) -> Result<Semivariogram, String> {
-    unimplemented!("spec 025 T019")
+pub(crate) fn semivariogram(coordinate: &[f64], angle: &[f64]) -> Result<Semivariogram, String> {
+    let (x, y): (Vec<f64>, Vec<f64>) = coordinate
+        .iter()
+        .zip(angle)
+        .filter(|(a, b)| !a.is_nan() && !b.is_nan())
+        .map(|(a, b)| (*a, *b))
+        .unzip();
+    let n = x.len();
+    let xmax = x.iter().copied().fold(f64::NAN, f64::max);
+    let xmin = x.iter().copied().fold(f64::NAN, f64::min);
+    let range = xmax - xmin;
+    let lags = initial_lags(&x, range)?;
+    if lags.len() < 2 {
+        return Err("the S-variogram has fewer than 2 lags".to_string());
+    }
+    let tol = lags[1] - lags[0];
+    let mut variogram = vec![f64::NAN; lags.len()];
+    let mut npairs = vec![0.0; lags.len()];
+    let mut values = Vec::new();
+    for (k, lag) in lags.iter().enumerate() {
+        values.clear();
+        for i in 0..n {
+            for j in 0..n {
+                let dist = (x[i] - x[j]).abs();
+                if dist > lag - tol / 2.0 && dist < lag + tol / 2.0 {
+                    values.push((y[i] - y[j]).powi(2));
+                }
+            }
+        }
+        npairs[k] = values.len() as f64;
+        if !values.is_empty() {
+            variogram[k] = pairwise_sum(&values) / values.len() as f64;
+        }
+    }
+    let wavelengths = find_wavelengths(&lags, &variogram, range);
+    Ok(Semivariogram {
+        lags,
+        variogram,
+        npairs,
+        wavelengths,
+    })
+}
+
+/// Port of `find_wavelengths` after `calc_semivariogram`. The thresholds and the order
+/// of the tests are the Python ones.
+fn find_wavelengths(lags: &[f64], variogram: &[f64], range: f64) -> Vec<f64> {
+    let (px, py) = peaks_and_troughs(lags, variogram);
+    let (averagex, averagey): (Vec<f64>, Vec<f64>) = if px.len() > 1 {
+        (
+            px.windows(2).map(|w| (w[0] + w[1]) / 2.0).collect(),
+            py.windows(2).map(|w| (w[0] + w[1]) / 2.0).collect(),
+        )
+    } else {
+        (Vec::new(), Vec::new())
+    };
+    let (px2, py2) = peaks_and_troughs(&averagex, &averagey);
+    let mut wl1 = 0.0;
+    let mut wl1py = 0.0;
+    for i in 0..px.len() {
+        if i > 0
+            && i < px.len() - 1
+            && py[i] > 10.0
+            && py[i - 1] < py[i] * 0.7
+            && py[i + 1] < py[i] * 0.7
+        {
+            wl1 = px[i];
+            if wl1 > 0.0 {
+                wl1py = py[i];
+                break;
+            }
+        }
+    }
+    let mut wl2 = 0.0;
+    for i in 0..px2.len() {
+        if i > 0 && i < px2.len() - 1 && py2[i - 1] < py2[i] * 0.90 && py2[i + 1] < py2[i] * 0.90 {
+            wl2 = px2[i];
+            if wl2 > 0.0 && wl2 > wl1 * 2.0 && wl1py < py2[i] {
+                break;
+            }
+        }
+    }
+    if wl1 == 0.0 && wl2 == 0.0 {
+        vec![2.0 * range, 0.0]
+    } else if f64::abs(wl1) <= 1e-8 {
+        vec![wl2]
+    } else {
+        vec![wl1 * 2.0, wl2 * 2.0]
+    }
 }
 
 #[cfg(test)]

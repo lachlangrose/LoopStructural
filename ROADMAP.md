@@ -388,6 +388,14 @@ Decision date: 2026-12-17 (spec 029).
   one P2 frame takes 20 to 40 min of CG. The slow and failing P2 tests are
   `#[ignore]` and run with `-- --ignored`. A later spec studies P2 speed.
 
+### Measure weight of the fold rows (spec 025)
+Decision date: 2026-12-17 (spec 025).
+
+- The fold orientation, fold axis and fold normalisation rows of DFI and P2Fold have the weight `w * element volume / reference volume`, in Python and Rust.
+- Python DFI no longer multiplies these rows by the raw element volume. Row normalisation cancelled that factor, so the weight now carries it.
+- The fold regularisation rows and the fold frame orthogonal rows have had the factor since spec 029.
+- This is a minor change. It needs no major-version note. The fold references are regenerated.
+
 ## Stage sequence
 
 - [x] **Stage 0 — Planning infra.** This file, release/versioning/compat

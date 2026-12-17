@@ -5,27 +5,27 @@
   "engine": "python",
   "provenance": {
     "LoopStructural": "1.12.0",
-    "commit": "8209e4adca4dc9b9708a2103664185d46efbb365",
+    "commit": "f4ba36bb9e2df06c8b4f66ea7cfc9f3af6dfa0c9",
     "computer": {
-      "cpu": "12th Gen Intel(R) Core(TM) i7-12700H",
-      "machine": "x86_64"
+      "cpu": "arm",
+      "machine": "arm64"
     },
     "dirty": true,
-    "numpy": "2.5.5",
-    "os": "Linux-7.0.0-44-generic-x86_64-with-glibc2.43",
-    "python": "3.13.13",
-    "scipy": "1.18.1",
+    "numpy": "2.4.6",
+    "os": "macOS-15.6.1-arm64-arm-64bit-Mach-O",
+    "python": "3.13.2",
+    "scipy": "1.18.0",
     "threads": {
       "MKL_NUM_THREADS": null,
       "OMP_NUM_THREADS": null,
       "OPENBLAS_NUM_THREADS": null,
       "RAYON_NUM_THREADS": null,
-      "cpu_count": 20
+      "cpu_count": 10
     }
   },
-  "reason": "regenerate: project vertices onto surface (spec 008 review)",
-  "recipe_sha256": "2d99a00c6c2fb81d6c13b6d13ff85fb048315bb111f1bd5cfa112b9edf89015e",
-  "reference_sha256": "c321fd920da20b8f865d5ce35cbe0efb59e3055921bd90455a00d8a502284c59",
+  "reason": "spec 025 FR-021: fold rows have the measure weight",
+  "recipe_sha256": "adfc559b3c0070e74485d83517b427f60daf1c219f7471fc630299bc406cff9f",
+  "reference_sha256": "78fe9ba401866b6bdf7db70075177af47b172dba8cc666e4e4cf0e034f97f12a",
   "schema": "LoopStructural.ModelGoldenReference",
   "source": "examples/2_fold/plot_2_refolded_folds.py",
   "tags": [

@@ -5,7 +5,7 @@
   "engine": "python",
   "provenance": {
     "LoopStructural": "1.12.0",
-    "commit": "4e63474bbcd5aa43f3a3ea5ec229ea12b51a9316",
+    "commit": "f4ba36bb9e2df06c8b4f66ea7cfc9f3af6dfa0c9",
     "computer": {
       "cpu": "arm",
       "machine": "arm64"
@@ -23,9 +23,9 @@
       "cpu_count": 10
     }
   },
-  "reason": "spec 029: PLI edge jump rows are weighted by face area / mean face area; s0 has 20 normals and no value data, so the field scale comes from the regularisation only",
-  "recipe_sha256": "14771ab963a748149c95420adcef7d32050e5647666f4572259c42a828628c0a",
-  "reference_sha256": "1b066b44dc507a13b7dc3a6fe9c6bee1a9f48090432af5c8509c33f0cf939d94",
+  "reason": "spec 025 FR-021: fold rows have the measure weight",
+  "recipe_sha256": "ecd0e5b9fce562ac1d5dd5138ec3c0466aa4428d3ade29a026a80ef6608175f9",
+  "reference_sha256": "23e0cb0bac6fb47fe6b26ecbd2a566d1bddc858b126d39daa1b7e4ce4684d575",
   "schema": "LoopStructural.ModelGoldenReference",
   "source": "examples/2_fold/plot_1_adding_folds_to_surfaces.py",
   "tags": [

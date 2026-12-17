@@ -12,7 +12,7 @@ use crate::error::ModelError;
 use crate::history::resolve::{CutPlace, CutSlot, resolve_history};
 use crate::history::{History, HistoryEvent, HistoryRecipe};
 use crate::observations::{MethodClass, group_data};
-use crate::recipe::{DataSource, Feature, InterpolatorType, Recipe};
+use crate::recipe::{DataSource, Feature, InterpolatorType, Recipe, SuppliedProfile};
 
 /// The values of the boundaries of the groups. The key is the name of the group.
 pub type BoundaryValues = BTreeMap<String, Vec<f64>>;
@@ -206,6 +206,64 @@ fn check_model_table(table: &RawTable, file: &str) -> Result<(), ModelError> {
     Ok(())
 }
 
+/// Check one supplied profile. Each value is finite, a Fourier `w` is above zero and a
+/// trigonometric `wavelength` is not zero. The error names the first bad value.
+fn check_profile(feature: &str, key: &str, profile: &SuppliedProfile) -> Result<(), ModelError> {
+    let fail = |reason: String| ModelError::Recipe {
+        path: format!("{feature}.settings.{key}"),
+        reason,
+    };
+    let (values, rule): (Vec<(&str, f64)>, Option<String>) = match profile {
+        SuppliedProfile::FourierSeries(p) => (
+            vec![("c0", p.c0), ("c1", p.c1), ("c2", p.c2), ("w", p.w)],
+            (p.w <= 0.0).then(|| format!("`w` is {} and must be above 0", p.w)),
+        ),
+        SuppliedProfile::Trigonometric(p) => (
+            vec![
+                ("origin", p.origin),
+                ("wavelength", p.wavelength),
+                ("inflectionpointangle_min", p.inflectionpointangle_min),
+                ("inflectionpointangle_max", p.inflectionpointangle_max),
+            ],
+            (p.wavelength == 0.0).then(|| "`wavelength` is 0 and must not be 0".to_string()),
+        ),
+    };
+    if let Some((name, value)) = values.iter().find(|(_, v)| !v.is_finite()) {
+        return Err(fail(format!("`{name}` is {value} and must be finite")));
+    }
+    rule.map_or(Ok(()), |reason| Err(fail(reason)))
+}
+
+/// Check the values of the supplied profiles of all features of the source.
+fn check_profiles(source: &HistoryRecipe) -> Result<(), ModelError> {
+    for feature in source.model.features.iter().flatten() {
+        let name = feature.name();
+        let (limb, axis) = match feature {
+            Feature::FoldedFoliation(e) => e
+                .settings
+                .as_ref()
+                .map(|s| (&s.limb_profile, &s.axis_profile)),
+            Feature::FoldedFoldFrame(e) => e
+                .settings
+                .as_ref()
+                .map(|s| (&s.limb_profile, &s.axis_profile)),
+            Feature::Foliation(e) => e
+                .fold
+                .as_ref()
+                .and_then(|f| f.settings.as_ref())
+                .map(|s| (&s.limb_profile, &s.axis_profile)),
+            _ => None,
+        }
+        .unwrap_or((&None, &None));
+        for (key, profile) in [("limb_profile", limb), ("axis_profile", axis)] {
+            if let Some(profile) = profile {
+                check_profile(name, key, profile)?;
+            }
+        }
+    }
+    Ok(())
+}
+
 impl Definition {
     /// Make the definition of a version 3 source and read all its data.
     ///
@@ -268,6 +326,7 @@ impl Definition {
         }
         check_tables(&source, &tables, folder)?;
         let resolved = resolve_history(&source, &tables)?;
+        check_profiles(&source)?;
         Ok(Definition {
             source,
             recipe: resolved.recipe,

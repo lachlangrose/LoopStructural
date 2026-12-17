@@ -273,6 +273,7 @@ pub(crate) fn make_job(
             solver_kwargs: settings.solver_kwargs.as_ref(),
             position_tolerance: settings.position_tolerance.is_some(),
             model_position_tolerance: model.position_tolerance.is_some(),
+            allow_lu: false,
         },
     )?;
     let CheckedSettings {
