@@ -255,7 +255,7 @@
   - Done when: `ROADMAP.md` has the entry and the row; `git diff ROADMAP.md` changes no other step.
   - Context: Write in the form of the 024 and 025 rows (step list near line 327) and their decision entries. Name: the event (positive and negative lists, crops at value 0, one column for each side, one shared basement, the positive side on the zero surface), the load errors (FR-019, FR-020, FR-021, cross-list relations), the domain crops and the group split of OP2, and the FR-007 differences (FR-009 rule; the sign outside the support).
 
-- [ ] T022 [Finish] [M] Final checks, `specs/README.md` and `verification.md`.
+- [x] T022 [Finish] [M] Final checks, `specs/README.md` and `verification.md`.
   - Files: `specs/README.md`, `specs/026-native-domain-faults-regions/verification.md`
   - Needs: T001, T002, T003, T004, T005, T006, T007, T008, T009, T010, T011, T012, T013, T014, T015, T016, T017, T018, T019, T020, T021, T023, T024
   - Wave: 10

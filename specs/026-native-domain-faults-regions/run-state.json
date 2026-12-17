@@ -64,6 +64,12 @@
       "base": "734599e2105337f38a82e79c1148fe7e26d02f22",
       "commit": null,
       "review": null
+    },
+    {
+      "wave": 10,
+      "base": "734599e2",
+      "commit": "pending",
+      "review": "end review opus: changes needed, fixed in 2a14629b"
     }
   ],
   "runs": {
@@ -215,6 +221,16 @@
       {
         "model": "sonnet",
         "result": "pass (control holder N added by orchestrator)"
+      }
+    ],
+    "T022": [
+      {
+        "model": "sonnet",
+        "result": "stopped"
+      },
+      {
+        "model": "sonnet",
+        "result": "blocked: 2 tests of 025 failed; fixed by orchestrator in 0e291dc0"
       }
     ]
   },
