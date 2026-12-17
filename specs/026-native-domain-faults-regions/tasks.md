@@ -34,7 +34,7 @@
 
 ## Phase 1: Setup
 
-- [ ] T001 [Setup] [M] Record the test results of the base before the first change.
+- [x] T001 [Setup] [M] Record the test results of the base before the first change.
   - Files: `specs/026-native-domain-faults-regions/baseline.md`
   - Needs: none
   - Wave: 1
@@ -219,7 +219,7 @@
   - Wave: 7
   - Done when: `cargo test --release --test golden_domain_fault` passes in `packages/loop_model_core`.
   - Context: Pattern of `tests/golden_splay_fault.rs`: `v3_recipe_of` (converter), `fresh`/`golden`, `same_within` 1e-9 for the instruction JSON (`Model::instructions(<domain fault>)` against `tests/data/instructions/an_domain_fault.json`), ids on the cell centres with a margin of 1e-3 x the largest box side from a unit boundary, a crop or a fault (SC-002), values within 1e-3 x the largest box side and the same NaN points (SC-003).
-    `onlap_domain`: the recipe and reference of `tests/data/onlap_domain/` with the same margins at its 166 points. If the conversion fails for a reason outside this spec, mark the test `#[ignore]` with the reason and report it (OP14).
+    `onlap_domain`: the recipe and reference of `tests/data/onlap_domain/` with the same margins at its 166 points. If the conversion fails, do not ignore the test: stop and report the exact conversion error (OP14 condition: the orchestrator sends it to the managing session; a small fix in the domain fault handling of the converter is made in this spec).
     SC-008: the cases build from the recipe to unit ids in the Rust process only (no Python call exists in the path; state it in a test comment).
     Tolerance rule: do not change a tolerance; report numbers.
 

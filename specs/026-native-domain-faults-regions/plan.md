@@ -42,6 +42,10 @@ open point. So each point below has its answer in "Answers".
 ## Answers
 
 - OP1 to OP15 (managing session, 2026-12-17): the recommended defaults apply.
+- OP14 condition (managing session, 2026-12-17): before the `onlap_domain` test
+  is ignored or a task is `[!]`, send the exact conversion error to the managing
+  session. If the fix is small and in the domain fault handling of the converter
+  (which OP2 extends), make it in this spec.
 
 ## Summary
 
