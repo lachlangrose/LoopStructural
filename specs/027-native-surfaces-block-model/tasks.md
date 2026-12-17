@@ -29,7 +29,7 @@
   blocked.
 - Tolerance rule: if a comparison with Python fails, do not change a tolerance. Measure,
   report the numbers in the task result and mark the task `[!]` if it cannot pass.
-- Timing: T019 is the only timing task. It runs each case 1 time, in wave 10, when nothing
+- Timing: T019 is the only timing task. Before T019 starts, the orchestrator tells the managing session (`local_9edce66c-5f1d-4045-80cc-472acd5b9a1d`) so that build-026 can pause. It runs each case 1 time, in wave 10, when nothing
   else builds. Another build can share the machine later: say in the result if one ran.
 - Hot files: `packages/loop_model_core/src/api/engine/surfaces.rs` is a chain (T005, T012,
   T013). `packages/loop_model_core/Cargo.toml` changes in T005 and T016.
@@ -189,7 +189,7 @@
   - Files: `packages/loop_model_core/Cargo.toml`, `packages/loop_model_core/examples/export_surfaces.rs`, `packages/loop_model_core/tests/export_surfaces.rs`, `tests/native/test_vtk_export.py`
   - Needs: T004, T013
   - Wave: 9
-  - Done when: `cargo test --release --test export_surfaces` passes in `packages/loop_model_core`; `.venv/bin/python -m pytest tests/native/test_vtk_export.py` passes (or is skipped with no `vtk`, said in the result); `black --check` and `ruff check` pass for the Python file.
+  - Done when: `cargo test --release --test export_surfaces` passes in `packages/loop_model_core`; `.venv/bin/python -m pytest tests/native/test_vtk_export.py` passes and is not skipped (if `vtk` is missing in the `.venv`, install it there with `uv pip install --python .venv/bin/python vtk` and say so); `black --check` and `ruff check` pass for the Python file.
   - Context: `Cargo.toml`: `[[example]] name = "export_surfaces"`, `required-features = ["recipe"]`. Example `export_surfaces <recipe> <out_dir>`: `Model::from_recipe_file` (StandardFactory, `solved_fields: false`), `update`, `stratigraphic_surfaces(None, false, None)`, `fault_surfaces(None, None)`, `block_model(&BlockModelRequest::default())`; `loop_io_core::vtk::write_object` for each (`<name>.vtp`, `block_model.vti`); print each warning; write `<out_dir>/expected.npz` with `npyz` (+`zip`): `v{i}`, `t{i}`, `n{i}` (normals), `name{i}` and `unit_id`, `origin`, `cell_sizes`, `cells`.
     Rust test: SC-012: `an_erosional_unconformity` version 3 recipe (`common::v3::v3_recipe`) to files with the library calls (no Python), files exist and are not empty. SC-009: 3 cases (`an_flat_layers`, `an_fault_throw`, `an_erosional_unconformity`): write, read back with a copy of the parser of `packages/loop_io_core/tests/common/read.rs` (copy the file into this test or `#[path]` it), same vertices, triangles, cells and arrays within 1e-9 L; exactly 1 warning per write naming `value map` (block model), `colour` and `object name`.
     Python test: `pytest.importorskip("vtk")`; run `cargo run --release --example export_surfaces -- <v3 recipe> <tmp_path>` (make the v3 recipe as `tests/common/v3.rs` does, or with `cargo run --example convert_recipe`); read with `vtkXMLPolyDataReader`/`vtkXMLImageDataReader` and compare with `expected.npz` (1e-9 L). Numpy docstrings, type hints.
@@ -222,7 +222,7 @@
   - Needs: T017, T019
   - Wave: 11
   - Done when: `verification.md` lists each command with its result, each FR and SC with its test, and there is no new failure against `baseline.md`.
-  - Context: In `packages/loop_io_core` and `packages/loop_model_core`: `cargo fmt --check`; `cargo clippy --all-targets -- -D warnings` (also `--features parallel` in `loop_model_core`); `cargo test --release --no-fail-fast` with `--lib` and one `--test` per file except `update_mesh_fault` (as `baseline.md`); `cargo test --release --features parallel --test golden_surfaces`. In `packages/loop_model_core_py`: `cargo check --all-targets`. From the root: `python3 packages/loop_common_core/tools/check_layers.py`; `ruff check LoopStructural packages`; `black --check tests/native/make_surface_references.py tests/native/test_vtk_export.py`; `.venv/bin/python -m pytest tests/native/test_vtk_export.py`.
+  - Context: In `packages/loop_io_core` and `packages/loop_model_core`: `cargo fmt --check`; `cargo clippy --all-targets -- -D warnings` (also `--features parallel` in `loop_model_core`); `cargo test --release --no-fail-fast` with `--lib` and one `--test` per file except `update_mesh_fault` (as `baseline.md`); `cargo test --release --features parallel --test golden_surfaces`. In `packages/loop_model_core_py`: `cargo check --all-targets`. From the root: `python3 packages/loop_common_core/tools/check_layers.py`; `ruff check LoopStructural packages`; `black --check tests/native/make_surface_references.py tests/native/test_vtk_export.py`; `.venv/bin/python -m pytest tests/native/test_vtk_export.py -rs`. The second-reader test MUST run, not skip (story 5): if `vtk` is not in the `.venv`, install it there (`.venv/bin/python -m pip install vtk` or `uv pip install --python .venv/bin/python vtk`) and record in `verification.md` that the test ran and the `vtk` version.
     Copy the times of `measurements.md`. List the answers OP1 to OP11 and the measures of OP1 and OP2. Name the final commit. Pass rule: no new failed test and no new ruff error. Say what was not run (`pytest` in full and `pytest -m golden_slow`: no Python production change). Change no code.
 
 ## Wave table
