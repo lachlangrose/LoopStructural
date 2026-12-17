@@ -4,7 +4,98 @@
   "branch": "feat/027-native-surfaces-block-model",
   "review_mode": "wave",
   "start_commit": "723ef28356d553ffb37d439476718cccb4cb82d4",
-  "waves": [],
-  "runs": {},
-  "findings": { "found": 0, "rejected": 0, "dropped": 0, "fixed": 0, "open_minor": [] }
+  "waves": [
+    {
+      "wave": 1,
+      "base": "cc56279b",
+      "commit": "54ebf85e",
+      "review": "none (doc only)"
+    },
+    {
+      "wave": "2-6",
+      "base": "54ebf85e",
+      "commit": "7fa4e595",
+      "review": "pass"
+    }
+  ],
+  "runs": {
+    "T001": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T002": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T003": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T004": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T005": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T006": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T007": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T008": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T010": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T011": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T009": [
+      {
+        "model": "haiku",
+        "result": "pass"
+      }
+    ]
+  },
+  "findings": {
+    "found": 4,
+    "rejected": 0,
+    "dropped": 0,
+    "fixed": 0,
+    "open_minor": [
+      "kernel.rs edge_vertex unused; clip.rs edge_point duplicates the cut formula (weld needs bit-equal positions)",
+      "clip_surface returns empty when iso is outside the finite values, also for crossed cells (uncut values)",
+      "xml_write float_text writes inf as 'inf' (no test)",
+      "write_vtp/vti always warn: intended (object name always left out, SC-009)"
+    ]
+  }
 }

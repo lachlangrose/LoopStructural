@@ -137,6 +137,15 @@
     Also add `pub fn clip_surface(grid: &NodeGrid, values: &[f64], iso: f64, src: &ClipSource, threads: usize) -> Mesh` (the kernel mesh with the crossed cells skipped, then the clipped triangles of the crossed cells); `tests/surfaces_clip.rs` calls it (`clip_cells` stays `pub(crate)`, because `CaseTable` is crate-private). T012 uses `clip_surface`.
     Parallel part: the per-cell values (map in index order, `#[cfg(feature = "parallel")]` with `crate::fault::pool::scoped(threads, ..)` as `model/eval.rs` `map_points`); the mesh is assembled in one thread in cell order, then block order (FR-014).
 
+- [ ] T021 [US1] [M] Fix 2 review findings of waves 2 to 6: one edge-cut function; the range test of `clip_surface` (manager decision).
+  - Files: `packages/loop_model_core/src/surfaces/kernel.rs`, `packages/loop_model_core/src/surfaces/clip.rs`, `packages/loop_model_core/tests/surfaces_clip.rs`
+  - Needs: T010
+  - Wave: 7
+  - Done when: `cargo test --release --test surfaces_clip --test surfaces_kernel` passes in `packages/loop_model_core`, the new test fails before the fix and passes after it; `cargo clippy --all-targets -- -D warnings` passes (also `--features parallel`).
+  - Context: (1) `clip.rs` `cell_triangles::edge_point` re-implements the cut formula of `kernel.rs` (`edge_cut`/`edge_vertex`). Make the clip call one shared `pub(crate)` kernel function for the vertex position on a cell edge, so the kernel and the clip give bit-equal positions (the weld in `clip_cells` needs this). Remove the unused `edge_vertex` or make it that function; remove its `#[allow(dead_code)]`; correct the comments.
+    (2) `clip_surface` returns `Mesh::default()` when `iso` is outside the range of the finite `values`. Decide this early exit on the range of all values that the result uses: the finite `values` and the block `uncut` values at the corners of the crossed cells. A surface that exists only in crossed cells must be kept. Add 1 test in `tests/surfaces_clip.rs`: a fault crossed cell where the node `values` (free sides) do not reach `iso` but the forced-side `uncut` values of one block do; the mesh is not empty and its vertices are on the kept side.
+    Do not change the other tests. Comments in ASD-STE100 Simplified Technical English.
+
 ## Phase 5: Surface requests on the model (US1, US2, US3, US6)
 
 - [x] T011 [P] [US1] [M] Test: surface and block model requests on `Model`, edge cases, no solve (US1 to US4, US6, SC-010, SC-011).
@@ -168,7 +177,7 @@
 
 ## Phase 6: Golden cases and export (US1, US2, US4, US5)
 
-- [ ] T014 [P] [US1] [M] Make the Python surface references of the 16 golden cases (plan D11; OP6).
+- [x] T014 [P] [US1] [M] Make the Python surface references of the 16 golden cases (plan D11; OP6).
   - Files: `tests/native/make_surface_references.py`, `tests/model_golden/cases/*/surfaces.npz`
   - Needs: T001
   - Wave: 2
@@ -178,11 +187,12 @@
 
 - [ ] T015 [US1] [M] Golden tests: SC-001 to SC-005 and SC-013 (plan D11, D13).
   - Files: `packages/loop_model_core/tests/common/surfaces.rs`, `packages/loop_model_core/tests/golden_surfaces.rs`
-  - Needs: T013, T014
+  - Needs: T013, T014, T021
   - Wave: 9
   - Done when: `cargo test --release --test golden_surfaces` and `cargo test --release --features parallel --test golden_surfaces sc005` run in `packages/loop_model_core`; each case passes, or its failure has measured numbers in the task result (tolerance rule).
   - Context: `common/surfaces.rs`: read `surfaces.npz` (`zip` + `npyz`, dev use as `tests/common/v3.rs` reads npz), vertex-to-mesh distance with a uniform bucket grid, trilinear value and gradient in a cell. Build each case with `common::v3::v3_recipe(case_dir.join("recipe.yaml"))` and `update()` as `tests/golden_splay_fault.rs` `golden()`. L = largest box side, h = grid cell size.
     SC-001: `surfaces::kernel::isosurface(grid, python_nodes as f64, value, &|_| false)` vs the Python mesh, both directions at the vertices, <= 1e-6 L, for vertices farther than 2h from all engine fault surfaces and the unconformity surfaces of the case. SC-002: the engine stratigraphic and fault surfaces vs Python by name (equal name lists and order, OP8), <= 1e-3 L with the same exclusion; one `#[test]` per case. SC-003: `an_flat_layers` depths and the `an_fault_throw` plane from `tests/model_golden/analytic.py`, 1e-3 L. SC-004: `block_model` 100 x 100 x 50 vs `block_ids`: 100 % of cells farther than 1e-3 L from a unit boundary, cut or fault surface; >= 99.5 % of all.
+    Python reference facts (T014): some cases have fewer Python surfaces than the engine (Python logs "Group ... not found" for a column group that is not a model group): `ex_basic_4_multiple_groups` has 0 surfaces and all `block_ids` -1; `an_dipping_plane` holds only the 3 isosurfaces of `feature.surfaces(3)` (compare with `isosurfaces(.., Count(3), ..)`); a Python surface with 0 vertices (value -inf, `series4` in ex_basic_6 and ex_basic_7) must be a `Skipped` entry in the engine. Compare by name the surfaces that Python has, in Python order; list (do not fail on) the engine surfaces that Python lacks. `nodes__<feature>` was evaluated with the feature's own regions off, as `feature.surfaces` does.
     SC-005 (`#[cfg(feature = "parallel")]`, names start `sc005`): `an_fault_throw`, `ex_basic_6_unconformities_and_faults`, `an_erosional_unconformity`: build once; `set_threads(1)` and `set_threads(8)`; equal results bit for bit (compare `f64` by `to_bits`).
     SC-013: `an_fault_throw`, `an_fault_tip`, `ex_basic_6_unconformities_and_faults`, `an_erosional_unconformity`, measure of OP2 (trilinear of the 8 corner values from `evaluate_fault_frame`/`evaluate_feature` in the cell of the triangle centroid): 0 crossing triangles; kept side >= -1e-6 L; clip vertices within 1e-6 L of the zero set; `an_fault_tip` past the support edge: 0 boundary edges off the box faces. `ex_advanced_1_map_with_faults` SC-004 can fail (known OP8 of spec 020): keep the assert, report it.
 
