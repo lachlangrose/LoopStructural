@@ -1,0 +1,161 @@
+{
+ "case": "ex_basic_7_fault_parameters_a",
+ "method": "PLI",
+ "systems": [
+  {
+   "fault": "fault",
+   "coordinate": 0,
+   "dof": 57040,
+   "ridge": 1e-08,
+   "atol": 1.0000000000000001e-07,
+   "stop_scale": "column scaling S = diag(N)^-1/2 of the Python solve",
+   "row_norms": {
+    "regularisation": {
+     "rows": 517950,
+     "count": 517950,
+     "min": 0.934931464005294,
+     "median": 0.9484811953676952,
+     "max": 1.4621198815044671,
+     "max_over_min": 1.5638792123228702
+    },
+    "norm": {
+     "rows": 3,
+     "count": 3,
+     "min": 1.0,
+     "median": 1.0,
+     "max": 1.0,
+     "max_over_min": 1.0
+    }
+   },
+   "diagonal_spread": {
+    "count": 57040,
+    "min": 1.0688972739453009,
+    "median": 12.11442019811479,
+    "max": 15.677662204667243,
+    "max_over_min": 14.667136484314321
+   },
+   "jacobi": {
+    "iterations": 7289,
+    "converged": true,
+    "seconds": 222.36061939599676,
+    "lambda_min": 6.853706469569195e-09,
+    "lambda_max": 2.291405173409144,
+    "kappa": 334330800.9444378
+   }
+  },
+  {
+   "fault": "fault",
+   "coordinate": 1,
+   "dof": 57040,
+   "ridge": 1e-08,
+   "atol": 1.0000000000000001e-07,
+   "stop_scale": "column scaling S = diag(N)^-1/2 of the Python solve",
+   "row_norms": {
+    "regularisation": {
+     "rows": 517950,
+     "count": 517950,
+     "min": 0.934931464005294,
+     "median": 0.9484811953676952,
+     "max": 1.4621198815044671,
+     "max_over_min": 1.5638792123228702
+    },
+    "value": {
+     "rows": 2,
+     "count": 2,
+     "min": 1.0,
+     "median": 1.0,
+     "max": 1.0,
+     "max_over_min": 1.0
+    },
+    "orthogonal": {
+     "rows": 52650,
+     "count": 52650,
+     "min": 1.666666666666654,
+     "median": 1.6666666666666663,
+     "max": 1.6666666666666847,
+     "max_over_min": 1.0000000000000184
+    },
+    "norm": {
+     "rows": 3,
+     "count": 3,
+     "min": 1.0,
+     "median": 1.0,
+     "max": 1.0,
+     "max_over_min": 1.0
+    }
+   },
+   "diagonal_spread": {
+    "count": 57040,
+    "min": 1.0688972739453009,
+    "median": 15.677662204667147,
+    "max": 19.127918523456806,
+    "max_over_min": 17.895001689784127
+   },
+   "jacobi": {
+    "iterations": 1239,
+    "converged": true,
+    "seconds": 37.56083845000103,
+    "lambda_min": 6.3470234374598366e-09,
+    "lambda_max": 2.0195928388457802,
+    "kappa": 318195270.3886734
+   }
+  },
+  {
+   "fault": "fault",
+   "coordinate": 2,
+   "dof": 57040,
+   "ridge": 1e-08,
+   "atol": 1.0000000000000001e-07,
+   "stop_scale": "column scaling S = diag(N)^-1/2 of the Python solve",
+   "row_norms": {
+    "regularisation": {
+     "rows": 517950,
+     "count": 517950,
+     "min": 0.934931464005294,
+     "median": 0.9484811953676952,
+     "max": 1.4621198815044671,
+     "max_over_min": 1.5638792123228702
+    },
+    "value": {
+     "rows": 3,
+     "count": 3,
+     "min": 1.0,
+     "median": 1.0,
+     "max": 1.0,
+     "max_over_min": 1.0
+    },
+    "orthogonal": {
+     "rows": 26325,
+     "count": 26325,
+     "min": 1.666666666666654,
+     "median": 1.6666666666666663,
+     "max": 1.6666666666666843,
+     "max_over_min": 1.0000000000000182
+    },
+    "norm": {
+     "rows": 3,
+     "count": 3,
+     "min": 1.0,
+     "median": 1.0,
+     "max": 1.0,
+     "max_over_min": 1.0
+    }
+   },
+   "diagonal_spread": {
+    "count": 57040,
+    "min": 1.0688972739453009,
+    "median": 14.892198054743579,
+    "max": 17.68547974429516,
+    "max_over_min": 16.54553732653657
+   },
+   "jacobi": {
+    "iterations": 2797,
+    "converged": true,
+    "seconds": 86.26502529299978,
+    "lambda_min": 1.021946624830539e-06,
+    "lambda_max": 2.2631796469801464,
+    "kappa": 2214577.153044007
+   }
+  }
+ ]
+}

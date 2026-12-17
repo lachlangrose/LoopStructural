@@ -15,8 +15,8 @@
     {
       "wave": 2,
       "base": "c2bd194f",
-      "commit": null,
-      "review": null,
+      "commit": "6f6517fa",
+      "review": "pass",
       "note": "T005 code committed; T005 stays open until its timing runs on a quiet machine"
     }
   ],
@@ -53,20 +53,45 @@
       {
         "model": "sonnet",
         "result": "pass (code and tests; timing left to the orchestrator)"
+      },
+      {
+        "model": "orchestrator",
+        "result": "pass (timing on a quiet machine: 12.12 to 3.94 ms per iteration)"
       }
     ],
     "T007": [
       {
         "model": "sonnet",
-        "result": "running"
+        "result": "pass (run 1 Done when)"
+      },
+      {
+        "model": "sonnet",
+        "result": "running (answer A1 additions)"
+      }
+    ],
+    "T006": [
+      {
+        "model": "orchestrator (runs)",
+        "result": "pass (8 measure runs, self-check exact)"
+      },
+      {
+        "model": "sonnet",
+        "result": "pass (verification.md Measurements)"
       }
     ]
   },
   "findings": {
-    "found": 0,
+    "found": 2,
     "rejected": 0,
     "dropped": 0,
     "fixed": 0,
-    "open_minor": []
+    "open_minor": [
+      "T005 assembled.rs: assembled_and_implicit_p2_give_the_same_iterations asserts exact equal iterations; a summation-order difference on another CPU could change the count by 1",
+      "T004 update_mesh_fault.rs: check_frame panics for a PLI case that is not in PLI_FRAME_ITERATIONS_029 (all 4 present cases are in the table)"
+    ]
+  },
+  "answers": {
+    "A1": "T008 on 2 cases, cap 20000, no jacobi rerun except one uncapped for ref_error, 1 thread per process, frame_change against a direct solve",
+    "A2": "ilu_bound dropped"
   }
 }

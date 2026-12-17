@@ -62,7 +62,43 @@ spec use `uvx black` (line length 100 from `pyproject.toml`).
 
 ### Root pytest
 
-(Running at the time of the wave 1 commit. A later wave commit adds the result.)
+Result: 30 failed, 3785 passed, 127 skipped, 117 deselected (12 h 45 min, machine loaded).
+The run started after the T002 and T003 Python files were in the tree, and before any
+change of the Rust bindings (the installed bindings are the ones from `uv sync` at
+`2c12337f`). The new files are not in the collected test paths of the root run
+(`testpaths = tests`; the study script is not a test file). These 30 failures are the
+baseline of the root suite:
+
+- `tests/fault_evaluation/test_native_faults.py::test_native_restore_matches_python[f1_u0]`
+- `tests/fault_evaluation/test_native_faults.py::test_native_restore_matches_python[f4_u0]`
+- `tests/fault_evaluation/test_native_faults.py::test_native_restore_matches_python[f4_u3]`
+- `tests/fault_evaluation/test_native_faults.py::test_native_restore_matches_python[cutting_faults]`
+- `tests/fault_evaluation/test_native_faults.py::test_native_used_by_default`
+- `tests/fault_evaluation/test_native_faults.py::test_native_off_by_variable`
+- `tests/fault_evaluation/test_native_field.py::test_native_feature_value_exists`
+- `tests/fault_evaluation/test_native_field.py::test_native_capture_matches_python[f1_u0]`
+- `tests/fault_evaluation/test_native_field.py::test_native_capture_matches_python[f4_u0]`
+- `tests/fault_evaluation/test_native_field.py::test_native_capture_matches_python[f4_u3]`
+- `tests/fault_evaluation/test_native_field.py::test_native_capture_matches_python[cutting_faults]`
+- `tests/fault_evaluation/test_native_field.py::test_native_capture_matches_python[plugin]`
+- `tests/fault_evaluation/test_native_field.py::test_native_capture_matches_python[stopped_fault]`
+- `tests/fault_evaluation/test_native_field.py::test_native_capture_matches_python[faulted_fold]`
+- `tests/fault_evaluation/test_native_field.py::test_native_capture_matches_python[onlap_domain]`
+- `tests/fault_evaluation/test_native_field.py::test_gradient_on_fault_is_nan_and_warns_once`
+- `tests/fault_evaluation/test_native_field.py::test_unconformity_region_uses_native_path`
+- `tests/fault_evaluation/test_native_safety.py::test_native_path_is_used`
+- `tests/fault_evaluation/test_native_safety.py::test_second_call_reads_no_file_and_keeps_chain`
+- `tests/fault_evaluation/test_native_safety.py::test_changed_displacement_is_used`
+- `tests/fault_evaluation/test_native_safety.py::test_gil_is_released_during_restore`
+- `tests/fault_evaluation/test_native_safety.py::test_two_threads_equal_single_thread`
+- `tests/fault_evaluation/test_native_safety.py::test_one_thread_equals_all_threads`
+- `tests/fault_evaluation/test_native_safety.py::test_empty_points`
+- `tests/fault_evaluation/test_native_safety.py::test_nan_coordinate`
+- `tests/fault_evaluation/test_native_safety.py::test_bad_spec_raises_and_state_is_kept`
+- `tests/native/test_mesh_fixtures.py::test_mesh_fixture_is_current[box_delaunay_p1]`
+- `tests/native/test_mesh_fixtures.py::test_mesh_fixture_is_current[box_delaunay_p2]`
+- `tests/unit/modelling/test_diagnostics_frames.py::test_native_built_faulted_feature_has_no_assembled_residuals`
+- `tests/unit/modelling/test_native_fault_frame.py::test_the_native_fault_frame_is_the_cg_fault_frame`
 
 ## Rust lint and format
 

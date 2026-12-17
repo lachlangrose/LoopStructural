@@ -1,0 +1,169 @@
+{
+ "case": "an_fault_tip",
+ "method": "P2",
+ "systems": [
+  {
+   "fault": "fault",
+   "coordinate": 0,
+   "dof": 80410,
+   "ridge": 1e-08,
+   "atol": 1.0000000000000001e-07,
+   "stop_scale": "column scaling S = diag(N)^-1/2 of the Python solve",
+   "row_norms": {
+    "regularisation": {
+     "rows": 594834,
+     "count": 594834,
+     "min": 0.008333333333333323,
+     "median": 0.14269081833879713,
+     "max": 0.24323717844307155,
+     "max_over_min": 29.18846141316862
+    },
+    "value": {
+     "rows": 25,
+     "count": 25,
+     "min": 0.9999999999999998,
+     "median": 1.0,
+     "max": 1.0,
+     "max_over_min": 1.0000000000000002
+    },
+    "norm": {
+     "rows": 15,
+     "count": 15,
+     "min": 0.9999999999999999,
+     "median": 1.0,
+     "max": 1.0,
+     "max_over_min": 1.0000000000000002
+    }
+   },
+   "diagonal_spread": {
+    "count": 80410,
+    "min": 0.009843067370194816,
+    "median": 0.13817562923147578,
+    "max": 2.3563225317569407,
+    "max_over_min": 239.3890484679578
+   },
+   "jacobi": {
+    "iterations": 78907,
+    "converged": true,
+    "seconds": 9595.816039328005,
+    "lambda_min": 2.94819886059682e-09,
+    "lambda_max": 4.633246080886029,
+    "kappa": 1571551411.5449104
+   }
+  },
+  {
+   "fault": "fault",
+   "coordinate": 1,
+   "dof": 80410,
+   "ridge": 1e-08,
+   "atol": 1.0000000000000001e-07,
+   "stop_scale": "column scaling S = diag(N)^-1/2 of the Python solve",
+   "row_norms": {
+    "regularisation": {
+     "rows": 594834,
+     "count": 594834,
+     "min": 0.008333333333333323,
+     "median": 0.14269081833879713,
+     "max": 0.24323717844307155,
+     "max_over_min": 29.18846141316862
+    },
+    "value": {
+     "rows": 2,
+     "count": 2,
+     "min": 0.9999999999999999,
+     "median": 0.9999999999999999,
+     "max": 0.9999999999999999,
+     "max_over_min": 1.0
+    },
+    "orthogonal": {
+     "rows": 10626,
+     "count": 10626,
+     "min": 1.6666666666666674,
+     "median": 1.666666666666668,
+     "max": 1.6666666666666685,
+     "max_over_min": 1.0000000000000007
+    },
+    "norm": {
+     "rows": 3,
+     "count": 3,
+     "min": 1.0,
+     "median": 1.0,
+     "max": 1.0,
+     "max_over_min": 1.0
+    }
+   },
+   "diagonal_spread": {
+    "count": 80410,
+    "min": 0.009843067370194816,
+    "median": 0.19001628761746428,
+    "max": 2.3127788039236044,
+    "max_over_min": 234.96525188141928
+   },
+   "jacobi": {
+    "iterations": 6386,
+    "converged": true,
+    "seconds": 775.2679918039939,
+    "lambda_min": 4.970675541261091e-09,
+    "lambda_max": 3.947939947179229,
+    "kappa": 794246157.1687322
+   }
+  },
+  {
+   "fault": "fault",
+   "coordinate": 2,
+   "dof": 80410,
+   "ridge": 1e-08,
+   "atol": 1.0000000000000001e-07,
+   "stop_scale": "column scaling S = diag(N)^-1/2 of the Python solve",
+   "row_norms": {
+    "regularisation": {
+     "rows": 594834,
+     "count": 594834,
+     "min": 0.008333333333333323,
+     "median": 0.14269081833879713,
+     "max": 0.24323717844307155,
+     "max_over_min": 29.18846141316862
+    },
+    "value": {
+     "rows": 3,
+     "count": 3,
+     "min": 0.9999999999999999,
+     "median": 0.9999999999999999,
+     "max": 1.0,
+     "max_over_min": 1.0000000000000002
+    },
+    "orthogonal": {
+     "rows": 5313,
+     "count": 5313,
+     "min": 1.6666666666666674,
+     "median": 1.666666666666668,
+     "max": 1.6666666666666685,
+     "max_over_min": 1.0000000000000007
+    },
+    "norm": {
+     "rows": 3,
+     "count": 3,
+     "min": 1.0,
+     "median": 1.0,
+     "max": 1.0,
+     "max_over_min": 1.0
+    }
+   },
+   "diagonal_spread": {
+    "count": 80410,
+    "min": 0.009843067370194816,
+    "median": 0.1888920903722619,
+    "max": 1.7926258380048634,
+    "max_over_min": 182.12065107194155
+   },
+   "jacobi": {
+    "iterations": 42715,
+    "converged": true,
+    "seconds": 4497.476045136995,
+    "lambda_min": 3.257631173753675e-09,
+    "lambda_max": 4.010755965794616,
+    "kappa": 1231187863.7792926
+   }
+  }
+ ]
+}

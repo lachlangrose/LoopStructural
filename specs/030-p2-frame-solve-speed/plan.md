@@ -43,7 +43,31 @@ Write in ASD-STE100 Simplified Technical English.
 
 ## Answers
 
-(Empty. The gate of S3 fills it.)
+Answers of the maintainer during the build (2026-12-18). The gate of S3 adds
+the answers to OP3, OP4 and OP5.
+
+- **A1. Scope of the variant runs (T008).** The full set (11 variants, 4
+  cases, Python P2) takes 1.5 to 2 days on the build machine. The maintainer
+  chose a shorter study:
+  - Cases: `an_fault_throw` and `ex_basic_7_fault_parameters_a` (the worst
+    case). The other 2 cases keep only their `measure` results (T006).
+  - Each variant stops at 20,000 iterations for each coordinate (SC-001 is
+    10,000 for the whole frame, so a variant that needs more fails the target).
+    A capped run records `converged = false`, the iterations, the residual it
+    reached and `kappa`.
+  - The variant `jacobi` is not run again: the `measure` runs have the Jacobi
+    counts of the 4 cases.
+  - Each variant runs in its own process with 1 BLAS thread, many processes at
+    the same time.
+  - `frame_change` is measured against the solution of a sparse direct solve of
+    `N`, not against the Jacobi solution. Reason: on `an_fault_throw` P2 the
+    `ssor_1.0` solution differs from the Jacobi solution by 0.19, 0.61 and 0.70
+    of the range (c0, c1, c2). With `kappa` about 1.6e9 and `rtol` 1e-8, the
+    residual rule does not make the error small, so the Jacobi solution is not
+    a reliable reference. The study also records the error of the Jacobi
+    solution against the direct solution.
+- **A2. `ilu_bound` (plan D2, OP2).** Not run. On PLI c2 it did not finish in
+  1 h. It was a study-only upper bound and never a shipped option.
 
 ## Summary
 

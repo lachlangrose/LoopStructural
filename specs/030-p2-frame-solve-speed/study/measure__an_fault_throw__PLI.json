@@ -1,0 +1,169 @@
+{
+ "case": "an_fault_throw",
+ "method": "PLI",
+ "systems": [
+  {
+   "fault": "fault",
+   "coordinate": 0,
+   "dof": 56448,
+   "ridge": 1e-08,
+   "atol": 1.0000000000000001e-07,
+   "stop_scale": "column scaling S = diag(N)^-1/2 of the Python solve",
+   "row_norms": {
+    "regularisation": {
+     "rows": 512664,
+     "count": 512664,
+     "min": 0.9436508534436772,
+     "median": 0.9439066547051179,
+     "max": 1.4621617992569687,
+     "max_over_min": 1.54947329716397
+    },
+    "value": {
+     "rows": 25,
+     "count": 25,
+     "min": 0.9999999999999999,
+     "median": 1.0,
+     "max": 1.0000000000000002,
+     "max_over_min": 1.0000000000000004
+    },
+    "norm": {
+     "rows": 15,
+     "count": 15,
+     "min": 0.9999999999999999,
+     "median": 0.9999999999999999,
+     "max": 1.0,
+     "max_over_min": 1.0000000000000002
+    }
+   },
+   "diagonal_spread": {
+    "count": 56448,
+    "min": 1.0689585636031689,
+    "median": 12.114863813889654,
+    "max": 17.75850869265075,
+    "max_over_min": 16.612906521644433
+   },
+   "jacobi": {
+    "iterations": 7052,
+    "converged": true,
+    "seconds": 231.16497209099907,
+    "lambda_min": 2.8365864053732978e-08,
+    "lambda_max": 2.2914072845410076,
+    "kappa": 80780450.76294638
+   }
+  },
+  {
+   "fault": "fault",
+   "coordinate": 1,
+   "dof": 56448,
+   "ridge": 1e-08,
+   "atol": 1.0000000000000001e-07,
+   "stop_scale": "column scaling S = diag(N)^-1/2 of the Python solve",
+   "row_norms": {
+    "regularisation": {
+     "rows": 512664,
+     "count": 512664,
+     "min": 0.9436508534436772,
+     "median": 0.9439066547051179,
+     "max": 1.4621617992569687,
+     "max_over_min": 1.54947329716397
+    },
+    "value": {
+     "rows": 2,
+     "count": 2,
+     "min": 0.9999999999999999,
+     "median": 0.9999999999999999,
+     "max": 0.9999999999999999,
+     "max_over_min": 1.0
+    },
+    "orthogonal": {
+     "rows": 52112,
+     "count": 52112,
+     "min": 1.6666666666666616,
+     "median": 1.666666666666665,
+     "max": 1.6666666666666856,
+     "max_over_min": 1.0000000000000144
+    },
+    "norm": {
+     "rows": 3,
+     "count": 3,
+     "min": 1.0,
+     "median": 1.0,
+     "max": 1.0,
+     "max_over_min": 1.0
+    }
+   },
+   "diagonal_spread": {
+    "count": 56448,
+    "min": 1.0689585636031689,
+    "median": 15.678059118953923,
+    "max": 19.304055943532365,
+    "max_over_min": 18.058750451901183
+   },
+   "jacobi": {
+    "iterations": 1342,
+    "converged": true,
+    "seconds": 44.84488153300117,
+    "lambda_min": 1.1115111947906987e-08,
+    "lambda_max": 2.1534750214505105,
+    "kappa": 193742989.86309507
+   }
+  },
+  {
+   "fault": "fault",
+   "coordinate": 2,
+   "dof": 56448,
+   "ridge": 1e-08,
+   "atol": 1.0000000000000001e-07,
+   "stop_scale": "column scaling S = diag(N)^-1/2 of the Python solve",
+   "row_norms": {
+    "regularisation": {
+     "rows": 512664,
+     "count": 512664,
+     "min": 0.9436508534436772,
+     "median": 0.9439066547051179,
+     "max": 1.4621617992569687,
+     "max_over_min": 1.54947329716397
+    },
+    "value": {
+     "rows": 1,
+     "count": 1,
+     "min": 0.9999999999999999,
+     "median": 0.9999999999999999,
+     "max": 0.9999999999999999,
+     "max_over_min": 1.0
+    },
+    "orthogonal": {
+     "rows": 26056,
+     "count": 26056,
+     "min": 1.6666666666666616,
+     "median": 1.666666666666665,
+     "max": 1.6666666666666856,
+     "max_over_min": 1.0000000000000144
+    },
+    "norm": {
+     "rows": 3,
+     "count": 3,
+     "min": 1.0,
+     "median": 1.0,
+     "max": 1.0,
+     "max_over_min": 1.0
+    }
+   },
+   "diagonal_spread": {
+    "count": 56448,
+    "min": 1.0689585636031689,
+    "median": 14.892641654246745,
+    "max": 16.084456500582288,
+    "max_over_min": 15.046847509566653
+   },
+   "jacobi": {
+    "iterations": 2877,
+    "converged": true,
+    "seconds": 96.93997470400063,
+    "lambda_min": 7.949207191940505e-09,
+    "lambda_max": 2.1474976578531053,
+    "kappa": 270152432.31179047
+   }
+  }
+ ]
+}

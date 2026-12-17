@@ -109,7 +109,7 @@
     fail if `sum * 100 > 110 * <029 sum of the case>`. Print one line for each check,
     as the present lines. Keep the `10 * n_nodes` check and both tolerances.
 
-- [ ] T005 [P] [US2] [M] Solve P2 on the assembled normal matrix in Rust (plan D3, SC-002).
+- [x] T005 [P] [US2] [M] Solve P2 on the assembled normal matrix in Rust (plan D3, SC-002).
   - Files: `packages/loop_interpolation_core/src/mesh_method/method.rs`, `packages/loop_interpolation_core/src/sparse/assembled.rs`, `specs/030-p2-frame-solve-speed/measurements.md`
   - Needs: T001
   - Wave: 2
@@ -126,7 +126,7 @@
     `an_fault_throw` with `P2`, release, 1 thread, before and after; seconds divided by
     the iterations of the job report. No reference changes (same system).
 
-- [ ] T006 [US1] [M] Run `measure` for the 4 cases, PLI and P2 (FR-001).
+- [x] T006 [US1] [M] Run `measure` for the 4 cases, PLI and P2 (FR-001).
   - Files: `specs/030-p2-frame-solve-speed/verification.md`, `specs/030-p2-frame-solve-speed/study/`
   - Needs: T002
   - Wave: 3
@@ -152,16 +152,31 @@
     `iterations`, `converged`, `seconds`, `kappa`, `frame_change`
     (`max|x - x0| / (max x0 - min x0)` against the `jacobi` solution). No AMG, no
     multigrid. A variant that does not converge is a result.
+    Answer A1 (plan "Answers") adds, in the same file: `--maxiter` (stop of each
+    coordinate; T008 uses 20,000); a saved system cache (`--save-systems DIR` writes the
+    built `FrameSystem`s of the case once, `--load-systems DIR` reads them, so that
+    each variant runs in its own process with no new Python build); a direct
+    reference: `frame_change` is against `x_ref`, the sparse direct solve of `N` of the
+    base system (written once to the cache), and each result also has `ref_error`
+    (`max|x - x_ref| / (max x_ref - min x_ref)`) and the residual it reached. A2:
+    `ilu_bound` is removed. Second Done when: on PLI `an_fault_throw` c2,
+    `--save-systems` then `variants --load-systems ... --only ic0 --maxiter 20000`
+    writes the JSON with `ref_error`; `ruff check` passes.
 
 - [ ] T008 [US1] [M] Run the variants and record the cause (FR-002, FR-004, US3).
   - Files: `specs/030-p2-frame-solve-speed/verification.md`, `specs/030-p2-frame-solve-speed/study/`
   - Needs: T006, T007
   - Wave: 4
-  - Done when: `study/` has 4 `variants__*.json` files; `verification.md` "Variants"
+  - Done when: `study/` has 2 `variants__*.json` files (`an_fault_throw`,
+    `ex_basic_7_fault_parameters_a`; answer A1); `verification.md` "Variants"
     has the iterations table and a section "Cause" that names the factor and the
     measurements that support it, and the dot of the trace anisotropy model with
     `no_measure`.
-  - Context: Run all variants for the 4 cases, in the background. For the trace
+  - Context: Answer A1 (plan "Answers"): 2 cases, all variants except `jacobi` and
+    `ilu_bound` (A2), `--maxiter 20000`, one process for each variant with
+    `OPENBLAS_NUM_THREADS=1`, many in parallel, frame_change against the direct
+    solve. Also run `jacobi` with no cap once for each case, only to record the
+    `ref_error` of today's Jacobi solution. For the trace
     anisotropy dot at [500, 350, 450]: if the model of
     `check_trace_anisotropy_of_mesh_fault` (`update_mesh_fault.rs`) has no Python
     recipe, run that Rust test with the P2 measure factor 1 in a local change that is
