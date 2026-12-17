@@ -59,7 +59,7 @@
 
 ## Phase 1: Setup
 
-- [ ] T001 [Setup] [M] Record the base results and check the Python facts of plan D1.
+- [x] T001 [Setup] [M] Record the base results and check the Python facts of plan D1.
   - Files: `specs/025-native-fold/baseline.md`
   - Needs: none
   - Wave: 1
