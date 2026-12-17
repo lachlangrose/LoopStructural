@@ -36,16 +36,16 @@ model:
     name: unit_0_low
     id: 1
     colour:
-    - 0.2948181056578072
-    - 0.21605675937710145
-    - 0.7056968605861117
+    - 0.7355894342631529
+    - 0.7165123387682173
+    - 0.6279942763250688
   - kind: unit
     name: unit_0_high
     id: 0
     colour:
-    - 0.7753177411191952
-    - 0.22892777882352555
-    - 0.2087848898363096
+    - 0.47068393627140515
+    - 0.09294783789357575
+    - 0.609314709707162
     thickness: 1450.0
     group:
       name: group_0
@@ -111,7 +111,7 @@ model:
       interpolatortype: DFI
       invert_fold_norm: false
       limb_calculate_wavelength: false
-      limb_wl: 1.0
+      limb_wl: 4500.0
       nelements: 3000.0
       npw: 1.0
       regularisation: 1.0

@@ -102,6 +102,9 @@ the decisions of 2026-12-17 are not open points here.
   session): option C, regenerate the `faulted_fold` fixture and its Python reference
   with a well-posed limb wavelength (`limb_calculate_wavelength: true` preferred),
   with a Golden-reference-reason; keep the tolerances (distance 10, angles 1e-4).
+  Done: the S-variogram guess is too slow on this data in Python (about 4e9 lag
+  steps), so the fixture uses a fixed `limb_wl: 4500.0` (half the coordinate range).
+  The Python fit: c0 -0.07854, c1 0.24699, c2 0.11158, w 4055.25.
 - Plan gap (T033 triage): the fold frame coordinates keep the gradient rows as
   gradient rows when the coordinate has a normal row or 2 different values, as
   Python `add_data_to_interpolator`; else they become normal rows (ex_fold_2 `s2`).
@@ -113,6 +116,10 @@ the decisions of 2026-12-17 are not open points here.
   than 100000 lags (data points almost equal, for example 1e-6 apart on a range of
   800), Rust skips the variogram and uses the 2x range rule. Python makes all the
   lags (about 4.5e8) and does not end in a useful time.
+- Decision (managing session, T036): the members of a fold frame may have
+  different supports when they load (`ex_fold_2`: `s1__0` a TetMesh, `s1__1` and
+  `s1__2` grids). Fault frames keep the rule of one support kind. A folded fold frame
+  saved with no fold state stays stale on load (no values with no fold applied).
 
 ## Summary
 

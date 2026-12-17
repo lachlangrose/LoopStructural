@@ -85,6 +85,7 @@ CASES = (
 )
 #: The case with a fault and a fold, and the cells of its reference grid.
 FAULTED = "faulted_fold"
+LIMB_WAVELENGTH = 4500.0
 REFERENCE_CELLS = (20, 20, 10)
 
 
@@ -626,6 +627,14 @@ def build_faulted(out: pathlib.Path = OUT) -> None:
     with tempfile.TemporaryDirectory() as temp:
         v2 = pathlib.Path(temp) / "recipe.yaml"
         built.save_recipe(v2)
+        # The v3 fixture changes the limb wavelength of the fault evaluation model on
+        # purpose. The value limb_wl 1.0 aliases on a fold frame coordinate of +-4500:
+        # the Fourier fit then has many equal optima. The S-variogram guess is too slow
+        # on this data (about 4e9 lag steps). Use a fixed wavelength of half the range.
+        text = v2.read_text()
+        assert text.count("limb_wl: 1.0") == 1
+        text = text.replace("limb_wl: 1.0", f"limb_wl: {LIMB_WAVELENGTH}")
+        v2.write_text(text)
         _convert(v2, folder / "recipe.yaml")
         # The Rust code builds from the recipe: the numbers come from the model that it gives.
         model = model_from_recipe(GeologicalModel, read_recipe_file(v2), base_path=v2.parent)
@@ -638,6 +647,7 @@ def build_faulted(out: pathlib.Path = OUT) -> None:
     points = np.stack([g.ravel() for g in np.meshgrid(*axes, indexing="ij")], axis=1)
     limb = model["folded_unit"].builder.fold.fold_limb_rotation
     coordinate = np.asarray(limb.fold_frame_coordinate, dtype=float)
+    print("limb fit c0 c1 c2 w:", limb._c0, limb._c1, limb._c2, limb._w)
     np.savez_compressed(
         folder / "reference.npz",
         points=points,
