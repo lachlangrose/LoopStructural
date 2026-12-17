@@ -1,6 +1,8 @@
 //! The fit of one rotation profile.
 
-use super::svariogram::Semivariogram;
+use super::lm::lmdif;
+use super::pairwise_sum;
+use super::svariogram::{Semivariogram, semivariogram};
 use crate::model::fold::RotationProfile;
 use crate::recipe::ProfileType;
 
@@ -26,13 +28,128 @@ pub struct ProfileFit {
 /// `Err` is a Python build error (the guess fails). `converged == false` is a caught
 /// failure (the guess, or a partial update, is kept).
 pub(crate) fn fit_profile(
-    _kind: ProfileType,
-    _coordinate: &[f64],
-    _angle: &[f64],
-    _wavelength: Option<f64>,
-    _calculate_wavelength: bool,
+    kind: ProfileType,
+    coordinate: &[f64],
+    angle: &[f64],
+    wavelength: Option<f64>,
+    calculate_wavelength: bool,
 ) -> Result<ProfileFit, String> {
-    unimplemented!("spec 025 T021")
+    // Step 1: the guess. This part is outside the `try` of Python, so an error is an `Err`.
+    let svariogram = if calculate_wavelength {
+        Some(semivariogram(coordinate, angle)?)
+    } else {
+        None
+    };
+    let default_wavelength = match kind {
+        ProfileType::FourierSeries => 1.0,
+        _ => 0.0,
+    };
+    let mut w = default_wavelength;
+    if let Some(sv) = &svariogram {
+        w = sv.wavelengths.first().copied().ok_or_else(|| {
+            "the semivariogram gives no wavelength; give the wavelength".to_string()
+        })?;
+    }
+    if let Some(given) = wavelength {
+        w = given;
+    }
+    match kind {
+        ProfileType::FourierSeries => {
+            if w <= 0.0 || !w.is_finite() {
+                return Err(format!("the wavelength guess is {w}; give the wavelength"));
+            }
+            let guess = [0.0, 0.0, 0.0, w];
+            // Step 2: the finite points.
+            let (xs, ts) = finite_points(coordinate, angle);
+            // Step 3: the fit.
+            let residual = |p: &[f64], out: &mut [f64]| {
+                for ((o, x), t) in out.iter_mut().zip(&xs).zip(&ts) {
+                    let tau_w = std::f64::consts::TAU / p[3];
+                    *o = t - (p[0] + p[1] * (tau_w * x).cos() + p[2] * (tau_w * x).sin());
+                }
+            };
+            let result = lmdif(&residual, xs.len(), &guess);
+            let success = (1..=4).contains(&result.info);
+            let p = if success { result.x } else { guess.to_vec() };
+            // Step 4: the update in order. A `w <= 0` stops it.
+            let mut profile = RotationProfile::Fourier {
+                c0: 0.0,
+                c1: 0.0,
+                c2: 0.0,
+                w,
+            };
+            let mut updated = false;
+            if let RotationProfile::Fourier { c0, c1, c2, w } = &mut profile {
+                *c0 = p[0];
+                *c1 = p[1];
+                *c2 = p[2];
+                if p[3] > 0.0 || p[3].is_nan() {
+                    *w = p[3];
+                    updated = true;
+                }
+            }
+            Ok(ProfileFit {
+                profile,
+                converged: success && updated,
+                svariogram,
+                wavelength_guess: w,
+            })
+        }
+        _ => {
+            // Step 3: the fit always fails (3 guesses, 4 parameters).
+            // Step 4: the update takes `origin`, `wavelength` and `min` from the guess
+            // and stops at the missing `max`. A value that is not valid stops it earlier.
+            let origin = mean(coordinate);
+            let min =
+                angle
+                    .iter()
+                    .map(|a| a.to_radians().atan())
+                    .fold(f64::NEG_INFINITY, |m, v| {
+                        if v.is_nan() || m.is_nan() {
+                            f64::NAN
+                        } else {
+                            m.max(v)
+                        }
+                    });
+            let mut parts = [0.0; 3];
+            if origin.is_finite() {
+                parts[0] = origin;
+                if w.is_finite() {
+                    parts[1] = w;
+                    if min.is_finite() && min.abs() <= std::f64::consts::FRAC_PI_2 {
+                        parts[2] = min;
+                    }
+                }
+            }
+            let profile = RotationProfile::Trigonometric {
+                origin: parts[0],
+                wavelength: parts[1],
+                min: parts[2],
+                max: 0.0,
+            };
+            Ok(ProfileFit {
+                profile,
+                converged: false,
+                svariogram,
+                wavelength_guess: w,
+            })
+        }
+    }
+}
+
+/// Return the points where the coordinate and the angle are finite, with `tan(angle)`.
+fn finite_points(coordinate: &[f64], angle: &[f64]) -> (Vec<f64>, Vec<f64>) {
+    coordinate
+        .iter()
+        .zip(angle)
+        .filter(|(x, a)| x.is_finite() && a.is_finite())
+        .map(|(x, a)| (*x, a.to_radians().tan()))
+        .unzip()
+}
+
+/// Return the mean of `values` (NaN for an empty slice).
+fn mean(values: &[f64]) -> f64 {
+    pairwise_sum(values) / values.len() as f64
 }
 
 #[cfg(test)]

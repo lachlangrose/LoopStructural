@@ -9,9 +9,14 @@
 pub mod common;
 
 use std::f64::consts::TAU;
+use std::io::{Read, Write};
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use common::{recipe_text_raw, with_fault_events};
+use loop_common_core::error::CoreError;
+use loop_common_core::factory::{MethodFactory, SupportSpec};
+use loop_common_core::interpolator::Interpolator;
 use loop_interpolation_core::StandardFactory;
 use loop_model_core::api::{LoadOptions, Model};
 use loop_model_core::error::ModelError;
@@ -544,4 +549,212 @@ fn s6_a_change_of_the_fault_displacement_builds_the_folded_feature() {
     let built = rebuilt(&mut model, edit);
     assert!(built.contains(&"s0".to_string()), "{built:?}");
     assert!(!built.contains(&"s1".to_string()), "{built:?}");
+}
+
+// ---- SC-010: save and load of a folded model ----
+
+/// A factory that panics. A load must not solve and must not fit.
+struct PanicFactory;
+
+impl MethodFactory for PanicFactory {
+    fn create(&self, method: &str, _: &SupportSpec) -> Result<Box<dyn Interpolator>, CoreError> {
+        panic!("a solve called the method factory for {method}");
+    }
+}
+
+/// A new empty folder for one test.
+fn folder(tag: &str) -> PathBuf {
+    let dir = std::env::temp_dir().join(format!("update_fold_{tag}_{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).expect("folder");
+    dir
+}
+
+/// Build the model of `text`, save it with its fields and return the path of the recipe.
+fn saved(text: &str, dir: &Path) -> (Model, PathBuf) {
+    let model = built(text);
+    let path = dir.join("m.json");
+    model.save_with_fields(&path).expect("save");
+    (model, path)
+}
+
+/// Read the text of the `__metadata__` array of the npz file `path`.
+fn metadata_of(path: &Path) -> Value {
+    let mut archive = zip::ZipArchive::new(std::fs::File::open(path).expect("open")).expect("zip");
+    let mut npy = Vec::new();
+    archive
+        .by_name("__metadata__.npy")
+        .expect("metadata")
+        .read_to_end(&mut npy)
+        .expect("read");
+    let start = 10 + usize::from(u16::from_le_bytes([npy[8], npy[9]]));
+    let text: String = npy[start..]
+        .as_chunks::<4>()
+        .0
+        .iter()
+        .map(|&c| char::from_u32(u32::from_le_bytes(c)).expect("character"))
+        .collect();
+    serde_json::from_str(&text).expect("JSON")
+}
+
+/// Make the `__metadata__` array: a version 1 npy file with a 0-d array of UTF-32 text.
+fn metadata_array(text: &str) -> Vec<u8> {
+    let mut header = format!(
+        "{{'descr': '<U{}', 'fortran_order': False, 'shape': (), }}",
+        text.chars().count()
+    );
+    let length = (10 + header.len() + 1).next_multiple_of(64) - 10;
+    header.extend(std::iter::repeat_n(' ', length - 1 - header.len()));
+    header.push('\n');
+    let mut out = b"\x93NUMPY\x01\x00".to_vec();
+    out.extend((header.len() as u16).to_le_bytes());
+    out.extend(header.bytes());
+    out.extend(text.chars().flat_map(|c| u32::from(c).to_le_bytes()));
+    out
+}
+
+/// Write the npz file `path` again with the metadata `metadata`. The other members stay.
+fn rewrite_metadata(path: &Path, metadata: &Value) {
+    let mut archive = zip::ZipArchive::new(std::fs::File::open(path).expect("open")).expect("zip");
+    let mut members = Vec::new();
+    for i in 0..archive.len() {
+        let mut entry = archive.by_index(i).expect("member");
+        let mut bytes = Vec::new();
+        entry.read_to_end(&mut bytes).expect("read");
+        members.push((entry.name().to_string(), bytes));
+    }
+    drop(archive);
+    let file = std::fs::File::create(path).expect("create");
+    let mut zip = zip::ZipWriter::new(file);
+    let options = zip::write::SimpleFileOptions::default();
+    for (name, bytes) in members {
+        zip.start_file(name.as_str(), options).expect("start");
+        if name == "__metadata__.npy" {
+            zip.write_all(&metadata_array(&metadata.to_string()))
+        } else {
+            zip.write_all(&bytes)
+        }
+        .expect("write");
+    }
+    zip.finish().expect("finish");
+}
+
+#[test]
+fn s7_save_and_load_give_no_solve() {
+    let dir = folder("no_solve");
+    let (built, path) = saved(&fold(), &dir);
+    let loaded = Model::from_recipe_file(&path, Arc::new(PanicFactory), LoadOptions::default())
+        .expect("load");
+    assert!(loaded.stale().is_empty(), "stale: {:?}", loaded.stale());
+
+    // The load has no S-variogram, and it reports the profile as fitted and converged.
+    let mut want = report_of(&built);
+    want.limb.svariogram = None;
+    want.limb.source = ProfileSource::Fitted { converged: true };
+    assert_eq!(report_of(&loaded), want);
+
+    let ids = built.evaluate_ids(&POINTS).expect("ids");
+    assert_eq!(loaded.evaluate_ids(&POINTS).expect("ids"), ids);
+    for name in ["s1", "s0", "g"] {
+        let values = built.evaluate_feature(name, &POINTS).expect("values");
+        let found = loaded.evaluate_feature(name, &POINTS).expect("values");
+        assert_eq!(found.len(), values.len(), "{name}");
+        // The largest side of the box is 1000.
+        for (i, (f, v)) in found.iter().zip(&values).enumerate() {
+            assert!((f - v).abs() <= 1e-8 * 1000.0, "{name} point {i}: {f} {v}");
+        }
+    }
+    std::fs::remove_dir_all(&dir).expect("remove");
+}
+
+#[test]
+fn s7_the_folds_key_has_the_python_keys() {
+    let dir = folder("python_keys");
+    let (built, _) = saved(&fold(), &dir);
+    let metadata = metadata_of(&dir.join("m.fields.npz"));
+    let folds = metadata["folds"].as_object().expect("folds");
+    assert_eq!(folds.keys().collect::<Vec<_>>(), ["s0"]);
+    let fold = &folds["s0"];
+    for key in [
+        "fold_axis",
+        "invert_norm",
+        "fold_axis_rotation",
+        "fold_limb_rotation",
+    ] {
+        assert!(fold.get(key).is_some(), "no key {key}: {fold}");
+    }
+    assert_eq!(fold["invert_norm"], json!(false));
+
+    let limb = &fold["fold_limb_rotation"];
+    assert_eq!(limb["type"], "FourierSeriesFoldRotationAngleProfile");
+    let numbers = |key: &str| -> Vec<f64> {
+        serde_json::from_value(limb[key].clone()).unwrap_or_else(|e| panic!("{key}: {e}"))
+    };
+    assert_eq!(
+        numbers("rotation_angle").len(),
+        numbers("fold_frame_coordinate").len()
+    );
+    assert!(!numbers("rotation_angle").is_empty());
+    let params = &limb["params"];
+    for key in ["c0", "c1", "c2", "w"] {
+        assert!(params[key].is_number(), "no param {key}: {params}");
+    }
+    // The values of the parameters are the values of the fit.
+    let want = report_of(&built).limb.profile;
+    let loop_model_core::model::fold::RotationProfile::Fourier { c0, c1, c2, w } = want else {
+        panic!("the limb is not a Fourier profile: {want:?}");
+    };
+    for (key, value) in [("c0", c0), ("c1", c1), ("c2", c2), ("w", w)] {
+        assert_eq!(params[key].as_f64(), Some(value), "{key}");
+    }
+
+    // 300 evaluation points from the minimum to the maximum of the coordinate.
+    let coordinate = numbers("fold_frame_coordinate");
+    let low = coordinate.iter().copied().fold(f64::INFINITY, f64::min);
+    let high = coordinate.iter().copied().fold(f64::NEG_INFINITY, f64::max);
+    let points = numbers("evaluation_points");
+    assert_eq!(points.len(), 300);
+    assert!((points[0] - low).abs() <= 1e-9 * (1.0 + low.abs()));
+    assert!((points[299] - high).abs() <= 1e-9 * (1.0 + high.abs()));
+    assert!(points.windows(2).all(|w| w[1] > w[0]));
+
+    // A fold frame saves 3 fields, a foliation one.
+    let archive =
+        zip::ZipArchive::new(std::fs::File::open(dir.join("m.fields.npz")).expect("open"))
+            .expect("zip");
+    let names: Vec<String> = archive.file_names().map(str::to_string).collect();
+    for name in ["s1__0.npy", "s1__1.npy", "s1__2.npy", "s0.npy", "g.npy"] {
+        assert!(names.iter().any(|n| n == name), "{name} not in {names:?}");
+    }
+    std::fs::remove_dir_all(&dir).expect("remove");
+}
+
+#[test]
+fn s7_no_folds_key_leaves_the_folded_feature_stale() {
+    let dir = folder("no_folds");
+    let (_, path) = saved(&fold(), &dir);
+    let fields = dir.join("m.fields.npz");
+    let mut metadata = metadata_of(&fields);
+    metadata["folds"] = json!({});
+    rewrite_metadata(&fields, &metadata);
+
+    // The folded feature needs a fit and a solve, so it is not loaded. The factory is real.
+    let loaded = Model::from_recipe_file(&path, Arc::new(StandardFactory), LoadOptions::default())
+        .expect("load");
+    assert!(
+        loaded.stale().contains(&"s0".to_string()),
+        "{:?}",
+        loaded.stale()
+    );
+    assert!(
+        !loaded.stale().contains(&"s1".to_string()),
+        "{:?}",
+        loaded.stale()
+    );
+    assert!(
+        !loaded.stale().contains(&"g".to_string()),
+        "{:?}",
+        loaded.stale()
+    );
+    std::fs::remove_dir_all(&dir).expect("remove");
 }

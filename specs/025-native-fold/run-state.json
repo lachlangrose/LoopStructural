@@ -24,7 +24,14 @@
     },
     {
       "wave": 4,
-      "base": "f4ba36bb"
+      "base": "f4ba36bb",
+      "commit": "8668a2f1",
+      "review": "pass (after fix 6379b68b)",
+      "fix_commit": "6379b68b"
+    },
+    {
+      "wave": 5,
+      "base": "6379b68b"
     }
   ],
   "runs": {
@@ -130,6 +137,10 @@
       {
         "model": "sonnet",
         "result": "pass"
+      },
+      {
+        "model": "sonnet",
+        "result": "pass (review fix)"
       }
     ],
     "T013": [
@@ -160,6 +171,10 @@
       {
         "model": "sonnet",
         "result": "pass"
+      },
+      {
+        "model": "sonnet",
+        "result": "pass (review fix)"
       }
     ],
     "T031": [
@@ -191,20 +206,53 @@
         "model": "sonnet",
         "result": "blocked (test tolerance; maintainer loosened T016 tolerances)"
       }
+    ],
+    "T005": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T022": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T025": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T034": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T038": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
     ]
   },
   "findings": {
-    "found": 7,
+    "found": 12,
     "rejected": 0,
     "dropped": 0,
-    "fixed": 0,
+    "fixed": 2,
     "open_minor": [
       "T028: instructions.rs folded-frame test only checks not Blocked; add exact assertion after T029",
       "T011: unknown-key test checks model.features[ path, not <feature>.settings.limb_profile (serde error first)",
       "T011: case 6 fold frame s3 has no history event before the fold event",
       "T018: assert_rel uses max(|x|,1) so small c0 gets absolute tol; cases 1,2 could use 1e-9 rel",
       "T018: case 6 comment should say the wavelength 2552.2255 is given, not from the S-variogram",
-      "T003: formatter blank line after module docstring in 2 files"
+      "T003: formatter blank line after module docstring in 2 files",
+      "T024: frame.rs imports column from fault.rs (modules import each other); move column to rows.rs",
+      "T037: faulted_fold data file is model_data.csv (converter name), not data.csv",
+      "T007: regenerate on arm64 changed ex_fold_3 data.csv last digits and recipe uuids (not FR-021)"
     ]
   }
 }
