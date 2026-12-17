@@ -94,6 +94,7 @@ mod engine {
     use crate::model::fold::FoldReport;
     use crate::model::{Feature as ModelFeature, ModelSnapshot};
     use crate::observations::{GroupReport, group_rows, interface_boundaries};
+    use crate::progress::{ProgressEvent, Stage, UpdateControl};
     use crate::recipe::{Feature, Recipe, RegionKind};
     use crate::region_frame::region_frame;
     use crate::relations::EventKind;
@@ -101,9 +102,12 @@ mod engine {
     use loop_common_core::factory::MethodFactory;
     use loop_common_core::mesh::{NO_NEIGHBOUR, Order, TetraSupport};
     use loop_common_core::report::{DroppedCount, SolveReport};
+    use std::cell::Cell;
     use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
     use std::hash::{BuildHasher, RandomState};
     use std::sync::Arc;
+    use std::sync::atomic::Ordering;
+    use std::time::Instant;
 
     /// The role of a feature in the folds of the recipe.
     enum FoldRole {
@@ -1381,16 +1385,92 @@ mod engine {
         /// nothing, so an edit of only the extents needs no solve. With a job source, the
         /// jobs give the regions.
         pub fn update(&mut self) -> Result<UpdateReport, ModelError> {
-            let result = self.build();
-            match result {
+            self.update_with(UpdateControl::default())
+        }
+
+        /// Do an `update` with a progress function and a cancel flag.
+        ///
+        /// The update stores `false` in the cancel flag when it starts. Before each solve it
+        /// reads the flag. If the flag is `true`, the update stops with `Cancelled` and keeps
+        /// the pending edits, the stale set and the snapshot as they were before the update.
+        /// A later `update` then builds the model. The progress function gets a `Start` event
+        /// before each solve and an `End` event after each solve that succeeds.
+        pub fn update_with(
+            &mut self,
+            control: UpdateControl<'_>,
+        ) -> Result<UpdateReport, ModelError> {
+            if let Some(flag) = control.cancel {
+                flag.store(false, Ordering::SeqCst);
+            }
+            let frames = self.region_frames.clone();
+            let frame_slots = self.frame_slots.clone();
+            let folds = self.folds.clone();
+            let counter = Cell::new(0usize);
+            let result = self.build(control, &counter);
+            match &result {
                 Ok(_) => self.commit(),
+                // A cancel keeps the pending edits. The build changes only these fields of
+                // the model before its last step, so only these go back.
+                Err(ModelError::Cancelled { .. }) => {
+                    self.region_frames = frames;
+                    self.frame_slots = frame_slots;
+                    self.folds = folds;
+                }
                 Err(_) => self.undo(),
             }
             result
         }
 
+        /// Stop with `Cancelled` if the cancel flag is set. Else count the solve and send
+        /// its `Start` event. Return the time of the start.
+        fn begin_solve(
+            control: UpdateControl<'_>,
+            counter: &Cell<usize>,
+            name: &str,
+        ) -> Result<Instant, ModelError> {
+            if control
+                .cancel
+                .is_some_and(|flag| flag.load(Ordering::SeqCst))
+            {
+                return Err(ModelError::Cancelled {
+                    before: name.into(),
+                });
+            }
+            counter.set(counter.get() + 1);
+            if let Some(progress) = control.progress {
+                progress(&ProgressEvent {
+                    feature: name.to_string(),
+                    stage: Stage::Start,
+                    index: counter.get(),
+                    seconds: None,
+                });
+            }
+            Ok(Instant::now())
+        }
+
+        /// Send the `End` event of the solve that `begin_solve` started.
+        fn end_solve(
+            control: UpdateControl<'_>,
+            counter: &Cell<usize>,
+            name: &str,
+            start: Instant,
+        ) {
+            if let Some(progress) = control.progress {
+                progress(&ProgressEvent {
+                    feature: name.to_string(),
+                    stage: Stage::End,
+                    index: counter.get(),
+                    seconds: Some(start.elapsed().as_secs_f64()),
+                });
+            }
+        }
+
         /// The build of `update`. It changes the model only if it succeeds.
-        fn build(&mut self) -> Result<UpdateReport, ModelError> {
+        fn build(
+            &mut self,
+            control: UpdateControl<'_>,
+            counter: &Cell<usize>,
+        ) -> Result<UpdateReport, ModelError> {
             let stale = self.stale();
             if let Some(name) = stale.iter().find(|n| self.is_external(n))
                 && self.callback.is_none()
@@ -1444,6 +1524,8 @@ mod engine {
                     &mut fault_indices,
                     &blocked,
                     &planes,
+                    control,
+                    counter,
                 )?);
             }
             let mut model = if let Some(model) = native {
@@ -1454,8 +1536,13 @@ mod engine {
                 let old = self.snapshot.clone();
                 let factory = self.factory.clone();
                 let threads = self.threads;
+                // The jobs and `report.built` have the same order. The first name is the
+                // name of the solve.
+                let name = report.built.first().cloned().unwrap_or_default();
+                let start = Self::begin_solve(control, counter, &name)?;
                 let (model, build) =
                     self.run(move || old.build_features(jobs, Vec::new(), threads, factory))?;
+                Self::end_solve(control, counter, &name, start);
                 // `build_features` only warns. The jobs of a job source keep that rule.
                 if self.job_source.is_none()
                     && let Some(r) = build.iter().find(|r| !r.converged)
@@ -1651,15 +1738,20 @@ mod engine {
 
         /// Build the jobs of `jobs` and `shells` on `model`. Add the solve reports to `report`.
         /// A solve that does not converge gives `NoConvergence`.
+        #[allow(clippy::too_many_arguments)]
         fn solve(
             &self,
             model: ModelSnapshot,
             jobs: Vec<Job>,
             shells: Vec<FaultShell>,
             report: &mut UpdateReport,
+            name: &str,
+            control: UpdateControl<'_>,
+            counter: &Cell<usize>,
         ) -> Result<ModelSnapshot, ModelError> {
             let factory = self.factory.clone();
             let threads = self.threads;
+            let start = Self::begin_solve(control, counter, name)?;
             let (model, build) =
                 self.run(move || model.build_features(jobs, shells, threads, factory))?;
             if let Some(r) = build.iter().find(|r| !r.converged) {
@@ -1688,6 +1780,7 @@ mod engine {
                         .collect(),
                 }
             }));
+            Self::end_solve(control, counter, name, start);
             Ok(model)
         }
 
@@ -1721,6 +1814,7 @@ mod engine {
         /// other, on a copy of the snapshot. Change `indices` and `fault_indices` to the new
         /// values. The fold maps of the model (`frame_slots`, `folds`) change at once: a failed
         /// update restores them with `undo`.
+        #[allow(clippy::too_many_arguments)]
         fn build_native(
             &mut self,
             report: &mut UpdateReport,
@@ -1728,6 +1822,8 @@ mod engine {
             fault_indices: &mut HashMap<String, usize>,
             blocked: &BTreeSet<String>,
             planes: &AbutPlanes,
+            control: UpdateControl<'_>,
+            counter: &Cell<usize>,
         ) -> Result<ModelSnapshot, ModelError> {
             let foliations = foliations(&self.definition);
             let mut model = ModelSnapshot::clone(&self.snapshot);
@@ -1838,7 +1934,15 @@ mod engine {
                     }
                     report.warnings.extend(instructions.warnings);
                     let jobs = Vec::from(instructions.jobs);
-                    model = self.solve(model, jobs, vec![instructions.shell], report)?;
+                    model = self.solve(
+                        model,
+                        jobs,
+                        vec![instructions.shell],
+                        report,
+                        name,
+                        control,
+                        counter,
+                    )?;
                     let feature = ModelFeature {
                         name: name.clone(),
                         field: model.chain.faults[index].frame[0].clone(),
@@ -1946,7 +2050,15 @@ mod engine {
                         report.excluded_rows.push((name.clone(), excluded));
                     }
                     report.warnings.extend(instructions.warnings);
-                    model = self.solve(model, instructions.jobs, Vec::new(), report)?;
+                    model = self.solve(
+                        model,
+                        instructions.jobs,
+                        Vec::new(),
+                        report,
+                        name,
+                        control,
+                        counter,
+                    )?;
                     if three {
                         self.frame_slots.insert(name.clone(), slots);
                         indices.insert(name.clone(), slots[0]);
@@ -2001,7 +2113,8 @@ mod engine {
                     if excluded > 0 {
                         report.excluded_rows.push((name.clone(), excluded));
                     }
-                    model = self.solve(model, vec![job], Vec::new(), report)?;
+                    model =
+                        self.solve(model, vec![job], Vec::new(), report, name, control, counter)?;
                     indices.insert(name.clone(), slot);
                     if self.definition.history().domains.contains_key(name) {
                         let values = model.features[slot]
@@ -2349,5 +2462,17 @@ mod engine {
             });
         }
         Ok(points.as_chunks::<3>().0.to_vec())
+    }
+
+    #[cfg(test)]
+    mod send_check {
+        use super::Model;
+
+        fn _send<T: Send>() {}
+
+        #[test]
+        fn model_is_send() {
+            _send::<Model>();
+        }
     }
 }

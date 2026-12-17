@@ -16,6 +16,18 @@
       "base": "a7ce3095",
       "commit": "1e3aa3b7",
       "review": "pass"
+    },
+    {
+      "wave": 3,
+      "base": "1e3aa3b7",
+      "commit": "e963672b",
+      "review": "changes needed, fixed in e963672b"
+    },
+    {
+      "wave": 4,
+      "base": "e963672b",
+      "commit": "PENDING",
+      "review": "pending"
     }
   ],
   "runs": {
@@ -36,13 +48,43 @@
         "model": "sonnet",
         "result": "pass"
       }
+    ],
+    "T004": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T005": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T007": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T008": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T006": [
+      {
+        "model": "sonnet",
+        "result": "blocked: test rows lacked v3 unit/kind columns; orchestrator fixed the test"
+      }
     ]
   },
   "findings": {
-    "found": 1,
+    "found": 4,
     "rejected": 0,
     "dropped": 0,
-    "fixed": 0,
+    "fixed": 3,
     "open_minor": [
       "wave 2: convert_file returns notes only on success; a fields-copy error hides the notes (src/convert.rs convert_file)"
     ]

@@ -90,7 +90,7 @@
 
 ## Phase 4: Engine implementation
 
-- [ ] T006 [US6] [M] Implement `Model::update_with`: progress events and cancel (plan D1).
+- [x] T006 [US6] [M] Implement `Model::update_with`: progress events and cancel (plan D1).
   - Files: `packages/loop_model_core/src/api.rs`
   - Needs: T004
   - Wave: 4
@@ -98,14 +98,14 @@
   - Context: `pub fn update_with(&mut self, control: UpdateControl<'_>) -> Result<UpdateReport, ModelError>`; `update()` calls it with `UpdateControl::default()`. At the start: store `false` in the flag; `let frames = self.region_frames.clone();`; `let counter = Cell::new(0usize)`. Pass `control` and `&counter` to `build`, `build_native` and `solve` (`solve` also gets `name: &str`; the call sites are `api.rs:1841` (fault), `:1949` (fold), `:2004` (foliation, domain fault); the job-source solve at `:1458` uses the name of the first job). Before each solve: if the flag is `true`, return `Err(ModelError::Cancelled { before: name.into() })`; `counter += 1`; call `progress` with `Stage::Start`; solve; on success call `progress` with `Stage::End` and `Some(seconds)` (`Instant`). On `Err(Cancelled)` do not call `undo()`: set `self.region_frames = frames` and return the error. Other errors: `undo()` as now; `Ok`: `commit()` as now.
     Before the change, check with `grep -n 'self\.[a-z_]* =\|&mut self\.' ` in `build` and `build_native` that only `region_frames` changes on `self` before the line "No step after this line can fail". If another field changes, restore it the same way, and say so in the result. Add `fn _send<T: Send>() {}` + `_send::<Model>()` in a `#[cfg(test)]` module of `api.rs`.
 
-- [ ] T007 [US2] [P] [M] Implement `edit_from_json` (plan D4).
+- [x] T007 [US2] [P] [M] Implement `edit_from_json` (plan D4).
   - Files: `packages/loop_model_core/src/edit_json.rs`, `packages/loop_model_core/src/recipe.rs`, `packages/loop_model_core/src/relations.rs`, `packages/loop_model_core/src/history/mod.rs`
   - Needs: T005
   - Wave: 4
   - Done when: the `edit_json` tests of the 12 kinds and the error tests pass (`cargo test --release --test edit_json`), and `cargo clippy --all-targets -- -D warnings` passes in `packages/loop_model_core`.
   - Context: Read the args with `serde_json::from_value` into the recipe types. If a recipe type has no `Deserialize`, add the derive with the recipe field names (no other change). `Relationship` has no serde: parse its JSON form by hand (`kind`: `fault_acts`, `abut`, `splay`, `folds`, `cut`, `region`, `unconformity_base` with keys of plan D4). `data`: `feature?`/`unit?` → `DataTarget::{Feature, Unit, Model}`; one of `add` (the JSON value is `true`; the table is `rows`; the tests of `tests/edit_json.rs` give the exact forms, also for `add_feature` and a history insert), `remove` (list of `usize`), `set` (`{"row", "column", "value"}`, value → `CellValue`). `setting`: `block?` `"main"` (default) / `"fold"` / `"frame"` → `SettingsBlock`. An unknown key in `args` is an error. Error texts: `"{kind}: unknown key '{key}'"`, `"{kind}: missing key '{key}'"`, `"{kind}: '{key}': {serde text}"`, `"unknown edit kind '{kind}'"`.
 
-- [ ] T008 [US1] [P] [M] Implement the report JSON (plan D5).
+- [x] T008 [US1] [P] [M] Implement the report JSON (plan D5).
   - Files: `packages/loop_model_core/src/report_json.rs`
   - Needs: T005
   - Wave: 4
