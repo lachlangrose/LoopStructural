@@ -98,25 +98,9 @@ impl Region {
                 let v = field.value(q);
                 if *sign { v <= *value } else { v >= *value }
             }
-            Region::FeatureSign {
-                positive,
-                field,
-                faults,
-                extents,
-                point,
-                vector,
-            } => {
-                if extents
-                    .iter()
-                    .all(|r| r.contains(chain, p, sides, restored))
-                {
-                    let q = chain.restore(faults, p, false, sides, restored);
-                    let v = field.value_extended(q);
-                    if *positive { v > 0.0 } else { v < 0.0 }
-                } else {
-                    let d = (0..3).map(|i| (point[i] - p[i]) * vector[i]).sum::<f64>();
-                    if *positive { d > 0.0 } else { d < 0.0 }
-                }
+            Region::FeatureSign { positive, .. } => {
+                let v = feature_sign_value(self, chain, p, sides, restored);
+                if *positive { v > 0.0 } else { v < 0.0 }
             }
             Region::Abut {
                 positive,
@@ -193,25 +177,9 @@ impl Region {
                 }
                 if *positive { m } else { -m }
             }
-            Region::FeatureSign {
-                positive,
-                field,
-                faults,
-                extents,
-                point,
-                vector,
-            } => {
-                // The same choice as `contains`: the field value where all extents hold the
-                // point, else the plane value. The margin is not continuous at an extent edge.
-                let m = if extents
-                    .iter()
-                    .all(|r| r.contains(chain, p, sides, restored))
-                {
-                    let q = chain.restore(faults, p, false, sides, restored);
-                    field.value_extended(q)
-                } else {
-                    (0..3).map(|i| (point[i] - p[i]) * vector[i]).sum::<f64>()
-                };
+            Region::FeatureSign { positive, .. } => {
+                // `contains` uses the same value. The margin is not continuous at an extent edge.
+                let m = feature_sign_value(self, chain, p, sides, restored);
                 if *positive { m } else { -m }
             }
             Region::Unconformity {
@@ -225,6 +193,42 @@ impl Region {
                 if *sign { *value - v } else { v - *value }
             }
         }
+    }
+}
+
+/// The signed value of a `FeatureSign` region at `p` (spec 026 FR-007 and OP6). Where all
+/// `extents` contain the point, the value is the field at the restored point, with the point
+/// clamped into the support of the field (`SupportField::value_extended`). Where an extent
+/// does not contain the point (a crop removes the source value), the value is the distance
+/// (point - p) . vector. `Region::contains` and `Region::margin` both use this value, so the
+/// region and the surface clip agree.
+/// `region` must be a `Region::FeatureSign`.
+fn feature_sign_value(
+    region: &Region,
+    chain: &FaultChain,
+    p: [f64; 3],
+    sides: &[Side],
+    restored: &[bool],
+) -> f64 {
+    let Region::FeatureSign {
+        field,
+        faults,
+        extents,
+        point,
+        vector,
+        ..
+    } = region
+    else {
+        unreachable!("feature_sign_value reads only a FeatureSign region")
+    };
+    if extents
+        .iter()
+        .all(|r| r.contains(chain, p, sides, restored))
+    {
+        let q = chain.restore(faults, p, false, sides, restored);
+        field.value_extended(q)
+    } else {
+        (0..3).map(|i| (point[i] - p[i]) * vector[i]).sum::<f64>()
     }
 }
 
@@ -489,6 +493,33 @@ mod tests {
         let p = [4.0, 4.0, 5.0];
         assert!(feature_sign(true, vec![extent.clone()]).contains(&chain, p, &free, &none));
         assert!(!feature_sign(false, vec![extent]).contains(&chain, p, &free, &none));
+    }
+
+    /// 026 FR-007 difference 2: outside the support, the side is the sign of the clamped field
+    /// value, also where the plane gives the other side. `margin` (the surface clip) and
+    /// `contains` (the region) must agree there.
+    #[test]
+    fn feature_sign_outside_the_support_uses_the_clamped_value_in_contains_and_margin() {
+        let chain = chain(true);
+        let free = [Side::Free; 2];
+        let none = [false; 2];
+        let region = |positive: bool| Region::FeatureSign {
+            positive,
+            field: Arc::new(field([0.0; 3], [11; 3], |p| p[2] - 5.0)),
+            faults: Vec::new(),
+            extents: Vec::new(),
+            point: [5.0, 0.0, 0.0],
+            vector: [1.0, 0.0, 0.0],
+        };
+        // z = 20 is outside the support [0, 10]. The clamped value is 10 - 5 = 5 > 0. The
+        // plane value is (5 - 8) * 1 = -3 < 0.
+        let p = [8.0, 4.0, 20.0];
+        assert!(region(true).contains(&chain, p, &free, &none));
+        assert!(!region(false).contains(&chain, p, &free, &none));
+        // The clamp keeps the point a small distance inside the support.
+        let m = region(true).margin(&chain, p, &free, &none);
+        assert!((m - 5.0).abs() < 1e-6, "margin {m}");
+        assert_eq!(region(false).margin(&chain, p, &free, &none), -m);
     }
 
     #[test]

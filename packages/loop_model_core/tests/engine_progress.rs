@@ -40,15 +40,27 @@ fn engine() -> Model {
         .expect("engine of the golden recipe")
 }
 
-/// An edit that adds one value row to the foliation `strati2`.
+/// An edit that adds one value row to the unit `series1` of the group `strati2`. The
+/// version 3 table has the columns `unit` and `kind`.
 fn data_edit() -> Edit {
     let number = |v: f64| RawColumn::Number(vec![v]);
     Edit::Data {
         target: DataTarget::Model,
         rows: RowEdit::Add(RawTable {
-            names: ["X", "Y", "Z", "nx", "ny", "nz", "val", "feature_name"]
-                .map(String::from)
-                .to_vec(),
+            names: [
+                "X",
+                "Y",
+                "Z",
+                "nx",
+                "ny",
+                "nz",
+                "val",
+                "feature_name",
+                "unit",
+                "kind",
+            ]
+            .map(String::from)
+            .to_vec(),
             columns: vec![
                 number(500.0),
                 number(500.0),
@@ -57,7 +69,9 @@ fn data_edit() -> Edit {
                 number(f64::NAN),
                 number(f64::NAN),
                 number(0.0),
-                RawColumn::Value(vec![CellValue::Text("strati2".to_string())]),
+                RawColumn::Value(vec![CellValue::Null]),
+                RawColumn::Value(vec![CellValue::Text("series1".to_string())]),
+                RawColumn::Value(vec![CellValue::Text("value".to_string())]),
             ],
         }),
     }

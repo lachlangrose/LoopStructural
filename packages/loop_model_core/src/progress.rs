@@ -25,7 +25,8 @@ pub enum Stage {
 /// stage : Stage
 ///     `Start` or `End` of the build of the feature.
 /// index : usize
-///     The position of the feature in the build order, from 0.
+///     The position of the solve in the update: 1 for the first solve,
+///     2 for the next.
 /// seconds : Option<f64>
 ///     The build time of the feature. `None` for `Start`.
 #[derive(Debug, Clone, PartialEq)]
