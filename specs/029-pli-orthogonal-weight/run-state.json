@@ -86,6 +86,13 @@
       "base": "db094558",
       "commit": null,
       "review": "end review"
+    },
+    {
+      "wave": 15,
+      "base": "c87a0255",
+      "commit": null,
+      "review": null,
+      "note": "end review fixes"
     }
   ],
   "runs": {
@@ -205,10 +212,10 @@
     ]
   },
   "findings": {
-    "found": 13,
+    "found": 20,
     "rejected": 0,
     "dropped": 5,
-    "fixed": 0,
+    "fixed": 3,
     "open_minor": [
       "wave 4: test_fold_frame_coordinate1.py:163 checks the ratio against the set of factors of elements[::10], not the factor of the own element of each row",
       "wave 7: test_mesh_fault_fixtures.py:129 checks only iterations <= 10*nodes, not iterations > 0 (the generator _check_solves protects it)",
@@ -217,7 +224,10 @@
       "wave 8: Rust tests check mean area factor 1 only on the split grid (box Delaunay covered through mesh_measure_weights parity with Python)",
       "wave 9: verification.md column header 'Rust parity test (old file)' is stale",
       "wave 9: verification.md 'The 31 failed tests' sentence does not say 'before the regeneration'",
-      "wave 10: update_mesh_fault.rs check_frame doc comment is badly wrapped"
+      "wave 10: update_mesh_fault.rs check_frame doc comment is badly wrapped",
+      "end review: plan D3, T005 Context and the spec 025 Handover name MeshView::reference_volume()/reference_area(), which do not exist",
+      "end review: test_fold_frame_coordinate1.py:163-168 assert checks only membership in the set of factors, not the factor of the element of each row",
+      "end review: mesh_measure_weights.rs differences loops only over Rust blocks; no check that the fixture block names equal the Rust names"
     ]
   }
 }

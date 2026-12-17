@@ -353,7 +353,7 @@ const FRAME_TOLERANCE_P2: f64 = 3e-2;
 /// tolerance is `FRAME_TOLERANCE_PLI` or `FRAME_TOLERANCE_P2` times `(max - min)` of the finite
 /// reference values. All 3 coordinates are
 /// compared; the test fails once, listing every coordinate that fails. Each of the 3 jobs of the
-/// fault must also end in at most `10 * n_nodes` iterations (SC-004).
+/// fault must also converge in at most `10 * n_nodes` iterations (SC-002).
 fn check_frame(case: &str, method: &str) {
     let mut engine = case_engine(case, method, 1);
     let update = engine
@@ -370,13 +370,15 @@ fn check_frame(case: &str, method: &str) {
             .position(|(n, _)| *n == job)
             .unwrap_or_else(|| panic!("{case} {method}: no report for {job}"));
         let iterations = update.reports[place].iterations;
+        // CG stops at the limit and only warns, so the limit alone cannot fail.
+        let converged = update.reports[place].converged;
         let n_nodes = match &engine.snapshot().chain.faults[0].frame[c] {
             SupportField::Tetra(f) => f.values.len(),
             SupportField::Grid(_) => panic!("the frame of a mesh fault is on a grid"),
         };
-        let pass = iterations <= 10 * n_nodes;
+        let pass = converged && iterations <= 10 * n_nodes;
         let line = format!(
-            "{case} {method} c{c}: {} iterations {iterations}, limit {}",
+            "{case} {method} c{c}: {} iterations {iterations}, limit {}, converged {converged}",
             if pass { "PASS" } else { "FAIL" },
             10 * n_nodes
         );

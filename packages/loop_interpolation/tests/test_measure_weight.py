@@ -284,3 +284,16 @@ def test_add_extra_rows_sends_the_kind_of_each_orthogonal_entry(extra, kind):
     problem = _Problem()
     _native._add_extra_rows(problem, interpolator)
     assert problem.kinds == [kind]
+
+
+def test_the_error_names_the_element_with_a_measure_of_0():
+    size = np.ones(10)
+    size[7] = 0.0
+    support = SimpleNamespace(
+        element_size=size,
+        n_elements=10,
+        dimension=3,
+        nodes=np.array([[0.0, 0, 0], [1, 1, 1]]),
+    )
+    with pytest.raises(ValueError, match="element 7 "):
+        element_volume_factors(support, np.array([5, 7]))

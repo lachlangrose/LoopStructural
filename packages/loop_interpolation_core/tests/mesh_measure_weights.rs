@@ -363,3 +363,39 @@ fn p1_tangent_data_rows_have_the_weight_w_in_both_engines() {
         );
     }
 }
+
+/// The rows of a fold constraint carry no volume factor, as in Python: PLI gives the same
+/// weight on all elements, although the element volumes differ.
+#[test]
+fn p1_gradient_orthogonal_rows_have_no_volume_factor() {
+    struct Constant;
+    impl loop_common_core::evaluate::VectorEvaluator for Constant {
+        fn vectors(&self, points: &[f64]) -> Vec<f64> {
+            [1.0, 0.0, 0.0].repeat(points.len() / 3)
+        }
+    }
+    let case = Case::load(1);
+    let mut m = MeshMethod::new_pli(case.mesh.clone()).expect("a method");
+    m.add_support_constraint(
+        loop_common_core::support_constraint::SupportConstraint::GradientOrthogonal {
+            vectors: Arc::new(Constant),
+            weight: 2.5,
+        },
+    )
+    .expect("a constraint");
+    let weights = m
+        .row_weights()
+        .expect("the rows")
+        .into_iter()
+        .find(|(name, _)| name == "gradient_orthogonal")
+        .expect("a gradient_orthogonal block")
+        .1;
+    assert!(!weights.is_empty());
+    for (i, &w) in weights.iter().enumerate() {
+        assert!(
+            (w - weights[0]).abs() <= 1e-12 * weights[0],
+            "row {i}: weight {w:e}, first row {:e}",
+            weights[0]
+        );
+    }
+}

@@ -506,3 +506,29 @@ and the sections "Regenerated pre-spec goldens (T012)" and "ex_fold_1 goldens (f
   of CG for one frame) is for a later spec. The P2 gaps: `s3_a_faulted_foliation_differs_by_the_throw_across_the_fault_p2`
   (jump 99.98 against 100) and the P2 trace anisotropy test (dot 0.113 against 0.05).
 - SC-006 is pending T017, run on another machine by the user after a push.
+
+## End review fixes
+
+The end review (opus, Focus: all, 5a211934..c87a0255) gave 2 major and 5 minor findings.
+
+- Major, FR-009: `_measure.py` `element_volume_factors` named the position in a subset of
+  elements, not the element id. The message now names the element id. New test
+  `test_the_error_names_the_element_with_a_measure_of_0` (failed before the fix;
+  `test_measure_weight.py`: 27 passed).
+- Major, SC-002: `check_frame` in `update_mesh_fault.rs` could not fail for PLI, because CG
+  stops at `10 * nodes`. It now also requires `converged`. The 4 PLI `s4_frame_` tests pass.
+- Fold rows (OP4 and OP11, managing session decision): the Rust `SupportConstraint::GradientOrthogonal`
+  rows (fold orientation and fold axis) carry no measure factor now, as the Python fold
+  rows. `support.rs` is back to its form at 5a211934. Fold rows carry no measure factor in
+  either engine; spec 025 (fold frames) decides if they should. New test
+  `p1_gradient_orthogonal_rows_have_no_volume_factor` (`mesh_measure_weights.rs`): equal row
+  weights on all elements of the box-Delaunay P1 mesh. It does not compare with Python
+  values (gap: no Python fold-row fixture).
+  Checks after the change: `loop_interpolation_core` `cargo test --release` passes;
+  `loop_model_core` `fold_build` 14 passed; `pytest -m golden_slow -k ex_fold_1` 2 passed,
+  2 xfailed; `packages/loop_interpolation/tests` 744 passed, 34 skipped; `tests/native` and
+  `test_fold_frame_coordinate1.py` 167 passed.
+- 3 minors stay open (run-state.json `open_minor`). The wrong SC number in the `check_frame`
+  doc comment is fixed with the SC-002 change.
+
+Production code changed after `9ecdd94c`: `_measure.py` (Python) and `support.rs` (Rust).
