@@ -18,8 +18,6 @@ use crate::recipe::{Feature, FoliationEntry, InterpolatorType, Recipe, ScalarSet
 pub use fault::{FaultGeometry, FaultInstructions};
 pub(crate) use fault::{fault_geometry, fault_instructions};
 pub use fold::FoldInstructions;
-// No code calls these functions until the fold instructions are built.
-#[allow(unused_imports)]
 pub(crate) use fold::{folded_instructions, frame_instructions};
 use loop_common_core::grid::StructuredGrid3D;
 use loop_common_core::transform::RigidTransform;

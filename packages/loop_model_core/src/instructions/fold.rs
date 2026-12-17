@@ -653,8 +653,6 @@ fn fdi_orthogonal(
 /// `build_features` restores them. A name that the recipe does not have gives `UnknownFeature`.
 /// A feature that is not a fold frame gives `UnsupportedEvents`. A setting or a datum that the
 /// engine cannot use gives `Instructions`.
-// No code calls this function until the models build fold frames.
-#[allow(dead_code)]
 pub(crate) fn frame_instructions(
     def: &Definition,
     frame: &str,
@@ -890,8 +888,6 @@ fn supplied_report(
 /// recipe does not have gives `UnknownFeature`. A foliation with a `frame` block gives
 /// `Blocked`. Other features give `UnsupportedEvents`. A setting, a datum or a fit that the
 /// engine cannot use gives `Instructions`.
-// No code calls this function until the models build folded features.
-#[allow(dead_code)]
 pub(crate) fn folded_instructions(
     def: &Definition,
     feature: &str,

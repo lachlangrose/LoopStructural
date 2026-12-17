@@ -80,7 +80,8 @@ mod engine {
     use crate::impact::{Effect, Impact};
     use crate::instructions::{
         FaultInstructions, FoldInstructions, abut_block_reasons, blocked_features,
-        buildable_foliation, fault_instructions, group_seeds, make_job, method_class,
+        buildable_foliation, fault_instructions, folded_instructions, frame_instructions,
+        group_seeds, make_job, method_class,
     };
     use crate::load::{empty_model, model_from_fields, recipe_digest};
     use crate::mesh::field::{FieldEval, SupportField};
@@ -99,6 +100,14 @@ mod engine {
     use std::hash::{BuildHasher, RandomState};
     use std::sync::Arc;
 
+    /// The role of a feature in the folds of the recipe.
+    enum FoldRole {
+        /// A fold frame.
+        Frame,
+        /// A folded feature. `three` is true for a folded fold frame (3 slots).
+        Folded { frame: String, three: bool },
+    }
+
     /// The state of the last successful update. A failed update goes back to it.
     struct Committed {
         definition: Definition,
@@ -107,6 +116,10 @@ mod engine {
         indices: HashMap<String, usize>,
         /// The index in `ModelSnapshot::chain` of each built fault.
         fault_indices: HashMap<String, usize>,
+        /// The 3 slots in `ModelSnapshot::features` of each built fold frame.
+        frame_slots: HashMap<String, [usize; 3]>,
+        /// The fold of each built folded feature.
+        folds: HashMap<String, Arc<FoldReport>>,
         /// `mark_changed` and `add_external_feature` also write here, so an undo keeps them.
         revisions: HashMap<String, u64>,
         /// The boundary values of the groups of the last successful update.
@@ -136,6 +149,10 @@ mod engine {
         indices: HashMap<String, usize>,
         /// The index in `ModelSnapshot::chain` of each built fault.
         fault_indices: HashMap<String, usize>,
+        /// The 3 slots in `ModelSnapshot::features` of each built fold frame.
+        frame_slots: HashMap<String, [usize; 3]>,
+        /// The fold of each built folded feature.
+        folds: HashMap<String, Arc<FoldReport>>,
         /// The state of the last successful update. At load, the loaded state.
         committed: Committed,
         /// The boundary values of the groups. The cut entries of the recipe take them.
@@ -426,6 +443,8 @@ mod engine {
                     order: order.clone(),
                     indices: HashMap::new(),
                     fault_indices: HashMap::new(),
+                    frame_slots: HashMap::new(),
+                    folds: HashMap::new(),
                     revisions: revisions.clone(),
                     boundaries: BoundaryValues::new(),
                 },
@@ -444,6 +463,8 @@ mod engine {
                 needs,
                 indices: HashMap::new(),
                 fault_indices: HashMap::new(),
+                frame_slots: HashMap::new(),
+                folds: HashMap::new(),
                 threads: opts.threads,
                 #[cfg(feature = "parallel")]
                 pools: crate::fault::pool::PoolSet::new(),
@@ -571,6 +592,8 @@ mod engine {
                     self.removed_marks.insert(name.clone());
                 }
                 self.indices.remove(name);
+                self.frame_slots.remove(name);
+                self.folds.remove(name);
                 self.revisions.remove(name);
             }
             for name in &order {
@@ -717,8 +740,17 @@ mod engine {
             }
             buildable_foliation(&self.definition, feature)?;
             let named = self.fault_list(feature);
+            let order = self.built_faults(feature, &named)?;
+            let faults = (!order.is_empty()).then_some((&self.snapshot.chain, order.as_slice()));
+            make_job(&self.definition, feature, slot, faults).map(|(job, _)| job)
+        }
+
+        /// Return the chain indices of the built faults that move the model, for the faults
+        /// `named` of `feature` and the faults that they need, in restore order. A fault that
+        /// is not built gives `Instructions`.
+        fn built_faults(&self, feature: &str, named: &[String]) -> Result<Vec<usize>, ModelError> {
             let closure =
-                fault_closure(self.recipe(), &named).map_err(|e| name_feature(e, feature))?;
+                fault_closure(self.recipe(), named).map_err(|e| name_feature(e, feature))?;
             let mut order = Vec::new();
             for name in &closure.order {
                 let built = self.fault_indices.get(name).filter(|_| {
@@ -748,8 +780,7 @@ mod engine {
                     order.push(i);
                 }
             }
-            let faults = (!order.is_empty()).then_some((&self.snapshot.chain, order.as_slice()));
-            make_job(&self.definition, feature, slot, faults).map(|(job, _)| job)
+            Ok(order)
         }
 
         /// Return the `faults` list of a feature of the recipe. A name that is not there gives
@@ -792,10 +823,42 @@ mod engine {
         /// feature that is not a fold frame or a folded feature gives `UnsupportedEvents`. A
         /// setting or data that the model cannot use gives `Instructions`.
         pub fn fold_instructions(&self, feature: &str) -> Result<FoldInstructions, ModelError> {
-            Err(ModelError::Instructions {
-                feature: feature.into(),
-                reason: "folds are not built yet (spec 025)".into(),
-            })
+            let role = self.fold_role(feature)?;
+            let named = self.fault_list(feature);
+            let order = self.built_faults(feature, &named)?;
+            let faults = (!order.is_empty()).then_some((&self.snapshot.chain, order.as_slice()));
+            let next = self.snapshot.features.len();
+            let own = |n: usize| -> Vec<usize> {
+                match self.frame_slots.get(feature) {
+                    Some(slots) => slots.to_vec(),
+                    None => (next..next + n).collect(),
+                }
+            };
+            match role {
+                FoldRole::Frame => {
+                    let slots = <[usize; 3]>::try_from(own(3)).expect("3 slots");
+                    frame_instructions(&self.definition, feature, slots, faults)
+                        .map(|(instructions, _)| instructions)
+                }
+                FoldRole::Folded { frame, three } => {
+                    let frame_slots = self.built_frame_slots(feature, &frame)?;
+                    let slots = if three {
+                        own(3)
+                    } else {
+                        vec![self.indices.get(feature).copied().unwrap_or(next)]
+                    };
+                    folded_instructions(
+                        &self.definition,
+                        feature,
+                        &slots,
+                        &self.snapshot,
+                        frame_slots,
+                        faults,
+                        self.threads,
+                    )
+                    .map(|(instructions, _)| instructions)
+                }
+            }
         }
 
         /// Return the fold of a built or loaded folded feature.
@@ -803,25 +866,100 @@ mod engine {
         /// A name that is not a folded feature gives `UnsupportedEvents`. A folded feature
         /// that is not built gives `Instructions` ("call update").
         pub fn fold_report(&self, feature: &str) -> Result<FoldReport, ModelError> {
-            Err(ModelError::Instructions {
-                feature: feature.into(),
-                reason: "folds are not built yet (spec 025)".into(),
-            })
+            if !matches!(self.fold_role(feature)?, FoldRole::Folded { .. }) {
+                return Err(ModelError::UnsupportedEvents {
+                    events: vec![feature.to_string()],
+                });
+            }
+            self.folds
+                .get(feature)
+                .filter(|_| !self.stale.contains(feature))
+                .map(|report| report.as_ref().clone())
+                .ok_or_else(|| ModelError::Instructions {
+                    feature: feature.to_string(),
+                    reason: format!("the fold of {feature} is not built; call update"),
+                })
         }
 
         /// Return the values of one coordinate (0, 1 or 2) of a built fold frame at world
         /// points. `points` holds `x y z` for each point.
+        ///
+        /// A coordinate above 2 gives `UnknownFeature`. A frame that is not built gives
+        /// `Instructions` ("call update").
         pub fn evaluate_fold_frame(
             &self,
             frame: &str,
             coordinate: usize,
             points: &[f64],
         ) -> Result<Vec<f64>, ModelError> {
-            let _ = (coordinate, points);
-            Err(ModelError::Instructions {
-                feature: frame.into(),
-                reason: "folds are not built yet (spec 025)".into(),
-            })
+            if !self.order.iter().any(|n| n == frame) {
+                return Err(ModelError::UnknownFeature {
+                    name: frame.to_string(),
+                });
+            }
+            if coordinate > 2 {
+                return Err(ModelError::UnknownFeature {
+                    name: format!("{frame}__{coordinate}"),
+                });
+            }
+            let slot = self.built_frame_slots(frame, frame)?[coordinate];
+            let pts = to_points(points, frame)?;
+            let model = &self.snapshot;
+            let threads = self.threads;
+            self.run(|| model.feature_values(slot, &pts, threads))
+                .map_err(|reason| ModelError::Recipe {
+                    path: frame.to_string(),
+                    reason,
+                })
+        }
+
+        /// Return the role of `feature` in the folds of the recipe. A name that the recipe
+        /// does not have gives `UnknownFeature`. A foliation with a `frame` block gives
+        /// `Blocked`. Another feature gives `UnsupportedEvents`.
+        fn fold_role(&self, feature: &str) -> Result<FoldRole, ModelError> {
+            let mut features = self.recipe().model.features.iter().flatten();
+            let entry = features.find(|f| f.name() == feature).ok_or_else(|| {
+                ModelError::UnknownFeature {
+                    name: feature.to_string(),
+                }
+            })?;
+            let folded = |frame: &str, three: bool| FoldRole::Folded {
+                frame: frame.to_string(),
+                three,
+            };
+            match entry {
+                Feature::FoldFrame(_) => Ok(FoldRole::Frame),
+                Feature::FoldedFoliation(e) => Ok(folded(&e.fold_frame, false)),
+                Feature::FoldedFoldFrame(e) => Ok(folded(&e.fold_frame, true)),
+                Feature::Foliation(e) => match (&e.frame, &e.fold) {
+                    (Some(_), _) => Err(ModelError::Blocked {
+                        features: vec![feature.to_string()],
+                    }),
+                    (None, Some(block)) => Ok(folded(&block.fold_frame, false)),
+                    (None, None) => Err(ModelError::UnsupportedEvents {
+                        events: vec![feature.to_string()],
+                    }),
+                },
+                _ => Err(ModelError::UnsupportedEvents {
+                    events: vec![feature.to_string()],
+                }),
+            }
+        }
+
+        /// Return the 3 slots of the built fold frame `frame`. `feature` is the feature that
+        /// needs it. A frame that is not built, or is stale, gives `Instructions`.
+        fn built_frame_slots(&self, feature: &str, frame: &str) -> Result<[usize; 3], ModelError> {
+            self.frame_slots
+                .get(frame)
+                .copied()
+                .filter(|slots| {
+                    !self.stale.contains(frame)
+                        && slots.iter().all(|&i| has_field(&self.snapshot, i))
+                })
+                .ok_or_else(|| ModelError::Instructions {
+                    feature: feature.to_string(),
+                    reason: format!("fold frame {frame} is not built; call update"),
+                })
         }
 
         /// Return the instructions of a fault. It solves nothing.
@@ -1024,6 +1162,8 @@ mod engine {
                 order: self.order[..recipe_features].to_vec(),
                 indices: self.indices.clone(),
                 fault_indices: self.fault_indices.clone(),
+                frame_slots: self.frame_slots.clone(),
+                folds: self.folds.clone(),
                 revisions: self.revisions.clone(),
                 boundaries: self.boundaries.clone(),
             };
@@ -1039,6 +1179,8 @@ mod engine {
             self.definition = self.committed.definition.clone();
             self.indices = self.committed.indices.clone();
             self.fault_indices = self.committed.fault_indices.clone();
+            self.frame_slots = self.committed.frame_slots.clone();
+            self.folds = self.committed.folds.clone();
             self.revisions = self.committed.revisions.clone();
             self.boundaries = self.committed.boundaries.clone();
             self.order = self.committed.order.clone();

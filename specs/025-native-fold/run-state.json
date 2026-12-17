@@ -44,7 +44,13 @@
     },
     {
       "wave": 7,
-      "base": "e26cbbeb"
+      "base": "e26cbbeb",
+      "commit": "e8561655",
+      "review": "pass"
+    },
+    {
+      "wave": 8,
+      "base": "e8561655"
     }
   ],
   "runs": {
@@ -283,10 +289,16 @@
         "model": "sonnet",
         "result": "pass"
       }
+    ],
+    "T032": [
+      {
+        "model": "sonnet",
+        "result": "pass (also removed the temporary allows in instructions/fold.rs and mod.rs, by orchestrator permission)"
+      }
     ]
   },
   "findings": {
-    "found": 24,
+    "found": 27,
     "rejected": 0,
     "dropped": 0,
     "fixed": 3,
@@ -309,7 +321,10 @@
       "T026: FoldKeys allow(dead_code) check after T027",
       "T026: no tests for no-data frame, frame with faults, P2 frame",
       "T029: buildable_foliation doc line badly joined",
-      "T005: check_element_block does not check key element against Rust row element"
+      "T005: check_element_block does not check key element against Rust row element",
+      "T027: with both fold_axis and av_fold_axis Python uses the mean lineation (av overwrites); plan D5 and code use fold_axis (report to maintainer)",
+      "T027: no unit tests for fault restore, Blocked frame block, fold block name, b2 buffer override of folded fold frame",
+      "T027: folded fold frame builds coordinate 0 tables twice (no wrong result)"
     ]
   },
   "pending_fixes": [

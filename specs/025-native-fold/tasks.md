@@ -346,7 +346,7 @@
   - Context: New file, base model `fold()` as `tests/fold_build.rs` (copy it). Tests `s6_*`: SC-006: edit of `s1` data gives `built == [s1, s0]`; a fold weight of `s0` gives `[s0]`; `g` data gives `[g]`. SC-007: one test for each edit of FR-011 (`fold_axis`, `av_fold_axis`, `limb_wl`, `limb_calculate_wavelength`, `limb_profile_type`, `axis_wl`, `axis_profile_type`, `fold_weights.*`, `invert_fold_norm`, `limb_profile`, `axis_profile`): `built == [s0]` and `fold_report("s0").limb.source` is `Fitted { .. }` (or `Supplied`). SC-008: `limb_profile` with `fold_axis`: `limb.source == Supplied`, `limb.svariogram == None`, and the job uses the supplied parameters. US3 scenario 4: change `fold_frame` of `s0` to a second frame `s3`: `s0` is solved again. Scenario 5: a fit `Err` (wavelength 0) after an edit gives `Instructions` naming `s0`; `fold_report("s0")` and the values are those before the edit.
     SC-009 stated part: a fault on `s1`: built order fault, `s1`, `s0`; a fault on `s0` only: the limb angles equal the angles of the raw data (OP1); a change of the fault displacement gives `built` with `s0`. Edits use `Edit::Data` and `set_key` (`src/edit.rs`).
 
-- [ ] T032 [US1] [M] Add the fold maps to the model and the bodies of `fold_instructions`, `fold_report`, `evaluate_fold_frame` (plan D5, D6).
+- [x] T032 [US1] [M] Add the fold maps to the model and the bodies of `fold_instructions`, `fold_report`, `evaluate_fold_frame` (plan D5, D6).
   - Files: `packages/loop_model_core/src/api.rs`
   - Needs: T027, T029
   - Wave: 8
