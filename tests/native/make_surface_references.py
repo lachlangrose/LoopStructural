@@ -10,7 +10,7 @@ Arrays of ``surfaces.npz``:
 * ``surface_names``: the names of the stratigraphic surfaces, then of the
   fault surfaces, in Python order. The case ``an_dipping_plane`` has 3 more
   surfaces of ``feature.surfaces(3)``.
-* ``v{i}``, ``t{i}``: vertices (float32) and triangles (int32) of surface i.
+* ``v{i}``, ``t{i}``: vertices (float64) and triangles (int32) of surface i.
 * ``feature{i}``, ``value{i}``: feature name (text) and isovalue (float).
 * ``nodes__<feature>``: values at the nodes of the surface grid, x fastest.
 * ``block_ids``: unit ids at the centres of 100 x 100 x 50 cells, x fastest.
@@ -202,7 +202,7 @@ def make_arrays(case: str) -> tuple[dict[str, np.ndarray], int]:
         "maximum": np.asarray(box.maximum, dtype=np.float64),
     }
     for i, (surface, feature, value) in enumerate(items):
-        arrays[f"v{i}"] = np.asarray(surface.vertices, dtype=np.float32)
+        arrays[f"v{i}"] = np.asarray(surface.vertices, dtype=np.float64)
         arrays[f"t{i}"] = np.asarray(surface.triangles, dtype=np.int32)
         arrays[f"feature{i}"] = np.array(feature, dtype=str)
         arrays[f"value{i}"] = np.array(value, dtype=np.float64)

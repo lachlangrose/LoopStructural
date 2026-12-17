@@ -185,14 +185,14 @@
   - Context: Cases: `an_flat_layers`, `an_dipping_plane`, `an_erosional_unconformity`, `ex_basic_4_multiple_groups`, `ex_basic_5_using_stratigraphic_column`, `an_fault_throw`, `an_fault_tip`, `ex_basic_6_unconformities_and_faults`, `ex_basic_7_fault_parameters_a`, `_b`, `_c`, `_d`, `ex_advanced_1_map_with_faults`, `ex_fault_1_fault_only`, `ex_fault_2_fault_network`, `an_fault_splay` (16 cases). For `an_dipping_plane` also store the 3 isosurfaces of `feature.surfaces(3)` (US3) as more `v{i}`/`t{i}` items. Load each `tests/model_golden/cases/<case>/recipe.yaml` (version 2) as `tests/native/make_recipe_model_fixtures.py` does, build with Python (no native build), then write with `np.savez_compressed`: `surface_names`; `v{i}` (float32 vertices), `t{i}` (int32), `feature{i}`, `value{i}` for each surface of `get_stratigraphic_surfaces()` then `get_fault_surfaces()` (Python order); `nodes__<feature>` = `feature.evaluate_value(bb.regular_grid(local=False, order='C'))` reshaped to `nsteps` (C order) and written x fastest (`.ravel(order='F')`), float32; `block_ids` = `model.evaluate_model` at the 100 x 100 x 50 cell centres `origin + (i + 0.5) * (maximum - origin) / n`, x fastest, int16; `nsteps`, `origin`, `maximum`.
     Option `--time <case>`: print the wall time of `get_stratigraphic_surfaces()` + `get_fault_surfaces()` with 1 thread (`OMP_NUM_THREADS=1`), for T019. Numpy docstrings, type hints, py39. Report the size of each file; if the total is above 50 MB, stop and report.
 
-- [ ] T022 [US1] [M] Put the stratigraphic and fault surfaces in Python order (plan Answers, "T015 findings"; FR-004).
+- [x] T022 [US1] [M] Put the stratigraphic and fault surfaces in Python order (plan Answers, "T015 findings"; FR-004).
   - Files: `packages/loop_model_core/src/api/engine/surfaces.rs`, `packages/loop_model_core/tests/surfaces_model.rs`
   - Needs: T013
   - Wave: 9
   - Done when: `cargo test --release --test surfaces_model` runs in `packages/loop_model_core` and passes.
   - Context: `stratigraphic_surfaces` iterates `history.groups.iter().rev()` and the units with `.rev()` (youngest group first, top unit first). Python order is the reverse: oldest group first (`history.groups` order, the last group is the youngest), and in a group the lowest unit first. Remove the two `.rev()` calls; keep the rest (the `units` filter, the `Skipped` entries in the same order). `fault_surfaces` with no list uses the build order (`self.order`); Python uses the order of the fault entries in the recipe (`self.recipe().model.features`, the fault entries in list order). Change it to the recipe order; a given list keeps its own order. Change the tests in `surfaces_model.rs` that assert the old order (near the comment "the youngest unit first", about line 635, and the fault order test near line 775) to the new order, and update their comments. Add no other change.
 
-- [ ] T023 [P] [US1] [M] Store the reference vertices as float64 and make the references again (plan Answers, "T015 findings").
+- [x] T023 [P] [US1] [M] Store the reference vertices as float64 and make the references again (plan Answers, "T015 findings").
   - Files: `tests/native/make_surface_references.py`, `tests/model_golden/cases/*/surfaces.npz`
   - Needs: T014
   - Wave: 3

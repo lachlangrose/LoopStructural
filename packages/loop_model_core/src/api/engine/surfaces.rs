@@ -396,7 +396,8 @@ impl Model {
         Ok(result)
     }
 
-    /// Make the stratigraphic surfaces.
+    /// Make the stratigraphic surfaces, the oldest group first and the lowest unit of a group
+    /// first (the order of Python).
     ///
     /// Parameters
     /// ----------
@@ -428,12 +429,11 @@ impl Model {
             stale: Vec::new(),
         };
         let mut used = Vec::new();
-        for group in history.groups.iter().rev() {
+        for group in history.groups.iter() {
             let selected: Vec<_> = group
                 .units
                 .iter()
                 .enumerate()
-                .rev()
                 .filter(|(_, u)| units.is_none_or(|list| list.contains(&u.name)))
                 .collect();
             if selected.is_empty() {
@@ -484,7 +484,7 @@ impl Model {
         Ok(result)
     }
 
-    /// Make the fault surfaces.
+    /// Make the fault surfaces, in the order of the faults in the recipe (the order of Python).
     ///
     /// Parameters
     /// ----------
@@ -505,10 +505,13 @@ impl Model {
                 list.to_vec()
             }
             None => self
-                .order
+                .recipe()
+                .model
+                .features
                 .iter()
-                .filter(|n| self.is_fault(n))
-                .cloned()
+                .flatten()
+                .filter(|f| matches!(f, Feature::Fault(_)))
+                .map(|f| f.name().to_string())
                 .collect(),
         };
         let grid = self.surface_grid_of(nodes)?;

@@ -632,19 +632,19 @@ const UPPER_COLOUR: [i64; 4] = [255, 128, 0, 255];
 
 #[test]
 fn us1_flat_layers_give_one_base_surface_for_each_unit() {
-    // Expected: 2 surfaces, the youngest unit first. "upper" has its base at z = 500 and
+    // Expected: 2 surfaces, the lowest unit first (the order of Python). "upper" has its base at z = 500 and
     // "lower" at z = 200. Each plane crosses the 20 x 20 columns of the z edges one time:
     // 400 vertices and 2 x 19 x 19 = 722 triangles. Nothing is skipped or stale.
     let engine = built(&layers());
     let result = engine
         .stratigraphic_surfaces(None, false, None)
         .expect("surfaces");
-    assert_eq!(names(&result), texts(&["upper", "lower"]));
+    assert_eq!(names(&result), texts(&["lower", "upper"]));
     assert_clean(&result);
     assert_valid(&result);
     for (s, z, unit, colour) in [
-        (&result.surfaces[0], 500.0, "upper", UPPER_COLOUR),
-        (&result.surfaces[1], 200.0, "lower", LOWER_COLOUR),
+        (&result.surfaces[0], 200.0, "lower", LOWER_COLOUR),
+        (&result.surfaces[1], 500.0, "upper", UPPER_COLOUR),
     ] {
         assert_height(s, z, 1.0);
         assert_eq!(s.vertices.len(), 400, "{unit}");
@@ -700,7 +700,7 @@ fn us1_a_unit_list_gives_the_surfaces_of_these_units_only() {
 #[test]
 fn us1_a_group_cut_by_an_unconformity_ends_at_the_cut() {
     // The group "old" has values where x <= 500 only (the cover base is the plane x = 500).
-    // Expected: the surfaces "l2" (z = 300) and "l1" (z = 100) have all vertices at x <= 500.5
+    // Expected: the surfaces "l1" (z = 100) and "l2" (z = 300), in this order, have all vertices at x <= 500.5
     // and the largest x is at least 499.5. A surface that ends within one grid cell of the cut
     // (the x step is 52.6) would end at x = 473.7 and fail the second check.
     let engine = built(&unconformity_model());
@@ -708,9 +708,9 @@ fn us1_a_group_cut_by_an_unconformity_ends_at_the_cut() {
     let result = engine
         .stratigraphic_surfaces(Some(&list), false, None)
         .expect("surfaces");
-    assert_eq!(names(&result), texts(&["l2", "l1"]));
+    assert_eq!(names(&result), texts(&["l1", "l2"]));
     assert_valid(&result);
-    for (s, z) in [(&result.surfaces[0], 300.0), (&result.surfaces[1], 100.0)] {
+    for (s, z) in [(&result.surfaces[0], 100.0), (&result.surfaces[1], 300.0)] {
         assert_height(s, z, 1.0);
         let largest = s.vertices.iter().map(|v| v[0]).fold(f64::MIN, f64::max);
         assert!(largest <= 500.5, "{}: largest x is {largest}", s.name);
@@ -1273,8 +1273,8 @@ fn edge_a_blocked_feature_gives_an_error_for_a_named_request_and_skips_for_all()
 #[test]
 fn edge_a_blocked_group_skips_all_its_units_and_blocks_the_block_model() {
     // The group function "A" is blocked. Expected:
-    // - stratigraphic_surfaces(all) gives no surface and 2 skipped entries, "upper" then
-    //   "lower", feature "A", reason Blocked;
+    // - stratigraphic_surfaces(all) gives no surface and 2 skipped entries, "lower" then
+    //   "upper", feature "A", reason Blocked;
     // - isosurfaces("A") and block_model give Blocked with ["A"].
     let mut engine = engine(&blocked_group_model());
     let report = engine.update().expect("update");
@@ -1294,12 +1294,12 @@ fn edge_a_blocked_group_skips_all_its_units_and_blocks_the_block_model() {
         vec![
             (
                 "A".to_string(),
-                Some("upper".to_string()),
+                Some("lower".to_string()),
                 SkipReason::Blocked
             ),
             (
                 "A".to_string(),
-                Some("lower".to_string()),
+                Some("upper".to_string()),
                 SkipReason::Blocked
             ),
         ]
