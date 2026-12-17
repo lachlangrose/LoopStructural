@@ -1,0 +1,97 @@
+case,f0,n_headings,option,error_median,error_p95,leak_p95,angle_to_own_f0_max,reversed,weak_heading
+similar,exact,6,grad f1 (now),44.5014,98.3704,17.8674,49.6555,0.07045,0
+similar,exact,6,"grad f1, projected",43.2306,98.5811,1.13687e-14,4.26326e-14,0.07045,0.00055
+similar,exact,6,"constant heading, projected",1.96227,6.47579,2.55795e-14,9.09495e-14,0,0.0176
+similar,exact,6,fitted vector,27.8589,84.5544,76.3241,88.1299,0.0423,0
+similar,exact,6,"fitted vector, projected",5.79083,60.9329,3.97904e-14,5.99698e-13,0.0423,0.03945
+similar,exact,6,axis and pitch,0,0,0,1.42109e-14,0,0
+similar,exact,20,grad f1 (now),24.4473,83.3451,30.43,70.8661,0.0401,0
+similar,exact,20,"grad f1, projected",20.6282,83.3071,1.42109e-14,5.96856e-14,0.0401,0.0003
+similar,exact,20,"constant heading, projected",1.27849,2.23907,1.98952e-14,5.40012e-14,0,0
+similar,exact,20,fitted vector,10.1339,37.2899,36.7807,55.6446,0,0
+similar,exact,20,"fitted vector, projected",3.29492,10.2735,1.42109e-14,3.69482e-14,0,0
+similar,exact,20,axis and pitch,0,0,0,1.42109e-14,0,0
+similar,fitted,6,grad f1 (now),42.6687,93.4041,14.8167,45.5746,0.04435,0
+similar,fitted,6,"grad f1, projected",41.2771,93.5842,4.15463,3.97904e-14,0.0447,0.0001
+similar,fitted,6,"constant heading, projected",2.69321,9.5381,6.31325,8.81073e-14,0,0.01695
+similar,fitted,6,fitted vector,27.8589,84.5544,76.3241,87.9305,0.0423,0
+similar,fitted,6,"fitted vector, projected",6.51989,61.2601,6.20579,7.27596e-13,0.0421,0.0374
+similar,fitted,6,axis and pitch,1.26546,6.33281,6.33281,1.42109e-14,0,0
+similar,fitted,20,grad f1 (now),24.6589,74.0652,29.951,64.7592,0.0285,0
+similar,fitted,20,"grad f1, projected",20.5532,71.2959,5.67087,3.69482e-14,0.02855,5e-05
+similar,fitted,20,"constant heading, projected",2.1285,6.51549,6.32194,5.11591e-14,0,0
+similar,fitted,20,fitted vector,10.1339,37.2899,36.7807,56.5249,0,0
+similar,fitted,20,"fitted vector, projected",4.21477,11.2028,6.2632,3.69482e-14,0,0
+similar,fitted,20,axis and pitch,1.26546,6.33281,6.33281,1.42109e-14,0,0
+concentric,exact,6,grad f1 (now),77.1242,109.356,10.4691,41.4868,0.33785,0
+concentric,exact,6,"grad f1, projected",77.0241,109.432,2.84217e-15,1.7053e-14,0.33785,0
+concentric,exact,6,"constant heading, projected",2.79035,89.833,5.96856e-14,1.43814e-12,0.05275,0.07835
+concentric,exact,6,fitted vector,12.0208,43.3218,42.0945,75.9211,0.0029,0
+concentric,exact,6,"fitted vector, projected",5.23727,12.2739,1.42109e-14,1.62004e-13,0.0029,0.00215
+concentric,exact,6,axis and pitch,0,0,0,1.42109e-14,0,0
+concentric,exact,20,grad f1 (now),26.9776,111.633,29.9428,76.3101,0.11265,0
+concentric,exact,20,"grad f1, projected",22.9921,113.987,1.42109e-14,7.38964e-14,0.11265,0.00065
+concentric,exact,20,"constant heading, projected",1.65329,44.6361,5.11591e-14,2.02078e-12,0.028,0.0662
+concentric,exact,20,fitted vector,5.64402,15.8135,14.0767,66.8588,0,0
+concentric,exact,20,"fitted vector, projected",3.00007,9.20363,1.42109e-14,3.97904e-14,0,5e-05
+concentric,exact,20,axis and pitch,0,0,0,1.42109e-14,0,0
+concentric,fitted,6,grad f1 (now),49.579,87.0671,12.9744,56.3738,0.03465,0
+concentric,fitted,6,"grad f1, projected",49.3177,87.0832,2.89377,2.84217e-14,0.03465,0
+concentric,fitted,6,"constant heading, projected",3.07081,86.5086,3.52237,1.51488e-12,0.05115,0.0742
+concentric,fitted,6,fitted vector,12.0208,43.3218,42.0945,69.6353,0.0029,0
+concentric,fitted,6,"fitted vector, projected",5.44516,12.753,3.4958,2.04636e-13,0.0011,0.0025
+concentric,fitted,6,axis and pitch,0.55721,3.59861,3.59861,1.42109e-14,0,0
+concentric,fitted,20,grad f1 (now),23.9222,95.8001,24.4252,71.566,0.0585,0
+concentric,fitted,20,"grad f1, projected",21.4913,96.699,3.32981,7.38964e-14,0.0585,0.0005
+concentric,fitted,20,"constant heading, projected",1.94555,44.6577,3.54123,2.88196e-12,0.02235,0.0603
+concentric,fitted,20,fitted vector,5.64402,15.8135,14.0767,49.443,0,0
+concentric,fitted,20,"fitted vector, projected",3.28033,10.0548,3.59448,2.84217e-14,0,0
+concentric,fitted,20,axis and pitch,0.55721,3.59861,3.59861,1.42109e-14,0,0
+full ring,exact,6,grad f1 (now),89.8001,104.604,5.17357,32.433,0.469872,0
+full ring,exact,6,"grad f1, projected",89.8002,104.647,0,1.42109e-14,0.469872,0
+full ring,exact,6,"constant heading, projected",92.5835,174.485,6.25278e-14,1.45235e-12,0.498823,0.0652642
+full ring,exact,6,fitted vector,15.4432,50.4896,43.887,83.4533,0.0156273,0
+full ring,exact,6,"fitted vector, projected",5.13714,21.5288,1.42109e-14,1.22213e-13,0.0156273,0.00225394
+full ring,exact,6,axis and pitch,0,0,0,1.42109e-14,0,0
+full ring,exact,20,grad f1 (now),51.6026,158.693,37.7287,85.099,0.313899,0
+full ring,exact,20,"grad f1, projected",49.3164,163.021,1.42109e-14,1.33582e-13,0.313899,0.00130228
+full ring,exact,20,"constant heading, projected",105.303,172.223,5.40012e-14,7.56017e-13,0.50273,0.0651139
+full ring,exact,20,fitted vector,6.77442,27.435,25.6667,80.9088,0.00781367,0
+full ring,exact,20,"fitted vector, projected",3.61552,9.92791,1.42109e-14,7.95808e-14,0.00781367,0.00190333
+full ring,exact,20,axis and pitch,0,0,0,1.42109e-14,0,0
+full ring,fitted,6,grad f1 (now),88.9427,110.348,7.66427,47.6166,0.444578,0
+full ring,fitted,6,"grad f1, projected",88.947,110.373,1.93965,1.7053e-14,0.444077,0
+full ring,fitted,6,"constant heading, projected",90.3058,174.409,2.36395,2.62332e-12,0.498773,0.0667668
+full ring,fitted,6,fitted vector,15.4432,50.4896,43.887,86.9347,0.0156273,0
+full ring,fitted,6,"fitted vector, projected",5.3183,21.9138,2.37974,4.20641e-13,0.0155773,0.00190333
+full ring,fitted,6,axis and pitch,0.592447,2.43289,2.43289,1.42109e-14,0,0
+full ring,fitted,20,grad f1 (now),58.6169,160.207,39.1879,85.695,0.31991,0
+full ring,fitted,20,"grad f1, projected",56.782,163.962,2.33112,6.36646e-13,0.32026,0.00140245
+full ring,fitted,20,"constant heading, projected",101.044,172.137,2.40706,1.84173e-12,0.502079,0.0647132
+full ring,fitted,20,fitted vector,6.77442,27.435,25.6667,84.3411,0.00781367,0
+full ring,fitted,20,"fitted vector, projected",3.79941,10.1071,2.40884,1.27898e-13,0.00756324,0.0012021
+full ring,fitted,20,axis and pitch,0.592447,2.43289,2.43289,1.42109e-14,0,0
+curved,exact,6,grad f1 (now),13.6932,28.9114,3.9139,14.0141,0,0
+curved,exact,6,"grad f1, projected",13.5304,28.8955,1.15108e-14,1.42109e-14,0,0
+curved,exact,6,"constant heading, projected",2.71637,10.7589,1.42109e-14,2.84217e-14,0,0
+curved,exact,6,fitted vector,8.23208,19.9542,16.1394,28.8246,0,0
+curved,exact,6,"fitted vector, projected",5.38453,14.2167,1.42109e-14,1.42109e-14,0,0
+curved,exact,6,axis and pitch,0,8.53774e-07,1.42109e-14,1.42109e-14,0,0
+curved,exact,20,grad f1 (now),10.1159,26.023,5.84545,28.1113,0,0
+curved,exact,20,"grad f1, projected",9.73063,25.7195,1.42109e-14,1.42109e-14,0,0
+curved,exact,20,"constant heading, projected",2.66281,11.2258,1.42109e-14,2.55795e-14,0,0
+curved,exact,20,fitted vector,4.89379,12.4367,10.4461,21.3694,0,0
+curved,exact,20,"fitted vector, projected",2.80716,8.43877,1.42109e-14,1.42109e-14,0,0
+curved,exact,20,axis and pitch,0,8.53774e-07,1.42109e-14,1.42109e-14,0,0
+curved,fitted,6,grad f1 (now),12.4258,26.2608,4.98115,14.0694,0,0
+curved,fitted,6,"grad f1, projected",12.2214,26.2382,2.41564,1.42109e-14,0,0
+curved,fitted,6,"constant heading, projected",2.99874,10.3654,2.36655,2.84217e-14,0,0
+curved,fitted,6,fitted vector,8.23208,19.9542,16.1394,26.6586,0,0
+curved,fitted,6,"fitted vector, projected",5.52073,14.2741,2.45245,1.7053e-14,0,0
+curved,fitted,6,axis and pitch,0.741574,2.49481,2.49452,1.42109e-14,0,0
+curved,fitted,20,grad f1 (now),9.98505,24.6144,6.74713,26.0696,0,0
+curved,fitted,20,"grad f1, projected",9.48239,24.3339,2.50496,1.42109e-14,0,0
+curved,fitted,20,"constant heading, projected",2.91073,10.7406,2.35918,2.84217e-14,0,0
+curved,fitted,20,fitted vector,4.89379,12.4367,10.4461,19.1644,0,0
+curved,fitted,20,"fitted vector, projected",3.08914,8.67838,2.47345,1.42109e-14,0,0
+curved,fitted,20,axis and pitch,0.741574,2.49481,2.49452,1.42109e-14,0,0

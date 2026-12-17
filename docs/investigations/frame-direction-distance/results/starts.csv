@@ -1,0 +1,34 @@
+case,centre,start,method,no_T,r,offset_rms,offset_max,T_range,reached,left the box,too long,no t
+curved,0 0 0,plane normal to t at the centre,b: trace,0.004,0.988906,0.80251,3.32581,25.7059,0.996,0.004,0,0
+curved,0 0 0,n0 lines through the t2 line,b: trace,0.00725,1,3.84996e-07,2.73815e-06,25.7059,0.99275,0.00725,0,0
+curved,0 0 0,plane normal to t at the centre,c: upwind,0.04175,0.990027,0.766174,3.21118,25.7059,,,,
+curved,0 0 0,plane normal to t at the centre,a: FDI,0,0.988785,0.808634,3.2769,25.7059,,,,
+curved,0 0 0,"1 point, T = 0",a: FDI,0,0.577039,7.41184,20.3823,25.7059,,,,
+curved,0 0 0,"1 point, T = 0 and grad T = t",a: FDI,0,0.987647,0.849567,3.81225,25.7059,,,,
+curved,0 0 0,plane normal to t at the centre,a: P1,0,0.988747,0.809264,3.20626,25.7059,,,,
+curved,0 0 0,"1 point, T = 0",a: P1,0,0.57704,7.41182,20.3823,25.7059,,,,
+curved,0 0 0,"1 point, T = 0 and grad T = t",a: P1,0,0.983238,0.991122,3.82191,25.7059,,,,
+similar,6 1 -1.12,plane normal to t at the centre,b: trace,0.18725,0.939739,1.34067,4.216,13.5973,0.81275,0.18725,0,0
+similar,6 1 -1.12,plane normal to t at the centre,c: upwind,0.34325,0.966331,0.961477,3.48766,13.5973,,,,
+similar,6 1 -1.12,plane normal to t at the centre,a: FDI,0,0.91632,1.76555,6.01392,13.5973,,,,
+similar,6 1 -1.12,"1 point, T = 0",a: FDI,0,0.99488,0.412422,0.964131,13.5973,,,,
+similar,6 1 -1.12,"1 point, T = 0 and grad T = t",a: FDI,0,0.988534,0.633474,1.44194,13.5973,,,,
+similar,6 1 -1.12,plane normal to t at the centre,a: P1,0,0.904905,1.91529,6.6314,13.5973,,,,
+similar,6 1 -1.12,"1 point, T = 0",a: P1,0,0.991779,0.523929,1.16315,13.5973,,,,
+similar,6 1 -1.12,"1 point, T = 0 and grad T = t",a: P1,0,0.987146,0.664182,1.45996,13.5973,,,,
+similar,8.75 1 1.07,plane normal to t at the centre,b: trace,0.21175,0.996119,0.364956,1.09541,13.5973,0.78825,0.21175,0,0
+similar,8.75 1 1.07,plane normal to t at the centre,c: upwind,0.297,0.996963,0.326086,1.03061,13.5973,,,,
+similar,8.75 1 1.07,plane normal to t at the centre,a: FDI,0,0.996594,0.339532,1.11286,13.5973,,,,
+similar,8.75 1 1.07,"1 point, T = 0",a: FDI,0,0.99488,0.411225,0.956022,13.5973,,,,
+similar,8.75 1 1.07,"1 point, T = 0 and grad T = t",a: FDI,0,0.998431,0.243414,0.708714,13.5973,,,,
+similar,8.75 1 1.07,plane normal to t at the centre,a: P1,0,0.995732,0.375529,1.1078,13.5973,,,,
+similar,8.75 1 1.07,"1 point, T = 0",a: P1,0,0.991779,0.524816,1.16924,13.5973,,,,
+similar,8.75 1 1.07,"1 point, T = 0 and grad T = t",a: P1,0,0.994541,0.430305,1.03353,13.5973,,,,
+concentric,2.5 1 2.5,plane normal to t at the centre,b: trace,0.07175,1,0.000148263,0.00552857,16.6389,0.92825,0.07175,0,0
+concentric,2.5 1 2.5,plane normal to t at the centre,c: upwind,0.1265,0.999233,0.260789,0.812175,16.6389,,,,
+concentric,2.5 1 2.5,plane normal to t at the centre,a: FDI,0,0.999967,0.0433912,0.343796,16.6389,,,,
+concentric,2.5 1 2.5,"1 point, T = 0",a: FDI,0,0.951085,1.41905,3.63115,16.6389,,,,
+concentric,2.5 1 2.5,"1 point, T = 0 and grad T = t",a: FDI,0,0.987196,0.688931,1.90737,16.6389,,,,
+concentric,2.5 1 2.5,plane normal to t at the centre,a: P1,0,0.999832,0.0814284,0.872879,16.6389,,,,
+concentric,2.5 1 2.5,"1 point, T = 0",a: P1,0,0.95097,1.42114,3.80944,16.6389,,,,
+concentric,2.5 1 2.5,"1 point, T = 0 and grad T = t",a: P1,0,0.997914,0.314133,1.47422,16.6389,,,,

@@ -1,0 +1,11 @@
+start,method,no_T_where_reached,T_where_not_reached,wrong_where_reached,wrong_within_60_deg_of_cut,wrong_elsewhere,wrong_and_flagged,right_and_flagged
+"theta = 0, all r",b: trace grid nodes,0.00793801,0.0169252,0.015687,0.0471056,0,1,0.0106219
+"theta = 0, all r",c: upwind,0.013419,0.0437236,0.014931,0.0448354,0,1,0.0580046
+"theta = 0, all r",a: FDI,0,1,0.828388,0.992622,0.746387,0.927141,1
+"theta = 0, all r",a: P1,0,1,0.832735,0.992622,0.752905,0.907331,1
+"theta = 0, all r","a: FDI, no rows at the cut",0,1,0.106029,0.318388,0,1,0.0779555
+"theta = 0, r < 3",b: trace grid nodes,0.143994,0,0.0195369,0.062069,0,1,0.032872
+"theta = 0, r < 3",c: upwind,0.220695,0,0.0166425,0.0528736,0,1,0.210626
+"theta = 0, r < 3",a: FDI,0,1,0.664978,0.970115,0.524815,0.927141,1
+"theta = 0, r < 3",a: P1,0,1,0.665702,0.970115,0.525871,0.907331,1
+"theta = 0, r < 3","a: FDI, no rows at the cut",0,1,0.0824891,0.262069,0,1,0.271545

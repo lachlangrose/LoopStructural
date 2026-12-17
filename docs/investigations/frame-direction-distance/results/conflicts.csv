@@ -1,0 +1,31 @@
+start,error,indicator,found_first,wrong_value,largest_good_value
+plane x = constant,0.5,residual of the value,0.85,0.127437,0.0642745
+plane x = constant,0.5,rate at the value,0.45,0.115474,0.105381
+plane x = constant,0.5,leave one out,0.8,0.476742,0.300759
+plane x = constant,0.5,"path length, constant offset",1,0.500055,0.00037546
+plane x = constant,0.5,"path length, offset linear in f0",1,0.500024,0.000367216
+plane x = constant,1,residual of the value,0.85,0.260065,0.121818
+plane x = constant,1,rate at the value,0.6,0.235947,0.171863
+plane x = constant,1,leave one out,0.9,0.976742,0.517486
+plane x = constant,1,"path length, constant offset",1,1.00006,0.00037546
+plane x = constant,1,"path length, offset linear in f0",1,1.00002,0.000367216
+plane x = constant,2,residual of the value,0.85,0.525322,0.237776
+plane x = constant,2,rate at the value,0.55,0.476893,0.317808
+plane x = constant,2,leave one out,0.9,1.97674,0.978279
+plane x = constant,2,"path length, constant offset",1,2.00006,0.00037546
+plane x = constant,2,"path length, offset linear in f0",1,2.00002,0.000367216
+"oblique, not known",0.5,residual of the value,0.95,0.138119,0.0573654
+"oblique, not known",0.5,rate at the value,0.45,0.139955,0.118541
+"oblique, not known",0.5,leave one out,1,0.527887,0.226448
+"oblique, not known",0.5,"path length, constant offset",0.2,0.793666,1.00999
+"oblique, not known",0.5,"path length, offset linear in f0",1,0.500024,0.000367216
+"oblique, not known",1,residual of the value,0.9,0.270747,0.114827
+"oblique, not known",1,rate at the value,0.6,0.259543,0.164542
+"oblique, not known",1,leave one out,1,1.02789,0.447674
+"oblique, not known",1,"path length, constant offset",0.75,1.29316,1.01049
+"oblique, not known",1,"path length, offset linear in f0",1,1.00002,0.000367216
+"oblique, not known",2,residual of the value,0.85,0.536004,0.230802
+"oblique, not known",2,rate at the value,0.55,0.500376,0.305105
+"oblique, not known",2,leave one out,0.95,2.02789,0.903288
+"oblique, not known",2,"path length, constant offset",1,2.29316,1.01049
+"oblique, not known",2,"path length, offset linear in f0",1,2.00002,0.000367216

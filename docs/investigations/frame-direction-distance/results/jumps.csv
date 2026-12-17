@@ -1,0 +1,19 @@
+case,method,cell,ratio_p99,ratio_p99.9,max_jump
+concentric,"b: Euler, 1/2 cell",0.5,6.2949,20.9165,0.0532255
+concentric,"b: RK4, 1/2 cell",0.5,4.61115,11.3356,0.0264993
+concentric,"b: RK4, 1/8 cell",0.5,3.01992,5.33182,0.00867381
+concentric,b: trace grid nodes,0.5,1.58819,1.74651,0.00185074
+concentric,c: upwind,0.5,1.56415,1.72593,0.00186545
+concentric,a: FDI,0.5,1.55643,1.71444,0.0017968
+similar,"b: Euler, 1/2 cell",0.5,14.0317,56.0704,0.0813366
+similar,"b: RK4, 1/2 cell",0.5,15.2618,36.0456,0.050603
+similar,"b: RK4, 1/8 cell",0.5,7.28686,11.4327,0.0168267
+similar,b: trace grid nodes,0.5,1.47146,1.63836,0.00169316
+similar,c: upwind,0.5,1.48488,1.68304,0.00173612
+similar,a: FDI,0.5,1.44421,1.6445,0.00168465
+curved,"b: Euler, 1/2 cell",2,1.01185,3.04343,0.068818
+curved,"b: RK4, 1/2 cell",2,1.01289,6.32683,0.0200917
+curved,"b: RK4, 1/8 cell",2,1.02787,3.97505,0.0110593
+curved,b: trace grid nodes,2,1.05937,1.19275,0.00129373
+curved,c: upwind,2,1.07885,1.20306,0.00134375
+curved,a: FDI,2,1.05335,1.1807,0.00126988
