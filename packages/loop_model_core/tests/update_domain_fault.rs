@@ -722,3 +722,33 @@ fn s5_a_fields_file_with_no_regions_key_sets_the_frame_from_the_loaded_fields() 
     }
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn s5_a_holder_whose_region_source_is_not_loaded_stays_stale() {
+    let mut engine = engine(&story(false));
+    engine.update().expect("first update");
+    let dir = temp_dir("s5_source_not_loaded");
+    let path = dir.join("model.json");
+    engine.save_with_fields(&path).expect("save with fields");
+
+    // Write the fields again with no field of D and no `regions` key. F has a region on D with
+    // no point and no vector, so F has no frame and its source is not loaded.
+    let text = std::fs::read_to_string(&path).expect("recipe text");
+    let digest = loop_model_core::recipe_digest(&text, true).expect("digest");
+    let fields_path = path.with_file_name("model.fields.npz");
+    let fields = loop_model_core::load_solved_fields(&fields_path, &digest).expect("fields file");
+    let kept: Vec<_> = fields
+        .fields
+        .iter()
+        .filter(|f| f.name != "D")
+        .cloned()
+        .collect();
+    assert!(kept.len() < fields.fields.len(), "D has a field");
+    loop_model_core::write_solved_fields(&fields_path, &digest, &kept, &fields.folds)
+        .expect("write fields");
+
+    let loaded = load_fields(&path);
+    let stale = loaded.stale();
+    assert!(stale.iter().any(|n| n == "F"), "F is stale: {stale:?}");
+    let _ = std::fs::remove_dir_all(&dir);
+}

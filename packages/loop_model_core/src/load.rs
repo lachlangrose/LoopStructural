@@ -940,7 +940,12 @@ pub(crate) fn model_from_fields(
                     .iter()
                     .flatten()
                     .all(|n| fault_indices.contains_key(n));
-                if blocked.contains(name) || !faults_loaded {
+                // Each region source must be loaded, else the feature stays stale.
+                let regions = entry.map_or(&[][..], |f| f.cuts_and_regions().1);
+                if blocked.contains(name)
+                    || !faults_loaded
+                    || !regions_loaded(Some(regions), &indices)
+                {
                     continue;
                 }
                 let Some(field) = field(name)
@@ -1022,8 +1027,14 @@ pub(crate) fn model_from_fields(
                 continue;
             }
             let saved = fields.regions.get(name).and_then(|m| m.get(&i));
+            let source_loaded = entry
+                .feature
+                .as_ref()
+                .is_some_and(|s| indices.contains_key(s));
             let frame = match saved {
                 Some(frame) => *frame,
+                // `apply_extents_framed` drops a holder that has no frame.
+                None if !source_loaded => continue,
                 None => region_frame(def, &model, &indices, &fault_indices, name, i, entry)?,
             };
             found.insert(i, frame);

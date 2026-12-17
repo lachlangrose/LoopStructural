@@ -1595,8 +1595,11 @@ mod engine {
                 }
                 // A blocked or removed holder, and a holder with no field, has no frames. Thus
                 // a save writes no frame that is out of date.
-                self.region_frames
-                    .retain(|n, _| holders.contains(n) || fault_indices.contains_key(n));
+                self.region_frames.retain(|n, _| {
+                    let slot = indices.get(n);
+                    (holders.contains(n) || fault_indices.contains_key(n))
+                        && slot.is_some_and(|&i| has_field(&model, i))
+                });
                 refresh_faults_framed(
                     &recipe,
                     &names,

@@ -44,6 +44,12 @@
     {
       "wave": 7,
       "base": "b08acec03f0c0d9867420f07812ef6dedb85933f",
+      "commit": "d16afb8df2e2dafed0cba7fbab6c01d7fa778322",
+      "review": "changes needed (1 major, 1 minor): both fixed by T015 run 2"
+    },
+    {
+      "wave": 8,
+      "base": null,
       "commit": null,
       "review": null
     }
@@ -159,6 +165,10 @@
       {
         "model": "sonnet",
         "result": "pass (dead-code wrappers made cfg(test) by orchestrator)"
+      },
+      {
+        "model": "sonnet",
+        "result": "pass (review fix: load leaves a holder with an unloaded source stale)"
       }
     ],
     "T019": [
@@ -178,7 +188,7 @@
     "found": 6,
     "rejected": 0,
     "dropped": 0,
-    "fixed": 0,
+    "fixed": 2,
     "open_minor": [
       "wave 2: mesh/field.rs value_extended clamp can panic if an axis extent < 2 x shrink (use shrink.min(extent/2))",
       "wave 3: make_instruction_fixtures.py import move unrelated to T018",
