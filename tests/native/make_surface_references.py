@@ -234,7 +234,10 @@ def write_case(case: str) -> tuple[pathlib.Path, int]:
 
 
 def time_case(case: str) -> float:
-    """Measure the surface build time of one case.
+    """Measure the surface build time of one case on a grid of 100 x 100 x 50 nodes.
+
+    The model is built first. The grid is then set to 100 x 100 x 50 nodes.
+    The timer starts after the grid is set.
 
     Parameters
     ----------
@@ -247,6 +250,8 @@ def time_case(case: str) -> float:
         Wall time in seconds of the stratigraphic and fault surfaces.
     """
     model = build_model(case)
+    # Set the grid of the timing run. The build is not timed.
+    model.bounding_box.nsteps = np.array([100, 100, 50])
     start = time.perf_counter()
     model.get_stratigraphic_surfaces()
     model.get_fault_surfaces()
@@ -271,7 +276,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--time", choices=CASES, metavar="CASE", help="print the surface time")
     args = parser.parse_args(argv)
     if args.time:
-        print(f"{args.time}: {time_case(args.time):.3f} s (1 thread)")
+        print(f"{args.time}: {time_case(args.time):.3f} s (1 thread, 100 x 100 x 50 nodes)")
         return 0
     total = 0
     for case in [args.case] if args.case else CASES:
