@@ -73,14 +73,14 @@
 
 ## Phase 3: Engine tests (stories 2 and 6)
 
-- [ ] T004 [US6] [M] Test: progress events and cancel in the engine (plan D1, SC-011).
+- [x] T004 [US6] [M] Test: progress events and cancel in the engine (plan D1, SC-011).
   - Files: `packages/loop_model_core/tests/engine_progress.rs`
   - Needs: T002
   - Wave: 3
   - Done when: `cargo test --release --test engine_progress` (in `packages/loop_model_core`) compiles and fails (no `update_with` yet: write the test against `Model::update_with(&mut self, UpdateControl) -> Result<UpdateReport, ModelError>`, and expect compile errors until T006), then passes after T006, serial and `--features parallel`.
   - Context: Tests of plan D1: `progress_has_a_start_and_an_end_for_each_solve`, `cancel_before_the_second_solve_keeps_the_edits_and_the_snapshot`, `a_cancel_flag_set_before_the_update_is_cleared`, `update_and_update_with_default_give_the_same_report`. Use the version 3 golden recipes through `tests/common/v3.rs` (see how `tests/update_fault.rs` loads `ex_basic_6_unconformities_and_faults`; factory `loop_interpolation_core::StandardFactory`, `threads: 1`). SC-011: a model with at least 5 features (`ex_basic_6_unconformities_and_faults` or `ex_advanced_1_map_with_faults`); make a data edit (`Edit::Data` that adds one value row to a foliation) before the update; the progress function sets the flag at the first `End`; expect `Err(ModelError::Cancelled { .. })`; `stale()` equal to the list before the update; `evaluate_feature` at 10 fixed points equal (NaN = NaN) to the values before; the edit is still in `recipe()`; a second `update()` succeeds and equals (same thread count) an update with no cancel on a second model with the same edit. Compare solved values only between runs with 1 thread.
 
-- [ ] T005 [US2] [P] [M] Test: edits from JSON and the report JSON (plan D4, D5).
+- [x] T005 [US2] [P] [M] Test: edits from JSON and the report JSON (plan D4, D5).
   - Files: `packages/loop_model_core/tests/edit_json.rs`
   - Needs: T002
   - Wave: 3

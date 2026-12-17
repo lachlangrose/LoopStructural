@@ -8,8 +8,14 @@
     {
       "wave": 1,
       "base": "350d535d",
-      "commit": null,
+      "commit": "a7ce3095",
       "review": "skipped: documents only"
+    },
+    {
+      "wave": 2,
+      "base": "a7ce3095",
+      "commit": "1e3aa3b7",
+      "review": "pass"
     }
   ],
   "runs": {
@@ -18,13 +24,27 @@
         "model": "sonnet",
         "result": "pass"
       }
+    ],
+    "T002": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T003": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
     ]
   },
   "findings": {
-    "found": 0,
+    "found": 1,
     "rejected": 0,
     "dropped": 0,
     "fixed": 0,
-    "open_minor": []
+    "open_minor": [
+      "wave 2: convert_file returns notes only on success; a fields-copy error hides the notes (src/convert.rs convert_file)"
+    ]
   }
 }
