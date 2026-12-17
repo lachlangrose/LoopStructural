@@ -4,8 +4,8 @@
 
 ## Conditions
 
-- Commit: `6877039e48c1aa5c1e19e33a14027329777100e7` plus the test fix commit (the orchestrator
-  commits it) (branch `feat/025-native-fold`, HEAD after the end review). Date: 2026-12-17. The base is `f2eb962dbb94a70bdaaccd6d3a14eff1e450a7ea`
+- Commit: `6877039e48c1aa5c1e19e33a14027329777100e7` plus the test fix commit `e4fbbe31`
+  (a test file and docs only) (branch `feat/025-native-fold`, HEAD after the end review). Date: 2026-12-17. The base is `f2eb962dbb94a70bdaaccd6d3a14eff1e450a7ea`
   (`baseline.md`).
 - Every number below comes from a run of this task on this commit. No older result is copied,
   except the numbers that are marked "from T007" and "from T042" (they are the old/new
