@@ -59,7 +59,7 @@
     `check()`: each array length = count x `components` (vertex count, triangle count or cell count, or 1 for `Object`); each triangle index < vertex count; `components >= 1`; a value map only on `Integer`. Unit tests in `object.rs` for each rule.
     `xml_write.rs`: the signatures of plan D2 (`write_vtp`, `write_vti`, `write_object`, `WriteWarning`, `WriteError`) with bodies that return `Err(WriteError("not built".into()))`. Numpy-style doc comments on all public items.
 
-- [ ] T003 [P] [US5] [M] Test: VTK XML writer and a test-only reader (FR-019, SC-014).
+- [x] T003 [P] [US5] [M] Test: VTK XML writer and a test-only reader (FR-019, SC-014).
   - Files: `packages/loop_io_core/tests/common/read.rs`, `packages/loop_io_core/tests/vtk_write.rs`
   - Needs: T002
   - Wave: 3
@@ -68,7 +68,7 @@
     Tests: a surface of 4 vertices and 2 triangles with `normals` (3 components), a vertex float array and a cell integer array: write, read, equal (coordinates exactly, `{v:?}` round trip); NaN stays NaN. A block model 3 x 2 x 2 with `unit_id` (value map) and a float cell array: origin, spacing, extent, values x fastest. Each write gives exactly 1 `WriteWarning`; its `left_out` names `value map`, `colour` and `object name` when present, and `frame` for a block model with a frame. A surface whose `check()` fails gives `WriteError` and writes 0 bytes. `write_object` adds `.vtp`/`.vti`.
     SC-014: a test that reads `packages/loop_io_core/Cargo.toml` and asserts that `[dependencies]` is empty.
 
-- [ ] T004 [US5] [M] Write the VTK XML writer (plan D2).
+- [x] T004 [US5] [M] Write the VTK XML writer (plan D2).
   - Files: `packages/loop_io_core/src/vtk/xml_write.rs`
   - Needs: T003
   - Wave: 4
@@ -77,7 +77,7 @@
     PolyData: `<Piece NumberOfPoints NumberOfVerts="0" NumberOfLines="0" NumberOfStrips="0" NumberOfPolys>`, `Points` (Float64, 3), `Polys` (`connectivity`, `offsets` Int64), `PointData Normals="normals"` when the array exists. ImageData: `<ImageData WholeExtent="0 nx 0 ny 0 nz" Origin Spacing>` and `<Piece Extent=...>`, `CellData`. Float → Float64, Integer → Int64. Object arrays, text arrays and value maps are not written.
     One `WriteWarning { object: name, left_out }` for each write; `left_out` in this order when present: `value map`, `colour` (and the names of other object arrays), `text arrays`, `object name` (always), `frame`. `Display`: `"<object>: the VTK XML file does not hold <list>; they are left out"`. Call `check()` first.
 
-- [ ] T005 [Found] [M] Add the surface module, the types and the stubs to `loop_model_core` (plan D3 to D10).
+- [x] T005 [Found] [M] Add the surface module, the types and the stubs to `loop_model_core` (plan D3 to D10).
   - Files: `packages/loop_model_core/Cargo.toml`, `packages/loop_model_core/src/lib.rs`, `packages/loop_model_core/src/surfaces/mod.rs`, `packages/loop_model_core/src/surfaces/table.rs`, `packages/loop_model_core/src/surfaces/kernel.rs`, `packages/loop_model_core/src/surfaces/grid.rs`, `packages/loop_model_core/src/surfaces/clip.rs`, `packages/loop_model_core/src/surfaces/report.rs`, `packages/loop_model_core/src/api.rs`, `packages/loop_model_core/src/api/engine/surfaces.rs`, `packages/loop_model_core/src/fault/region.rs`, `packages/loop_model_core/src/fault/restore.rs`, `packages/loop_model_core/src/model/eval.rs`
   - Needs: T002
   - Wave: 3

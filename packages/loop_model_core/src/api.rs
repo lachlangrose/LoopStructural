@@ -62,6 +62,8 @@ pub use engine::Model;
 
 #[cfg(feature = "recipe")]
 mod engine {
+    mod surfaces;
+
     use super::{FeatureCallback, JobSource, LoadOptions, UpdateReport};
     use crate::data::PreparedData;
     use crate::definition::{BoundaryValues, Definition};

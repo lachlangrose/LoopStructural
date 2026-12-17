@@ -20,6 +20,18 @@ impl ModelSnapshot {
         f.field.value(q)
     }
 
+    /// Value of `f` at `p` with no region applied (the uncut value).
+    pub fn feature_value_uncut(
+        &self,
+        f: &Feature,
+        p: [f64; 3],
+        sides: &[Side],
+        restored: &[bool],
+    ) -> f64 {
+        let q = self.chain.restore(&f.order, p, false, sides, restored);
+        f.field.value(q)
+    }
+
     /// True if all regions of `f` contain the unrestored point `p`.
     fn in_regions(&self, f: &Feature, p: [f64; 3], sides: &[Side], restored: &[bool]) -> bool {
         f.regions

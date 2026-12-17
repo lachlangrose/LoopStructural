@@ -9,6 +9,7 @@ crate-type = ["rlib"]
 
 [dependencies]
 loop-common-core.workspace = true
+loop-io-core.workspace = true
 loop-interpolation-core = { workspace = true, optional = true }
 rayon = { workspace = true, optional = true }
 serde = { version = "1", features = ["derive"], optional = true }

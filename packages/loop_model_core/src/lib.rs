@@ -35,6 +35,7 @@ pub mod recipe;
 pub mod relations;
 #[cfg(feature = "recipe")]
 mod save;
+pub mod surfaces;
 #[cfg(all(test, feature = "recipe"))]
 mod test_v3;
 
@@ -75,3 +76,6 @@ pub use observations::{
 pub use recipe::Recipe;
 #[cfg(feature = "recipe")]
 pub use relations::{Event, EventKind, Relationship};
+pub use surfaces::{
+    BlockModelRequest, BlockModelResult, Isovalues, SkipReason, Skipped, SurfaceResult,
+};

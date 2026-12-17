@@ -296,6 +296,7 @@ dependencies = [
  "csv",
  "loop-common-core",
  "loop-interpolation-core",
+ "loop-io-core",
  "loop-model-core",
  "npyz",
  "rayon",
