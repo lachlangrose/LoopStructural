@@ -77,6 +77,12 @@
       "base": "f44b1cdf",
       "commit": "454d44a9",
       "review": "n/a (docs)"
+    },
+    {
+      "wave": 13,
+      "base": "6877039e",
+      "commit": "see the T041 commit",
+      "review": "end review done"
     }
   ],
   "runs": {
@@ -347,13 +353,23 @@
         "model": "sonnet",
         "result": "pass (fix: stale folded fold frame)"
       }
+    ],
+    "T041": [
+      {
+        "model": "sonnet",
+        "result": "blocked (12 new pytest failures, stale test)"
+      },
+      {
+        "model": "sonnet",
+        "result": "pass (test fix, plan gap)"
+      }
     ]
   },
   "findings": {
-    "found": 38,
+    "found": 40,
     "rejected": 0,
     "dropped": 0,
-    "fixed": 7,
+    "fixed": 13,
     "open_minor": [
       "T028: instructions.rs folded-frame test only checks not Blocked; add exact assertion after T029",
       "T011: unknown-key test checks model.features[ path, not <feature>.settings.limb_profile (serde error first)",
@@ -379,7 +395,10 @@
       "T027: folded fold frame builds coordinate 0 tables twice (no wrong result)",
       "T032: fold_report errors on stale stored fold (sent to T033 for scenario 5)",
       "T032: fold_report on a foliation with frame block gives Blocked, not UnsupportedEvents",
-      "review 9-11 minor 1: a loaded fold report always has source Fitted{converged:true}, also for a supplied profile (fields file has no source field); note in verification.md"
+      "review 9-11 minor 1: a loaded fold report always has source Fitted{converged:true}, also for a supplied profile (fields file has no source field); note in verification.md",
+      "recheck: fields_file.rs:528 params placeholder text.replace could match another '{}' string when params is empty (negligible)",
+      "recheck: no test covers the Foliation-with-fold-block branch of method_of/method_class",
+      "plan gap: tests/unit/modelling/test_fold_constraint_frames.py pli_fold expectation was stale after FR-021; fixed in T041 (checks the effective row)"
     ]
   },
   "pending_fixes": [],
@@ -390,6 +409,8 @@
     "blocker": 0,
     "major": 2,
     "minor": 4,
-    "verifiers": "none (no blocker)"
+    "verifiers": "none (no blocker)",
+    "fixed": "all 6 (0c2d96cc, plus method_of 6877039e)",
+    "recheck": "pass (sonnet), 2 optional minors"
   }
 }

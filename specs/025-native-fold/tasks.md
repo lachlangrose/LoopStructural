@@ -429,7 +429,7 @@
   - Context: Step 8 line (about line 328): "8. Fold: fold frames and folded features (`specs/025-native-fold`, draft). The rotation profile is supplied or fitted in Rust. This changes spec 011 C-004, which keeps the fit in Python." Replace it with "8. Fold (`specs/025-native-fold`). Built on branch `feat/025-native-fold`. Fold frames (FDI, PLI, P2), folded foliations and folded fold frames (DFI, P2Fold) build from the recipe. The engine fits the rotation profiles (S-variogram guess, MINPACK fit) or reads supplied profiles. A history fold event folds the older groups. The fold rows have the measure weight. This changes spec 011 C-004."
     Add 1 dated entry after the entry of spec 029 (about line 1197): "- **<build date>:** Spec 025 (`specs/025-native-fold`) on branch `feat/025-native-fold`. Decision: see "Measure weight of the fold rows (spec 025)"." Simplified Technical English. Change nothing else.
 
-- [ ] T041 [Finish] [M] Run the final checks and write `verification.md`.
+- [x] T041 [Finish] [M] Run the final checks and write `verification.md`.
   - Files: `specs/025-native-fold/verification.md`
   - Needs: T040
   - Wave: 13
