@@ -502,6 +502,25 @@ impl FoldCase {
         }
     }
 
+    /// Check the Rust rows `rust` against the fixture block `name`, position by position.
+    /// The fixture keys are `[e, e]` in row order, so the keys follow the rows for each
+    /// sample point of the rule.
+    fn check_element_block(&self, blocks: &Value, name: &str, rust: &[f64]) {
+        let (keys, weights) = self.fixture(blocks, name);
+        assert_eq!(rust.len(), weights.len(), "{name}: the number of rows");
+        assert!(keys.iter().all(|k| k[0] == k[1]), "{name}: the keys");
+        assert!(
+            keys.windows(2).all(|k| k[0][0] <= k[1][0]),
+            "{name}: the order"
+        );
+        for (r, (&a, &b)) in rust.iter().zip(&weights).enumerate() {
+            assert!(
+                (a - b).abs() <= 1e-12 * b.abs(),
+                "{name} row {r}: Rust {a:e}, Python {b:e}"
+            );
+        }
+    }
+
     /// The rows of the blocks `name` of the Rust method, in order.
     fn rust_blocks(m: &MeshMethod, name: &str) -> Vec<Vec<f64>> {
         m.row_weights()
@@ -549,14 +568,13 @@ impl FoldCase {
                 .expect("a constraint");
             }
         }
-        let keys = self.element_keys();
         let orthogonal = Self::rust_blocks(&m, "gradient_orthogonal");
         assert_eq!(orthogonal.len(), 2, "the orientation and the axis blocks");
-        self.check_block(blocks, "fold orientation", &keys, &orthogonal[0]);
-        self.check_block(blocks, "fold axis", &keys, &orthogonal[1]);
+        self.check_element_block(blocks, "fold orientation", &orthogonal[0]);
+        self.check_element_block(blocks, "fold axis", &orthogonal[1]);
         let norm = Self::rust_blocks(&m, "gradient_norm");
         assert_eq!(norm.len(), 1, "the normalisation block");
-        self.check_block(blocks, "fold normalisation", &keys, &norm[0]);
+        self.check_element_block(blocks, "fold normalisation", &norm[0]);
         if regularisation {
             let directional = Self::rust_blocks(&m, "directional regularisation");
             assert_eq!(directional.len(), 3, "the regularisation blocks");

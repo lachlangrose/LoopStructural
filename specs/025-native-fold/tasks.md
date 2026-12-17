@@ -108,7 +108,7 @@
     Add `fold_frame_orthogonal_rows_have_the_measure_weight`: the `frame orthogonal` block against an `Observation::Tangent { element_weighted: true, .. }` block.
     Copy the helpers `array`, `flat`, `Case` of the file. Rules: `///` docs; clippy, fmt.
 
-- [ ] T006 [US1] [M] Put the volume factor on the Rust `gradient_rows` (plan D2).
+- [x] T006 [US1] [M] Put the volume factor on the Rust `gradient_rows` (plan D2).
   - Files: `packages/loop_interpolation_core/src/mesh_method/support.rs`, `packages/loop_interpolation_core/tests/mesh_fold.rs`
   - Needs: T005
   - Wave: 6

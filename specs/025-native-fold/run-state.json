@@ -31,7 +31,13 @@
     },
     {
       "wave": 5,
-      "base": "6379b68b"
+      "base": "6379b68b",
+      "commit": "15077562",
+      "review": "changes needed (1 major: T005 gauss4 keys; fix by T005 retry in wave 6)"
+    },
+    {
+      "wave": 6,
+      "base": "15077562"
     }
   ],
   "runs": {
@@ -211,6 +217,10 @@
       {
         "model": "sonnet",
         "result": "pass"
+      },
+      {
+        "model": "sonnet",
+        "result": "pass (review fix: gauss4 keys)"
       }
     ],
     "T022": [
@@ -236,13 +246,19 @@
         "model": "sonnet",
         "result": "pass"
       }
+    ],
+    "T006": [
+      {
+        "model": "sonnet",
+        "result": "blocked (T005 test bug), pass after T005 retry"
+      }
     ]
   },
   "findings": {
-    "found": 12,
+    "found": 18,
     "rejected": 0,
     "dropped": 0,
-    "fixed": 2,
+    "fixed": 3,
     "open_minor": [
       "T028: instructions.rs folded-frame test only checks not Blocked; add exact assertion after T029",
       "T011: unknown-key test checks model.features[ path, not <feature>.settings.limb_profile (serde error first)",
@@ -252,7 +268,12 @@
       "T003: formatter blank line after module docstring in 2 files",
       "T024: frame.rs imports column from fault.rs (modules import each other); move column to rows.rs",
       "T037: faulted_fold data file is model_data.csv (converter name), not data.csv",
-      "T007: regenerate on arm64 changed ex_fold_3 data.csv last digits and recipe uuids (not FR-021)"
+      "T007: regenerate on arm64 changed ex_fold_3 data.csv last digits and recipe uuids (not FR-021)",
+      "T038: orthogonal compared by count only (all fixtures empty)",
+      "T038: same_within is absolute below 1",
+      "T038: SC-003 guess taken from recipe limb_wl when set",
+      "T022: inf points dropped (Python check_finite fails); w setter order edge cases",
+      "T025: fold_mesh_order doc about default method name"
     ]
   }
 }
