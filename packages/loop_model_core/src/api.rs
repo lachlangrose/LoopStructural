@@ -914,12 +914,19 @@ mod engine {
 
         /// Return the fold of a built or loaded folded feature.
         ///
-        /// A name that is not a folded feature gives `UnsupportedEvents`. A folded feature
-        /// that is not built gives `Instructions` ("call update").
+        /// A name that is not a folded feature gives `UnsupportedEvents`. A blocked feature
+        /// gives `Blocked`. A folded feature that is not built gives `Instructions` ("call
+        /// update").
         pub fn fold_report(&self, feature: &str) -> Result<FoldReport, ModelError> {
             if !matches!(self.fold_role(feature)?, FoldRole::Folded { .. }) {
                 return Err(ModelError::UnsupportedEvents {
                     events: vec![feature.to_string()],
+                });
+            }
+            let blocked = blocked_features(self.recipe(), &group_seeds(&self.definition));
+            if blocked.contains(feature) {
+                return Err(ModelError::Blocked {
+                    features: vec![feature.to_string()],
                 });
             }
             self.folds

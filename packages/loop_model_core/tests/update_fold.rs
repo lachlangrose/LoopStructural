@@ -20,6 +20,7 @@ use loop_common_core::interpolator::Interpolator;
 use loop_interpolation_core::StandardFactory;
 use loop_model_core::api::{LoadOptions, Model};
 use loop_model_core::error::ModelError;
+use loop_model_core::recipe::{RegionEntry, RegionKind};
 use loop_model_core::{
     CellValue, DataTarget, Edit, FoldReport, ProfileSource, Relationship, RowEdit, SettingsBlock,
 };
@@ -525,6 +526,36 @@ fn s6_a_fault_on_the_frame_is_built_before_the_frame_and_the_folded_feature() {
     );
     assert!(a < s1 && s1 < s0, "{:?}", report.built);
     assert!(model.fold_report("s0").is_ok());
+}
+
+/// A folded feature that an edit blocks has no fold report: `fold_report` gives `Blocked`, as
+/// `fold_instructions` does. The fold of the build before the edit is not given again.
+#[test]
+fn s6_a_blocked_folded_feature_gives_blocked_and_not_the_old_fold() {
+    let mut model = built(&fold());
+    assert!(model.fold_report("s0").is_ok());
+    // A region on the frame blocks the frame and its fold.
+    model
+        .edit(Edit::AddRelationship(Relationship::Region {
+            target: "s1".to_string(),
+            entry: RegionEntry {
+                feature: None,
+                kind: RegionKind::Positive,
+                point: Some([500.0, 500.0, 250.0]),
+                vector: Some([1.0, 0.0, 0.0]),
+            },
+        }))
+        .expect("add the region");
+    let report = model.update().expect("update");
+    assert!(report.blocked.contains(&"s0".to_string()), "{report:?}");
+    assert!(matches!(
+        model.fold_instructions("s0"),
+        Err(ModelError::Blocked { .. })
+    ));
+    assert!(matches!(
+        model.fold_report("s0"),
+        Err(ModelError::Blocked { .. })
+    ));
 }
 
 #[test]

@@ -353,7 +353,7 @@
     "found": 32,
     "rejected": 0,
     "dropped": 0,
-    "fixed": 5,
+    "fixed": 7,
     "open_minor": [
       "T028: instructions.rs folded-frame test only checks not Blocked; add exact assertion after T029",
       "T011: unknown-key test checks model.features[ path, not <feature>.settings.limb_profile (serde error first)",
@@ -382,8 +382,5 @@
       "review 9-11 minor 1: a loaded fold report always has source Fitted{converged:true}, also for a supplied profile (fields file has no source field); note in verification.md"
     ]
   },
-  "pending_fixes": [
-    "review 9-11 minor 2: dgz alignment test lost the inversion assertion (fold_build.rs)",
-    "review 9-11 minor 3: fold_report can return an old fold for a blocked feature (api.rs)"
-  ]
+  "pending_fixes": []
 }

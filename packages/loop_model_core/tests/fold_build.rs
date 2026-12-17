@@ -1684,24 +1684,37 @@ mod s5 {
     }
 
     /// `dgz_alignment: correct` with inverted normals: the build has the warnings and inverts
-    /// the target. The alignment is resolved at the build, not in the instructions.
+    /// the target. The alignment is resolved at the build, not in the instructions. The fold
+    /// report has only the setting `invert_fold_norm`, not the resolved target, so the test
+    /// checks the solved field: the field of `correct` has the opposite sign of the field of
+    /// `none`.
     #[test]
     fn s5_the_correct_alignment_inverts_the_target() {
-        let warnings = |alignment: &str| -> Vec<String> {
+        let grid: Vec<f64> = (0..5)
+            .flat_map(|i| {
+                (0..5)
+                    .flat_map(move |j| [150.0 + 175.0 * i as f64, 150.0 + 175.0 * j as f64, 250.0])
+            })
+            .collect();
+        let solved = |alignment: &str| -> (Vec<String>, Vec<f64>) {
             let root = with_settings(
                 fold_root(),
                 "s0",
                 json!({"fold_axis": [0, -1, 0], "fold_weights": {"dgz_alignment": alignment}}),
             );
-            let (_, report) = updated(&root);
-            report
+            let (engine, report) = updated(&root);
+            let warnings = report
                 .reports
                 .iter()
                 .flat_map(|r| r.warnings.clone())
-                .collect()
+                .collect();
+            let values = engine.evaluate_feature("s0", &grid).expect("values");
+            (warnings, values)
         };
         let has = |w: &[String], text: &str| w.iter().any(|x| x.contains(text));
-        let (none, warn, correct) = (warnings("none"), warnings("warn"), warnings("correct"));
+        let (none, none_values) = solved("none");
+        let (warn, _) = solved("warn");
+        let (correct, correct_values) = solved("correct");
         assert!(!has(&none, "Detected dgz"), "{none:?}");
         assert!(
             has(&warn, "Detected dgz") && !has(&warn, "Auto-correcting"),
@@ -1711,6 +1724,14 @@ mod s5 {
             has(&correct, "Detected dgz") && has(&correct, "Auto-correcting"),
             "{correct:?}"
         );
+        // The field of `correct` is the field of `none` with the opposite sign.
+        let (mut ab, mut aa, mut bb) = (0.0, 0.0, 0.0);
+        for (a, b) in none_values.iter().zip(&correct_values) {
+            assert!(a.is_finite() && b.is_finite());
+            (ab, aa, bb) = (ab + a * b, aa + a * a, bb + b * b);
+        }
+        let correlation = ab / (aa * bb).sqrt();
+        assert!(correlation < -0.9, "correlation {correlation}");
     }
 
     /// A weight key at the top level of the settings has no effect: a warning (OP5).
