@@ -90,6 +90,162 @@ No system has gradient or other rows. Orthogonal rows exist for c1 and c2 only.
 10. The order of `kappa` does not match the order of iterations. Example: `an_fault_throw` P2 c1 has kappa 7.9e8 and 6426 iterations; `ex_fault_1_fault_only` P2 c1 has kappa 7.5e6 and 6768 iterations.
 11. `an_fault_throw` and `an_fault_tip` have the same P2 c0 system numbers (iterations 78907, kappa 1.572e9, diagonal spread 239.4) and the same P2 c1 `lambda_max` (3.948) and diagonal spread (235).
 
-## Variants (T008)
+## Variants (T008, FR-002, FR-003)
 
-(T008 adds this section.)
+### Run conditions
+
+- Study script: commit `ef21623f`. Date: 2026-12-18, 09:17 to 09:47 ACDT.
+- Machine: Intel Core i7-12700H (14 cores, 20 threads), 15 GiB RAM, WSL2, Ubuntu 24.04.1 LTS on WSL2.
+- Cases (answer A1): `an_fault_throw` and `ex_basic_7_fault_parameters_a`. The other 2 cases have only the `measure` results (T006).
+- The system cache of each case was built with `variants --save-systems` (2 Python builds: base and measure factor 1). The build took 1319 s (`an_fault_throw`) and 1908 s (`ex_basic_7_fault_parameters_a`).
+- Each direct reference solve took about 50 s and 2.7 to 3.4 GB. Its scaled residual is 2e-14 to 5e-13.
+- Each variant ran in its own process with `OPENBLAS_NUM_THREADS=1`, 6 processes at a time, from the cache:
+  `python tests/native/study_p2_frame_solve.py variants --case CASE --load-systems DIR --only V --maxiter 20000 --out specs/030-p2-frame-solve-speed/study`
+- `jacobi` ran once with no cap. It measures the error of today's solution (section "Error of today's P2 solution").
+- Output: `study/variants__an_fault_throw.json` and `study/variants__ex_basic_7_fault_parameters_a.json`.
+- The seconds in the JSON files come from a shared machine (6 processes). They are not timing results and are not given in the tables. As a rough cost of one iteration: Jacobi and the system variants 4 to 7 ms, SSOR and IC(0) about 20 ms (about 3 times Jacobi).
+- `ilu_bound` was not run (answer A2). No AMG variant and no multigrid variant was run (FR-003, OP1).
+
+### Reading the tables
+
+- A mark `*` is a capped run: it stopped at 20,000 iterations with `converged = false`. That variant needs more than 20,000 iterations for that coordinate. A sum with a capped run is a lower bound and is given as "> N". SC-001 is 10,000 for the sum of the 3 coordinates.
+- `frame_change` and `ref_error` are the same number in the data: max|x - x_ref| / (max x_ref - min x_ref). `x_ref` is the sparse direct solve of the base system N.
+- For the variants that keep the system (`jacobi`, `ssor_*`, `ic0`), `ref_error` is the solver error.
+- For the variants that change the system (`equilibrate`, `reg_*`, `steep_*`, `no_measure`), `ref_error` mixes the solver error and the change of the system. Only `no_measure` has `ref_error_own` (against its own direct solve).
+- `reg_x*` scales all regularisation blocks, including the `gradsteepness_*` blocks. `steep_x*` scales only the `gradsteepness_*` blocks. The two factors are not independent.
+- `kappa` is the value that the study script computes from the CG (Lanczos) coefficients of the run, for the operator that the run used. For a capped run the estimate comes from the Krylov space that was reached. The smallest eigenvalue can be too large there, so `kappa` of a capped run can be too small. Use `kappa` of a capped run with care.
+
+### Iterations
+
+`an_fault_throw`
+
+| Variant | c0 | c1 | c2 | sum |
+|---|---|---|---|---|
+| `jacobi` | 78886 | 6427 | 32320 | 117633 |
+| `ssor_1.0` | 20000 * | 2326 | 10132 | > 32458 |
+| `ssor_1.5` | 20000 * | 2698 | 13292 | > 35990 |
+| `ic0` | 18231 | 1360 | 7027 | 26618 |
+| `equilibrate` | 20000 * | 6346 | 20000 * | > 46346 |
+| `reg_x0.1` | 20000 * | 20000 * | 20000 * | > 60000 |
+| `reg_x10` | 20000 * | 5991 | 20000 * | > 45991 |
+| `steep_x0.1` | 20000 * | 10045 | 20000 * | > 50045 |
+| `steep_x10` | 14789 | 3051 | 9561 | 27401 |
+| `no_measure` | 20000 * | 5384 | 20000 * | > 45384 |
+
+`ex_basic_7_fault_parameters_a`
+
+| Variant | c0 | c1 | c2 | sum |
+|---|---|---|---|---|
+| `jacobi` | 142477 | 6185 | 34236 | 182898 |
+| `ssor_1.0` | 20000 * | 2160 | 12386 | > 34546 |
+| `ssor_1.5` | 20000 * | 2716 | 15547 | > 38263 |
+| `ic0` | 20000 * | 1205 | 7019 | > 28224 |
+| `equilibrate` | 20000 * | 5998 | 20000 * | > 45998 |
+| `reg_x0.1` | 20000 * | 20000 * | 20000 * | > 60000 |
+| `reg_x10` | 20000 * | 5701 | 20000 * | > 45701 |
+| `steep_x0.1` | 20000 * | 18399 | 20000 * | > 58399 |
+| `steep_x10` | 20000 * | 2719 | 9013 | > 31732 |
+| `no_measure` | 20000 * | 5584 | 20000 * | > 45584 |
+
+`*` = capped at 20,000 iterations (`converged = false`).
+
+Counts of the `jacobi` runs are the same as the T006 counts within 0.3 % (for example 78886 against 78907 for c0 of `an_fault_throw`).
+
+### Kappa and error against the direct solve
+
+`an_fault_throw`
+
+| Variant | kappa c0 | kappa c1 | kappa c2 | ref_error c0 | ref_error c1 | ref_error c2 |
+|---|---|---|---|---|---|---|
+| `jacobi` | 1.57e+09 | 7.94e+08 | 2.61e+09 | 0.274 | 0.259 | 0.262 |
+| `ssor_1.0` | 1.49e+08 | 8.05e+07 | 2.33e+08 | 0.268 | 0.868 | 0.952 |
+| `ssor_1.5` | 2.11e+08 | 1.07e+08 | 2.65e+08 | 0.319 | 1.08 | 1.16 |
+| `ic0` | 2.47e+08 | 2.78e+07 | 8.92e+07 | 0.509 | 0.492 | 0.617 |
+| `equilibrate` | 5.71e+08 | 7.45e+08 | 1.93e+09 | 0.325 | 0.259 | 0.203 |
+| `reg_x0.1` | 7.02e+08 | 4.19e+09 | 2.99e+08 | 0.402 | 0.635 | 0.514 |
+| `reg_x10` | 6.25e+08 | 5.94e+08 | 1.82e+09 | 0.323 | 0.26 | 0.261 |
+| `steep_x0.1` | 2.14e+08 | 4.2e+09 | 2.02e+08 | 0.541 | 0.252 | 0.506 |
+| `steep_x10` | 7.56e+07 | 1.65e+08 | 2.63e+08 | 0.274 | 0.26 | 0.261 |
+| `no_measure` | 6.49e+08 | 5.72e+08 | 1.47e+09 | 0.385 | 0.262 | 0.305 |
+
+`ex_basic_7_fault_parameters_a`
+
+| Variant | kappa c0 | kappa c1 | kappa c2 | ref_error c0 | ref_error c1 | ref_error c2 |
+|---|---|---|---|---|---|---|
+| `jacobi` | 8.83e+09 | 6.79e+08 | 1.15e+09 | 0.274 | 0.362 | 0.271 |
+| `ssor_1.0` | 5.46e+08 | 8.28e+07 | 1.36e+08 | 0.233 | 1.09 | 0.651 |
+| `ssor_1.5` | 5.69e+08 | 1.3e+08 | 2.15e+08 | 0.411 | 1.35 | 0.757 |
+| `ic0` | 1.29e+09 | 2.46e+07 | 4.8e+07 | 0.525 | 0.465 | 0.531 |
+| `equilibrate` | 3.43e+08 | 6.1e+08 | 5.43e+08 | 0.544 | 0.362 | 0.344 |
+| `reg_x0.1` | 3.95e+08 | 9.22e+08 | 3.05e+08 | 0.543 | 0.691 | 0.512 |
+| `reg_x10` | 3.51e+08 | 5.26e+08 | 5.51e+08 | 0.534 | 0.362 | 0.271 |
+| `steep_x0.1` | 2.13e+08 | 4.58e+10 | 1.5e+08 | 0.521 | 0.339 | 0.534 |
+| `steep_x10` | 4.55e+08 | 1.14e+08 | 1.1e+08 | 0.274 | 0.361 | 0.274 |
+| `no_measure` | 3.39e+08 | 5.2e+08 | 6.1e+08 | 0.573 | 0.357 | 0.385 |
+
+`no_measure` against its own direct solve (`ref_error_own`): `an_fault_throw` 0.385, 0.253, 0.305; `ex_basic_7_fault_parameters_a` 0.576, 0.343, 0.385 (c0, c1, c2). These are the same as `ref_error` to within 0.02. So for this variant the `ref_error` value is nearly all solver error and not a change of the system.
+
+### Stop limit
+
+`stop_limit` is max(rtol * |S rhs|, atol). It is 1.00e-07 in all 60 runs (both cases, 10 variants, 3 coordinates). It is the base `atol`. No variant has a different stop limit, also not `equilibrate`. So the iteration counts compare the same residual limit. `residual` of the converged runs is 9.5e-08 to 1.00e-07.
+
+## Error of today's P2 solution
+
+`jacobi` ref_error (error of today's solution against the direct solve of the same system), as a part of the range of the solution:
+
+| Case | c0 | c1 | c2 |
+|---|---|---|---|
+| `an_fault_throw` | 0.274 | 0.259 | 0.262 |
+| `ex_basic_7_fault_parameters_a` | 0.274 | 0.362 | 0.271 |
+
+- CG stops when the residual is below the limit. The residual rule is far from the least-squares solution: the error is 0.26 to 0.36 of the range. The error can be as large as about kappa times the relative tolerance, and kappa is 1e8 to 1e10. So the bound does not limit the error here.
+- Rust and Python parity still passes. Both engines follow the same Jacobi CG path (same system, same rule, same start), so they stop at the same point, and this point is far from the exact solution.
+- `ic0` stops at other points, also far from `x_ref`: ref_error 0.465 to 0.617 (`an_fault_throw` 0.509, 0.492, 0.617; `ex_basic_7_fault_parameters_a` 0.525, 0.465, 0.531).
+- `ssor` stops at other points that are as far or farther: 0.233 to 1.35 (c1 and c2 are 0.651 to 1.35 in all 8 runs; 4 of them are above 1, which is more than the whole range of `x_ref`). The `ssor_1.0` c0 runs of both cases are capped.
+- The residual rule does not select a solution that is the same for all solvers. A preconditioner that gives fewer iterations also gives a different solution. A test that compares a new solver to today's solution at a tight limit will fail. This is a risk for FR-007 (see the gate, T009).
+
+## Cause (FR-004)
+
+**Cause that the numbers support: the P2 normal matrices have near-null modes that the rows constrain only weakly. The weight of the second-derivative (steepness) rows against the other rows decides how weak the modes are. It is the main factor that the study found.** The Jacobi scaling and the weights of the other row families are not the cause.
+
+Measurements that support it:
+
+1. The matrix has a small `lambda_min` and a normal `lambda_max`. P2 `lambda_min` is 4.7e-10 to 5.3e-7 (below 6e-9 in 11 of 12 systems; T006, observation 4). P2 `lambda_max` is 3.8 to 4.6 (observation 3). So `kappa` (3.0e9 for `ex_fault_1_fault_only` c0, 1.6e9 to 8.8e9 for c0 in the other cases) is decided by `lambda_min` (observation 4). `lambda_min` is about 1e9 times smaller than `lambda_max`.
+2. The solution error is large when the residual is small. At the stop limit of 1e-7 the Jacobi solution is 0.26 to 0.36 of the range from the exact solution (section above). This is what near-null modes do: a large change of x gives a small change of the residual.
+3. A stronger steepness weight removes much of it. `steep_x10`, `an_fault_throw`: iterations 78886 to 14789 (c0), 6427 to 3051 (c1), 32320 to 9561 (c2); kappa c0 1.57e9 to 7.56e7 (20.8 times lower), c1 7.94e8 to 1.65e8, c2 2.61e9 to 2.63e8. Sum 117633 to 27401 (4.3 times fewer). `ex_basic_7_fault_parameters_a`: c1 6185 to 2719, c2 34236 to 9013, c0 from 142477 to more than 20000 (capped; kappa 8.83e9 to 4.55e8, 19.4 times lower).
+4. A weaker steepness weight makes it worse. `steep_x0.1`: c1 6427 to 10045 and 6185 to 18399; c0 and c2 are capped in both cases. kappa of c1 rises from 7.94e8 to 4.20e9 and from 6.79e8 to 4.58e10. (kappa of the capped c0 and c2 runs is lower than for jacobi, but see the note about kappa of capped runs.)
+5. A change of the weight of all regularisation blocks does not do the same. `reg_x10` (which also scales the steepness blocks by 10): c0 and c2 are capped in both cases; c1 only 7 % (`an_fault_throw` 6427 to 5991) and 8 % (`ex_basic_7_fault_parameters_a` 6185 to 5701) fewer. `reg_x0.1` is capped for all 3 coordinates in `an_fault_throw` and `ex_basic_7_fault_parameters_a`. So it is the weight of the steepness rows against the other rows that helps, not the size of the whole regularisation weight against the value rows.
+6. Row equilibration does not remove it. `equilibrate`: c0 and c2 are capped; c1 6427 to 6346 (`an_fault_throw`) and 6185 to 5998 (`ex_basic_7_fault_parameters_a`). The regularisation row-norm spread (29.2) and the diagonal spread (88 to 410) are therefore not the main cause. Equilibration changes the kappa estimate (for example c0 `an_fault_throw` 1.57e9 to 5.71e8) but not the iterations.
+7. The measure weight is not the cause. `no_measure`: c0 and c2 are capped; c1 6427 to 5384 (16 % fewer) and 6185 to 5584 (10 % fewer).
+8. Preconditioners cut the iterations 2.8 to 5.1 times but do not reach the target alone. `ic0`: `an_fault_throw` 78886 to 18231 (c0), 6427 to 1360 (c1), 32320 to 7027 (c2); sum 26618, which is more than 10,000. On `ex_basic_7_fault_parameters_a` c0 is capped (more than 20,000) and the sum is more than 28224. `ssor_1.0`: c1 and c2 are 2.8 to 3.2 times fewer, and c0 is capped in both cases. `ssor_1.5` is worse than `ssor_1.0` in all 4 comparisons (c1 and c2 of both cases). One `ic0` or `ssor` iteration costs about 3 times a Jacobi iteration (rough, shared machine). So the sum of the time is not better by the same factor.
+
+Combined: only the factor `steep_x10` (and the preconditioners `ic0` and `ssor_1.0` with the factor 3 to 5) change the iterations by a large amount. No single factor tested brings the sum of the 3 coordinates below 10,000 in either case.
+
+What is not proven:
+
+- The study did not compute eigenvectors. It is not shown on which part of the mesh the near-null modes are (for example far from the data, near the fault, or at the boundary). The words "near-null modes" come from `lambda_min` and from the error at the stop point, not from the vectors.
+- The study did not test the steepness weight at other values than 0.1 and 10. A steepness weight of x10 changes the solution (it is a different model): its `ref_error` against `x_ref` is 0.26 to 0.36, but that is also the Jacobi error, so the change of the system cannot be read from it. It is a modelling change that needs the maintainer to accept it and the P2 tests to pass.
+- The reason why `reg_x10` does not help while `steep_x10` helps is not tested. It fits the reading that the other regularisation blocks keep the modes weak when they are scaled together with the steepness blocks. The other blocks were not scaled alone.
+- `kappa` does not predict the iterations across variants. `steep_x0.1` has lower kappa for c0 and c2 than `jacobi` and still needs more than 20,000 iterations. The `kappa` of a capped run is an estimate that is too small (see "Reading the tables"). The spread of the eigenvalues (the clustering) also decides the count.
+- The difference between cases (c0 78886 and 142477 iterations) is not explained by these variants.
+
+## Trace anisotropy (US3, OP5)
+
+The model of `check_trace_anisotropy_of_mesh_fault` has no Python recipe. So the Rust test `s5_a_mesh_fault_with_trace_anisotropy_1_has_a_gradient_across_the_trace_p2` ran in a throw-away worktree from commit `ef21623f`. In that worktree `volume_factor` and `area_factor` of `mesh_method/view.rs` returned 1 (measure weight off). The change was not committed.
+
+| Run | P2 dot at [500, 350, 450] | Limit |
+|---|---|---|
+| Measure factor 1 (`no_measure` model) | 0.0851 | 0.05 |
+| No change (commit `ef21623f`; also the T001 baseline) | 0.113 | 0.05 |
+
+Both dots are above the limit 0.05, so the test fails in both runs. The PLI and FDI cases of the test pass.
+
+Answer to OP5:
+
+- The measure weight is a part of the anisotropy failure: the dot goes from 0.113 to 0.0851 (25 % lower). It is not all of it: 0.0851 is still 1.7 times the limit.
+- The test model is small and solves in a few seconds. So its failure is not the slow-solve case. The slow-solve cause above (near-null modes, steepness weight against the other rows) is not shown to be the cause of the anisotropy failure. The anisotropy failure has at least one other cause that the study did not find.
+- The gate (T009) decides if US3 stays.
+
+## Gate report (T009)
+
+(T009 adds this section.)

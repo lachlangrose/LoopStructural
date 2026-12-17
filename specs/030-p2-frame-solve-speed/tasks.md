@@ -163,7 +163,7 @@
     `--save-systems` then `variants --load-systems ... --only ic0 --maxiter 20000`
     writes the JSON with `ref_error`; `ruff check` passes.
 
-- [ ] T008 [US1] [M] Run the variants and record the cause (FR-002, FR-004, US3).
+- [x] T008 [US1] [M] Run the variants and record the cause (FR-002, FR-004, US3).
   - Files: `specs/030-p2-frame-solve-speed/verification.md`, `specs/030-p2-frame-solve-speed/study/`
   - Needs: T006, T007
   - Wave: 4
