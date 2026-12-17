@@ -1,0 +1,256 @@
+{
+  "spec": "027-native-surfaces-block-model",
+  "worktree": "/Users/lgrose/dev/LoopStructural-rs-027",
+  "branch": "feat/027-native-surfaces-block-model",
+  "review_mode": "wave",
+  "start_commit": "723ef28356d553ffb37d439476718cccb4cb82d4",
+  "waves": [
+    {
+      "wave": 1,
+      "base": "cc56279b",
+      "commit": "54ebf85e",
+      "review": "none (doc only)"
+    },
+    {
+      "wave": "2-6",
+      "base": "54ebf85e",
+      "commit": "7fa4e595",
+      "review": "pass"
+    },
+    {
+      "wave": "7-8",
+      "base": "cdde15ee",
+      "commit": "6de3d511",
+      "review": "pass"
+    },
+    {
+      "wave": "9-10",
+      "base": "6de3d511",
+      "commit": "9a346701",
+      "review": "pass (6 minor; 5 to T024, 1 to T019 check)"
+    },
+    {
+      "wave": "11-12",
+      "base": "333db481",
+      "commit": "e0229a82",
+      "review": "pass (6 minor: 3 fixed by orchestrator, 3 open)"
+    },
+    {
+      "wave": "end",
+      "base": "723ef283",
+      "commit": "6bdd0ce5",
+      "review": "changes needed (opus): 1 blocker (T032 fixed, reviewer tests now pass), 4 minor (3 fixed in T033 / 1 to verification)"
+    }
+  ],
+  "runs": {
+    "T001": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T002": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T003": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T004": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T005": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T006": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T007": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T008": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T010": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T011": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T009": [
+      {
+        "model": "haiku",
+        "result": "pass"
+      }
+    ],
+    "T012": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T013": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T014": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T021": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T015": [
+      {
+        "model": "sonnet",
+        "result": "fail"
+      },
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T022": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T023": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T017": [
+      {
+        "model": "haiku",
+        "result": "pass"
+      }
+    ],
+    "T024": [
+      {
+        "model": "sonnet",
+        "result": "blocked"
+      },
+      {
+        "model": "sonnet",
+        "result": "blocked"
+      },
+      {
+        "model": "sonnet",
+        "result": "blocked"
+      },
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T025": [
+      {
+        "model": "sonnet",
+        "result": "pass (1 surface left; manager cap)"
+      }
+    ],
+    "T026": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T027": [
+      {
+        "model": "haiku",
+        "result": "pass"
+      }
+    ],
+    "T029": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T030": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T032": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T033": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T020": [
+      {
+        "model": "orchestrator",
+        "result": "pass"
+      }
+    ]
+  },
+  "findings": {
+    "found": 23,
+    "rejected": 0,
+    "dropped": 0,
+    "fixed": 8,
+    "open_minor": [
+      "xml_write float_text writes inf as 'inf' (no test)",
+      "write_vtp/vti always warn: intended (object name always left out, SC-009)",
+      "splay region: plane-distance fallback when frame_value is NaN has no test (surfaces.rs fault_regions)",
+      "emit NoValues check uses values with the own cut applied (edge case, no known case)",
+      "export stem suffix not exercised by a duplicate-stem golden case",
+      "base-surface test: confirmed failing before fix by the T025 worker (boundary edge at x=500.00005)",
+      "same_field sample check kept: region holds a clone of the source field; exact by construction (T033 note)",
+      "CHANGED_BY_SPEC_020 entries not in the 020 table: record as possible 020 defects"
+    ]
+  },
+  "notes_for_verification": [
+    "Possible spec 020 defects (not explained by 020 Changed references): an_erosional upper group has only upper_1 at erode value 300 (Python upper at 0 and 100); ex_basic_5 strati2 boundaries [1,9] (Python 0); ex_basic_6/7 history group order strati before strati2 (Python column reverse).",
+    "ex_advanced_1: 7 surfaces capped (ADVANCED_1_SPEC_020), 72 far cells (known 020 difference).",
+    "SC-004 all-compared-cell agreement ex_basic_6/7a-c 97.31 %, ex_advanced_1 98.63 % (information).",
+    "T024: the at-least-1-vertex check found 2 test defects (a fault and a cut excluded their own surfaces); fixed by self-exclusion. NOTHING_FAR_FROM_A_CUT: ex_basic_5 (SC-001), ex_basic_7_c (SC-001, SC-002).",
+    "T025 engine defect: a surface at the value of its feature's own unconformity region had noise holes (NaN node values). Fixed; test us1_a_base_surface_is_not_cut_by_the_region_that_it_defines.",
+    "Bunjinah_Formation (ex_advanced_1, supergroup_0, 0): newly measured spec 020 field difference, capped 87 / 16 (manager decision); SC-001 passes with Python node values."
+  ],
+  "final_commit_code": "a8d7f18c"
+}

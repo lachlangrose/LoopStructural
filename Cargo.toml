@@ -2,6 +2,7 @@
 resolver = "3"
 members = [
     "packages/loop_common_core",
+    "packages/loop_io_core",
     "packages/loop_interpolation_core",
     "packages/loop_model_core",
     "packages/loop_interpolation_core_py",
@@ -16,6 +17,7 @@ edition = "2024"
 
 [workspace.dependencies]
 loop-common-core = { path = "packages/loop_common_core" }
+loop-io-core = { path = "packages/loop_io_core" }
 loop-interpolation-core = { path = "packages/loop_interpolation_core" }
 loop-model-core = { path = "packages/loop_model_core" }
 rayon = "1.10"

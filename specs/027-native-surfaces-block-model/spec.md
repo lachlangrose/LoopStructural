@@ -116,7 +116,7 @@ These facts are from the branch `feat/024-native-splay-fault` (specs 016 to
 
 This spec serves a Rust application that links the engine, and spec 028, which
 puts the Python object and the command line on top of it. `loop_link` gets the
-surfaces and the block model through spec 028.
+surfaces and the block model through a later spec.
 
 The engine owns the surface grid, the surfaces, the block model and the file
 export. The engine does not keep surfaces: it makes them when the caller asks.
@@ -461,7 +461,8 @@ ask for its surfaces only.
 - `regions` entries (spec 026).
 - Surfaces on a mesh that is not a regular grid, and adaptive grids.
 - A cache of surfaces in the model.
-- The Python object, the command line and the `loop_link` adapter (spec 028).
+- The Python object and the command line (spec 028), and the `loop_link` adapter
+  (a later spec).
 - Surfaces in the WASM package.
 - A change of the recipe format or of the Python `GeologicalModel`.
 - The export of the data points of a model.
