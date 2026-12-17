@@ -42,7 +42,7 @@
 
 ## Phase 1: Setup
 
-- [ ] T001 [Setup] [M] Record the test results of the base (the merge commit) before the first change.
+- [x] T001 [Setup] [M] Record the test results of the base (the merge commit) before the first change.
   - Files: `specs/028-engine-python-object-cli/baseline.md`
   - Needs: none
   - Wave: 1
