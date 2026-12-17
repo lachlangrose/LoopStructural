@@ -166,7 +166,7 @@
     Errors: `UnknownFeature`, `Blocked { features: vec![name] }` (`blocked_features` or `is_blocked_fault`), `not_built(name)`, grid error → `Recipe { path: "nodes" }`. All-requests give `Skipped` instead. Names: isosurface `"{feature}_{value}"` (one value: the feature name), unit name, fault name. Arrays: `normals` (vertex, 3), `value`, `feature`, `unit`, `colour` (OP4: numbers → round(v*255), alpha 255; `#rrggbb[aa]` → bytes, alpha 255; else `[128,128,128,255]`).
     Stratigraphic order (OP8): `history().groups` youngest first, units youngest first; values from `snapshot.groups` by name (`boundaries[k]` base, `boundaries[k+1]` top); NaN → `NoBoundary`. `stale` (OP10): the stale features that the request evaluates, and their transitive `needs`, in build order.
 
-- [ ] T013 [US4] [M] Write the block model on `Model` (plan D10; FR-008, FR-009).
+- [x] T013 [US4] [M] Write the block model on `Model` (plan D10; FR-008, FR-009).
   - Files: `packages/loop_model_core/src/api/engine/surfaces.rs`
   - Needs: T012
   - Wave: 8

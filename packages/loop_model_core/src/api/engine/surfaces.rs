@@ -6,25 +6,19 @@ use std::sync::Arc;
 use super::{Model, blocked_features, group_seeds, not_built};
 use crate::error::ModelError;
 use crate::fault::{Region, Side};
+use crate::history::HistoryUnit;
 use crate::model::Feature as Field;
 use crate::recipe::{Colour, Feature};
 use crate::surfaces::clip::{ClipSource, clip_surface};
-use crate::surfaces::grid::{NodeGrid, surface_grid};
+use crate::surfaces::grid::{NodeGrid, cell_centres, surface_grid};
 use crate::surfaces::kernel::{Mesh, choose_values};
 use crate::surfaces::{
     BlockModelRequest, BlockModelResult, Isovalues, SkipReason, Skipped, SurfaceResult,
 };
 use loop_io_core::{
-    Association, COLOUR, DataArray, FEATURE, NORMALS, Surface, UNIT, VALUE, Values,
+    Association, BlockModel, COLOUR, DISPLACEMENT, DataArray, FEATURE, Frame, NORMALS, Surface,
+    UNIT, UNIT_ID, VALUE, ValueMapEntry, Values,
 };
-
-/// The error of a request that is not built yet.
-fn block_pending() -> ModelError {
-    ModelError::Recipe {
-        path: "block model".into(),
-        reason: "not built".into(),
-    }
-}
 
 /// What a request evaluates.
 enum Target {
@@ -90,6 +84,16 @@ fn colour_bytes(colour: Option<&Colour>) -> [i64; 4] {
             }
         }
         _ => GREY,
+    }
+}
+
+/// Return the value map entry of a unit.
+fn value_entry(unit: &HistoryUnit) -> ValueMapEntry {
+    let c = colour_bytes(unit.colour.as_ref());
+    ValueMapEntry {
+        id: unit.id,
+        name: unit.name.clone(),
+        colour: c.map(|x| x as u8),
     }
 }
 
@@ -546,11 +550,105 @@ impl Model {
     /// Parameters
     /// ----------
     /// request : the cells, the features and the displacement to add.
-    pub fn block_model(
-        &self,
-        _request: &BlockModelRequest,
-    ) -> Result<BlockModelResult, ModelError> {
-        Err(block_pending())
+    pub fn block_model(&self, request: &BlockModelRequest) -> Result<BlockModelResult, ModelError> {
+        let blocked = self.blocked_set();
+        for name in &request.features {
+            if !self.order.iter().any(|n| n == name) {
+                return Err(ModelError::UnknownFeature { name: name.clone() });
+            }
+            if !self.is_external(name) {
+                self.target(name, &blocked)
+                    .map_err(|gate| gate.error(name))?;
+            }
+        }
+        let cells = request.cells.unwrap_or_else(|| {
+            self.recipe()
+                .model
+                .bounding_box
+                .nsteps
+                .map(|n| (n - 1).max(0) as usize)
+        });
+        let bounds = &self.snapshot.bounds;
+        let (centres, cell_sizes) =
+            cell_centres(bounds, cells).map_err(|reason| ModelError::Recipe {
+                path: "cells".into(),
+                reason,
+            })?;
+        // Copy the centres only one time.
+        let flat: Vec<f64> = centres.iter().flatten().copied().collect();
+        drop(centres);
+
+        let ids = self.evaluate_ids(&flat)?;
+        let history = self.history();
+        let mut entries = Vec::new();
+        let mut groups = Vec::new();
+        for group in &history.groups {
+            for u in &group.units {
+                entries.push(value_entry(u));
+                groups.push(group.name.clone());
+            }
+        }
+        if let Some(basement) = &history.basement {
+            entries.push(value_entry(basement));
+            groups.push(String::new());
+        }
+        let group_count = groups.len();
+        let mut data = vec![DataArray {
+            name: UNIT_ID.to_string(),
+            association: Association::Cell,
+            components: 1,
+            values: Values::Integer(ids),
+            value_map: Some(entries),
+        }];
+        // An object array has one value with one component for each map entry.
+        if group_count > 0 {
+            data.push(DataArray {
+                name: "unit_group".to_string(),
+                association: Association::Object,
+                components: group_count,
+                values: Values::Text(groups),
+                value_map: None,
+            });
+        }
+        let cell_array = |name: &str, values: Vec<f64>| DataArray {
+            name: name.to_string(),
+            association: Association::Cell,
+            components: 1,
+            values: Values::Float(values),
+            value_map: None,
+        };
+        for name in &request.features {
+            let values = self.evaluate_feature(name, &flat)?;
+            data.push(cell_array(name, values));
+        }
+        if request.displacement {
+            let values = self.evaluate_displacement(&flat)?;
+            data.push(cell_array(DISPLACEMENT, values));
+        }
+
+        let entry = &self.recipe().model.bounding_box;
+        let identity = [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]];
+        let frame = entry
+            .local_rotation
+            .filter(|rotation| *rotation != identity)
+            .map(|rotation| Frame {
+                origin: entry.local_origin.unwrap_or([0.0; 3]),
+                rotation,
+            });
+        let mut used: Vec<String> = history.groups.iter().map(|g| g.function.clone()).collect();
+        used.extend(request.features.iter().cloned());
+        Ok(BlockModelResult {
+            block_model: BlockModel {
+                name: "block model".to_string(),
+                origin: bounds.origin,
+                cell_sizes,
+                cells: cells.map(|n| n as u64),
+                frame,
+                data,
+            },
+            skipped: Vec::new(),
+            stale: self.stale_with(&used),
+        })
     }
 
     /// Set the number of threads of the evaluations.
