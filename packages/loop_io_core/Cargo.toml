@@ -1,0 +1,7 @@
+[package]
+name = "loop-io-core"
+version.workspace = true
+edition.workspace = true
+
+[lib]
+name = "loop_io_core"

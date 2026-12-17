@@ -49,7 +49,7 @@
 
 ## Phase 2: Foundation (IO package and stubs)
 
-- [ ] T002 [Found] [M] Make the IO package `loop-io-core`: data structure, checks and writer stubs (plan D1, D2).
+- [x] T002 [Found] [M] Make the IO package `loop-io-core`: data structure, checks and writer stubs (plan D1, D2).
   - Files: `Cargo.toml`, `.release-please-config.json`, `packages/loop_io_core/Cargo.toml`, `packages/loop_io_core/src/lib.rs`, `packages/loop_io_core/src/object.rs`, `packages/loop_io_core/src/vtk/mod.rs`, `packages/loop_io_core/src/vtk/xml_write.rs`
   - Needs: T001
   - Wave: 2

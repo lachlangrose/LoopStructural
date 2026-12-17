@@ -286,6 +286,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "loop-io-core"
+version = "0.1.0"
+
+[[package]]
 name = "loop-model-core"
 version = "0.1.0"
 dependencies = [
