@@ -312,7 +312,7 @@
   - Done when: `cargo test --release` passes in `packages/loop_io_core`; `cargo test --release --test surfaces_model --test export_surfaces` passes in `packages/loop_model_core`; clippy passes in both packages.
   - Context: (1) `own_cuts` in surfaces.rs zips `Model::extents(feature)` with the regions with no length check: if `extents.len() != regions.len()`, use no own cut (all false), as `own_cut_flags` does. (2) `own_cut_flags` decides that a region field is the feature field from at most 9 sample nodes (`same_field`). If the region and the feature hold the field in an `Arc`, compare with `Arc::ptr_eq` and use the shortcut only when it is true; keep the sample check only if no identity test is possible, and say so in the doc comment. (3) `write_object` (xml_write.rs about 341-345) uses `Path::with_extension`, which replaces a suffix: `out/a_0.25` gives `out/a_0.vtp`. Add the suffix to the full file name instead (`a_0.25.vtp`), and add a test in `vtk_write.rs` with a name that holds a dot. Do not change the T030 output: `surfaces_model` and the golden tests must pass.
 
-- [ ] T020 [Finish] [M] Run the final checks and write `verification.md`.
+- [x] T020 [Finish] [M] Run the final checks and write `verification.md`.
   - Files: `specs/027-native-surfaces-block-model/verification.md`
   - Needs: T017, T019, T028, T031, T032, T033
   - Wave: 19

@@ -220,6 +220,12 @@
         "model": "sonnet",
         "result": "pass"
       }
+    ],
+    "T020": [
+      {
+        "model": "orchestrator",
+        "result": "pass"
+      }
     ]
   },
   "findings": {
@@ -245,5 +251,6 @@
     "T024: the at-least-1-vertex check found 2 test defects (a fault and a cut excluded their own surfaces); fixed by self-exclusion. NOTHING_FAR_FROM_A_CUT: ex_basic_5 (SC-001), ex_basic_7_c (SC-001, SC-002).",
     "T025 engine defect: a surface at the value of its feature's own unconformity region had noise holes (NaN node values). Fixed; test us1_a_base_surface_is_not_cut_by_the_region_that_it_defines.",
     "Bunjinah_Formation (ex_advanced_1, supergroup_0, 0): newly measured spec 020 field difference, capped 87 / 16 (manager decision); SC-001 passes with Python node values."
-  ]
+  ],
+  "final_commit_code": "a8d7f18c"
 }
