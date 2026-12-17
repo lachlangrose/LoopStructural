@@ -40,7 +40,7 @@
 
 ## Phase 1: Setup
 
-- [ ] T001 [Setup] [M] Make the worktree environment and record the baseline.
+- [x] T001 [Setup] [M] Make the worktree environment and record the baseline.
   - Files: `specs/030-p2-frame-solve-speed/baseline.md`
   - Needs: none
   - Wave: 1

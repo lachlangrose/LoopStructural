@@ -1,0 +1,47 @@
+{
+  "spec": "030-p2-frame-solve-speed",
+  "worktree": "/home/lgrose/LoopStructural",
+  "branch": "feat/030-p2-frame-solve-speed",
+  "review_mode": "wave",
+  "start_commit": "2c12337f",
+  "machine": "Intel Core i7-12700H (14 cores, 20 threads), 15 GiB RAM visible to WSL2, Ubuntu 24.04.1 LTS on WSL2 (kernel 6.6.87.2-microsoft-standard-WSL2)",
+  "waves": [
+    {
+      "wave": 1,
+      "base": "2c12337f",
+      "commit": null,
+      "review": "none (setup and measurement only, no code)"
+    }
+  ],
+  "runs": {
+    "T001": [
+      {
+        "model": "orchestrator (no sub agent: setup and measurement only)",
+        "result": "pass"
+      }
+    ],
+    "T002": [
+      {
+        "model": "sonnet",
+        "result": "fail (self-check c2 5.3%: stop rule used the unscaled residual)"
+      },
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T003": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ]
+  },
+  "findings": {
+    "found": 0,
+    "rejected": 0,
+    "dropped": 0,
+    "fixed": 0,
+    "open_minor": []
+  }
+}
