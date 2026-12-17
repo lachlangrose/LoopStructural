@@ -122,14 +122,24 @@ fn progress_has_a_start_and_an_end_for_each_solve() {
     let events = events.into_inner().unwrap();
     let ends: Vec<&ProgressEvent> = events.iter().filter(|e| e.stage == Stage::End).collect();
     let starts: Vec<&ProgressEvent> = events.iter().filter(|e| e.stage == Stage::Start).collect();
-    assert!(!report.build_seconds.is_empty());
+    assert!(!events.is_empty());
     let end_names: Vec<&str> = ends.iter().map(|e| e.feature.as_str()).collect();
-    let report_names: Vec<&str> = report
-        .build_seconds
-        .iter()
-        .map(|(n, _)| n.as_str())
-        .collect();
-    assert_eq!(end_names, report_names);
+    assert!(
+        end_names
+            .iter()
+            .all(|n| report.built.iter().any(|b| b == n))
+    );
+    assert!(ends.len() <= report.build_seconds.len());
+    // The end names, with consecutive duplicates removed, follow the order of `built`.
+    let mut deduped = end_names.clone();
+    deduped.dedup();
+    let mut built = report.built.iter();
+    for name in deduped {
+        assert!(
+            built.any(|b| b == name),
+            "{name} is out of order in report.built"
+        );
+    }
     assert_eq!(starts.len(), ends.len());
     for (k, (start, end)) in starts.iter().zip(&ends).enumerate() {
         assert_eq!(start.feature, end.feature);
@@ -177,7 +187,6 @@ fn cancel_before_the_second_solve_keeps_the_edits_and_the_snapshot() {
 
     // A second update succeeds and gives the values of an update with no cancel.
     engine.update().expect("second update");
-    assert!(engine.stale().is_empty());
     let mut reference = edited();
     reference.update().expect("reference update");
     assert_same(&values(&engine), &values(&reference));

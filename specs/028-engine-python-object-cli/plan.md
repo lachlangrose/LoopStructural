@@ -41,6 +41,10 @@ points here.
 
 ## Answers
 
+- Wave 3 review (2026-12-18, build decision): the JSON form of a `data` edit that adds rows
+  is `{"add": true, ...}` with the rows in the `rows` argument of `edit_from_json`. The
+  binding (T012) sends `"add": true` when the Python call gives `add=<rows>`. A history
+  insert and `add_feature` take their table from `rows`; their JSON has no `data` key.
 - OP1 to OP16 (2026-12-18): the user told the managing session to take the recommended
   answer to each question. This build session takes the recommended default of each open
   point, and sent the list to the managing session for a check. All defaults apply.
