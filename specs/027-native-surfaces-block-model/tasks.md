@@ -137,7 +137,7 @@
     Also add `pub fn clip_surface(grid: &NodeGrid, values: &[f64], iso: f64, src: &ClipSource, threads: usize) -> Mesh` (the kernel mesh with the crossed cells skipped, then the clipped triangles of the crossed cells); `tests/surfaces_clip.rs` calls it (`clip_cells` stays `pub(crate)`, because `CaseTable` is crate-private). T012 uses `clip_surface`.
     Parallel part: the per-cell values (map in index order, `#[cfg(feature = "parallel")]` with `crate::fault::pool::scoped(threads, ..)` as `model/eval.rs` `map_points`); the mesh is assembled in one thread in cell order, then block order (FR-014).
 
-- [ ] T021 [US1] [M] Fix 2 review findings of waves 2 to 6: one edge-cut function; the range test of `clip_surface` (manager decision).
+- [x] T021 [US1] [M] Fix 2 review findings of waves 2 to 6: one edge-cut function; the range test of `clip_surface` (manager decision).
   - Files: `packages/loop_model_core/src/surfaces/kernel.rs`, `packages/loop_model_core/src/surfaces/clip.rs`, `packages/loop_model_core/tests/surfaces_clip.rs`
   - Needs: T010
   - Wave: 7

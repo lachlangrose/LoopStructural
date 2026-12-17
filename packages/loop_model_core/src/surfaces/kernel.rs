@@ -77,7 +77,7 @@ pub(crate) fn edge_cut(
         grid.index(hi[0], hi[1], hi[2]),
     );
     let (a, b) = (values[n_lo], values[n_hi]);
-    let t = ((iso - a) / (b - a)).clamp(0.0, 1.0);
+    let t = cut_t(a, b, iso);
     let key = if t == 0.0 {
         VertexKey::Node(n_lo)
     } else if t == 1.0 {
@@ -93,32 +93,36 @@ pub(crate) fn edge_cut(
     }
 }
 
-/// Return the world position and the key of the vertex on edge `edge` of the cell with base
-/// node `base`, for the isovalue `iso`.
-// The clip of crossed cells uses this function.
-#[allow(dead_code)]
-pub(crate) fn edge_vertex(
-    grid: &NodeGrid,
-    values: &[f64],
-    base: [usize; 3],
-    edge: usize,
-    iso: f64,
-) -> ([f64; 3], VertexKey) {
-    let cut = edge_cut(grid, values, base, edge, iso);
-    (cut_position(grid, &cut), cut.key)
+/// Return the part of an edge, from 0 to 1, where `iso` cuts it. `a` is the value at the lower
+/// end and `b` is the value at the upper end. The kernel and the clip both use this function.
+pub(crate) fn cut_t(a: f64, b: f64, iso: f64) -> f64 {
+    ((iso - a) / (b - a)).clamp(0.0, 1.0)
+}
+
+/// Return the world position of the cut at part `t` of an edge. `lo` and `hi` are the end
+/// points, `axis` is the axis of the edge and `step` is the grid step on that axis. The
+/// kernel and the clip both use this function, so they give bit-equal positions.
+pub(crate) fn edge_vertex(lo: [f64; 3], hi: [f64; 3], axis: usize, step: f64, t: f64) -> [f64; 3] {
+    if t == 1.0 {
+        hi
+    } else {
+        let mut p = lo;
+        p[axis] += t * step;
+        p
+    }
 }
 
 /// Return the world position of a cut.
 fn cut_position(grid: &NodeGrid, cut: &EdgeCut) -> [f64; 3] {
-    let mut p = grid.point(cut.lower[0], cut.lower[1], cut.lower[2]);
-    if cut.t == 1.0 {
-        let mut hi = cut.lower;
-        hi[cut.axis] += 1;
-        p = grid.point(hi[0], hi[1], hi[2]);
-    } else {
-        p[cut.axis] += cut.t * grid.step[cut.axis];
-    }
-    p
+    let mut hi = cut.lower;
+    hi[cut.axis] += 1;
+    edge_vertex(
+        grid.point(cut.lower[0], cut.lower[1], cut.lower[2]),
+        grid.point(hi[0], hi[1], hi[2]),
+        cut.axis,
+        grid.step[cut.axis],
+        cut.t,
+    )
 }
 
 /// Return the gradient of the node values at node (i, j, k): central differences, one-sided at

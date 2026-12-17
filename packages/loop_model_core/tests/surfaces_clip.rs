@@ -217,3 +217,34 @@ fn flat_cut_ends_the_surface_at_the_cut() {
 fn clip_is_equal_for_one_and_four_threads() {
     assert_eq!(fault_mesh(false, 1), fault_mesh(false, 4));
 }
+
+#[test]
+fn clip_keeps_a_surface_that_exists_only_in_crossed_cells() {
+    let grid = grid();
+    let points = grid.points();
+    // The node values (free sides) are at most 0.3, so they do not reach iso 0.45.
+    let values: Vec<f64> = points.iter().map(|p| 0.3 * p[2]).collect();
+    let fault_values: Vec<f64> = points.iter().map(|p| p[0] - 0.5).collect();
+    // The forced-side values of the blocks reach iso 0.45 at z = 0.35 (hanging) and z = 0.45 (foot).
+    let uncut = |p: [f64; 3], sides: &[Side]| match sides[0] {
+        Side::Hanging => p[2] + 0.1,
+        _ => p[2],
+    };
+    let margin = |_r: usize, _p: [f64; 3], _s: &[Side]| 1.0;
+    let src = ClipSource {
+        faults: vec![0],
+        fault_values: vec![fault_values],
+        regions: 0,
+        uncut: &uncut,
+        margin: &margin,
+        chain_len: 1,
+        epsilon: 1e-9,
+    };
+    let mesh = clip_surface(&grid, &values, 0.45, &src, 1);
+    assert!(!mesh.triangles.is_empty(), "empty mesh");
+    for v in &mesh.vertices {
+        let hanging = (v[2] - 0.35).abs() < 1e-9 && v[0] >= 0.5 - 1e-12;
+        let foot = (v[2] - 0.45).abs() < 1e-9 && v[0] <= 0.5 + 1e-12;
+        assert!(hanging || foot, "vertex on the wrong side: {v:?}");
+    }
+}

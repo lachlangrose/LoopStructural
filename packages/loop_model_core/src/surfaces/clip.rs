@@ -3,7 +3,7 @@
 use std::collections::HashMap;
 
 use super::grid::NodeGrid;
-use super::kernel::{Mesh, isosurface};
+use super::kernel::{Mesh, cut_t, edge_vertex, isosurface};
 use super::table::{CaseTable, EDGE_CORNERS};
 use crate::fault::Side;
 
@@ -251,19 +251,12 @@ fn cell_triangles(
             std::array::from_fn(|a| (p[a] - origin[a]) / grid.step[a])
         };
         let case = (0..8).fold(0u8, |acc, c| acc | (u8::from(u[c] >= iso) << c));
-        // The position of the cut on a cell edge of this block (the formula of the kernel).
+        // The position of the cut on a cell edge of this block (the function of the kernel).
         let edge_point = |e: usize| -> [f64; 3] {
             let [c0, c1] = EDGE_CORNERS[e];
-            let (a, b) = (u[c0 as usize], u[c1 as usize]);
-            let t = ((iso - a) / (b - a)).clamp(0.0, 1.0);
-            let axis = e / 4;
-            if t == 1.0 {
-                points[c1 as usize]
-            } else {
-                let mut p = points[c0 as usize];
-                p[axis] += t * grid.step[axis];
-                p
-            }
+            let (c0, c1) = (c0 as usize, c1 as usize);
+            let t = cut_t(u[c0], u[c1], iso);
+            edge_vertex(points[c0], points[c1], e / 4, grid.step[e / 4], t)
         };
         // The clip functions: the faults, then the regions.
         let mut funcs: Vec<Box<dyn Fn([f64; 3]) -> f64 + '_>> = Vec::new();
@@ -373,8 +366,9 @@ pub(crate) fn clip_cells(
 /// Make the isosurface of `values` at `iso`, ended exactly at the faults and cuts of `src`.
 ///
 /// The kernel makes the mesh with the crossed cells skipped. Then the clip adds the clipped
-/// triangles of the crossed cells. A value outside the range of the finite node values gives
-/// an empty mesh.
+/// triangles of the crossed cells. The kernel part is empty when `iso` is outside the range of
+/// the finite node values. The clip part does not use that range: a block of a crossed cell
+/// can reach `iso` with its forced-side values, so its surface is kept.
 ///
 /// Parameters
 /// ----------
@@ -401,12 +395,6 @@ pub fn clip_surface(
         crossed[c.cell] = true;
     }
     let mut mesh = isosurface(grid, values, iso, &|c| crossed[c]);
-    let finite = || values.iter().copied().filter(|v| v.is_finite());
-    let min = finite().fold(f64::INFINITY, f64::min);
-    let max = finite().fold(f64::NEG_INFINITY, f64::max);
-    if !(iso >= min && iso <= max) {
-        return Mesh::default();
-    }
     clip_cells(
         grid,
         &cells,
