@@ -34,7 +34,7 @@ makes the fault jobs with ``make_fault_jobs`` (no solve). The keys are:
   The ``settings`` of a job also hold ``rtol`` and ``atol`` of the recipe
   ``solver_kwargs``. The Python native jobs drop them.
 
-The script also writes 6 files of ``EXTRA_CASES`` for the cases that no golden recipe
+The script also writes 7 files of ``EXTRA_CASES`` for the cases that no golden recipe
 gives (SC-004, SC-009):
 
 - ``ex_fault_3_drag_displacement__profile.json``: ``feature``, ``displacement``, the
@@ -51,6 +51,8 @@ gives (SC-004, SC-009):
 - ``ex_fault_4_minor_axis_3__updates.json``: ``updates`` (minor axis and centre),
   ``recipe`` (all derived geometry items as settings, the 2 new values, anisotropy 0,
   no update) and the content of a fault file of that recipe.
+- ``onlap_domain__domain_surface.json``: the job of the domain fault ``domain_surface`` of
+  the model ``onlap_domain`` (``tests/fault_evaluation/models.py``, no solve).
 - ``inline_fault_points_pitch.json`` and ``inline_fault_force_mesh.json``: ``recipe``
   (with inline data) and the content of a fault file. They use ``points: true`` with
   ``fault_pitch``, and ``force_mesh_geometry: true``.
@@ -79,6 +81,7 @@ Run it from the repository root:
 
 from __future__ import annotations
 
+import importlib.util
 import json
 import math
 import pathlib
@@ -86,6 +89,7 @@ import sys
 
 import numpy as np
 import pandas as pd
+from loop_interpolation._discrete_interpolator import EQUALITY_WEIGHT
 
 from LoopStructural.modelling.core import _native_build
 from LoopStructural.modelling.core._recipe_io import (
@@ -96,7 +100,6 @@ from LoopStructural.modelling.core._recipe_io import (
 from LoopStructural.modelling.core._recipe_loader import model_from_recipe
 from LoopStructural.modelling.core.geological_model import GeologicalModel
 from LoopStructural.modelling.features.fault._fault_function import CubicFunction
-from loop_interpolation._discrete_interpolator import EQUALITY_WEIGHT
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 CASE_FOLDER = ROOT / "tests" / "model_golden" / "cases"
@@ -104,6 +107,7 @@ OUT = ROOT / "packages" / "loop_model_core" / "tests" / "data" / "instructions"
 # Name of the case folder -> name of the foliation.
 CASES = {
     "an_dipping_plane": "strati",
+    "an_domain_fault": "dfault",
     "an_flat_layers": "strati",
     "ex_advanced_1_map_foliation": "supergroup_0",
     "ex_advanced_3_local_weights_a": "strati",
@@ -167,6 +171,7 @@ EXTRA_CASES = (
     "ex_fault_4_minor_axis_3__updates",
     "inline_fault_points_pitch",
     "inline_fault_force_mesh",
+    "onlap_domain__domain_surface",
 )
 NAMES = sorted(
     [*CASES, *EXTRA_CASES, "rotated_box"]
@@ -911,6 +916,23 @@ def build_updates_case() -> dict:
     return {"case": case, "updates": updates, **_inline_case(case, "fault", settings)}
 
 
+def build_onlap_domain_case() -> dict:
+    """Make the reference job of the domain fault of the model ``onlap_domain``.
+
+    The model comes from ``tests/fault_evaluation/models.py``. It is not solved.
+
+    Returns
+    -------
+    dict
+        The content of the JSON file.
+    """
+    path = ROOT / "tests" / "fault_evaluation" / "models.py"
+    spec = importlib.util.spec_from_file_location("fault_evaluation_models", path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return _reference(module.build_model("onlap_domain"), "domain_surface")
+
+
 def build_extra(name: str) -> dict:
     """Make the content of one file of ``EXTRA_CASES``.
 
@@ -935,6 +957,8 @@ def build_extra(name: str) -> dict:
     if name == "inline_fault_points_pitch":
         settings = {"points": True, "fault_pitch": 60.0, "fault_slip_vector": None}
         return _inline_case("an_fault_throw", "fault", settings)
+    if name == "onlap_domain__domain_surface":
+        return build_onlap_domain_case()
     return _inline_case("an_fault_throw", "fault", {"force_mesh_geometry": True})
 
 

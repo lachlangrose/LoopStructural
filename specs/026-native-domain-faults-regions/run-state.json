@@ -14,6 +14,12 @@
     {
       "wave": 2,
       "base": "71bdc3bfbb71939cfeaf4a26e0ece80301bd7751",
+      "commit": "e079b4cf0030037340ef4df9a6c7bb61c39209a6",
+      "review": "pass (2 minor)"
+    },
+    {
+      "wave": 3,
+      "base": "e079b4cf0030037340ef4df9a6c7bb61c39209a6",
       "commit": null,
       "review": null
     }
@@ -84,13 +90,27 @@
         "model": "sonnet",
         "result": "pass"
       }
+    ],
+    "T004": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T018": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
     ]
   },
   "findings": {
-    "found": 0,
+    "found": 2,
     "rejected": 0,
     "dropped": 0,
     "fixed": 0,
-    "open_minor": []
+    "open_minor": [
+      "wave 2: mesh/field.rs value_extended clamp can panic if an axis extent < 2 x shrink (use shrink.min(extent/2))"
+    ]
   }
 }

@@ -65,8 +65,8 @@
     Arms: `resolve.rs` `event_label` ("domain fault event '<feature>'"), `check_events`, `split_groups` (as `Fault` for now), `find_levels` (as `Fault`); `history_edit.rs` `event_name` (`feature`); `relations.rs` `events()` (`EventKind::DomainFault`, name `feature`); `edit.rs` (about 248, 553, 635, 776: as a `Fault` event); `api.rs` `fold_frame_ok` (`true`).
     No new behaviour: the checks and relations come in T004 and T005. A recipe without the event must load as before.
 
-- [ ] T004 [US1] [M] History checks, domain paths and group split of the domain fault event (plan D1, D2, D3 first part).
-  - Files: `packages/loop_model_core/src/history/resolve.rs`
+- [x] T004 [US1] [M] History checks, domain paths and group split of the domain fault event (plan D1, D2, D3 first part).
+  - Files: `packages/loop_model_core/src/history/resolve.rs`, `packages/loop_model_core/src/groups.rs` (only the test literals of `HistoryGroup` and `History`)
   - Needs: T002, T003
   - Wave: 3
   - Done when: the `s1_` load-error tests and the "end of a list ends a group" test of `cargo test --release --test history_domain` pass in `packages/loop_model_core`; `cargo test --release --lib` passes.
@@ -155,7 +155,7 @@
   - Wave: 6
   - Done when: `cargo test --release --test regions`, `--test domain_fault` and `--lib` pass in `packages/loop_model_core`.
   - Context: `blocked_features`: a `regions` entry is not a reason by itself on a `Foliation`, `DomainFault` or `Fault`; remove the "both ends" rule of fault regions; a source that is a `FoldFrame`, `FoldedFoldFrame` or not declared blocks the holder; a blocked source blocks the holder; a region on a fold kind, or on a fault that has `splays` or is named in another fault's `splays`, blocks it. New `region_block_reasons(recipe) -> Vec<String>` (as `abut_block_reasons`), given in the update report as those are.
-    `extents.rs`: `apply_extents` handles features in `Recipe::build_order` order; after the cuts, `positive`/`negative` entries give `Region::FeatureSign` (foliation or domain fault source; `extents` = the new regions of the source) or `Region::Sign` (fault source), with the frame; `everywhere` gives none. `refresh_faults`: regions of a fault = `[cuts + abuts + regions, cuts + regions, cuts + regions]`.
+    `extents.rs`: `apply_extents` handles features in `Recipe::build_order` order; after the cuts, `positive`/`negative` entries give `Region::FeatureSign` (foliation or domain fault source; `extents` = the new regions of the source) or `Region::Sign` (fault source), with the frame; `everywhere` gives none. `refresh_faults`: regions of a fault = `[cuts + abuts + regions, cuts + regions, cuts + regions]`. `same_regions` (extents.rs about :252) gets an arm for `Region::FeatureSign` that compares `positive`, `Arc::ptr_eq(field)`, `faults`, `point`, `vector` and the `extents` (with `same_regions`), so a fault with such a region is not seen as changed on each refresh (wave 2 review finding).
     `api.rs`: `Model` gets `region_frames: BTreeMap<String, BTreeMap<usize, RegionFrame>>`, committed and undone with the other state; a frame is set again after each new solve of its source and when its entry changes; a fault gets its frames before `refresh_faults` in `build_native`; foliations and domain faults before `apply_extents`.
     Remove the temporary `#[allow(dead_code)]` on `mod region_frame` in `src/lib.rs` (T011 put it there until a caller exists); add `src/lib.rs` changes only for that line. Block texts go in `report.warnings` and name the holder, the word "region" and the entry index (the T009 tests expect this); the length-0 error comes from `update()` with the holder and entry index in `feature` or `reason`.
 
@@ -206,7 +206,7 @@
   - Context: Add `_domain_fault()` (box as `_fault_splay`; a domain fault plane x = 500 by `create_and_add_domain_fault` with rows of the model table named after it; the older group, a flat foliation, added before it so it is cropped to `>= 0`; the younger group added after it, cropped to `<= 0`) and `_regions()` (a foliation with a `positive` region on a flat source foliation with a stated point and vector; a fault with a `negative` region on a source foliation with a stated point and vector; a second foliation region with no point and no vector). Use `RegionEverywhere`/`PositiveRegion`/`NegativeRegion` of `LoopStructural/utils/regions.py` and `add_region`. Register in `MODELS`, `_CHECKS`, `cases.py` `ANALYTIC_CASES`.
     Run `python -m tests.model_golden.regenerate --write --reason "spec 026: domain fault and region references" --case an_domain_fault` and the same for `an_regions`. Add `an_domain_fault` to `stages/010.yaml` and `011.yaml` only if `case_tags` gives no excluded tag (`test_real_stage_files_list_the_cases_without_excluded_tags`). Python production code does not change.
 
-- [ ] T018 [US1] [M] Instruction fixtures of the domain faults and the `onlap_domain` reference files (plan D13, OP14, OP15).
+- [x] T018 [US1] [M] Instruction fixtures of the domain faults and the `onlap_domain` reference files (plan D13, OP14, OP15).
   - Files: `tests/native/make_instruction_fixtures.py`, `tests/native/make_onlap_domain.py`, `packages/loop_model_core/tests/data/instructions/`, `packages/loop_model_core/tests/data/onlap_domain/`
   - Needs: T017
   - Wave: 3
