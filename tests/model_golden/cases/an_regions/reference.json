@@ -1,11 +1,11 @@
 {
   "box_size": 1000.0,
   "case": "an_regions",
-  "data_sha256": "0e3c6323aebefc35af76f2d6b815d16c55deb0048fde1ea112d1e5aa43b9a96d",
+  "data_sha256": "397fea2cfd0167a9b21bed86aee5c8d60d28b3480c821dd828332e682ccaa405",
   "engine": "python",
   "provenance": {
     "LoopStructural": "1.12.0",
-    "commit": "b08acec03f0c0d9867420f07812ef6dedb85933f",
+    "commit": "b5292b4c947bf269040ce3f7e9b120aa012c399f",
     "computer": {
       "cpu": "arm",
       "machine": "arm64"
@@ -23,9 +23,9 @@
       "cpu_count": 10
     }
   },
-  "reason": "spec 026: region references with the loader fix",
-  "recipe_sha256": "49bda221d8b19a9c4b6b380f8ad7da616d4f00e86d306c64cedb48bee3c50e0e",
-  "reference_sha256": "9e5915f79559d24da6ff4aab3212fd9c585ec17d9e7bdbc6d8c4d338a34b9d7a",
+  "reason": "spec 026: an_regions source dips along x (FR-009 needs a horizontal gradient)",
+  "recipe_sha256": "e072741f2a5c87bf9292ca220d18b846970b10f333640951e704e6f9bcde11f5",
+  "reference_sha256": "a90fdeafce53f992ad43d1c41c66e651038a152348cd87ab75b6b1d28a53a87f",
   "schema": "LoopStructural.ModelGoldenReference",
   "source": "analytic",
   "tags": [

@@ -49,7 +49,7 @@
     },
     {
       "wave": 8,
-      "base": null,
+      "base": "b5292b4c947bf269040ce3f7e9b120aa012c399f",
       "commit": null,
       "review": null
     }
@@ -181,6 +181,16 @@
       {
         "model": "sonnet",
         "result": "pass (fixtures and old bug test fixed by orchestrator)"
+      }
+    ],
+    "T020": [
+      {
+        "model": "sonnet",
+        "result": "blocked: flat an_regions source cannot build (FR-009)"
+      },
+      {
+        "model": "sonnet",
+        "result": "pass after the orchestrator tilted the source"
       }
     ]
   },

@@ -429,10 +429,13 @@ _MID = np.array([500.0, 500.0, 250.0])
 
 def _regions() -> GeologicalModel:
     rows = []
+    # The source dips along x (value z - 250 - 0.2 (x - 500)): the entry of "top" with no
+    # point and no vector needs a horizontal gradient (spec 026, FR-009).
     for z in (100.0, 250.0, 400.0):
         pts = [(x, y, z) for x, y in itertools.product(_XY, _XY)]
-        rows += _value_rows("source", pts, [z - 250.0] * len(pts))
-    rows += _normal_rows("source", [(x, 500.0, 250.0) for x in _XY], (0.0, 0.0, 1.0))
+        rows += _value_rows("source", pts, [z - 250.0 - 0.2 * (x - 500.0) for x, _, _ in pts])
+    tilt = 1.0 / (1.0 + 0.2**2) ** 0.5
+    rows += _normal_rows("source", [(x, 500.0, 250.0) for x in _XY], (-0.2 * tilt, 0.0, tilt))
     for name, levels in (("upper", (300.0, 350.0, 400.0)), ("top", (320.0, 370.0, 420.0))):
         for z in levels:
             pts = [(x, y, z) for x, y in itertools.product(_XY, _XY)]
