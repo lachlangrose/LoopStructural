@@ -12,6 +12,7 @@
 
 #![cfg(feature = "recipe")]
 
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -24,7 +25,9 @@ use loop_common_core::mesh::{Order, TetraSupport};
 use loop_common_core::transform::RigidTransform;
 use loop_interpolation_core::StandardFactory;
 use loop_model_core::api::{LoadOptions, Model};
-use loop_model_core::fields_file::{load_solved_fields, write_solved_fields};
+use loop_model_core::fields_file::{
+    SavedFold, SavedProfile, load_solved_fields, write_solved_fields,
+};
 use loop_model_core::mesh::search::Search;
 use loop_model_core::model::build::{Alignment, Job, Reference, SampleRule, Table};
 use loop_model_core::model::fold::{FoldAxis, RotationProfile, fold_norm_target};
@@ -149,6 +152,44 @@ fn frame_fields(case: &str) -> loop_model_core::fields_file::SolvedFields {
         .expect("the fold frames match the plain recipe")
 }
 
+/// The fold state of each folded fold frame of a case, from its reference file. The key of an
+/// entry is the name of the first field of the frame.
+fn frame_folds(case: &str) -> BTreeMap<String, SavedFold> {
+    let recipe = plain_value(case);
+    let mut folds = BTreeMap::new();
+    for feature in list(&recipe["model"]["features"]) {
+        if feature["kind"] != "folded_fold_frame" {
+            continue;
+        }
+        let name = feature["name"].as_str().expect("name");
+        let reference = reference_json(case, name);
+        let limb = &reference["limb"];
+        let params = limb["params"].as_object().expect("params");
+        let mut params: Vec<(String, f64)> =
+            params.iter().map(|(k, v)| (k.clone(), number(v))).collect();
+        params.sort_by(|a, b| a.0.cmp(&b.0));
+        let axis = numbers(&reference["axis"]["mean_lineation"]);
+        folds.insert(
+            format!("{name}__0"),
+            SavedFold {
+                fold_axis: Some([axis[0], axis[1], axis[2]]),
+                // The recipe has no `invert_fold_norm`. `norm_target` is the target that the
+                // alignment resolved, not this setting.
+                invert_norm: false,
+                fold_axis_rotation: None,
+                fold_limb_rotation: Some(SavedProfile {
+                    kind: "FourierSeriesFoldRotationAngleProfile".to_string(),
+                    rotation_angle: numbers(&limb["rotation_angle"]),
+                    fold_frame_coordinate: numbers(&limb["fold_frame_coordinate"]),
+                    params,
+                    evaluation_points: Vec::new(),
+                }),
+            },
+        );
+    }
+    folds
+}
+
 /// Load the supplied recipe of a case with the solved fold frames. Nothing is solved.
 fn supplied_engine(case: &str) -> (Folder, Model) {
     let folder = Folder::new(case);
@@ -162,7 +203,7 @@ fn supplied_engine(case: &str) -> (Folder, Model) {
         &folder.path("recipe_supplied.fields.npz"),
         &digest,
         &frame_fields(case).fields,
-        &Default::default(),
+        &frame_folds(case),
     )
     .expect("fields");
     let engine = Model::from_recipe_file(&path, Arc::new(PanicFactory), options(true))
@@ -175,9 +216,14 @@ fn plain_engine(case: &str) -> (Folder, Model) {
     let folder = Folder::new(case);
     let path = folder.path("recipe.json");
     std::fs::write(&path, plain_value(case).to_string()).expect("recipe");
-    std::fs::copy(
-        case_dir(case).join("frames.fields.npz"),
-        folder.path("recipe.fields.npz"),
+    // The file of the case has no fold state. Write it again with the fold state of the folded
+    // fold frames.
+    let digest = recipe_digest(&plain_value(case).to_string(), true).expect("digest");
+    write_solved_fields(
+        &folder.path("recipe.fields.npz"),
+        &digest,
+        &frame_fields(case).fields,
+        &frame_folds(case),
     )
     .expect("fields");
     let engine = Model::from_recipe_file(&path, Arc::new(PanicFactory), options(true))

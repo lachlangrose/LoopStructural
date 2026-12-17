@@ -324,6 +324,10 @@
       {
         "model": "sonnet",
         "result": "pass"
+      },
+      {
+        "model": "sonnet",
+        "result": "pass (fix: stale folded fold frame)"
       }
     ]
   },
@@ -331,7 +335,7 @@
     "found": 29,
     "rejected": 0,
     "dropped": 0,
-    "fixed": 3,
+    "fixed": 4,
     "open_minor": [
       "T028: instructions.rs folded-frame test only checks not Blocked; add exact assertion after T029",
       "T011: unknown-key test checks model.features[ path, not <feature>.settings.limb_profile (serde error first)",
@@ -356,8 +360,7 @@
       "T027: no unit tests for fault restore, Blocked frame block, fold block name, b2 buffer override of folded fold frame",
       "T027: folded fold frame builds coordinate 0 tables twice (no wrong result)",
       "T032: fold_report errors on stale stored fold (sent to T033 for scenario 5)",
-      "T032: fold_report on a foliation with frame block gives Blocked, not UnsupportedEvents",
-      "T036: a folded fold frame loads with no folds entry and then has no fold report (ex_fold_2 frames file has an empty folds map because the test writes none); plan D7 says it stays stale. Fold frame members may mix mesh and grid supports in load."
+      "T032: fold_report on a foliation with frame block gives Blocked, not UnsupportedEvents"
     ]
   },
   "pending_fixes": [

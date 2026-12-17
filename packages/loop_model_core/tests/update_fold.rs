@@ -758,3 +758,58 @@ fn s7_no_folds_key_leaves_the_folded_feature_stale() {
     );
     std::fs::remove_dir_all(&dir).expect("remove");
 }
+
+/// The folded fold frame `s2`: the folded layers of `s0` are its coordinate 0, and the
+/// coordinate 1 has the normal (0, 1, 0).
+fn folded_frame_entry() -> Value {
+    let mut rows: Vec<Value> = fold_rows()
+        .into_iter()
+        .map(|row| {
+            let mut row = row.as_array().expect("row").clone();
+            row.push(json!(0));
+            Value::Array(row)
+        })
+        .collect();
+    for y in [100.0, 300.0, 500.0, 700.0, 900.0] {
+        rows.push(json!([500.0, y, 250.0, null, 0, 1, 0, 1]));
+    }
+    let mut entry = folded_entry();
+    entry["kind"] = json!("folded_fold_frame");
+    entry["name"] = json!("s2");
+    entry["data_source"] = source(rows, true);
+    entry
+}
+
+#[test]
+fn s7_a_folded_fold_frame_with_no_fold_state_loads_stale() {
+    let dir = folder("frame_no_folds");
+    let text = recipe(&[frame_entry("s1"), folded_frame_entry()]);
+    let (_, path) = saved(&text, &dir);
+    let fields = dir.join("m.fields.npz");
+    let mut metadata = metadata_of(&fields);
+    assert!(metadata["folds"].get("s2__0").is_some(), "{metadata}");
+    metadata["folds"] = json!({});
+    rewrite_metadata(&fields, &metadata);
+
+    // The folded fold frame needs a fit and a solve, so it is not loaded. The frame is.
+    let mut loaded =
+        Model::from_recipe_file(&path, Arc::new(StandardFactory), LoadOptions::default())
+            .expect("load");
+    assert!(
+        loaded.stale().contains(&"s2".to_string()),
+        "{:?}",
+        loaded.stale()
+    );
+    assert!(
+        !loaded.stale().contains(&"s1".to_string()),
+        "{:?}",
+        loaded.stale()
+    );
+    assert!(loaded.evaluate_feature("s2", &POINTS).is_err());
+
+    // An update with the solving engine builds it again.
+    loaded.update().expect("update");
+    assert!(loaded.stale().is_empty(), "stale: {:?}", loaded.stale());
+    loaded.evaluate_feature("s2", &POINTS).expect("values");
+    std::fs::remove_dir_all(&dir).expect("remove");
+}

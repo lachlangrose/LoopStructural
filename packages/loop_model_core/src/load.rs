@@ -735,7 +735,7 @@ fn fold_kind(entry: Option<&recipe::Feature>) -> Option<FoldKind<'_>> {
 /// slots. A folded feature is loaded only if its fold frame is loaded and the `folds` entry
 /// of the file has its fold (key `name`, or `name__0` for a folded fold frame). The load
 /// makes its fold report from that entry. A folded foliation that has no such entry stays
-/// stale. A folded fold frame with no such entry loads with no fold report. The load does
+/// stale. A folded fold frame with no such entry stays stale in the same way. The load does
 /// no solve and no fit.
 ///
 /// The load then applies the cuts and base restrictions of the unconformities to the
@@ -865,9 +865,9 @@ pub(crate) fn model_from_fields(
                         if !frame_slots.contains_key(frame_name) {
                             continue;
                         }
-                        // The 3 fields of a folded fold frame are enough to evaluate it, so
-                        // it loads with no saved fold (and then it has no fold report).
-                        if report.is_none() && !kind.three {
+                        // A folded fold frame with no valid saved fold stays stale, as a
+                        // folded foliation does: its fields have no fold applied.
+                        if report.is_none() {
                             continue;
                         }
                         report
