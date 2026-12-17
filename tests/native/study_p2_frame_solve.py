@@ -17,8 +17,15 @@ Run it from the repository root::
     python tests/native/study_p2_frame_solve.py measure --case an_fault_throw \\
         --method PLI --out /tmp/s030
 
-The output file is ``measure__{case}__{method}.json``. A later task adds the ``variants``
-subcommand. The functions ``frame_systems``, ``normal`` and ``pcg`` are made for that use.
+The output file is ``measure__{case}__{method}.json``.
+
+The ``variants`` subcommand runs one change at a time on each coordinate: other
+preconditioners or other row weights. It writes ``variants__{case}.json`` after each
+variant. Do not use AMG or multigrid for the variants, they work poorly with fold
+constraints::
+
+    python tests/native/study_p2_frame_solve.py variants --case an_fault_throw \
+        --only jacobi ssor_1.0 --out /tmp/s030
 """
 
 from __future__ import annotations
@@ -26,7 +33,9 @@ from __future__ import annotations
 import argparse
 import contextlib
 import json
+import multiprocessing
 import pathlib
+import resource
 import sys
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass, field
@@ -35,6 +44,7 @@ from time import perf_counter
 import numpy as np
 from scipy import sparse
 from scipy.linalg import eigvalsh_tridiagonal
+from scipy.sparse.linalg import splu
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 
@@ -60,6 +70,19 @@ REFERENCE_ITERATIONS = {
 SOLVE_ORDER = (0, 2, 1)
 #: The largest relative difference from a reference count that the self-check accepts.
 CHECK_TOLERANCE = 0.05
+#: The variants of the ``variants`` subcommand, in the order of the output.
+VARIANTS = (
+    "jacobi",
+    "ssor_1.0",
+    "ssor_1.5",
+    "ic0",
+    "equilibrate",
+    "reg_x0.1",
+    "reg_x10",
+    "steep_x0.1",
+    "steep_x10",
+    "no_measure",
+)
 #: The families of the blocks, in the order of the output.
 FAMILIES = ("regularisation", "value", "gradient", "orthogonal", "norm", "other")
 
@@ -136,6 +159,10 @@ class PcgResult:
         the spectrum of ``M^-1 N``.
     kappa : float
         ``lambda_max / lambda_min``.
+    residual : float
+        The norm of the scaled residual ``|S r|`` at the end.
+    stop_limit : float
+        The limit of the stop rule, ``max(rtol * |S rhs|, atol)``.
     """
 
     x: np.ndarray
@@ -145,6 +172,8 @@ class PcgResult:
     lambda_min: float
     lambda_max: float
     kappa: float
+    residual: float = float("nan")
+    stop_limit: float = float("nan")
     history: dict = field(default_factory=dict, repr=False)
 
 
@@ -432,6 +461,8 @@ def pcg(
         lambda_min=lambda_min,
         lambda_max=lambda_max,
         kappa=lambda_max / lambda_min if lambda_min > 0 else float("inf"),
+        residual=float(np.linalg.norm(scale * r)),
+        stop_limit=limit,
     )
 
 
@@ -524,6 +555,471 @@ def _self_check(case: str, method: str, results: list) -> int:
     return 1 if failed else 0
 
 
+def _variant_weights(system: FrameSystem, name: str) -> dict[str, np.ndarray] | None:
+    """Make the row weights of a system variant.
+
+    Parameters
+    ----------
+    system : FrameSystem
+        The system.
+    name : str
+        Name of the variant. ``equilibrate``, ``reg_x*`` or ``steep_x*``.
+
+    Returns
+    -------
+    dict of str to numpy.ndarray or None
+        The new row weights of the changed blocks. None if the variant keeps the weights.
+    """
+    if name == "equilibrate":
+        norms = {}
+        for block_name, block in system.blocks.items():
+            squares = np.asarray(block.matrix.multiply(block.matrix).sum(axis=1)).reshape(-1)
+            norms[block_name] = np.sqrt(squares)
+        median = {}
+        for f in FAMILIES:
+            found = [norms[k] for k in system.blocks if family(k) == f]
+            if found:
+                values = np.concatenate(found)
+                values = values[values > 0]
+                median[f] = float(np.median(values)) if len(values) else 1.0
+        weights = {}
+        for block_name, block in system.blocks.items():
+            a = norms[block_name]
+            w = block.w.copy()
+            ok = a > 0
+            w[ok] = block.w[ok] * median[family(block_name)] / a[ok]
+            weights[block_name] = w
+        return weights
+    if name.startswith(("reg_x", "steep_x")):
+        factor = float(name.split("_x")[1])
+        if name.startswith("reg_x"):
+            chosen = [k for k in system.blocks if family(k) == "regularisation"]
+        else:
+            chosen = [k for k in system.blocks if k.startswith("gradsteepness_")]
+        return {k: system.blocks[k].w * factor for k in chosen}
+    return None
+
+
+def _preconditioner_variant(name: str, n: sparse.csr_matrix) -> Callable[[np.ndarray], np.ndarray]:
+    """Make the preconditioner of a variant.
+
+    Parameters
+    ----------
+    name : str
+        Name of the variant.
+    n : scipy.sparse.csr_matrix
+        The normal matrix.
+
+    Returns
+    -------
+    callable
+        ``apply_m(r) -> z``. System variants use Jacobi.
+    """
+    from loop_interpolation._preconditioner import ic0_operator, ssor_operator
+
+    if name.startswith("ssor_"):
+        return ssor_operator(n, float(name.split("_")[1])).matvec
+    if name == "ic0":
+        return ic0_operator(n).matvec
+    return jacobi(n)
+
+
+@contextlib.contextmanager
+def _measure_factors_off() -> Iterator[None]:
+    """Set the measure factors of the element and face weights to 1.
+
+    The interpolators call ``element_volume_factors`` and ``face_area_factors`` from
+    their module names. The context manager replaces these names and then sets them back.
+    """
+    from loop_interpolation import _p1interpolator, _p2interpolator
+
+    def element_ones(support: object, elements: np.ndarray | None = None) -> np.ndarray:
+        count = support.n_elements if elements is None else len(elements)
+        return np.ones(count)
+
+    def face_ones(support: object) -> np.ndarray:
+        return np.ones(len(support.shared_element_size))
+
+    modules = (_p1interpolator, _p2interpolator)
+    saved = [(m, m.element_volume_factors, m.face_area_factors) for m in modules]
+    for m in modules:
+        m.element_volume_factors = element_ones
+        m.face_area_factors = face_ones
+    try:
+        yield
+    finally:
+        for m, volume, area in saved:
+            m.element_volume_factors = volume
+            m.face_area_factors = area
+
+
+#: The largest memory of the direct solve, in bytes.
+DIRECT_MEMORY_LIMIT = 8 * 1024**3
+#: The longest time of the direct solve, in seconds.
+DIRECT_TIME_LIMIT = 1800
+
+
+def _peak_memory_mb() -> float:
+    """Return the peak resident memory of this process, in megabytes."""
+    return resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 1024
+
+
+def _direct_child(n: sparse.csr_matrix, rhs: np.ndarray, path: str, pipe: object) -> None:
+    """Solve ``N x = rhs`` with a sparse LU in a child process and send the result.
+
+    The child process has a memory limit. The function sends the seconds, the peak memory
+    and the scaled residual, or the error text. It saves ``x`` in ``path``.
+    """
+    try:
+        resource.setrlimit(resource.RLIMIT_AS, (DIRECT_MEMORY_LIMIT, DIRECT_MEMORY_LIMIT))
+        started = perf_counter()
+        lu = splu(
+            n.tocsc(),
+            permc_spec="MMD_AT_PLUS_A",
+            diag_pivot_thresh=0.0,
+            options={"SymmetricMode": True},
+        )
+        x = lu.solve(rhs)
+        for _ in range(2):
+            x = x + lu.solve(rhs - n @ x)
+        seconds = perf_counter() - started
+        scale = column_scale(n)
+        residual = float(np.linalg.norm(scale * (rhs - n @ x)) / np.linalg.norm(scale * rhs))
+        np.save(path, x)
+        pipe.send({"seconds": seconds, "peak_mb": _peak_memory_mb(), "residual": residual})
+    except (MemoryError, RuntimeError, ValueError) as error:
+        pipe.send({"error": f"{type(error).__name__}: {error}"})
+
+
+def reference_solution(n: sparse.csr_matrix, rhs: np.ndarray, atol: float) -> tuple:
+    """Solve a system for the reference ``x_ref``.
+
+    The function tries a sparse direct solve with a memory limit of 8 GB and a time
+    limit of 30 minutes. If the direct solve fails, it uses CG with the IC(0)
+    preconditioner and ``rtol`` 1e-14, with no step limit.
+
+    Parameters
+    ----------
+    n : scipy.sparse.csr_matrix
+        The normal matrix.
+    rhs : numpy.ndarray
+        The right side.
+    atol : float
+        The absolute tolerance of the system. The CG fallback does not use it.
+
+    Returns
+    -------
+    tuple
+        ``x_ref`` and a dict with ``reference`` (``direct`` or ``ic0_rtol_1e-14``),
+        ``seconds``, ``peak_mb``, ``residual`` and, after a failure, ``direct_error``.
+    """
+    import tempfile
+
+    from loop_interpolation._preconditioner import ic0_operator
+
+    context = multiprocessing.get_context("fork")
+    with tempfile.TemporaryDirectory() as folder:
+        path = str(pathlib.Path(folder) / "x.npy")
+        receiver, sender = context.Pipe(duplex=False)
+        child = context.Process(target=_direct_child, args=(n, rhs, path, sender))
+        child.start()
+        sender.close()
+        if receiver.poll(DIRECT_TIME_LIMIT):
+            try:
+                answer = receiver.recv()
+            except EOFError:
+                answer = {"error": "the direct solve ended with no result"}
+        else:
+            answer = {"error": f"the direct solve took more than {DIRECT_TIME_LIMIT} s"}
+        if child.is_alive():
+            child.terminate()
+        child.join()
+        if "error" not in answer:
+            x = np.load(path)
+            return x, {"reference": "direct", **answer}
+    started = perf_counter()
+    scale = column_scale(n)
+    run = pcg(n, rhs, ic0_operator(n).matvec, rtol=1e-14, atol=0.0, stop_scale=scale)
+    return run.x, {
+        "reference": "ic0_rtol_1e-14",
+        "seconds": perf_counter() - started,
+        "peak_mb": _peak_memory_mb(),
+        "residual": run.residual / float(np.linalg.norm(scale * rhs)),
+        "iterations": run.iterations,
+        "direct_error": answer["error"],
+    }
+
+
+def _relative_change(x: np.ndarray, x_ref: np.ndarray) -> float:
+    """Return ``max|x - x_ref| / (max x_ref - min x_ref)``."""
+    return float(np.max(np.abs(x - x_ref)) / (x_ref.max() - x_ref.min()))
+
+
+def save_systems(case: str, method: str, folder: pathlib.Path, coordinates: tuple) -> None:
+    """Build the systems of a case and save them with their references.
+
+    The function builds the case twice: with the standard measure factors (set
+    ``base``) and with the factors set to 1 (set ``no_measure``). It saves the blocks as
+    ``scipy.sparse`` npz files, the vectors as an npz file and the data of the systems
+    in ``index.json``. No pickle is used.
+
+    Parameters
+    ----------
+    case : str
+        Name of the case.
+    method : str
+        ``PLI`` or ``P2``.
+    folder : pathlib.Path
+        Output folder.
+    coordinates : tuple of int
+        The coordinates to save.
+    """
+    folder.mkdir(parents=True, exist_ok=True)
+    index: dict = {"case": case, "method": method, "sets": {}}
+    for set_name in ("base", "no_measure"):
+        if set_name == "no_measure":
+            with _measure_factors_off():
+                systems = frame_systems(case, method)
+        else:
+            systems = frame_systems(case, method)
+        entries = []
+        for system in systems:
+            if system.coordinate not in coordinates:
+                continue
+            key = f"{set_name}__{system.fault}__c{system.coordinate}"
+            names = list(system.blocks)
+            vectors = {}
+            for i, name in enumerate(names):
+                block = system.blocks[name]
+                sparse.save_npz(folder / f"{key}__block{i}.npz", block.matrix)
+                vectors[f"b{i}"] = block.b
+                vectors[f"w{i}"] = block.w
+            n, rhs = normal(system)
+            x_ref, info = reference_solution(n, rhs, system.atol)
+            vectors["x_ref"] = x_ref
+            np.savez(folder / f"{key}__vectors.npz", **vectors)
+            print(f"saved {key}: {info}", flush=True)
+            entries.append(
+                {
+                    "key": key,
+                    "fault": system.fault,
+                    "coordinate": system.coordinate,
+                    "ridge": system.ridge,
+                    "dof": system.dof,
+                    "atol": system.atol,
+                    "blocks": names,
+                    "reference": info,
+                }
+            )
+        index["sets"][set_name] = entries
+        (folder / "index.json").write_text(json.dumps(index, indent=1))
+
+
+def load_systems(folder: pathlib.Path, set_name: str) -> tuple[list[FrameSystem], dict, dict]:
+    """Read the systems of one set from a folder made by ``save_systems``.
+
+    Parameters
+    ----------
+    folder : pathlib.Path
+        The folder.
+    set_name : str
+        ``base`` or ``no_measure``.
+
+    Returns
+    -------
+    tuple
+        The list of systems, the references ``x_ref`` by coordinate and the information
+        on the references by coordinate.
+    """
+    index = json.loads((folder / "index.json").read_text())
+    systems, references, infos = [], {}, {}
+    for entry in index["sets"][set_name]:
+        vectors = np.load(folder / f"{entry['key']}__vectors.npz")
+        blocks = {
+            name: Block(
+                matrix=sparse.load_npz(folder / f"{entry['key']}__block{i}.npz").tocsr(),
+                b=vectors[f"b{i}"],
+                w=vectors[f"w{i}"],
+            )
+            for i, name in enumerate(entry["blocks"])
+        }
+        systems.append(
+            FrameSystem(
+                case=index["case"],
+                method=index["method"],
+                coordinate=entry["coordinate"],
+                blocks=blocks,
+                ridge=entry["ridge"],
+                dof=entry["dof"],
+                fault=entry["fault"],
+                atol=entry["atol"],
+            )
+        )
+        references[entry["coordinate"]] = vectors["x_ref"]
+        infos[entry["coordinate"]] = entry["reference"]
+    return systems, references, infos
+
+
+def _run_variant(
+    name: str,
+    systems: list[FrameSystem],
+    references: dict[int, np.ndarray],
+    reference_systems: list[FrameSystem],
+    infos: dict,
+    maxiter: int | None = None,
+    own_references: dict[int, np.ndarray] | None = None,
+) -> dict:
+    """Run one variant on each system.
+
+    Parameters
+    ----------
+    name : str
+        Name of the variant.
+    systems : list of FrameSystem
+        The systems of the variant, one for each coordinate.
+    references : dict of int to numpy.ndarray
+        The reference solutions of the base systems by coordinate. If a coordinate has
+        none, this function solves the base system with Jacobi and adds the solution.
+    reference_systems : list of FrameSystem
+        The base systems, for the Jacobi solutions.
+    infos : dict
+        Information on the references by coordinate. This function adds ``jacobi``.
+    maxiter : int, optional
+        The step limit of each coordinate. The default is ``10 * dof``.
+    own_references : dict of int to numpy.ndarray, optional
+        The references of the systems of this variant, for ``ref_error_own``.
+
+    Returns
+    -------
+    dict
+        For each coordinate: ``iterations``, ``converged``, ``seconds``,
+        ``setup_seconds``, ``kappa``, ``residual``, ``stop_limit``, ``reference``,
+        ``ref_error`` and ``frame_change`` (the same value: the change against the
+        reference of the base system). A failed coordinate has ``error``.
+    """
+    result: dict = {}
+    for system, base in zip(systems, reference_systems):
+        c = system.coordinate
+        try:
+            setup_started = perf_counter()
+            weights = _variant_weights(system, name)
+            n, rhs = normal(system, weights)
+            apply_m = _preconditioner_variant(name, n)
+            setup_seconds = perf_counter() - setup_started
+            scale = column_scale(n)
+            run = pcg(
+                n, rhs, apply_m, rtol=RTOL, atol=system.atol, maxiter=maxiter, stop_scale=scale
+            )
+            if c not in references and name == "jacobi" and maxiter is None:
+                references[c] = run.x
+                infos[c] = {"reference": "jacobi"}
+            if c not in references:
+                n0, rhs0 = normal(base)
+                reference = pcg(
+                    n0, rhs0, jacobi(n0), rtol=RTOL, atol=base.atol, stop_scale=column_scale(n0)
+                )
+                references[c] = reference.x
+                infos[c] = {"reference": "jacobi"}
+            change = _relative_change(run.x, references[c])
+            entry = {
+                "iterations": run.iterations,
+                "converged": run.converged,
+                "seconds": run.seconds,
+                "setup_seconds": setup_seconds,
+                "kappa": run.kappa,
+                "residual": run.residual,
+                "stop_limit": run.stop_limit,
+                "reference": infos[c]["reference"],
+                "ref_error": change,
+                "frame_change": change,
+            }
+            if own_references is not None and c in own_references:
+                entry["ref_error_own"] = _relative_change(run.x, own_references[c])
+            result[str(c)] = entry
+        except (MemoryError, RuntimeError, ValueError, np.linalg.LinAlgError) as error:
+            result[str(c)] = {"error": f"{type(error).__name__}: {error}"}
+        print(f"{name} c{c}: {result[str(c)]}", flush=True)
+    return result
+
+
+def variants(
+    case: str,
+    method: str,
+    out: pathlib.Path | None,
+    only: list | None = None,
+    coordinates: tuple = (0, 1, 2),
+    maxiter: int | None = None,
+    save_dir: pathlib.Path | None = None,
+    load_dir: pathlib.Path | None = None,
+) -> int:
+    """Run the ``variants`` subcommand.
+
+    The script writes the output file after each variant. The ``frame_change`` of a
+    variant is the change against the reference ``x_ref`` of the base system. With
+    ``load_dir`` the reference is the direct solve of ``save_systems``. Without it, the
+    reference is the Jacobi solution and the script solves it when it needs it.
+
+    Parameters
+    ----------
+    case : str
+        Name of the case.
+    method : str
+        ``PLI`` or ``P2``.
+    out : pathlib.Path or None
+        Output folder. None is allowed only with ``save_dir``.
+    only : list of str, optional
+        The variants to run. The default is all.
+    coordinates : tuple of int
+        The coordinates to run.
+    maxiter : int, optional
+        The step limit of each coordinate. The default is ``10 * dof``.
+    save_dir : pathlib.Path, optional
+        If set, save the systems and the references in this folder and stop.
+    load_dir : pathlib.Path, optional
+        If set, read the systems from this folder and do not build the case.
+
+    Returns
+    -------
+    int
+        0.
+    """
+    if save_dir is not None:
+        save_systems(case, method, save_dir, coordinates)
+        return 0
+    names = [v for v in VARIANTS if only is None or v in only]
+    own_references = None
+    if load_dir is not None:
+        reference, references, infos = load_systems(load_dir, "base")
+        reference = [s for s in reference if s.coordinate in coordinates]
+    else:
+        reference = [s for s in frame_systems(case, method) if s.coordinate in coordinates]
+        references, infos = {}, {}
+    out.mkdir(parents=True, exist_ok=True)
+    path = out / f"variants__{case}.json"
+    results: dict = {}
+    for name in names:
+        if name == "no_measure" and load_dir is not None:
+            systems, own_references, _ = load_systems(load_dir, "no_measure")
+            systems = [s for s in systems if s.coordinate in coordinates]
+        elif name == "no_measure":
+            with _measure_factors_off():
+                systems = [s for s in frame_systems(case, method) if s.coordinate in coordinates]
+        else:
+            systems = reference
+        results[name] = _run_variant(
+            name,
+            systems,
+            references,
+            reference,
+            infos,
+            maxiter,
+            own_references if name == "no_measure" else None,
+        )
+        path.write_text(json.dumps(results, indent=1))
+        print(f"wrote {path}", flush=True)
+    return 0
+
+
 def main(argv: list | None = None) -> int:
     """Run the study script.
 
@@ -543,9 +1039,31 @@ def main(argv: list | None = None) -> int:
     measure_parser.add_argument("--case", required=True, choices=CASES)
     measure_parser.add_argument("--method", required=True, choices=("PLI", "P2"))
     measure_parser.add_argument("--out", required=True, type=pathlib.Path)
+    variants_parser = commands.add_parser("variants", help="one change at a time")
+    variants_parser.add_argument("--case", required=True, choices=CASES)
+    variants_parser.add_argument("--method", default="P2", choices=("PLI", "P2"))
+    variants_parser.add_argument("--out", type=pathlib.Path)
+    variants_parser.add_argument("--only", nargs="+", choices=VARIANTS)
+    variants_parser.add_argument("--coordinates", nargs="+", type=int, default=[0, 1, 2])
+    variants_parser.add_argument("--maxiter", type=int, help="step limit of each coordinate")
+    variants_parser.add_argument("--save-systems", type=pathlib.Path, metavar="DIR")
+    variants_parser.add_argument("--load-systems", type=pathlib.Path, metavar="DIR")
     args = parser.parse_args(argv)
     if args.command == "measure":
         return measure(args.case, args.method, args.out)
+    if args.command == "variants":
+        if args.out is None and args.save_systems is None:
+            parser.error("variants needs --out, or --save-systems")
+        return variants(
+            args.case,
+            args.method,
+            args.out,
+            args.only,
+            tuple(args.coordinates),
+            args.maxiter,
+            args.save_systems,
+            args.load_systems,
+        )
     return 2
 
 

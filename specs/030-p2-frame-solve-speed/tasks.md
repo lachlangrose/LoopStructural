@@ -138,7 +138,7 @@
     P2 runs are slow in Python (up to about 145,000 iterations): run them in the
     background. A self-check failure stops the task.
 
-- [ ] T007 [US1] [M] Write the `variants` part of the study script (plan D2, FR-002, FR-003).
+- [x] T007 [US1] [M] Write the `variants` part of the study script (plan D2, FR-002, FR-003).
   - Files: `tests/native/study_p2_frame_solve.py`
   - Needs: T002, T003
   - Wave: 3

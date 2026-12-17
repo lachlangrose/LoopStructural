@@ -18,6 +18,12 @@
       "commit": "6f6517fa",
       "review": "pass",
       "note": "T005 code committed; T005 stays open until its timing runs on a quiet machine"
+    },
+    {
+      "wave": 3,
+      "base": "6f6517fa",
+      "commit": null,
+      "review": null
     }
   ],
   "runs": {
@@ -66,7 +72,7 @@
       },
       {
         "model": "sonnet",
-        "result": "running (answer A1 additions)"
+        "result": "pass (cap, cache, direct reference)"
       }
     ],
     "T006": [
