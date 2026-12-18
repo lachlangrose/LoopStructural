@@ -62,7 +62,7 @@
     {
       "wave": 10,
       "base": "8316f161",
-      "commit": "PENDING",
+      "commit": "681eecee",
       "review": "skipped: measurements only"
     }
   ],
@@ -214,15 +214,24 @@
         "model": "orchestrator",
         "result": "pass (SC-004 0.9324 s <= 1.0210 s)"
       }
+    ],
+    "fix-end": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
     ]
   },
   "findings": {
-    "found": 32,
+    "found": 41,
     "rejected": 1,
     "dropped": 0,
-    "fixed": 30,
+    "fixed": 37,
     "open_minor": [
-      "wave 2: convert_file returns notes only on success; a fields-copy error hides the notes (src/convert.rs convert_file)"
+      "wave 2: convert_file returns notes only on success; a fields-copy error hides the notes (src/convert.rs convert_file)",
+      "end: excluded_rows and dropped lists become JSON maps in report_json; a repeated name loses an entry (loop_model_core, not changed in the final fix)",
+      "end: --cells without --block-model is ignored with no warning"
     ]
-  }
+  },
+  "end_review": "changes needed (3 major, 4 minor + 2 small); 7 fixed, 2 small left open"
 }

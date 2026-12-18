@@ -362,13 +362,33 @@ impl PyModel {
                 running: true,
                 ..ProgressInfo::default()
             };
-            let control = UpdateControl {
-                progress: Some(&on_event),
-                cancel: Some(cancel),
-            };
-            let result = model.update_with(control);
-            lock(info).running = false;
-            result
+            // The flag is false after the call, also when the update panics.
+            struct Running<'a>(&'a Mutex<ProgressInfo>);
+            impl Drop for Running<'_> {
+                fn drop(&mut self) {
+                    lock(self.0).running = false;
+                }
+            }
+            let _running = Running(info);
+            // The update needs more stack than a Python thread can have: use 8 MiB.
+            std::thread::scope(|scope| {
+                let worker = std::thread::Builder::new()
+                    .stack_size(8 << 20)
+                    .spawn_scoped(scope, || {
+                        let control = UpdateControl {
+                            progress: Some(&on_event),
+                            cancel: Some(cancel),
+                        };
+                        model.update_with(control)
+                    })
+                    .map_err(|e| ModelError::Edit {
+                        reason: format!("cannot start the update thread: {e}"),
+                    })?;
+                match worker.join() {
+                    Ok(result) => result,
+                    Err(payload) => std::panic::resume_unwind(payload),
+                }
+            })
         });
         let raised = lock(&first_error).take();
         match (result, raised) {

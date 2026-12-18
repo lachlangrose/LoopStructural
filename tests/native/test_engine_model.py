@@ -321,6 +321,113 @@ def _check_surface(surface: dict) -> None:
             assert len(surface["data"][name]) == len(triangles), name
 
 
+def _file_stems(names):
+    """Give the file stem of each surface name, as the command `build` does.
+
+    Parameters
+    ----------
+    names : list of str
+        The surface names, in the order of writing (stratigraphic, then fault).
+
+    Returns
+    -------
+    list of str
+        The stem of each name: a letter, a digit, `-` and `_` stay, all else becomes `_`.
+        A stem that is already used gets `_<index>` (the index in its own list).
+    """
+    used = set()
+    stems = []
+    for index, name in enumerate(names):
+        base = "".join(c if (c.isascii() and c.isalnum()) or c in "-_" else "_" for c in name)
+        stem, extra = base, index
+        while stem in used:
+            stem = f"{base}_{extra}"
+            extra += 1
+        used.add(stem)
+        stems.append(stem)
+    return stems
+
+
+def test_story4_surfaces_and_block_model_equal_the_rust_files(
+    cli_binary,  # noqa: F811
+    v3_recipe,  # noqa: F811
+    tmp_path,
+):
+    vtk = pytest.importorskip("vtk")
+    from vtk.util.numpy_support import vtk_to_numpy
+
+    recipe = v3_recipe(THROW)
+    out = tmp_path / "out"
+    subprocess.run(
+        [
+            str(cli_binary),
+            "build",
+            str(recipe),
+            "--out",
+            str(out),
+            "--surfaces",
+            "--block-model",
+            "--cells",
+            "6",
+            "6",
+            "4",
+            "--threads",
+            "1",
+        ],
+        check=True,
+        capture_output=True,
+    )
+
+    model = lm.Model.from_file(recipe, threads=1)
+    model.update()
+    strati = model.stratigraphic_surfaces()["surfaces"]
+    faults = model.fault_surfaces()["surfaces"]
+    block = model.block_model(cells=(6, 6, 4))
+    surfaces = strati + faults
+    stems = _file_stems([surface["name"] for surface in surfaces])
+    assert surfaces
+    files = sorted(p.name for p in (out / "surfaces").glob("*.vtp"))
+    assert files == sorted(f"{stem}.vtp" for stem in stems)
+
+    side = float(np.max(np.asarray(block["cell_sizes"]) * np.asarray(block["cells"])))
+    tol = 1e-9 * side
+    for surface, stem in zip(surfaces, stems):
+        path = out / "surfaces" / f"{stem}.vtp"
+        assert path.exists(), f"no file for the surface {surface['name']}"
+        reader = vtk.vtkXMLPolyDataReader()
+        reader.SetFileName(str(path))
+        reader.Update()
+        poly = reader.GetOutput()
+        vertices = vtk_to_numpy(poly.GetPoints().GetData())
+        triangles = vtk_to_numpy(poly.GetPolys().GetConnectivityArray()).reshape(-1, 3)
+        np.testing.assert_allclose(vertices, surface["vertices"], rtol=0, atol=tol)
+        np.testing.assert_array_equal(triangles, surface["triangles"])
+
+    reader = vtk.vtkXMLImageDataReader()
+    reader.SetFileName(str(out / "block_model.vti"))
+    reader.Update()
+    image = reader.GetOutput()
+    np.testing.assert_array_equal(np.array(image.GetDimensions()) - 1, block["cells"])
+    np.testing.assert_allclose(image.GetOrigin(), block["origin"], rtol=0, atol=tol)
+    np.testing.assert_allclose(image.GetSpacing(), block["cell_sizes"], rtol=0, atol=tol)
+    cell_data = image.GetCellData()
+    compared = 0
+    for name, values in block["data"].items():
+        values = np.asarray(values)
+        # The VTK writer writes no text array and no object array.
+        if values.dtype.kind in "USO" or block["association"].get(name) == "object":
+            continue
+        compared += 1
+        array = cell_data.GetArray(name)
+        assert array is not None, f"no array {name} in block_model.vti"
+        read = vtk_to_numpy(array)
+        if np.issubdtype(values.dtype, np.floating):
+            np.testing.assert_allclose(read, values, rtol=0, atol=1e-9, equal_nan=True)
+        else:
+            np.testing.assert_array_equal(read, values)
+    assert compared and "unit_id" in block["data"]
+
+
 def test_story4_surfaces_and_block_model(throw_model):
     for result in (throw_model.isosurfaces("strati"), throw_model.fault_surfaces()):
         assert set(result) == {"surfaces", "skipped", "stale"}

@@ -44,6 +44,6 @@ pub fn run(
     match cli.command {
         Command::Build(build_args) => build::run(&build_args, cancel, poll, out, err),
         Command::Evaluate(evaluate_args) => evaluate::run(&evaluate_args, cancel, poll, out, err),
-        Command::Convert(convert_args) => convert::run(&convert_args, out, err),
+        Command::Convert(convert_args) => convert::run(&convert_args, cancel, poll, out, err),
     }
 }

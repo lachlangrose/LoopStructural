@@ -313,6 +313,62 @@ fn cancel_gives_exit_130_and_leaves_the_folder_as_it_was() {
     assert!(leftovers(&out).is_empty());
 }
 
+#[test]
+fn a_cancel_flag_set_before_the_update_gives_exit_130() {
+    let (dir, recipe) = v3_recipe("an_fault_throw");
+    let out = dir.path().join("out");
+    let cancel = AtomicBool::new(true);
+    let (mut o, mut e) = (Vec::new(), Vec::new());
+    let code = loop_model_cli::run(
+        args(&["build", s(&recipe), "--out", s(&out), "--no-saved-fields"]),
+        &cancel,
+        None,
+        &mut o,
+        &mut e,
+    );
+    assert_eq!(code, 130, "{}", String::from_utf8_lossy(&e));
+    assert!(!out.exists());
+    assert!(leftovers(&out).is_empty());
+}
+
+#[test]
+fn a_poll_that_fires_after_the_update_gives_exit_130_and_no_output() {
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    let (dir, recipe) = v3_recipe("an_fault_throw");
+    let out = dir.path().join("out");
+    // The first call is the check after the load. Each later call says stop.
+    let calls = AtomicUsize::new(0);
+    let poll = || calls.fetch_add(1, Ordering::SeqCst) >= 1;
+    let run = run_lib(
+        &["build", s(&recipe), "--out", s(&out), "--no-saved-fields"],
+        Some(&poll),
+    );
+    assert_eq!(run.code, 130, "{}", run.err);
+    assert!(!out.exists());
+    assert!(leftovers(&out).is_empty());
+}
+
+#[test]
+fn convert_does_not_replace_an_existing_data_file() {
+    let dir = TempDir::new().unwrap();
+    let old = dir.path().join("data.csv");
+    std::fs::write(&old, "old").unwrap();
+    let recipe = dir.path().join("recipe.yaml");
+    let run = run_lib(
+        &["convert", s(&case_recipe("an_fault_throw")), s(&recipe)],
+        None,
+    );
+    assert_eq!(run.code, 2, "{}", run.err);
+    assert!(
+        run.err.contains("exists; convert would replace it"),
+        "{}",
+        run.err
+    );
+    assert_eq!(std::fs::read_to_string(&old).unwrap(), "old");
+    assert!(!recipe.exists());
+    assert!(leftovers(&recipe).is_empty());
+}
+
 #[cfg(unix)]
 #[test]
 fn interrupt_signal_gives_exit_130() {

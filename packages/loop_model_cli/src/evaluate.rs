@@ -4,7 +4,7 @@ use std::fs::File;
 use std::io::{BufReader, BufWriter, Write};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
-use std::sync::atomic::AtomicBool;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use loop_model_core::api::{LoadOptions, Model};
 use loop_model_core::error::ModelError;
@@ -183,7 +183,8 @@ fn write_result(
     points: &[[f64; 3]],
     names: &[&str],
     columns: &Columns,
-) -> Result<(), String> {
+    stop: &dyn Fn() -> bool,
+) -> Result<bool, String> {
     let mut name = out
         .file_name()
         .map(|n| n.to_os_string())
@@ -210,7 +211,12 @@ fn write_result(
         let _ = std::fs::remove_file(&tmp);
         return Err(format!("cannot write {}: {e}", out.display()));
     }
-    std::fs::rename(&tmp, out).map_err(|e| {
+    // A cancel before the rename leaves no result.
+    if stop() {
+        let _ = std::fs::remove_file(&tmp);
+        return Ok(false);
+    }
+    std::fs::rename(&tmp, out).map(|()| true).map_err(|e| {
         let _ = std::fs::remove_file(&tmp);
         format!("cannot make {}: {e}", out.display())
     })
@@ -222,7 +228,7 @@ fn refresh(
     what: &What,
     cancel: &AtomicBool,
     poll: Option<&(dyn Fn() -> bool + Sync)>,
-) -> Result<(), ModelError> {
+) -> Result<(), Failure> {
     let stale = model.stale();
     let needed = match what {
         What::Ids | What::Displacement => !stale.is_empty(),
@@ -237,15 +243,59 @@ fn refresh(
         if let Some(poll) = poll
             && poll()
         {
-            cancel.store(true, std::sync::atomic::Ordering::SeqCst);
+            cancel.store(true, Ordering::SeqCst);
         }
     };
-    model
-        .update_with(UpdateControl {
-            progress: Some(&hook),
-            cancel: Some(cancel),
-        })
-        .map(|_| ())
+    // The update needs more stack than the default of 2 MiB.
+    std::thread::scope(|scope| {
+        let model = &mut *model;
+        let worker = std::thread::Builder::new()
+            .stack_size(8 << 20)
+            .spawn_scoped(scope, move || {
+                model.update_with(UpdateControl {
+                    progress: Some(&hook),
+                    cancel: Some(cancel),
+                })
+            })
+            .map_err(|e| Failure::Text(format!("cannot start the update thread: {e}")))?;
+        match worker.join() {
+            Ok(result) => result.map(|_| ()).map_err(Failure::Engine),
+            Err(payload) => Err(Failure::Text(format!(
+                "the engine panicked: {}",
+                panic_text(&*payload)
+            ))),
+        }
+    })
+}
+
+/// Why an evaluation stopped.
+enum Failure {
+    /// The engine gave an error.
+    Engine(ModelError),
+    /// A cancel was asked for.
+    Cancelled,
+    /// Any other error, as text.
+    Text(String),
+}
+
+impl From<ModelError> for Failure {
+    fn from(error: ModelError) -> Self {
+        Failure::Engine(error)
+    }
+}
+
+/// True when a cancel was asked for: the flag is set, or the poll function says so.
+fn stopped(cancel: &AtomicBool, poll: Option<&(dyn Fn() -> bool + Sync)>) -> bool {
+    cancel.load(Ordering::SeqCst) || poll.is_some_and(|poll| poll())
+}
+
+/// The text of a panic payload.
+fn panic_text(payload: &(dyn std::any::Any + Send)) -> String {
+    payload
+        .downcast_ref::<&str>()
+        .map(|s| (*s).to_string())
+        .or_else(|| payload.downcast_ref::<String>().cloned())
+        .unwrap_or_else(|| "unknown panic".to_string())
 }
 
 /// Evaluate `what` at `points`.
@@ -309,20 +359,40 @@ pub fn run(
         Arc::new(loop_interpolation_core::StandardFactory),
         options,
     );
-    let result = loaded.and_then(|mut model| {
+    let result = loaded.map_err(Failure::from).and_then(|mut model| {
+        // A cancel before the update is not lost: the update clears the flag at its start.
+        if stopped(cancel, poll) {
+            return Err(Failure::Cancelled);
+        }
         refresh(&mut model, &what, cancel, poll)?;
-        evaluate(&model, &what, &points)
+        if stopped(cancel, poll) {
+            return Err(Failure::Cancelled);
+        }
+        evaluate(&model, &what, &points).map_err(Failure::from)
     });
     let columns = match result {
         Ok(columns) => columns,
-        Err(ModelError::Cancelled { .. }) => {
+        Err(Failure::Engine(ModelError::Cancelled { .. }) | Failure::Cancelled) => {
             let _ = writeln!(err, "cancelled");
             return 130;
         }
-        Err(error) => return usage(err, error.to_string()),
+        Err(Failure::Engine(error)) => return usage(err, error.to_string()),
+        Err(Failure::Text(text)) => return usage(err, text),
     };
-    match write_result(&args.out, out_format, &points, csv_names(&what), &columns) {
-        Ok(()) => 0,
+    let stop = || stopped(cancel, poll);
+    match write_result(
+        &args.out,
+        out_format,
+        &points,
+        csv_names(&what),
+        &columns,
+        &stop,
+    ) {
+        Ok(true) => 0,
+        Ok(false) => {
+            let _ = writeln!(err, "cancelled");
+            130
+        }
         Err(text) => usage(err, text),
     }
 }

@@ -64,6 +64,24 @@ enum BuildError {
     Engine(ModelError),
     /// A file system step failed. The text names the final output path.
     Io(String),
+    /// The cancel flag is set, or the poll function asked to stop.
+    Cancelled,
+    /// The update thread panicked. The text is the panic message.
+    Panic(String),
+}
+
+/// True when a cancel was asked for: the flag is set, or the poll function says so.
+fn stopped(cancel: &AtomicBool, poll: Option<&(dyn Fn() -> bool + Sync)>) -> bool {
+    cancel.load(Ordering::SeqCst) || poll.is_some_and(|poll| poll())
+}
+
+/// The text of a panic payload.
+fn panic_text(payload: &(dyn std::any::Any + Send)) -> String {
+    payload
+        .downcast_ref::<&str>()
+        .map(|s| (*s).to_string())
+        .or_else(|| payload.downcast_ref::<String>().cloned())
+        .unwrap_or_else(|| "unknown panic".to_string())
 }
 
 impl From<ModelError> for BuildError {
@@ -118,6 +136,10 @@ fn build_files(
         Arc::new(loop_interpolation_core::StandardFactory),
         options,
     )?;
+    // A cancel before the update is not lost: the update clears the flag at its start.
+    if stopped(cancel, poll) {
+        return Err(BuildError::Cancelled);
+    }
     // `err` is not `Sync`, so the hook sends the lines to this thread, which writes them
     // while the update runs on a second thread. The loop ends when the worker drops the hook.
     let (sender, receiver) = std::sync::mpsc::channel::<String>();
@@ -167,12 +189,14 @@ fn build_files(
                 Err(RecvTimeoutError::Disconnected) => break,
             }
         }
-        Ok::<_, BuildError>(
-            worker
-                .join()
-                .unwrap_or_else(|p| std::panic::resume_unwind(p)),
-        )
+        match worker.join() {
+            Ok(result) => Ok(result),
+            Err(payload) => Err(BuildError::Panic(panic_text(&*payload))),
+        }
     })??;
+    if stopped(cancel, poll) {
+        return Err(BuildError::Cancelled);
+    }
 
     let io = |reason: String| BuildError::Io(format!("{}: {reason}", args.out.display()));
     let file_name = args
@@ -181,6 +205,10 @@ fn build_files(
         .ok_or_else(|| io("the recipe path has no file name".to_string()))?;
     let recipe_path = tmp.join(file_name);
     let mut warnings = Vec::new();
+    // Each write step checks for a cancel first.
+    if stopped(cancel, poll) {
+        return Err(BuildError::Cancelled);
+    }
     if report.blocked.is_empty() && report.not_built_events.is_empty() {
         model.save_with_fields(&recipe_path)?;
     } else {
@@ -195,6 +223,9 @@ fn build_files(
         }
     }
     if args.surfaces {
+        if stopped(cancel, poll) {
+            return Err(BuildError::Cancelled);
+        }
         let dir = tmp.join("surfaces");
         std::fs::create_dir_all(&dir)
             .map_err(|e| io(format!("cannot make the surfaces folder: {e}")))?;
@@ -217,6 +248,9 @@ fn build_files(
         }
     }
     if args.block_model {
+        if stopped(cancel, poll) {
+            return Err(BuildError::Cancelled);
+        }
         let cells = match args.cells.as_deref() {
             Some([x, y, z]) => Some([*x, *y, *z]),
             _ => None,
@@ -284,10 +318,11 @@ pub fn run(
         Err(error) => {
             output::discard(&tmp);
             let text = match error {
-                BuildError::Engine(ModelError::Cancelled { .. }) => {
+                BuildError::Engine(ModelError::Cancelled { .. }) | BuildError::Cancelled => {
                     let _ = writeln!(err, "cancelled");
                     return 130;
                 }
+                BuildError::Panic(text) => format!("the engine panicked: {text}"),
                 BuildError::Engine(error) => one_line(&error),
                 BuildError::Io(text) => text,
             };
@@ -296,6 +331,11 @@ pub fn run(
         }
     };
     let seconds = start.elapsed().as_secs_f64();
+    if stopped(cancel, poll) {
+        output::discard(&tmp);
+        let _ = writeln!(err, "cancelled");
+        return 130;
+    }
     if let Err(text) = output::commit(&tmp, &args.out) {
         output::discard(&tmp);
         let _ = writeln!(err, "error: {text}");

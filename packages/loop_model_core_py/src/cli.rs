@@ -29,11 +29,8 @@ pub fn _cli_main(py: Python<'_>) -> PyResult<()> {
         let mut err = std::io::stderr();
         loop_model_cli::run(argv, &cancel, Some(&poll), &mut out, &mut err)
     });
-    // A signal that no poll took must not be lost: give exit code 130 and no KeyboardInterrupt.
-    let code = if py.check_signals().is_err() {
-        130
-    } else {
-        code
-    };
+    // Clear a pending signal, so Python does not raise KeyboardInterrupt later. The result is
+    // not used: the exit code is the one that `run` gave, after it committed its output.
+    let _ = py.check_signals();
     Err(PyErr::new::<PySystemExit, _>(code))
 }
