@@ -45,7 +45,7 @@
       "wave": 7,
       "base": "f78c00a1",
       "commit": "a4b92dc6",
-      "review": "changes needed (2 major, 3 minor)"
+      "review": "changes needed (2 major, 3 minor), all fixed"
     }
   ],
   "runs": {
@@ -148,13 +148,31 @@
         "model": "sonnet",
         "result": "pass"
       }
+    ],
+    "fix-wave7": [
+      {
+        "model": "sonnet",
+        "result": "pass (orchestrator corrected the SC-005 threshold back to 1 s)"
+      }
+    ],
+    "T015": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T016": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
     ]
   },
   "findings": {
     "found": 24,
     "rejected": 1,
     "dropped": 0,
-    "fixed": 17,
+    "fixed": 22,
     "open_minor": [
       "wave 2: convert_file returns notes only on success; a fields-copy error hides the notes (src/convert.rs convert_file)"
     ]
