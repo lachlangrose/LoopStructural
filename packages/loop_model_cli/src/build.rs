@@ -5,7 +5,8 @@ use std::io::Write;
 use std::path::Path;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::time::Instant;
+use std::sync::mpsc::RecvTimeoutError;
+use std::time::{Duration, Instant};
 
 use loop_io_core::{ModelObject, Surface, vtk::write_object};
 use loop_model_core::api::{LoadOptions, Model, UpdateReport};
@@ -118,7 +119,7 @@ fn build_files(
         options,
     )?;
     // `err` is not `Sync`, so the hook sends the lines to this thread, which writes them
-    // while the update runs on a second thread. The loop ends when the hook is dropped.
+    // while the update runs on a second thread. The loop ends when the worker drops the hook.
     let (sender, receiver) = std::sync::mpsc::channel::<String>();
     let show = args.progress;
     let report = std::thread::scope(|scope| {
@@ -137,11 +138,6 @@ fn build_files(
                         };
                         let _ = sender.send(line);
                     }
-                    if let Some(poll) = poll
-                        && poll()
-                    {
-                        cancel.store(true, Ordering::SeqCst);
-                    }
                 };
                 model.update_with(UpdateControl {
                     progress: Some(&hook),
@@ -154,8 +150,22 @@ fn build_files(
                     args.out.display()
                 ))
             })?;
-        for line in &receiver {
-            let _ = writeln!(err, "{line}");
+        // This thread called `run`, so it polls here. A signal check of Python works
+        // only on the thread of the caller.
+        loop {
+            match receiver.recv_timeout(Duration::from_millis(50)) {
+                Ok(line) => {
+                    let _ = writeln!(err, "{line}");
+                }
+                Err(RecvTimeoutError::Timeout) => {
+                    if let Some(poll) = poll
+                        && poll()
+                    {
+                        cancel.store(true, Ordering::SeqCst);
+                    }
+                }
+                Err(RecvTimeoutError::Disconnected) => break,
+            }
         }
         Ok::<_, BuildError>(
             worker

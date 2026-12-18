@@ -4,11 +4,14 @@ from __future__ import annotations
 
 import json
 import shutil
+import signal
 import subprocess
+import sys
 from pathlib import Path
 
 import loop_model_core as lm
 import numpy as np
+import pytest
 
 from tests.native.engine_fixtures import ROOT, cli_binary, v3_recipe  # noqa: F401
 
@@ -98,12 +101,16 @@ def test_sc014_evaluate_equals_the_object(v3_recipe, tmp_path):  # noqa: F811
     assert np.array_equal(from_csv, expected, equal_nan=True)
 
 
-def test_sc007_cli_fields_agree_with_the_object(v3_recipe, tmp_path):  # noqa: F811
+@pytest.mark.parametrize("program", ["python", "binary"])
+def test_sc007_cli_fields_agree_with_the_object(
+    program, cli_binary, v3_recipe, tmp_path  # noqa: F811
+):
+    command = _command() if program == "python" else str(cli_binary)
     for case in (THROW, UNCONFORMITIES):
         recipe = v3_recipe(case)
         out = tmp_path / case
         run = subprocess.run(
-            [_command(), "build", str(recipe), "--out", str(out)],
+            [command, "build", str(recipe), "--out", str(out)],
             check=False,
             capture_output=True,
             text=True,
@@ -123,6 +130,32 @@ def test_sc007_cli_fields_agree_with_the_object(v3_recipe, tmp_path):  # noqa: F
         for name in foliations:
             difference = np.abs(saved.evaluate(name, points) - model.evaluate(name, points))
             assert np.nanmax(difference) <= 1e-8 * side, (case, name)
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="SIGINT handling differs on Windows")
+def test_interrupt_of_the_python_command_gives_130(v3_recipe, tmp_path):  # noqa: F811
+    recipe = v3_recipe("ex_advanced_1_map_with_faults")
+    out = tmp_path / "out"
+    process = subprocess.Popen(
+        [_command(), "build", str(recipe), "--out", str(out), "--progress"],
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.PIPE,
+        text=True,
+    )
+    try:
+        assert process.stderr is not None
+        for line in process.stderr:
+            if line.startswith("start"):
+                break
+        process.send_signal(signal.SIGINT)
+        process.wait(timeout=120)
+    finally:
+        if process.poll() is None:
+            process.kill()
+            process.wait()
+    assert process.returncode == 130
+    assert not out.exists()
+    assert list(tmp_path.glob("out.*")) == []
 
 
 def test_the_python_command_and_the_binary_give_the_same_summary(

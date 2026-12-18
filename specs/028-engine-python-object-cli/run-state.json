@@ -51,13 +51,13 @@
       "wave": 8,
       "base": "fe8d04f9",
       "commit": "4d610fa1",
-      "review": "changes needed (1 major, 3 minor)"
+      "review": "changes needed (1 major, 3 minor), all fixed"
     },
     {
       "wave": 9,
       "base": "4d610fa1",
-      "commit": "PENDING",
-      "review": "pending"
+      "commit": "5183bb9b",
+      "review": "changes needed (1 major, 3 minor), all fixed"
     }
   ],
   "runs": {
@@ -196,13 +196,19 @@
         "model": "sonnet",
         "result": "pass"
       }
+    ],
+    "fix-wave8": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
     ]
   },
   "findings": {
-    "found": 28,
+    "found": 32,
     "rejected": 1,
     "dropped": 0,
-    "fixed": 22,
+    "fixed": 30,
     "open_minor": [
       "wave 2: convert_file returns notes only on success; a fields-copy error hides the notes (src/convert.rs convert_file)"
     ]

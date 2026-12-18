@@ -11,7 +11,7 @@ use pyo3::prelude::*;
 
 /// Run the command line with `sys.argv[1:]` and raise `SystemExit` with the exit code.
 ///
-/// The run does not hold the GIL. At each progress event the command asks Python for a
+/// The run does not hold the GIL. While the build runs, the command asks Python for a
 /// pending signal, so Ctrl-C cancels a build.
 #[pyfunction]
 pub fn _cli_main(py: Python<'_>) -> PyResult<()> {
@@ -29,5 +29,11 @@ pub fn _cli_main(py: Python<'_>) -> PyResult<()> {
         let mut err = std::io::stderr();
         loop_model_cli::run(argv, &cancel, Some(&poll), &mut out, &mut err)
     });
+    // A signal that no poll took must not be lost: give exit code 130 and no KeyboardInterrupt.
+    let code = if py.check_signals().is_err() {
+        130
+    } else {
+        code
+    };
     Err(PyErr::new::<PySystemExit, _>(code))
 }

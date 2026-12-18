@@ -8,7 +8,6 @@ from __future__ import annotations
 
 import loop_model_core as lm
 import numpy as np
-import pandas as pd
 import pytest
 
 from tests.native.engine_fixtures import cli_binary, v3_recipe  # noqa: F401
@@ -191,6 +190,7 @@ def test_history_rename_unit_changes_only_the_name(layers):
 
 
 def test_history_insert_takes_the_feature_and_the_rows(v3_recipe):  # noqa: F811
+    pd = pytest.importorskip("pandas")
     folder = v3_recipe(THROW).parent
     table = pd.read_csv(folder / "data.csv")
     rows = table[table["feature_name"] == "fault"][["X", "Y", "Z", "val", "feature_name"]].copy()
@@ -270,6 +270,7 @@ def test_story_2_a_failing_update_undoes_the_edits_and_names_the_feature(model, 
 
 
 def test_story_2_added_rows_as_a_dict_and_as_a_pandas_table_agree(v3_recipe):  # noqa: F811
+    pd = pytest.importorskip("pandas")
     rows = {"X": [300.0], "Y": [500.0], "Z": [200.0], "val": [0.5], "feature_name": ["free"]}
     recipes = []
     for table in (rows, pd.DataFrame(rows)):
@@ -286,6 +287,7 @@ def test_story_2_added_rows_as_a_dict_and_as_a_pandas_table_agree(v3_recipe):  #
 def test_story_2_new_feature_rows_as_a_dict_and_as_a_pandas_table_give_the_same_recipe(
     v3_recipe,  # noqa: F811
 ):
+    pd = pytest.importorskip("pandas")
     recipes = []
     for table in (FREE_ROWS, pd.DataFrame(FREE_ROWS)):
         built = lm.Model.from_file(v3_recipe(THROW))
