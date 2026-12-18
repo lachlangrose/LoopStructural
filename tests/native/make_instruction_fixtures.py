@@ -104,6 +104,9 @@ from LoopStructural.modelling.features.fault._fault_function import CubicFunctio
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 CASE_FOLDER = ROOT / "tests" / "model_golden" / "cases"
 OUT = ROOT / "packages" / "loop_model_core" / "tests" / "data" / "instructions"
+# The folder of the solved fault fields that `_faulted_model` writes. A test sets it to a
+# temporary folder, so that a test run does not write into the test data.
+FIELDS_OUT = OUT
 # Name of the case folder -> name of the foliation.
 CASES = {
     "an_dipping_plane": "strati",
@@ -662,7 +665,7 @@ def _faulted_model(case: str, recipe: dict | None = None) -> GeologicalModel:
     folder = CASE_FOLDER / case
     original = read_recipe_file(folder / "recipe.yaml")
     model = model_from_recipe(GeologicalModel, recipe or original, base_path=folder)
-    path = OUT / f"{case}__faults.fields.npz"
+    path = FIELDS_OUT / f"{case}__faults.fields.npz"
     _fault_fields(case, FAULT_CASES[case], path)
     with np.load(path) as archive:
         metadata = json.loads(str(archive["__metadata__"]))
