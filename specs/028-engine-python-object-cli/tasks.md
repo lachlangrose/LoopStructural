@@ -199,7 +199,7 @@
 
 ## Phase 8: Final
 
-- [ ] T020 [Finish] [M] Timing: SC-004 and the pandas measure, one run each.
+- [x] T020 [Finish] [M] Timing: SC-004 and the pandas measure, one run each.
   - Files: `specs/028-engine-python-object-cli/measurements.md`
   - Needs: T018, T019
   - Wave: 10
