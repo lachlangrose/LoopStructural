@@ -246,6 +246,57 @@ Answer to OP5:
 - The test model is small and solves in a few seconds. So its failure is not the slow-solve case. The slow-solve cause above (near-null modes, steepness weight against the other rows) is not shown to be the cause of the anisotropy failure. The anisotropy failure has at least one other cause that the study did not find.
 - The gate (T009) decides if US3 stays.
 
+## Adaptive and boundary steepness (A3)
+
+Asked by the maintainer before OP3 (plan.md A3). Files: `study/steepness__an_fault_throw.json`, `study/steepness__ex_basic_7_fault_parameters_a.json`.
+
+### Run conditions
+
+- Machine: Intel Core i7-12700H (14 cores, 20 threads), 15 GiB RAM visible to WSL2, Ubuntu 24.04.1 LTS on WSL2, kernel 6.6.87.2-microsoft-standard-WSL2.
+- 2026-12-18 11:45 to 13:10 ACDT. One process per variant, 1 BLAS thread, 4 processes at a time. Python study script. `--maxiter 20000` per coordinate. Seconds are under load and are not timings.
+- New caches with boundary steepness rows (`--save-systems`, 1806 s and 2787 s). an_fault_throw P2 c1: 5636 boundary rows per block (6 blocks), inner 47489.
+
+### Variants
+
+- `steep_boundary[_x<F>]`: steepness rows also on boundary elements (an element with a -1 neighbour). Same weight rule, scaling and wtfunc as the inner rows. With `_x<F>` all steepness rows are multiplied by F.
+- `steep_adaptive_g<N>_d<D>`: the steepness weight of element e is multiplied by f_e = 1 + (N - 1) / (1 + d_e / D).
+  - d_e = mean of D_data / mean of D_reg over the nodes of e. D_data and D_reg are the diagonals of the normal matrix from the data blocks (value, gradient, norm, orthogonal, other) and the regularisation blocks.
+  - d_e is smoothed once over the elements that share a node.
+  - D is an absolute constant. (The first form, D = median of d_e, gave about 5.5x on all elements and was not spatially selective. It is not used.)
+- Density d_e on an_fault_throw (percentiles 0/50/95/100): c0 0 / 0 / 0.02 / 0.4; c1 2.40 / 2.41 / 2.74 / 3.63; c2 1.20 / 1.21 / 1.36 / 1.81. So c0 (about 40 data rows) has no data on most elements, and c1 and c2 (orthogonal rows) are dense everywhere.
+- Factor f_e (median): D = 0.1: c0 10, c1 1.36, c2 1.69. D = 1: c0 10, c1 3.64, c2 5.08.
+
+### Results
+
+Frame sum of iterations (c0/c1/c2 solve order 0, 2, 1 as before). `+` = a coordinate stopped at 20000. own = error against the direct solve of the variant's own system, as a fraction of the value range (c0/c1/c2).
+
+| Variant | an_fault_throw | own | ex_basic_7 | own |
+|---|---|---|---|---|
+| ic0 (reference) | 26618 | - | 28224+ | - |
+| ic0+steep_x10 (option 5) | 5466 | 0.45/1.10/0.51 | 6152 | 0.45/0.80/0.47 |
+| steep_adaptive_g10_d0.1 | 41680+ | 0.27/0.27/0.27 | 45414+ | 0.26/0.34/0.28 |
+| steep_adaptive_g10_d1 | 34086 | 0.26/0.26/0.26 | 37344+ | 0.27/0.35/0.27 |
+| ic0+steep_adaptive_g10_d0.1 | 10200 | 0.45/0.51/0.63 | 10872 | 0.44/0.44/0.54 |
+| ic0+steep_adaptive_g10_d1 | 7368 | 0.45/0.49/0.59 | 7638 | 0.44/0.45/0.49 |
+| steep_boundary | 46403+ | 0.33/0.00/0.26 | 46065+ | 0.54/0.00/0.37 |
+| steep_boundary_x10 | 26971 | 0.00/0.00/0.00 | 31363+ | 0.01/0.00/0.00 |
+| ic0+steep_boundary | 25987 | 0.00/0.00/0.01 | 28081+ | 0.04/0.00/0.00 |
+| ic0+steep_boundary_x10 | 4839 | 0.00/0.00/0.00 | 6541 | 0.01/0.00/0.00 |
+| steep_adaptive_boundary_g10_d0.1 | 41543+ | 0.00/0.00/0.01 | 45373+ | 0.01/0.00/0.01 |
+| ic0+steep_adaptive_boundary_g10_d0.1 | 10350 | 0.00/0.00/0.00 | 10627 | 0.01/0.00/0.00 |
+| ic0+steep_adaptive_boundary_g10_d1 | 7070 | 0.00/0.00/0.00 | 7381 | 0.01/0.00/0.00 |
+
+(Values of own with a `+` sum are from coordinates that did not converge.)
+
+### Observations
+
+- Boundary rows make the system well posed. With boundary steepness rows, a converged CG solution is the exact least-squares solution of its system (own error 0.00 to 0.01). Without them, a converged CG solution is 0.26 to 1.1 of the range from it, with any preconditioner and weight. So the weakly constrained modes are in the boundary elements, which have no steepness rows today (spec 029 puts them on inner elements only). This adds to the cause (FR-004).
+- Boundary rows alone do not make the solve faster (ic0+steep_boundary 25987, ic0 26618). The speed comes from the larger weight with IC(0).
+- All boundary variants move the solution by 0.73 to 0.95 of the range from the direct solve of today's system. Today's system is badly posed, so its direct solve is not a good reference. The distance from today's Jacobi CG result was not measured.
+- An adaptive weight cuts iterations less than a uniform x10, because c1 and c2 (dense) get a smaller weight. ic0+steep_adaptive_boundary_g10_d1: 7070 and 7381, under 10000. With D = 0.1: 10350 and 10627, above 10000.
+- The fastest option is ic0+steep_boundary_x10: 4839 and 6541.
+- Not measured: a P2Fold system, and the trace anisotropy test (US3) with boundary rows. Weak modes in boundary elements can be a cause of the trace anisotropy failure; this is not tested.
+
 ## Gate report (T009, FR-005)
 
 Source data: `study/variants__*.json` (T008) and `study/combined__*.json` (T009 run). Machine for all study times: Intel Core i7-12700H (14 cores, 20 threads), 15 GiB RAM, WSL2, Ubuntu 24.04.1 LTS; 4 processes at a time, 1 BLAS thread each. Cases: `an_fault_throw` (A) and `ex_basic_7_fault_parameters_a` (B). Coordinates 0, 1, 2 are the three frame coordinates. All runs stop on the same residual rule (limit 1e-7) and the same cap (20,000 iterations).
@@ -322,7 +373,7 @@ Proposed limit: `P2_FRAME_ITERATION_LIMIT = 10_000`. Option 5 has sums of 5466 a
 
 ### Open decisions for the maintainer
 
-1. OP3: which option to build. Recommended: option 5.
+1. OP3: which option to build. Recommended before A3: option 5. After A3: IC(0) with boundary steepness rows; uniform x10 (ic0+steep_boundary_x10) or adaptive with D = 1 (ic0+steep_adaptive_boundary_g10_d1). See "Adaptive and boundary steepness (A3)".
 2. OP4: the SC-001 limit. Proposed: 10,000 iterations.
 3. OP5: US3 (trace anisotropy) stays or leaves. No measured option fixes it. The P2 dot is 0.11345 today, 0.08505 with measure factor 1, and 0.1134467441912558 (unchanged to 16 digits) with the Rust default `steepness_weight` 0.01 -> 0.1 (throw-away worktree, not committed). The unchanged value suggests that this small test model does not use the default steepness weight, or has no rows that it changes; this was not checked.
 4. The version effect of a system change (minor or major).

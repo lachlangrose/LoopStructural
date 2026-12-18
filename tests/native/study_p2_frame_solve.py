@@ -35,10 +35,11 @@ import contextlib
 import json
 import multiprocessing
 import pathlib
+import re
 import resource
 import sys
 from collections.abc import Callable, Iterator
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from time import perf_counter
 
 import numpy as np
@@ -83,7 +84,16 @@ VARIANTS = (
     "steep_x10",
     "steep_x100",
     "steep_x1000",
+    "steep_adaptive",
+    "steep_boundary",
+    "steep_boundary_x10",
+    "steep_adaptive_boundary",
     "no_measure",
+)
+#: The names of the system variants. A number can change the factor of a name.
+SYSTEM_VARIANT = re.compile(
+    r"equilibrate|no_measure|reg_x[0-9.]+|steep_x[0-9.]+"
+    r"|steep_adaptive(_boundary)?(_g[0-9.]+)?(_d[0-9.]+)?|steep_boundary(_x[0-9.]+)?"
 )
 #: The preconditioners that a variant name can use.
 PRECONDITIONERS = ("jacobi", "ssor_1.0", "ssor_1.5", "ic0")
@@ -132,6 +142,10 @@ class FrameSystem:
         Name of the fault.
     atol : float
         The absolute tolerance of the Python CG stop rule.
+    extra_blocks : dict of str to Block
+        Rows that the Python solve does not have: the steepness rows of the boundary
+        elements. Only the variants ``steep_boundary*`` and ``steep_adaptive_boundary``
+        use them.
     """
 
     case: str
@@ -142,6 +156,7 @@ class FrameSystem:
     dof: int
     fault: str = ""
     atol: float = 0.0
+    extra_blocks: dict = field(default_factory=dict)
 
 
 @dataclass
@@ -208,7 +223,54 @@ def _record_tolerances() -> Iterator[list]:
         _solver_strategy._set_cg_tolerances = original
 
 
-def frame_systems(case: str, method: str) -> list[FrameSystem]:
+def _boundary_blocks(interpolator: object) -> dict[str, Block]:
+    """Make the steepness rows of the boundary elements.
+
+    The interpolator makes the steepness rows of the inner elements only. This function
+    calls its method ``minimise_grad_steepness`` for all elements, with the same weight
+    and weight function, on an empty constraint store. It keeps the rows of the elements
+    that have a neighbour of -1 (the boundary elements) and puts the old store back. The
+    rows have the same row scaling and the same weight rule as the inner rows.
+
+    Parameters
+    ----------
+    interpolator : object
+        A P2 interpolator that has made its constraints.
+
+    Returns
+    -------
+    dict of str to Block
+        The blocks ``gradsteepness_boundary_{i}``. Empty if the interpolator has no
+        steepness rows (PLI).
+    """
+    if not hasattr(interpolator, "minimise_grad_steepness"):
+        return {}
+    weights = interpolator.interpolation_weights
+    saved = interpolator.constraints
+    interpolator.constraints = {}
+    try:
+        interpolator.minimise_grad_steepness(
+            w=weights.get("steepness_weight", 0.01),
+            wtfunc=weights.get("steepness_wtfunc", None),
+            maskall=True,
+        )
+        rows = interpolator.constraints
+    finally:
+        interpolator.constraints = saved
+    boundary = np.flatnonzero(~np.all(interpolator.support.neighbours >= 0, axis=1))
+    blocks = {}
+    for name, c in rows.items():
+        if len(c["w"]) != interpolator.support.neighbours.shape[0]:
+            raise ValueError(f"{name}: the rows do not map one to one to the elements")
+        blocks[name.replace("gradsteepness_", "gradsteepness_boundary_")] = Block(
+            matrix=sparse.csr_matrix(c["matrix"])[boundary],
+            b=np.asarray(c["b"], dtype=float)[boundary],
+            w=np.asarray(c["w"], dtype=float)[boundary],
+        )
+    return blocks
+
+
+def frame_systems(case: str, method: str, boundary: bool = False) -> list[FrameSystem]:
     """Build a case and read the systems of the coordinates of its fault frames.
 
     Parameters
@@ -217,6 +279,9 @@ def frame_systems(case: str, method: str) -> list[FrameSystem]:
         Name of the case.
     method : str
         ``PLI`` or ``P2``.
+    boundary : bool
+        If True, also make the steepness rows of the boundary elements
+        (``FrameSystem.extra_blocks``).
 
     Returns
     -------
@@ -248,6 +313,7 @@ def frame_systems(case: str, method: str) -> list[FrameSystem]:
                     dof=int(interpolator.dof),
                     fault=fault,
                     atol=tolerances[3 * i + SOLVE_ORDER.index(coordinate)]["atol"],
+                    extra_blocks=_boundary_blocks(interpolator) if boundary else {},
                 )
             )
     return systems
@@ -586,7 +652,7 @@ def split_variant(name: str) -> tuple[str, str | None]:
         return name, None
     if not preconditioner:
         preconditioner = "jacobi"
-    if preconditioner not in PRECONDITIONERS or system not in VARIANTS[len(PRECONDITIONERS) :]:
+    if preconditioner not in PRECONDITIONERS or not SYSTEM_VARIANT.fullmatch(system):
         raise ValueError(f"unknown variant {name!r}")
     return preconditioner, system
 
@@ -600,20 +666,23 @@ def _variant_name(text: str) -> str:
     return text
 
 
-def _variant_weights(system: FrameSystem, name: str) -> dict[str, np.ndarray] | None:
+def _variant_weights(system: FrameSystem, name: str) -> tuple[dict[str, np.ndarray] | None, dict]:
     """Make the row weights of a system variant.
 
     Parameters
     ----------
     system : FrameSystem
-        The system.
+        The system. For the variants with boundary rows, the system must have the
+        boundary blocks in ``blocks`` (see ``_variant_system``).
     name : str
-        Name of the variant. ``equilibrate``, ``reg_x*`` or ``steep_x*``.
+        Name of the variant: ``equilibrate``, ``reg_x*``, ``steep_x*``,
+        ``steep_adaptive[_g*]``, ``steep_boundary[_x*]`` or ``steep_adaptive_boundary[_g*]``.
 
     Returns
     -------
-    dict of str to numpy.ndarray or None
-        The new row weights of the changed blocks. None if the variant keeps the weights.
+    tuple
+        The new row weights of the changed blocks (None if the variant keeps the
+        weights) and a dict of facts about the weights.
     """
     if name == "equilibrate":
         norms = {}
@@ -634,15 +703,135 @@ def _variant_weights(system: FrameSystem, name: str) -> dict[str, np.ndarray] | 
             ok = a > 0
             w[ok] = block.w[ok] * median[family(block_name)] / a[ok]
             weights[block_name] = w
-        return weights
+        return weights, {}
+    adaptive = re.fullmatch(r"steep_adaptive(?:_boundary)?(?:_g([0-9.]+))?(?:_d([0-9.]+))?", name)
+    if adaptive:
+        d0 = float(adaptive.group(2)) if adaptive.group(2) else None
+        return _adaptive_weights(system, float(adaptive.group(1) or 10.0), d0)
+    if name.startswith("steep_boundary"):
+        factor = float(name.split("_x")[1]) if "_x" in name else 1.0
+        if factor == 1.0:
+            return None, {}
+        chosen = [k for k in system.blocks if k.startswith("gradsteepness_")]
+        return {k: system.blocks[k].w * factor for k in chosen}, {}
     if name.startswith(("reg_x", "steep_x")):
         factor = float(name.split("_x")[1])
         if name.startswith("reg_x"):
             chosen = [k for k in system.blocks if family(k) == "regularisation"]
         else:
             chosen = [k for k in system.blocks if k.startswith("gradsteepness_")]
-        return {k: system.blocks[k].w * factor for k in chosen}
-    return None
+        return {k: system.blocks[k].w * factor for k in chosen}, {}
+    return None, {}
+
+
+def _variant_system(system: FrameSystem, name: str) -> FrameSystem:
+    """Return the system of a variant. The boundary variants add the boundary rows."""
+    if "boundary" not in name:
+        return system
+    if not system.extra_blocks:
+        raise ValueError("the system has no boundary steepness rows (use --save-systems)")
+    return replace(system, blocks={**system.blocks, **system.extra_blocks})
+
+
+def _adaptive_weights(
+    system: FrameSystem, gain: float, d0_absolute: float | None = None
+) -> tuple[dict[str, np.ndarray], dict]:
+    """Make the adaptive steepness weights.
+
+    The rule uses only the rows of the system. Each steepness row is one element. The
+    nodes of an element are the columns that are not zero in the steepness rows of the
+    element. ``D_data`` is the diagonal of ``sum A^T W^2 A`` of the blocks that are not
+    of the family regularisation. ``D_reg`` is the same for the regularisation blocks of
+    the system. For each element, ``d`` is the mean of ``D_data`` over its nodes divided
+    by the mean of ``D_reg`` over its nodes (0 if that mean is 0). ``d`` is then
+    smoothed once: the mean of ``d`` over the element and the elements that share at
+    least one node with it. ``d0`` is the constant ``d0_absolute`` if it is given.
+    Otherwise it is the median of the smoothed ``d`` over the elements with ``d > 0``. The factor of the element is ``1 + (gain - 1) / (1 + d / d0)``. If
+    all ``d`` are 0, the factor is ``gain``. The factor multiplies the weight of the
+    steepness rows of the element.
+
+    Parameters
+    ----------
+    system : FrameSystem
+        The system with its steepness blocks.
+    gain : float
+        The largest factor.
+    d0_absolute : float, optional
+        An absolute value of ``d0``. The default None means the median of the system.
+
+    Returns
+    -------
+    tuple
+        The new weights of the steepness blocks and a dict with ``d0``, ``d0_kind``
+        (``absolute`` or ``median``), the number of elements, the fractions of elements
+        with a factor above ``0.9 * gain``, below ``1.1`` and in between, and the
+        percentiles of ``d`` and of the factor.
+    """
+    inner = sorted(k for k in system.blocks if re.fullmatch(r"gradsteepness_\d+", k))
+    boundary = sorted(k for k in system.blocks if re.fullmatch(r"gradsteepness_boundary_\d+", k))
+    patterns, groups = [], []
+    for names in (inner, boundary):
+        if not names:
+            continue
+        rows = {system.blocks[k].matrix.shape[0] for k in names}
+        if len(rows) != 1:
+            raise ValueError("the steepness blocks have different row counts")
+        union = sum(abs(system.blocks[k].matrix).sign() for k in names)
+        patterns.append(union.sign())
+        groups.append((names, rows.pop()))
+    if not groups:
+        return {}, {"elements": 0}
+    nodes = sparse.vstack(patterns, format="csr")
+
+    def diagonal(selected: list) -> np.ndarray:
+        total = np.zeros(system.dof)
+        for k in selected:
+            block = system.blocks[k]
+            total += np.asarray(block.matrix.multiply(block.matrix).T @ block.w**2).reshape(-1)
+        return total
+
+    reg = [k for k in system.blocks if family(k) == "regularisation"]
+    data = [k for k in system.blocks if family(k) != "regularisation"]
+    count = np.asarray(nodes.sum(axis=1)).reshape(-1)
+    safe = np.where(count > 0, count, 1.0)
+    mean_data = (nodes @ diagonal(data)) / safe
+    mean_reg = (nodes @ diagonal(reg)) / safe
+    density = np.where(mean_reg > 0, mean_data / np.where(mean_reg > 0, mean_reg, 1.0), 0.0)
+    share = (nodes @ nodes.T).tocsr()
+    share.data[:] = 1.0
+    density = (share @ density) / np.asarray(share.sum(axis=1)).reshape(-1)
+    positive = density > 0
+    if d0_absolute is not None:
+        d0 = d0_absolute
+        factor = 1.0 + (gain - 1.0) / (1.0 + density / d0)
+    elif positive.any():
+        d0 = float(np.median(density[positive]))
+        factor = 1.0 + (gain - 1.0) / (1.0 + density / d0)
+    else:
+        d0 = 0.0
+        factor = np.full(len(density), gain)
+    weights, start = {}, 0
+    for names, rows in groups:
+        for k in names:
+            weights[k] = system.blocks[k].w * factor[start : start + rows]
+        start += rows
+    high = float(np.mean(factor > 0.9 * gain))
+    low = float(np.mean(factor < 1.1))
+    return weights, {
+        "d0": d0,
+        "d0_kind": "absolute" if d0_absolute is not None else "median",
+        "elements": len(factor),
+        "gain": gain,
+        "fraction_above_0.9_gain": high,
+        "fraction_below_1.1": low,
+        "fraction_between": 1.0 - high - low,
+        "factor_percentiles_0_5_25_50_75_95_100": [
+            float(v) for v in np.percentile(factor, [0, 5, 25, 50, 75, 95, 100])
+        ],
+        "density_percentiles_0_5_25_50_75_95_100": [
+            float(v) for v in np.percentile(density, [0, 5, 25, 50, 75, 95, 100])
+        ],
+    }
 
 
 def _preconditioner_variant(name: str, n: sparse.csr_matrix) -> Callable[[np.ndarray], np.ndarray]:
@@ -826,7 +1015,7 @@ def save_systems(case: str, method: str, folder: pathlib.Path, coordinates: tupl
             with _measure_factors_off():
                 systems = frame_systems(case, method)
         else:
-            systems = frame_systems(case, method)
+            systems = frame_systems(case, method, boundary=True)
         entries = []
         for system in systems:
             if system.coordinate not in coordinates:
@@ -839,6 +1028,12 @@ def save_systems(case: str, method: str, folder: pathlib.Path, coordinates: tupl
                 sparse.save_npz(folder / f"{key}__block{i}.npz", block.matrix)
                 vectors[f"b{i}"] = block.b
                 vectors[f"w{i}"] = block.w
+            extra = list(system.extra_blocks)
+            for i, name in enumerate(extra):
+                block = system.extra_blocks[name]
+                sparse.save_npz(folder / f"{key}__extra{i}.npz", block.matrix)
+                vectors[f"eb{i}"] = block.b
+                vectors[f"ew{i}"] = block.w
             n, rhs = normal(system)
             x_ref, info = reference_solution(n, rhs, system.atol)
             vectors["x_ref"] = x_ref
@@ -853,6 +1048,8 @@ def save_systems(case: str, method: str, folder: pathlib.Path, coordinates: tupl
                     "dof": system.dof,
                     "atol": system.atol,
                     "blocks": names,
+                    "extra_blocks": extra,
+                    "extra_rows": {k: int(system.extra_blocks[k].matrix.shape[0]) for k in extra},
                     "reference": info,
                 }
             )
@@ -888,6 +1085,14 @@ def load_systems(folder: pathlib.Path, set_name: str) -> tuple[list[FrameSystem]
             )
             for i, name in enumerate(entry["blocks"])
         }
+        extra = {
+            name: Block(
+                matrix=sparse.load_npz(folder / f"{entry['key']}__extra{i}.npz").tocsr(),
+                b=vectors[f"eb{i}"],
+                w=vectors[f"ew{i}"],
+            )
+            for i, name in enumerate(entry.get("extra_blocks", []))
+        }
         systems.append(
             FrameSystem(
                 case=index["case"],
@@ -898,6 +1103,7 @@ def load_systems(folder: pathlib.Path, set_name: str) -> tuple[list[FrameSystem]
                 dof=entry["dof"],
                 fault=entry["fault"],
                 atol=entry["atol"],
+                extra_blocks=extra,
             )
         )
         references[entry["coordinate"]] = vectors["x_ref"]
@@ -1019,7 +1225,11 @@ def _run_variant(
         c = system.coordinate
         try:
             setup_started = perf_counter()
-            weights = _variant_weights(system, system_name) if system_name else None
+            if system_name:
+                system = _variant_system(system, system_name)
+                weights, facts = _variant_weights(system, system_name)
+            else:
+                weights, facts = None, {}
             n, rhs = normal(system, weights)
             apply_m = _preconditioner_variant(preconditioner, n)
             setup_seconds = perf_counter() - setup_started
@@ -1050,6 +1260,8 @@ def _run_variant(
                 "ref_error": change,
                 "frame_change": change,
             }
+            if facts:
+                entry["weight_facts"] = facts
             if system_name is not None:
                 entry.update(
                     _own_error(

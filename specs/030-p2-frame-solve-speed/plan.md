@@ -66,6 +66,18 @@ the answers to OP3, OP4 and OP5.
     residual rule does not make the error small, so the Jacobi solution is not
     a reliable reference. The study also records the error of the Jacobi
     solution against the direct solution.
+- **A3. Gate, first step (2026-12-18).** Before OP3 is decided, the maintainer
+  asked for two more study variants. Reason: P2 works well when constraints are
+  dense in all elements (the fold model, with fold constraints at quadrature
+  points), and the fault frames have very few data rows. A global steepness x10
+  also changes P2Fold, where P2 works.
+  - `steep_adaptive`: a steepness weight for each element that is higher where
+    there are few other constraints (from 1 times to at most 10 times the
+    base weight), computed from the rows of the system, so that both engines
+    can compute the same weight.
+  - `steep_boundary`: steepness rows also on the boundary elements (today only
+    on the inner elements).
+  Both alone and with IC(0), on the 2 study cases. OP3 waits for these results.
 - **A2. `ilu_bound` (plan D2, OP2).** Not run. On PLI c2 it did not finish in
   1 h. It was a study-only upper bound and never a shipped option.
 
