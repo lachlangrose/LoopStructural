@@ -1,7 +1,19 @@
 """Type stub of the module `loop_model_core`: the engine model and its errors."""
 
 import os
-from typing import Any, Callable, Dict, List, Literal, Mapping, Optional, Sequence, Tuple, Union
+from typing import (
+    Any,
+    Callable,
+    Dict,
+    List,
+    Literal,
+    Mapping,
+    NoReturn,
+    Optional,
+    Sequence,
+    Tuple,
+    Union,
+)
 
 import numpy as np
 import numpy.typing as npt
@@ -9,6 +21,24 @@ import numpy.typing as npt
 ENGINE_VERSION: int
 RECIPE_VERSION: int
 FAULT_KERNEL_VERSION: int
+
+def _engine_error_for_test(kind: str) -> NoReturn: ...
+def _panic_for_test() -> NoReturn: ...
+
+class FaultChain:
+    """A set of faults. It is read only after it is made."""
+
+    def __init__(self, spec: Mapping[str, Any]) -> None: ...
+    def restore(self, *args: Any, **kwargs: Any) -> Any: ...
+    def frame_value(self, *args: Any, **kwargs: Any) -> Any: ...
+    def feature_gradient(self, *args: Any, **kwargs: Any) -> Any: ...
+
+class GridField:
+    """A field on a grid. It is read only after it is made."""
+
+    def __init__(self, spec: Mapping[str, Any]) -> None: ...
+    def values(self, *args: Any, **kwargs: Any) -> Any: ...
+    def gradients(self, *args: Any, **kwargs: Any) -> Any: ...
 
 PathLike = Union[str, "os.PathLike[str]"]
 Points = npt.ArrayLike
@@ -125,7 +155,11 @@ class Model:
         progress : callable, optional
             Called with a dict `{"feature", "stage", "index", "seconds"}` at the start
             and the end of each solve. `stage` is `"start"` or `"end"`. If it raises an
-            exception, the update stops, keeps the pending edits and raises this exception.
+            exception before the last solve starts, the update stops, keeps the pending
+            edits and raises this exception. If it raises after the last solve started,
+            the update is committed: `update` returns the report and adds a warning
+            to `report["warnings"]`. Only `progress()` and `cancel()` can be called from
+            this function. Any other member of the model raises `RuntimeError`.
 
         Returns
         -------

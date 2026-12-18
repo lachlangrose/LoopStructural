@@ -36,11 +36,16 @@ fn main() {
         .update()
         .unwrap_or_else(|e| fail(format!("cannot build the model: {e}")));
     let recipe = model.recipe();
-    let is_fault = |name: &str| {
-        let mut features = recipe.model.features.iter().flatten();
-        features.any(|f| f.name() == name && matches!(f, Feature::Fault(_)))
-    };
-    let Some(feature) = report.built.iter().find(|name| !is_fault(name)) else {
+    // Only a non-fault entry of the top-level features list. It must be built.
+    let feature = recipe
+        .model
+        .features
+        .iter()
+        .flatten()
+        .filter(|f| !matches!(f, Feature::Fault(_)))
+        .map(|f| f.name())
+        .find(|name| report.built.iter().any(|b| b == name));
+    let Some(feature) = feature else {
         fail("the model has no built feature that is not a fault".to_string());
     };
     // Cell centres of the box, x slowest, as flat x, y, z values.

@@ -11,7 +11,7 @@ use ::loop_model_core::{
 };
 use loop_io_core::{Association, DataArray, Values};
 use numpy::{Element, PyArray1, PyArrayMethods};
-use pyo3::exceptions::{PyTypeError, PyValueError};
+use pyo3::exceptions::{PyRuntimeError, PyTypeError, PyValueError};
 use pyo3::prelude::*;
 use pyo3::types::{PyDict, PyList, PyType};
 
@@ -31,6 +31,27 @@ struct ProgressInfo {
     feature: Option<String>,
     started: usize,
     finished: usize,
+}
+
+thread_local! {
+    /// True while this thread runs the Python progress function of an update.
+    static IN_PROGRESS_FN: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// Set `IN_PROGRESS_FN` for the life of the guard.
+struct ProgressFnGuard;
+
+impl ProgressFnGuard {
+    fn enter() -> Self {
+        IN_PROGRESS_FN.with(|f| f.set(true));
+        Self
+    }
+}
+
+impl Drop for ProgressFnGuard {
+    fn drop(&mut self) {
+        IN_PROGRESS_FN.with(|f| f.set(false));
+    }
 }
 
 /// Lock a mutex. A poisoned lock gives its data.
@@ -197,6 +218,13 @@ impl PyModel {
         py: Python<'_>,
         f: impl FnOnce(&mut Model) -> Result<T, ModelError> + Send,
     ) -> PyResult<T> {
+        // The update holds the model lock. A call from its progress function would wait
+        // for ever. A call from another thread waits, as the lock gives.
+        if IN_PROGRESS_FN.with(std::cell::Cell::get) {
+            return Err(PyRuntimeError::new_err(
+                "the model is in an update; only progress() and cancel() can be called from the progress function",
+            ));
+        }
         let done = py.detach(|| {
             let mut guard = lock(&self.inner);
             let Some(model) = guard.as_mut() else {
@@ -292,10 +320,6 @@ impl PyModel {
         py: Python<'py>,
         progress: Option<Py<PyAny>>,
     ) -> PyResult<Bound<'py, PyAny>> {
-        *lock(&self.progress) = ProgressInfo {
-            running: true,
-            ..ProgressInfo::default()
-        };
         let first_error: Mutex<Option<PyErr>> = Mutex::new(None);
         let info = &self.progress;
         let cancel = &*self.cancel;
@@ -322,6 +346,7 @@ impl PyModel {
                 d.set_item("stage", stage)?;
                 d.set_item("index", event.index)?;
                 d.set_item("seconds", event.seconds)?;
+                let _in_function = ProgressFnGuard::enter();
                 function.call1(py, (d,))?;
                 Ok(())
             });
@@ -331,17 +356,44 @@ impl PyModel {
             }
         };
         let result = self.call(py, |model| {
+            // The info is reset inside the model lock. A second update does not reset
+            // the info of the first.
+            *lock(info) = ProgressInfo {
+                running: true,
+                ..ProgressInfo::default()
+            };
             let control = UpdateControl {
                 progress: Some(&on_event),
                 cancel: Some(cancel),
             };
-            model.update_with(control)
+            let result = model.update_with(control);
+            lock(info).running = false;
+            result
         });
-        lock(&self.progress).running = false;
-        if let Some(e) = lock(&first_error).take() {
-            return Err(e);
+        let raised = lock(&first_error).take();
+        match (result, raised) {
+            (Ok(result), None) => json_to_py(py, &report_json::update_report(&result)),
+            (Ok(result), Some(e)) => {
+                // The exception came after the last solve started. The update is committed.
+                let text = e.value(py).str().map(|t| t.to_string()).unwrap_or_default();
+                let kind = e
+                    .get_type(py)
+                    .name()
+                    .map(|t| t.to_string())
+                    .unwrap_or_default();
+                let mut report = report_json::update_report(&result);
+                let warning = format!(
+                    "the progress function raised after the last solve started; the update is committed: {kind}: {text}"
+                );
+                match report.get_mut("warnings").and_then(|w| w.as_array_mut()) {
+                    Some(list) => list.push(warning.into()),
+                    None => report["warnings"] = serde_json::json!([warning]),
+                }
+                json_to_py(py, &report)
+            }
+            (Err(_), Some(e)) => Err(e),
+            (Err(e), None) => Err(e),
         }
-        json_to_py(py, &report_json::update_report(&result?))
     }
 
     /// The state of the running update. It does not wait for the model lock.
@@ -376,7 +428,13 @@ impl PyModel {
                 let is_table = match (kind, name.as_str()) {
                     // A table, or `True` when the rows come from nowhere else.
                     ("data", "add") => !value.is_instance_of::<pyo3::types::PyBool>(),
-                    ("add_feature" | "history", "data") => !value.is_none(),
+                    ("add_feature", "data") => !value.is_none(),
+                    ("history", "data") => {
+                        !value.is_none()
+                            && args.get_item("op")?.is_some_and(|op| {
+                                op.extract::<String>().is_ok_and(|o| o == "insert")
+                            })
+                    }
                     _ => false,
                 };
                 if is_table {
