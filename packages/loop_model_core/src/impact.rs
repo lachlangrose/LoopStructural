@@ -32,10 +32,18 @@ pub struct Impact {
 /// needs a new solve. An abut gives the abutting fault only a new extent. A cut or region of a source that needs a new solve
 /// changes only the extent of its target. A removed relationship is not in
 /// `def`: its effect is in `direct`. The report is in build order.
+///
+/// A splay needs a new solve when its main fault changes, except for a change
+/// of the displacement, the profile or the steps only.
+///
+/// `moved`: the faults whose direct effect comes only from an edit of the
+/// displacement, the profile or the steps. Their frame does not change.
 pub(crate) fn propagate(
     def: &Definition,
     direct: Vec<(String, Effect)>,
+    moved: &BTreeSet<String>,
 ) -> Result<Impact, ModelError> {
+    let mut moved = moved.clone();
     let mut effects = BTreeMap::new();
     for (name, effect) in direct {
         raise(&mut effects, &name, effect);
@@ -62,7 +70,28 @@ pub(crate) fn propagate(
             // An abut gives the abutting fault only a new extent.
             if let Relationship::Abut { target, entry } = relationship {
                 if effects.contains_key(&entry.fault) {
-                    changed |= raise(&mut effects, target, Effect::ExtentOnly);
+                    let raised = raise(&mut effects, target, Effect::ExtentOnly);
+                    if raised {
+                        moved.remove(target);
+                    }
+                    changed |= raised;
+                }
+                continue;
+            }
+            // A splay uses the frame of its main fault. A moved main fault
+            // keeps its frame.
+            if let Relationship::Splay { target, host } = relationship {
+                let solve = match effects.get(host) {
+                    Some(Effect::NewSolve) => true,
+                    Some(Effect::ExtentOnly) => !moved.contains(host),
+                    None => false,
+                };
+                if solve {
+                    let raised = raise(&mut effects, target, Effect::NewSolve);
+                    if raised {
+                        moved.remove(target);
+                    }
+                    changed |= raised;
                 }
                 continue;
             }
@@ -73,7 +102,11 @@ pub(crate) fn propagate(
                 Some(Effect::NewSolve) => Effect::ExtentOnly,
                 _ => continue,
             };
-            changed |= raise(&mut effects, target, effect);
+            let raised = raise(&mut effects, target, effect);
+            if raised {
+                moved.remove(target);
+            }
+            changed |= raised;
         }
     }
     let features = def

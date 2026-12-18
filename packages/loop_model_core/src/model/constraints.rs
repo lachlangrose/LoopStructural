@@ -216,12 +216,9 @@ impl RegionEvaluator for SplayRegion {
     }
 }
 
-/// Make the splay constraint of an `Equality` entry from the host fault field.
-///
-/// A node is in the region when it is on the low side of the host extent at the splay
-/// surface. Return `None` when the splay region cannot be identified: the median equals the
-/// reference extent, the reference extent is NaN, or the side is unknown.
-pub fn splay_constraint(model: &ModelSnapshot, spec: &Equality) -> Option<SupportConstraint> {
+/// The junction value and the side of a splay entry: (junction, low_side). low_side is
+/// true when the region is extent < junction. None: the region cannot be found.
+pub fn splay_junction(model: &ModelSnapshot, spec: &Equality) -> Option<(f64, bool)> {
     let chain = &model.chain;
     if spec.host >= chain.faults.len() {
         return None;
@@ -258,10 +255,24 @@ pub fn splay_constraint(model: &ModelSnapshot, spec: &Equality) -> Option<Suppor
     if med == iv {
         return None;
     }
+    Some((iv, med > iv))
+}
+
+/// Make the splay constraint of an `Equality` entry from the host fault field.
+///
+/// A node is in the region when it is on the low side of the host extent at the splay
+/// surface. Return `None` when the splay region cannot be identified: the median equals the
+/// reference extent, the reference extent is NaN, or the side is unknown.
+pub fn splay_constraint(model: &ModelSnapshot, spec: &Equality) -> Option<SupportConstraint> {
+    let (iv, low_side) = splay_junction(model, spec)?;
+    let host = HostValues {
+        chain: model.chain.clone(),
+        host: spec.host,
+    };
     let region = SplayRegion {
         host: host.clone(),
         iv,
-        low_side: med > iv,
+        low_side,
     };
     Some(SupportConstraint::FixedValues {
         reference: Arc::new(host),
