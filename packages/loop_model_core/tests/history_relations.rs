@@ -389,7 +389,8 @@ fn relations_placeholders_are_events_and_not_built() {
     assert_eq!(kind_of("fold_1"), Some(EventKind::Fold));
     assert_eq!(kind_of("intrusion_1"), Some(EventKind::Intrusion));
     let report = with.update().expect("update");
-    assert!(report.not_built_events.contains(&"fold_1".to_string()));
+    // A fold with no frame is a supported placeholder: it is no event that is not built.
+    assert!(!report.not_built_events.contains(&"fold_1".to_string()));
     assert!(report.not_built_events.contains(&"intrusion_1".to_string()));
     without.update().expect("update");
     let points = [

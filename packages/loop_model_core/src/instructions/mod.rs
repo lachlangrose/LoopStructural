@@ -1,6 +1,7 @@
 //! The build instructions that the `Model` makes from a recipe.
 
 mod fault;
+mod fold;
 mod frame;
 mod profile;
 mod rows;
@@ -16,6 +17,8 @@ use crate::observations::MethodClass;
 use crate::recipe::{Feature, FoliationEntry, InterpolatorType, Recipe, ScalarSettings};
 pub use fault::{FaultGeometry, FaultInstructions};
 pub(crate) use fault::{fault_geometry, fault_instructions};
+pub use fold::FoldInstructions;
+pub(crate) use fold::{folded_instructions, frame_instructions};
 use loop_common_core::grid::StructuredGrid3D;
 use loop_common_core::transform::RigidTransform;
 pub(crate) use profile::profile_of;
@@ -42,12 +45,17 @@ const NO_SETTINGS: ScalarSettings = ScalarSettings {
     tpw: None,
 };
 
-/// Return the class of the method of a group function. A feature with no type uses FDI.
+/// Return the class of the method of a group function. A feature with no type uses FDI. A
+/// folded feature (a folded foliation, a folded fold frame or a foliation with a `fold`
+/// block) always builds on a mesh (OP2), whatever its type.
 pub(crate) fn method_class(recipe: &Recipe, function: &str) -> MethodClass {
     let mut features = recipe.model.features.iter().flatten();
     let method = match features.find(|f| f.name() == function) {
+        Some(Feature::Foliation(e)) if e.fold.is_some() => return MethodClass::Mesh,
+        Some(Feature::FoldedFoliation(_) | Feature::FoldedFoldFrame(_)) => {
+            return MethodClass::Mesh;
+        }
         Some(Feature::Foliation(e)) => e.settings.as_ref().and_then(|s| s.interpolatortype),
-        Some(Feature::FoldedFoliation(e)) => e.settings.as_ref().and_then(|s| s.interpolatortype),
         _ => None,
     };
     match method {
@@ -107,15 +115,20 @@ pub(crate) fn abut_block_reasons(recipe: &Recipe, blocked: &BTreeSet<String>) ->
 /// `splays` or `regions` names is blocked too, so both ends of such a link are
 /// blocked. A fault is also blocked if a fault of its `faults` list is blocked, or if a
 /// fault that its `abuts` names is blocked. An `abuts` entry is not a reason by itself.
-/// A domain fault, a fold frame and any other kind are blocked.
+/// A domain fault is blocked.
 ///
-/// A foliation is blocked if it has a region, a `frame` block, a `fold` block, a name in
-/// `faults` that is not a fault, or a cut whose source is not a foliation. A cut, or the
+/// A foliation is blocked if it has a region, a `frame` block, a name in `faults` that is
+/// not a fault, or a cut whose source is not a foliation. A `fold` block is not a reason. A
+/// fold frame, a folded foliation and a folded fold frame are blocked for a region, a name
+/// in `faults` that is not a fault, or a cut whose source is not a foliation. A cut, or the
 /// base of an unconformity, is not a reason by itself. A fault that is a cut source is not
 /// blocked for that reason: only the cutter is blocked.
 ///
-/// A foliation or a fault is also blocked if a fault of its list, or the source of one of
-/// its cuts, is blocked.
+/// A cut source can be a foliation, a folded foliation or a foliation with a `fold` block.
+/// It cannot be a fold frame or a folded fold frame.
+///
+/// Each kind but a domain fault is also blocked if a fault of its list, the source of one of
+/// its cuts, or its fold frame is blocked.
 ///
 /// The recipe load rejects a fault with a cut whose source depends on that fault as a cycle
 /// (plan OP7), so that case needs no rule here.
@@ -128,7 +141,7 @@ pub(crate) fn blocked_features(recipe: &Recipe, seeds: &BTreeSet<String>) -> BTr
     let of_kind = |faults: bool| -> BTreeSet<&str> {
         features()
             .filter(|f| matches!(f, Feature::Fault(_)) == faults)
-            .filter(|f| faults || matches!(f, Feature::Foliation(_)))
+            .filter(|f| faults || matches!(f, Feature::Foliation(_) | Feature::FoldedFoliation(_)))
             .map(Feature::name)
             .collect()
     };
@@ -136,18 +149,17 @@ pub(crate) fn blocked_features(recipe: &Recipe, seeds: &BTreeSet<String>) -> BTr
     let mut blocked: BTreeSet<String> = BTreeSet::new();
     for feature in features() {
         let (cuts, regions) = feature.cuts_and_regions();
-        let (fault_list, fold_frame) = feature.faults_and_frame();
+        let fault_list = feature.faults_and_frame().0;
+        let bad_faults = || fault_list.iter().any(|n| !faults.contains(n.as_str()));
         let own = match feature {
-            Feature::Foliation(e) => {
-                !regions.is_empty()
-                    || fold_frame.is_some()
-                    || e.frame.is_some()
-                    || fault_list.iter().any(|n| !faults.contains(n.as_str()))
+            Feature::Foliation(e) => !regions.is_empty() || e.frame.is_some() || bad_faults(),
+            Feature::FoldFrame(_) | Feature::FoldedFoliation(_) | Feature::FoldedFoldFrame(_) => {
+                !regions.is_empty() || bad_faults()
             }
             Feature::Fault(e) => {
                 !regions.is_empty() || e.splays.as_ref().is_some_and(|s| !s.is_empty())
             }
-            _ => true,
+            Feature::DomainFault(_) => true,
         };
         let bad_cut = cuts
             .iter()
@@ -170,13 +182,10 @@ pub(crate) fn blocked_features(recipe: &Recipe, seeds: &BTreeSet<String>) -> BTr
     blocked.extend(seeds.iter().cloned());
     loop {
         let more: Vec<String> = features()
-            .filter(|f| {
-                matches!(f, Feature::Foliation(_) | Feature::Fault(_))
-                    && !blocked.contains(f.name())
-            })
+            .filter(|f| !matches!(f, Feature::DomainFault(_)) && !blocked.contains(f.name()))
             .filter(|f| {
                 let cuts = f.cuts_and_regions().0;
-                let list = f.faults_and_frame().0;
+                let (list, frame) = f.faults_and_frame();
                 let abuts_blocked = match f {
                     Feature::Fault(e) => {
                         e.abuts.iter().flatten().any(|a| blocked.contains(&a.fault))
@@ -185,6 +194,7 @@ pub(crate) fn blocked_features(recipe: &Recipe, seeds: &BTreeSet<String>) -> BTr
                 };
                 cuts.iter().any(|c| blocked.contains(&c.feature))
                     || list.iter().any(|n| blocked.contains(n))
+                    || frame.is_some_and(|n| blocked.contains(n))
                     || abuts_blocked
             })
             .map(|f| f.name().to_string())
@@ -199,7 +209,7 @@ pub(crate) fn blocked_features(recipe: &Recipe, seeds: &BTreeSet<String>) -> BTr
 /// Return the entry of a foliation that the model can build.
 ///
 /// A name that the recipe does not have gives `UnknownFeature`. A feature that is not a
-/// foliation gives `UnsupportedEvents`. A blocked foliation, also the function of a blocked
+/// foliation gives `UnsupportedEvents`, but a blocked fold kind gives `Blocked`. A blocked foliation, also the function of a blocked
 /// group, gives `Blocked`.
 pub(crate) fn buildable_foliation<'a>(
     def: &'a Definition,
@@ -215,12 +225,24 @@ pub(crate) fn buildable_foliation<'a>(
         .ok_or_else(|| ModelError::UnknownFeature {
             name: feature.to_string(),
         })?;
+    let fold_kind = matches!(
+        entry,
+        Feature::FoldFrame(_) | Feature::FoldedFoliation(_) | Feature::FoldedFoldFrame(_)
+    );
+    let is_blocked = || blocked_features(def.recipe(), &group_seeds(def)).contains(feature);
     let Feature::Foliation(entry) = entry else {
-        return Err(ModelError::UnsupportedEvents {
-            events: vec![feature.to_string()],
+        // A blocked fold kind is blocked. An unblocked one is built by `fold_instructions`.
+        return Err(if fold_kind && is_blocked() {
+            ModelError::Blocked {
+                features: vec![feature.to_string()],
+            }
+        } else {
+            ModelError::UnsupportedEvents {
+                events: vec![feature.to_string()],
+            }
         });
     };
-    if blocked_features(def.recipe(), &group_seeds(def)).contains(feature) {
+    if is_blocked() {
         return Err(ModelError::Blocked {
             features: vec![feature.to_string()],
         });
@@ -235,7 +257,8 @@ pub(crate) fn buildable_foliation<'a>(
 /// With faults, `order`, `vector_order` and the shell order are these indices.
 /// The support grows to hold the model box restored through the faults.
 /// The data rows are restored later.
-/// The errors of `buildable_foliation` apply.
+/// The errors of `buildable_foliation` apply. A foliation with a `fold` block gives
+/// `Instructions`: the caller uses `fold_instructions`.
 /// A setting or data that the model cannot use gives `Instructions`. The job has no region: `apply_extents` sets them after the solves.
 pub(crate) fn make_job(
     def: &Definition,
@@ -251,6 +274,9 @@ pub(crate) fn make_job(
         feature: feature.to_string(),
         reason,
     };
+    if entry.fold.is_some() {
+        return Err(error("use fold_instructions".to_string()));
+    }
     let settings = entry.settings.as_ref().unwrap_or(&NO_SETTINGS);
     let regularisation = settings.regularisation;
     let checked = check_shared(
@@ -271,6 +297,7 @@ pub(crate) fn make_job(
             solver_kwargs: settings.solver_kwargs.as_ref(),
             position_tolerance: settings.position_tolerance.is_some(),
             model_position_tolerance: model.position_tolerance.is_some(),
+            allow_lu: false,
         },
     )?;
     let CheckedSettings {

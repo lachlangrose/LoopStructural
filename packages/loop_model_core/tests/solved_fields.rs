@@ -438,7 +438,7 @@ fn file_round_trip_of_the_three_supports() {
     let dir = folder("round_trip");
     let path = dir.join("m.fields.npz");
     let written = three_fields();
-    write_solved_fields(&path, DIGEST, &written).expect("write");
+    write_solved_fields(&path, DIGEST, &written, &Default::default()).expect("write");
     let read = load_solved_fields(&path, DIGEST).expect("load").fields;
     assert_eq!(read.len(), written.len());
     for (r, w) in read.iter().zip(&written) {
@@ -456,7 +456,7 @@ fn file_metadata_has_the_keys_of_python() {
     let dir = folder("metadata");
     let path = dir.join("m.fields.npz");
     let written = three_fields();
-    write_solved_fields(&path, DIGEST, &written).expect("write");
+    write_solved_fields(&path, DIGEST, &written, &Default::default()).expect("write");
 
     let mut archive = zip::ZipArchive::new(std::fs::File::open(&path).expect("open")).expect("zip");
     let mut npy = Vec::new();

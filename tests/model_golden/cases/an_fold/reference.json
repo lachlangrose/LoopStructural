@@ -5,27 +5,27 @@
   "engine": "python",
   "provenance": {
     "LoopStructural": "1.12.0",
-    "commit": "8209e4adca4dc9b9708a2103664185d46efbb365",
+    "commit": "f4ba36bb9e2df06c8b4f66ea7cfc9f3af6dfa0c9",
     "computer": {
-      "cpu": "12th Gen Intel(R) Core(TM) i7-12700H",
-      "machine": "x86_64"
+      "cpu": "arm",
+      "machine": "arm64"
     },
     "dirty": true,
-    "numpy": "2.5.5",
-    "os": "Linux-7.0.0-44-generic-x86_64-with-glibc2.43",
-    "python": "3.13.13",
-    "scipy": "1.18.1",
+    "numpy": "2.4.6",
+    "os": "macOS-15.6.1-arm64-arm-64bit-Mach-O",
+    "python": "3.13.2",
+    "scipy": "1.18.0",
     "threads": {
       "MKL_NUM_THREADS": null,
       "OMP_NUM_THREADS": null,
       "OPENBLAS_NUM_THREADS": null,
       "RAYON_NUM_THREADS": null,
-      "cpu_count": 20
+      "cpu_count": 10
     }
   },
-  "reason": "regenerate: project vertices onto surface (spec 008 review)",
-  "recipe_sha256": "242608b73bdc1ffa1f3cf0231677621dd25435d49e2d496076554d7b0fffee70",
-  "reference_sha256": "f0c07c9dd9f68275979f758453c3a3d8480d5ac9659fbfcaab6ba80261b5eded",
+  "reason": "spec 025 FR-021: fold rows have the measure weight",
+  "recipe_sha256": "17cda09be4a1ba43fa416f415cd79d975eefb63ab3ca534787de427cbbe5a80b",
+  "reference_sha256": "3209278000e57b6dccc0529a386b262b506b11fd71be3935bde23926ef351ae6",
   "schema": "LoopStructural.ModelGoldenReference",
   "source": "analytic",
   "tags": [

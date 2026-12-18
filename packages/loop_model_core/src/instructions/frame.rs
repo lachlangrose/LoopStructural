@@ -1,5 +1,7 @@
 //! The frame of a mesh fault. This module reads no fault type.
 
+use super::fault::column;
+use crate::data::PreparedData;
 use crate::error::ModelError;
 use crate::instructions::support::mesh_job;
 use crate::model::build::{MeshWeights, Orthogonal, Reference};
@@ -130,6 +132,37 @@ pub(crate) fn mesh_frame(
         extra: job.extra,
         orthogonal,
     })
+}
+
+/// Return the rows of the data that have the coordinate `c`.
+pub(crate) fn coordinate_rows(data: &PreparedData, c: usize) -> PreparedData {
+    let coord = column(data, "coord");
+    let keep: Vec<usize> = (0..data.rows).filter(|&r| coord[r] == c as f64).collect();
+    PreparedData {
+        rows: keep.len(),
+        columns: data
+            .columns
+            .iter()
+            .map(|(name, v)| (*name, keep.iter().map(|&r| v[r]).collect()))
+            .collect(),
+    }
+}
+
+/// Return the cell centres of a grid, in the order x, y, z, with x fastest. Take each
+/// `step`-th centre. The values are x y z for each point.
+pub(crate) fn cell_centres(grid: &StructuredGrid3D, step: usize) -> Vec<f64> {
+    let cells = grid.nsteps.map(|n| n.saturating_sub(1));
+    let total: usize = cells.iter().product();
+    let mut out = Vec::with_capacity(3 * total.div_ceil(step));
+    for index in (0..total).step_by(step) {
+        let ijk = [
+            index % cells[0],
+            index / cells[0] % cells[1],
+            index / (cells[0] * cells[1]),
+        ];
+        out.extend((0..3).map(|k| grid.origin[k] + (ijk[k] as f64 + 0.5) * grid.step_vector[k]));
+    }
+    out
 }
 
 #[cfg(test)]

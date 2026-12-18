@@ -42,8 +42,13 @@ fn run(input: &Path, output: &Path) -> Result<Vec<String>, String> {
         let old_digest = recipe_digest(&v2_text, in_json).map_err(|e| e.to_string())?;
         let new_digest = recipe_digest(&v3_text, out_json).map_err(|e| e.to_string())?;
         let fields = load_solved_fields(&in_fields, &old_digest).map_err(|e| e.to_string())?;
-        write_solved_fields(&fields_path(output), &new_digest, &fields.fields)
-            .map_err(|e| e.to_string())?;
+        write_solved_fields(
+            &fields_path(output),
+            &new_digest,
+            &fields.fields,
+            &fields.folds,
+        )
+        .map_err(|e| e.to_string())?;
     }
     Ok(differences)
 }

@@ -6,13 +6,17 @@ use crate::extents::{
     abut_planes, apply_extents, extents_of, link_faults, refresh_faults, steps_of,
 };
 use crate::fault::{BlockSettings, Extension, Fault, FaultChain, GridField};
-use crate::fields_file::{FieldGrid, FieldSupport, SolvedField, SolvedFields};
+use crate::fields_file::{
+    FieldGrid, FieldSupport, SavedFold, SavedProfile, SolvedField, SolvedFields,
+};
+use crate::fold_fit::ProfileSource;
 use crate::groups::snapshot_groups;
 use crate::history::{GroupMode, closure::fault_closure};
 use crate::instructions::{blocked_features, profile_of};
 use crate::mesh::field::FieldEval;
 use crate::mesh::field::{SupportField, TetraField};
 use crate::mesh::search::Search;
+use crate::model::fold::{AxisSource, FoldReport, ProfileReport, RotationProfile};
 use crate::model::{Feature, ModelSnapshot};
 use crate::observations::interface_boundaries;
 use crate::recipe::{self, Recipe};
@@ -213,6 +217,10 @@ pub(crate) struct Loaded {
     pub indices: HashMap<String, usize>,
     /// The index in `ModelSnapshot::chain` of each built fault.
     pub fault_indices: HashMap<String, usize>,
+    /// The 3 slots in `ModelSnapshot::features` of each loaded fold frame.
+    pub frame_slots: HashMap<String, [usize; 3]>,
+    /// The fold of each loaded folded feature.
+    pub folds: HashMap<String, Arc<FoldReport>>,
 }
 
 /// Make the model with no feature.
@@ -275,14 +283,14 @@ fn bounds(points: impl Iterator<Item = [f64; 3]>) -> Bounds {
 /// A regular grid of cells that holds element boxes.
 struct Cells {
     origin: [f64; 3],
-    size: [f64; 3],
+    step: [f64; 3],
     count: [usize; 3],
 }
 
 impl Cells {
     /// Return the size of one cell on each axis.
     fn step(&self) -> [f64; 3] {
-        std::array::from_fn(|k| self.size[k] / self.count[k] as f64)
+        self.step
     }
 
     /// Return the first and the last cell of a box on each axis.
@@ -317,12 +325,21 @@ impl Cells {
     }
 }
 
+/// Make the bucket search of a P2 mesh from the corner nodes of its elements.
+pub(crate) fn mesh_buckets(support: &TetraSupport) -> Search {
+    let nodes = support.nodes();
+    let boxes: Vec<Bounds> = (0..support.n_elements())
+        .map(|e| bounds(support.element(e)[..4].iter().map(|&n| nodes[n as usize])))
+        .collect();
+    buckets(&boxes, bounds(nodes.iter().copied()))
+}
+
 /// Make the bucket search of the Python class `UnStructuredTetMesh`. `boxes` has the box of
 /// each element and `mesh` is the box of all nodes.
 ///
 /// The buckets are made larger if they need too much memory. The element that the search finds
 /// does not change, because each bucket keeps its elements in the order of their index.
-fn buckets(boxes: &[Bounds], mesh: Bounds) -> Search {
+pub(crate) fn buckets(boxes: &[Bounds], mesh: Bounds) -> Search {
     let (lo, hi) = mesh;
     let length: [f64; 3] = std::array::from_fn(|k| hi[k] - lo[k]);
     let origin: [f64; 3] = std::array::from_fn(|k| lo[k] - 0.1 * length[k]);
@@ -334,13 +351,15 @@ fn buckets(boxes: &[Bounds], mesh: Bounds) -> Search {
         extent.sort_by(f64::total_cmp);
         let n = extent.len();
         let median = 0.5 * (extent[(n - 1) / 2] + extent[n / 2]);
-        // Python counts nodes: 2 or more, thus 1 cell or more.
+        // Python counts steps: 2 or more. It makes this number of cells, with the size of the
+        // box divided by 1 less than this number as the step. The last cell is empty.
         let nodes = (size[k] / (0.5 * median.max(longest * 1e-6))).ceil() as usize;
-        nodes.clamp(2, MAX_CELLS_AXIS + 1) - 1
+        nodes.clamp(2, MAX_CELLS_AXIS + 1)
     });
+    let step = std::array::from_fn(|k| size[k] / (count[k] - 1) as f64);
     let mut grid = Cells {
         origin,
-        size,
+        step,
         count,
     };
     let n = boxes.len();
@@ -349,6 +368,7 @@ fn buckets(boxes: &[Bounds], mesh: Bounds) -> Search {
         || grid.entries(boxes) > n.saturating_mul(MAX_BUCKETS_PER_ELEMENT)
     {
         grid.count = grid.count.map(|c| c.div_ceil(2));
+        grid.step = grid.step.map(|s| 2.0 * s);
     }
     let mut starts = vec![0u32; grid.count.iter().product::<usize>() + 1];
     for b in boxes {
@@ -491,11 +511,232 @@ fn none<T>(list: &Option<Vec<T>>) -> bool {
     list.as_ref().is_none_or(Vec::is_empty)
 }
 
+/// Make the 3 member fields of a fault or a fold frame from the fields `name__0..2`.
+///
+/// A member that is not on a support, or a bad mesh, is an error or `None`. A missing third
+/// field is a zero field on the support of the first. With `same_kind`, the 3 members must be
+/// all grids or all meshes, else the result is `None`. The members of a fold frame can have
+/// different kinds of support.
+fn member_fields(
+    fields: &SolvedFields,
+    name: &str,
+    frame: Option<RigidTransform>,
+    same_kind: bool,
+) -> Result<Option<[SupportField; 3]>, ModelError> {
+    let field = |k: usize| {
+        let key = format!("{name}__{k}");
+        fields.fields.iter().find(|f| f.name == key)
+    };
+    let Some(a) = field(0)
+        .map(|f| support_field(f, frame))
+        .transpose()?
+        .flatten()
+    else {
+        return Ok(None);
+    };
+    let Some(b) = field(1)
+        .map(|f| support_field(f, frame))
+        .transpose()?
+        .flatten()
+    else {
+        return Ok(None);
+    };
+    let c = match field(2) {
+        None => match &a {
+            SupportField::Grid(g) => SupportField::Grid(GridField {
+                values: vec![0.0; g.values.len()],
+                ..g.clone()
+            }),
+            SupportField::Tetra(t) => SupportField::Tetra(TetraField {
+                values: vec![0.0; t.values.len()],
+                ..t.clone()
+            }),
+        },
+        Some(f) => match support_field(f, frame)? {
+            Some(c) => c,
+            None => return Ok(None),
+        },
+    };
+    let same = matches!(
+        (&a, &b, &c),
+        (
+            SupportField::Grid(_),
+            SupportField::Grid(_),
+            SupportField::Grid(_)
+        ) | (
+            SupportField::Tetra(_),
+            SupportField::Tetra(_),
+            SupportField::Tetra(_)
+        )
+    );
+    Ok((same || !same_kind).then_some([a, b, c]))
+}
+
+/// The number of evaluation points that a saved profile has.
+const EVALUATION_POINTS: usize = 300;
+
+/// Make the saved profile of a profile report (the Python `_profile_state`).
+fn saved_profile(report: &ProfileReport) -> SavedProfile {
+    let (kind, params) = match report.profile {
+        RotationProfile::Fourier { c0, c1, c2, w } => (
+            "FourierSeriesFoldRotationAngleProfile",
+            vec![("c0", c0), ("c1", c1), ("c2", c2), ("w", w)],
+        ),
+        RotationProfile::Trigonometric {
+            origin,
+            wavelength,
+            min,
+            max,
+        } => (
+            "TrigoFoldRotationAngleProfile",
+            vec![
+                ("origin", origin),
+                ("wavelength", wavelength),
+                ("inflectionpointangle_min", min),
+                ("inflectionpointangle_max", max),
+            ],
+        ),
+    };
+    let low = report
+        .coordinate
+        .iter()
+        .copied()
+        .fold(f64::INFINITY, f64::min);
+    let high = report
+        .coordinate
+        .iter()
+        .copied()
+        .fold(f64::NEG_INFINITY, f64::max);
+    // A profile with no data has no range of coordinates to evaluate.
+    let evaluation_points = if report.coordinate.is_empty() {
+        Vec::new()
+    } else {
+        let last = (EVALUATION_POINTS - 1) as f64;
+        (0..EVALUATION_POINTS)
+            .map(|i| low + (high - low) * (i as f64) / last)
+            .collect()
+    };
+    SavedProfile {
+        kind: kind.to_string(),
+        rotation_angle: report.angles.clone(),
+        fold_frame_coordinate: report.coordinate.clone(),
+        params: params
+            .into_iter()
+            .map(|(k, v)| (k.to_string(), v))
+            .collect(),
+        evaluation_points,
+    }
+}
+
+/// Make the fold state of a fold report (the Python `_fold_state`).
+pub(crate) fn saved_fold(report: &FoldReport) -> SavedFold {
+    let (fold_axis, fold_axis_rotation) = match &report.axis {
+        AxisSource::Given(a) | AxisSource::MeanLineation(a) => (Some(*a), None),
+        AxisSource::Rotation(p) => (None, Some(saved_profile(p))),
+    };
+    SavedFold {
+        fold_axis,
+        invert_norm: report.invert_norm,
+        fold_axis_rotation,
+        fold_limb_rotation: Some(saved_profile(&report.limb)),
+    }
+}
+
+/// Make the profile report of a saved profile. A load fits nothing, so the profile has the
+/// source `Fitted { converged: true }` and no S-variogram. A profile of an unknown kind, or
+/// with a missing parameter, gives `None`.
+fn profile_report(saved: &SavedProfile) -> Option<ProfileReport> {
+    let param = |key: &str| saved.params.iter().find(|(k, _)| k == key).map(|&(_, v)| v);
+    let profile = match saved.kind.as_str() {
+        "FourierSeriesFoldRotationAngleProfile" => RotationProfile::Fourier {
+            c0: param("c0")?,
+            c1: param("c1")?,
+            c2: param("c2")?,
+            w: param("w")?,
+        },
+        "TrigoFoldRotationAngleProfile" => RotationProfile::Trigonometric {
+            origin: param("origin")?,
+            wavelength: param("wavelength")?,
+            min: param("inflectionpointangle_min")?,
+            max: param("inflectionpointangle_max")?,
+        },
+        _ => return None,
+    };
+    Some(ProfileReport {
+        source: ProfileSource::Fitted { converged: true },
+        profile,
+        angles: saved.rotation_angle.clone(),
+        coordinate: saved.fold_frame_coordinate.clone(),
+        svariogram: None,
+    })
+}
+
+/// Make the fold report of the folded feature `feature` from its saved fold. The feature
+/// has the fold frame `frame`. A saved fold that the load cannot use gives `None`.
+fn fold_report_of(feature: &str, frame: &str, saved: &SavedFold) -> Option<FoldReport> {
+    let axis = match (saved.fold_axis, &saved.fold_axis_rotation) {
+        (Some(a), _) => AxisSource::Given(a),
+        (None, Some(p)) => AxisSource::Rotation(profile_report(p)?),
+        (None, None) => return None,
+    };
+    Some(FoldReport {
+        feature: feature.to_string(),
+        frame: frame.to_string(),
+        axis,
+        limb: profile_report(saved.fold_limb_rotation.as_ref()?)?,
+        invert_norm: saved.invert_norm,
+    })
+}
+
+/// The fold frame of a feature, and whether the feature has 3 fields. A fold frame has no
+/// fold frame of its own.
+struct FoldKind<'a> {
+    faults: Option<&'a Vec<String>>,
+    frame: Option<&'a str>,
+    three: bool,
+}
+
+/// Return the fold kind of a recipe entry, or `None` if the entry is not a fold kind.
+fn fold_kind(entry: Option<&recipe::Feature>) -> Option<FoldKind<'_>> {
+    match entry? {
+        recipe::Feature::FoldFrame(e) => Some(FoldKind {
+            faults: e.faults.as_ref(),
+            frame: None,
+            three: true,
+        }),
+        recipe::Feature::FoldedFoldFrame(e) => Some(FoldKind {
+            faults: e.faults.as_ref(),
+            frame: Some(&e.fold_frame),
+            three: true,
+        }),
+        recipe::Feature::FoldedFoliation(e) => Some(FoldKind {
+            faults: e.faults.as_ref(),
+            frame: Some(&e.fold_frame),
+            three: false,
+        }),
+        recipe::Feature::Foliation(e) if e.frame.is_none() => {
+            e.fold.as_ref().map(|block| FoldKind {
+                faults: e.faults.as_ref(),
+                frame: Some(&block.fold_frame),
+                three: false,
+            })
+        }
+        _ => None,
+    }
+}
+
 /// Make the model of the solved fields. `order` is the build order of the recipe.
 ///
 /// The load makes a fault that has no cutter, region, fault, abut or splay, with a profile
 /// that it can make, and a foliation that is not blocked (see `blocked_features`). A fault
 /// needs 3 members on structured grids, or 3 on one mesh. A foliation can have a structured grid or a tetrahedral mesh.
+///
+/// A fold frame is loaded like a foliation, from its 3 fields `name__0..2`, into 3 new
+/// slots. A folded feature is loaded only if its fold frame is loaded and the `folds` entry
+/// of the file has its fold (key `name`, or `name__0` for a folded fold frame). The load
+/// makes its fold report from that entry. A folded foliation that has no such entry stays
+/// stale. A folded fold frame with no such entry stays stale in the same way. The load does
+/// no solve and no fit.
 ///
 /// The load then applies the cuts and base restrictions of the unconformities to the
 /// foliations. A foliation whose cut source has no field is not loaded. Any feature that is
@@ -524,14 +765,25 @@ pub(crate) fn model_from_fields(
     let blocked = blocked_features(recipe, &std::collections::BTreeSet::new());
     let mut indices = HashMap::new();
     let mut fault_indices = HashMap::new();
-    model.features = vec![None; order.len()];
+    let mut frame_slots: HashMap<String, [usize; 3]> = HashMap::new();
+    let mut folds: HashMap<String, Arc<FoldReport>> = HashMap::new();
+    // The first slot of each feature, in build order: a fold frame and a folded fold frame
+    // have 3 slots, any other feature has 1. Thus the slots are the slots of the first update.
+    let mut starts = Vec::with_capacity(order.len());
+    let mut total = 0;
+    for name in order {
+        starts.push(total);
+        let three = fold_kind(entries.get(name.as_str()).copied()).is_some_and(|k| k.three);
+        total += if three { 3 } else { 1 };
+    }
+    model.features = vec![None; total];
     // The build order puts the faults of a foliation first. The cut source of a fault can
     // come after the fault: the build order has no edge from a feature to its own cut source,
     // and a group function of the history is a late feature. Thus the pass repeats until it
     // loads no more features.
     loop {
         let loaded = indices.len();
-        for (index, name) in order.iter().enumerate() {
+        for (name, &index) in order.iter().zip(&starts) {
             if indices.contains_key(name) {
                 continue;
             }
@@ -566,54 +818,9 @@ pub(crate) fn model_from_fields(
                 {
                     continue;
                 }
-                // A member that is not on a support, or a bad mesh, is an error or stale.
-                let Some(a) = field(&format!("{name}__0"))
-                    .map(|f| support_field(f, frame))
-                    .transpose()?
-                    .flatten()
-                else {
+                let Some([a, b, c]) = member_fields(fields, name, frame, true)? else {
                     continue;
                 };
-                let Some(b) = field(&format!("{name}__1"))
-                    .map(|f| support_field(f, frame))
-                    .transpose()?
-                    .flatten()
-                else {
-                    continue;
-                };
-                // A missing third field is a zero field on the support of the first.
-                let c = match field(&format!("{name}__2")) {
-                    None => match &a {
-                        SupportField::Grid(g) => SupportField::Grid(GridField {
-                            values: vec![0.0; g.values.len()],
-                            ..g.clone()
-                        }),
-                        SupportField::Tetra(t) => SupportField::Tetra(TetraField {
-                            values: vec![0.0; t.values.len()],
-                            ..t.clone()
-                        }),
-                    },
-                    Some(f) => match support_field(f, frame)? {
-                        Some(c) => c,
-                        None => continue,
-                    },
-                };
-                // The 3 members must be all grids or all meshes, else the fault stays stale.
-                let same = matches!(
-                    (&a, &b, &c),
-                    (
-                        SupportField::Grid(_),
-                        SupportField::Grid(_),
-                        SupportField::Grid(_)
-                    ) | (
-                        SupportField::Tetra(_),
-                        SupportField::Tetra(_),
-                        SupportField::Tetra(_)
-                    )
-                );
-                if !same {
-                    continue;
-                }
                 let profile = profile_of(e)?;
                 let feature = Feature {
                     name: name.clone(),
@@ -632,6 +839,74 @@ pub(crate) fn model_from_fields(
                 }));
                 model.features[index] = Some(Arc::new(feature));
                 indices.insert(name.clone(), index);
+            } else if let Some(kind) = fold_kind(entry) {
+                let faults_loaded = kind
+                    .faults
+                    .iter()
+                    .flat_map(|l| l.iter())
+                    .all(|n| fault_indices.contains_key(n));
+                if blocked.contains(name) || !faults_loaded {
+                    continue;
+                }
+                // A folded feature needs its loaded fold frame and its saved fold. Without
+                // them it stays stale: it needs a fit and a solve.
+                let report = match kind.frame {
+                    None => None,
+                    Some(frame_name) => {
+                        let key = if kind.three {
+                            format!("{name}__0")
+                        } else {
+                            name.clone()
+                        };
+                        let report = fields
+                            .folds
+                            .get(&key)
+                            .and_then(|saved| fold_report_of(name, frame_name, saved));
+                        if !frame_slots.contains_key(frame_name) {
+                            continue;
+                        }
+                        // A folded fold frame with no valid saved fold stays stale, as a
+                        // folded foliation does: its fields have no fold applied.
+                        if report.is_none() {
+                            continue;
+                        }
+                        report
+                    }
+                };
+                if kind.three {
+                    let Some(members) = member_fields(fields, name, frame, false)? else {
+                        continue;
+                    };
+                    let first = index;
+                    for (k, field) in members.into_iter().enumerate() {
+                        model.features[first + k] = Some(Arc::new(Feature {
+                            name: format!("{name}__{k}"),
+                            field,
+                            order: Vec::new(),
+                            regions: Vec::new(),
+                        }));
+                    }
+                    frame_slots.insert(name.clone(), [first, first + 1, first + 2]);
+                    indices.insert(name.clone(), first);
+                } else {
+                    let Some(field) = field(name)
+                        .map(|f| support_field(f, frame))
+                        .transpose()?
+                        .flatten()
+                    else {
+                        continue;
+                    };
+                    model.features[index] = Some(Arc::new(Feature {
+                        name: name.clone(),
+                        field,
+                        order: Vec::new(),
+                        regions: Vec::new(),
+                    }));
+                    indices.insert(name.clone(), index);
+                }
+                if let Some(report) = report {
+                    folds.insert(name.clone(), Arc::new(report));
+                }
             } else if let Some(recipe::Feature::Foliation(e)) = entry {
                 let faults_loaded = e
                     .faults
@@ -690,6 +965,21 @@ pub(crate) fn model_from_fields(
     let recipe = def.recipe_with(&values);
     let fault_names: Vec<String> = fault_indices.keys().cloned().collect();
     link_faults(&recipe, &indices, &fault_indices, &mut model)?;
+    // `link_faults` gives the fault order to slot 0 of a fold frame only. The build gives all
+    // three coordinates of the frame the same order, so the load does the same.
+    for slots in frame_slots.values() {
+        let order = match &model.features[slots[0]] {
+            Some(feature) => feature.order.clone(),
+            None => continue,
+        };
+        for &slot in &slots[1..] {
+            if let Some(Some(feature)) = model.features.get_mut(slot)
+                && feature.order != order
+            {
+                Arc::make_mut(feature).order = order.clone();
+            }
+        }
+    }
     let planes = abut_planes(def, &blocked)?;
     refresh_faults(
         &recipe,
@@ -709,6 +999,8 @@ pub(crate) fn model_from_fields(
         model,
         indices,
         fault_indices,
+        frame_slots,
+        folds,
     })
 }
 
@@ -716,6 +1008,54 @@ pub(crate) fn model_from_fields(
 mod tests {
     use super::*;
     use crate::mesh::field::FieldEval;
+
+    /// A trigonometric limb profile goes through the saved fold and the file, and the load
+    /// gives the same profile. The saved parameters have the Python names in the Python order.
+    #[test]
+    fn a_trigonometric_profile_round_trips_through_the_fields_file() {
+        use crate::fields_file::{load_solved_fields, write_solved_fields};
+        use crate::fold_fit::ProfileSource;
+        use crate::model::fold::{AxisSource, FoldReport, ProfileReport, RotationProfile};
+        let profile = RotationProfile::Trigonometric {
+            origin: 1.0,
+            wavelength: 2.0,
+            min: -0.3,
+            max: 0.4,
+        };
+        let report = FoldReport {
+            feature: "s0".into(),
+            frame: "s1".into(),
+            axis: AxisSource::Given([0.0, 1.0, 0.0]),
+            limb: ProfileReport {
+                source: ProfileSource::Supplied,
+                profile: profile.clone(),
+                angles: vec![10.0, 20.0],
+                coordinate: vec![0.0, 5.0],
+                svariogram: None,
+            },
+            invert_norm: false,
+        };
+        let saved = saved_fold(&report);
+        let limb = saved.fold_limb_rotation.as_ref().expect("limb");
+        let keys: Vec<&str> = limb.params.iter().map(|(k, _)| k.as_str()).collect();
+        assert_eq!(
+            keys,
+            [
+                "origin",
+                "wavelength",
+                "inflectionpointangle_min",
+                "inflectionpointangle_max"
+            ]
+        );
+        let folds = std::collections::BTreeMap::from([("s0".to_string(), saved)]);
+        let path =
+            std::env::temp_dir().join(format!("trigo_load_{}.fields.npz", std::process::id()));
+        write_solved_fields(&path, "d", &[], &folds).expect("write");
+        let read = load_solved_fields(&path, "d").expect("read");
+        std::fs::remove_file(&path).expect("remove");
+        let back = fold_report_of("s0", "s1", &read.folds["s0"]).expect("report");
+        assert_eq!(back.limb.profile, profile);
+    }
 
     /// Load the field of the foliation `a`. The foliation `b` has no field. Each of them is
     /// the feature of one group. The unconformity is an onlap: it gives no cut.
@@ -736,6 +1076,7 @@ model:
 "#,
         );
         let fields = SolvedFields {
+            folds: Default::default(),
             fields: vec![SolvedField {
                 name: "a".to_string(),
                 support,
@@ -829,6 +1170,7 @@ model:
 "#,
         );
         let fields = SolvedFields {
+            folds: Default::default(),
             fields: names
                 .iter()
                 .map(|n| SolvedField {
@@ -897,6 +1239,7 @@ model:
         );
         // The file has the field of the target `a`, but not the field of its source `b`.
         let fields = SolvedFields {
+            folds: Default::default(),
             fields: vec![SolvedField {
                 name: "a".to_string(),
                 support: FieldSupport::Tet(tet_grid([3, 3, 3])),

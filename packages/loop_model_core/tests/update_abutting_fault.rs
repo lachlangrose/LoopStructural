@@ -1501,7 +1501,13 @@ fn remove_fields_of(path: &Path, fault: &str) {
     let prefix = format!("{fault}__");
     fields.retain(|f| !f.name.starts_with(&prefix));
     assert_eq!(fields.len(), count - 3, "the file has no {prefix}0..2");
-    loop_model_core::write_solved_fields(&fields_path, &digest, &fields).expect("write fields");
+    loop_model_core::write_solved_fields(
+        &fields_path,
+        &digest,
+        &fields,
+        &std::collections::BTreeMap::new(),
+    )
+    .expect("write fields");
 }
 
 #[test]

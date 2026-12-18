@@ -1,0 +1,119 @@
+schema: LoopStructural.GeologicalModelRecipe
+version: 3
+model:
+  bounding_box:
+    local_origin:
+    - 0.0
+    - 0.0
+    - 0.0
+    local_rotation:
+    - - 1.0
+      - 0.0
+      - 0.0
+    - - 0.0
+      - 1.0
+      - 0.0
+    - - 0.0
+      - 0.0
+      - 1.0
+    maximum:
+    - 10000.0
+    - 7000.0
+    - 10000.0
+    nsteps:
+    - 31
+    - 22
+    - 16
+    origin:
+    - 0.0
+    - 0.0
+    - 5000.0
+  data_source:
+    kind: reference
+    path: model_data.csv
+  history:
+  - kind: basement
+    name: unit_0_low
+    id: 1
+    colour:
+    - 0.7355894342631529
+    - 0.7165123387682173
+    - 0.6279942763250688
+  - kind: unit
+    name: unit_0_high
+    id: 0
+    colour:
+    - 0.47068393627140515
+    - 0.09294783789357575
+    - 0.609314709707162
+    thickness: 1450.0
+    group:
+      name: group_0
+      settings:
+        cpw: 1.0
+        interpolatortype: FDI
+        nelements: 3000.0
+        npw: 1.0
+        regularisation: 1.0
+        tol: 1e-6
+      base_value: 50.0
+  - kind: fault
+    feature: fault_0
+  features:
+  - kind: fault
+    abuts: []
+    displacement: 40.0
+    faults: []
+    geometry_updates: []
+    name: fault_0
+    profile:
+      type: BaseFault
+    regions: []
+    settings:
+      fault_buffer: 0.2
+      fault_center:
+      - 5137.0
+      - 3500.0
+      - 7500.0
+      fault_dip: 90.0
+      fault_dip_anisotropy: 0.0
+      fault_trace_anisotropy: 0.0
+      force_mesh_geometry: false
+      interpolatortype: FDI
+      nelements: 3000.0
+      points: false
+    splays: []
+    steps: 10
+  - kind: fold_frame
+    cut_by: []
+    faults:
+    - fault_0
+    name: fold_frame
+    regions: []
+    settings:
+      buffer: 0.1
+      interpolatortype: FDI
+      nelements: 3000.0
+  - kind: folded_foliation
+    cut_by: []
+    faults:
+    - fault_0
+    fold_frame: fold_frame
+    name: folded_unit
+    regions: []
+    settings:
+      buffer: 0.1
+      cpw: 1.0
+      fold_axis:
+      - -6.51626577e-6
+      - -0.500013645
+      - -0.866017526
+      interpolatortype: DFI
+      invert_fold_norm: false
+      limb_calculate_wavelength: false
+      limb_wl: 4500.0
+      nelements: 3000.0
+      npw: 1.0
+      regularisation: 1.0
+      svario: true
+      tol: 1e-6

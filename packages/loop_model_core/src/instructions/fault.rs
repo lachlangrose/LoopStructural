@@ -1,6 +1,9 @@
 //! The geometry, the data rows and the jobs of a fault.
 
-use super::frame::{FrameOrthogonality, MeshFrame, element_samples, frame_pairs, mesh_frame};
+use super::frame::{
+    FrameOrthogonality, MeshFrame, cell_centres, coordinate_rows, element_samples, frame_pairs,
+    mesh_frame,
+};
 use super::profile::profile_of;
 use super::rows::{data_tables_with, grid_inputs, mesh_inputs};
 use super::settings::{SharedSettings, check_shared, mesh_order, solve_settings};
@@ -9,6 +12,7 @@ use crate::data::PreparedData;
 use crate::definition::Definition;
 use crate::error::ModelError;
 use crate::fault::FaultChain;
+use crate::fold_fit::pairwise_sum;
 use crate::model::build::{
     FaultShell, Job, MeshJob, MeshWeights, Orthogonal, Reference, Table, Target,
 };
@@ -186,38 +190,11 @@ fn eigh3(matrix: [[f64; 3]; 3]) -> ([f64; 3], [Vec3; 3]) {
 }
 
 /// Return the values of a column of the prepared data. A missing column has no values.
-fn column<'a>(data: &'a PreparedData, name: &str) -> &'a [f64] {
+pub(crate) fn column<'a>(data: &'a PreparedData, name: &str) -> &'a [f64] {
     data.columns
         .iter()
         .find(|(n, _)| *n == name)
         .map_or(&[][..], |(_, v)| v.as_slice())
-}
-
-/// Return the sum of the numbers in the order that NumPy uses: 8 partial sums for a block of up
-/// to 128 numbers, and halves for more. A different order can change the last bit.
-fn pairwise_sum(values: &[f64]) -> f64 {
-    const BLOCK: usize = 128;
-    let n = values.len();
-    if n < 8 {
-        return values.iter().fold(0.0, |s, v| s + v);
-    }
-    if n <= BLOCK {
-        let mut r: [f64; 8] = std::array::from_fn(|k| values[k]);
-        let mut i = 8;
-        while i + 8 <= n {
-            for (k, rk) in r.iter_mut().enumerate() {
-                *rk += values[i + k];
-            }
-            i += 8;
-        }
-        let mut sum = ((r[0] + r[1]) + (r[2] + r[3])) + ((r[4] + r[5]) + (r[6] + r[7]));
-        for v in &values[i..] {
-            sum += v;
-        }
-        return sum;
-    }
-    let half = n / 2 - (n / 2) % 8;
-    pairwise_sum(&values[..half]) + pairwise_sum(&values[half..])
 }
 
 /// Return the mean of the 3 columns over the rows. NaN values give a NaN mean.
@@ -605,37 +582,6 @@ fn geometry_rows(
     )
 }
 
-/// Return the rows of the data that have the coordinate `c`.
-fn coordinate_rows(data: &PreparedData, c: usize) -> PreparedData {
-    let coord = column(data, "coord");
-    let keep: Vec<usize> = (0..data.rows).filter(|&r| coord[r] == c as f64).collect();
-    PreparedData {
-        rows: keep.len(),
-        columns: data
-            .columns
-            .iter()
-            .map(|(name, v)| (*name, keep.iter().map(|&r| v[r]).collect()))
-            .collect(),
-    }
-}
-
-/// Return the cell centres of a grid, in the order x, y, z, with x fastest. Take each
-/// `step`-th centre. The values are x y z for each point.
-fn cell_centres(grid: &StructuredGrid3D, step: usize) -> Vec<f64> {
-    let cells = grid.nsteps.map(|n| n.saturating_sub(1));
-    let total: usize = cells.iter().product();
-    let mut out = Vec::with_capacity(3 * total.div_ceil(step));
-    for index in (0..total).step_by(step) {
-        let ijk = [
-            index % cells[0],
-            index / cells[0] % cells[1],
-            index / (cells[0] * cells[1]),
-        ];
-        out.extend((0..3).map(|k| grid.origin[k] + (ijk[k] as f64 + 0.5) * grid.step_vector[k]));
-    }
-    out
-}
-
 /// Return the error of a setting that is not valid.
 fn invalid_setting(fault: &str, reason: String) -> ModelError {
     ModelError::Instructions {
@@ -710,6 +656,7 @@ pub(crate) fn fault_instructions(
             solver_kwargs: settings.solver_kwargs.as_ref(),
             position_tolerance: settings.position_tolerance.is_some(),
             model_position_tolerance: model.position_tolerance.is_some(),
+            allow_lu: false,
         },
     )?;
     let order = checked.order;

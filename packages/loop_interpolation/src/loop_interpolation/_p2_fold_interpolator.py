@@ -20,6 +20,7 @@ Added (Phase 1):
   rows for outside points.
 - This class. ``copy()`` is overridden because the base returns P2Interpolator.
 """
+
 from __future__ import annotations
 
 from typing import Callable
@@ -36,6 +37,7 @@ from ._fold_setup import (
     world_norm_constraints,
 )
 from ._interpolatortype import InterpolatorType
+from ._measure import element_volume_factors
 from ._p2interpolator import P2Interpolator
 from ._quadrature import tet_quadrature_points
 
@@ -124,6 +126,7 @@ class P2FoldInterpolator(P2Interpolator):
         sq = np.sqrt(q)
         if mask_fn is not None:
             sq = sq * (~np.asarray(mask_fn(world_points), dtype=bool))
+        sq = sq * element_volume_factors(support, tet_idx)
         # keep finite rows only, so A, B, idc and w stay aligned
         valid = np.asarray(inside, dtype=bool) & np.all(np.isfinite(dN), axis=(1, 2))
         idc_all = support.elements[tet_idx]
@@ -133,7 +136,7 @@ class P2FoldInterpolator(P2Interpolator):
             dropped = int(np.count_nonzero(~v))
             if dropped:
                 logger.warning("Dropped %d non-finite rows from %s", dropped, name)
-            # no volume factor: row normalisation would cancel it
+            # the measure factor of spec 025 is on the weight; row normalisation does not cancel it
             A = np.einsum("ij,ijk->ik", vectors[v], dN[v])
             B = np.full(A.shape[0], float(target))
             self.add_constraints_to_least_squares(A, B, idc_all[v], w=float(w) * sq[v], name=name)

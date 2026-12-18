@@ -3,7 +3,7 @@
 use serde::{Deserialize, Serialize};
 
 use crate::error::ModelError;
-use crate::recipe::{BoundingBoxEntry, Colour, DataSource, Feature, ScalarSettings};
+use crate::recipe::{BoundingBoxEntry, Colour, DataSource, Feature, FoldSettings, ScalarSettings};
 
 pub(crate) mod closure;
 pub mod resolve;
@@ -58,7 +58,7 @@ pub enum HistoryEvent {
     Unconformity(UnconformityEvent),
     /// A fault.
     Fault(FaultEvent),
-    /// A fold. It is a placeholder.
+    /// A fold. The engine builds no fold for it. It folds the foliation of each older group (FR-018).
     Fold(FoldPlaceholder),
     /// An intrusion. It is a placeholder.
     Intrusion(IntrusionPlaceholder),
@@ -230,6 +230,9 @@ pub struct FoldPlaceholder {
     /// The name of the fold frame.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub frame: Option<String>,
+    /// The default fold settings of the features that the event folds (FR-018, FR-022).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub settings: Option<FoldSettings>,
 }
 
 /// A placeholder for an intrusion event.

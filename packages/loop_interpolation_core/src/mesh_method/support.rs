@@ -38,7 +38,6 @@ pub(crate) fn support_rows(
             weight,
         } => fixed_values(v, &**reference, *scale, &**region, *weight, asm),
         SupportConstraint::GradientOrthogonal { vectors, weight } => {
-            // Fold rows carry no measure factor, as in Python; spec 025 decides if they should.
             // The row is "gradient . t = 0".
             let target = |t: [f64; 3]| finite(t).then_some((t, 0.0));
             let name = "gradient_orthogonal";
@@ -123,6 +122,7 @@ fn fixed_values(
 /// Add one row on the gradient for each sample point of each element. `target` gives the
 /// direction and the right side of the row from the local vector, or None to drop the point.
 /// A PLI method has one sample point, at the centre.
+/// Each row has the volume factor of its element (spec 025 FR-021).
 fn gradient_rows(
     v: &MeshView,
     cfg: &MeshSettings,
@@ -157,7 +157,11 @@ fn gradient_rows(
         let (e, (bary, factor)) = (p / q, rule[p % q]);
         target(t[p]).map(|(direction, rhs)| {
             let a = contract(&v.shape_gradients(e, bary), direction, n);
-            Row::new(&[(v.element(e), &a[..n])], rhs, weight * factor)
+            Row::new(
+                &[(v.element(e), &a[..n])],
+                rhs,
+                weight * factor * v.volume_factor(e),
+            )
         })
     });
     let dropped = rows.iter().filter(|r| r.is_none()).count();
@@ -289,9 +293,15 @@ mod tests {
             weight: 2.0,
         };
         // 2 elements with 4 `gauss4` points each.
-        let asm = rows(&view(Order::P2), c);
+        let v = view(Order::P2);
+        let asm = rows(&v, c);
         assert_eq!(asm.blocks[0].rhs, [1.0; 7]);
-        assert_eq!(asm.blocks[0].weights, [1.0; 7]);
+        // The weight is `weight * 0.5 * volume_factor`.
+        let expected: Vec<f64> = (0..2)
+            .flat_map(|e| std::iter::repeat_n(v.volume_factor(e), 4))
+            .skip(1)
+            .collect();
+        assert_eq!(asm.blocks[0].weights, expected);
         assert_eq!(asm.dropped, dropped("gradient_norm", 1));
     }
 

@@ -5,7 +5,8 @@ Use:
     python -I make_mesh_fixtures.py NAME ...  write only these fixtures
 
 The row weight fixtures ``row_weights_box_delaunay_p1`` and ``_p2`` (spec 029) are not in the
-default list. Name them to write them.
+default list. Name them to write them. The fold row weight fixtures ``row_weights_fold_split_p1``
+and ``_p2`` (spec 025) are in the default list.
 
 ``tests/native/test_mesh_fixtures.py`` makes each fixture again and compares it
 with the file.
@@ -405,6 +406,24 @@ def _result(
     return out
 
 
+def _fold_support(order: int) -> TetMesh | P2UnstructuredTetMesh:
+    """Build the split grid of the fold fixtures.
+
+    Parameters
+    ----------
+    order : int
+        Element order, 1 or 2.
+
+    Returns
+    -------
+    TetMesh or P2UnstructuredTetMesh
+        The tetrahedral mesh of ``FOLD_CELLS`` cells in the box ``FOLD_SIZE``.
+    """
+    return (TetMesh if order == 1 else P2UnstructuredTetMesh)(
+        origin=np.zeros(3), step_vector=FOLD_SIZE / FOLD_CELLS, nsteps_cells=FOLD_CELLS
+    )
+
+
 def _build_fold(name: str) -> dict:
     """Solve one fold fixture with Python, for each sample rule.
 
@@ -423,9 +442,7 @@ def _build_fold(name: str) -> dict:
     from loop_interpolation import P2FoldInterpolator
 
     order = int(name[-1])
-    support = (TetMesh if order == 1 else P2UnstructuredTetMesh)(
-        origin=np.zeros(3), step_vector=FOLD_SIZE / FOLD_CELLS, nsteps_cells=FOLD_CELLS
-    )
+    support = _fold_support(order)
     fold = _AnalyticFold()
     observations = _fold_observations()
     points = _eval_points(np.zeros(3), FOLD_SIZE)
@@ -474,6 +491,8 @@ def build(name: str) -> dict:
         return _build_fold(name)
     if name in ROW_WEIGHT_NAMES:
         return build_row_weights(name)
+    if name in FOLD_ROW_WEIGHT_NAMES:
+        return build_fold_row_weights(name)
     case, order = name.rsplit("_p", 1)
     order = int(order)
     _, origin, size, _, _, _ = CASES[case]
@@ -584,10 +603,250 @@ def build_row_weights(name: str) -> dict:
     }
 
 
+# Names of the fold row weight fixtures (spec 025).
+FOLD_ROW_WEIGHT_NAMES = ["row_weights_fold_split_p1", "row_weights_fold_split_p2"]
+# Fold weights of the fold row weight fixtures. All different, so a mix up shows.
+FOLD_ROW_WEIGHTS = {
+    "fold_orientation": 2.5,
+    "fold_axis_w": 1.5,
+    "fold_normalisation": 0.5,
+    "fold_norm": -1.0,
+    "dgz_alignment": "none",
+}
+FOLD_REGULARISATION = (0.1, 0.02, 0.03)
+# Names of the fold constraint blocks, in the order of the fixture.
+FOLD_BLOCKS = [
+    "fold orientation",
+    "fold axis",
+    "fold normalisation",
+    "fold regularisation 1",
+    "fold regularisation 2",
+    "fold regularisation 3",
+]
+
+
+def _row_elements(support: TetMesh | P2UnstructuredTetMesh, idc: np.ndarray) -> np.ndarray:
+    """Find the element of each row of an element block.
+
+    Parameters
+    ----------
+    support : TetMesh or P2UnstructuredTetMesh
+        The mesh.
+    idc : np.ndarray
+        Node indices of each row (n, nodes per element).
+
+    Returns
+    -------
+    np.ndarray
+        The element of each row, (n,).
+
+    Raises
+    ------
+    RuntimeError
+        A row has the nodes of no element.
+    """
+    lookup = {tuple(sorted(row)): i for i, row in enumerate(np.asarray(support.elements).tolist())}
+    try:
+        return np.array([lookup[tuple(sorted(row))] for row in np.asarray(idc).tolist()])
+    except KeyError as error:
+        raise RuntimeError("a row of a fold block is not the nodes of one element") from error
+
+
+def _fold_blocks(
+    interpolator: DiscreteFoldInterpolator,
+    support: TetMesh | P2UnstructuredTetMesh,
+    faces: np.ndarray,
+    names: list[str],
+    label: str,
+) -> dict:
+    """Collect the ``keys`` and ``weights`` of the named blocks of an interpolator.
+
+    Parameters
+    ----------
+    interpolator : DiscreteFoldInterpolator
+        Interpolator after ``setup_interpolator``.
+    support : TetMesh or P2UnstructuredTetMesh
+        The mesh.
+    faces : np.ndarray
+        The 2 elements of each shared face, sorted. The keys of the regularisation rows.
+    names : list of str
+        Block names to collect.
+    label : str
+        Fixture name, for the error message.
+
+    Returns
+    -------
+    dict
+        For each block name: ``keys`` (one key for each row, as ``build_row_weights``) and
+        ``weights`` (the ``w`` of the block).
+
+    Raises
+    ------
+    RuntimeError
+        A block is missing or has a number of rows that does not match its keys.
+    """
+    blocks = {}
+    for block_name in names:
+        if block_name not in interpolator.constraints:
+            raise RuntimeError(f"{label}: no block {block_name}")
+        block = interpolator.constraints[block_name]
+        weights = np.asarray(block["w"])
+        if block_name.startswith("fold regularisation"):
+            keys = faces
+        else:
+            # the stored entries of a row are the nodes of its element
+            idc = block["matrix"].tocsr().indices.reshape(len(weights), -1)
+            element = _row_elements(support, idc)
+            keys = np.column_stack([element, element])
+        if len(keys) != len(weights):
+            raise RuntimeError(f"{label}: block {block_name} has {len(weights)} rows")
+        blocks[block_name] = {"keys": keys, "weights": weights}
+    return blocks
+
+
+def _fold_frame_block(support: TetMesh, label: str) -> dict:
+    """Make the orthogonal block of coordinate 1 of a structural frame on the fold support.
+
+    The frame has one value row on coordinate 0 and one on coordinate 1. The orthogonal
+    rows sample each element (``step=1``) at its barycentre with weight 1.
+
+    Parameters
+    ----------
+    support : TetMesh
+        The P1 fold mesh. All 3 coordinates use it.
+    label : str
+        Fixture name, for the error message.
+
+    Returns
+    -------
+    dict
+        ``keys`` and ``weights`` of the block ``frame orthogonal``.
+
+    Raises
+    ------
+    RuntimeError
+        The block has a number of rows that is not the number of elements.
+    """
+    import pandas as pd
+
+    from LoopStructural.geometry import BoundingBox
+    from LoopStructural.modelling.features.builders import StructuralFrameBuilder
+
+    box = BoundingBox(origin=np.zeros(3), maximum=FOLD_SIZE)
+    builder = StructuralFrameBuilder("PLI", box, nelements=500, name="frame")
+    # The builders make their own mesh. Use the mesh of the fold fixture.
+    for part in builder.builders:
+        part._interpolator = P1Interpolator(support)
+        part.feature.interpolator = part._interpolator
+        # else the build makes a new mesh of the old number of elements
+        part.update_build_arguments({"nelements": support.n_elements})
+    # one gradient row and 2 value rows (one value row for coordinate 0 alone is not enough
+    # for the builder), the other columns are NaN
+    columns = ["X", "Y", "Z", "val", "gx", "gy", "gz", "nx", "ny", "nz", "tx", "ty", "tz", "w"]
+    columns += ["interface", "l", "u", "pair_id"]
+    rows = pd.DataFrame(np.nan, index=range(3), columns=columns)
+    rows.loc[:, ["X", "Y", "Z"]] = [
+        [250.0, 500.0, 250.0],
+        [750.0, 500.0, 250.0],
+        [500.0, 500.0, 250.0],
+    ]
+    rows.loc[:, "w"] = 1.0
+    rows.loc[0:1, "val"] = [0.0, 1.0]
+    rows.loc[2, ["gx", "gy", "gz"]] = [1.0, 0.0, 0.0]
+    rows["feature_name"] = "frame"
+    for coord in (0, 1):
+        builder.builders[coord].add_data_from_data_frame(rows.assign(coord=coord))
+    builder.build(w1=1.0, w2=0.0, w3=0.0, step=1, regularisation=[1.0, 1.0, 1.0])
+    # Make the coordinate 1 system. Its orthogonal rows are the block of the reference.
+    builder.builders[0].feature.evaluate_value(np.asarray(support.barycentre)[:1])
+    builder.builders[1].feature.evaluate_value(np.asarray(support.barycentre)[:1])
+    block = builder.builders[1].interpolator.constraints["frame__0_orthogonal"]
+    weights = np.asarray(block["w"])
+    if len(weights) != support.n_elements:
+        raise RuntimeError(f"{label}: the frame block has {len(weights)} rows")
+    element = np.arange(len(weights))
+    return {"keys": np.column_stack([element, element]), "weights": weights}
+
+
+def build_fold_row_weights(name: str) -> dict:
+    """Set up the fold interpolators and write the weight of each fold row. No solve.
+
+    The data are the value and normal data of ``_fold_observations``. The fold is
+    ``_AnalyticFold`` and the weights are ``FOLD_ROW_WEIGHTS``. Order 1 is a
+    ``DiscreteFoldInterpolator`` with ``FOLD_REGULARISATION``, and a structural frame on the
+    same mesh. Order 2 is a ``P2FoldInterpolator`` with no regularisation, for the sample rules
+    ``centroid`` and ``gauss4``.
+
+    Parameters
+    ----------
+    name : str
+        Fixture name, one of ``FOLD_ROW_WEIGHT_NAMES``.
+
+    Returns
+    -------
+    dict
+        ``nodes``, ``elements``, ``faces`` (as ``build_row_weights``), ``observations``,
+        ``fold`` (``weights`` and, for order 1, ``regularisation``) and ``settings``. Order 1
+        has ``blocks`` (the fold blocks and ``frame orthogonal``). Order 2 has ``rules``: for
+        each sample rule, ``blocks``. A block has ``keys`` and ``weights`` (see
+        ``_fold_blocks``). A fold row key is ``[e, e]`` for the element ``e`` of the row.
+    """
+    # Import here: see ``_build_fold``.
+    from loop_interpolation import P2FoldInterpolator
+
+    order = int(name[-1])
+    support = _fold_support(order)
+    observations = _fold_observations()
+    faces = np.sort(np.asarray(support.shared_element_relationships), axis=1)
+    out = {
+        "name": name,
+        "order": order,
+        "nodes": np.asarray(support.nodes),
+        "elements": np.asarray(support.elements),
+        "faces": faces,
+        "observations": observations,
+        "fold": {
+            "weights": {k: v for k, v in FOLD_ROW_WEIGHTS.items() if k != "dgz_alignment"},
+        },
+        "settings": dict(SETTINGS),
+    }
+    rules = [None] if order == 1 else ["centroid", "gauss4"]
+    by_rule = {}
+    for rule in rules:
+        if order == 1:
+            interpolator = DiscreteFoldInterpolator(support, _AnalyticFold())
+            extra = {"fold_regularisation": FOLD_REGULARISATION}
+            names = FOLD_BLOCKS
+        else:
+            interpolator = P2FoldInterpolator(support, _AnalyticFold())
+            extra = {"sample_rule": rule}
+            names = FOLD_BLOCKS[:3]
+        setters = {
+            "value": interpolator.set_value_constraints,
+            "normal": interpolator.set_normal_constraints,
+        }
+        for item in observations:
+            data = item["values" if item["kind"] == "value" else "vectors"]
+            setters[item["kind"]](np.column_stack([item["points"], data, item["weights"]]))
+        interpolator.setup_interpolator(
+            cgw=SETTINGS["regularisation"],
+            steepness_weight=SETTINGS["steepness_weight"],
+            fold_weights={**FOLD_ROW_WEIGHTS, **extra},
+        )
+        by_rule[rule] = _fold_blocks(interpolator, support, faces, names, name)
+    if order == 1:
+        out["fold"]["regularisation"] = list(FOLD_REGULARISATION)
+        out["blocks"] = by_rule[None]
+        out["blocks"]["frame orthogonal"] = _fold_frame_block(support, name)
+    else:
+        out["rules"] = {rule: {"blocks": blocks} for rule, blocks in by_rule.items()}
+    return out
+
+
 def main() -> None:
     """Write the fixtures of the command line, or all fixtures."""
     OUT.mkdir(exist_ok=True)
-    for name in sys.argv[1:] or NAMES + FOLD_NAMES:
+    for name in sys.argv[1:] or NAMES + FOLD_NAMES + FOLD_ROW_WEIGHT_NAMES:
         path = OUT / f"{name}.json"
         # allow_nan=False: a point outside the mesh must stop the script
         text = json.dumps(

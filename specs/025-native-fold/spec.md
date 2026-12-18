@@ -14,7 +14,9 @@ Write in ASD-STE100 Simplified Technical English.
 
 ## Context
 
-These facts are from the branch of spec 019 (`feat/019-native-fault`).
+These facts are from the branch of spec 019 (`feat/019-native-fault`), with
+the changes of specs 021 and 029 (`feat/029-pli-orthogonal-weight`): fold
+frames on a mesh can use the frame instructions of spec 021.
 
 - The engine can solve and evaluate a folded feature, but only from a job that
   Python makes (spec 011). The engine has the fold constraints (fold
@@ -82,7 +84,7 @@ These facts are from the branch of spec 019 (`feat/019-native-fault`).
 - Author decision: a fold frame on FDI depends only on specs 017, 019 and 020. A
   fold frame on PLI or P2 uses the frame instructions on a mesh of spec 021 (PLI
   and P2 fault frames), because a fault frame and a fold frame are the same kind
-  of structural frame. Only user story 5 waits for spec 021.
+  of structural frame. Spec 021 is built.
 
 ## User and ownership
 
@@ -125,6 +127,15 @@ analytic measure and the Python reference.
    unit ids, **then** they follow the stratigraphic column.
 7. **Given** a folded feature, **when** the user reads its instructions,
    **then** no solve of that feature runs.
+8. **Given** a foliation with a `fold` block, **when** the model is updated,
+   **then** it is built as the same folded foliation with explicit keys
+   (FR-019).
+9. **Given** a history fold event and a folded feature with its own
+   `fold_frame` key and fold settings, **when** its instructions are made,
+   **then** they use the keys of the feature, not the defaults of the event
+   (FR-018).
+10. **Given** a group that is older than two history fold events, **when** the
+    recipe is loaded, **then** an error names the group and both events.
 
 ### User story 2: Fit or supply the rotation profiles (priority: P1)
 
@@ -221,15 +232,16 @@ A user builds a fold frame or a folded feature that a fault displaces.
 
 **Why this priority**: real folded areas have faults.
 
-**Independent test**: build a faulted fold case (C-6).
+**Independent test**: build a version 3 recipe of the `faulted_fold` model of
+the fault evaluation set, with a Python reference.
 
 **Acceptance scenarios**:
 
 1. **Given** a fault that acts on a fold frame, **when** the model is updated,
    **then** the fault is built first and the frame uses the restored data.
 2. **Given** a fault that acts on a folded foliation, **when** the rotation
-   angles are computed, **then** they use the restored data and the fold frame
-   at the restored positions, as in Python.
+   angles are computed, **then** they use the data rows as given, as in Python,
+   and the solve uses the restored rows.
 3. **Given** a change of a fault, **when** the model is updated, **then** the
    folded features that the fault acts on are fitted and solved again.
 
@@ -270,6 +282,11 @@ A user saves a built folded model and loads it again without a solve or a fit.
 - A folded feature whose fold frame is blocked: blocked.
 - A fold cycle (a frame that a feature it folds also folds): an error at load
   (spec 016).
+- A history fold event whose frame differs from the `fold_frame` key of a
+  feature it folds: the key of the feature wins (FR-018).
+- A group that is older than two history fold events: an error at load that
+  names the group and both events, and asks for an explicit `fold_frame` key.
+  Refolding by position is out of scope; use a folded fold frame.
 - A profile type that is not built in (a Python function): an error that names
   the feature and the profile.
 
@@ -296,27 +313,20 @@ A user saves a built folded model and loads it again without a solve or a fit.
   and the switches of the recipe. The Rust path MUST NOT need Python for the
   fit. This changes spec 011 C-004 and FR-006.
 - **FR-007** (story 2): The engine MUST accept a supplied profile for the limb
-  and the axis, and MUST then not fit it. [NEEDS CLARIFICATION: How does the
-  recipe give a supplied profile? Recommended: optional limb and axis profile
-  keys in the settings of a folded feature, each with the profile type and its
-  parameters, because the recipe has no such key today and a recipe written from
-  a fitted Python model must give the same fold.]
+  and the axis, and MUST then not fit it. The recipe gives it with optional
+  limb and axis profile keys in the settings of a folded feature, each with the
+  profile type and its parameters. A recipe without these keys loads as before.
 - **FR-008** (story 2): A fitted profile MUST agree with Python within the
-  tolerance of SC-003. [NEEDS CLARIFICATION: Which agreement is the gate for a
-  fit? Recommended: the wavelength guess within 1e-9 relative, and the fitted
-  angle within 0.1 degree at each data point, because the S-variogram can be
-  ported exactly, but `curve_fit` is a different nonlinear solver and its
-  parameters can differ a little for the same fold.]
+  tolerance of SC-003. The wavelength guess MUST be within
+  1e-9 relative, and the fitted angle within 0.1 degree at each data point. The
+  fitted parameters themselves are not compared.
 - **FR-009** (story 2): After a build, the engine MUST give the rotation angles,
   the fitted profiles and the S-variogram of each folded feature.
 - **FR-010** (story 3): An update MUST solve only the features that the pending
   edits affect with a new solve (spec 016). An edit of the fold settings or of a
-  supplied profile MUST NOT solve the fold frame again. [NEEDS CLARIFICATION: Is
-  a fitted profile fitted again at each update that changes its inputs, or kept
-  until the user asks for a new fit? Recommended: fit again when the data of
-  the feature, its fold frame, its faults or its fit settings change, and keep
-  the fitted parameters out of the recipe, because Python fits at each build and
-  the recipe is the input of the user.]
+  supplied profile MUST NOT solve the fold frame again. A fitted profile MUST be fitted again
+  when the data of the feature, its fold frame, its faults or its fit settings
+  change. The fitted parameters MUST NOT be written to the recipe.
 - **FR-011** (story 3): The engine MUST accept edits of the fold settings, the
   fold weights, the profile types, the wavelengths and the supplied profiles.
 - **FR-012** (story 4): The engine MUST build folded fold frames, and chains of
@@ -326,26 +336,43 @@ A user saves a built folded model and loads it again without a solve or a fit.
   features. This changes spec 017, which rejects it.
 - **FR-014** (story 5): Fold frames MUST support the methods PLI and P2 with the
   frame instructions on a mesh of spec 021.
-- **FR-015** (story 6): The engine MUST restore the data of a faulted fold frame
-  and of a faulted folded feature before the rotation angles and the fit, with
-  the fault rules of spec 019.
+- **FR-015** (story 6): The engine MUST restore the data rows of the solve of a
+  faulted fold frame and of a faulted folded feature, with the fault rules of
+  spec 019. The rotation angles and the fit use the data rows as given, not
+  restored, as in Python.
 - **FR-016** (story 7): The engine MUST save and read the solved fields and the
   profiles of a model with folds.
 - **FR-017** (story 1): A fold that the engine can build MUST NOT be blocked or
   an unsupported event of spec 017. Thus unit ids work, a folded foliation can
   be the function of a group, and it can be a base and be cut (spec 018).
 - **FR-018** (story 1): A feature MUST get its fold frame from its `fold_frame`
-  key. [NEEDS CLARIFICATION: Does a fold event in the history also fold the
-  older groups by position, as a fault does in spec 020? Recommended: no, the
-  fold relation comes only from the `fold_frame` key, and a history fold event
-  that names a frame must name the same frame as the features it folds, because
-  each folded feature has its own fit and the golden recipes state the frame on
-  each feature.]
-- **FR-019** (story 1): [NEEDS CLARIFICATION: Are a `fold` block and a `frame`
-  block on a foliation in scope? Recommended: the `fold` block yes, as a folded
-  foliation; the `frame` block no, because no golden case uses it and a frame
-  made from a built foliation needs its own rules.]
+  key, or from a history fold event. A history fold event names its fold
+  frame and carries default fold settings. It MUST fold the foliation of each
+  group that is older than the event, by position, as a fault does in spec 020.
+  It MUST NOT fold faults or fold frames by position. The `fold_frame` key and
+  the fold settings of a feature MUST override the defaults of the event. This
+  is new behaviour: Python has no history fold event.
+- **FR-019** (story 1): A foliation with a `fold` block MUST be
+  built as a folded foliation. A foliation with a `frame` block stays blocked
+  (out of scope).
 - **FR-020**: The Rust path MUST NOT need Python.
+- **FR-021** (stories 1, 4 and 5): On a tetrahedral mesh, the fold
+  orientation, fold axis, fold normalisation and fold regularisation rows, and
+  the orthogonal rows of a fold frame, MUST use the measure weight of spec 029
+  (w × element measure / reference measure), in the engine and in Python. Today
+  the Python discrete fold rows (orientation, axis, normalisation) multiply by
+  the raw element volume. The fold regularisation rows and the fold frame
+  orthogonal rows already have the factor since spec 029. FR-021 replaces the
+  raw volume. The fold golden references
+  change; each regenerated reference records the reason.
+- **FR-022**: The keys of FR-007 and the defaults of a history fold event
+  (FR-018) MUST be optional. The recipe stays version 3, and a recipe without
+  them MUST load and build as before. A history fold event can carry the fold
+  settings of a folded foliation: the fold axis or its switch, the wavelengths
+  and their switches, the S-variogram switch, the profile types, the fold
+  weights and the fold-norm inversion.
+- **FR-023**: The change of FR-021 MUST have a decision entry in `ROADMAP.md`
+  and a release note, as a minor change (as spec 029).
 
 ## Success criteria
 
@@ -375,7 +402,13 @@ A user saves a built folded model and loads it again without a solve or a fit.
   test each with a stated expected result.
 - **SC-010**: For 1 folded model, save and load give 0 solves, 0 fits,
   identical unit ids, and each value within 1e-8 times the largest box side.
-- **SC-011**: `an_fold` builds from the recipe to values with no Python.
+- **SC-011**: `an_fold` builds from the recipe to values with 0 Python calls.
+- **SC-012**: `an_fold` written with a history fold event and default fold
+  settings, in place of `fold_frame` on the feature, gives the same instructions
+  as the explicit `an_fold` ("equal" as in SC-001), and each value within 1e-8
+  times the largest box side.
+- **SC-013**: For each fold row kind of FR-021 on a split grid, the engine row
+  weights equal the Python row weights within 1e-12 relative.
 
 ## Risks
 
@@ -387,8 +420,10 @@ A user saves a built folded model and loads it again without a solve or a fit.
 - The gradient of a fold frame coordinate 2 on a mesh failed the same-field
   gate of spec 011. The rule of spec 019 (a zero field) can change the folded
   feature if it uses that gradient.
-- User story 5 waits for spec 021. If spec 021 is late, `ex_fold_1_folded_foliation`
-  is not proved.
+- The change of FR-021 moves the result of every Python fold on a mesh: the raw
+  element volume goes. All fold golden references move.
+- `ex_fold_3_p2_fold` uses P2. P2 mesh fault solves are slow and parked (spec
+  030). A P2 fold solve can be slow too.
 - No golden case has a faulted fold. The test of story 6 needs a new case.
 
 ## Out of scope
@@ -397,7 +432,9 @@ A user saves a built folded model and loads it again without a solve or a fit.
 - The constant-norm methods and the plain P2 fold frame of spec 011 C-001.
 - Faulted faults, abutting faults, splays and domain faults (steps 5 to 7).
 - A change of the Python fold and fit modules, or of the Python
-  `GeologicalModel`.
+  `GeologicalModel`, except the fold row measure weight (FR-021).
+- Folding of faults or fold frames by a history fold event, and refolding by
+  position.
 - A Python object over the engine, a command line, surfaces, block model export
   and intrusions.
 
@@ -407,18 +444,36 @@ A user saves a built folded model and loads it again without a solve or a fit.
 - Spec 019 (fault): structural frames and faulted data.
 - Spec 020 (geological history): recipe version 3 and the fold placeholder.
 - Spec 021 (PLI and P2 fault frames): only for user story 5.
+- Spec 029 (PLI and P2 measure weight): FR-021 uses its measure weight. Spec 025
+  builds on the branch of spec 029, beside spec 024.
 - Not specs 022 to 024.
 
 ## Clarifications
 
-Open items, for the maintainer:
+Session 2026-12-17 (maintainer, gap mode):
 
-- **C-1** The recipe keys of a supplied profile (FR-007).
-- **C-2** The agreement of a fit with Python (FR-008).
-- **C-3** When a profile is fitted again (FR-010).
-- **C-4** The fold relation and the history fold event (FR-018).
-- **C-5** The `fold` block and the `frame` block (FR-019).
-- **C-6** The faulted fold case: [NEEDS CLARIFICATION: Which case proves story
-  6? Recommended: a version 3 recipe of the `faulted_fold` model of the fault
-  evaluation set, with a Python reference, because it is the only faulted fold
-  that Python builds today.]
+- C-1: Q: How does the recipe give a supplied profile? A: Optional limb and
+  axis profile keys in the settings of a folded feature (FR-007).
+- C-2: Q: The fit gate? A: The wavelength guess within 1e-9 relative, the
+  fitted angle within 0.1 degree at each data point (FR-008).
+- C-3: Q: When is a profile fitted again? A: When its inputs change. The fitted
+  parameters stay out of the recipe (FR-010).
+- C-4: Q: Does a history fold event fold the older groups by position? A: Yes,
+  with default fold settings on the event. The keys of a feature override them.
+  It folds older group foliations only, not faults or fold frames (FR-018).
+  Investigation: Python has no positional fold, the 4 golden fold recipes name
+  `fold_frame` on each feature, and spec 020 holds a fold only as a placeholder.
+  The test is `an_fold` written with a history fold event (SC-012).
+- C-5: Q: The `fold` and `frame` blocks? A: The `fold` block yes, the `frame`
+  block no (FR-019).
+- C-6: Q: The faulted fold case? A: A version 3 recipe of `faulted_fold` with a
+  Python reference (story 6).
+- Q: Do fold rows get the spec 029 measure weight? A: Yes, all element fold rows
+  (orientation, axis, normalisation, regularisation), in both engines (FR-021).
+- Q: Build order? A: On the branch of spec 029, beside spec 024.
+- Managing session, 2026-12-17: a group older than two history fold events
+  gives a load error that asks for an explicit `fold_frame` key. Refolding by
+  position is out of scope.
+- Review, 2026-12-17: FR-021 corrected. The Python discrete fold rows use the
+  raw element volume today, not "no factor". FR-022 (optional keys, recipe
+  version 3) and FR-023 (ROADMAP entry) added.

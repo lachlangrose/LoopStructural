@@ -14,6 +14,8 @@ pub mod fault;
 #[cfg(feature = "recipe")]
 pub mod fields_file;
 #[cfg(feature = "recipe")]
+pub(crate) mod fold_fit;
+#[cfg(feature = "recipe")]
 mod groups;
 #[cfg(feature = "recipe")]
 pub mod history;
@@ -52,8 +54,11 @@ pub use error::ModelError;
 pub use extents::Extent;
 #[cfg(feature = "recipe")]
 pub use fields_file::{
-    FieldGrid, FieldSupport, SolvedField, SolvedFields, load_solved_fields, write_solved_fields,
+    FieldGrid, FieldSupport, SavedFold, SavedProfile, SolvedField, SolvedFields,
+    load_solved_fields, write_solved_fields,
 };
+#[cfg(feature = "recipe")]
+pub use fold_fit::{ProfileSource, Semivariogram};
 #[cfg(feature = "recipe")]
 pub use history::{
     ContactType, GroupMode, History, HistoryEvent, HistoryGroup, HistoryRecipe, HistoryUnit,
@@ -64,9 +69,11 @@ pub use history_edit::HistoryEdit;
 #[cfg(feature = "recipe")]
 pub use impact::{Effect, Impact};
 #[cfg(feature = "recipe")]
-pub use instructions::{FaultGeometry, FaultInstructions};
+pub use instructions::{FaultGeometry, FaultInstructions, FoldInstructions};
 #[cfg(feature = "recipe")]
 pub use load::recipe_digest;
+#[cfg(feature = "recipe")]
+pub use model::fold::{AxisSource, FoldReport, ProfileReport};
 #[cfg(feature = "recipe")]
 pub use observations::{
     BoundaryReport, ExcludedObservation, GroupReport, OPEN_BOUND, ThicknessReport,

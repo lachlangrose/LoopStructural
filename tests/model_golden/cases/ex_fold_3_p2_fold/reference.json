@@ -1,31 +1,31 @@
 {
   "box_size": 10000.0,
   "case": "ex_fold_3_p2_fold",
-  "data_sha256": "936abd791eb3f05efae1866d0c07b5dac35801c47a86a58124ca5e178d326ba7",
+  "data_sha256": "42bc5f19a55056fe5bebb518b0336d5b2193b4f8be37e225ff6862573725511c",
   "engine": "python",
   "provenance": {
     "LoopStructural": "1.12.0",
-    "commit": "8209e4adca4dc9b9708a2103664185d46efbb365",
+    "commit": "f4ba36bb9e2df06c8b4f66ea7cfc9f3af6dfa0c9",
     "computer": {
-      "cpu": "12th Gen Intel(R) Core(TM) i7-12700H",
-      "machine": "x86_64"
+      "cpu": "arm",
+      "machine": "arm64"
     },
     "dirty": true,
-    "numpy": "2.5.5",
-    "os": "Linux-7.0.0-44-generic-x86_64-with-glibc2.43",
-    "python": "3.13.13",
-    "scipy": "1.18.1",
+    "numpy": "2.4.6",
+    "os": "macOS-15.6.1-arm64-arm-64bit-Mach-O",
+    "python": "3.13.2",
+    "scipy": "1.18.0",
     "threads": {
       "MKL_NUM_THREADS": null,
       "OMP_NUM_THREADS": null,
       "OPENBLAS_NUM_THREADS": null,
       "RAYON_NUM_THREADS": null,
-      "cpu_count": 20
+      "cpu_count": 10
     }
   },
-  "reason": "regenerate: project vertices onto surface (spec 008 review)",
-  "recipe_sha256": "31e4b153a4b6ae1f64d3caf4bb7316234bfa7faa7482ad9ac4864251915d6121",
-  "reference_sha256": "c1918d83b9fefe0d592992aec1c1e7873fdff23e0c23f2a1bcd6cce8e961d198",
+  "reason": "spec 025 FR-021: fold rows have the measure weight",
+  "recipe_sha256": "b83e4907c985a323f9329932d6f76f3ab25964ba9aed4cf08ca80db96ae82152",
+  "reference_sha256": "10bf5b7d0aec852aa19c325b4e9a71d48f35c6a19f3baa10c14c8b34d070750b",
   "schema": "LoopStructural.ModelGoldenReference",
   "source": "examples/2_fold/plot_3_p2_fold.py",
   "tags": [

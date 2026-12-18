@@ -93,6 +93,7 @@ fn the_loaded_example_gives_the_values_of_the_python_model() {
         &v3_path.with_file_name("recipe.fields.npz"),
         &v3_digest,
         &fields.fields,
+        &std::collections::BTreeMap::new(),
     )
     .expect("fields file of version 3");
     let engine = Model::from_recipe_file(&v3_path, Arc::new(NoMethod), LoadOptions::default())
