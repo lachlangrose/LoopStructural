@@ -46,6 +46,12 @@
       "base": "f78c00a1",
       "commit": "a4b92dc6",
       "review": "changes needed (2 major, 3 minor), all fixed"
+    },
+    {
+      "wave": 8,
+      "base": "fe8d04f9",
+      "commit": "PENDING",
+      "review": "pending"
     }
   ],
   "runs": {
@@ -162,6 +168,12 @@
       }
     ],
     "T016": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T017": [
       {
         "model": "sonnet",
         "result": "pass"

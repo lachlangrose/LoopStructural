@@ -3,6 +3,7 @@
 //! The module `loop_model_core` exposes `FaultChain`, `GridField`, the error classes and the
 //! version constants.
 
+pub mod cli;
 pub mod errors;
 pub mod model;
 pub mod values;
@@ -678,5 +679,6 @@ fn loop_model_core(m: &Bound<'_, PyModule>) -> PyResult<()> {
     errors::add_to(m)?;
     m.add_function(wrap_pyfunction!(errors::_engine_error_for_test, m)?)?;
     m.add_function(wrap_pyfunction!(errors::_panic_for_test, m)?)?;
+    m.add_function(wrap_pyfunction!(cli::_cli_main, m)?)?;
     Ok(())
 }
