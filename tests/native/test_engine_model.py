@@ -11,11 +11,13 @@ import time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
-import loop_model_core as lm
 import numpy as np
 import pytest
 
 from tests.native.engine_fixtures import cli_binary, v3_recipe  # noqa: F401
+
+# The tests need the engine package; without it they skip (SC-010).
+lm = pytest.importorskip("loop_model_core")
 
 THROW = "an_fault_throw"
 UNCONFORMITIES = "ex_basic_6_unconformities_and_faults"

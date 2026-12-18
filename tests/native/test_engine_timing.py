@@ -11,7 +11,6 @@ import subprocess
 import time
 import tracemalloc
 
-import loop_model_core as lm
 import numpy as np
 import pytest
 
@@ -20,6 +19,9 @@ from tests.native.engine_fixtures import ROOT, cli_binary, v3_recipe  # noqa: F4
 pytestmark = pytest.mark.skipif(
     os.environ.get("LOOP_TIMING") != "1", reason="set LOOP_TIMING=1 to run the timing tests"
 )
+
+# The tests need the engine package; without it they skip (SC-010).
+lm = pytest.importorskip("loop_model_core")
 
 CELLS = 100
 RUNS = 5

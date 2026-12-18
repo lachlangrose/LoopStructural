@@ -4,11 +4,13 @@ from __future__ import annotations
 
 import shutil
 
-import loop_model_core as lm
 import numpy as np
 import pytest
 
 from tests.native.engine_fixtures import CASES, cli_binary, v3_recipe  # noqa: F401
+
+# The tests need the engine package; without it they skip (SC-010).
+lm = pytest.importorskip("loop_model_core")
 
 THROW = "an_fault_throw"
 
