@@ -206,7 +206,7 @@
   - Done when: `measurements.md` has the machine, the commit, the date, the Rust and Python times of SC-004 with the pass or fail of `python <= 1.10 x rust + 5 ms`, and the pandas numbers.
   - Context: Before the start, the orchestrator tells the managing session. Run in the background, when no other build or test runs on the machine: `LOOP_TIMING=1 .venv/bin/python -m pytest -s tests/native/test_engine_timing.py` (after `maturin develop --release`). Run 1 time (each test takes the best of 5 internally); record that it is 1 run. If another build shared the machine, say so. Change no code. If SC-004 fails, do not change the bound: record the numbers and mark the task `[!]`.
 
-- [ ] T021 [Finish] [M] Final checks and `verification.md`.
+- [x] T021 [Finish] [M] Final checks and `verification.md`.
   - Files: `specs/028-engine-python-object-cli/verification.md`, `specs/README.md`
   - Needs: T001, T013, T015, T016, T020
   - Wave: 11
