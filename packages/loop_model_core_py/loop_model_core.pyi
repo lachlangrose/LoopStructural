@@ -1,22 +1,17 @@
 """Type stub of the module `loop_model_core`: the engine model and its errors."""
 
 import os
+from collections.abc import Mapping, Sequence
 from typing import (
     Any,
     Callable,
-    Dict,
-    List,
     Literal,
-    Mapping,
     NoReturn,
-    Optional,
-    Sequence,
-    Tuple,
-    Union,
 )
 
 import numpy as np
 import numpy.typing as npt
+from typing_extensions import TypeAlias
 
 ENGINE_VERSION: int
 RECIPE_VERSION: int
@@ -29,20 +24,20 @@ class FaultChain:
     """A set of faults. It is read only after it is made."""
 
     def __init__(self, spec: Mapping[str, Any]) -> None: ...
-    def restore(self, *args: Any, **kwargs: Any) -> Any: ...
-    def frame_value(self, *args: Any, **kwargs: Any) -> Any: ...
-    def feature_gradient(self, *args: Any, **kwargs: Any) -> Any: ...
+    def restore(self, *args: object, **kwargs: object) -> object: ...
+    def frame_value(self, *args: object, **kwargs: object) -> object: ...
+    def feature_gradient(self, *args: object, **kwargs: object) -> object: ...
 
 class GridField:
     """A field on a grid. It is read only after it is made."""
 
     def __init__(self, spec: Mapping[str, Any]) -> None: ...
-    def values(self, *args: Any, **kwargs: Any) -> Any: ...
-    def gradients(self, *args: Any, **kwargs: Any) -> Any: ...
+    def values(self, *args: object, **kwargs: object) -> object: ...
+    def gradients(self, *args: object, **kwargs: object) -> object: ...
 
-PathLike = Union[str, "os.PathLike[str]"]
+PathLike: TypeAlias = str | os.PathLike[str]
 Points = npt.ArrayLike
-Nodes = Tuple[int, int, int]
+Nodes: TypeAlias = tuple[int, int, int]
 
 class EngineError(Exception):
     """The base class of the errors of the engine."""
@@ -73,11 +68,9 @@ class Model:
     `Model.save` and load the file with `Model.from_file`.
     """
 
-    def __init__(self, *args: Any, **kwargs: Any) -> None: ...
+    def __init__(self, *args: object, **kwargs: object) -> None: ...
     @classmethod
-    def from_file(
-        cls, path: PathLike, *, solved_fields: bool = True, threads: int = 1
-    ) -> "Model":
+    def from_file(cls, path: PathLike, *, solved_fields: bool = True, threads: int = 1) -> Model:
         """Make a model from a recipe file.
 
         Parameters
@@ -94,15 +87,16 @@ class Model:
         Model
             The new model.
         """
+
     @classmethod
     def from_text(
         cls,
         text: str,
         *,
         format: Literal["yaml", "json"] = "yaml",
-        base: Optional[PathLike] = None,
+        base: PathLike | None = None,
         threads: int = 1,
-    ) -> "Model":
+    ) -> Model:
         """Make a model from recipe text.
 
         Parameters
@@ -121,14 +115,15 @@ class Model:
         Model
             The new model.
         """
+
     @classmethod
     def from_dict(
         cls,
         recipe: Mapping[str, Any],
         *,
-        base: Optional[PathLike] = None,
+        base: PathLike | None = None,
         threads: int = 1,
-    ) -> "Model":
+    ) -> Model:
         """Make a model from a recipe mapping.
 
         Parameters
@@ -145,9 +140,8 @@ class Model:
         Model
             The new model.
         """
-    def update(
-        self, progress: Optional[Callable[[Dict[str, Any]], Any]] = None
-    ) -> Dict[str, Any]:
+
+    def update(self, progress: Callable[[dict[str, Any]], Any] | None = None) -> dict[str, Any]:
         """Build the stale features.
 
         Parameters
@@ -166,7 +160,8 @@ class Model:
         dict
             The report of the update.
         """
-    def progress(self) -> Dict[str, Any]:
+
+    def progress(self) -> dict[str, Any]:
         """Return the state of the running update. It does not wait for the model lock.
 
         Returns
@@ -174,9 +169,11 @@ class Model:
         dict
             `{"running": bool, "feature": str or None, "started": int, "finished": int}`.
         """
+
     def cancel(self) -> None:
         """Ask the running update to stop before its next feature."""
-    def edit(self, kind: str, **args: Any) -> Dict[str, str]:
+
+    def edit(self, kind: str, **args: object) -> dict[str, str]:
         """Edit the model.
 
         Parameters
@@ -195,6 +192,7 @@ class Model:
             The effect of the edit on each feature, `"new_solve"` or `"extent_only"`,
             in impact order.
         """
+
     def evaluate(self, feature: str, points: Points) -> npt.NDArray[np.float64]:
         """Evaluate a feature.
 
@@ -210,6 +208,7 @@ class Model:
         numpy.ndarray, shape (N,)
             The values. NaN outside the feature.
         """
+
     def gradients(self, feature: str, points: Points) -> npt.NDArray[np.float64]:
         """Evaluate the gradients of a feature.
 
@@ -225,6 +224,7 @@ class Model:
         numpy.ndarray, shape (N, 3)
             The gradients.
         """
+
     def unit_ids(self, points: Points) -> npt.NDArray[np.int64]:
         """Return the unit ids.
 
@@ -238,9 +238,8 @@ class Model:
         numpy.ndarray, shape (N,)
             The unit id at each point.
         """
-    def displacement(
-        self, points: Points, fault: Optional[str] = None
-    ) -> npt.NDArray[np.float64]:
+
+    def displacement(self, points: Points, fault: str | None = None) -> npt.NDArray[np.float64]:
         """Return the fault displacement.
 
         Parameters
@@ -255,6 +254,7 @@ class Model:
         numpy.ndarray, shape (N,)
             The displacement in model units.
         """
+
     def save(self, path: PathLike, *, fields: bool = True) -> None:
         """Save the recipe and its data.
 
@@ -265,15 +265,19 @@ class Model:
         fields : bool
             Also save the solved fields.
         """
+
     @property
-    def recipe(self) -> Dict[str, Any]:
+    def recipe(self) -> dict[str, Any]:
         """The recipe of the model. Each read gives a new copy."""
+
     @property
-    def history(self) -> List[Dict[str, Any]]:
+    def history(self) -> list[dict[str, Any]]:
         """The history of the model, in the form of the recipe."""
+
     @property
-    def stale(self) -> List[str]:
+    def stale(self) -> list[str]:
         """The names of the stale features."""
+
     def revision(self, feature: str) -> int:
         """Return the revision of a feature.
 
@@ -287,7 +291,8 @@ class Model:
         int
             The revision.
         """
-    def boundary_values(self, group: str) -> List[float]:
+
+    def boundary_values(self, group: str) -> list[float]:
         """Return the boundary values of a stratigraphic group.
 
         Parameters
@@ -300,13 +305,14 @@ class Model:
         list of float
             The boundary values.
         """
+
     def isosurfaces(
         self,
         feature: str,
-        values: Union[None, int, Sequence[float]] = None,
+        values: None | int | Sequence[float] = None,
         *,
-        nodes: Optional[Nodes] = None,
-    ) -> Dict[str, Any]:
+        nodes: Nodes | None = None,
+    ) -> dict[str, Any]:
         """Make the isosurfaces of a feature.
 
         Parameters
@@ -326,13 +332,14 @@ class Model:
             dict with `name`, `vertices` (V, 3), `triangles` (T, 3), `data`,
             `association` and `value_maps`.
         """
+
     def stratigraphic_surfaces(
         self,
-        units: Optional[Sequence[str]] = None,
+        units: Sequence[str] | None = None,
         *,
         tops: bool = False,
-        nodes: Optional[Nodes] = None,
-    ) -> Dict[str, Any]:
+        nodes: Nodes | None = None,
+    ) -> dict[str, Any]:
         """Make the stratigraphic surfaces.
 
         Parameters
@@ -349,12 +356,13 @@ class Model:
         dict
             The same form as `isosurfaces`.
         """
+
     def fault_surfaces(
         self,
-        faults: Optional[Sequence[str]] = None,
+        faults: Sequence[str] | None = None,
         *,
-        nodes: Optional[Nodes] = None,
-    ) -> Dict[str, Any]:
+        nodes: Nodes | None = None,
+    ) -> dict[str, Any]:
         """Make the fault surfaces.
 
         Parameters
@@ -369,13 +377,14 @@ class Model:
         dict
             The same form as `isosurfaces`.
         """
+
     def block_model(
         self,
         *,
-        cells: Optional[Tuple[int, int, int]] = None,
+        cells: tuple[int, int, int] | None = None,
         features: Sequence[str] = (),
         displacement: bool = False,
-    ) -> Dict[str, Any]:
+    ) -> dict[str, Any]:
         """Make a block model.
 
         Parameters
@@ -394,7 +403,8 @@ class Model:
             (`None` for the world frame), `data` (flat arrays, x fastest), `association`,
             `value_maps`, `skipped` and `stale`.
         """
-    def __copy__(self) -> "Model": ...
-    def __deepcopy__(self, memo: Any) -> "Model": ...
-    def __reduce__(self) -> Any: ...
-    def __reduce_ex__(self, protocol: Any) -> Any: ...
+
+    def __copy__(self) -> NoReturn: ...
+    def __deepcopy__(self, memo: object) -> NoReturn: ...
+    def __reduce__(self) -> NoReturn: ...
+    def __reduce_ex__(self, protocol: object) -> NoReturn: ...
