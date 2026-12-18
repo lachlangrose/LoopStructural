@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import copy
 import pickle
+import shutil
 import subprocess
 import threading
 import time
@@ -48,6 +49,31 @@ def _points(model: lm.Model, count: int, seed: int = 0) -> np.ndarray:
 def _fault_names(model: lm.Model) -> list:
     """Return the names of the fault features of a model."""
     return [f["name"] for f in model.recipe["model"]["features"] if f["kind"] == "fault"]
+
+
+def _fast_recipe(v3_recipe, tmp_path: Path, case: str) -> Path:  # noqa: F811
+    """Copy a recipe with its data and make each interpolation grid small.
+
+    Parameters
+    ----------
+    v3_recipe : callable
+        The fixture that converts a golden case.
+    tmp_path : pathlib.Path
+        The folder for the copy.
+    case : str
+        The name of the golden case.
+
+    Returns
+    -------
+    pathlib.Path
+        The recipe copy. A build of it is about 15 times faster than a build of the case.
+    """
+    source = v3_recipe(case)
+    folder = tmp_path / "fast"
+    shutil.copytree(source.parent, folder)
+    target = folder / source.name
+    target.write_text(target.read_text().replace("nelements: 10000.0", "nelements: 1500.0"))
+    return target
 
 
 @pytest.fixture(scope="module")
@@ -114,6 +140,9 @@ def test_sc001_object_equals_rust_bit_for_bit(case, cli_binary, v3_recipe, tmp_p
 
 def test_sc005_a_second_thread_runs_during_an_update(v3_recipe):  # noqa: F811
     model = lm.Model.from_file(v3_recipe(MAP_FAULTS), threads=1)
+    box = model.recipe["model"]["bounding_box"]
+    nsteps = [2 * n for n in box["nsteps"]]
+    model.edit("bounding_box", origin=box["origin"], maximum=box["maximum"], nsteps=nsteps)
     done = threading.Event()
     steps = []
 
@@ -133,7 +162,9 @@ def test_sc005_a_second_thread_runs_during_an_update(v3_recipe):  # noqa: F811
         seconds = time.perf_counter() - start
         done.set()
         thread.join()
-    assert seconds >= 1.0
+    # SC-005 needs an update of at least 1 s. It takes about 4.6 s here, so a fast machine
+    # still passes. With the Python lock held, the second thread would make almost no steps.
+    assert seconds >= 1.0, f"the update took {seconds:.2f} s; it must take at least 1 s"
     assert steps[0] >= 100
 
 
@@ -153,24 +184,34 @@ def test_sc006_save_and_load_give_no_solve(v3_recipe, tmp_path):  # noqa: F811
     assert np.array_equal(model.unit_ids(points), loaded.unit_ids(points))
 
 
-def test_sc011_cancel_keeps_the_edits(v3_recipe):  # noqa: F811
-    model = lm.Model.from_file(v3_recipe(THROW))
+def test_sc011_cancel_keeps_the_edits(v3_recipe, tmp_path):  # noqa: F811
+    model = lm.Model.from_file(_fast_recipe(v3_recipe, tmp_path, UNCONFORMITIES), threads=1)
     model.update()
     points = _points(model, 200)
     before = model.evaluate("strati", points)
-    # A new grid makes the fault and the foliation stale: the cancel comes between them.
-    model.edit("bounding_box", origin=[0, 0, 0], maximum=[1000, 1000, 500], nsteps=[30, 30, 15])
+    # A new grid makes all features stale: the cancel comes after the first solve.
+    box = model.recipe["model"]["bounding_box"]
+    nsteps = [n + 3 for n in box["nsteps"]]
+    model.edit("bounding_box", origin=box["origin"], maximum=box["maximum"], nsteps=nsteps)
     stale = model.stale
-    assert len(stale) == 2
+    assert len(stale) >= 5
+    events = []
+    after_cancel = []
 
     def progress(event):
-        if event["stage"] == "end":
+        events.append((event["stage"], event["feature"], event["index"]))
+        if after_cancel or any(stage == "end" for stage, _, _ in events[:-1]):
+            after_cancel.append(events[-1])
+        elif event["stage"] == "end":
             model.cancel()
 
     with pytest.raises(lm.CancelledError):
         model.update(progress)
+    # The cancel stops the update after the first solve: no other solve starts.
+    assert [stage for stage, _, _ in events] == ["start", "end"]
+    assert after_cancel == []
     assert model.stale == stale
-    assert model.recipe["model"]["bounding_box"]["nsteps"] == [30, 30, 15]
+    assert model.recipe["model"]["bounding_box"]["nsteps"] == nsteps
     assert np.array_equal(model.evaluate("strati", points), before, equal_nan=True)
     assert model.progress()["running"] is False
 
@@ -179,15 +220,17 @@ def test_sc011_cancel_keeps_the_edits(v3_recipe):  # noqa: F811
     assert model.stale == []
 
 
-def test_sc013_read_access_changes_nothing(v3_recipe):  # noqa: F811
-    model = lm.Model.from_file(v3_recipe(THROW))
+def test_sc013_read_access_changes_nothing(v3_recipe, tmp_path):  # noqa: F811
+    model = lm.Model.from_file(_fast_recipe(v3_recipe, tmp_path, UNCONFORMITIES), threads=1)
     model.update()
     model.edit("fault_displacement", fault="fault", value=50.0)
     names = ["fault", "strati"]
     points = _points(model, 50)
+    groups = [h["group"]["name"] for h in model.history if "group" in h]
+    assert "strati" in groups
 
     def state():
-        return model.stale, [model.revision(name) for name in names], model.recipe
+        return model.stale, [model.revision(name) for name in names], model.recipe, model.history
 
     reads = [
         lambda: model.recipe,
@@ -195,7 +238,7 @@ def test_sc013_read_access_changes_nothing(v3_recipe):  # noqa: F811
         lambda: model.stale,
         lambda: model.progress(),
         lambda: [model.revision(name) for name in names],
-        lambda: model.boundary_values("Group_0"),
+        lambda: model.boundary_values(groups[0]),
         lambda: model.evaluate("strati", points),
         lambda: model.gradients("strati", points),
         lambda: model.unit_ids(points),
@@ -207,12 +250,9 @@ def test_sc013_read_access_changes_nothing(v3_recipe):  # noqa: F811
         lambda: model.block_model(features=["strati"], displacement=True),
     ]
     before = state()
-    assert before[0] == ["strati"]
+    assert "strati" in before[0]
     for read in reads:
-        try:
-            read()
-        except lm.EngineError:
-            pass  # a stale model or an unknown group may refuse; it must still change nothing
+        read()  # each read works on a stale model
         assert state() == before
     assert model.recipe is not model.recipe
 

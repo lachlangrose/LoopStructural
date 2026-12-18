@@ -239,6 +239,14 @@ fn blocked_features_give_exit_1_and_the_output_set() {
         let wanted = format!("left out: {name}: the feature is blocked");
         assert!(warnings.contains(&wanted), "{wanted}: {warnings:?}");
     }
+    // The summary names each feature that the engine did not build.
+    assert!(summary["built"].is_array(), "{summary}");
+    let blocked = strings(&summary["blocked"]);
+    let not_built = strings(&summary["not_built_events"]);
+    assert!(blocked.contains(&"strati".to_string()), "{summary}");
+    for name in ["fault", "S"] {
+        assert!(not_built.contains(&name.to_string()), "{summary}");
+    }
 }
 
 #[test]
@@ -318,13 +326,23 @@ fn interrupt_signal_gives_exit_130() {
         1,
     );
     let out = dir.path().join("out");
-    let mut child = Command::new(BIN)
-        .args(["build", s(&recipe), "--out", s(&out), "--progress"])
-        .stdout(Stdio::null())
-        .stderr(Stdio::piped())
-        .spawn()
-        .unwrap();
-    let mut reader = BufReader::new(child.stderr.take().unwrap());
+    // The guard stops the child if an assertion fails.
+    struct Guard(std::process::Child);
+    impl Drop for Guard {
+        fn drop(&mut self) {
+            let _ = self.0.kill();
+            let _ = self.0.wait();
+        }
+    }
+    let mut child = Guard(
+        Command::new(BIN)
+            .args(["build", s(&recipe), "--out", s(&out), "--progress"])
+            .stdout(Stdio::null())
+            .stderr(Stdio::piped())
+            .spawn()
+            .unwrap(),
+    );
+    let mut reader = BufReader::new(child.0.stderr.take().unwrap());
     let mut line = String::new();
     loop {
         line.clear();
@@ -334,11 +352,11 @@ fn interrupt_signal_gives_exit_130() {
         }
     }
     let status = Command::new("kill")
-        .args(["-INT", &child.id().to_string()])
+        .args(["-INT", &child.0.id().to_string()])
         .status()
         .unwrap();
     assert!(status.success());
-    let status = child.wait().unwrap();
+    let status = child.0.wait().unwrap();
     assert_eq!(status.code(), Some(130));
     assert!(!out.exists());
     assert!(leftovers(&out).is_empty());
