@@ -50,6 +50,12 @@
     {
       "wave": 8,
       "base": "fe8d04f9",
+      "commit": "4d610fa1",
+      "review": "changes needed (1 major, 3 minor)"
+    },
+    {
+      "wave": 9,
+      "base": "4d610fa1",
       "commit": "PENDING",
       "review": "pending"
     }
@@ -178,10 +184,22 @@
         "model": "sonnet",
         "result": "pass"
       }
+    ],
+    "T018": [
+      {
+        "model": "sonnet",
+        "result": "pass (actionlint not installed)"
+      }
+    ],
+    "T019": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
     ]
   },
   "findings": {
-    "found": 24,
+    "found": 28,
     "rejected": 1,
     "dropped": 0,
     "fixed": 22,

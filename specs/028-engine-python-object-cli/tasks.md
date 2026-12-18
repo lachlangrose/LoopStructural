@@ -183,14 +183,14 @@
 
 ## Phase 7: Workflows and documents
 
-- [ ] T018 [Finish] [M] Workflows: the wheel smoke test and the release of the command line (plan D10, FR-016, SC-009, SC-016).
+- [x] T018 [Finish] [M] Workflows: the wheel smoke test and the release of the command line (plan D10, FR-016, SC-009, SC-016).
   - Files: `.github/workflows/model-core-wheels.yml`, `.github/workflows/model-cli-release.yml`, `packages/loop_model_core_py/tests_data/`
   - Needs: T017
   - Wave: 9
   - Done when: both workflow files parse (`python3 -c "import yaml,sys; [yaml.safe_load(open(f)) for f in sys.argv[1:]]" <files>`), and `actionlint` passes on them if it is installed (say if it is not); the smoke script of the wheel step runs with `.venv/bin/python` locally and passes.
   - Context: Plan D10 exactly. `tests_data/an_fault_throw/`: the version 3 recipe made by `loop-model convert` from `tests/model_golden/cases/an_fault_throw/recipe.yaml`, with its data files (relative paths). Smoke step: keep the `FaultChain` restore check; remove the `NativeModel` parts (that class is not in the package); add `Model.from_file("packages/loop_model_core_py/tests_data/an_fault_throw/<file>")`, `update()`, `evaluate` at 10 points inside the box (finite), `subprocess.run(["loop-model", "--help"]).returncode == 0`. `paths`: add `packages/loop_io_core/**` and `packages/loop_model_cli/**`. Release workflow: `on: release: types: [published]` and `workflow_dispatch` (input `tag`); `if: startsWith(github.event.release.tag_name || inputs.tag, 'loopstructural-native')`; matrix of the 5 targets of plan D10; `dtolnay/rust-toolchain@stable` with the target; `cargo build --release -p loop-model-cli --target <t>`; archive and `gh release upload <tag> <file> --clobber` with `GH_TOKEN: ${{ github.token }}`; `permissions: contents: write`.
 
-- [ ] T019 [Finish] [P] [M] Documents: ROADMAP, README of the binding and of the command line, timing test file (plan D11, FR-019, FR-020, risks).
+- [x] T019 [Finish] [P] [M] Documents: ROADMAP, README of the binding and of the command line, timing test file (plan D11, FR-019, FR-020, risks).
   - Files: `ROADMAP.md`, `packages/loop_model_core_py/README.md`, `packages/loop_model_cli/README.md`, `tests/native/test_engine_timing.py`
   - Needs: T017
   - Wave: 9
