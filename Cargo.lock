@@ -286,12 +286,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "loop-io-core"
+version = "0.1.0"
+
+[[package]]
 name = "loop-model-core"
 version = "0.1.0"
 dependencies = [
  "csv",
  "loop-common-core",
  "loop-interpolation-core",
+ "loop-io-core",
  "loop-model-core",
  "npyz",
  "rayon",

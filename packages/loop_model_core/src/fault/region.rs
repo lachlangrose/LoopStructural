@@ -129,6 +129,76 @@ impl Region {
             }
         }
     }
+
+    /// Return a signed value that is >= 0 (Unconformity) or > 0 (Sign, Abut) exactly where
+    /// `contains` is true.
+    ///
+    /// Sign and Abut: the forced frame value (or the plane value), times +1 for the positive
+    /// side and -1 else. Unconformity: `value - v` (sign) or `v - value`. The value is NaN where
+    /// the field value is NaN.
+    pub fn margin(
+        &self,
+        chain: &FaultChain,
+        p: [f64; 3],
+        sides: &[Side],
+        restored: &[bool],
+    ) -> f64 {
+        match self {
+            Region::Sign {
+                positive,
+                fault,
+                vector,
+                point,
+            } => {
+                let (Some(v), Some(c)) = (vector, point) else {
+                    return f64::NAN;
+                };
+                let none = vec![false; restored.len()];
+                let eps = chain.block.side_epsilon;
+                let val = force_side(
+                    chain.frame_value(*fault, 0, p, sides, &none),
+                    sides[*fault],
+                    eps,
+                );
+                let m = if val.is_nan() {
+                    let distance = (0..3).map(|i| (c[i] - p[i]) * v[i]).sum::<f64>();
+                    force_side(distance, sides[*fault], eps)
+                } else {
+                    val
+                };
+                if *positive { m } else { -m }
+            }
+            Region::Abut {
+                positive,
+                fault,
+                normal,
+                centre,
+            } => {
+                let none = vec![false; restored.len()];
+                let eps = chain.block.side_epsilon;
+                let mut m = force_side(
+                    chain.frame_value(*fault, 0, p, sides, &none),
+                    sides[*fault],
+                    eps,
+                );
+                if m.is_nan() {
+                    let d = (0..3).map(|i| (p[i] - centre[i]) * normal[i]).sum::<f64>();
+                    m = force_side(d, sides[*fault], eps);
+                }
+                if *positive { m } else { -m }
+            }
+            Region::Unconformity {
+                field,
+                faults,
+                value,
+                sign,
+            } => {
+                let q = chain.restore(faults, p, false, sides, restored);
+                let v = field.value(q);
+                if *sign { *value - v } else { v - *value }
+            }
+        }
+    }
 }
 
 #[cfg(test)]
@@ -280,5 +350,68 @@ mod tests {
         assert!(chain.frame_value(1, 1, p, &free, &none).is_finite());
         assert!(chain.frame_value(1, 2, p, &free, &none).is_finite());
         assert_eq!(chain.displacement(1, &[p]), vec![0.0]);
+    }
+
+    #[test]
+    fn margin_agrees_with_contains() {
+        let free = [Side::Free; 2];
+        let none = [false; 2];
+        // A 10 x 10 x 10 lattice of points in [0, 10]^3, at the centres of the cells.
+        let mut lattice = Vec::new();
+        for i in 0..10 {
+            for j in 0..10 {
+                for k in 0..10 {
+                    lattice.push([i as f64 + 0.5, j as f64 + 0.5, k as f64 + 0.5]);
+                }
+            }
+        }
+        assert_eq!(lattice.len(), 1000);
+        // A `strict` region has the margin > 0 where it contains a point. Else the margin >= 0.
+        let check = |region: &Region, chain: &FaultChain, points: &[[f64; 3]], strict: bool| {
+            for &p in points {
+                let inside = region.contains(chain, p, &free, &none);
+                let m = region.margin(chain, p, &free, &none);
+                let agrees = if strict {
+                    inside == (m > 0.0)
+                } else {
+                    inside == (m >= 0.0)
+                };
+                assert!(agrees, "point {p:?}: contains {inside}, margin {m}");
+                if m.is_nan() {
+                    assert!(!inside, "point {p:?}: NaN margin but contains");
+                }
+            }
+        };
+        let nan_points = [
+            [f64::NAN, 8.0, 5.0],
+            [5.0, f64::NAN, 5.0],
+            [5.0, 5.0, f64::NAN],
+        ];
+
+        // The abut region of A.
+        let abut = chain(true);
+        let abut_region = &abut.faults[1].regions[0][0];
+        check(abut_region, &abut, &lattice, true);
+        check(abut_region, &abut, &nan_points, true);
+
+        // The sign region of B.
+        let sign = Region::Sign {
+            positive: true,
+            fault: 0,
+            vector: Some([1.0, 0.0, 0.0]),
+            point: Some([5.0, 0.0, 0.0]),
+        };
+        check(&sign, &abut, &lattice, true);
+        check(&sign, &abut, &nan_points, true);
+
+        // The unconformity at the value 5.0 of the field z.
+        let unconformity = Region::Unconformity {
+            field: Arc::new(field([0.0; 3], [11; 3], |p| p[2])),
+            faults: vec![],
+            value: 5.0,
+            sign: true,
+        };
+        check(&unconformity, &abut, &lattice, false);
+        check(&unconformity, &abut, &nan_points, false);
     }
 }

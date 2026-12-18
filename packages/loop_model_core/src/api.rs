@@ -62,6 +62,8 @@ pub use engine::Model;
 
 #[cfg(feature = "recipe")]
 mod engine {
+    mod surfaces;
+
     use super::{FeatureCallback, JobSource, LoadOptions, UpdateReport};
     use crate::data::PreparedData;
     use crate::definition::{BoundaryValues, Definition};
@@ -882,9 +884,15 @@ mod engine {
                 .ok_or_else(|| not_built(feature))?;
             let model = &self.snapshot;
             let threads = self.threads;
-            // The largest side of the box. Only a feature with faults uses this scale.
+            // The Python `element_scale_parameter`: the smallest step of the box, divided
+            // by 10. A step is the side of the box divided by `nsteps`. Only a feature
+            // with faults uses this scale.
             let (low, high) = (model.bounds.origin, model.bounds.maximum);
-            let scale = (0..3).fold(0.0, |s: f64, k| s.max(high[k] - low[k]));
+            let nsteps = self.recipe().model.bounding_box.nsteps;
+            let step = (0..3).fold(f64::INFINITY, |s: f64, k| {
+                s.min((high[k] - low[k]) / nsteps[k] as f64)
+            });
+            let scale = step / 10.0;
             self.run(|| model.feature_gradients(index, points, scale, threads))
                 .map(|(gradients, _)| gradients)
                 .map_err(|reason| ModelError::Recipe {

@@ -131,6 +131,19 @@ impl FaultChain {
         self.frame_value_at(fault, coordinate, p, &mut None, sides, restored)
     }
 
+    /// As `frame_value`, but with no region of the coordinate applied (the uncut value).
+    pub fn frame_value_uncut(
+        &self,
+        fault: usize,
+        coordinate: usize,
+        p: [f64; 3],
+        sides: &[Side],
+        restored: &[bool],
+    ) -> f64 {
+        let q = self.frame_point(fault, p, sides, restored);
+        self.faults[fault].frame[coordinate].value(q)
+    }
+
     /// As `frame_value`. `q` holds the frame point of `p` once it is known.
     fn frame_value_at(
         &self,
