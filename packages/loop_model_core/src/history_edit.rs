@@ -112,6 +112,7 @@ fn event_name(event: &HistoryEvent) -> &str {
         HistoryEvent::Unit(u) => &u.name,
         HistoryEvent::Unconformity(u) => &u.name,
         HistoryEvent::Fault(f) => &f.feature,
+        HistoryEvent::DomainFault(f) => &f.feature,
         HistoryEvent::Fold(f) => &f.name,
         HistoryEvent::Intrusion(i) => &i.name,
     }
@@ -282,7 +283,7 @@ fn remove(def: &mut Definition, name: &str) -> Result<BTreeSet<String>, ModelErr
             def.written_nan.remove(&target);
         }
         HistoryEvent::Unconformity(_) => join_groups(def, at),
-        HistoryEvent::Fault(_) => {
+        HistoryEvent::Fault(_) | HistoryEvent::DomainFault(_) => {
             let section = &mut def.source.model;
             if let Some(features) = &mut section.features {
                 features.retain(|f| f.name() != name);

@@ -33,6 +33,17 @@ pub struct History {
     pub levels: Vec<Vec<String>>,
     /// The index in `model.history` of each event name.
     pub positions: BTreeMap<String, usize>,
+    /// The domain path of each domain fault event, by the name of its domain fault.
+    pub domains: BTreeMap<String, Vec<DomainSide>>,
+}
+
+/// One step of a domain path: a domain fault and the side of its list.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
+pub struct DomainSide {
+    /// The name of the domain fault.
+    pub fault: String,
+    /// True for the positive list.
+    pub positive: bool,
 }
 
 /// A derived group of units.
@@ -46,6 +57,8 @@ pub struct HistoryGroup {
     pub declared: bool,
     /// The units, oldest first.
     pub units: Vec<HistoryUnit>,
+    /// The domain path of the units. It is empty for a group in no list of a domain fault event.
+    pub path: Vec<DomainSide>,
     /// The mode that the build uses.
     pub mode: GroupMode,
     /// True when the recipe forces the mode.
@@ -130,6 +143,7 @@ fn event_label(event: &HistoryEvent) -> String {
         HistoryEvent::Unit(u) => format!("unit '{}'", u.name),
         HistoryEvent::Unconformity(u) => format!("unconformity '{}'", u.name),
         HistoryEvent::Fault(f) => format!("fault '{}'", f.feature),
+        HistoryEvent::DomainFault(f) => format!("domain fault event '{}'", f.feature),
         HistoryEvent::Fold(f) => format!("fold '{}'", f.name),
         HistoryEvent::Intrusion(i) => format!("intrusion '{}'", i.name),
     }
@@ -234,6 +248,259 @@ pub(crate) fn write_ids(source: &mut HistoryRecipe, history: &History) {
     }
 }
 
+/// The name of an event, or `None` for a basement.
+fn event_name_of(event: &HistoryEvent) -> Option<&str> {
+    match event {
+        HistoryEvent::Basement(_) => None,
+        HistoryEvent::Unit(u) => Some(&u.name),
+        HistoryEvent::Unconformity(u) => Some(&u.name),
+        HistoryEvent::Fault(f) => Some(&f.feature),
+        HistoryEvent::DomainFault(f) => Some(&f.feature),
+        HistoryEvent::Fold(f) => Some(&f.name),
+        HistoryEvent::Intrusion(i) => Some(&i.name),
+    }
+}
+
+/// True if the declared feature has a `cut_by` entry that is not a crop of a declared domain
+/// fault. The history derives all other entries.
+fn has_other_cut(feature: &Feature, declared: &[Feature]) -> bool {
+    feature.cuts_and_regions().0.iter().any(|c| {
+        !declared
+            .iter()
+            .any(|d| matches!(d, Feature::DomainFault(_)) && d.name() == c.feature)
+    })
+}
+
+/// The explicit crops of a declared feature by a declared domain fault: the domain fault and
+/// the side that the crop keeps.
+fn domain_crops<'a>(declared: &'a [Feature], function: Option<&str>) -> Vec<(&'a str, Keep)> {
+    let Some(feature) = function.and_then(|n| declared.iter().find(|f| f.name() == n)) else {
+        return Vec::new();
+    };
+    feature
+        .cuts_and_regions()
+        .0
+        .iter()
+        .filter_map(|c| {
+            declared
+                .iter()
+                .find(|d| matches!(d, Feature::DomainFault(_)) && d.name() == c.feature)
+                .map(|d| (d.name(), c.keep))
+        })
+        .collect()
+}
+
+/// The history indexes that the two lists of a domain fault event cover.
+struct DomainLists {
+    /// The items of the positive list, as indexes. A group item is its units.
+    positive: BTreeSet<usize>,
+    /// The items of the negative list, as indexes.
+    negative: BTreeSet<usize>,
+    /// All events that the event covers, with the events of nested domain fault events.
+    covered: BTreeSet<usize>,
+}
+
+/// The indexes that a list item names. A unit name names one unit. A group name names the unit
+/// that has the group block and the units after it that have no group block and are no other
+/// item of the event.
+fn item_indexes(
+    history: &[HistoryEvent],
+    at: usize,
+    item: &str,
+    items: &BTreeSet<&str>,
+) -> Option<Vec<usize>> {
+    let older = &history[..at];
+    // A group name comes first: a group block with no `name` has the name of its first unit.
+    let first = older.iter().position(|e| match e {
+        HistoryEvent::Unit(u) => u
+            .group
+            .as_ref()
+            .is_some_and(|b| b.name.as_deref().unwrap_or(&u.name) == item),
+        _ => false,
+    });
+    let Some(first) = first else {
+        let i = older
+            .iter()
+            .position(|e| event_name_of(e).is_some_and(|n| n == item))?;
+        return Some(vec![i]);
+    };
+    let mut found = vec![first];
+    for (j, e) in older.iter().enumerate().skip(first + 1) {
+        match e {
+            HistoryEvent::Unit(u) if u.group.is_none() && !items.contains(u.name.as_str()) => {
+                found.push(j);
+            }
+            _ => break,
+        }
+    }
+    Some(found)
+}
+
+/// The side of a list in the text of an error.
+fn side_name(positive: bool) -> &'static str {
+    if positive { "positive" } else { "negative" }
+}
+
+/// Check the lists of the domain fault events (plan D1 items 2 to 4) and give the domain path
+/// of each event, by history index (plan D2). Outer domain fault first.
+fn domain_paths_checked(history: &[HistoryEvent]) -> Result<Vec<Vec<DomainSide>>, ModelError> {
+    let mut paths: Vec<Vec<DomainSide>> = vec![Vec::new(); history.len()];
+    let mut lists: BTreeMap<usize, DomainLists> = BTreeMap::new();
+    for (d, event) in history.iter().enumerate() {
+        let HistoryEvent::DomainFault(df) = event else {
+            continue;
+        };
+        let items: BTreeSet<&str> = df
+            .positive
+            .iter()
+            .chain(&df.negative)
+            .map(String::as_str)
+            .collect();
+        let mut sides: [BTreeSet<usize>; 2] = [BTreeSet::new(), BTreeSet::new()];
+        let mut covered: [BTreeSet<usize>; 2] = [BTreeSet::new(), BTreeSet::new()];
+        for (side, names) in [&df.positive, &df.negative].into_iter().enumerate() {
+            for item in names {
+                let Some(found) = item_indexes(history, d, item, &items) else {
+                    let reason = format!(
+                        "the item '{item}' of the domain fault event '{}' is not an older event",
+                        df.feature
+                    );
+                    return Err(history_error(d, reason));
+                };
+                for i in found {
+                    sides[side].insert(i);
+                    covered[side].insert(i);
+                    if let Some(inner) = lists.get(&i) {
+                        covered[side].extend(&inner.covered);
+                    }
+                }
+            }
+        }
+        let name_at = |i: usize| event_name_of(&history[i]).unwrap_or("");
+        if let Some(&i) = covered[0].intersection(&covered[1]).next() {
+            let reason = format!(
+                "the event '{}' is older than the domain fault event '{}' but is in both lists",
+                name_at(i),
+                df.feature
+            );
+            return Err(history_error(d, reason));
+        }
+        for (side, set) in covered.iter().enumerate() {
+            let (Some(&low), Some(&high)) = (set.first(), set.last()) else {
+                continue;
+            };
+            if (low..=high).any(|i| !set.contains(&i)) {
+                let reason = format!(
+                    "the list '{}' of the domain fault event '{}' is not consecutive",
+                    side_name(side == 0),
+                    df.feature
+                );
+                return Err(history_error(d, reason));
+            }
+        }
+        let [positive, negative] = sides;
+        let all = covered[0].union(&covered[1]).copied().collect();
+        lists.insert(
+            d,
+            DomainLists {
+                positive,
+                negative,
+                covered: all,
+            },
+        );
+    }
+    // The outer event comes later in the history: set the paths from the last event.
+    for (&d, list) in lists.iter().rev() {
+        let HistoryEvent::DomainFault(df) = &history[d] else {
+            continue;
+        };
+        let base = paths[d].clone();
+        for (set, positive) in [(&list.positive, true), (&list.negative, false)] {
+            for &i in set {
+                let mut path = base.clone();
+                path.push(DomainSide {
+                    fault: df.feature.clone(),
+                    positive,
+                });
+                paths[i] = path;
+            }
+        }
+    }
+    // An event that is in no list is an error. It is checked for the events on the path of the
+    // domain fault event itself. An event that an older domain fault event covers is not
+    // checked again.
+    for (&d, list) in &lists {
+        let HistoryEvent::DomainFault(df) = &history[d] else {
+            continue;
+        };
+        let before: BTreeSet<usize> = lists
+            .range(..d)
+            .flat_map(|(_, l)| l.covered.iter().copied())
+            .collect();
+        for (i, event) in history.iter().enumerate().take(d) {
+            let basement = matches!(event, HistoryEvent::Basement(_));
+            if !basement
+                && paths[i] == paths[d]
+                && !before.contains(&i)
+                && !list.covered.contains(&i)
+            {
+                let reason = format!(
+                    "the event '{}' is older than the domain fault event '{}' but is in no list",
+                    event_name_of(event).unwrap_or(""),
+                    df.feature
+                );
+                return Err(history_error(d, reason));
+            }
+        }
+    }
+    Ok(paths)
+}
+
+/// The domain path of each event, by history index. Outer domain fault first. An event in no
+/// list has the empty path. The history must be valid: `check_events` checks the lists.
+fn domain_paths(history: &[HistoryEvent]) -> Vec<Vec<DomainSide>> {
+    domain_paths_checked(history).unwrap_or_else(|_| vec![Vec::new(); history.len()])
+}
+
+/// True if the event path `e` is a prefix of the path `x`: the event acts on `x`.
+fn acts_on_path(e: &[DomainSide], x: &[DomainSide]) -> bool {
+    x.starts_with(e)
+}
+
+/// The name of the domain fault where the paths `a` and `b` split, if neither path is a prefix
+/// of the other.
+fn split_fault<'a>(a: &'a [DomainSide], b: &'a [DomainSide]) -> Option<&'a str> {
+    if acts_on_path(a, b) || acts_on_path(b, a) {
+        return None;
+    }
+    let k = a.iter().zip(b).take_while(|(x, y)| x == y).count();
+    a.get(k).map(|s| s.fault.as_str())
+}
+
+/// A fold event must not be younger than a domain fault event (FR-021).
+fn check_fold_events(history: &[HistoryEvent]) -> Result<(), ModelError> {
+    let first = history
+        .iter()
+        .position(|e| matches!(e, HistoryEvent::DomainFault(_)));
+    let Some(first) = first else {
+        return Ok(());
+    };
+    for (i, event) in history.iter().enumerate().skip(first + 1) {
+        if let HistoryEvent::Fold(f) = event {
+            let df = match &history[first] {
+                HistoryEvent::DomainFault(d) => d.feature.as_str(),
+                _ => "",
+            };
+            let reason = format!(
+                "the fold event '{}' is younger than the domain fault event '{df}'; the engine cannot fold a domain fault",
+                f.name
+            );
+            return Err(history_error(i, reason));
+        }
+    }
+    Ok(())
+}
+
 /// The result of step 1.
 struct Events {
     /// The index of each event name.
@@ -253,6 +520,7 @@ fn check_events(source: &HistoryRecipe, kept: Option<i64>) -> Result<Events, Mod
     let mut unit_names: BTreeSet<&str> = BTreeSet::new();
     let mut other_names: BTreeSet<&str> = BTreeSet::new();
     let mut fault_events: BTreeMap<&str, usize> = BTreeMap::new();
+    let mut domain_events: BTreeSet<&str> = BTreeSet::new();
     let mut basement = None;
     if !matches!(history.first(), Some(HistoryEvent::Basement(_))) {
         unit_names.insert(BASEMENT_NAME);
@@ -330,8 +598,30 @@ fn check_events(source: &HistoryRecipe, kept: Option<i64>) -> Result<Events, Mod
                 }
                 positions.entry(f.feature.clone()).or_insert(i);
             }
+            HistoryEvent::DomainFault(f) => {
+                let known = declared
+                    .iter()
+                    .any(|d| matches!(d, Feature::DomainFault(_)) && d.name() == f.feature);
+                if !known {
+                    let reason = format!(
+                        "the domain fault event names '{}', but the recipe declares no domain fault with this name",
+                        f.feature
+                    );
+                    return Err(history_error(i, reason));
+                }
+                if !domain_events.insert(&f.feature) {
+                    let reason = format!(
+                        "the domain fault '{}' has two domain fault events",
+                        f.feature
+                    );
+                    return Err(history_error(i, reason));
+                }
+                positions.entry(f.feature.clone()).or_insert(i);
+            }
         }
     }
+    domain_paths_checked(history)?;
+    check_fold_events(history)?;
     for (j, feature) in declared.iter().enumerate() {
         if !matches!(feature, Feature::Fault(_)) {
             continue;
@@ -345,7 +635,7 @@ fn check_events(source: &HistoryRecipe, kept: Option<i64>) -> Result<Events, Mod
                 ),
             });
         };
-        if !feature.cuts_and_regions().0.is_empty() {
+        if has_other_cut(feature, declared) {
             let reason = format!(
                 "the fault '{}' has a cut_by list, but the history derives it",
                 feature.name()
@@ -364,14 +654,45 @@ fn check_events(source: &HistoryRecipe, kept: Option<i64>) -> Result<Events, Mod
 struct RawGroup {
     /// The indexes in the history of the units, oldest first.
     units: Vec<usize>,
+    /// The domain path of the units.
+    path: Vec<DomainSide>,
     /// The unconformity below, and its type.
     below: Option<(String, ContactType)>,
     /// The unconformity above, and its type.
     above: Option<(String, ContactType)>,
 }
 
+/// True if the unit `u` starts a new group in the open group `group` with no contact: both
+/// group functions have explicit crops of one domain fault, and the crops keep opposite sides
+/// (plan D3, OP2 b).
+fn splits_by_crops(
+    history: &[HistoryEvent],
+    declared: &[Feature],
+    group: &RawGroup,
+    u: &UnitEvent,
+) -> bool {
+    let Some(block) = u.group.as_ref() else {
+        return false;
+    };
+    let open = group.units.iter().find_map(|&i| match &history[i] {
+        HistoryEvent::Unit(o) => o.group.as_ref(),
+        _ => None,
+    });
+    let Some(open) = open else {
+        return false;
+    };
+    let own = domain_crops(declared, block.feature.as_deref());
+    domain_crops(declared, open.feature.as_deref())
+        .iter()
+        .any(|(fault, keep)| own.iter().any(|(f, k)| f == fault && k != keep))
+}
+
 /// Step 2: split the units into groups.
-fn split_groups(history: &[HistoryEvent]) -> Result<Vec<RawGroup>, ModelError> {
+fn split_groups(
+    history: &[HistoryEvent],
+    declared: &[Feature],
+    paths: &[Vec<DomainSide>],
+) -> Result<Vec<RawGroup>, ModelError> {
     let mut groups: Vec<RawGroup> = Vec::new();
     let mut open = false;
     let mut pending: Option<usize> = None;
@@ -380,8 +701,18 @@ fn split_groups(history: &[HistoryEvent]) -> Result<Vec<RawGroup>, ModelError> {
         match event {
             HistoryEvent::Basement(_) => {}
             HistoryEvent::Unit(u) => {
+                // The end of a list ends a group. So does a crop of a domain fault on each side.
+                // A unit that is younger than the domain fault event that ended the lists does
+                // not end the group: the event lies between the units, and this is an error.
+                let splits = groups.last().filter(|_| open).is_some_and(|group| {
+                    let after_event = pending.is_some()
+                        && group.path.len() > paths[i].len()
+                        && group.path.starts_with(&paths[i]);
+                    !after_event
+                        && (group.path != paths[i] || splits_by_crops(history, declared, group, u))
+                });
                 match groups.last_mut() {
-                    Some(group) if open => {
+                    Some(group) if open && !splits => {
                         if let Some(p) = pending {
                             let before = match &history[group.units[group.units.len() - 1]] {
                                 HistoryEvent::Unit(b) => b.name.as_str(),
@@ -400,6 +731,7 @@ fn split_groups(history: &[HistoryEvent]) -> Result<Vec<RawGroup>, ModelError> {
                     _ => {
                         groups.push(RawGroup {
                             units: vec![i],
+                            path: paths[i].clone(),
                             below: last.map(|(_, c)| (c.name.clone(), c.kind)),
                             above: None,
                         });
@@ -430,7 +762,10 @@ fn split_groups(history: &[HistoryEvent]) -> Result<Vec<RawGroup>, ModelError> {
                 pending = None;
                 last = Some((i, c));
             }
-            HistoryEvent::Fault(_) | HistoryEvent::Fold(_) | HistoryEvent::Intrusion(_) => {
+            HistoryEvent::Fault(_)
+            | HistoryEvent::DomainFault(_)
+            | HistoryEvent::Fold(_)
+            | HistoryEvent::Intrusion(_) => {
                 if open && pending.is_none() {
                     pending = Some(i);
                 }
@@ -464,6 +799,8 @@ struct Planned<'a> {
     anchor: usize,
     /// The units, oldest first.
     units: Vec<(usize, &'a UnitEvent)>,
+    /// The domain path of the units.
+    path: Vec<DomainSide>,
     /// The unconformity below, and its type.
     below: Option<(String, ContactType)>,
     /// The unconformity above, and its type.
@@ -485,7 +822,11 @@ fn data_source_of(feature: &Feature) -> Option<&DataSource> {
 }
 
 /// Check that a declared feature can be the function of a group.
-fn check_group_function(feature: &Feature, anchor: usize) -> Result<(), ModelError> {
+fn check_group_function(
+    feature: &Feature,
+    declared: &[Feature],
+    anchor: usize,
+) -> Result<(), ModelError> {
     let name = feature.name();
     if !matches!(feature, Feature::Foliation(_) | Feature::FoldedFoliation(_)) {
         let reason = format!("the feature '{name}' is not a foliation or a folded foliation");
@@ -495,7 +836,7 @@ fn check_group_function(feature: &Feature, anchor: usize) -> Result<(), ModelErr
         Some("data_source")
     } else if !feature.faults_and_frame().0.is_empty() {
         Some("faults")
-    } else if !feature.cuts_and_regions().0.is_empty() {
+    } else if has_other_cut(feature, declared) {
         Some("cut_by")
     } else {
         None
@@ -566,7 +907,7 @@ fn plan_groups<'a>(
                     );
                     return Err(history_error(anchor, reason));
                 };
-                check_group_function(feature, anchor)?;
+                check_group_function(feature, declared, anchor)?;
                 if !used.insert(feature.name()) {
                     let reason = format!(
                         "the feature '{feature_name}' serves one group only, but the group '{name}' names it too"
@@ -602,6 +943,7 @@ fn plan_groups<'a>(
             base_value: block.and_then(|b| b.base_value).unwrap_or(0.0),
             anchor,
             units,
+            path: group.path,
             below: group.below,
             above: group.above,
             filter: block.and_then(|b| b.exclude.as_ref()),
@@ -865,6 +1207,7 @@ fn derive_group(
         function: group.function.clone(),
         declared: group.declared,
         units,
+        path: group.path.clone(),
         mode,
         forced,
         thicknesses,
@@ -925,6 +1268,7 @@ fn find_levels(history: &[HistoryEvent]) -> (Vec<Vec<String>>, BTreeMap<String, 
     for event in history {
         let name = match event {
             HistoryEvent::Fault(f) => Some(f.feature.as_str()),
+            HistoryEvent::DomainFault(f) => Some(f.feature.as_str()),
             HistoryEvent::Fold(f) => Some(f.name.as_str()),
             HistoryEvent::Intrusion(i) => Some(i.name.as_str()),
             _ => None,
@@ -968,18 +1312,20 @@ fn check_names(
     history: &[HistoryEvent],
     groups: &[HistoryGroup],
     faults: &BTreeSet<&str>,
+    paths: &[Vec<DomainSide>],
 ) -> Result<(), ModelError> {
     for (i, event) in history.iter().enumerate() {
         match event {
             HistoryEvent::Fault(f) => {
                 for name in f.acts_on.iter().flatten() {
-                    if !groups.iter().any(|g| &g.name == name) {
+                    let Some(group) = groups.iter().find(|g| &g.name == name) else {
                         let reason = format!(
                             "the fault '{}' acts on the group '{name}', which does not exist",
                             f.feature
                         );
                         return Err(history_error(i, reason));
-                    }
+                    };
+                    check_same_side(&paths[i], &group.path, name, &f.feature, i)?;
                 }
             }
             HistoryEvent::Unconformity(u) => {
@@ -991,6 +1337,12 @@ fn check_names(
                         );
                         return Err(history_error(i, reason));
                     }
+                    let at = history
+                        .iter()
+                        .position(|e| matches!(e, HistoryEvent::Fault(f) if f.feature == *name));
+                    if let Some(at) = at {
+                        check_same_side(&paths[i], &paths[at], name, &u.name, i)?;
+                    }
                 }
             }
             _ => {}
@@ -999,12 +1351,32 @@ fn check_names(
     Ok(())
 }
 
+/// Check that an event with the path `event` can act on the item with the path `item` (OP4).
+fn check_same_side(
+    event: &[DomainSide],
+    item: &[DomainSide],
+    name: &str,
+    owner: &str,
+    index: usize,
+) -> Result<(), ModelError> {
+    if acts_on_path(event, item) {
+        return Ok(());
+    }
+    let k = event.iter().zip(item).take_while(|(a, b)| a == b).count();
+    let fault = event.get(k).map_or("", |s| s.fault.as_str());
+    let reason = format!(
+        "the item '{name}' of '{owner}' is on the other side of the domain fault '{fault}'"
+    );
+    Err(history_error(index, reason))
+}
+
 /// Check that no fault abuts or splays from a fault of a later level, and that no fault
 /// displaces a fault of a later level (FR-015, spec 022 FR-009).
 fn check_levels(
     history: &[HistoryEvent],
     declared: &BTreeMap<&str, &FaultEntry>,
     level_of: &BTreeMap<String, usize>,
+    paths: &[Vec<DomainSide>],
 ) -> Result<(), ModelError> {
     for (i, event) in history.iter().enumerate() {
         let HistoryEvent::Fault(f) = event else {
@@ -1013,6 +1385,26 @@ fn check_levels(
         let Some(entry) = declared.get(f.feature.as_str()) else {
             continue;
         };
+        // A stated relation needs the two faults on one path (edge case of D3).
+        let related = entry
+            .abuts
+            .iter()
+            .flatten()
+            .map(|a| a.fault.as_str())
+            .chain(entry.splays.iter().flatten().map(String::as_str))
+            .chain(entry.faults.iter().flatten().map(String::as_str));
+        for other in related {
+            let at = history
+                .iter()
+                .position(|e| matches!(e, HistoryEvent::Fault(o) if o.feature == other));
+            if let Some(df) = at.and_then(|j| split_fault(&paths[i], &paths[j])) {
+                let reason = format!(
+                    "the faults '{}' and '{other}' are on the two sides of the domain fault '{df}'",
+                    f.feature
+                );
+                return Err(history_error(i, reason));
+            }
+        }
         let abuts = entry
             .abuts
             .iter()
@@ -1163,6 +1555,54 @@ impl CutBuilder<'_> {
     }
 }
 
+/// The crops of a feature on the path `path`: one entry for each step of the path, outer
+/// first. An explicit crop of the same domain fault in `explicit` replaces the derived entry.
+/// Each other explicit crop follows the derived entries.
+fn domain_crop_entries(path: &[DomainSide], explicit: &[CutEntry]) -> Vec<CutEntry> {
+    let mut crops: Vec<CutEntry> = path
+        .iter()
+        .map(|step| {
+            explicit
+                .iter()
+                .find(|c| c.feature == step.fault)
+                .cloned()
+                .unwrap_or_else(|| CutEntry {
+                    feature: step.fault.clone(),
+                    value: 0.0,
+                    keep: if step.positive {
+                        Keep::Above
+                    } else {
+                        Keep::Below
+                    },
+                })
+        })
+        .collect();
+    let others = explicit
+        .iter()
+        .filter(|c| !path.iter().any(|step| step.fault == c.feature));
+    crops.extend(others.cloned());
+    crops
+}
+
+/// The explicit crops of the declared feature `name`: its `cut_by` entries whose source is a
+/// declared domain fault.
+fn explicit_cuts(declared: &[Feature], name: &str) -> Vec<CutEntry> {
+    let Some(feature) = declared.iter().find(|f| f.name() == name) else {
+        return Vec::new();
+    };
+    feature
+        .cuts_and_regions()
+        .0
+        .iter()
+        .filter(|c| {
+            declared
+                .iter()
+                .any(|d| matches!(d, Feature::DomainFault(_)) && d.name() == c.feature)
+        })
+        .cloned()
+        .collect()
+}
+
 /// Steps 7 and 8: the relations that the history gives (plan D4).
 fn derive_relations(
     source: &HistoryRecipe,
@@ -1189,8 +1629,9 @@ fn derive_relations(
         })
         .collect();
     let fault_names: BTreeSet<&str> = fault_events.iter().map(|f| f.1).collect();
-    check_names(history, groups, &fault_names)?;
-    check_levels(history, &entries, &level_of)?;
+    let paths = domain_paths(history);
+    check_names(history, groups, &fault_names, &paths)?;
+    check_levels(history, &entries, &level_of, &paths)?;
     // `a` is restored before `b` when `a` displaces `b`, or `a` abuts or splays from `b`.
     let before = |a: &str, b: &str| {
         let displaces = entries
@@ -1213,13 +1654,16 @@ fn derive_relations(
             .iter()
             .filter(|(i, _, acts_on)| match acts_on {
                 Some(list) => list.contains(&group.name),
-                None => *i > last,
+                None => *i > last && acts_on_path(&paths[*i], &group.path),
             })
             .map(|&(i, name, _)| (name, i))
             .collect();
         let faults = restore_order(&acting, &before)?;
         let mut cuts: Vec<CutEntry> = Vec::new();
-        for contact in contacts.iter().filter(|c| c.pos > last) {
+        for contact in contacts
+            .iter()
+            .filter(|c| c.pos > last && acts_on_path(&paths[c.pos], &group.path))
+        {
             match (contact.kind, contact.above, contact.below) {
                 (ContactType::Erode, Some(a), _) => {
                     builder.cut(&group.function, &mut cuts, (a, 0), Keep::Below);
@@ -1241,6 +1685,10 @@ fn derive_relations(
             let top = builder.top(b);
             builder.cut(&group.function, &mut cuts, (b, top), Keep::Above);
         }
+        cuts.extend(domain_crop_entries(
+            &group.path,
+            &explicit_cuts(declared, &group.function),
+        ));
         lists.insert(group.function.clone(), (faults, cuts));
     }
     for &(pos, name, _) in &fault_events {
@@ -1248,13 +1696,48 @@ fn derive_relations(
         for contact in contacts.iter().filter(|c| c.kind == ContactType::Erode) {
             let truncated = match contact.truncates {
                 Some(list) => list.iter().any(|f| f == name),
-                None => contact.pos > pos,
+                None => contact.pos > pos && acts_on_path(&paths[contact.pos], &paths[pos]),
             };
             if let (true, Some(a)) = (truncated, contact.above) {
                 builder.cut(name, &mut cuts, (a, 0), Keep::Below);
             }
         }
+        cuts.extend(domain_crop_entries(
+            &paths[pos],
+            &explicit_cuts(declared, name),
+        ));
         lists.insert(name.to_string(), (Vec::new(), cuts));
+    }
+    // A domain fault is displaced by the younger faults on a prefix path, and truncated by the
+    // younger erodes on a prefix path.
+    for (pos, event) in history.iter().enumerate() {
+        let HistoryEvent::DomainFault(df) = event else {
+            continue;
+        };
+        let name = df.feature.as_str();
+        let acting: Vec<(&str, usize)> = fault_events
+            .iter()
+            .filter(|(i, _, acts_on)| {
+                *i > pos && acts_on.is_none() && acts_on_path(&paths[*i], &paths[pos])
+            })
+            .map(|&(i, n, _)| (n, i))
+            .collect();
+        let faults = restore_order(&acting, &before)?;
+        let mut cuts: Vec<CutEntry> = Vec::new();
+        for contact in contacts.iter().filter(|c| c.kind == ContactType::Erode) {
+            let truncated = match contact.truncates {
+                Some(list) => list.iter().any(|f| f == name),
+                None => contact.pos > pos && acts_on_path(&paths[contact.pos], &paths[pos]),
+            };
+            if let (true, Some(a)) = (truncated, contact.above) {
+                builder.cut(name, &mut cuts, (a, 0), Keep::Below);
+            }
+        }
+        cuts.extend(domain_crop_entries(
+            &paths[pos],
+            &explicit_cuts(declared, name),
+        ));
+        lists.insert(name.to_string(), (faults, cuts));
     }
     let mut unconformities: Vec<UnconformityEntry> = Vec::new();
     for contact in &contacts {
@@ -1386,12 +1869,13 @@ fn empty_folded_settings() -> FoldedFoliationSettings {
 ///
 /// `history` is the event list, `groups` and `spans` as in `derive_relations`. A fold
 /// event with a frame folds the function of each group whose span ends before the
-/// event. The feature keys win over the defaults of the event. Faults and fold frames
-/// are never folded.
+/// event on a prefix of its domain path. The feature keys win over the defaults of the event.
+/// Faults and fold frames are never folded.
 fn apply_fold_events(
     history: &[HistoryEvent],
     groups: &[HistoryGroup],
     spans: &[(usize, usize)],
+    paths: &[Vec<DomainSide>],
     features: &mut [Feature],
 ) -> Result<(), ModelError> {
     let frames: BTreeSet<String> = features
@@ -1417,8 +1901,10 @@ fn apply_fold_events(
     }
     for (g, group) in groups.iter().enumerate() {
         let last = spans.get(g).map_or(0, |s| s.1);
-        let events: Vec<&(usize, &str, Option<&FoldSettings>)> =
-            folds.iter().filter(|e| e.0 > last).collect();
+        let events: Vec<&(usize, &str, Option<&FoldSettings>)> = folds
+            .iter()
+            .filter(|e| e.0 > last && acts_on_path(&paths[e.0], &group.path))
+            .collect();
         let Some(&&(_, frame, settings)) = events.first() else {
             continue;
         };
@@ -1481,7 +1967,7 @@ fn event_name(history: &[HistoryEvent], index: usize) -> &str {
 
 /// Write the derived `faults` and `cut_by` lists into a feature.
 ///
-/// A fault gets its `cut_by` list only. A feature of another kind is not changed.
+/// A fault gets its `cut_by` list only. A domain fault keeps its own `faults` list. A feature of another kind is not changed.
 fn set_relations(feature: &mut Feature, faults: Vec<String>, cuts: Vec<CutEntry>) {
     let faults = (!faults.is_empty()).then_some(faults);
     let cuts = (!cuts.is_empty()).then_some(cuts);
@@ -1495,6 +1981,12 @@ fn set_relations(feature: &mut Feature, faults: Vec<String>, cuts: Vec<CutEntry>
             e.cut_by = cuts;
         }
         Feature::Fault(e) => e.cut_by = cuts,
+        Feature::DomainFault(e) => {
+            if e.faults.is_none() {
+                e.faults = faults;
+            }
+            e.cut_by = cuts;
+        }
         _ => {}
     }
 }
@@ -1523,7 +2015,8 @@ pub(crate) fn resolve_history_keeping(
 ) -> Result<Resolved, ModelError> {
     let events = check_events(source, kept)?;
     let declared = source.model.features.as_deref().unwrap_or(&[]);
-    let raw = split_groups(&source.model.history)?;
+    let paths = domain_paths(&source.model.history);
+    let raw = split_groups(&source.model.history, declared, &paths)?;
     let planned = plan_groups(&source.model.history, declared, raw)?;
     let basement_name = events.basement.as_ref().map(|b| b.name.as_str());
     let counts = count_observations(tables, &planned, basement_name);
@@ -1551,7 +2044,23 @@ pub(crate) fn resolve_history_keeping(
             set_relations(feature, faults, cuts);
         }
     }
-    apply_fold_events(&source.model.history, &groups, &spans, &mut features)?;
+    apply_fold_events(
+        &source.model.history,
+        &groups,
+        &spans,
+        &paths,
+        &mut features,
+    )?;
+    let domains: BTreeMap<String, Vec<DomainSide>> = source
+        .model
+        .history
+        .iter()
+        .enumerate()
+        .filter_map(|(i, e)| match e {
+            HistoryEvent::DomainFault(f) => Some((f.feature.clone(), paths[i].clone())),
+            _ => None,
+        })
+        .collect();
     let recipe = Recipe {
         model: ModelSection {
             bounding_box: source.model.bounding_box.clone(),
@@ -1579,6 +2088,7 @@ pub(crate) fn resolve_history_keeping(
             basement: events.basement,
             levels: relations.levels,
             positions: events.positions,
+            domains,
         },
         slots: relations.slots,
     })
@@ -2068,6 +2578,40 @@ mod tests {
             "model.history[0]",
             &["fol", "cut_by"],
         );
+    }
+
+    #[test]
+    fn resolve_free_domain_fault_keeps_the_explicit_crops() {
+        let domain = r#"{"kind":"domain_fault","name":"D"}"#;
+        let crop =
+            |keep: &str| format!(r#","cut_by":[{{"feature":"D","keep":"{keep}","value":0.0}}]"#);
+        let (above, below) = (crop("above"), crop("below"));
+        let (f1, f2) = (
+            foliation_feature("fol1", &above),
+            foliation_feature("fol2", &below),
+        );
+        let src = source(
+            &[
+                unit_group("a", Some(1.0), r#"{"feature":"fol1"}"#),
+                unconformity("u", "erode"),
+                unit_group("b", Some(1.0), r#"{"feature":"fol2"}"#),
+            ],
+            &[domain, &f1, &f2],
+        );
+        let r = ok(&src, &inside(&["a", "b"]));
+        let find = |name: &str| {
+            let features = r.recipe.model.features.as_deref().unwrap_or(&[]);
+            let feature = features.iter().find(|f| f.name() == name);
+            let cuts = feature.map(|f| f.cuts_and_regions().0.to_vec());
+            cuts.unwrap_or_default()
+        };
+        let has = |name: &str, keep: Keep| {
+            find(name)
+                .iter()
+                .any(|c| c.feature == "D" && c.keep == keep && c.value == 0.0)
+        };
+        assert!(has("fol1", Keep::Above));
+        assert!(has("fol2", Keep::Below));
     }
 
     #[test]

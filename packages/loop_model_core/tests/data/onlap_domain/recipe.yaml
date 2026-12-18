@@ -1,0 +1,89 @@
+model:
+  bounding_box:
+    local_origin: [0.0, 0.0, -1000.0]
+    local_rotation:
+    - [1.0, 0.0, 0.0]
+    - [0.0, 1.0, 0.0]
+    - [0.0, 0.0, 1.0]
+    maximum: [1000.0, 1000.0, 0.0]
+    nsteps: [22, 22, 22]
+    origin: [0.0, 0.0, -1000.0]
+  data_source: {kind: reference, path: data.csv}
+  features:
+  - cut_by: []
+    faults: []
+    kind: domain_fault
+    name: domain_surface
+    regions: []
+    settings: {cpw: 1.0, interpolatortype: FDI, nelements: 3000, npw: 1.0, 
+        regularisation: 1.0}
+  - abuts: []
+    cut_by:
+    - {feature: domain_surface, keep: below, value: 0.0}
+    displacement: 40.0
+    faults: []
+    geometry_updates: []
+    kind: fault
+    name: fault_0
+    profile: {type: BaseFault}
+    regions: []
+    settings: {fault_buffer: 0.2, fault_dip: 90, fault_dip_anisotropy: 0.0, 
+        fault_trace_anisotropy: 0.0, force_mesh_geometry: false, 
+        interpolatortype: FDI, nelements: 3000, points: false}
+    splays: []
+    steps: 10
+  - cut_by:
+    - {feature: domain_surface, keep: below, value: 0.0}
+    faults: [fault_0]
+    kind: foliation
+    name: group_0
+    regions: []
+    settings: {cpw: 1.0, interpolatortype: FDI, nelements: 3000, npw: 1.0, 
+        regularisation: 1.0, tol: 1.0000000000000001e-07}
+  - cut_by:
+    - {feature: domain_surface, keep: below, value: 0.0}
+    - {feature: group_0, keep: below, value: 100.0}
+    faults: [fault_0]
+    kind: foliation
+    name: group_1
+    regions: []
+    settings: {cpw: 1.0, interpolatortype: FDI, nelements: 3000, npw: 1.0, 
+        regularisation: 1.0, tol: 1.0000000000000001e-07}
+  position_tolerance: null
+  stratigraphic_column:
+    elements:
+    - colour: [0.8188727570196802, 0.6400935884939675, 0.10373670692610881]
+      id: 0
+      max_value: 1500.0
+      min_value: -175.0
+      name: unit_1_high
+      thickness: 1675.0
+      uuid: 797ea91e-35e2-44d7-8732-d545fe1df742
+    - colour: [0.6782929544342147, 0.4359168850867192, 0.20638866649078358]
+      id: 1
+      max_value: -175.0
+      min_value: -1500.0
+      name: unit_1_low
+      thickness: 1325.0
+      uuid: 9d91ec60-e159-417d-a350-825c3fc072f3
+    - {name: unconformity_1, unconformity_type: erode, uuid: 
+        ed5fc878-e6f0-4d8e-b4ee-aa2dceb52e2c}
+    - colour: [0.5259081689720885, 0.3552733389367775, 0.5398210416583872]
+      id: 2
+      max_value: 1500.0
+      min_value: 50.0
+      name: unit_0_high
+      thickness: 1450.0
+      uuid: fdf2897a-8c9f-4360-b449-870be394e7a9
+    - colour: [0.4462158610614503, 0.08895212719322176, 0.24954026291175757]
+      id: 3
+      max_value: 50.0
+      min_value: -1500.0
+      name: unit_0_low
+      thickness: 1550.0
+      uuid: ebce885f-58fa-4bac-b4ec-eefaa556c49e
+    group_mapping: {Group_0: group_0, Group_1: group_1}
+  unconformities:
+  - {feature: group_0, type: onlap, value: 100.0}
+schema: LoopStructural.GeologicalModelRecipe
+version: 2

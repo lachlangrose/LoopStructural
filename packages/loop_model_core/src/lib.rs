@@ -34,6 +34,8 @@ pub mod observations;
 #[cfg(feature = "recipe")]
 pub mod recipe;
 #[cfg(feature = "recipe")]
+mod region_frame;
+#[cfg(feature = "recipe")]
 pub mod relations;
 #[cfg(feature = "recipe")]
 mod save;

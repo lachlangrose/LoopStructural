@@ -14,12 +14,13 @@ use crate::error::ModelError;
 use crate::fault::FaultChain;
 use crate::fold_fit::pairwise_sum;
 use crate::model::build::{
-    FaultShell, Job, MeshJob, MeshWeights, Orthogonal, Reference, Table, Target,
+    Equality, FaultShell, Job, MeshJob, MeshWeights, Orthogonal, Reference, Table, Target,
 };
 use crate::recipe::{FaultEntry, FaultSettings, Feature, InterpolatorType, ScalarOrVec3};
 use loop_common_core::grid::StructuredGrid3D;
 use loop_common_core::mesh::Order;
 use loop_common_core::transform::RigidTransform;
+use std::collections::HashMap;
 
 /// The geometry of a fault: the center, the directions and the axis lengths.
 #[derive(Debug, Clone, PartialEq)]
@@ -590,6 +591,9 @@ fn invalid_setting(fault: &str, reason: String) -> ModelError {
     }
 }
 
+/// The weight of the equality rows of a splay fault. Python: `EQUALITY_WEIGHT`.
+const SPLAY_WEIGHT: f64 = 100.0;
+
 /// Return the instructions of a fault and the number of excluded data rows.
 ///
 /// `index` is the index of the fault in the chain.
@@ -597,8 +601,9 @@ fn invalid_setting(fault: &str, reason: String) -> ModelError {
 /// `faults` is the chain and the chain indices of the closure of the `faults`
 /// list of the fault, in restore order, without the faults with displacement 0.
 /// With faults, the `order` and `vector_order` of each job and the `cutters` of
-/// the shell are these indices. The geometry comes from the data before the
-/// restore. The data rows stay raw: `build_features` restores them.
+/// the shell are these indices. `hosts` has the chain index of each built fault. The splay
+/// entries of the fault use it to find its main faults. The geometry comes from the data before
+/// the restore. The data rows stay raw: `build_features` restores them.
 ///
 /// A name that the recipe does not have gives
 /// `UnknownFeature`. A feature that is not a fault gives `UnsupportedEvents`. A setting or a
@@ -608,6 +613,7 @@ pub(crate) fn fault_instructions(
     fault: &str,
     index: usize,
     faults: Option<(&FaultChain, &[usize])>,
+    hosts: &HashMap<String, usize>,
 ) -> Result<(FaultInstructions, usize), ModelError> {
     let restore: Vec<usize> = faults.map_or_else(Vec::new, |(_chain, order)| order.to_vec());
     let model = &def.recipe().model;
@@ -714,6 +720,48 @@ pub(crate) fn fault_instructions(
         ),
         _ => (raw, Vec::new()),
     };
+
+    // One equality entry for each main fault of the splay fault.
+    let mut equality = Vec::new();
+    for m in entry.splays.iter().flatten() {
+        let Some(&host) = hosts.get(m) else {
+            return Err(error(format!("fault {m} is not built; call update")));
+        };
+        let main_entry = model
+            .features
+            .iter()
+            .flatten()
+            .find_map(|f| match f {
+                Feature::Fault(e) if e.name == *m => Some(e),
+                _ => None,
+            })
+            .ok_or_else(|| ModelError::UnknownFeature { name: m.clone() })?;
+        let main = fault_geometry(def, main_entry)?.0;
+        let (Some(main_major), Some(splay_major)) = (main.major_axis, geometry.major_axis) else {
+            return Err(error(format!(
+                "the splay fault {fault} or its main fault {m} has no major axis"
+            )));
+        };
+        let (x, y, z) = (column(&data, "X"), column(&data, "Y"), column(&data, "Z"));
+        let (coord, val) = (column(&data, "coord"), column(&data, "val"));
+        let surface_points = (0..data.rows)
+            .filter(|&r| {
+                coord[r] == 0.0
+                    && val[r] == 0.0
+                    && x[r].is_finite()
+                    && y[r].is_finite()
+                    && z[r].is_finite()
+            })
+            .map(|r| [x[r], y[r], z[r]])
+            .collect();
+        equality.push(Equality {
+            host,
+            host_name: m.clone(),
+            scale: main_major / splay_major,
+            weight: SPLAY_WEIGHT,
+            surface_points,
+        });
+    }
 
     let bbox = &model.bounding_box;
     let frame = RigidTransform::from_optional(bbox.local_origin, bbox.local_rotation)?;
@@ -915,7 +963,11 @@ pub(crate) fn fault_instructions(
             data: table,
             inputs,
             orthogonal,
-            equality: Vec::new(),
+            equality: if c == 0 {
+                std::mem::take(&mut equality)
+            } else {
+                Vec::new()
+            },
             warm_start: false,
             feature: None,
             mesh,

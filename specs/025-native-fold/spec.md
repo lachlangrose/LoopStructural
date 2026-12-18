@@ -136,6 +136,8 @@ analytic measure and the Python reference.
    (FR-018).
 10. **Given** a group that is older than two history fold events, **when** the
     recipe is loaded, **then** an error names the group and both events.
+    [Amended by spec 026 (cascade), 2026-12-17: a fold event in the other list of a
+    domain fault event does not count (spec 026).]
 
 ### User story 2: Fit or supply the rotation profiles (priority: P1)
 
@@ -287,6 +289,8 @@ A user saves a built folded model and loads it again without a solve or a fit.
 - A group that is older than two history fold events: an error at load that
   names the group and both events, and asks for an explicit `fold_frame` key.
   Refolding by position is out of scope; use a folded fold frame.
+  [Amended by spec 026 (cascade), 2026-12-17: a fold event in the other list of a domain
+  fault event does not count for this error.]
 - A profile type that is not built in (a Python function): an error that names
   the feature and the profile.
 
@@ -352,6 +356,12 @@ A user saves a built folded model and loads it again without a solve or a fit.
   It MUST NOT fold faults or fold frames by position. The `fold_frame` key and
   the fold settings of a feature MUST override the defaults of the event. This
   is new behaviour: Python has no history fold event.
+  [Amended by spec 026 (cascade), 2026-12-17: a history fold event in one list of a domain
+  fault event folds only the groups of that list. Each history fold event that
+  is younger than a domain fault event is a load error that names the fold
+  event and the domain fault, until a later spec adds the fold of a fault
+  frame. A `fold_frame` key on a feature stays allowed. Spec 026 FR-021 has
+  the task.]
 - **FR-019** (story 1): A foliation with a `fold` block MUST be
   built as a folded foliation. A foliation with a `frame` block stays blocked
   (out of scope).

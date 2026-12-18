@@ -234,12 +234,13 @@ fn us1_the_report_counts_each_excluded_row_of_a_feature() {
 
 #[test]
 fn us1_a_fault_blocks_its_foliation_and_the_report_names_both() {
-    // A fault is blocked only if it has a link (spec 019). "f" has a link to "g". So "f" and
-    // "g" are blocked, and the foliation that lists "f" is blocked.
-    let linked = fault_with("f", r#","splays":["g"]"#);
+    // A fault is blocked only if it has a link. "f" has a link to the fold frame "g", which
+    // cannot be a region source. So "f" is blocked, and the foliation that lists "f" is blocked.
+    let linked = fault_with("f", r#","regions":[{"kind":"positive","feature":"g"}]"#);
     let features = [
         linked,
-        fault("g"),
+        r#"{"kind":"fold_frame","name":"g","regions":[{"kind":"positive","feature":"clean"}]}"#
+            .to_string(),
         flat("faulted", 0.0, r#","faults":["f"]"#, false),
         flat("clean", 0.0, "", false),
     ];
@@ -247,7 +248,7 @@ fn us1_a_fault_blocks_its_foliation_and_the_report_names_both() {
 
     let report = engine.update().expect("update");
     assert_eq!(report.built, names(&["clean"]));
-    assert_eq!(report.blocked, names(&["faulted"]));
+    assert_eq!(sorted(report.blocked), names(&["faulted", "g"]));
     assert_eq!(sorted(report.not_built_events), names(&["f", "g"]));
     assert_flat(&engine, "clean", 0.0);
     assert!(
@@ -830,7 +831,13 @@ fn us2_the_points_of_a_blocked_group_function_have_no_id() {
         ERODE.to_string(),
         unit("young", 10, &group_of("B")),
     ];
-    let features = [declared("A"), declared("B"), flat("C", 250.0, "", false)];
+    // "Q" has a `frame` block, so it is blocked from the start.
+    let features = [
+        declared("A"),
+        declared("B"),
+        flat("C", 250.0, "", false),
+        flat("Q", 0.0, r#","frame":{}"#, false),
+    ];
     let mut rows = flat_rows("old", 0.0);
     rows.extend(flat_rows("young", 500.0));
     let mut engine = built(&with_history(&features, &events, &rows));
@@ -838,11 +845,12 @@ fn us2_the_points_of_a_blocked_group_function_have_no_id() {
     assert_eq!(engine.evaluate_ids(&points).expect("ids"), vec![1, 10]);
     let (b, c) = (bits(&engine, "B"), bits(&engine, "C"));
 
-    // A region blocks only its target. It makes no unconformity.
+    // Spec 026: a region entry is not a reason by itself, but a blocked source blocks the
+    // holder. The region of "A" on the blocked "Q" blocks only "A". It makes no unconformity.
     let region = Relationship::Region {
         target: "A".to_string(),
         entry: RegionEntry {
-            feature: Some("C".to_string()),
+            feature: Some("Q".to_string()),
             kind: RegionKind::Positive,
             point: None,
             vector: None,
@@ -851,7 +859,7 @@ fn us2_the_points_of_a_blocked_group_function_have_no_id() {
     apply(&mut engine, [Edit::AddRelationship(region)]);
     let report = engine.update().expect("update");
     assert!(report.built.is_empty(), "built: {:?}", report.built);
-    assert_eq!(report.blocked, names(&["A"]));
+    assert_eq!(sorted(report.blocked), names(&["A", "Q"]));
     assert!(report.not_built_events.is_empty());
     match engine.evaluate_ids(&points) {
         Err(ModelError::Blocked { features }) => assert_eq!(features, names(&["A"])),

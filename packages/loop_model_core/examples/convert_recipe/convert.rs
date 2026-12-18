@@ -154,7 +154,8 @@ pub fn convert(v2_text: &str, json: bool, folder: Option<&Path>) -> Result<Conve
     let entries = model.unconformities.clone().unwrap_or_default();
     let column_groups = column_groups(&model.stratigraphic_column, &features, &mut notes)?;
     let ordered = age_order(column_groups, &features)?;
-    let (kept, basement) = keep_groups(ordered, &entries, &mut notes);
+    let domains = domain_fault_names(&features);
+    let (kept, basement) = keep_groups(ordered, &entries, &features, &domains, &mut notes);
 
     // The version 2 faults of each kept group, before the declared features change.
     let group_faults: Vec<Vec<String>> = kept
@@ -166,32 +167,71 @@ pub fn convert(v2_text: &str, json: bool, folder: Option<&Path>) -> Result<Conve
         .iter()
         .flatten()
         .filter(|f| matches!(f, Feature::Fault(_)))
-        .map(|f| (feature_name(f).to_string(), cuts_of(f).to_vec()))
+        .map(|f| {
+            // A domain crop is not a cut that an erode gives. The declared fault keeps it.
+            let cuts = cuts_of(f)
+                .iter()
+                .filter(|c| !domains.contains(&c.feature))
+                .cloned()
+                .collect();
+            (feature_name(f).to_string(), cuts)
+        })
         .collect();
 
     // Rule R2: the declared features. A group that stays a group of a foliation has no
-    // declared feature. Its group block holds the settings.
+    // declared feature, unless it has domain crops. Its group block holds the settings.
+    // A group function that has domain crops stays a declared feature with its settings
+    // and only its domain crops. The group block names it.
     let kept_names: BTreeSet<&str> = kept.iter().map(|g| g.feature.as_str()).collect();
-    features
-        .retain(|f| !(matches!(f, Feature::Foliation(_)) && kept_names.contains(feature_name(f))));
+    features.retain(|f| {
+        !(matches!(f, Feature::Foliation(_))
+            && kept_names.contains(feature_name(f))
+            && domain_crops_of(f, &domains).is_empty())
+    });
     for feature in &mut features {
         let name = feature_name(feature).to_string();
         if kept_names.contains(name.as_str()) {
             // The history gives the faults and the cuts of a group function.
+            let crops = domain_crops_of(feature, &domains);
+            if !crops.is_empty() {
+                notes.push(format!(
+                    "the group function {name} keeps its domain crops: {}",
+                    crop_text(&crops)
+                ));
+            }
+            let crops = (!crops.is_empty()).then_some(crops);
+            if let Feature::Foliation(e) = feature {
+                e.cut_by = crops.clone();
+                e.faults = None;
+            }
             if let Feature::FoldedFoliation(e) = feature {
                 if e.data_source.is_some() {
                     return Err(format!(
                         "the group function {name} has a data_source key: the converter does not move it"
                     ));
                 }
-                e.cut_by = None;
+                e.cut_by = crops;
                 e.faults = None;
             }
             continue;
         }
         if let Feature::Fault(e) = feature {
-            // The history derives the cuts of a fault (rule R7).
-            e.cut_by = None;
+            // The history derives the cuts of a fault (rule R7). The fault keeps its
+            // domain crops.
+            let crops: Vec<CutEntry> = e
+                .cut_by
+                .iter()
+                .flatten()
+                .filter(|c| domains.contains(&c.feature))
+                .cloned()
+                .collect();
+            if !crops.is_empty() {
+                notes.push(format!(
+                    "the fault {name} keeps its domain crops: {}",
+                    crop_text(&crops)
+                ));
+            }
+            e.cut_by = (!crops.is_empty()).then_some(crops);
         }
         if let Some(entry) = entries.iter().find(|e| e.feature == name) {
             let cut = CutEntry {
@@ -351,7 +391,7 @@ pub fn convert(v2_text: &str, json: bool, folder: Option<&Path>) -> Result<Conve
                 truncates,
             }));
         }
-        let (block_feature, block_settings) = block_keys(&model, &group.feature);
+        let (block_feature, block_settings) = block_keys(&model, &group.feature, &domains);
         for (i, unit) in group.units.iter().enumerate() {
             history.push(HistoryEvent::Unit(UnitEvent {
                 name: unit.name.clone(),
@@ -645,18 +685,53 @@ fn cuts_of(feature: &Feature) -> &[CutEntry] {
     list.as_deref().unwrap_or_default()
 }
 
+/// The names of the domain faults of the features.
+fn domain_fault_names(features: &[Feature]) -> BTreeSet<String> {
+    features
+        .iter()
+        .filter(|f| matches!(f, Feature::DomainFault(_)))
+        .map(|f| feature_name(f).to_string())
+        .collect()
+}
+
+/// The `cut_by` entries of a feature whose source is a domain fault (the domain crops).
+fn domain_crops_of(feature: &Feature, domains: &BTreeSet<String>) -> Vec<CutEntry> {
+    cuts_of(feature)
+        .iter()
+        .filter(|c| domains.contains(&c.feature))
+        .cloned()
+        .collect()
+}
+
+/// The text of domain crops for a note.
+fn crop_text(crops: &[CutEntry]) -> String {
+    let items: Vec<String> = crops
+        .iter()
+        .map(|c| format!("{} keep {:?}", c.feature, c.keep))
+        .collect();
+    items.join(", ")
+}
+
 /// The `feature` key and the `settings` key of the group block of a group feature.
 /// A foliation gives the settings. A folded foliation gives its name.
+/// A group function with domain crops is a declared feature: the block names it.
 fn block_keys(
     model: &ModelSection,
     name: &str,
+    domains: &BTreeSet<String>,
 ) -> (
     Option<String>,
     Option<loop_model_core::recipe::ScalarSettings>,
 ) {
     for feature in model.features.iter().flatten() {
         match feature {
-            Feature::Foliation(e) if e.name == name => return (None, e.settings.clone()),
+            Feature::Foliation(e) if e.name == name => {
+                return if domain_crops_of(feature, domains).is_empty() {
+                    (None, e.settings.clone())
+                } else {
+                    (Some(name.to_string()), None)
+                };
+            }
             Feature::FoldedFoliation(e) if e.name == name => {
                 return (Some(name.to_string()), None);
             }
@@ -766,6 +841,8 @@ fn age_order(groups: Vec<ColumnGroup>, features: &[Feature]) -> Result<Vec<Colum
 fn keep_groups(
     ordered: Vec<ColumnGroup>,
     entries: &[UnconformityEntry],
+    features: &[Feature],
+    domains: &BTreeSet<String>,
     notes: &mut Vec<String>,
 ) -> (Vec<KeptGroup>, Option<UnitEntry>) {
     let mut kept: Vec<KeptGroup> = Vec::new();
@@ -794,6 +871,14 @@ fn keep_groups(
                     Some(ContactType::Erode)
                 } else if entry_of(&below.feature, UnconformityType::Onlap).is_some() {
                     Some(ContactType::Onlap)
+                } else if opposite_crops(features, domains, &group.feature, &below.feature) {
+                    // Two groups that one domain fault crops on opposite sides stay two
+                    // groups. The history has no unconformity event between them.
+                    notes.push(format!(
+                        "group {} has no unconformity to the group below: it stays a group because both groups have domain crops of one domain fault with opposite keep",
+                        group.feature
+                    ));
+                    None
                 } else {
                     let names: Vec<&str> = group.units.iter().map(|u| u.name.as_str()).collect();
                     notes.push(format!(
@@ -874,6 +959,25 @@ fn keep_groups(
         ));
     }
     (kept, basement)
+}
+
+/// True if the two group functions have domain crops of one domain fault with opposite `keep`.
+fn opposite_crops(
+    features: &[Feature],
+    domains: &BTreeSet<String>,
+    first: &str,
+    second: &str,
+) -> bool {
+    let crops = |name: &str| {
+        features
+            .iter()
+            .find(|f| feature_name(f) == name)
+            .map(|f| domain_crops_of(f, domains))
+            .unwrap_or_default()
+    };
+    let (a, b) = (crops(first), crops(second));
+    a.iter()
+        .any(|x| b.iter().any(|y| x.feature == y.feature && x.keep != y.keep))
 }
 
 /// Rule R5: `max_value - max(min_value, base_value)` if the result is finite.

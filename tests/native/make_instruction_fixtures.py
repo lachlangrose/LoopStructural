@@ -34,7 +34,7 @@ makes the fault jobs with ``make_fault_jobs`` (no solve). The keys are:
   The ``settings`` of a job also hold ``rtol`` and ``atol`` of the recipe
   ``solver_kwargs``. The Python native jobs drop them.
 
-The script also writes 6 files of ``EXTRA_CASES`` for the cases that no golden recipe
+The script also writes 7 files of ``EXTRA_CASES`` for the cases that no golden recipe
 gives (SC-004, SC-009):
 
 - ``ex_fault_3_drag_displacement__profile.json``: ``feature``, ``displacement``, the
@@ -51,6 +51,8 @@ gives (SC-004, SC-009):
 - ``ex_fault_4_minor_axis_3__updates.json``: ``updates`` (minor axis and centre),
   ``recipe`` (all derived geometry items as settings, the 2 new values, anisotropy 0,
   no update) and the content of a fault file of that recipe.
+- ``onlap_domain__domain_surface.json``: the job of the domain fault ``domain_surface`` of
+  the model ``onlap_domain`` (``tests/fault_evaluation/models.py``, no solve).
 - ``inline_fault_points_pitch.json`` and ``inline_fault_force_mesh.json``: ``recipe``
   (with inline data) and the content of a fault file. They use ``points: true`` with
   ``fault_pitch``, and ``force_mesh_geometry: true``.
@@ -79,6 +81,7 @@ Run it from the repository root:
 
 from __future__ import annotations
 
+import importlib.util
 import json
 import math
 import pathlib
@@ -86,6 +89,7 @@ import sys
 
 import numpy as np
 import pandas as pd
+from loop_interpolation._discrete_interpolator import EQUALITY_WEIGHT
 
 from LoopStructural.modelling.core import _native_build
 from LoopStructural.modelling.core._recipe_io import (
@@ -103,6 +107,7 @@ OUT = ROOT / "packages" / "loop_model_core" / "tests" / "data" / "instructions"
 # Name of the case folder -> name of the foliation.
 CASES = {
     "an_dipping_plane": "strati",
+    "an_domain_fault": "dfault",
     "an_flat_layers": "strati",
     "ex_advanced_1_map_foliation": "supergroup_0",
     "ex_advanced_3_local_weights_a": "strati",
@@ -140,6 +145,7 @@ FAULT_CASES = {
     "ex_basic_7_fault_parameters_c": ["fault"],
     "ex_basic_7_fault_parameters_d": ["fault"],
     "ex_fault_2_fault_network": ["fault_1", "fault_2"],
+    "an_fault_splay": ["fault_a", "fault_b"],
 }
 #: Name of the case folder -> names of the foliations that have faults.
 FAULTED_CASES = {
@@ -165,6 +171,7 @@ EXTRA_CASES = (
     "ex_fault_4_minor_axis_3__updates",
     "inline_fault_points_pitch",
     "inline_fault_force_mesh",
+    "onlap_domain__domain_surface",
 )
 NAMES = sorted(
     [*CASES, *EXTRA_CASES, "rotated_box"]
@@ -447,7 +454,13 @@ def _fault_reference(model: GeologicalModel, fault: str) -> dict:
     if scaled:
         table = builder.builders[0].data
         table[["nx", "ny", "nz"]] = table[["nx", "ny", "nz"]] * 4
-    shell, jobs = _native_build.make_fault_jobs(feature, None, model.feature_name_index[fault])
+    pending = {
+        id(host): (host, model.feature_name_index[host.name])
+        for host, _, _ in builder.builders[0]._equality_constraints.values()
+    }
+    shell, jobs = _native_build.make_fault_jobs(
+        feature, None, model.feature_name_index[fault], pending or None
+    )
     files = []
     for coordinate, job in enumerate(jobs):
         content = _content(job, job["name"])
@@ -487,6 +500,59 @@ def _fault_reference(model: GeologicalModel, fault: str) -> dict:
     )
 
 
+def _splay_reference(case: str, fault: str) -> list:
+    """Make the splay references of one fault with Python.
+
+    The model has the fields of its faults from the fields file. For each equality
+    constraint (splay) of the first builder of the fault, the item holds the data
+    that the splay region uses and the values of the equality rows.
+
+    Parameters
+    ----------
+    case : str
+        Name of the case folder.
+    fault : str
+        Name of the fault.
+
+    Returns
+    -------
+    list of dict
+        One item for each splay, with the keys ``host`` (name of the host fault),
+        ``scale``, ``weight``, ``surface_points`` (the value-0 points of the data),
+        ``junction`` (the value of the extension field at the surface point nearest
+        to the surface), ``low_side`` (true if the median of the extension field is
+        more than the junction), ``region_nodes`` (indices of the world nodes in the
+        splay region) and ``values`` (the host values at those nodes, times the
+        scale). A NaN value is ``None``, because the JSON file has no NaN.
+    """
+    model = _faulted_model(case)
+    builder = model[fault].builder.builders[0]
+    interpolator = builder.interpolator
+    nodes = interpolator.local_to_world_points(interpolator.support.nodes)
+    items = []
+    for host, region, scale in builder._equality_constraints.values():
+        rows = builder.data[["X", "Y", "Z", "val"]].to_numpy(float)
+        pts = rows[rows[:, 3] == 0, :3]
+        ext = host[2].evaluate_value(pts)
+        surf = host[0].evaluate_value(pts)
+        junction = ext[np.nanargmin(np.abs(surf))]
+        region_nodes = np.flatnonzero(np.asarray(region(nodes), dtype=bool))
+        values = np.asarray(host.evaluate_value(nodes[region_nodes]), dtype=float) * scale
+        items.append(
+            {
+                "host": host.name,
+                "scale": float(scale),
+                "weight": float(EQUALITY_WEIGHT),
+                "surface_points": pts,
+                "junction": float(junction),
+                "low_side": bool(np.nanmedian(ext) > junction),
+                "region_nodes": region_nodes,
+                "values": [None if math.isnan(v) else v for v in values.tolist()],
+            }
+        )
+    return items
+
+
 def build_fault_case(name: str, fault: str) -> dict:
     """Make the reference jobs of one fault of a golden case.
 
@@ -502,7 +568,9 @@ def build_fault_case(name: str, fault: str) -> dict:
     dict
         The content of the JSON file.
     """
-    return _fault_reference(_load(name), fault)
+    content = _fault_reference(_load(name), fault)
+    splay = _splay_reference(name, fault)
+    return {**content, "splay": _plain(splay)} if splay else content
 
 
 def _field_builders(model: GeologicalModel, faults: list) -> dict:
@@ -848,6 +916,23 @@ def build_updates_case() -> dict:
     return {"case": case, "updates": updates, **_inline_case(case, "fault", settings)}
 
 
+def build_onlap_domain_case() -> dict:
+    """Make the reference job of the domain fault of the model ``onlap_domain``.
+
+    The model comes from ``tests/fault_evaluation/models.py``. It is not solved.
+
+    Returns
+    -------
+    dict
+        The content of the JSON file.
+    """
+    path = ROOT / "tests" / "fault_evaluation" / "models.py"
+    spec = importlib.util.spec_from_file_location("fault_evaluation_models", path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return _reference(module.build_model("onlap_domain"), "domain_surface")
+
+
 def build_extra(name: str) -> dict:
     """Make the content of one file of ``EXTRA_CASES``.
 
@@ -872,6 +957,8 @@ def build_extra(name: str) -> dict:
     if name == "inline_fault_points_pitch":
         settings = {"points": True, "fault_pitch": 60.0, "fault_slip_vector": None}
         return _inline_case("an_fault_throw", "fault", settings)
+    if name == "onlap_domain__domain_surface":
+        return build_onlap_domain_case()
     return _inline_case("an_fault_throw", "fault", {"force_mesh_geometry": True})
 
 

@@ -548,14 +548,15 @@ fn us1_a_p2_base_cuts_a_pli_foliation() {
 
 #[test]
 fn us1_a_blocked_base_blocks_a_chain_of_2_cuts() {
-    // The fault "f" has a link to "g", so it is blocked. It blocks "base". "base" cuts "m",
+    // The fault "f" has a link to the fold frame "g", so it is blocked. It blocks "base". "base" cuts "m",
     // and "m" cuts "n". "ok" has a cut from a foliation that is not blocked.
     let on_base = cut_by(&[("base", "below", 500.0)]);
     let on_m = cut_by(&[("m", "below", 500.0)]);
     let on_free = cut_by(&[("free", "below", 500.0)]);
     let features = [
-        fault_with("f", r#","splays":["g"]"#),
-        fault("g"),
+        fault_with("f", r#","regions":[{"kind":"positive","feature":"g"}]"#),
+        r#"{"kind":"fold_frame","name":"g","regions":[{"kind":"positive","feature":"free"}]}"#
+            .to_string(),
         // The sources come last. Thus one pass of the blocked rule is not sufficient.
         flat("n", 0.0, &on_m),
         flat("m", 0.0, &on_base),
@@ -564,10 +565,10 @@ fn us1_a_blocked_base_blocks_a_chain_of_2_cuts() {
         flat("ok", 0.0, &on_free),
     ];
     let text = with_unconformities(&recipe_text_raw(&features), &[("base", "erosional", 500.0)]);
-    let mut engine = engine(&with_history(&text, fault_events(&["f", "g"])));
+    let mut engine = engine(&with_history(&text, fault_events(&["f"])));
 
     let report = engine.update().expect("update");
-    assert_eq!(sorted(report.blocked), names(&["base", "m", "n"]));
+    assert_eq!(sorted(report.blocked), names(&["base", "g", "m", "n"]));
     assert_eq!(sorted(report.built), names(&["free", "ok"]));
     assert_extent(&engine, "ok", 0.0, |z| z <= 500.0);
 }
@@ -643,16 +644,22 @@ fn us1_a_cut_of_a_fault_stays_an_unsupported_event() {
     let rows = [flat_rows("b1", 0.0), flat_rows("c1", 0.0)].concat();
     let events = serde_json::json!([
         unit_event("b1", 1, 500.0, Some(("base", 0.0))),
-        {"kind": "fault", "feature": "g", "acts_on": []},
         {"kind": "fault", "feature": "f", "acts_on": []},
         {"kind": "unconformity", "name": "unc", "type": "erode", "truncates": ["f"]},
         unit_event("c1", 2, 100.0, Some(("cover", 500.0))),
     ]);
-    let features = [fault_with("f", r#","splays":["g"]"#), fault("g")];
+    let features = [
+        fault_with("f", r#","regions":[{"kind":"positive","feature":"g"}]"#),
+        r#"{"kind":"fold_frame","name":"g","regions":[{"kind":"positive","feature":"base"}]}"#
+            .to_string(),
+    ];
     let text = with_table(&recipe_text_raw(&features), rows);
-    let (engine, report) = built(&with_history(&text, events));
+    let mut engine = engine(&with_history(&text, events));
+    let report = engine.update().expect("update");
+    // The fold frame "g" has a region, so it is blocked.
+    assert_eq!(report.blocked, names(&["g"]));
     assert_eq!(sorted(report.built), names(&["base", "cover"]));
-    // The unconformity of "base" is supported. The 2 blocked faults are not.
+    // The unconformity of "base" is supported. The blocked fault and fold frame are not.
     assert_eq!(sorted(report.not_built_events), names(&["f", "g"]));
 
     match engine.evaluate_ids(&column_points(&[500.0])) {
@@ -676,25 +683,36 @@ fn us1_a_cut_of_a_fault_stays_an_unsupported_event() {
 
 #[test]
 fn us1_a_blocked_base_stays_an_unsupported_event() {
-    // The region blocks "base". A region is not an event. Thus only the unconformity of
-    // "base" can be an unsupported event.
-    let regions = r#","regions":[{"kind":"positive","feature":"free"}]"#;
-    let features = [flat("free", 0.0, ""), flat("base", 0.0, regions)];
+    // The region of a fold frame blocks "base". A region is not an event. Thus only the
+    // unconformity of "base" can be an unsupported event. The fold frame "fr" has a region,
+    // so it is blocked too.
+    let regions = r#","regions":[{"kind":"positive","feature":"fr"}]"#;
+    let frame =
+        r#"{"kind":"fold_frame","name":"fr","regions":[{"kind":"positive","feature":"free"}]}"#;
+    let features = [
+        flat("free", 0.0, ""),
+        frame.to_string(),
+        flat("base", 0.0, regions),
+    ];
     let text = with_unconformities(&recipe_text_raw(&features), &[("base", "erosional", 500.0)]);
     let mut engine = engine(&text);
 
     let report = engine.update().expect("update");
-    assert_eq!(report.blocked, names(&["base"]));
+    assert_eq!(sorted(report.blocked), names(&["base", "fr"]));
     assert_eq!(report.built, names(&["free"]));
-    assert_eq!(report.not_built_events, names(&["base"]));
+    assert_eq!(sorted(report.not_built_events), names(&["base", "fr"]));
     match engine.evaluate_ids(&column_points(&[500.0])) {
-        Err(ModelError::UnsupportedEvents { events }) => assert_eq!(events, names(&["base"])),
+        Err(ModelError::UnsupportedEvents { events }) => {
+            assert_eq!(sorted(events), names(&["base", "fr"]))
+        }
         other => panic!("UnsupportedEvents is expected, found {other:?}"),
     }
     // The save checks the blocked foliations before the events. It stops before it writes.
     let path = std::env::temp_dir().join("loop_unconformity_blocked_base.json");
     match engine.save_with_fields(&path) {
-        Err(ModelError::Blocked { features }) => assert_eq!(features, names(&["base"])),
+        Err(ModelError::Blocked { features }) => {
+            assert_eq!(sorted(features), names(&["base", "fr"]))
+        }
         other => panic!("Blocked is expected, found {other:?}"),
     }
 }

@@ -68,12 +68,12 @@ mod engine {
     use crate::edit::Edit;
     use crate::error::ModelError;
     use crate::extents::{
-        AbutPlanes, Extent, abut_planes, abut_warnings, apply_extents, extents_of, link_faults,
-        refresh_faults,
+        AbutPlanes, Extent, RegionFrames, abut_planes, abut_warnings, apply_extents_framed,
+        extents_of, link_faults, refresh_faults_framed,
     };
     use crate::fault::Region;
     use crate::fields_file::{
-        FieldGrid, FieldSupport, SavedFold, SolvedField, write_solved_fields,
+        FieldGrid, FieldSupport, SavedFold, SolvedField, SolvedFields, write_solved_fields_full,
     };
     use crate::groups::snapshot_groups;
     use crate::history::closure::fault_closure;
@@ -82,8 +82,8 @@ mod engine {
     use crate::impact::{Effect, Impact};
     use crate::instructions::{
         FaultInstructions, FoldInstructions, abut_block_reasons, blocked_features,
-        buildable_foliation, fault_instructions, folded_instructions, frame_instructions,
-        group_seeds, make_job, method_class,
+        buildable_scalar, fault_instructions, folded_instructions, frame_instructions, group_seeds,
+        make_job, method_class, region_block_reasons,
     };
     use crate::load::{empty_model, model_from_fields, recipe_digest, saved_fold};
     use crate::mesh::field::{FieldEval, SupportField};
@@ -92,12 +92,13 @@ mod engine {
     use crate::model::fold::FoldReport;
     use crate::model::{Feature as ModelFeature, ModelSnapshot};
     use crate::observations::{GroupReport, group_rows, interface_boundaries};
-    use crate::recipe::{Feature, Recipe};
+    use crate::recipe::{Feature, Recipe, RegionKind};
+    use crate::region_frame::region_frame;
     use crate::relations::EventKind;
     use loop_common_core::bbox::BoundingBox;
     use loop_common_core::factory::MethodFactory;
     use loop_common_core::mesh::{NO_NEIGHBOUR, Order, TetraSupport};
-    use loop_common_core::report::SolveReport;
+    use loop_common_core::report::{DroppedCount, SolveReport};
     use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
     use std::hash::{BuildHasher, RandomState};
     use std::sync::Arc;
@@ -126,6 +127,8 @@ mod engine {
         revisions: HashMap<String, u64>,
         /// The boundary values of the groups of the last successful update.
         boundaries: BoundaryValues,
+        /// The frames of the region entries of the last successful update.
+        region_frames: RegionFrames,
     }
 
     /// A model with its recipe. It owns all its data and shares nothing with other models.
@@ -155,6 +158,8 @@ mod engine {
         frame_slots: HashMap<String, [usize; 3]>,
         /// The fold of each built folded feature.
         folds: HashMap<String, Arc<FoldReport>>,
+        /// The frame of each `positive` or `negative` region entry, by holder and entry index.
+        region_frames: RegionFrames,
         /// The state of the last successful update. At load, the loaded state.
         committed: Committed,
         /// The boundary values of the groups. The cut entries of the recipe take them.
@@ -227,7 +232,7 @@ mod engine {
                 }
                 EventKind::Fold => fold_frame_ok(def, &event.name, &blocked),
                 EventKind::Intrusion => !placeholders,
-                EventKind::DomainFault => false,
+                EventKind::DomainFault => !blocked.contains(&event.name),
             };
             if !supported && !names.contains(&event.name) {
                 names.push(event.name);
@@ -251,7 +256,12 @@ mod engine {
     fn foliations(def: &Definition) -> HashSet<String> {
         def.events()
             .into_iter()
-            .filter(|e| matches!(e.kind, EventKind::Foliation | EventKind::FoldedFoliation))
+            .filter(|e| {
+                matches!(
+                    e.kind,
+                    EventKind::Foliation | EventKind::FoldedFoliation | EventKind::DomainFault
+                )
+            })
             .map(|e| e.name)
             .collect()
     }
@@ -356,6 +366,51 @@ mod engine {
         }
     }
 
+    /// Set the frames of the `positive` and `negative` entries of the `regions` of `name` in
+    /// `frames`. A frame stays if its entry is the entry of `committed`, the definition of the
+    /// last successful update, and the update did not build its source (`built`). Else it is
+    /// set again. A feature with no such entry has no frames.
+    fn set_region_frames(
+        def: &Definition,
+        committed: &Definition,
+        frames: &mut RegionFrames,
+        name: &str,
+        model: &ModelSnapshot,
+        maps: (&HashMap<String, usize>, &HashMap<String, usize>),
+        built: &[String],
+    ) -> Result<(), ModelError> {
+        let entries_of = |recipe: &Recipe| {
+            let mut features = recipe.model.features.iter().flatten();
+            features
+                .find(|f| f.name() == name)
+                .map_or(Vec::new(), |f| f.cuts_and_regions().1.to_vec())
+        };
+        let entries = entries_of(def.recipe());
+        let old = entries_of(committed.recipe());
+        let mut found = BTreeMap::new();
+        for (i, entry) in entries.iter().enumerate() {
+            if entry.kind == RegionKind::Everywhere {
+                continue;
+            }
+            let rebuilt = entry.feature.as_ref().is_some_and(|s| built.contains(s));
+            let kept = frames
+                .get(name)
+                .and_then(|m| m.get(&i))
+                .filter(|_| !rebuilt && old.get(i) == Some(entry));
+            let frame = match kept {
+                Some(frame) => *frame,
+                None => region_frame(def, model, maps.0, maps.1, name, i, entry)?,
+            };
+            found.insert(i, frame);
+        }
+        if found.is_empty() {
+            frames.remove(name);
+        } else {
+            frames.insert(name.to_string(), found);
+        }
+        Ok(())
+    }
+
     /// Return the group of the history with this name. Another name gives `Recipe`.
     fn unknown_group<'a>(
         def: &'a Definition,
@@ -417,10 +472,12 @@ mod engine {
                 engine.committed.fault_indices = loaded.fault_indices.clone();
                 engine.committed.frame_slots = loaded.frame_slots.clone();
                 engine.committed.folds = loaded.folds.clone();
+                engine.committed.region_frames = loaded.region_frames.clone();
                 engine.indices = loaded.indices;
                 engine.fault_indices = loaded.fault_indices;
                 engine.frame_slots = loaded.frame_slots;
                 engine.folds = loaded.folds;
+                engine.region_frames = loaded.region_frames;
             }
             Ok(engine)
         }
@@ -453,6 +510,7 @@ mod engine {
                     folds: HashMap::new(),
                     revisions: revisions.clone(),
                     boundaries: BoundaryValues::new(),
+                    region_frames: RegionFrames::new(),
                 },
                 boundaries: BoundaryValues::new(),
                 edited: BTreeSet::new(),
@@ -471,6 +529,7 @@ mod engine {
                 fault_indices: HashMap::new(),
                 frame_slots: HashMap::new(),
                 folds: HashMap::new(),
+                region_frames: RegionFrames::new(),
                 threads: opts.threads,
                 #[cfg(feature = "parallel")]
                 pools: crate::fault::pool::PoolSet::new(),
@@ -558,6 +617,12 @@ mod engine {
         /// an external feature gives `Edit`.
         pub fn edit(&mut self, edit: Edit) -> Result<Impact, ModelError> {
             let mut next = self.definition.clone();
+            let moved: BTreeSet<String> = match &edit {
+                Edit::FaultDisplacement { fault, .. }
+                | Edit::FaultProfile { fault, .. }
+                | Edit::FaultSteps { fault, .. } => [fault.clone()].into(),
+                _ => BTreeSet::new(),
+            };
             let direct = crate::edit::apply(&mut next, edit)?;
             let mut order = next.build_order()?;
             next.check_data()?;
@@ -588,7 +653,7 @@ mod engine {
                     });
                 }
             }
-            let impact = crate::impact::propagate(&next, direct)?;
+            let impact = crate::impact::propagate(&next, direct, &moved)?;
 
             // No step after this line can fail.
             for name in &removed {
@@ -656,6 +721,11 @@ mod engine {
         /// base restrictions, also for a model built with a `JobSource`.
         pub fn save_with_fields(&self, path: &std::path::Path) -> Result<(), ModelError> {
             let (fields, folds) = self.solved_fields()?;
+            let solved = SolvedFields {
+                fields,
+                folds,
+                regions: self.region_frames.clone(),
+            };
             self.save(path)?;
             let fail = |reason: String| ModelError::Recipe {
                 path: path.display().to_string(),
@@ -671,7 +741,7 @@ mod engine {
             // A reader must not see an incomplete file. Each save has its own name.
             let tag = RandomState::new().hash_one(std::process::id());
             let temp = path.with_file_name(format!(".{stem}.fields.npz.{tag:016x}.tmp"));
-            let written = write_solved_fields(&temp, &digest, &fields, &folds).and_then(|()| {
+            let written = write_solved_fields_full(&temp, &digest, &solved).and_then(|()| {
                 std::fs::rename(&temp, &target)
                     .map_err(|e| fail(format!("the fields file cannot be written: {e}")))
             });
@@ -782,7 +852,7 @@ mod engine {
             if self.job_source.is_some() {
                 return make_job(&self.definition, feature, slot, None).map(|(job, _)| job);
             }
-            buildable_foliation(&self.definition, feature)?;
+            buildable_scalar(&self.definition, feature)?;
             let named = self.fault_list(feature);
             let order = self.built_faults(feature, &named)?;
             let faults = (!order.is_empty()).then_some((&self.snapshot.chain, order.as_slice()));
@@ -854,9 +924,7 @@ mod engine {
         /// Return true if `name` is a fault of the recipe that is blocked.
         fn is_blocked_fault(&self, name: &str) -> bool {
             let mut features = self.recipe().model.features.iter().flatten();
-            let kind = features.any(|f| {
-                f.name() == name && matches!(f, Feature::Fault(_) | Feature::DomainFault(_))
-            });
+            let kind = features.any(|f| f.name() == name && matches!(f, Feature::Fault(_)));
             kind && blocked_features(self.recipe(), &group_seeds(&self.definition)).contains(name)
         }
 
@@ -1066,7 +1134,13 @@ mod engine {
             }
             let faults =
                 (!indices.is_empty()).then_some((&self.snapshot.chain, indices.as_slice()));
-            fault_instructions(&self.definition, fault, index, faults)
+            let hosts: HashMap<String, usize> = self
+                .fault_indices
+                .iter()
+                .filter(|(name, _)| !self.stale.contains(*name))
+                .map(|(name, &i)| (name.clone(), i))
+                .collect();
+            fault_instructions(&self.definition, fault, index, faults, &hosts)
                 .map(|(instructions, _)| instructions)
         }
 
@@ -1083,7 +1157,7 @@ mod engine {
                 });
             }
             if !self.is_fault(feature) {
-                buildable_foliation(&self.definition, feature)?;
+                buildable_scalar(&self.definition, feature)?;
             }
             let recipe = self.definition.recipe_with(&self.boundaries);
             Ok(extents_of(&recipe, feature))
@@ -1240,6 +1314,7 @@ mod engine {
                 folds: self.folds.clone(),
                 revisions: self.revisions.clone(),
                 boundaries: self.boundaries.clone(),
+                region_frames: self.region_frames.clone(),
             };
             self.edited.clear();
             self.removed_marks.clear();
@@ -1255,6 +1330,7 @@ mod engine {
             self.fault_indices = self.committed.fault_indices.clone();
             self.frame_slots = self.committed.frame_slots.clone();
             self.folds = self.committed.folds.clone();
+            self.region_frames = self.committed.region_frames.clone();
             self.revisions = self.committed.revisions.clone();
             self.boundaries = self.committed.boundaries.clone();
             self.order = self.committed.order.clone();
@@ -1358,6 +1434,7 @@ mod engine {
                 report
                     .warnings
                     .extend(abut_block_reasons(self.recipe(), &blocked));
+                report.warnings.extend(region_block_reasons(self.recipe()));
                 planes = abut_planes(&self.definition, &blocked)?;
                 native = Some(self.build_native(
                     &mut report,
@@ -1492,15 +1569,55 @@ mod engine {
                 let recipe = def.recipe_with(&boundaries);
                 let names: Vec<String> = fault_indices.keys().cloned().collect();
                 link_faults(&recipe, &indices, &fault_indices, &mut model)?;
-                refresh_faults(
+                // The frames of the foliations and the domain faults. A fault has its frames
+                // from the build.
+                let holders: Vec<String> = recipe
+                    .model
+                    .features
+                    .iter()
+                    .flatten()
+                    .filter(|f| matches!(f, Feature::Foliation(_) | Feature::DomainFault(_)))
+                    .map(|f| f.name().to_string())
+                    .filter(|n| !blocked.contains(n))
+                    .filter(|n| indices.get(n).is_some_and(|&i| has_field(&model, i)))
+                    .collect();
+                for name in &holders {
+                    set_region_frames(
+                        def,
+                        &self.committed.definition,
+                        &mut self.region_frames,
+                        name,
+                        &model,
+                        (&indices, &fault_indices),
+                        &report.built,
+                    )
+                    .map_err(|e| name_feature(e, name))?;
+                }
+                // A blocked or removed holder, and a holder with no field, has no frames. Thus
+                // a save writes no frame that is out of date.
+                self.region_frames.retain(|n, _| {
+                    let slot = indices.get(n);
+                    (holders.contains(n) || fault_indices.contains_key(n))
+                        && slot.is_some_and(|&i| has_field(&model, i))
+                });
+                refresh_faults_framed(
                     &recipe,
                     &names,
                     &indices,
                     &fault_indices,
                     &planes,
+                    &self.region_frames,
                     &mut model,
                 )?;
-                apply_extents(&recipe, &blocked, &indices, &fault_indices, &mut model);
+                let frames = &self.region_frames;
+                apply_extents_framed(
+                    &recipe,
+                    &blocked,
+                    &indices,
+                    &fault_indices,
+                    frames,
+                    &mut model,
+                );
                 report
                     .warnings
                     .extend(abut_warnings(def, &fault_indices, &model)?);
@@ -1551,17 +1668,24 @@ mod engine {
             report
                 .build_seconds
                 .extend(build.iter().map(|r| (r.name.clone(), r.seconds)));
-            report
-                .reports
-                .extend(build.into_iter().map(|r| SolveReport {
+            report.reports.extend(build.into_iter().map(|r| {
+                SolveReport {
                     converged: r.converged,
                     iterations: r.iterations,
                     residual: r.residual,
                     max_violation: 0.0,
                     peak_bytes: 0,
                     warnings: r.warnings,
-                    dropped: Vec::new(),
-                }));
+                    dropped: r
+                        .excluded
+                        .iter()
+                        .map(|(c, n)| DroppedCount {
+                            constraint: c.clone(),
+                            count: *n,
+                        })
+                        .collect(),
+                }
+            }));
             Ok(model)
         }
 
@@ -1661,14 +1785,26 @@ mod engine {
                 }
                 let slot = indices.get(name).copied();
                 if is_fault {
+                    // The frames of the regions of the fault come before its regions.
+                    set_region_frames(
+                        &self.definition,
+                        &self.committed.definition,
+                        &mut self.region_frames,
+                        name,
+                        &model,
+                        (indices, fault_indices),
+                        &report.built,
+                    )
+                    .map_err(|e| name_feature(e, name))?;
                     if fault_indices.contains_key(name) {
                         let recipe = self.definition.recipe_with(&boundaries);
-                        refresh_faults(
+                        refresh_faults_framed(
                             &recipe,
                             std::slice::from_ref(name),
                             indices,
                             fault_indices,
                             planes,
+                            &self.region_frames,
                             &mut model,
                         )
                         .map_err(|e| name_feature(e, name))?;
@@ -1678,12 +1814,13 @@ mod engine {
                     let closure = fault_closure(self.recipe(), &self.fault_list(name))
                         .map_err(|e| name_feature(e, name))?;
                     let recipe = self.definition.recipe_with(&boundaries);
-                    refresh_faults(
+                    refresh_faults_framed(
                         &recipe,
                         &closure.order,
                         indices,
                         fault_indices,
                         planes,
+                        &self.region_frames,
                         &mut model,
                     )
                     .map_err(|e| name_feature(e, name))?;
@@ -1692,7 +1829,7 @@ mod engine {
                         .map_err(|e| name_feature(e, name))?;
                     let faults = (!order.is_empty()).then_some((&model.chain, order.as_slice()));
                     let (instructions, excluded) =
-                        fault_instructions(&self.definition, name, index, faults)
+                        fault_instructions(&self.definition, name, index, faults, fault_indices)
                             .map_err(|e| name_feature(e, name))?;
                     if excluded > 0 {
                         report.excluded_rows.push((name.clone(), excluded));
@@ -1716,12 +1853,13 @@ mod engine {
                     fault_indices.insert(name.clone(), index);
                     // The cuts and the abuts of the new fault. Its slot feature has the same
                     // regions, for a feature that reads it later in this loop.
-                    refresh_faults(
+                    refresh_faults_framed(
                         &self.definition.recipe_with(&boundaries),
                         std::slice::from_ref(name),
                         indices,
                         fault_indices,
                         planes,
+                        &self.region_frames,
                         &mut model,
                     )
                     .map_err(|e| name_feature(e, name))?;
@@ -1756,8 +1894,16 @@ mod engine {
                     let next = model.features.len();
                     let slots: [usize; 3] = known.unwrap_or([next, next + 1, next + 2]);
                     let recipe = self.definition.recipe_with(&boundaries);
-                    refresh_faults(&recipe, &list, indices, fault_indices, planes, &mut model)
-                        .map_err(|e| name_feature(e, name))?;
+                    refresh_faults_framed(
+                        &recipe,
+                        &list,
+                        indices,
+                        fault_indices,
+                        planes,
+                        &self.region_frames,
+                        &mut model,
+                    )
+                    .map_err(|e| name_feature(e, name))?;
                     let order: Vec<usize> = list
                         .iter()
                         .filter_map(|n| fault_indices.get(n).copied())
@@ -1822,8 +1968,16 @@ mod engine {
                     }
                     let slot = slot.unwrap_or(model.features.len());
                     let recipe = self.definition.recipe_with(&boundaries);
-                    refresh_faults(&recipe, &list, indices, fault_indices, planes, &mut model)
-                        .map_err(|e| name_feature(e, name))?;
+                    refresh_faults_framed(
+                        &recipe,
+                        &list,
+                        indices,
+                        fault_indices,
+                        planes,
+                        &self.region_frames,
+                        &mut model,
+                    )
+                    .map_err(|e| name_feature(e, name))?;
                     for d in &closure.added {
                         if fault_indices
                             .get(d)
@@ -1847,7 +2001,23 @@ mod engine {
                     }
                     model = self.solve(model, vec![job], Vec::new(), report)?;
                     indices.insert(name.clone(), slot);
-                    self.interface_values(name, slot, &model, &mut boundaries)?;
+                    if self.definition.history().domains.contains_key(name) {
+                        let values = model.features[slot]
+                            .as_ref()
+                            .map_or(&[][..], |f| f.field.node_values());
+                        let crosses =
+                            values.iter().any(|&v| v > 0.0) && values.iter().any(|&v| v < 0.0);
+                        if !crosses {
+                            return Err(ModelError::Instructions {
+                                feature: name.clone(),
+                                reason: format!(
+                                    "the zero surface of the domain fault '{name}' does not cross its support"
+                                ),
+                            });
+                        }
+                    } else {
+                        self.interface_values(name, slot, &model, &mut boundaries)?;
+                    }
                 }
                 report.built.push(name.clone());
             }

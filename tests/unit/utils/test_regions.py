@@ -54,16 +54,13 @@ class AllPositiveFeature:
         return np.tile([1.0, 0.0, 0.0], (xyz.shape[0], 1))
 
 
-def test_region_everywhere_cannot_be_constructed_bug():
-    """Documents a real bug: RegionEverywhere.__init__ calls
-    `super().__init__()` with no arguments, but BaseRegion.__init__ requires
-    a `feature` positional argument. As written, RegionEverywhere() always
-    raises TypeError and the class cannot actually be used, despite being
-    part of the public `LoopStructural.utils` API
-    (`from .regions import RegionEverywhere`).
+def test_region_everywhere_can_be_constructed():
+    """RegionEverywhere() has the default `feature=None` (spec 026 fixed the bug that
+    raised TypeError), and it includes every point.
     """
-    with pytest.raises(TypeError):
-        RegionEverywhere()
+    region = RegionEverywhere()
+    xyz = np.zeros((3, 3))
+    assert np.all(region(xyz))
 
 
 def test_region_function_cannot_be_constructed_bug():
@@ -134,7 +131,9 @@ def test_region_raises_when_no_point_below_zero_found():
 
 def test_region_falls_back_to_distance_for_nan_values():
     feature = PartiallyUndefinedPlaneFeature()
-    region = PositiveRegion(feature, vector=np.array([1.0, 0.0, 0.0]), point=np.array([0.0, 0.0, 0.0]))
+    region = PositiveRegion(
+        feature, vector=np.array([1.0, 0.0, 0.0]), point=np.array([0.0, 0.0, 0.0])
+    )
     # x = 10 and x = -10 are outside of the feature's support (NaN), so the
     # region must fall back to using signed distance from the cached point
     # along the cached vector to decide in/out. NOTE: the distance is
@@ -152,7 +151,9 @@ def test_region_falls_back_to_distance_for_nan_values():
 
 def test_negative_region_falls_back_to_distance_for_nan_values():
     feature = PartiallyUndefinedPlaneFeature()
-    region = NegativeRegion(feature, vector=np.array([1.0, 0.0, 0.0]), point=np.array([0.0, 0.0, 0.0]))
+    region = NegativeRegion(
+        feature, vector=np.array([1.0, 0.0, 0.0]), point=np.array([0.0, 0.0, 0.0])
+    )
     xyz = np.array([[10.0, 0, 0], [-10.0, 0, 0], [1.0, 0, 0], [-1.0, 0, 0]])
 
     result = region(xyz)

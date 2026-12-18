@@ -1312,6 +1312,18 @@ impl Feature {
                     allowed: FAULT,
                 });
             }
+            // The side of a region needs the field of its source (plan D8).
+            for (j, r) in items(&e.regions).iter().enumerate() {
+                if let (RegionKind::Positive | RegionKind::Negative, Some(name)) =
+                    (r.kind, r.feature.as_deref())
+                {
+                    needs.push(Need {
+                        place: format!("regions[{j}].feature"),
+                        name,
+                        allowed: &[],
+                    });
+                }
+            }
         }
         needs
     }
@@ -1430,6 +1442,15 @@ impl Recipe {
             let mut b: Vec<usize> = Vec::new();
             let mut a: Vec<usize> = Vec::new();
             let mut r: Vec<usize> = Vec::new();
+            // A sign entry needs a source feature. `region_needs` skips an entry with none.
+            for (j, entry) in f.cuts_and_regions().1.iter().enumerate() {
+                if entry.kind != RegionKind::Everywhere && entry.feature.is_none() {
+                    return Err(recipe_error(
+                        &format!("model.features[{i}] ({}).regions[{j}].feature", f.name()),
+                        "a positive or negative region entry has no source feature".to_string(),
+                    ));
+                }
+            }
             for (is_build, needs) in [(true, f.build_needs()), (false, f.region_needs())] {
                 for need in needs {
                     let found = index.get(need.name).copied().and_then(|k| {
@@ -1622,6 +1643,41 @@ mod tests {
         assert_eq!(
             recipe.build_order().map_err(|e| e.to_string()),
             Ok(vec!["a".to_string()])
+        );
+    }
+
+    #[test]
+    fn a_fault_builds_after_the_source_of_its_region() {
+        // The fault is first in the list. Its region source is later.
+        let recipe = recipe(
+            vec![
+                feature(
+                    "{kind: fault, name: f, displacement: 1.0, regions: [{kind: positive, feature: d}]}",
+                ),
+                feature("{kind: fault, name: d, displacement: 1.0}"),
+            ],
+            None,
+        );
+        assert_eq!(
+            recipe.build_order().map_err(|e| e.to_string()),
+            Ok(vec!["d".to_string(), "f".to_string()])
+        );
+    }
+
+    #[test]
+    fn a_fault_region_of_kind_everywhere_adds_no_build_edge() {
+        let recipe = recipe(
+            vec![
+                feature(
+                    "{kind: fault, name: f, displacement: 1.0, regions: [{kind: everywhere, feature: d}]}",
+                ),
+                feature("{kind: fault, name: d, displacement: 1.0}"),
+            ],
+            None,
+        );
+        assert_eq!(
+            recipe.build_order().map_err(|e| e.to_string()),
+            Ok(vec!["f".to_string(), "d".to_string()])
         );
     }
 

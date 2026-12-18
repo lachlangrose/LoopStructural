@@ -4,6 +4,7 @@ exclude_tags: [region, inequality]
 cases:
   - an_abutting_fault
   - an_dipping_plane
+  - an_domain_fault
   - an_erosional_unconformity
   - an_fault_splay
   - an_fault_throw

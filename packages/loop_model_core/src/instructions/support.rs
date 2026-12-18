@@ -193,13 +193,10 @@ fn with_domain_growth(
     base: BaseGrid,
     restore: Option<(&FaultChain, &[usize])>,
 ) -> Result<StructuredGrid3D, ModelError> {
-    let (frame, low, cells, step) = base;
-
-    // Domain growth. The step does not change.
     let (domain_low, domain_high) = match restore {
         None => enclosure(
             grow(bbox.origin, bbox.maximum, DOMAIN_BUFFER),
-            frame.as_ref(),
+            base.0.as_ref(),
         ),
         Some((chain, order)) => {
             let sides = vec![Side::Free; chain.faults.len()];
@@ -208,7 +205,7 @@ fn with_domain_growth(
             let mut lo = [f64::INFINITY; 3];
             let mut hi = [f64::NEG_INFINITY; 3];
             for p in points {
-                let q = frame.as_ref().map_or(p, |f| f.to_local(p));
+                let q = base.0.as_ref().map_or(p, |f| f.to_local(p));
                 for k in 0..3 {
                     lo[k] = lo[k].min(q[k]);
                     hi[k] = hi[k].max(q[k]);
@@ -217,6 +214,29 @@ fn with_domain_growth(
             (lo, hi)
         }
     };
+    grid_holding(base, domain_low, domain_high)
+}
+
+/// Return the support grid of a feature with no domain growth: the base grid of the model
+/// box grown by `buffer`. Python builds a domain fault this way (no `domain` build argument).
+pub(crate) fn base_support_geometry(
+    bbox: &BoundingBoxEntry,
+    buffer: f64,
+    nelements: f64,
+) -> Result<StructuredGrid3D, ModelError> {
+    let base = base_grid(bbox, buffer, nelements)?;
+    let (_, low, _, _) = base;
+    grid_holding(base, low, low)
+}
+
+/// Return the grid of `base` grown to hold the local box `domain_low` to `domain_high`. The
+/// step does not change.
+fn grid_holding(
+    base: BaseGrid,
+    domain_low: [f64; 3],
+    domain_high: [f64; 3],
+) -> Result<StructuredGrid3D, ModelError> {
+    let (_, low, cells, step) = base;
     let grown_low: [f64; 3] = std::array::from_fn(|k| low[k].min(domain_low[k]));
     let nodes: [f64; 3] = std::array::from_fn(|k| {
         let end = (low[k] + cells[k] * step[k]).max(domain_high[k]);

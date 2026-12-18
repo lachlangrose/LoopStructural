@@ -1812,7 +1812,7 @@ mod s5 {
         let root = with_keys(
             fold_root(),
             "s1",
-            json!({"regions": [{"kind": "positive", "point": [500, 500, 250], "vector": [1, 0, 0]}]}),
+            json!({"regions": [{"feature": "g", "kind": "positive", "point": [500, 500, 250], "vector": [1, 0, 0]}]}),
         );
         let (engine, report) = updated(&root);
         assert_eq!(report.built, vec!["g"]);

@@ -673,33 +673,41 @@ fn assert_blocks_text(text: &str, faults: &[&str], foliations: &[&str], free: &[
 }
 
 #[test]
-fn s3_a_fault_with_a_link_is_blocked_with_the_other_end_and_the_dependents() {
-    let links = [
-        json!({"splays": ["g"]}),
-        json!({"regions": [{"kind": "positive", "feature": "g"}]}),
-    ];
+fn s3_a_fault_with_a_link_to_a_fold_frame_is_blocked_with_the_dependents() {
+    // A fold frame cannot be a region source, so the fault "f" is blocked.
+    let links = [json!({"regions": [{"kind": "positive", "feature": "g"}]})];
     for link in links {
         // "B" has the blocked fault "f" in its list. "A" has the free fault "c".
         let features = [
             with_keys(fault("f", [1.0, 0.0, 0.0], [0.0, 0.0, 1.0]), link.clone()),
-            fault("g", [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]),
+            r#"{"kind":"fold_frame","name":"g","regions":[{"kind":"positive","feature":"c"}]}"#
+                .to_string(),
             fault_c(),
             plain("A", &["c"]),
             plain("B", &["f"]),
         ];
         println!("link: {link}");
-        assert_blocks(&features, &["f", "g"], &["B"], &[]);
+        assert_blocks(&features, &["f"], &["B"], &[]);
     }
 }
 
 #[test]
-fn s3_a_domain_fault_is_blocked() {
+fn s3_a_fold_frame_with_a_region_is_blocked() {
     let features = [
-        r#"{"kind":"domain_fault","name":"d"}"#.to_string(),
+        r#"{"kind":"fold_frame","name":"d","regions":[{"kind":"positive","feature":"c"}]}"#
+            .to_string(),
         fault_c(),
         plain("A", &["c"]),
     ];
-    assert_blocks(&features, &["d"], &[], &[]);
+    let mut engine = engine(&recipe_text_raw(&features));
+    let report = engine.update().expect("the update builds the rest");
+    assert_eq!(sorted(report.built.clone()), names(&["A", "c"]));
+    assert!(
+        report.blocked.contains(&"d".to_string()),
+        "blocked: {:?}",
+        report.blocked
+    );
+    engine.fault_instructions("c").expect("the free fault");
 }
 
 #[test]
@@ -2425,10 +2433,11 @@ fn s6_a_save_with_pending_edits_or_a_stale_fault_is_refused_and_a_valid_save_wor
 
 #[test]
 fn s6_a_save_with_a_blocked_fault_is_refused() {
-    let link = json!({"splays": ["g"]});
+    let link = json!({"regions": [{"kind": "positive", "feature": "g"}]});
     let features = [
         with_keys(fault("f", [1.0, 0.0, 0.0], [0.0, 0.0, 1.0]), link),
-        fault("g", [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]),
+        r#"{"kind":"fold_frame","name":"g","regions":[{"kind":"positive","feature":"c"}]}"#
+            .to_string(),
         fault_c(),
         plain("A", &["c"]),
         plain("B", &["f"]),

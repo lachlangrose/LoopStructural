@@ -13,7 +13,7 @@ Write in ASD-STE100 Simplified Technical English.
 
 ## Context
 
-These facts are from the branch of spec 019 (`feat/019-native-fault`).
+These facts are from the branch of spec 023 (`feat/023-native-abutting-fault`).
 
 - The recipe states a splay on the splay fault: a list of the names of its
   main faults (the `splays` key). The load checks that each name is a fault.
@@ -197,13 +197,10 @@ A user saves a built model with a splay and loads it again without a solve.
 - A splay with no value-0 data point on its surface: the region cannot be
   found. The splay builds with no splay rows and the report has a warning, as
   in acceptance scenario 4 of story 1. Python records an evaluation error for
-  this case.
+  this case (FR-002, difference 1).
 - A splay or a main fault with no major axis, after the engine derives the
-  geometry: Python fails at the load.
-  [NEEDS CLARIFICATION: what does the engine do when the scale of the splay
-  rows has no major axis? Recommended: an error that names the splay and the
-  main fault, because a scale of 1 can move the junction and hide a bad
-  recipe.]
+  geometry: Python fails at the load. The engine gives an error that names the
+  splay and the main fault (FR-014).
 - A splay with two or more main faults: each main fault gives its own region
   and rows, as in Python.
 - A splay of a splay: the main faults are built in the restore order of spec
@@ -213,12 +210,17 @@ A user saves a built model with a splay and loads it again without a solve.
   (spec 020).
 - A splay that also abuts its main fault (spec 023): both relations apply. The
   splay rows change the solve, and the abut changes where the splay acts.
-- A splay that a third fault displaces (spec 022): the region uses the restored
-  value-0 points of the splay, as in Python.
+- [Amended by spec 026 (cascade), 2026-12-17: a splay relation between a fault of the
+  positive list and a fault of the negative list of one domain fault event is
+  a load error that names both faults and the domain fault. Spec 026 has the
+  task.]
+- A splay that a third fault displaces (spec 022): the region uses the value-0
+  points of the splay as given, not restored, as in Python.
 - A main fault that is blocked: the splay and each feature that depends on it
   are blocked.
 - A splay region that holds all the nodes of the support, or none: the engine
-  builds as Python does and gives the number of rows in the report.
+  builds as Python does. The report gives the count of region nodes with no
+  row (FR-006); the test checks that count and SC-009.
 - A splay solve that fails: all pending edits are undone, and the error names
   the splay.
 
@@ -232,10 +234,13 @@ A user saves a built model with a splay and loads it again without a solve.
   weight.
 - **FR-002** (story 1): The splay rows MUST agree with Python. A difference
   MUST be accepted by the maintainer and added to a list in this requirement.
-  Today the list is empty.
+  The list:
+  1. A splay with no value-0 data point on its surface: Python raises an
+     error when it looks for the junction. The engine builds the splay with no
+     splay rows and gives a warning (FR-005).
 - **FR-003** (story 1): The engine MUST build a fault with a splay relation.
-  The splay relation MUST NOT block a fault. This changes spec 019 FR-008 for
-  splays.
+  The splay relation MUST NOT block a fault. This changes spec 019 FR-008, spec
+  022 FR-017 and spec 023 FR-016 for splays.
 - **FR-004** (story 1): The engine MUST build each main fault frame before the
   frames of its splays.
 - **FR-005** (story 1): A splay with no region MUST build with no splay rows,
@@ -246,12 +251,12 @@ A user saves a built model with a splay and loads it again without a solve.
   fault does (spec 019 and spec 020). The restore order MUST be that of spec
   020.
 - **FR-008** (story 2): The displacement query of spec 019 MUST include each
-  splay as one more fault.
-  [NEEDS CLARIFICATION: must the engine change the displacement of the splay
-  or of the main fault near the junction? Recommended: no, as Python: each
-  fault keeps its own displacement and profile, and the two displacements add
-  beyond the junction, because no reference has another rule and a new rule
-  needs its own spec.]
+  splay as one more fault. Each fault MUST keep its own displacement and
+  profile, as in Python. Where the splay surface and the main fault surface
+  overlap (the splay region), a point that crosses them gets both
+  displacements, so the observed displacement is the sum. The engine MUST NOT
+  change a displacement at the junction. The splay rows make the geometry of
+  the two surfaces agree where they overlap (SC-009).
 - **FR-009** (story 3): An update MUST solve only what the pending edits affect:
   1. An edit of the main fault frame (data, settings, geometry updates, cuts)
      solves the splay frame again.
@@ -267,6 +272,9 @@ A user saves a built model with a splay and loads it again without a solve.
 - **FR-012** (story 1): The Rust path MUST NOT need Python.
 - **FR-013** (story 1): The splay region MUST be the default region of Python.
   The recipe format does not change.
+- **FR-014** (story 1): If the splay or its main fault has no major axis after
+  the engine derives the geometry, the build MUST stop with an error that
+  names the splay and the main fault.
 
 ## Success criteria
 
@@ -288,15 +296,16 @@ A user saves a built model with a splay and loads it again without a solve.
   data gives 3 solved features, and an edit of the splay data gives 2.
 - **SC-006**: The region on the other side of the junction, a region that
   cannot be found, a splay of method PLI and a splay of method P2 have at least
-  1 test each with a stated expected result.
-  [NEEDS CLARIFICATION: is one golden case with a splay enough? Recommended:
-  add no new golden case, and use the tests of SC-006 with stated expected
-  results, because a new golden case needs the Python reference process of
-  spec 008, and `an_fault_splay` already shows the merge.]
+  1 test each with a stated expected result. A splay or a main fault with no
+  major axis has 1 test of the error of FR-014. No new golden case is added:
+  `an_fault_splay` is the only golden case with a splay.
 - **SC-007**: For 1 model with a splay, save and load give 0 solves, identical
   unit ids, and each value and displacement within 1e-8 times the largest box
   side.
 - **SC-008**: `an_fault_splay` builds from the recipe to values with no Python.
+- **SC-009**: For `an_fault_splay`, at each node of the splay region, the
+  splay surface value differs from the main fault surface value times the
+  scale by at most 1e-3 times the largest box side.
 
 ## Risks
 
@@ -309,7 +318,8 @@ A user saves a built model with a splay and loads it again without a solve.
 - The splay rows of a mesh method are new. No Python reference has a PLI or P2
   splay.
 - The behaviour of a splay with no value-0 point comes from a read of the
-  Python code. No run has confirmed it.
+  Python code: the junction search on an empty set raises an error. No run has
+  confirmed it.
 
 ## Out of scope
 
@@ -324,13 +334,28 @@ A user saves a built model with a splay and loads it again without a solve.
 
 ## Dependencies
 
+- Spec 016: the edits and the impact report (FR-009 refines spec 016 FR-007).
 - Spec 019: fault frames, faulted foliations, the displacement query and the
   fault edits.
 - Spec 020: the history, the stated relations and the restore order.
 - Spec 021: PLI and P2 fault frames (story 4).
 - Spec 022: faulted faults (edge case of a splay that a fault displaces).
 - Spec 023: abutting faults (edge case of a splay that abuts its main fault).
+- Spec 029: the measure weight of PLI and P2 rows. Spec 024 builds after 029,
+  so a PLI or P2 splay uses the new weights and has no known-failure test.
 
 ## Clarifications
 
-None yet.
+### Session 2026-12-16
+
+- Q: What does the engine do when the splay or the main fault has no major
+  axis? A: An error that names the splay and the main fault (FR-014).
+- Q: Is one golden case with a splay enough? A: Yes. The SC-006 tests have
+  stated expected results. No new golden case.
+- Q: Must the engine change the displacement near the junction? A: No. Each
+  fault keeps its own displacement. Where the two surfaces overlap, the
+  observed displacement is the sum of both. The important rule is that the
+  splay geometry agrees with the main fault geometry where they overlap
+  (FR-008, SC-009).
+- Q: Does spec 024 build on top of spec 029? A: Yes. PLI and P2 splays use the
+  029 weights from the start.
