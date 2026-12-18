@@ -12,7 +12,7 @@ use loop_model_core::api::{LoadOptions, Model, UpdateReport};
 use loop_model_core::error::ModelError;
 use loop_model_core::progress::{ProgressEvent, Stage, UpdateControl};
 use loop_model_core::report_json::update_report;
-use loop_model_core::surfaces::BlockModelRequest;
+use loop_model_core::surfaces::{BlockModelRequest, SkipReason, Skipped};
 use serde_json::json;
 
 use crate::args::BuildArgs;
@@ -194,6 +194,7 @@ fn build_files(
             model.stratigraphic_surfaces(None, false, None),
             &mut warnings,
         )? {
+            left_out(&found.skipped, &mut warnings);
             write_surfaces(found.surfaces, &dir, &mut used, &mut warnings).map_err(io)?;
         }
         if let Some(found) = or_warn(
@@ -201,6 +202,7 @@ fn build_files(
             model.fault_surfaces(None, None),
             &mut warnings,
         )? {
+            left_out(&found.skipped, &mut warnings);
             write_surfaces(found.surfaces, &dir, &mut used, &mut warnings).map_err(io)?;
         }
     }
@@ -215,6 +217,7 @@ fn build_files(
             displacement: false,
         };
         if let Some(found) = or_warn("block model", model.block_model(&request), &mut warnings)? {
+            left_out(&found.skipped, &mut warnings);
             let (_, warning) = write_object(
                 &ModelObject::BlockModel(found.block_model),
                 &tmp.join("block_model"),
@@ -226,6 +229,28 @@ fn build_files(
         }
     }
     Ok((report, warnings))
+}
+
+/// Add one warning for each feature that a surface or block model request left out (spec
+/// 027 `skipped`): "left out: <feature>[ unit <unit>][ value <value>]: <reason>".
+fn left_out(skipped: &[Skipped], warnings: &mut Vec<String>) {
+    for skip in skipped {
+        let mut text = format!("left out: {}", skip.feature);
+        if let Some(unit) = &skip.unit {
+            text += &format!(" unit {unit}");
+        }
+        if let Some(value) = skip.value {
+            text += &format!(" value {value}");
+        }
+        let reason = match skip.reason {
+            SkipReason::NoSurface => "no surface at the value",
+            SkipReason::NoValues => "no finite value on the grid",
+            SkipReason::NoBoundary => "the unit boundary has no value",
+            SkipReason::Blocked => "the feature is blocked",
+            SkipReason::NotBuilt => "the feature is not built",
+        };
+        warnings.push(format!("{text}: {reason}"));
+    }
 }
 
 /// Run `loop-model build`. Return the exit code.
