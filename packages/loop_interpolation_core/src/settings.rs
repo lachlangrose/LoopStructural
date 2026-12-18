@@ -22,6 +22,10 @@ pub struct Settings {
     pub inner_tol: f64,
     pub admm_abs_tol: f64,
     pub admm_rel_tol: f64,
+    /// Relative tolerance of the solver. `None` uses the default of the method.
+    pub rtol: Option<f64>,
+    /// Absolute tolerance of the solver. `None` uses the default of the method.
+    pub atol: Option<f64>,
 }
 
 impl Default for Settings {
@@ -36,6 +40,8 @@ impl Default for Settings {
             inner_tol: 1e-6,
             admm_abs_tol: 1e-4,
             admm_rel_tol: 1e-3,
+            rtol: None,
+            atol: None,
         }
     }
 }

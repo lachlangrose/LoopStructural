@@ -1,0 +1,338 @@
+{
+  "spec": "021-native-mesh-fault-frames",
+  "worktree": "/Users/lgrose/dev/LoopStructural-rs-021",
+  "branch": "feat/021-native-mesh-fault-frames",
+  "review_mode": "wave",
+  "start_commit": "041f0e8d727de4ee7f8935a6f7ab2a3b8c89e2ee",
+  "waves": [
+    {
+      "wave": 1,
+      "base": "041f0e8d727de4ee7f8935a6f7ab2a3b8c89e2ee",
+      "commit": "40a876adfc1a618784dd323153897ae46395397b",
+      "review": "pass"
+    },
+    {
+      "wave": 2,
+      "base": "40a876adfc1a618784dd323153897ae46395397b",
+      "commit": "1fe91b2f9fe4c074ce4a59d958f4d2a6a0613e8f",
+      "review": "pass"
+    },
+    {
+      "wave": 3,
+      "base": "1fe91b2f9fe4c074ce4a59d958f4d2a6a0613e8f",
+      "commit": "d06be5801828c0eeebd734ce07d63c8a6b75a642",
+      "review": "pass"
+    },
+    {
+      "wave": 4,
+      "base": "d06be5801828c0eeebd734ce07d63c8a6b75a642",
+      "commit": "5d5543d0da2b65b353f6ff2a7296ea48345ccddd",
+      "review": "pass"
+    },
+    {
+      "wave": 5,
+      "base": "5d5543d0da2b65b353f6ff2a7296ea48345ccddd",
+      "commit": "2a86e557fc3ddf8a0edc8457716b919e2d1b11cd",
+      "fix_commit": "9749843750511a90f1893c2c3388a2184d2b0219",
+      "review": "pass after fix"
+    },
+    {
+      "wave": 6,
+      "base": "9749843750511a90f1893c2c3388a2184d2b0219",
+      "commit": "242c1730b7b11f5879b4da2f811a2cb1be86f9fa",
+      "fix_commit": "9ad66974c68e48d4da9285b13f5c3239447c7aff",
+      "review": "pass after fix"
+    },
+    {
+      "wave": 7,
+      "base": "9ad66974c68e48d4da9285b13f5c3239447c7aff",
+      "commit": "329f563c7ab46d943d457ceaa89b346153f7c64c",
+      "review": "pass"
+    },
+    {
+      "wave": 8,
+      "base": "329f563c7ab46d943d457ceaa89b346153f7c64c",
+      "commit": "e7315b29e629535cb13dabbdbe98e99d4d5980eb",
+      "review": "pass"
+    },
+    {
+      "wave": 9,
+      "base": "e7315b29e629535cb13dabbdbe98e99d4d5980eb",
+      "commit": "a8783baed5c5e940f44000237adeed1fbf13dbb4",
+      "review": "pass"
+    },
+    {
+      "wave": 10,
+      "base": "d7a46b1bd2241b2a279bfc9a1e8e0f4cf8e2a39a",
+      "commit": "07fe4fcf8e63197415279cd07038278a0e9d40ff",
+      "review": "pass"
+    },
+    {
+      "wave": 11,
+      "base": "307110044c29159bb133556ddd6b546815504069",
+      "commit": "60d259c93d3b02676f72c719ba8c33bd95bd492d",
+      "review": "pass"
+    },
+    {
+      "wave": 12,
+      "base": "60d259c93d3b02676f72c719ba8c33bd95bd492d",
+      "commit": "17a547fe5af3ac44a0236c8601954bbcd5d679ab",
+      "review": "spec review pass (opus)"
+    }
+  ],
+  "runs": {
+    "T001": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T002": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T003": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T005": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      },
+      {
+        "model": "haiku",
+        "result": "pass",
+        "note": "fix: doc line (clippy)"
+      }
+    ],
+    "T008": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T014": [
+      {
+        "model": "haiku",
+        "result": "pass"
+      }
+    ],
+    "T004": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T006": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T009": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T013": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      },
+      {
+        "model": "sonnet",
+        "result": "pass",
+        "note": "fix: chain index by fault name; subset check for filtered Python entry"
+      }
+    ],
+    "T015": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T007": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T017": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      },
+      {
+        "model": "sonnet",
+        "result": "fix: SC-016 test solves once, evaluates with 1 and 4 threads"
+      }
+    ],
+    "T010": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T019": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      },
+      {
+        "model": "sonnet",
+        "result": "pass",
+        "note": "fix: review findings W5-1, W5-2"
+      }
+    ],
+    "T011": [
+      {
+        "model": "haiku",
+        "result": "pass"
+      }
+    ],
+    "T020": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      },
+      {
+        "model": "sonnet",
+        "result": "pass",
+        "note": "fix: review findings W6-1, W6-2"
+      }
+    ],
+    "T012": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      },
+      {
+        "model": "haiku",
+        "result": "pass",
+        "note": "fix: remove allow(dead_code)"
+      }
+    ],
+    "T021": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T016": [
+      {
+        "model": "sonnet",
+        "result": "blocked",
+        "note": "3 decisions (method list error file, fixture fault index, Python record filter)"
+      },
+      {
+        "model": "sonnet",
+        "result": "pass",
+        "note": "history/mod.rs error text"
+      }
+    ],
+    "T018": [
+      {
+        "model": "sonnet",
+        "result": "fail"
+      },
+      {
+        "model": "sonnet",
+        "result": "blocked"
+      },
+      {
+        "model": "opus",
+        "result": "blocked"
+      },
+      {
+        "model": "sonnet",
+        "result": "pass",
+        "note": "test-only fix"
+      },
+      {
+        "model": "opus",
+        "result": "pass",
+        "note": "ids tests; [!] tests listed in tasks.md"
+      }
+    ],
+    "T022": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T023": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T024": [
+      {
+        "model": "haiku",
+        "result": "pass"
+      }
+    ],
+    "T025": [
+      {
+        "model": "sonnet",
+        "result": "done; 1 new failure (SC-016 with parallel)"
+      },
+      {
+        "model": "sonnet",
+        "result": "pass (SC-016 test fix, option A)"
+      }
+    ]
+  },
+  "findings": {
+    "found": 29,
+    "rejected": 2,
+    "dropped": 0,
+    "fixed": 5,
+    "open_minor": [
+      "W2 T002: allow(dead_code) on the 2 stub structs (T004 must remove all 4)",
+      "W2 T003: model position_tolerance row checks only the word, not 'position_tolerance of the model'",
+      "W2 T008: mesh_faults fixtures are 42 MB of JSON in git",
+      "W3 T006: job-source path of build (api.rs:1067) leaves build_seconds empty (test hook only)",
+      "W3 T004: `let _ = s.solver_kwargs;` dead read; field SharedSettings.solver_kwargs unused",
+      "W4 T017: SC-016 shared face/edge check is weak for PLI (continuous field)",
+      "W5 T019: geometry-update test does not check that the update changes the result",
+      "W5 T019: cubic-profile test has no stated expected value of the profile",
+      "W5 T010: allow(dead_code) on MeshFrame struct (T012 must remove)",
+      "W6 T020: s5_edit_ 'did change' checks use != on Vec<f64> (NaN makes them true)",
+      "W7 T012: element_samples panics on step 0 (step_by(0)); caller must keep step >= 1",
+      "W8 T016: P2 fault mesh is built twice (first-use, then sorted numbering)",
+      "W8 T013: chain_index by recipe position matches the engine only for faults in recipe order (one-fault fixtures today)",
+      "W9 T018: build.rs uses the literal \"scaled_stop\", not the constant SCALED_STOP",
+      "W10 T022: load.rs doc line 496 is long and joins 2 sentences",
+      "W10 T023: mesh_fault_times.py rust_once IndexError on empty stderr",
+      "W10 T023: mesh_fault_times.py python_once loses caught warnings on a failed build",
+      "W10 T023: measurements.md names the base commit d7a46b1b, not the commit with the example and script",
+      "End T016: fault.rs:672-678 fault method error text differs from the foliation text (plan D1 table)",
+      "End T013: instructions_mesh_fault.rs SC-017 test does not compare the solve order",
+      "End T022: load.rs:578-594 checks only that the 3 members are Tetra, not the same order or mesh",
+      "End T023: fault_frame_times.rs leaves the temporary folder when the convert or the load fails",
+      "T025: with parallel, the CG solve is not bit-reproducible across thread counts (about 1e-9); out of scope of 021"
+    ],
+    "notes": [
+      "W9: 2 minors rejected as decided (scaled_stop not in caps.settings, accepted in plan Answers; check_frame and recipe ids test changes, decided by the managing session)"
+    ]
+  },
+  "diagnoses": [
+    "T018 convergence (opus)",
+    "T018 stop rule (opus): spec021_t018_stop_rule_diagnosis.md"
+  ],
+  "spec_review": {
+    "model": "opus",
+    "range": "041f0e8d..60d259c9",
+    "verdict": "pass",
+    "blocker": 0,
+    "major": 0,
+    "minor": 4
+  }
+}

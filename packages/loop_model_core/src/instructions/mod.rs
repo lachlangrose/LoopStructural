@@ -1,19 +1,26 @@
 //! The build instructions that the `Model` makes from a recipe.
 
+mod fault;
+mod frame;
+mod profile;
 mod rows;
+mod settings;
 mod support;
 
 use crate::definition::Definition;
 use crate::error::ModelError;
+use crate::fault::FaultChain;
 use crate::history::GroupMode;
 use crate::model::build::{FeatureShell, Job, MeshWeights, Target};
 use crate::observations::MethodClass;
 use crate::recipe::{Feature, FoliationEntry, InterpolatorType, Recipe, ScalarSettings};
+pub(crate) use fault::fault_instructions;
+pub use fault::{FaultGeometry, FaultInstructions};
 use loop_common_core::grid::StructuredGrid3D;
-use loop_common_core::interpolator::SettingValue;
-use loop_common_core::mesh::Order;
 use loop_common_core::transform::RigidTransform;
-use rows::{DataWeights, data_tables, grid_inputs, mesh_inputs};
+pub(crate) use profile::profile_of;
+use rows::{data_tables, grid_inputs, mesh_inputs};
+use settings::{CheckedSettings, SharedSettings, check_shared, solve_settings};
 use std::collections::BTreeSet;
 use support::{mesh_job, support_geometry};
 
@@ -50,7 +57,7 @@ pub(crate) fn method_class(recipe: &Recipe, function: &str) -> MethodClass {
 }
 
 /// Return the functions of the groups that the model cannot build, as seeds for
-/// `blocked_foliations`.
+/// `blocked_features`.
 ///
 /// A group is blocked if the history gives a reason (`HistoryGroup::blocked`), or if it is
 /// a group in interfaces mode with a mesh method (the mesh method needs values).
@@ -66,45 +73,87 @@ pub(crate) fn group_seeds(def: &Definition) -> BTreeSet<String> {
         .collect()
 }
 
-/// Return the names of the blocked foliations. The model cannot build them.
+/// Return the names of the blocked features. The model cannot build them.
 ///
-/// A foliation is blocked if it has a fault, a region, a `frame` block, a `fold` block, or a
-/// cut whose source is not a foliation. A foliation with a cut whose source is blocked is
-/// also blocked. A cut, or the base of an unconformity, is not a reason by itself.
+/// A fault is blocked if it has `faults`, `abuts`, `splays` or `regions`, or a cut whose
+/// source is not a foliation. A fault that such an entry names is blocked too, so both ends
+/// of a link are blocked. A domain fault, a fold frame and any other kind are blocked.
+///
+/// A foliation is blocked if it has a region, a `frame` block, a `fold` block, a name in
+/// `faults` that is not a fault, or a cut whose source is not a foliation. A cut, or the
+/// base of an unconformity, is not a reason by itself. A fault that is a cut source is not
+/// blocked for that reason: only the cutter is blocked.
+///
+/// A foliation or a fault is also blocked if a fault of its list, or the source of one of
+/// its cuts, is blocked.
+///
+/// The recipe load rejects a fault with a cut whose source depends on that fault as a cycle
+/// (plan OP7), so that case needs no rule here.
 ///
 /// The `seeds` are names that are blocked for another reason, for example the function of a
-/// blocked group. They are in the result, and the propagation to the foliations that they
-/// cut starts from them too.
-pub(crate) fn blocked_foliations(recipe: &Recipe, seeds: &BTreeSet<String>) -> BTreeSet<String> {
+/// blocked group. They are in the result, and the propagation to the features that they
+/// cut or move starts from them too.
+pub(crate) fn blocked_features(recipe: &Recipe, seeds: &BTreeSet<String>) -> BTreeSet<String> {
     let features = || recipe.model.features.iter().flatten();
-    let foliations: BTreeSet<&str> = features()
-        .filter(|f| matches!(f, Feature::Foliation(_)))
-        .map(Feature::name)
-        .collect();
-    let mut blocked: BTreeSet<String> = features()
-        .filter(|feature| {
-            let Feature::Foliation(e) = feature else {
-                return false;
-            };
-            let (cuts, regions) = feature.cuts_and_regions();
-            let (faults, fold_frame) = feature.faults_and_frame();
-            !regions.is_empty()
-                || !faults.is_empty()
-                || fold_frame.is_some()
-                || e.frame.is_some()
-                || cuts
-                    .iter()
-                    .any(|c| !foliations.contains(c.feature.as_str()))
-        })
-        .map(|f| f.name().to_string())
-        .collect();
+    let of_kind = |faults: bool| -> BTreeSet<&str> {
+        features()
+            .filter(|f| matches!(f, Feature::Fault(_)) == faults)
+            .filter(|f| faults || matches!(f, Feature::Foliation(_)))
+            .map(Feature::name)
+            .collect()
+    };
+    let (faults, foliations) = (of_kind(true), of_kind(false));
+    let mut blocked: BTreeSet<String> = BTreeSet::new();
+    for feature in features() {
+        let (cuts, regions) = feature.cuts_and_regions();
+        let (fault_list, fold_frame) = feature.faults_and_frame();
+        let own = match feature {
+            Feature::Foliation(e) => {
+                !regions.is_empty()
+                    || fold_frame.is_some()
+                    || e.frame.is_some()
+                    || fault_list.iter().any(|n| !faults.contains(n.as_str()))
+            }
+            Feature::Fault(e) => {
+                !regions.is_empty()
+                    || !fault_list.is_empty()
+                    || e.abuts.as_ref().is_some_and(|a| !a.is_empty())
+                    || e.splays.as_ref().is_some_and(|s| !s.is_empty())
+            }
+            _ => true,
+        };
+        let bad_cut = cuts
+            .iter()
+            .any(|c| !foliations.contains(c.feature.as_str()));
+        if own || bad_cut {
+            blocked.insert(feature.name().to_string());
+        }
+        // Both ends of a link are blocked. The fault of a link is blocked above.
+        if let Feature::Fault(e) = feature {
+            let named = e.faults.iter().flatten().chain(e.splays.iter().flatten());
+            let abutted = e.abuts.iter().flatten().map(|a| &a.fault);
+            let regioned = regions.iter().filter_map(|r| r.feature.as_ref());
+            blocked.extend(
+                named
+                    .chain(abutted)
+                    .chain(regioned)
+                    .filter(|n| faults.contains(n.as_str()))
+                    .cloned(),
+            );
+        }
+    }
     blocked.extend(seeds.iter().cloned());
     loop {
         let more: Vec<String> = features()
-            .filter(|f| foliations.contains(f.name()) && !blocked.contains(f.name()))
+            .filter(|f| {
+                matches!(f, Feature::Foliation(_) | Feature::Fault(_))
+                    && !blocked.contains(f.name())
+            })
             .filter(|f| {
                 let cuts = f.cuts_and_regions().0;
+                let list = f.faults_and_frame().0;
                 cuts.iter().any(|c| blocked.contains(&c.feature))
+                    || list.iter().any(|n| blocked.contains(n))
             })
             .map(|f| f.name().to_string())
             .collect();
@@ -115,7 +164,7 @@ pub(crate) fn blocked_foliations(recipe: &Recipe, seeds: &BTreeSet<String>) -> B
     }
 }
 
-/// Return the entry of a foliation that the engine can build.
+/// Return the entry of a foliation that the model can build.
 ///
 /// A name that the recipe does not have gives `UnknownFeature`. A feature that is not a
 /// foliation gives `UnsupportedEvents`. A blocked foliation, also the function of a blocked
@@ -139,7 +188,7 @@ pub(crate) fn buildable_foliation<'a>(
             events: vec![feature.to_string()],
         });
     };
-    if blocked_foliations(def.recipe(), &group_seeds(def)).contains(feature) {
+    if blocked_features(def.recipe(), &group_seeds(def)).contains(feature) {
         return Err(ModelError::Blocked {
             features: vec![feature.to_string()],
         });
@@ -147,30 +196,22 @@ pub(crate) fn buildable_foliation<'a>(
     Ok(entry)
 }
 
-/// Return the order of the mesh of a method. `None` is the finite difference grid. The
-/// error is the name of a method that is not supported.
-fn mesh_order(method: InterpolatorType) -> Result<Option<Order>, &'static str> {
-    match method {
-        InterpolatorType::FDI => Ok(None),
-        InterpolatorType::PLI | InterpolatorType::P1 => Ok(Some(Order::P1)),
-        InterpolatorType::P2 => Ok(Some(Order::P2)),
-        InterpolatorType::P2Fold => Err("P2Fold"),
-        InterpolatorType::DFI => Err("DFI"),
-        InterpolatorType::FdiCn => Err("FDI_CN"),
-        InterpolatorType::P1Cn => Err("P1_CN"),
-    }
-}
-
 /// Return the build job of a feature and the number of excluded data rows. `slot` is the
 /// index of the feature in the model. It solves nothing.
 ///
-/// The errors of `buildable_foliation` apply. A setting or data that the model cannot use
-/// gives `Instructions`. The job has no region: `apply_extents` sets them after the solves.
+/// `faults` is the chain and the chain indices of the faults of the foliation.
+/// With faults, `order`, `vector_order` and the shell order are these indices.
+/// The support grows to hold the model box restored through the faults.
+/// The data rows are restored later.
+/// The errors of `buildable_foliation` apply.
+/// A setting or data that the model cannot use gives `Instructions`. The job has no region: `apply_extents` sets them after the solves.
 pub(crate) fn make_job(
     def: &Definition,
     feature: &str,
     slot: usize,
+    faults: Option<(&FaultChain, &[usize])>,
 ) -> Result<(Job, usize), ModelError> {
+    let chain_order = faults.map_or_else(Vec::new, |(_, order)| order.to_vec());
     let model = &def.recipe().model;
     let entry = buildable_foliation(def, feature)?;
 
@@ -179,63 +220,37 @@ pub(crate) fn make_job(
         reason,
     };
     let settings = entry.settings.as_ref().unwrap_or(&NO_SETTINGS);
-    let order = mesh_order(settings.interpolatortype.unwrap_or(InterpolatorType::FDI))
-        .map_err(|name| error(format!("the method {name} is not supported")))?;
+    let regularisation = settings.regularisation;
+    let checked = check_shared(
+        feature,
+        &SharedSettings {
+            method: settings.interpolatortype.unwrap_or(InterpolatorType::FDI),
+            cgw: settings.cgw,
+            cpw: settings.cpw,
+            npw: settings.npw,
+            gpw: settings.gpw,
+            tpw: settings.tpw,
+            ipw: settings.ipw,
+            regularisation: regularisation.as_slice(),
+            tol: settings.tol,
+            nelements: settings.nelements,
+            buffer: settings.buffer,
+            solver: settings.solver.as_deref(),
+            solver_kwargs: settings.solver_kwargs.as_ref(),
+            position_tolerance: settings.position_tolerance.is_some(),
+            model_position_tolerance: model.position_tolerance.is_some(),
+        },
+    )?;
+    let CheckedSettings {
+        order,
+        weights,
+        cgw,
+        regularisation,
+        nelements,
+        buffer,
+    } = checked;
+    let regularisation = regularisation[0];
     let kwargs = settings.solver_kwargs.as_ref();
-    let unsupported = [
-        (order.is_none() && settings.cgw.is_some(), "cgw"),
-        (order.is_some() && settings.ipw.is_some(), "ipw"),
-        (
-            kwargs.is_some_and(|k| k.rtol.is_some()),
-            "solver_kwargs.rtol",
-        ),
-        (
-            kwargs.is_some_and(|k| k.atol.is_some()),
-            "solver_kwargs.atol",
-        ),
-        (settings.position_tolerance.is_some(), "position_tolerance"),
-        (
-            model.position_tolerance.is_some(),
-            "position_tolerance of the model",
-        ),
-    ];
-    if let Some((_, name)) = unsupported.iter().find(|(given, _)| *given) {
-        return Err(error(format!("the setting {name} is not supported")));
-    }
-    if let Some(solver) = &settings.solver
-        && solver != "cg"
-        && solver != "native"
-    {
-        return Err(error(format!("the setting solver = {solver} is not valid")));
-    }
-    // A weight that is not valid would remove data or become 0 with no message.
-    let mesh_without_cgw = order.is_some() && settings.cgw.is_none();
-    let weights = [
-        ("cpw", settings.cpw, false),
-        ("npw", settings.npw, false),
-        ("gpw", settings.gpw, false),
-        ("tpw", settings.tpw, false),
-        ("ipw", settings.ipw, false),
-        ("cgw", settings.cgw, true),
-        ("regularisation", settings.regularisation, mesh_without_cgw),
-        ("tol", settings.tol, false),
-    ];
-    for (name, value, not_negative) in weights {
-        if let Some(v) = value
-            && (!v.is_finite() || (not_negative && v < 0.0))
-        {
-            return Err(error(format!("the setting {name} = {v} is not valid")));
-        }
-    }
-    let nelements = settings.nelements.unwrap_or(10_000.0);
-    if !(nelements.is_finite() && nelements > 0.0) {
-        let reason = format!("the setting nelements = {nelements} is not valid");
-        return Err(error(reason));
-    }
-    let buffer = settings.buffer.unwrap_or(0.2);
-    if !(buffer.is_finite() && buffer >= 0.0) {
-        return Err(error(format!("the setting buffer = {buffer} is not valid")));
-    }
 
     let bbox = &model.bounding_box;
     let support_error = |e: ModelError| {
@@ -244,74 +259,51 @@ pub(crate) fn make_job(
         ))
     };
     let frame = RigidTransform::from_optional(bbox.local_origin, bbox.local_rotation)?;
-    let support = support_geometry(bbox, buffer, nelements).map_err(support_error)?;
+    let support = support_geometry(bbox, buffer, nelements, faults).map_err(support_error)?;
     let (data, excluded) = data_tables(feature, &def.prepared_data(feature)?, frame.as_ref())?;
 
-    let regularisation = settings.regularisation.unwrap_or(1.0);
-    let [cpw, npw, gpw, tpw] =
-        [settings.cpw, settings.npw, settings.gpw, settings.tpw].map(|w| w.unwrap_or(1.0));
-    let mut max_iter = kwargs.and_then(|k| k.maxiter);
-    let (grid, mesh, mut inputs) = match order {
+    let bbox_nodes = |nodes: usize| solve_settings(kwargs, settings.tol, bbox, order, nodes);
+    let (grid, mesh, mut inputs, solver_settings) = match order {
         None => {
-            let weights = DataWeights {
-                cpw,
-                npw,
-                gpw,
-                tpw,
-                ipw: settings.ipw.unwrap_or(1.0),
-            };
             let inputs = grid_inputs(feature, &data, &support, &weights, regularisation)?;
             let nodes: usize = support.nsteps.iter().product();
-            max_iter = max_iter.or(Some(10 * nodes as i64));
-            (support, None, inputs)
+            (support, None, inputs, bbox_nodes(nodes))
         }
         Some(order) => {
             let inputs = mesh_inputs(feature, &data)?;
-            let weights = MeshWeights {
-                cgw: settings.cgw.unwrap_or(regularisation),
-                cpw,
-                npw,
-                gpw,
-                tpw,
+            let mesh_weights = MeshWeights {
+                cgw: cgw.unwrap_or(regularisation),
+                cpw: weights.cpw,
+                npw: weights.npw,
+                gpw: weights.gpw,
+                tpw: weights.tpw,
                 steepness: 0.01,
                 quadrature_points: None,
             };
-            let mesh = mesh_job(&support, order, frame, weights).map_err(support_error)?;
-            // A P2 solve needs more iterations than the default of the solver. A P1 job
-            // has no `max_iter`, as in Python.
-            if order == Order::P2 {
-                max_iter = max_iter.or(Some(10 * mesh.support.nodes().len() as i64));
-            }
+            let mesh = mesh_job(&support, order, frame, mesh_weights).map_err(support_error)?;
+            let solver_settings = bbox_nodes(mesh.support.nodes().len());
             // Python gives this grid to each mesh job. The mesh is the support.
             let placeholder = StructuredGrid3D::new([0.0; 3], [2; 3], [1.0; 3]);
-            (placeholder, Some(mesh), inputs)
+            (placeholder, Some(mesh), inputs, solver_settings)
         }
     };
-
-    // The default tolerance is relative to the largest side of the model box.
-    let side = (0..3).fold(0.0, |s: f64, k| s.max(bbox.maximum[k] - bbox.origin[k]));
-    let tol = SettingValue::Float(settings.tol.unwrap_or(1e-10 * side));
     inputs.ridge_factor = Some(1e-8);
-    inputs.settings = max_iter
-        .map(|n| ("max_iter".to_string(), SettingValue::Int(n)))
-        .into_iter()
-        .chain([("tol".to_string(), tol)])
-        .collect();
+    inputs.settings = solver_settings;
 
     let job = Job {
         target: Target::Feature(slot),
         name: feature.to_string(),
         grid,
         frame,
-        order: Vec::new(),
-        vector_order: Vec::new(),
+        order: chain_order.clone(),
+        vector_order: chain_order.clone(),
         data,
         inputs,
         orthogonal: Vec::new(),
         equality: Vec::new(),
         warm_start: false,
         feature: Some(FeatureShell {
-            order: Vec::new(),
+            order: chain_order,
             regions: Vec::new(),
         }),
         mesh,
@@ -347,14 +339,14 @@ mod tests {
             (r#"{"nelements":-5}"#, "nelements"),
             (r#"{"nelements":1e30}"#, "nelements"),
         ] {
-            match make_job(&definition(settings), "a", 0) {
+            match make_job(&definition(settings), "a", 0, None) {
                 Err(ModelError::Instructions { reason, .. }) => {
                     assert!(reason.contains(name), "{settings}: {reason}");
                 }
                 other => panic!("{settings}: {:?}", other.map(|(j, _)| j.name)),
             }
         }
-        assert!(make_job(&definition("{}"), "a", 0).is_ok());
+        assert!(make_job(&definition("{}"), "a", 0, None).is_ok());
     }
 
     #[test]
@@ -378,7 +370,7 @@ mod tests {
             }
         }
         for (settings, name) in cases {
-            match make_job(&definition(&settings), "a", 0) {
+            match make_job(&definition(&settings), "a", 0, None) {
                 Err(ModelError::Instructions { reason, .. }) => {
                     let start = format!("the setting {name} = ");
                     assert!(reason.starts_with(&start), "{settings}: {reason}");
@@ -392,9 +384,117 @@ mod tests {
             r#"{"interpolatortype":"PLI","regularisation":-1,"cgw":1}"#,
         ] {
             assert!(
-                make_job(&definition(settings), "a", 0).is_ok(),
+                make_job(&definition(settings), "a", 0, None).is_ok(),
                 "{settings}"
             );
+        }
+    }
+
+    /// A planar fault at x = 2 on the grid 0..4, with a throw of 8 along y for x > 2.
+    fn planar_chain() -> FaultChain {
+        use crate::fault::{BlockSettings, Extension, Fault, GridField, Profile, Profile1, Region};
+        let grid = StructuredGrid3D::new([0.0; 3], [5; 3], [1.0; 3]);
+        let field = |f: fn([f64; 3]) -> f64| {
+            let values = (0..grid.n_nodes())
+                .map(|n| {
+                    let (i, j, k) = grid.node_ijk(n);
+                    f([i as f64, j as f64, k as f64])
+                })
+                .collect();
+            GridField {
+                grid,
+                frame: None,
+                values,
+            }
+        };
+        let fault = Fault {
+            frame: [
+                field(|p| p[0] - 2.0).into(),
+                field(|p| (p[1] - 2.0) / 2.0).into(),
+                field(|p| p[2]).into(),
+            ],
+            cutters: Vec::new(),
+            regions: [
+                Vec::new(),
+                vec![Region::Sign {
+                    positive: true,
+                    fault: 0,
+                    vector: Some([1.0, 0.0, 0.0]),
+                    point: Some([2.0, 0.0, 0.0]),
+                }],
+                Vec::new(),
+            ],
+            profile: Profile {
+                scale: 1.0,
+                gx: Profile1::Ones,
+                gy: Profile1::SmoothPeak,
+                gz: Profile1::Ones,
+            },
+            displacement: 8.0,
+            steps: 1,
+        };
+        FaultChain {
+            faults: vec![std::sync::Arc::new(fault)],
+            block: BlockSettings {
+                side_epsilon: 1e-6,
+                extension: Extension::Mirror,
+                exact: 1.0,
+                limit: 1.0,
+                step: 0.1,
+            },
+        }
+    }
+
+    #[test]
+    fn a_faulted_job_has_the_chain_order_and_a_support_that_holds_the_restored_box() {
+        let text = r#"{"schema":"LoopStructural.GeologicalModelRecipe","version":3,"model":{
+            "bounding_box":{"origin":[0,0,0],"maximum":[4,4,4],"nsteps":[5,5,5]},
+            "history":[],
+            "features":[{"kind":"foliation","name":"a","settings":{"interpolatortype":"PLI"},
+            "data_source":{"kind":"inline","dataframe":{
+            "columns":["X","Y","Z","val"],"data":[[2.0,2.0,2.0,1.0]]}}}]}}"#;
+        let source = crate::history::parse_history(text, true).expect("recipe");
+        let def = Definition::load(source, None).expect("definition");
+        let chain = planar_chain();
+        let (plain, _) = make_job(&def, "a", 0, None).expect("plain");
+        assert!(plain.order.is_empty() && plain.feature.as_ref().unwrap().order.is_empty());
+        let (job, _) = make_job(&def, "a", 0, Some((&chain, &[0]))).expect("faulted");
+        assert_eq!(job.order, vec![0]);
+        assert_eq!(job.vector_order, vec![0]);
+        assert_eq!(job.feature.as_ref().unwrap().order, vec![0]);
+        assert!(!job.data_restored);
+
+        // The mesh support holds the restored nodes of the grown box and is larger than the
+        // support with no fault.
+        let bounds = |job: &Job| {
+            let nodes = job.mesh.as_ref().expect("mesh").support.nodes();
+            nodes
+                .iter()
+                .fold(([f64::MAX; 3], [f64::MIN; 3]), |(lo, hi), p| {
+                    (
+                        std::array::from_fn(|k| lo[k].min(p[k])),
+                        std::array::from_fn(|k| hi[k].max(p[k])),
+                    )
+                })
+        };
+        let (lo, hi) = bounds(&job);
+        let (plain_lo, plain_hi) = bounds(&plain);
+        assert!((0..3).all(|k| lo[k] <= plain_lo[k] && hi[k] >= plain_hi[k]));
+        assert!((0..3).any(|k| lo[k] < plain_lo[k] || hi[k] > plain_hi[k]));
+        let sides = [crate::fault::Side::Free];
+        for i in 0..5 {
+            for j in 0..5 {
+                let p = [
+                    -1.2 + 6.4 * i as f64 / 4.0,
+                    -1.2 + 6.4 * j as f64 / 4.0,
+                    2.0,
+                ];
+                let q = chain.restore(&[0], p, false, &sides, &[false]);
+                assert!(
+                    (0..3).all(|k| lo[k] <= q[k] + 1e-9 && q[k] <= hi[k] + 1e-9),
+                    "{q:?}"
+                );
+            }
         }
     }
 }

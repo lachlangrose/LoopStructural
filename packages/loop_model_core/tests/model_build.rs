@@ -10,6 +10,7 @@ use loop_model_core::fault::profile::{Profile, Profile1};
 use loop_model_core::fault::{
     BlockSettings, Extension, Fault, FaultChain, GridField, Region, Side,
 };
+use loop_model_core::mesh::field::SupportField;
 use loop_model_core::model::build::{
     BuildReport, Data, Equality, FaultShell, FeatureShell, Inputs, Job, NativeBuildError,
     Orthogonal, Pairs, Reference, Rows, Table, Target,
@@ -45,9 +46,9 @@ fn grid_field(f: impl Fn(f64, f64, f64) -> f64) -> GridField {
 fn fault(x0: f64, gx: Profile1, displacement: f64, steps: usize) -> Fault {
     Fault {
         frame: [
-            grid_field(|x, _, _| x - x0),
-            grid_field(|_, y, _| y),
-            grid_field(|_, _, z| z),
+            grid_field(|x, _, _| x - x0).into(),
+            grid_field(|_, y, _| y).into(),
+            grid_field(|_, _, z| z).into(),
         ],
         cutters: vec![],
         regions: [vec![], vec![], vec![]],
@@ -823,12 +824,15 @@ fn rotated_frame_job_equals_local_job_and_splay_counts_nan_nodes() {
     // A splay host with NaN at two nodes of the splay region.
     let mut host = fault(0.0, Profile1::Ones, 0.5, 1);
     let nan_nodes = [[1, 1, -3], [-2, 0, -2]];
-    let mut values = host.frame[0].values.clone();
+    let SupportField::Grid(host_grid) = &mut host.frame[0] else {
+        panic!("a grid field")
+    };
+    let mut values = host_grid.values.clone();
     for p in nan_nodes {
         let [i, j, k] = p.map(|c: i32| (c + 5) as usize);
         values[i + N * (j + N * k)] = f64::NAN;
     }
-    host.frame[0].values = values;
+    host_grid.values = values;
     let m1 = model(chain(vec![host]), vec![None]);
     let mut splay = frame_job(Some(rot));
     splay.equality = vec![Equality {

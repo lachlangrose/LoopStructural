@@ -18,6 +18,12 @@ use crate::sparse::SparseProblem;
 pub const STEEPNESS_WEIGHT: &str = "steepness_weight";
 /// Name of the setting for the sample rule, `centroid` or `gauss4` (P2).
 pub const SAMPLE_RULE: &str = "sample_rule";
+/// Name of the setting for the stop rule of Python (`true` or `false`, off by default).
+///
+/// When it is on, CG stops on the Jacobi-scaled residual: `||S r|| <= max(rtol * ||S rhs||,
+/// atol)` with `S = diag^(-1/2)`. The model builder sets it on for the fault jobs on a mesh
+/// only. The method accepts it, but `capabilities().settings` does not list it.
+pub const SCALED_STOP: &str = "scaled_stop";
 
 /// Error `UnsupportedConstraint` if the method does not list the constraint `kind`.
 fn check_kind(caps: &Capabilities, kind: &str, listed: bool) -> Result<(), CoreError> {
@@ -226,6 +232,8 @@ pub struct MeshMethod {
     supports: Vec<SupportConstraint>,
     start: Option<Vec<f64>>,
     solution: Vec<f64>,
+    /// The value of the setting `SCALED_STOP`.
+    scaled_stop: bool,
 }
 
 /// Piecewise linear interpolator (P1 mesh).
@@ -258,6 +266,8 @@ impl MeshMethod {
         }
         let mut settings = vec![
             setting::TOL,
+            setting::RTOL,
+            setting::ATOL,
             setting::MAX_ITER,
             setting::RIDGE_FACTOR,
             setting::REGULARISATION,
@@ -292,6 +302,7 @@ impl MeshMethod {
             supports: Vec::new(),
             start: None,
             solution: Vec::new(),
+            scaled_stop: false,
         })
     }
 
@@ -412,6 +423,13 @@ impl Interpolator for MeshMethod {
         if name == setting::CONSTANT_NORM && value == SettingValue::Bool(false) {
             return Ok(());
         }
+        if name == SCALED_STOP {
+            let SettingValue::Bool(on) = value else {
+                return Err(invalid(name, "wrong type or value"));
+            };
+            self.scaled_stop = on;
+            return Ok(());
+        }
         if !self.caps.settings.contains(&name) {
             return Err(CoreError::UnsupportedSetting {
                 setting: name.into(),
@@ -422,6 +440,12 @@ impl Interpolator for MeshMethod {
         let cfg = &mut self.cfg;
         match (name, value) {
             (setting::TOL, SettingValue::Float(v)) => cfg.solver.tol = v,
+            (setting::RTOL, SettingValue::Float(v)) if non_negative(v) => {
+                cfg.solver.rtol = Some(v);
+            }
+            (setting::ATOL, SettingValue::Float(v)) if non_negative(v) => {
+                cfg.solver.atol = Some(v);
+            }
             (setting::MAX_ITER, SettingValue::Int(v)) if v > 0 => {
                 cfg.solver.max_iter = v as usize;
             }
@@ -478,6 +502,7 @@ impl Interpolator for MeshMethod {
         } else if !self.solution.is_empty() {
             problem.set_start(&self.solution)?;
         }
+        problem.set_scaled_stop(self.scaled_stop);
         let bounded = problem.n_bounds() > 0;
         let (solution, mut report) = if self.mesh.order() == Order::P1 {
             problem.solve_assembled(&self.cfg.solver)?

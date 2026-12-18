@@ -84,6 +84,28 @@ fn events() -> Vec<Value> {
     ]
 }
 
+/// A fault entry with data: 9 points on the plane x = 500, a normal row and a slip row.
+/// Spec 019 builds a fault, so the fault needs data.
+fn fault_entry(name: &str) -> Value {
+    let mut rows = Vec::new();
+    for y in [100.0, 500.0, 900.0] {
+        for z in [200.0, 500.0, 800.0] {
+            rows.push(json!([500.0, y, z, 0.0, null, null, null, 0.0]));
+        }
+    }
+    rows.push(json!([500.0, 500.0, 500.0, null, 1.0, 0.0, 0.0, 0.0]));
+    rows.push(json!([500.0, 500.0, 500.0, null, 0.0, 0.0, 1.0, 1.0]));
+    json!({
+        "kind": "fault",
+        "name": name,
+        "displacement": 50.0,
+        "data_source": {"kind": "inline", "dataframe": {
+            "columns": ["X", "Y", "Z", "val", "nx", "ny", "nz", "coord"],
+            "data": rows
+        }}
+    })
+}
+
 /// The rows of the table of the model for the unit `unit`, with flat layers: the value is
 /// `z - level` and the normal points up.
 fn flat_rows(unit: &str, level: f64) -> Vec<Value> {
@@ -118,7 +140,7 @@ fn text(history: Vec<Value>) -> String {
                 "data": rows
             }},
             "history": history,
-            "features": [{"kind": "fault", "name": "f", "displacement": 50.0}]
+            "features": [fault_entry("f")]
         }
     })
     .to_string()
@@ -402,9 +424,8 @@ fn scenario_2_a_thickness_edit_makes_only_its_group_function_stale() {
 #[test]
 fn scenario_3_a_fault_moved_earlier_names_its_old_user() {
     // The fault f comes directly after the units of "base": it acts on "base" only.
-    // On this branch a foliation with a list of faults is blocked, so "base" is blocked at the
-    // first update. The fault has no new user on this branch: no group is older than the
-    // start of the history.
+    // Spec 019 builds the fault, so the first update builds "base" with its fault. The fault
+    // has no new user: no group is older than the start of the history.
     let history = vec![
         unit_event("b1", 1, 300.0, Some(("base", 0.0))),
         unit_event("b2", 2, 200.0, None),
@@ -414,12 +435,9 @@ fn scenario_3_a_fault_moved_earlier_names_its_old_user() {
     ];
     let (mut model, count) = load(history);
     let first = model.update().expect("first update");
-    assert!(
-        first.blocked.contains(&"base".to_string()),
-        "blocked: {:?}",
-        first.blocked
-    );
-    assert!(!first.blocked.contains(&"cover".to_string()));
+    assert!(first.blocked.is_empty(), "blocked: {:?}", first.blocked);
+    assert!(first.built.contains(&"base".to_string()));
+    assert!(first.built.contains(&"f".to_string()));
     solves(&count);
     let relations = model.definition().relationships();
     assert!(relations.contains(&acts("base", "f")));
@@ -588,10 +606,7 @@ fn edit_valid_insert_fault() {
 
     // A new fault event with its declared fault. It is the newest event: it acts on the two
     // groups, so the update blocks them. The test checks the edit, not the build.
-    let feature: Feature = serde_json::from_value(json!({
-        "kind": "fault", "name": "g", "displacement": 50.0
-    }))
-    .expect("a fault feature");
+    let feature: Feature = serde_json::from_value(fault_entry("g")).expect("a fault feature");
     let edit = Edit::History(HistoryEdit::Insert {
         index: 5,
         event: event(fault_event("g")),

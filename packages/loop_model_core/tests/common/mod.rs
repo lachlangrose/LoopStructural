@@ -319,6 +319,32 @@ pub fn recipe_text_raw(entries: &[String]) -> String {
     )
 }
 
+/// Add a fault event at the end of the history for each declared fault that has no event.
+/// The event acts on no group. Spec 020 needs an event for each fault; the spec 019 tests
+/// declare their faults only. `text` is JSON.
+#[allow(dead_code)]
+pub fn with_fault_events(text: &str) -> String {
+    let mut root: serde_json::Value = serde_json::from_str(text).expect("a JSON recipe");
+    let model = &mut root["model"];
+    let faults: Vec<String> = model["features"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter(|f| f["kind"] == "fault")
+        .filter_map(|f| f["name"].as_str().map(str::to_string))
+        .collect();
+    let history = model["history"].as_array_mut().expect("a history list");
+    for name in faults {
+        let known = history
+            .iter()
+            .any(|e| e["kind"] == "fault" && e["feature"] == name.as_str());
+        if !known {
+            history.push(serde_json::json!({"kind": "fault", "feature": name, "acts_on": []}));
+        }
+    }
+    root.to_string()
+}
+
 /// Three world points inside the box, as 9 values.
 pub const PROBE: [f64; 9] = [
     300.0, 400.0, 500.0, 600.0, 450.0, 350.0, 520.0, 700.0, 640.0,

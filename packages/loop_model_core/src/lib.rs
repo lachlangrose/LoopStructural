@@ -35,6 +35,8 @@ pub mod recipe;
 pub mod relations;
 #[cfg(feature = "recipe")]
 mod save;
+#[cfg(all(test, feature = "recipe"))]
+mod test_v3;
 
 #[cfg(feature = "recipe")]
 pub use api::Model;
@@ -61,6 +63,8 @@ pub use history::{
 pub use history_edit::HistoryEdit;
 #[cfg(feature = "recipe")]
 pub use impact::{Effect, Impact};
+#[cfg(feature = "recipe")]
+pub use instructions::{FaultGeometry, FaultInstructions};
 #[cfg(feature = "recipe")]
 pub use load::recipe_digest;
 #[cfg(feature = "recipe")]

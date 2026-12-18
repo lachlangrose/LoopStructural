@@ -26,7 +26,7 @@ pub struct FaultChain {
 #[derive(Debug, Clone)]
 pub struct Fault {
     /// The three frame coordinate fields.
-    pub frame: [GridField; 3],
+    pub frame: [crate::mesh::field::SupportField; 3],
     /// The indices of the faults that cut this fault, in restore order.
     pub cutters: Vec<usize>,
     /// The regions where the fault is active: one list for each frame member.

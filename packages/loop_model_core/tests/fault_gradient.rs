@@ -31,7 +31,11 @@ fn chain() -> FaultChain {
     };
     FaultChain {
         faults: vec![std::sync::Arc::new(Fault {
-            frame: [grid(|x, _, _| x), grid(|_, y, _| y), grid(|_, _, z| z)],
+            frame: [
+                grid(|x, _, _| x).into(),
+                grid(|_, y, _| y).into(),
+                grid(|_, _, z| z).into(),
+            ],
             cutters: vec![],
             regions: [vec![], vec![], vec![]],
             profile: Profile {
