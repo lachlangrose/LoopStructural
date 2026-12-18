@@ -130,14 +130,14 @@
     `values.rs`: plan D6 exactly: `to_json_text`, the `json.dumps` `default` hook (FR-012 `TypeError` text: "a Python function is not accepted as a feature, a profile or a region; this needs a later spec"), `to_raw_table` (mapping or object with `columns`; never `import pandas`), `points` (`numpy.ascontiguousarray(.., dtype=float64)`, shape `(N, 3)` else `ValueError` "points must be an array of shape (N, 3); got shape {shape}").
     `lib.rs`: add the classes, `ENGINE_VERSION = 1`, `RECIPE_VERSION = 3`, the 2 test functions. Keep `FaultChain`, `GridField`, `FAULT_KERNEL_VERSION`.
 
-- [ ] T011 [US5] [M] Command line `evaluate` and `convert`, and the timing example (plan D7, OP9, OP16).
+- [x] T011 [US5] [M] Command line `evaluate` and `convert`, and the timing example (plan D7, OP9, OP16).
   - Files: `packages/loop_model_cli/src/lib.rs`, `packages/loop_model_cli/src/evaluate.rs`, `packages/loop_model_cli/src/convert.rs`, `packages/loop_model_cli/examples/evaluate_timing.rs`
   - Needs: T009
   - Wave: 6
   - Done when: in `packages/loop_model_cli`, `cargo clippy --all-targets -- -D warnings` passes; a manual run of `evaluate` with `--what value:<feature>` on a CSV and on a `.npy` of 5 points gives exit 0 and equal numbers (record it); `convert` of `an_fault_throw` gives exit 0.
   - Context: Plan D7 "evaluate" and "convert" exactly. `WHAT`: `value:<f>` (`evaluate_feature`), `gradient:<f>` (`evaluate_gradients`, columns `gx,gy,gz`), `ids` (`evaluate_ids`, `int64`), `displacement` (`evaluate_displacement`), `displacement:<fault>` (`evaluate_fault_displacement`). A bad `WHAT` is a usage error (exit 2). Load `Model::from_recipe_file(.., LoadOptions { solved_fields: true, threads })`; if a needed feature is in `stale()` (for `ids` and `displacement`: any stale feature) run `update_with` with the cancel flag (130 on `Cancelled`, 2 on another error). CSV in: header with `X`, `Y`, `Z` (any order; other columns ignored), crate `csv`; `.npy` in: `npyz`, `f64`, shape `[N, 3]`, C order. Out by suffix: CSV header `X,Y,Z,<cols>`, numbers with Rust `{}` (NaN as `NaN`); `.npy` `f64` `[N]` or `[N, 3]`, `i64` `[N]` for ids. Write to `<out>.tmp-<pid>`, then rename. Another suffix: exit 2. `convert`: `loop_model_core::convert::convert_file`; print notes and differences to `out`; exit 0 / 1 (differences without `--accept-differences`) / 2. `examples/evaluate_timing.rs RECIPE`: load (no saved fields), `update()` with 1 thread, points = the cell centres of a 100 x 100 x 100 grid of the box (x slowest), first feature of `report.built` that is not a fault, best of 5 `evaluate_feature` times; print `feature <name>` and `seconds <best>`.
 
-- [ ] T012 [US1] [M] Binding: the class `Model` and the stub file (plan D3, OP2, OP3, OP15).
+- [x] T012 [US1] [M] Binding: the class `Model` and the stub file (plan D3, OP2, OP3, OP15).
   - Files: `packages/loop_model_core_py/src/lib.rs`, `packages/loop_model_core_py/src/model.rs`, `packages/loop_model_core_py/loop_model_core.pyi`
   - Needs: T010
   - Wave: 6

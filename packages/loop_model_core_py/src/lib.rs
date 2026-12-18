@@ -4,6 +4,7 @@
 //! version constants.
 
 pub mod errors;
+pub mod model;
 pub mod values;
 
 use numpy::{PyArray1, PyArrayMethods, PyReadonlyArray1, PyReadonlyArray2, PyUntypedArrayMethods};
@@ -670,6 +671,7 @@ impl PyGridField {
 fn loop_model_core(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<PyFaultChain>()?;
     m.add_class::<PyGridField>()?;
+    m.add_class::<model::PyModel>()?;
     m.add("FAULT_KERNEL_VERSION", 1)?;
     m.add("ENGINE_VERSION", 1)?;
     m.add("RECIPE_VERSION", 3)?;

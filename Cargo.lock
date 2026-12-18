@@ -508,6 +508,7 @@ version = "0.1.0"
 dependencies = [
  "loop-common-core",
  "loop-interpolation-core",
+ "loop-io-core",
  "loop-model-cli",
  "loop-model-core",
  "numpy",

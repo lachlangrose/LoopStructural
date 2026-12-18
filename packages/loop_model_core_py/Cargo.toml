@@ -10,6 +10,7 @@ crate-type = ["cdylib"]
 [dependencies]
 loop-common-core.workspace = true
 loop-model-core = { workspace = true, features = ["parallel"] }
+loop-io-core.workspace = true
 pyo3.workspace = true
 numpy.workspace = true
 rayon.workspace = true

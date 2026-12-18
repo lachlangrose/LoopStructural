@@ -34,6 +34,12 @@
       "base": "6e8f0b4d",
       "commit": "c85d9361",
       "review": "changes needed (1 blocker, 4 minor), all fixed"
+    },
+    {
+      "wave": 6,
+      "base": "c85d9361",
+      "commit": "PENDING",
+      "review": "pending"
     }
   ],
   "runs": {
@@ -98,6 +104,22 @@
       }
     ],
     "fix-wave5": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T011": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T012": [
+      {
+        "model": "sonnet",
+        "result": "blocked: needs loop-io-core dependency (Cargo.toml outside Files; orchestrator added it)"
+      },
       {
         "model": "sonnet",
         "result": "pass"

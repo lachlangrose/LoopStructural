@@ -2,6 +2,8 @@
 
 mod args;
 mod build;
+mod convert;
+mod evaluate;
 mod output;
 
 use std::ffi::OsString;
@@ -41,9 +43,7 @@ pub fn run(
     };
     match cli.command {
         Command::Build(build_args) => build::run(&build_args, cancel, poll, out, err),
-        _ => {
-            let _ = writeln!(err, "error: not built");
-            2
-        }
+        Command::Evaluate(evaluate_args) => evaluate::run(&evaluate_args, cancel, poll, out, err),
+        Command::Convert(convert_args) => convert::run(&convert_args, out, err),
     }
 }
