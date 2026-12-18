@@ -290,7 +290,7 @@ Names (2026-12-09, maintainer decision). The specs 013, 016 and 017 call this
 type `Engine`. It is now `loop_model_core::Model`. The read-only result of a
 build, which the specs call `Model`, is now `loop_model_core::model::ModelSnapshot`.
 `Engine::model()` is now `Model::snapshot()`. The Python binding can export
-`Model` as `GeologicalModel`.
+`Model` as `GeologicalModel` (not taken: spec 028 uses `Model`).
 
 2.0 plan. The Python modelling code is removed one stage after each gate
 (see Stage 5). `GeologicalModel` stays the entry point. A 1.x call still
@@ -341,9 +341,25 @@ Draft specs for the remaining steps were written on 2026-12-10. Specs 021 to
 - PLI and P2 fault frames: `specs/021-native-mesh-fault-frames` (before step 5).
 - Steps 5 to 8: specs 022 to 025. The fold step does not depend on steps 5 to 7.
 - Domain faults and `regions` entries: `specs/026-native-domain-faults-regions`.
-- Surfaces and block model export: `specs/027-native-surfaces-block-model`.
+- Surfaces and block model export: `specs/027-native-surfaces-block-model`. Built on branch `feat/027-native-surfaces-block-model`: isosurfaces, stratigraphic and fault surfaces that end exactly at cuts and faults, a block model of unit ids, and the common IO package `loop-io-core` with a VTK XML writer.
+
+Decision of 2026-12-17 (maintainer, spec 027 FR-018): the surfaces and the block model
+are held in one data structure in the shape of the `loop3d` live-link objects, in a new
+common IO package `packages/loop_io_core` (crate `loop-io-core`, no dependency on the
+engine or the viewer). Its first writer is VTK XML. When the `loop3d` viewer moves into
+this repository, the package merges into the viewer `loop3d-io` package as a move, and the
+viewer VTK reader becomes the second reader of the export tests.
 - A Python object and a command line on the engine:
   `specs/028-engine-python-object-cli`. These come after the steps above.
+
+Decision of 2026-12-18 (spec 028): the Python object is a new class `loop_model_core.Model`.
+`GeologicalModel` does not change in 1.x; a 2.0 spec decides any delegation. The package
+does not export `NativeModel` or `NATIVE_MODEL_VERSION`, so the native path of
+`GeologicalModel` stays off.
+
+Retire condition (spec 028): a module of the retire list of spec 013 is removed only when
+(1) the owner gate of spec 008 for that module passes on the engine through
+`loop_model_core.Model`, and (2) the delegation decision of FR-019 is made.
 
 `GeologicalModel` does not change in specs 016 and 017.
 

@@ -1,7 +1,6 @@
 //! Helper to make a version 3 recipe from a version 2 recipe file.
 
-#[path = "../../examples/convert_recipe/convert.rs"]
-pub mod convert;
+pub use loop_model_core::convert;
 
 use std::hash::{DefaultHasher, Hash, Hasher};
 use std::path::{Path, PathBuf};
@@ -35,7 +34,7 @@ pub fn v3_recipe(v2_path: &Path) -> PathBuf {
             .unwrap_or_default()
     );
     let mut hasher = DefaultHasher::new();
-    include_str!("../../examples/convert_recipe/convert.rs").hash(&mut hasher);
+    include_str!("../../src/convert.rs").hash(&mut hasher);
     let hash = hasher.finish();
     let root = Path::new(env!("CARGO_TARGET_TMPDIR"))
         .join("v3")

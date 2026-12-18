@@ -101,7 +101,9 @@ exclude = [
     "packages/loop_interpolation_core",
     "packages/loop_interpolation_core_py",
     "packages/loop_interpolation_core_wasm",
+    "packages/loop_io_core",
     "packages/loop_model_core",
+    "packages/loop_model_cli",
     "packages/loop_model_core_py",
     "packages/loop_link",
 ]

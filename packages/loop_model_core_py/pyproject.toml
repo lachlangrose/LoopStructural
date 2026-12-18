@@ -23,6 +23,9 @@ classifiers = [
     "Programming Language :: Rust",
 ]
 
+[project.scripts]
+loop-model = "loop_model_core:_cli_main"
+
 [project.urls]
 Documentation = "https://Loop3d.org/LoopStructural/"
 "Bug Tracker" = "https://github.com/loop3d/loopstructural/issues"

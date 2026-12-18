@@ -143,7 +143,7 @@ fn version_2_gives_recipe_version_and_names_the_converter() {
             supported: 3
         }
     ));
-    assert!(error.to_string().contains("convert_recipe"));
+    assert!(error.to_string().contains("loop-model convert"));
 }
 
 #[test]

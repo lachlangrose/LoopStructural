@@ -32,6 +32,10 @@ jobs:
       # shouldn't re-run for a workspace-package-only release. The root path
       # (".") outputs have no "<path>--" prefix.
       loopstructural_release_created: ${{ steps.release.outputs.release_created }}
+      # The loopstructural-native component (path packages/loop_common_core) sets the
+      # workspace version of the Rust crates, the loop-model command line included.
+      native_release_created: ${{ steps.release.outputs['packages/loop_common_core--release_created'] }}
+      native_tag_name: ${{ steps.release.outputs['packages/loop_common_core--tag_name'] }}
   package:
     needs: release-please
     if: ${{ needs.release-please.outputs.release_created == 'true'}}
@@ -61,3 +65,14 @@ jobs:
           -H "Accept: application/vnd.github.v3+json" \
           https://api.github.com/repos/Loop3d/${{env.PACKAGE_NAME}}/actions/workflows/documentation.yml/dispatches \
           -d '{"ref":"master"}'
+
+      - name: Trigger build of the loop-model command line archives
+        # A release that GITHUB_TOKEN publishes starts no workflow, so the `release`
+        # trigger of model-cli-release.yml does not run. This call starts it.
+        if: ${{ needs.release-please.outputs.native_release_created == 'true' }}
+        run: |
+          curl --fail-with-body -X POST \
+          -H "Authorization: token ${{ github.token }}" \
+          -H "Accept: application/vnd.github.v3+json" \
+          https://api.github.com/repos/Loop3d/${{env.PACKAGE_NAME}}/actions/workflows/model-cli-release.yml/dispatches \
+          -d '{"ref":"master","inputs":{"tag":"${{ needs.release-please.outputs.native_tag_name }}"}}'

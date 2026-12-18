@@ -11,6 +11,8 @@ pub enum ModelError {
     Recipe { path: String, reason: String },
     /// The recipe version is not supported.
     RecipeVersion { found: u32, supported: u32 },
+    /// The update stopped on request before the named feature. The pending edits stay.
+    Cancelled { before: String },
     /// A feature that Python defines has no callback.
     NoCallback { feature: String },
     /// The callback of a feature failed.
@@ -54,7 +56,7 @@ impl fmt::Display for ModelError {
             } => {
                 write!(
                     f,
-                    "recipe version 2 is not supported (supported: {supported}); convert it with: cargo run -p loop-model-core --example convert_recipe -- IN OUT"
+                    "recipe version 2 is not supported (supported: {supported}); convert it with: loop-model convert IN OUT"
                 )
             }
             ModelError::RecipeVersion { found, supported } => {
@@ -63,6 +65,10 @@ impl fmt::Display for ModelError {
                     "recipe version {found} is not supported (supported: {supported})"
                 )
             }
+            ModelError::Cancelled { before } => write!(
+                f,
+                "the update was cancelled before feature {before}; the pending edits are kept"
+            ),
             ModelError::NoCallback { feature } => {
                 write!(f, "feature {feature} needs a callback, and there is none")
             }

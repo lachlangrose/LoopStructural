@@ -21,6 +21,20 @@ fixtures = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(fixtures)
 
 
+@pytest.fixture(autouse=True)
+def _fields_in_a_temporary_folder(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Make `fixtures.build` write the solved fault fields into a temporary folder.
+
+    Parameters
+    ----------
+    tmp_path : Path
+        The temporary folder of the test.
+    monkeypatch : pytest.MonkeyPatch
+        Sets `FIELDS_OUT` for the test only.
+    """
+    monkeypatch.setattr(fixtures, "FIELDS_OUT", tmp_path)
+
+
 def _compare(new: object, old: object, where: str) -> None:
     """Compare a new fixture item with the item of the file.
 

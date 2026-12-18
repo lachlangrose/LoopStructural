@@ -2,11 +2,15 @@
 
 pub mod api;
 #[cfg(feature = "recipe")]
+pub mod convert;
+#[cfg(feature = "recipe")]
 pub mod data;
 #[cfg(feature = "recipe")]
 pub mod definition;
 #[cfg(feature = "recipe")]
 pub mod edit;
+#[cfg(feature = "recipe")]
+pub mod edit_json;
 pub mod error;
 #[cfg(feature = "recipe")]
 mod extents;
@@ -31,6 +35,7 @@ pub mod mesh;
 pub mod model;
 #[cfg(feature = "recipe")]
 pub mod observations;
+pub mod progress;
 #[cfg(feature = "recipe")]
 pub mod recipe;
 #[cfg(feature = "recipe")]
@@ -38,7 +43,10 @@ mod region_frame;
 #[cfg(feature = "recipe")]
 pub mod relations;
 #[cfg(feature = "recipe")]
+pub mod report_json;
+#[cfg(feature = "recipe")]
 mod save;
+pub mod surfaces;
 #[cfg(all(test, feature = "recipe"))]
 mod test_v3;
 
@@ -80,7 +88,11 @@ pub use model::fold::{AxisSource, FoldReport, ProfileReport};
 pub use observations::{
     BoundaryReport, ExcludedObservation, GroupReport, OPEN_BOUND, ThicknessReport,
 };
+pub use progress::{ProgressEvent, Stage, UpdateControl};
 #[cfg(feature = "recipe")]
 pub use recipe::Recipe;
 #[cfg(feature = "recipe")]
 pub use relations::{Event, EventKind, Relationship};
+pub use surfaces::{
+    BlockModelRequest, BlockModelResult, Isovalues, SkipReason, Skipped, SurfaceResult,
+};

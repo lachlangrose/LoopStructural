@@ -1,0 +1,64 @@
+name: "Model command line release"
+
+# Build the loop-model command line for 5 platforms.
+# The files are archives. The workflow adds them to the release
+# of the native crates (the tag starts with loopstructural-native).
+# A manual run needs the tag of an existing release.
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Tag of the release that gets the archives'
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  cli:
+    name: CLI ${{ matrix.platform.name }}
+    if: startsWith(github.event.release.tag_name || inputs.tag, 'loopstructural-native')
+    runs-on: ${{ matrix.platform.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        platform:
+          - { name: linux-x86_64, runner: ubuntu-latest, target: x86_64-unknown-linux-gnu }
+          - { name: linux-aarch64, runner: ubuntu-24.04-arm, target: aarch64-unknown-linux-gnu }
+          - { name: macos-arm64, runner: macos-latest, target: aarch64-apple-darwin }
+          - { name: macos-x86_64, runner: macos-latest, target: x86_64-apple-darwin }
+          - { name: windows-x86_64, runner: windows-latest, target: x86_64-pc-windows-msvc }
+    env:
+      TAG: ${{ github.event.release.tag_name || inputs.tag }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.release.tag_name || inputs.tag }}
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.platform.target }}
+      - name: Build the command line
+        run: cargo build --release -p loop-model-cli --target ${{ matrix.platform.target }}
+      - name: Make the archive
+        id: archive
+        shell: bash
+        run: |
+          bin="target/${{ matrix.platform.target }}/release"
+          base="loop-model-${TAG}-${{ matrix.platform.name }}"
+          if [ "${{ runner.os }}" = "Windows" ]; then
+            file="${base}.zip"
+            7z a "$file" "./${bin}/loop-model.exe"
+          else
+            file="${base}.tar.gz"
+            tar -czf "$file" -C "$bin" loop-model
+          fi
+          echo "file=$file" >> "$GITHUB_OUTPUT"
+      - name: Add the archive to the release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload "$TAG" "${{ steps.archive.outputs.file }}" --clobber
