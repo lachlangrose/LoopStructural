@@ -42,7 +42,7 @@
 
 ## Phase 1: Setup
 
-- [ ] T001 [Setup] [M] Record the test results of the base before the first change.
+- [x] T001 [Setup] [M] Record the test results of the base before the first change.
   - Files: `specs/022-native-faulted-fault/baseline.md`
   - Needs: none
   - Wave: 1
@@ -54,7 +54,7 @@
 
 ## Phase 2: Stage S1, level check of "displaces" (US2, US3)
 
-- [ ] T002 [P] [US2] [M] Test: the level check, the cycle check and the refused edits (SC-008, SC-010, SC-015, FR-009, FR-013).
+- [x] T002 [P] [US2] [M] Test: the level check, the cycle check and the refused edits (SC-008, SC-010, SC-015, FR-009, FR-013).
   - Files: `packages/loop_model_core/tests/history_displaces.rs`
   - Needs: T001
   - Wave: 2
@@ -66,7 +66,7 @@
     `sc015_edit_that_breaks_the_level_rule_fails` and `sc015_edit_that_makes_a_cycle_fails`: after `update`, make 1 pending data edit; then `edit(Edit::AddRelationship(Relationship::FaultActs { target, fault }))` gives `Err(Recipe)`; `stale()` and the saved source text (`save` to a temporary folder) are equal before and after.
     Rules: plan D1. Do not change `src/`.
 
-- [ ] T003 [US2] [M] Add the "displaces" row to `check_levels` (plan D1).
+- [x] T003 [US2] [M] Add the "displaces" row to `check_levels` (plan D1).
   - Files: `packages/loop_model_core/src/history/resolve.rs`
   - Needs: T002
   - Wave: 3
@@ -78,7 +78,7 @@
 
 ## Phase 3: Stage S2, closure of a fault list (US2)
 
-- [ ] T004 [P] [Found] [M] Add `history/closure.rs` with the type and a failing stub (plan D2).
+- [x] T004 [P] [Found] [M] Add `history/closure.rs` with the type and a failing stub (plan D2).
   - Files: `packages/loop_model_core/src/history/closure.rs`, `packages/loop_model_core/src/history/mod.rs`
   - Needs: T001
   - Wave: 2
@@ -88,7 +88,7 @@
     `history/mod.rs`: `pub(crate) mod closure;`. Imports: `crate::recipe::{Recipe, Feature}`, `crate::error::ModelError`, `std::collections::BTreeMap`.
     Rules: `#[allow(dead_code)]` only on the stub and the type; clippy, fmt.
 
-- [ ] T005 [P] [US1] [M] Write the version 2 and version 3 recipes and the Python instruction references of `cutting_faults` and `an_crossing_faults` (SC-001, OP1, OP3).
+- [x] T005 [P] [US1] [M] Write the version 2 and version 3 recipes and the Python instruction references of `cutting_faults` and `an_crossing_faults` (SC-001, OP1, OP3).
   - Files: `tests/native/make_faulted_fault_fixtures.py`, `tests/native/test_faulted_fault_fixtures.py`, `packages/loop_model_core/tests/data/faulted_faults/`
   - Needs: T001
   - Wave: 2
@@ -99,7 +99,7 @@
     OP3: `an_crossing_faults/zero_b/` with `fault_b` displacement 0 (instruction file only). Write nothing for an existing file unless `--force`.
     The test: keys and sizes; `order` of `fault_1` is `["fault_0"]`, of `fault_a` is `["fault_b"]`. Rules: numpy docstrings, type hints, py39, `black`.
 
-- [ ] T006 [US1] [M] Write the Python fault fields and the solved references of the 2 cases (SC-001 to SC-003).
+- [x] T006 [US1] [M] Write the Python fault fields and the solved references of the 2 cases (SC-001 to SC-003).
   - Files: `tests/native/make_faulted_fault_fixtures.py`, `tests/native/test_faulted_fault_fixtures.py`, `packages/loop_model_core/tests/data/faulted_faults/`
   - Needs: T005
   - Wave: 3
@@ -109,7 +109,7 @@
     `reference.npz`: `model_points` = cell centres of a (20, 20, 10) grid in the model box, x slowest; `ids` = `model.evaluate_model(model_points)`; `displacement::<fault>` = `model[fault].evaluate_displacement(model_points)` for each fault (model units).
     The test: arrays exist, sizes agree, some `ids` finite, some displacement not 0. Rules: numpy docstrings, type hints, py39, `black`.
 
-- [ ] T007 [US2] [M] Test: `fault_closure` and the restore of a chain of 3 hand-made faults (FR-005, FR-021, FR-022, SC-004, SC-014 part).
+- [x] T007 [US2] [M] Test: `fault_closure` and the restore of a chain of 3 hand-made faults (FR-005, FR-021, FR-022, SC-004, SC-014 part).
   - Files: `packages/loop_model_core/src/history/closure.rs`
   - Needs: T004
   - Wave: 3
@@ -118,7 +118,7 @@
     Table: chain C displaces B displaces A (A.faults = [B], B.faults = [C]): closure of `["A"]` = order `[C, B, A]`, added `[C, B]`; of `["B"]` = `[C, B]`, added `[C]`. List `[x, y]` with no relation: `[x, y]`; `[y, x]`: `[y, x]`. 2 added faults with no relation and positions 5 and 9: position 9 first. A name that is not a fault is not followed. A fault with displacement 0 in the chain is still followed. A cycle (A has B, B has A) gives `ModelError::Recipe` with "cycle of relations among". 65 faults, fault k displaces fault k-1: closure of `["f0"]` has 65 names, each one time.
     SC-004: a `FaultChain` of 3 planar faults on `StructuredGrid3D::new([0.0; 3], [11; 3], [100.0; 3])` with linear frame fields, `Region::Sign` hanging walls, `Profile` of `Profile1::Ones`, `steps: 1`, displacements 50, 30, 20; `cutters` from the closure (as chain indices). Restore 10 data points of A with `chain.restore_batch(&order, ..)`; each within `1e-6 * 50` of the point that the test computes by hand. Copy the field helper of `planar_chain` in `instructions/mod.rs` tests.
 
-- [ ] T008 [US2] [M] Implement `fault_closure` (plan D2, OP2, OP3).
+- [x] T008 [US2] [M] Implement `fault_closure` (plan D2, OP2, OP3).
   - Files: `packages/loop_model_core/src/history/closure.rs`
   - Needs: T007
   - Wave: 4
@@ -128,7 +128,7 @@
 
 ## Phase 4: Stage S3, faulted faults are not blocked; instructions (US1)
 
-- [ ] T009 [P] [US1] [M] Test: the instructions of a faulted fault and the cases that stay blocked (FR-001, FR-003, FR-007, FR-017, SC-012).
+- [x] T009 [P] [US1] [M] Test: the instructions of a faulted fault and the cases that stay blocked (FR-001, FR-003, FR-007, FR-017, SC-012).
   - Files: `packages/loop_model_core/tests/update_faulted_fault.rs`
   - Needs: T001
   - Wave: 2
@@ -139,7 +139,7 @@
     `s3_a_faulted_fault_that_abuts_stays_blocked`, `..._splays_...`, `..._has_regions_...`, `s3_a_domain_fault_stays_blocked`: A with B in `faults` plus the link: `update` passes, `fault_instructions("A")` gives `Blocked`, `report.not_built_events` has A (SC-012).
     `s3_a_blocked_displacing_fault_blocks_the_faulted_fault`: B abuts a third fault: A is blocked too.
 
-- [ ] T010 [US1] [M] Unblock faulted faults and give their instructions the closure order (plan D3, D4, OP1).
+- [x] T010 [US1] [M] Unblock faulted faults and give their instructions the closure order (plan D3, D4, OP1).
   - Files: `packages/loop_model_core/src/instructions/mod.rs`, `packages/loop_model_core/src/instructions/fault.rs`, `packages/loop_model_core/src/api.rs`
   - Needs: T008, T009, T011
   - Wave: 5
@@ -149,7 +149,7 @@
     `Model::fault_instructions` (`api.rs`): blocked check; `fault_closure(self.recipe(), &self.history().positions, &self.fault_list(fault))?`; for each name of `order` whose recipe displacement is not 0: missing in `self.fault_indices` or in `self.stale` gives `ModelError::Instructions { feature: fault.into(), reason: format!("fault {name} is not built; call update") }`; else take its index. Call with `Some((&self.snapshot.chain, &indices))` if not empty.
     `build_native` passes `None` for now (T013 changes it). Rules: `///` docs; clippy, fmt.
 
-- [ ] T011 [P] [US1] [M] Change the spec 019 tests that use a fault `faults` list as a blocked link (plan D3).
+- [x] T011 [P] [US1] [M] Change the spec 019 tests that use a fault `faults` list as a blocked link (plan D3).
   - Files: `packages/loop_model_core/tests/update_fault.rs`, `packages/loop_model_core/tests/instructions.rs`, `packages/loop_model_core/tests/solved_fields.rs`, `packages/loop_model_core/tests/update_foliation.rs`, `packages/loop_model_core/tests/unconformity.rs`
   - Needs: T001
   - Wave: 2
@@ -161,7 +161,7 @@
 
 ## Phase 5: Stage S4, build and links (US1, US2)
 
-- [ ] T012 [US1] [M] Test: the build of faulted faults, chains, queries, warnings and edges (FR-001, FR-002, FR-005, FR-006, FR-008, FR-021 to FR-024, SC-009, SC-013, SC-014).
+- [x] T012 [US1] [M] Test: the build of faulted faults, chains, queries, warnings and edges (FR-001, FR-002, FR-005, FR-006, FR-008, FR-021 to FR-024, SC-009, SC-013, SC-014).
   - Files: `packages/loop_model_core/tests/update_faulted_fault.rs`
   - Needs: T009
   - Wave: 3
@@ -173,17 +173,19 @@
     SC-014: 65 planar faults, fault k displaces fault k-1, `nelements: 500`, 1 foliation with `f0`: `update` passes; cutters of `f0` has 64 entries.
     SC-009: `crossing()` with both faults `interpolatortype` PLI, then P2: `update` passes; at 8 stated points (2 in each block, 100 m from both faults) `F` differs from the FDI result by at most `1e-2 * 80`.
 
-- [ ] T013 [US1] [M] Build faulted faults and set the cutters and the restore orders from the closure (plan D5, D6).
+- [x] T013 [US1] [M] Build faulted faults and set the cutters and the restore orders from the closure (plan D5, D6).
   - Files: `packages/loop_model_core/src/api.rs`, `packages/loop_model_core/src/extents.rs`, `packages/loop_model_core/src/load.rs`
   - Needs: T010, T012, T014, T017
   - Wave: 6
   - Done when: `cargo test --release --test update_faulted_fault`, `cargo test --release --test instructions_faulted_fault` and `cargo test --release` pass in `packages/loop_model_core` (also with `--features parallel`), except the `s6_` tests (T016). A failure that needs a change outside these files: STOP and report.
   - Context: `link_faults(recipe: &Recipe, positions: &BTreeMap<String, usize>, indices: &HashMap<String, usize>, fault_indices: &HashMap<String, usize>, model: &mut ModelSnapshot) -> Result<(), ModelError>`: each non-fault feature with a slot: `Feature::order` = chain indices of `fault_closure(..).order` with displacement not 0; each fault in `fault_indices`: `Fault::cutters` = the same for its own list (`Arc::make_mut` only if it differs), and its slot feature `order` = the cutters. Callers in `api.rs` (2), `load.rs` (1), the `extents.rs` test: pass `&def.history().positions`, add `?`.
     `build_native`: (1) kept chain: a fault stays only if it stays today and each name of its closure order is already in `fault_indices`; (2) fault branch: closure, `refresh_faults(&recipe_with(&boundaries), &closure.order, ..)`, order = indices with displacement not 0, `fault_instructions(.., Some((&model.chain, &order)))` if not empty; the slot feature `order` = the order; (3) foliation branch: `list` = `closure.order`; for each `closure.added` fault with displacement not 0 push the warning `format!("feature {name}: the fault {d} displaces a fault of the list and restores the feature too; the list does not name it")`. Errors use `name_feature`. Rules: `///` docs; clippy, fmt.
+  - Result (wave 6): done. `link_faults` and `fault_closure` take no `positions` (the closure follows the Python order, plan "Answers", "Closure order"). Fix rounds in the same wave, each on the file of its owner task: closure.rs (T008, approved exception), the 2 Python fixtures (T005/T006: fault_a centre off fault_b; native-job x4 fallback normal row, spec 019 FR-002 difference 2), and the crossing helpers of `update_faulted_fault.rs` (T009/T012: A centre off B, throw signs; SC-009 split into FDI/P2 and PLI, plus the jump check). The `src/instructions/fault.rs` change was reverted (FR-002 difference 2).
+    - [!] `s4_crossing_faults_of_pli_give_the_foliation_of_the_grid_method`: `update: NoConvergence { feature: "A__2" }` (the same with A plain). Cause: the element-size weight of the PLI orthogonal rows (spec 029-pli-orthogonal-weight; same cause as the spec 021 T018 `[!]` tests). Tolerances and stop rules not changed. FDI/P2: max difference to FDI 0.000/0.249 (tolerance 0.8); jump of F across A 43.18-43.47 (43.30 ± 0.5).
 
 ## Phase 6: Stage S5, edits and impact (US3)
 
-- [ ] T014 [US3] [M] Test: the edits of a chain, the impact report and a failed solve (FR-010 to FR-014, SC-005, SC-006, US3).
+- [x] T014 [US3] [M] Test: the edits of a chain, the impact report and a failed solve (FR-010 to FR-014, SC-005, SC-006, US3).
   - Files: `packages/loop_model_core/tests/update_faulted_fault.rs`
   - Needs: T012
   - Wave: 4
@@ -198,7 +200,7 @@
 
 ## Phase 7: Stage S6, save and load (US4)
 
-- [ ] T015 [US4] [M] Test: save and load of a model with a faulted fault (FR-015, SC-007).
+- [x] T015 [US4] [M] Test: save and load of a model with a faulted fault (FR-015, SC-007).
   - Files: `packages/loop_model_core/tests/update_faulted_fault.rs`
   - Needs: T014
   - Wave: 5
@@ -207,7 +209,7 @@
     A fields file without the fields of B (remove `B__0..2` from the `.fields.npz`, or save a model where B is stale): A and F stay stale after the load.
     Use the save and load helpers of the `s6_` tests of `tests/update_fault.rs`.
 
-- [ ] T016 [US4] [M] Load a faulted fault from the solved fields (plan D8).
+- [x] T016 [US4] [M] Load a faulted fault from the solved fields (plan D8).
   - Files: `packages/loop_model_core/src/load.rs`
   - Needs: T013, T015
   - Wave: 7
@@ -218,7 +220,7 @@
 
 ## Phase 8: Stage S7, Python references (US1)
 
-- [ ] T017 [US1] [M] Test: the instructions, the restored rows, the unit ids and the displacements of the 2 reference cases against Python (SC-001, SC-002, SC-003, SC-011, FR-018 to FR-020).
+- [x] T017 [US1] [M] Test: the instructions, the restored rows, the unit ids and the displacements of the 2 reference cases against Python (SC-001, SC-002, SC-003, SC-011, FR-018 to FR-020).
   - Files: `packages/loop_model_core/tests/instructions_faulted_fault.rs`
   - Needs: T006
   - Wave: 4
@@ -230,7 +232,7 @@
 
 ## Phase 9: Finish
 
-- [ ] T018 [Finish] [S] Record the stage status in `ROADMAP.md`.
+- [x] T018 [Finish] [S] Record the stage status in `ROADMAP.md`.
   - Files: `ROADMAP.md`
   - Needs: T003, T016
   - Wave: 8
@@ -239,7 +241,7 @@
     Replace it with: "5. Faulted fault (`specs/022-native-faulted-fault`). Built on branch `feat/022-native-faulted-fault`. A younger fault displaces an older fault: the older fault is built from data restored through the closure of its `faults` list, with FDI, PLI or P2. An older fault that displaces a younger one is an error at load and at each edit. A foliation is restored through the closure of its list, with a warning for a fault that an explicit list does not name. Abutting faults and splays stay blocked (steps 6 and 7)."
     The decisions of FR-009 and FR-023 are already in "Decisions of 2026-12-10". Do not change them. Simplified Technical English.
 
-- [ ] T019 [Finish] [M] Run the final checks and write `verification.md`.
+- [x] T019 [Finish] [M] Run the final checks and write `verification.md`.
   - Files: `specs/022-native-faulted-fault/verification.md`
   - Needs: T018
   - Wave: 9
@@ -247,6 +249,7 @@
   - Context: In `packages/loop_model_core`: `cargo fmt --check`; `cargo clippy --all-targets -- -D warnings` (also `--features parallel`); `cargo test --release` (also `--features parallel`). In `packages/loop_model_core_py`: `cargo check --all-targets`. From the root: `python3 packages/loop_common_core/tools/check_layers.py`; `ruff check LoopStructural packages`; `black --check tests/native/make_faulted_fault_fixtures.py tests/native/test_faulted_fault_fixtures.py`; `pytest`; `pytest -m golden_slow`.
     Compare each golden test of specs 017 to 021 with `baseline.md` (expected: no change; the closure gives the same order when no fault is added).
     List the spec 019 tests that T011 changed, the limits of the plan "Gaps and limits", and the "Not verified" items with their result. Pass rule: no new failed test and no new ruff error. Say what was not run. Change no code.
+  - Result (wave 9): `verification.md` written. At `4c1fd193`: Rust 919 passed, 2 failed (OP8 and the PLI `[!]` test of T013), serial and parallel; `update_mesh_fault` 26 passed, 14 failed (the spec 021 `[!]` tests). pytest and golden_slow have the baseline failures. The end review fix `4c1fd193` changed one spec 021 test (manager decision).
 
 ## Wave table
 

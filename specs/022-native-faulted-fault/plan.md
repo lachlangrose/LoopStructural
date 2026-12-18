@@ -51,6 +51,86 @@ The spec has no open `[NEEDS CLARIFICATION]` item. The decisions of the spec
 
 <!-- The maintainer writes the answers to OP1 to OP3 here. -->
 
+Recorded by the orchestrator on 2026-12-15 from the T005 result. All 3 defaults
+apply. No task changes.
+
+- OP1: the default applies. Python does not grow the support of a faulted fault.
+  `support` equals `support_unfaulted` for `fault_1` (`cutting_faults`) and
+  `fault_a` (`an_crossing_faults`). The numbers come from the model loaded again
+  from its version 2 recipe (`reload_model`): `build_model("cutting_faults")`
+  gives a different support than its reloaded recipe, for a reason that is not
+  the `faults` list (a control reload with the list kept gives the reloaded
+  support).
+- OP2: the default applies (no Python fact needed). No case of the reference
+  set has 2 added faults with no relation.
+- OP3: the default applies. With `fault_b` displacement 0 (`zero_b/`), Python
+  `order` of `fault_a` is `[]`, and the restored rows equal the raw rows. The
+  closure keeps `fault_b`, and the caller removes it from the chain indices, so
+  the engine order is `[]` too. Limit: for a chain C, B, A with B displacement 0,
+  Python drops B from the list of A when it makes A (T005 saw this for `zero_b`),
+  so Python probably does not follow B to C (not run). The engine restores A
+  through C. No reference case has this chain.
+- SC-012 domain fault test (T009, decided by the orchestrator in wave 5 from the
+  spec text): a recipe cannot name a domain fault in the `faults` list of a fault
+  (the loader refuses it: "'d' is not a fault of the recipe"). So
+  `s3_a_domain_fault_stays_blocked` puts the domain fault `d` in the crossing
+  model as an extra feature, and shows that `d` stays blocked while the faulted
+  fault A builds. The first version passed only because a helper overwrote the
+  list of A and the old rule blocked A for its `faults` list.
+- OP2 order (manager decision A, wave 6): keep D2 as T008 built it. Faults
+  that a fault's list names keep their list order (Python parity); the position
+  rule applies only to faults that the closure adds. The T012 test
+  `s4_two_displacing_faults_of_one_level_put_the_later_event_first` changes to
+  the added-fault case (A.faults=[C], C.faults=[B1,B2], B1 and B2 on one level),
+  with the expected cutter order of A taken from a Python build of the same
+  recipe. A second test asserts [B1, B2] for the named-list case.
+- Closure order (manager decision on question 3, wave 6, approved file-scope
+  exception): Python (`utils/_fault_block.py` `with_cutters`, `cutters_first`)
+  gives [B1, B2, C] for A.faults=[C], C.faults=[B1,B2]. So `fault_closure`
+  takes the faults that the closure adds in BFS discovery order (list order,
+  then the list of each fault in its order), then the stable cutters-first sort.
+  This replaces the position rule of D2 (and of the OP2 row above). The closure
+  tests take each expected order from a Python build where possible. Open item
+  for verification.md: spec 020 FR-016 ("the stated relations, then the order
+  of the history") reads as a position tie-break, but the build follows the
+  Python discovery order; the user decides a later alignment of the spec text.
+- Spec 019 normal row (wave 6): `geometry_rows` writes the fallback coordinate
+  0 normal row as `2/minor`; Python `_fault_builder.py` lines 610-612 writes
+  `0.5/minor`. This is not a bug: it is difference 2 of spec 019 FR-002,
+  accepted by the maintainer. A src change made 6 spec 019 goldens of
+  `ex_advanced_1_map_with_faults` fail, so the src stays as it is (the change
+  was reverted). The `cutting_faults` fixture has no normal data for fault_0
+  and fault_1, so its Python references must follow the native-job convention:
+  the fixture script multiplies the fallback normal row by 4 before it makes
+  the jobs and the fields, as `tests/native/make_instruction_fixtures.py` does
+  (`scaled_fallback_row`). Diagnosis: shared notes file
+  `spec022_cutting_faults_diagnosis.md`.
+- an_crossing_faults fixture (wave 6): the centre row of fault_a lay on the
+  surface of fault_b, so solver noise chose the side and fault_a changed sign.
+  The fixture moves the centre of fault_a off the plane of fault_b. Rule: no
+  constraint row of a faulted fault lies within about 1 model unit of the
+  surface of a fault in its restore order.
+- SC-009 (wave 6): the crossing helpers of `tests/update_faulted_fault.rs` had
+  the same centre-on-B error and reversed throw signs (the engine restore moves
+  the positive side of a fault by +displacement along the slip). With both fixed,
+  P2 is at most 0.249 from FDI (tolerance 0.8). The test is split: FDI and P2
+  pass; the PLI test fails with NoConvergence on A__2 and is marked `[!]` for
+  spec 029. Diagnosis: shared notes file `spec022_sc009_p2_diagnosis.md`.
+- T005 also found: `_native_build.make_fault_jobs` accepts a faulted fault when
+  `pending` holds the fault and its cutters (`jobs_from: native` in the 3 files);
+  the converter puts the 2 faults of each case in one level; the Python restored
+  rows come from the interpolator getters after `data_added = False` and
+  `add_data_to_interpolator()`.
+- Spec 021 test changed by spec 022 (manager decision, end of the build): the
+  spec 021 test `s5_a_linked_mesh_fault_stays_blocked` (`tests/update_mesh_fault.rs`)
+  asserted that a fault with a `faults` list stays blocked. FR-001 removes this
+  rule. The test is now `s5_a_linked_mesh_fault_is_built_after_its_displacing_fault`:
+  the 5 features build, `blocked` is empty, `fault_instructions("f")` is Ok, and
+  the cutters of f include g. This is a file-scope exception; no src change.
+- End review (major, fixed in `4c1fd193`): `Model::instructions` of a foliation
+  now takes its order from the closure of the `faults` list, as `update` does
+  (FR-005, FR-022). Test: `s4_the_instructions_of_a_foliation_use_the_closure`.
+
 ## Summary
 
 Stage S1 adds the level check of FR-009 to the history check that runs at load
