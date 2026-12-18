@@ -121,8 +121,7 @@ _FUNCTIONS: Tuple[str, ...] = (
     "advanced_3_local_weights_c",
 )
 EXAMPLE_CASES: Dict[str, BuildCase] = {
-    "ex_"
-    + f: BuildCase(
+    "ex_" + f: BuildCase(
         "ex_" + f,
         _EXAMPLES + next(v for k, v in _SOURCES.items() if f.startswith(k)),
         f,
@@ -140,6 +139,7 @@ ANALYTIC_CASES: Dict[str, BuildCase] = {
         "erosional_unconformity",
         "fold",
         "fault_splay",
+        "abutting_fault",
     )
 }
 

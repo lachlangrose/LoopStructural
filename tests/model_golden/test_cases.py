@@ -35,6 +35,7 @@ ANALYTIC_IDS = {
     "an_erosional_unconformity",
     "an_fold",
     "an_fault_splay",
+    "an_abutting_fault",
 }
 
 

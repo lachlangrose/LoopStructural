@@ -7,6 +7,7 @@ import json
 import math
 from pathlib import Path
 
+import numpy as np
 import pytest
 
 from LoopStructural.modelling.core._recipe_io import read_recipe_file, recipe_digest
@@ -57,12 +58,12 @@ def test_there_is_one_file_for_each_name() -> None:
 
 
 def test_there_is_one_file_for_each_fault() -> None:
-    """Each fault of the 14 cases has a file with 3 jobs (SC-001).
+    """Each fault of the 15 cases has a file with 3 jobs (SC-001).
 
     The flag of the scaled fallback row is true only for the 6 faults of
-    ``ex_advanced_1_map_with_faults``.
+    ``ex_advanced_1_map_with_faults`` and the 2 faults of ``ex_fault_2_fault_network``.
     """
-    assert len(fixtures.FAULT_CASES) == 14
+    assert len(fixtures.FAULT_CASES) == 15
     assert len(fixtures.FAULT_CASES["ex_advanced_1_map_with_faults"]) == 6
     for case, faults in fixtures.FAULT_CASES.items():
         for fault in faults:
@@ -70,7 +71,9 @@ def test_there_is_one_file_for_each_fault() -> None:
             assert content["feature"] == fault
             assert content["order"] == [0, 2, 1]
             assert len(content["jobs"]) == 3
-            assert content["scaled_fallback_row"] == (case == "ex_advanced_1_map_with_faults")
+            assert content["scaled_fallback_row"] == (
+                case in ("ex_advanced_1_map_with_faults", "ex_fault_2_fault_network")
+            )
 
 
 def _read(name: str) -> dict:

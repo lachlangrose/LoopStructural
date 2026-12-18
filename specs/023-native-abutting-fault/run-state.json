@@ -1,0 +1,232 @@
+{
+  "spec": "023-native-abutting-fault",
+  "worktree": "/Users/lgrose/dev/LoopStructural-rs-023",
+  "branch": "feat/023-native-abutting-fault",
+  "review_mode": "wave",
+  "start_commit": "51cb48c3",
+  "waves": [
+    {
+      "wave": 1,
+      "base": "51cb48c3",
+      "commit": "163dfce1",
+      "review": "n/a (record only)"
+    },
+    {
+      "wave": 2,
+      "base": "163dfce1",
+      "commit": "4f7c4f7f",
+      "review": "pass"
+    },
+    {
+      "wave": 3,
+      "base": "4f7c4f7f",
+      "commit": "64599297",
+      "review": "pass"
+    },
+    {
+      "wave": 4,
+      "base": "64599297",
+      "commit": "1156bd29",
+      "review": "pass"
+    },
+    {
+      "wave": 5,
+      "base": "1156bd29",
+      "commit": "8efaf3ee",
+      "review": "pass"
+    },
+    {
+      "wave": 6,
+      "base": "8efaf3ee",
+      "commit": "5f550f8a",
+      "review": "pass"
+    },
+    {
+      "wave": 7,
+      "base": "5f550f8a",
+      "commit": "d6440492",
+      "review": "n/a (docs only; the orchestrator checked the diff against the task text)"
+    },
+    {
+      "wave": 8,
+      "base": "d20ae114",
+      "commit": "the commit 'docs(spec): write the verification of spec 023 (wave 8)' (its own sha cannot be in it)",
+      "review": "n/a (verification)",
+      "fixture_commit": "92e17d54"
+    }
+  ],
+  "runs": {
+    "T001": [
+      {
+        "model": "orchestrator (sonnet-tier task run by the orchestrator)",
+        "result": "pass"
+      }
+    ],
+    "T002": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T004": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T006": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T007": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T012": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T016": [
+      {
+        "model": "sonnet",
+        "result": "blocked (abut region has no value; plan Not-verified item false)"
+      },
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T017": [
+      {
+        "model": "sonnet",
+        "result": "blocked (no cell outside fault_b support; check sign 190 vs Python 310)"
+      },
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T005": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T008": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T009": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T019": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      },
+      {
+        "model": "sonnet",
+        "result": "fix: displacement exclusion of SC-004 (wave 4)"
+      }
+    ],
+    "T003": [
+      {
+        "model": "sonnet",
+        "result": "pass (report blocked by a transient build state of T005/T008; orchestrator ran the lib tests: 192 passed)"
+      }
+    ],
+    "T018": [
+      {
+        "model": "haiku",
+        "result": "blocked (macro flag check of scaled_fallback_row); orchestrator added ex_fault_2_fault_network to wanted_fallback (the case has gradient rows, no normal rows)"
+      }
+    ],
+    "T010": [
+      {
+        "model": "sonnet",
+        "result": "pass (blocked on a private import; orchestrator made fault_geometry pub(crate) in instructions/mod.rs)"
+      }
+    ],
+    "T011": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T013": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T014": [
+      {
+        "model": "sonnet",
+        "result": "fail (fields file rewritten with zip broke the entry list)"
+      },
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T015": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T020": [
+      {
+        "model": "haiku",
+        "result": "pass"
+      }
+    ],
+    "T021": [
+      {
+        "model": "opus (orchestrator)",
+        "result": "pass"
+      }
+    ]
+  },
+  "findings": {
+    "found": 17,
+    "rejected": 1,
+    "dropped": 0,
+    "fixed": 3,
+    "open_minor": [
+      "W2: cases.py:124 and test_analytic.py:32 reformat hunks of black version (T017)",
+      "W2: an_abutting_fault reference.json provenance dirty=true at 163dfce1 (T017)",
+      "W4: api.rs:1214 planes empty with a job source; a fault with abuts in fault_indices would give an error (no binding uses a job source)",
+      "W4: load.rs:679 a loaded A with an unloaded B fails refresh_faults (T015 load rule covers it)",
+      "W4: api.rs:1354 the strip of Abut items makes a new Arc<Fault> for each kept abutting fault at each update",
+      "W4: api.rs:1379 the slot feature of a kept fault keeps old abut indices until apply_extents (no reader in the loop)",
+      "W5: impact.rs:31 and :162 long doc comment lines (T013)",
+      "W5: s6_a_fields_file_without_the_abutted_fault_leaves_a_and_f_stale passes before T015 (guard test) (T014)",
+      "END: s5_the_data_of_b check of the new mask of A is weak (edit does not move B) (T011)",
+      "END: api.rs:1355 strip of abut items copies frames of kept abutting faults each update (accepted in plan limits)",
+      "END recheck: golden_abutting_fault.rs:467 margin computed a second time"
+    ]
+  },
+  "end_review": {
+    "range": "51cb48c3..d6440492",
+    "model": "opus",
+    "verdict": "changes needed",
+    "majors": [
+      "SC-006 (a) test cannot fail (C does not move B across a point)",
+      "golden an_abutting_fault: strati values not compared; ids trivial"
+    ],
+    "fix_commit": "d20ae114",
+    "recheck": "pass (opus), 2 minor; the wrong Python comment fixed in the verification commit"
+  }
+}

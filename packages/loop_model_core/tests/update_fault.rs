@@ -665,7 +665,6 @@ fn assert_blocks_text(text: &str, faults: &[&str], foliations: &[&str], free: &[
 #[test]
 fn s3_a_fault_with_a_link_is_blocked_with_the_other_end_and_the_dependents() {
     let links = [
-        json!({"abuts": [{"fault": "g", "side": 1}]}),
         json!({"splays": ["g"]}),
         json!({"regions": [{"kind": "positive", "feature": "g"}]}),
     ];
@@ -1044,7 +1043,7 @@ fn s3_instructions_call_no_method_factory() {
 const DISP_CELLS: [usize; 3] = [20, 20, 10];
 
 /// The golden cases with no fault cut (SC-001).
-// `ex_fault_2_fault_network` is not here: its fault_1 abuts fault_2, so D5 blocks it.
+// `ex_fault_2_fault_network` is in `tests/golden_abutting_fault.rs` (spec 023).
 const UNCUT_CASES: [&str; 8] = [
     "an_fault_throw",
     "an_fault_tip",
@@ -2416,7 +2415,7 @@ fn s6_a_save_with_pending_edits_or_a_stale_fault_is_refused_and_a_valid_save_wor
 
 #[test]
 fn s6_a_save_with_a_blocked_fault_is_refused() {
-    let link = json!({"abuts": [{"fault": "g", "side": 1}]});
+    let link = json!({"splays": ["g"]});
     let features = [
         with_keys(fault("f", [1.0, 0.0, 0.0], [0.0, 0.0, 1.0]), link),
         fault("g", [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]),

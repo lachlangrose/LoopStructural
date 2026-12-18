@@ -339,12 +339,6 @@ fn s3_instructions_after_the_update_have_the_chain_order() {
 // ---- the cases that stay blocked (SC-012) ----
 
 #[test]
-fn s3_a_faulted_fault_that_abuts_stays_blocked() {
-    let text = crossing_a_keys(json!({"abuts": [{"fault": "G", "side": 1}]}), &[fault_g()]);
-    assert_stays_blocked(&text, &["A"]);
-}
-
-#[test]
 fn s3_a_faulted_fault_that_splays_stays_blocked() {
     let text = crossing_a_keys(json!({"splays": ["G"]}), &[fault_g()]);
     assert_stays_blocked(&text, &["A"]);
@@ -382,14 +376,9 @@ fn s3_a_domain_fault_stays_blocked() {
 
 #[test]
 fn s3_a_blocked_displacing_fault_blocks_the_faulted_fault() {
-    // B abuts the third fault G, so B is blocked. A has B in its list, so A is blocked too.
+    // B splays from the third fault G, so B is blocked. A has B in its list, so A is blocked too.
     let text = {
-        let text = crossing_with(|a, b| {
-            (
-                a,
-                with_keys(b, json!({"abuts": [{"fault": "G", "side": 1}]})),
-            )
-        });
+        let text = crossing_with(|a, b| (a, with_keys(b, json!({"splays": ["G"]}))));
         let mut root: serde_json::Value = serde_json::from_str(&text).expect("recipe text");
         root["model"]["features"]
             .as_array_mut()

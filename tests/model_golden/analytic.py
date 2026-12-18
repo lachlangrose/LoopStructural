@@ -340,6 +340,54 @@ def _fault_splay() -> GeologicalModel:
     return model
 
 
+_ABUT_ZS = (100.0, 175.0, 250.0, 325.0, 400.0)
+
+
+def _abutting_fault() -> GeologicalModel:
+    rows = []
+    host = [(500.0, y, z) for y, z in itertools.product(_XY, _ABUT_ZS)]
+    rows += _value_rows("fault_b", host, [0.0] * len(host))
+    rows += _normal_rows("fault_b", host[::5], (1.0, 0.0, 0.0))
+    abutting = [(x, 600.0, z) for x, z in itertools.product((600.0, 750.0, 900.0), _ABUT_ZS)]
+    rows += _value_rows("fault_a", abutting, [0.0] * len(abutting))
+    rows += _normal_rows("fault_a", abutting[::5], (0.0, 1.0, 0.0))
+    for z0 in (150.0, 250.0, 350.0):
+        pts = [(x, y, z0) for x, y in itertools.product([100.0, 300.0], _XY)]
+        pts += [(x, y, z0) for x, y in itertools.product([700.0, 900.0], [100.0, 300.0])]
+        rows += _value_rows("strati", pts, [z0] * len(pts))
+    rows += _normal_rows(
+        "strati",
+        [(x, y, 250.0) for x, y in itertools.product([200.0, 800.0], [100.0, 900.0])],
+        (0.0, 0.0, 1.0),
+    )
+    model = _new_model(rows)
+    model.create_and_add_fault(
+        "fault_b",
+        0.0,
+        fault_center=(500.0, 500.0, 250.0),
+        fault_normal_vector=(1.0, 0.0, 0.0),
+        fault_slip_vector=(0.0, 0.0, -1.0),
+        major_axis=400.0,
+        minor_axis=100.0,
+        intermediate_axis=300.0,
+    )
+    profile = FaultDisplacement(gx=Composite(Ones(), Zeros()), gy=Ones(), gz=Ones(), scale=1.0)
+    model.create_and_add_fault(
+        "fault_a",
+        60.0,
+        fault_center=(750.0, 600.0, 250.0),
+        fault_normal_vector=(0.0, 1.0, 0.0),
+        fault_slip_vector=(0.0, 0.0, -1.0),
+        major_axis=1200.0,
+        minor_axis=300.0,
+        intermediate_axis=1000.0,
+        faultfunction=profile,
+    )
+    model["fault_a"].add_abutting_fault(model["fault_b"], positive=True)
+    model.create_and_add_foliation("strati", faults=[model["fault_a"]])
+    return model
+
+
 MODELS: Dict[str, Callable[[], object]] = {
     "flat_layers": _flat_layers,
     "dipping_plane": _dipping_plane,
@@ -348,6 +396,7 @@ MODELS: Dict[str, Callable[[], object]] = {
     "erosional_unconformity": _erosional_unconformity,
     "fold": _fold,
     "fault_splay": _fault_splay,
+    "abutting_fault": _abutting_fault,
 }
 
 
@@ -509,6 +558,18 @@ def _check_splay(model) -> List[AnalyticCheck]:
     return out
 
 
+def _check_abut(model) -> List[AnalyticCheck]:
+    out = []
+    for name, v, x, y, truth in (
+        ("abut_displaced", 250.0, 550.0, 800.0, 310.0),
+        ("abut_footwall", 250.0, 550.0, 400.0, 250.0),
+        ("abut_outside", 250.0, 300.0, 800.0, 250.0),
+    ):
+        depth = horizon_depth(model, "strati", v, x, y)
+        out.append(AnalyticCheck(name, _err(abs(depth - truth)), _THROW_TOL))
+    return out
+
+
 _CHECKS: Dict[str, Callable[[object], List[AnalyticCheck]]] = {
     "flat_layers": _check_flat,
     "dipping_plane": _check_dip,
@@ -517,6 +578,7 @@ _CHECKS: Dict[str, Callable[[object], List[AnalyticCheck]]] = {
     "erosional_unconformity": _check_unconformity,
     "fold": _check_fold,
     "fault_splay": _check_splay,
+    "abutting_fault": _check_abut,
 }
 
 

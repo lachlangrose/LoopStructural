@@ -2,7 +2,9 @@
 
 use crate::definition::{BoundaryValues, Definition};
 use crate::error::ModelError;
-use crate::extents::{apply_extents, extents_of, link_faults, refresh_faults, steps_of};
+use crate::extents::{
+    abut_planes, apply_extents, extents_of, link_faults, refresh_faults, steps_of,
+};
 use crate::fault::{BlockSettings, Extension, Fault, FaultChain, GridField};
 use crate::fields_file::{FieldGrid, FieldSupport, SolvedField, SolvedFields};
 use crate::groups::snapshot_groups;
@@ -535,7 +537,13 @@ pub(crate) fn model_from_fields(
             }
             let entry = entries.get(name.as_str()).copied();
             if let Some(recipe::Feature::Fault(e)) = entry {
-                let simple = none(&e.regions) && none(&e.abuts) && none(&e.splays);
+                let simple = none(&e.regions) && none(&e.splays);
+                // Each abutted fault must be loaded, else the fault stays stale.
+                let abuts_loaded = e
+                    .abuts
+                    .iter()
+                    .flatten()
+                    .all(|a| fault_indices.contains_key(&a.fault));
                 // Each fault of the closure that displaces must be loaded. A closure error
                 // stays an error.
                 let list: Vec<String> = e.faults.iter().flatten().cloned().collect();
@@ -550,7 +558,12 @@ pub(crate) fn model_from_fields(
                 let sources_loaded = extents_of(recipe, name)
                     .iter()
                     .all(|x| indices.contains_key(&x.source));
-                if blocked.contains(name) || !simple || !closure_loaded || !sources_loaded {
+                if blocked.contains(name)
+                    || !simple
+                    || !abuts_loaded
+                    || !closure_loaded
+                    || !sources_loaded
+                {
                     continue;
                 }
                 // A member that is not on a support, or a bad mesh, is an error or stale.
@@ -677,8 +690,16 @@ pub(crate) fn model_from_fields(
     let recipe = def.recipe_with(&values);
     let fault_names: Vec<String> = fault_indices.keys().cloned().collect();
     link_faults(&recipe, &indices, &fault_indices, &mut model)?;
-    refresh_faults(&recipe, &fault_names, &indices, &fault_indices, &mut model)?;
-    for name in apply_extents(&recipe, &blocked, &indices, &mut model) {
+    let planes = abut_planes(def, &blocked)?;
+    refresh_faults(
+        &recipe,
+        &fault_names,
+        &indices,
+        &fault_indices,
+        &planes,
+        &mut model,
+    )?;
+    for name in apply_extents(&recipe, &blocked, &indices, &fault_indices, &mut model) {
         indices.remove(&name);
     }
     // `indices` has only the features that have a field.
