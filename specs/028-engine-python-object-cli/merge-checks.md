@@ -28,3 +28,27 @@
   `.venv` as a dependency of `pyvista` 0.49.3 (the `visualisation` extra).
 - Result: `.venv/bin/python -m pytest tests/native/test_vtk_export.py -rs -v`
   -> 3 passed, 0 skipped.
+
+## 3. Release trigger of the command line archives (wave 9 review, managing session approved)
+
+- `model-cli-release.yml` triggers on `release: published`, but release-please
+  publishes with `GITHUB_TOKEN`, and GitHub starts no workflow from such events.
+- `.github/workflows/release-please.yml` now has a step "Trigger build of the
+  loop-model command line archives". It follows the pypi/conda/docs dispatch steps
+  and POSTs to `model-cli-release.yml/dispatches` with `inputs.tag`. It runs when
+  `packages/loop_common_core--release_created` is true. `on: release` stays as the
+  fallback.
+- Component check: `loop_model_cli`, `loop_model_core` and `loop_model_core_py` use
+  `version.workspace = true`. Only the `loopstructural-native` component (path
+  `packages/loop_common_core`, `extra-files` = `/Cargo.toml`
+  `$.workspace.package.version`) sets that version, so it is the right component.
+- Follow-up (not changed): release-please opens a `loopstructural-native` release
+  only for commits under `packages/loop_common_core`. A change only in
+  `packages/loop_model_cli` or `packages/loop_model_core` does not by itself make a
+  new native release. This predates spec 028.
+- Nothing was pushed or triggered. `actionlint` is not installed; the YAML parses.
+
+## 4. Other notes
+
+- T016: `Model.save` makes a missing folder (earlier spec), so the save error test
+  uses a path whose parent is a regular file.
