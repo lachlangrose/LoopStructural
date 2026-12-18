@@ -43,8 +43,11 @@ The summary has the lines `built`, `blocked`, `not built events`, `warnings` and
 
 If some features are blocked, or some events are not built, the exit code is 1. The
 build still writes the recipe and the data, but not the fields file. It writes the
-warning "solved fields not written: ..." and one warning "left out: <feature>:
-<reason>" for each surface feature that it leaves out.
+warning "solved fields not written: ...".
+
+With `--surfaces` or `--block-model`, each build (with any exit code) writes one
+warning "left out: <feature>[ unit <unit>][ value <value>]: <reason>" for each feature
+or surface that the request leaves out.
 
 ### evaluate
 

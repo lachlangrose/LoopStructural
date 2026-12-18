@@ -6,6 +6,7 @@ These tests run only when the environment variable `LOOP_TIMING` is `1`.
 from __future__ import annotations
 
 import os
+import resource
 import subprocess
 import time
 import tracemalloc
@@ -86,7 +87,7 @@ def test_pandas_rows_measure(v3_recipe):  # noqa: F811
     recipe = v3_recipe(THROW)
     probe = lm.Model.from_file(recipe, solved_fields=False, threads=1)
     box = probe.recipe["model"]["bounding_box"]
-    feature = next(f["name"] for f in probe.recipe["model"]["features"] if f.get("type") != "fault")
+    feature = next(f["name"] for f in probe.recipe["model"]["features"] if f.get("kind") != "fault")
     rng = np.random.default_rng(0)
     origin = np.asarray(box["origin"], dtype=float)
     size = np.asarray(box["maximum"], dtype=float) - origin
@@ -97,14 +98,30 @@ def test_pandas_rows_measure(v3_recipe):  # noqa: F811
         "Z": xyz[:, 2],
         "val": rng.random(ROWS),
         "feature_name": np.full(ROWS, feature, dtype=object),
+        # The other columns of the version 3 table: the rows are value rows of the feature.
+        "nx": np.full(ROWS, np.nan),
+        "ny": np.full(ROWS, np.nan),
+        "nz": np.full(ROWS, np.nan),
+        "unit": np.full(ROWS, None, dtype=object),
+        "kind": np.full(ROWS, None, dtype=object),
     }
     frame = pd.DataFrame(table)
     for label, rows in (("dict of arrays", table), ("pandas table", frame)):
         model = lm.Model.from_file(recipe, solved_fields=False, threads=1)
+        rss_before = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
         tracemalloc.start()
         start = time.perf_counter()
-        model.edit("data", feature=feature, add=rows)
+        model.edit("data", add=rows)
         seconds = time.perf_counter() - start
         _, peak = tracemalloc.get_traced_memory()
         tracemalloc.stop()
-        print(f"edit of {ROWS} rows, {label}: {seconds:.3f} s, peak {peak / 1e6:.1f} MB")
+        rss_after = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
+        # ru_maxrss is in bytes on macOS and in kilobytes on Linux. It is the high-water mark of
+        # the process, so the growth includes the Rust copy of the rows (the Python peak does not).
+        scale = 1 if os.uname().sysname == "Darwin" else 1024
+        growth = (rss_after - rss_before) * scale
+        print(
+            f"edit of {ROWS} rows, {label}: {seconds:.3f} s, "
+            f"Python allocation peak {peak / 1e6:.1f} MB, "
+            f"process high-water growth {growth / 1e6:.1f} MB"
+        )
