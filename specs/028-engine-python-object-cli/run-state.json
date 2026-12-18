@@ -38,6 +38,12 @@
     {
       "wave": 6,
       "base": "c85d9361",
+      "commit": "f78c00a1",
+      "review": "pass (7 minor, to fix after wave 7)"
+    },
+    {
+      "wave": 7,
+      "base": "f78c00a1",
       "commit": "PENDING",
       "review": "pending"
     }
@@ -124,10 +130,22 @@
         "model": "sonnet",
         "result": "pass"
       }
+    ],
+    "T013": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T014": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
     ]
   },
   "findings": {
-    "found": 12,
+    "found": 19,
     "rejected": 1,
     "dropped": 0,
     "fixed": 10,

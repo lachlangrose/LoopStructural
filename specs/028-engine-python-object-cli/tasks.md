@@ -146,14 +146,14 @@
 
 ## Phase 6: Tests and the in-process command
 
-- [ ] T013 [US5] [M] Command line tests (plan D8; SC-007, SC-008, SC-014, SC-015; FR-014).
+- [x] T013 [US5] [M] Command line tests (plan D8; SC-007, SC-008, SC-014, SC-015; FR-014).
   - Files: `packages/loop_model_cli/tests/cli.rs`
   - Needs: T011
   - Wave: 7
   - Done when: `cargo test --release` in `packages/loop_model_cli` passes; each test of plan D8 exists. (The implementation is from T009 and T011: write each test so that it fails on a wrong exit code or a wrong file set; check one by a temporary break of the code and say so in the result.)
   - Context: The 13 tests of plan D8, with their names. Version 3 recipes: run `loop_model_core::convert::convert_file` on `tests/model_golden/cases/<case>/recipe.yaml` (repository root = `env!("CARGO_MANIFEST_DIR")/../..`) into a `tempfile::TempDir`. Library tests call `loop_model_cli::run(args, &cancel, poll, &mut out, &mut err)`; binary tests use `env!("CARGO_BIN_EXE_loop-model")`. `interrupt_signal_gives_exit_130` is `#[cfg(unix)]`: give the recipe a bigger `nsteps` (edit the YAML text) so each solve takes more than 0.5 s; read `err` until the first `start` line; `Command::new("kill").args(["-INT", &pid])`. `the_binary_does_not_link_python`: `otool -L` (macOS) or `ldd` (Linux) output has no `python`. `build_runs_with_an_empty_environment`: `Command::env_clear()`, exit 0 for `an_fault_throw` and `ex_basic_6_unconformities_and_faults`. Find a recipe that gives `report.blocked` for the exit 1 test in `packages/loop_model_core/tests/regions.rs` or `tests/update_fault.rs`. The exit 1 test (plan Answers, wave 5 decision A) checks: exit 1, `OUT` has the recipe and `data.csv` but no `*.fields.npz`, and the summary `warnings` has a line that starts with "solved fields not written: ".
 
-- [ ] T014 [US1] [P] [M] Python tests of stories 1, 3, 4, 6 and 7 with shared fixtures (SC-001, SC-005, SC-006, SC-011, SC-013, SC-017, SC-018).
+- [x] T014 [US1] [P] [M] Python tests of stories 1, 3, 4, 6 and 7 with shared fixtures (SC-001, SC-005, SC-006, SC-011, SC-013, SC-017, SC-018).
   - Files: `tests/native/engine_fixtures.py`, `tests/native/test_engine_model.py`
   - Needs: T011, T012
   - Wave: 7
