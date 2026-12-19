@@ -486,7 +486,7 @@ residual). Details and worst values: section "Fault checks after the removal of 
 | SC-003 (SC-002 check of spec 021 passes with the new references) | The same 4 PLI tests pass. Tolerances: see "SC-003 tolerances changed by T014". The 4 P2 frame tests passed in the T014 runs and are ignored now (parked) |
 | SC-004 (the `s5_` geometry tests pass, the order test included) | `s5_the_order_of_an_fdi_fault_and_a_pli_fault_is_the_order_of_the_list` and the other PLI `s5_` tests pass. The P2 `s5_` variants (`..._python_ids_p2`, `..._python_displacement_p2`, `..._trace_p2`) are ignored (parked) |
 | SC-005 (row weights equal within 1e-12 relative, matched by kind and index) | `mesh_measure_weights` `p1_row_weights_agree_with_python`, `p2_row_weights_agree_with_python` (fixtures `row_weights_box_delaunay_p1.json` and `_p2.json`) |
-| SC-006 (build time of `an_fault_throw` PLI at most 2 times 15 s) | pending T017, run on another machine by the user after a push. `measurements.md` does not exist yet |
+| SC-006 (build time of `an_fault_throw` PLI at most 2 times 15 s) | pass (T017, `measurements.md`): on one Intel i7-12700H machine, median sum 25.509 s new (`40fdb604`) against 26.546 s old (`07fe4fcf`, spec 021 code), ratio 0.961 <= 2.0. The absolute 30.01 s limit is not checked: it is from the spec 021 Apple M2 Pro |
 
 ### Changed references
 
@@ -505,7 +505,7 @@ and the sections "Regenerated pre-spec goldens (T012)" and "ex_fold_1 goldens (f
 - P2 mesh solves are parked by user decision: 8 tests are ignored, and the P2 time (20 to 40 min
   of CG for one frame) is for a later spec. The P2 gaps: `s3_a_faulted_foliation_differs_by_the_throw_across_the_fault_p2`
   (jump 99.98 against 100) and the P2 trace anisotropy test (dot 0.113 against 0.05).
-- SC-006 is pending T017, run on another machine by the user after a push.
+- SC-006 passes by the ratio on one machine (T017, `measurements.md`): 0.961.
 
 ## End review fixes
 

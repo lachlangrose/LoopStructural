@@ -56,8 +56,13 @@ jobs:
         include:
           - shard: 1
             paths: tests/integration
-            select: "basic_ or fold_"
+            select: "(basic_ and not basic_7) or fold_"
             timeout: 30
+          # The 4 basic_7 round trips take about 4 minutes each on a runner.
+          - shard: 5
+            paths: tests/integration
+            select: "basic_7"
+            timeout: 45
           - shard: 2
             paths: tests/integration
             select: "fault_1 or fault_2 or fault_3 or fault_4"
