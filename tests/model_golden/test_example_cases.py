@@ -34,6 +34,11 @@ _BASE_DEFECT_CASES = {
         "3e2c44ca, which made the reference; reference made from a dirty tree at "
         "8209e4ad (base defect)"
     ),
+    "ex_fold_3_p2_fold": (
+        "P2 fold solve stability defect, not a reference error: the spec 025 reference "
+        "(macOS arm64) passes on macOS (s0 misfit 41.6) and fails on Linux CI (s0 misfit "
+        "60.4, surface_distance s0@-74.33 4909 > 10); before 025 it was the other way round"
+    ),
 }
 
 
