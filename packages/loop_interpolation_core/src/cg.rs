@@ -68,13 +68,41 @@ pub(crate) fn ignored_stop_warning(s: &Settings) -> Option<String> {
     })
 }
 
+/// Length of the fixed chunks of [`chunked_sum`].
+const SUM_CHUNK: usize = 4096;
+
+/// `sum(f(a[i], b[i]))`, added in `f64` with the same order on every run.
+///
+/// A rayon `sum` adds the parts in an order that depends on work stealing,
+/// so two runs of one solve could differ in the last bits and the CG
+/// iterates then drift apart (about 1e-5 of the field range). Here each
+/// fixed chunk is added on one thread, and the chunk sums are added in
+/// chunk order, so the result does not depend on the thread count.
+#[inline]
+fn chunked_sum<S, F>(a: &[S], b: &[S], f: F) -> f64
+where
+    S: Sync,
+    F: Fn(&S, &S) -> f64 + Sync + Send,
+{
+    let n = a.len().min(b.len());
+    let parts: Vec<f64> = (0..n.div_ceil(SUM_CHUNK))
+        .into_par_iter()
+        .map(|i| {
+            let lo = i * SUM_CHUNK;
+            let hi = (lo + SUM_CHUNK).min(n);
+            a[lo..hi]
+                .iter()
+                .zip(&b[lo..hi])
+                .map(|(x, y)| f(x, y))
+                .sum::<f64>()
+        })
+        .collect();
+    parts.iter().sum()
+}
+
 #[inline]
 fn dot(a: &[f64], b: &[f64]) -> f64 {
-    a.par_iter()
-        .zip(b.par_iter())
-        .with_min_len(PAR_MIN_LEN)
-        .map(|(x, y)| x * y)
-        .sum()
+    chunked_sum(a, b, |x, y| x * y)
 }
 
 /// Solve `N x = rhs` with plain (unpreconditioned) conjugate gradient, `N`
@@ -206,11 +234,7 @@ pub(crate) fn is_single<S: Scalar>() -> bool {
 /// `sum(a * b)`, added in `f64`.
 #[inline]
 pub(crate) fn dot_s<S: Scalar>(a: &[S], b: &[S]) -> f64 {
-    a.par_iter()
-        .zip(b.par_iter())
-        .with_min_len(PAR_MIN_LEN)
-        .map(|(x, y)| x.to_f64() * y.to_f64())
-        .sum::<f64>()
+    chunked_sum(a, b, |x, y| x.to_f64() * y.to_f64())
 }
 
 /// Make the Jacobi factors `1 / diag` of type `S`. A diagonal value of zero
@@ -481,11 +505,7 @@ impl<S: Scalar> CgState<S> {
 /// `sum(r * r * w)`, added in `f64`.
 #[inline]
 pub(crate) fn weighted_dot<S: Scalar>(r: &[S], w: &[S]) -> f64 {
-    r.par_iter()
-        .zip(w.par_iter())
-        .with_min_len(PAR_MIN_LEN)
-        .map(|(ri, wi)| ri.to_f64() * ri.to_f64() * wi.to_f64())
-        .sum::<f64>()
+    chunked_sum(r, w, |ri, wi| ri.to_f64() * ri.to_f64() * wi.to_f64())
 }
 
 #[cfg(test)]

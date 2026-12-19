@@ -220,7 +220,7 @@
   - Done when: `ROADMAP.md` has the decision "Measure weight of PLI and P2 mesh terms (spec 029)" and the stage line of spec 029; `git diff --stat` shows only `ROADMAP.md`.
   - Context: Decision text: a PLI or P2 row integrated over an element or a face has the weight `w * measure / reference measure`; reference volume = volume of the axis-aligned node box / element count; reference area = mean area of the faces of the mesh (fold decision B; the mean area factor is 1); point data rows (tangent data included) have `w`; frame and fold orthogonal rows ask for the factor (`element_weighted=True` in Python, `Observation::Tangent { element_weighted: true, .. }` in Rust, kind `"orthogonal"` in the binding); no opt-out; minor change, no major-version note; `scaled_stop` removed (if T014 removed it). Copy the layout of the spec 023 entries.
 
-- [ ] T017 [Finish] [M] Measure the build time of `an_fault_throw` PLI (SC-006, plan D8).
+- [x] T017 [Finish] [M] Measure the build time of `an_fault_throw` PLI (SC-006, plan D8).
   - Files: `specs/029-pli-orthogonal-weight/measurements.md`
   - Needs: T015, T016
   - Wave: 13
