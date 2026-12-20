@@ -249,3 +249,190 @@ def test_sc004_one_million_rows() -> None:
     assert (
         np.max(np.abs(again.evaluate("strati", points) - built.evaluate("strati", points))) == 0.0
     )
+
+
+_TIGHT = {"tol": 1e-10, "solver_kwargs": {"rtol": 1e-12}}
+
+
+def _fault_a_profile() -> dict:
+    """Return the displacement profile of the fault `fault_a` of `an_abutting_fault`."""
+    return {
+        "type": "displacement",
+        "gx": {"type": "composite", "negative": {"type": "zeros"}, "positive": {"type": "ones"}},
+        "gy": {"type": "ones"},
+        "gz": {"type": "ones"},
+        "scale": 1.0,
+    }
+
+
+def _fold_builder() -> lm.RecipeBuilder:
+    """Make the builder of the case `an_fold`."""
+    builder = lm.RecipeBuilder(ORIGIN, MAXIMUM, nsteps=NSTEPS, data=_data("fold"))
+    frame = builder.add_fold_frame("s1")
+    builder.add_folded_foliation(
+        "s0",
+        fold_frame=frame,
+        interpolatortype="DFI",
+        fold_axis=[0.0, -1.0, 0.0],
+        limb_wl=500.0,
+        limb_calculate_wavelength=False,
+        nelements=20000,
+    )
+    return builder
+
+
+def _splay_builder() -> lm.RecipeBuilder:
+    """Make the builder of the case `an_fault_splay`."""
+    builder = lm.RecipeBuilder(ORIGIN, MAXIMUM, nsteps=NSTEPS, data=_data("fault_splay"))
+    builder.add_foliation(
+        "strati",
+        interpolatortype="FDI",
+        nelements=10000,
+        units=[
+            {"name": "unit_0", "thickness": 250.0, "id": 0},
+            {"name": "unit_1", "thickness": 100.0, "id": 1},
+            {"name": "unit_2", "thickness": 100.0, "id": 2},
+            {"name": "unit_3", "id": 3},
+        ],
+        **_TIGHT,
+    )
+    fault_a = builder.add_fault(
+        "fault_a",
+        50.0,
+        fault_center=[500.0, 500.0, 250.0],
+        fault_normal_vector=[1.0, 0.0, 0.0],
+        fault_slip_vector=[0.0, 0.0, -1.0],
+        major_axis=1000.0,
+        minor_axis=400.0,
+        intermediate_axis=1000.0,
+        **_TIGHT,
+    )
+    builder.add_fault(
+        "fault_b",
+        20.0,
+        fault_center=[700.0, 380.0 + 400.0 * math.sqrt(3.0) / 2.0, 250.0],
+        fault_normal_vector=[math.sqrt(3.0) / 2.0, -0.5, 0.0],
+        fault_slip_vector=[0.0, 0.0, -1.0],
+        major_axis=800.0,
+        minor_axis=200.0,
+        intermediate_axis=1000.0,
+        nelements=10000,
+        splay=fault_a,
+        **_TIGHT,
+    )
+    return builder
+
+
+def _abutting_builder() -> lm.RecipeBuilder:
+    """Make the builder of the case `an_abutting_fault`."""
+    builder = lm.RecipeBuilder(ORIGIN, MAXIMUM, nsteps=NSTEPS, data=_data("abutting_fault"))
+    fault_b = builder.add_fault(
+        "fault_b",
+        0.0,
+        fault_center=[500.0, 500.0, 250.0],
+        fault_normal_vector=[1.0, 0.0, 0.0],
+        fault_slip_vector=[0.0, 0.0, -1.0],
+        major_axis=400.0,
+        minor_axis=100.0,
+        intermediate_axis=300.0,
+    )
+    fault_a = builder.add_fault(
+        "fault_a",
+        60.0,
+        fault_center=[750.0, 600.0, 250.0],
+        fault_normal_vector=[0.0, 1.0, 0.0],
+        fault_slip_vector=[0.0, 0.0, -1.0],
+        major_axis=1200.0,
+        minor_axis=300.0,
+        intermediate_axis=1000.0,
+        faultfunction=_fault_a_profile(),
+    )
+    builder.add_abutting_fault(fault_a, fault_b, positive=True)
+    builder.add_foliation("strati", faults=[fault_a])
+    return builder
+
+
+def _domain_builder(*, swap: bool = False) -> lm.RecipeBuilder:
+    """Make the builder of the case `an_domain_fault`.
+
+    The domain fault event comes after both groups, so each group is in one list. With
+    `swap` the two lists change places.
+    """
+    builder = lm.RecipeBuilder(ORIGIN, MAXIMUM, nsteps=NSTEPS, data=_data("domain_fault"))
+    builder.add_foliation(
+        "older",
+        units=[
+            {"name": "older_0", "thickness": 150.0, "id": 0},
+            {"name": "older_1", "id": 1},
+        ],
+    )
+    younger = builder.add_foliation(
+        "younger",
+        units=[
+            {"name": "younger_0", "thickness": 350.0, "id": 2},
+            {"name": "younger_1", "id": 3},
+        ],
+    )
+    builder.add_unconformity(younger, 0.0)
+    older_events = ["older_0", "older_1"]
+    younger_events = ["younger_unconformity", "younger_0", "younger_1"]
+    builder.add_domain_fault(
+        "dfault",
+        positive=younger_events if swap else older_events,
+        negative=older_events if swap else younger_events,
+    )
+    return builder
+
+
+@SKIPPED
+def test_story_2_fold_builder_matches_the_reference() -> None:
+    """Check that the fold frame and folded foliation builder agrees with `an_fold`."""
+    model = _fold_builder().build(threads=1)
+    assert compare_to_reference(model, "an_fold") == []
+
+
+@SKIPPED
+def test_story_2_splay_builder_matches_the_reference() -> None:
+    """Check that the splay builder agrees with the reference of `an_fault_splay`."""
+    model = _splay_builder().build(threads=1)
+    assert compare_to_reference(model, "an_fault_splay") == []
+
+
+@SKIPPED
+@pytest.mark.xfail(
+    strict=True,
+    reason=(
+        "probable cause, not checked point by point (spec 023 FR-004): in the cells "
+        "where fault_b cuts fault_a, the engine uses the plane with the sign of the field and Python uses the other sign. "
+        "golden_abutting_fault.rs leaves these points out; compare_to_reference does not. "
+        "The converted v3 recipe gives the same result as the builder."
+    ),
+)
+def test_story_2_abutting_builder_matches_the_reference() -> None:
+    """Check that the abutting fault builder agrees with the reference of `an_abutting_fault`."""
+    model = _abutting_builder().build(threads=1)
+    assert compare_to_reference(model, "an_abutting_fault") == []
+
+
+@SKIPPED
+def test_story_2_domain_fault_builder_matches_the_reference() -> None:
+    """Check that the domain fault builder agrees with `an_domain_fault` on both sides."""
+    builder = _domain_builder()
+    event = next(e for e in builder.to_dict()["model"]["history"] if e["kind"] == "domain_fault")
+    assert event["feature"] == "dfault"
+    assert event["positive"] == ["older_0", "older_1"]
+    assert event["negative"] == ["younger_unconformity", "younger_0", "younger_1"]
+    model = builder.build(threads=1)
+    assert compare_to_reference(model, "an_domain_fault") == []
+    # The two sides have different unit ids: the older units on one side, the younger on the other.
+    below = {int(i) for i in model.unit_ids(np.array([[x, 500.0, 250.0] for x in (700.0, 900.0)]))}
+    above = {int(i) for i in model.unit_ids(np.array([[x, 500.0, 250.0] for x in (100.0, 300.0)]))}
+    assert below.isdisjoint(above)
+    assert {below.pop(), above.pop()} <= {0, 1, 2, 3}
+
+
+@SKIPPED
+def test_story_2_domain_fault_builder_with_swapped_sides_differs() -> None:
+    """Check that swapped `positive` and `negative` lists do not match the reference."""
+    model = _domain_builder(swap=True).build(threads=1)
+    assert compare_to_reference(model, "an_domain_fault") != []

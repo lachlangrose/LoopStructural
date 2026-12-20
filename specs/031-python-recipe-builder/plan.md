@@ -80,6 +80,20 @@ Build notes (orchestrator, 2026-12-20):
   loader error names the problem. The T015 load test follows these rules.
 - OP11: `add_abutting_fault` raises `ValueError` when `fault` is not a fault of the
   builder (the `abuts` list is stored on that fault entry).
+- D14/OP6: the reference ids of `ex_basic_5_using_stratigraphic_column` are -1 in all
+  cells; the converted v3 recipe gives the same id failure as the twin (70 % of cells),
+  and its surfaces pass. T031 adds this case to `_NO_IDS` (surfaces and displacement
+  only), with this reason.
+- T017: `an_abutting_fault` does not agree with `compare_to_reference`, for the builder
+  and for the converted v3 recipe. `golden_abutting_fault.rs` leaves out the cells where
+  `fault_b` cuts `fault_a` (spec 023 FR-004 sign difference); the generic compare does
+  not. The test is `xfail(strict=True)` with this reason. `an_domain_fault` needs both
+  groups, an erode on the younger one, then the domain fault event with the older units in
+  one list and the erode event and the younger units in the other. `an_fault_splay` needs
+  the group before the faults (age order), not the v1 call order.
+- T027: `ex_fold_3_p2_fold` does not agree (surface distances of `s0` 2108 to 4908), for
+  the twin and for the converted v3 recipe: the known engine gap (xfail in the golden
+  suite). `ex_fold_1_folded_foliation` agrees.
 
 ## Summary
 

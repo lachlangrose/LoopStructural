@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import copy
 import difflib
+import html
 import math
 import os
 import warnings
@@ -551,6 +552,7 @@ class _Group:
         return events
 
 
+_DISPLAY_HEADER = ("name", "kind", "method", "rows")
 _UNIT_KEYS = ("name", "thickness", "id", "colour")
 
 
@@ -1606,15 +1608,96 @@ class RecipeBuilder:
         """
         Model.from_dict(self.to_dict()).save(path, fields=False)
 
+    # --- display ------------------------------------------------------------
+
+    def _summary(self) -> tuple[int, list[tuple[str, str, str | None]], list[tuple[str, ...]]]:
+        """Return the data of the display, computed as `to_dict` does.
+
+        Returns
+        -------
+        tuple
+            The number of table rows, the history items ``(kind, name, group)``
+            (oldest first) and the feature items ``(name, kind, method, rows)``
+            in call order. An event with no name has the name "".
+        """
+        model = self.to_dict()["model"]
+        source = model.get("data_source")
+        columns: list[str] = source["dataframe"]["columns"] if source else []
+        data: list[list[Any]] = source["dataframe"]["data"] if source else []
+
+        def column(label: str) -> list[Any]:
+            if label not in columns:
+                return [None] * len(data)
+            index = columns.index(label)
+            return [row[index] for row in data]
+
+        feature_names = column("feature_name")
+        unit_names = column("unit")
+        history: list[tuple[str, str, str | None]] = []
+        group: str | None = None
+        for event in model["history"]:
+            if "group" in event:
+                group = event["group"]["name"]
+            name = event.get("name", event.get("feature", ""))
+            history.append((event["kind"], str(name), group if event["kind"] == "unit" else None))
+        entries = {f.name: f.entry for f in self._features}
+        features: list[tuple[str, ...]] = []
+        for name, kind in self._names.items():
+            settings: dict[str, Any] = {}
+            if name in entries:
+                settings = entries[name].get("settings", {})
+            elif name in self._groups:
+                settings = self._groups[name].settings
+            if name in self._groups:
+                units = {u["name"] for u in self._groups[name].units}
+                rows = sum(1 for u in unit_names if u in units)
+            else:
+                rows = sum(1 for n in feature_names if n == name)
+            method = str(settings.get("interpolatortype", "engine default"))
+            features.append((name, kind, method, str(rows)))
+        return len(data), history, features
+
     def __repr__(self) -> str:
-        """Return the box and the features."""
+        """Return the box, the history and the features as text."""
         box = self._box
+        total, history, features = self._summary()
         lines = [
             (
                 f"RecipeBuilder: box {tuple(box['origin'])} to {tuple(box['maximum'])}, "
-                f"nsteps {tuple(box['nsteps'])}"
+                f"nsteps {tuple(box['nsteps'])}, {total} table rows"
             ),
-            "Features:",
+            "History (oldest first):",
         ]
-        lines.extend(f"  {f.name}  {f.kind}" for f in self._features)
+        for index, (kind, name, group) in enumerate(history, start=1):
+            suffix = f" (group {group})" if group is not None else ""
+            lines.append(f"  {index}. {kind} {name}".rstrip() + suffix)
+        lines.append("Features:")
+        lines.extend(f"  {n}  {k}  {m}  {r} rows" for n, k, m, r in features)
         return "\n".join(lines)
+
+    def _repr_html_(self) -> str:
+        """Return the box, the history and the features as HTML."""
+        box = self._box
+        total, history, features = self._summary()
+
+        def cell(tag: str, text: object) -> str:
+            return f"<{tag}>{html.escape(str(text))}</{tag}>"
+
+        box_rows = [
+            ("origin", tuple(box["origin"])),
+            ("maximum", tuple(box["maximum"])),
+            ("nsteps", tuple(box["nsteps"])),
+            ("table rows", total),
+        ]
+        parts = ["<div><b>RecipeBuilder</b>", "<table>"]
+        parts.extend(f"<tr>{cell('th', k)}{cell('td', v)}</tr>" for k, v in box_rows)
+        parts.extend(["</table>", "<p>History (oldest first):</p>", "<ol>"])
+        for kind, name, group in history:
+            suffix = f" (group {group})" if group is not None else ""
+            parts.append(cell("li", f"{kind} {name}".rstrip() + suffix))
+        parts.extend(["</ol>", "<p>Features:</p>", "<table>"])
+        parts.append("<tr>" + "".join(cell("th", h) for h in _DISPLAY_HEADER) + "</tr>")
+        for row in features:
+            parts.append("<tr>" + "".join(cell("td", v) for v in row) + "</tr>")
+        parts.extend(["</table>", "</div>"])
+        return "\n".join(parts)

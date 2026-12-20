@@ -31,7 +31,13 @@
     },
     {
       "wave": 5,
-      "base": "d5293b0b"
+      "base": "d5293b0b",
+      "commit": "048d7e03",
+      "review": "pass (2 minor)"
+    },
+    {
+      "wave": 6,
+      "base": "048d7e03"
     }
   ],
   "runs": {
@@ -160,10 +166,71 @@
         "model": "haiku",
         "result": "pass"
       }
-    ]
+    ],
+    "T019": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T017": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T023": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T024": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T025": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T026": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T027": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T028": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T029": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T030": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T031": []
   },
   "findings": {
-    "found": 9,
+    "found": 11,
     "rejected": 0,
     "dropped": 0,
     "fixed": 0,
@@ -176,7 +243,9 @@
       "builder.py _claim duplicates _check_name checks (T010)",
       "builder.py _add_unconformity: onlap above the top of a finite last unit (or erode below base) extends that unit; no test (T011)",
       "no test covers an erode on the older of two groups after the T009 test change (T011)",
-      "builder.py: a unit name equal to a feature or event name is not checked; the loader reports it (T011)"
+      "builder.py: a unit name equal to a feature or event name is not checked; the loader reports it (T011)",
+      "test_sc004_one_million_rows compares two models from the same to_dict; does not check the row count (T014)",
+      "fold frames, folded fold frames and domain faults get no automatic faults list (OP2 names foliations only) (T016)"
     ]
   }
 }

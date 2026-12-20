@@ -333,7 +333,7 @@
     (the loader error names both). Handle kinds: "fold_frame", "folded_foliation",
     "folded_fold_frame", "domain_fault".
 
-- [ ] T017 [US2] [M] Tests with a solve for story 2 (independent test of story 2; SC-001; D15).
+- [x] T017 [US2] [M] Tests with a solve for story 2 (independent test of story 2; SC-001; D15).
   - Files: `tests/native/test_recipe_builder_build.py`
   - Needs: T014, T016
   - Wave: 6
@@ -365,7 +365,7 @@
     one `<tr>` for each feature in call order, one `<ol>` for the history, and a name with
     `<` is escaped (`html.escape`).
 
-- [ ] T019 [US4] [M] Write the text and HTML display (D9; FR-013, FR-014).
+- [x] T019 [US4] [M] Write the text and HTML display (D9; FR-013, FR-014).
   - Files: `packages/loop_model_core_py/python/loop_model_core/builder.py`
   - Needs: T016, T018
   - Wave: 6
@@ -437,7 +437,7 @@
     in `_auto_examples_v2/<cat>/images`. Both `docs_built` tests call `pytest.skip` when
     `docs/build/html` is missing.
 
-- [ ] T023 [P] [US3] [M] Twins of the v1 data preparation, visualisation and exporting examples (FR-016, SC-002, SC-006).
+- [x] T023 [P] [US3] [M] Twins of the v1 data preparation, visualisation and exporting examples (FR-016, SC-002, SC-006).
   - Files: `examples/v2/1_basic/plot_1_data_preparation.py`, `examples/v2/1_basic/plot_3_model_visualisation.py`, `examples/v2/1_basic/plot_8_exporting.py`
   - Needs: T007, T016
   - Wave: 6
@@ -455,7 +455,7 @@
     become pyvista meshes saved as `.vtk` in the working folder. Call the builder methods in
     age order (OP2).
 
-- [ ] T024 [P] [US3] [M] Twins of the v1 basic golden examples 2, 4 and 5 (FR-016, SC-001, SC-002, OP9).
+- [x] T024 [P] [US3] [M] Twins of the v1 basic golden examples 2, 4 and 5 (FR-016, SC-001, SC-002, OP9).
   - Files: `examples/v2/1_basic/plot_2_surface_modelling.py`, `examples/v2/1_basic/plot_4_multiple_groups.py`, `examples/v2/1_basic/plot_5_using_stratigraphic_column.py`
   - Needs: T007, T016
   - Wave: 6
@@ -473,7 +473,7 @@
     `interpolatortype`, `nelements`, `regularisation`, `cpw`, `npw`, `nsteps`); compare the
     twin `to_dict()` with that recipe and list the settings given.
 
-- [ ] T025 [P] [US3] [M] Twins of the v1 basic examples 6 and 7 (FR-016, SC-001, OP6, OP9).
+- [x] T025 [P] [US3] [M] Twins of the v1 basic examples 6 and 7 (FR-016, SC-001, OP6, OP9).
   - Files: `examples/v2/1_basic/plot_6_unconformities_and_faults.py`, `examples/v2/1_basic/plot_7_fault_parameters.py`
   - Needs: T007, T016
   - Wave: 6
@@ -487,7 +487,7 @@
     on the older group (OP4). OP9: copy the settings that differ from the engine defaults
     from `tests/model_golden/cases/<case id>/recipe.yaml` and list them.
 
-- [ ] T026 [P] [US3] [M] Twin of the v1 unconformity stack performance example (FR-016, OP8).
+- [x] T026 [P] [US3] [M] Twin of the v1 unconformity stack performance example (FR-016, OP8).
   - Files: `examples/v2/1_basic/plot_9_unconformity_stack_performance.py`
   - Needs: T007, T016
   - Wave: 6
@@ -499,7 +499,7 @@
     the patched v1 `add_onlap_unconformity` (that comparison is v1 only, the FR-017 note of
     T021). No golden case.
 
-- [ ] T027 [P] [US3] [M] Twins of the v1 fold examples (FR-016, SC-001, OP9).
+- [x] T027 [P] [US3] [M] Twins of the v1 fold examples (FR-016, SC-001, OP9).
   - Files: `examples/v2/2_fold/plot_1_adding_folds_to_surfaces.py`, `examples/v2/2_fold/plot_2_refolded_folds.py`, `examples/v2/2_fold/plot_3_p2_fold.py`
   - Needs: T007, T016
   - Wave: 6
@@ -514,7 +514,7 @@
     `svario`, ...) go to `**settings`. OP9: copy the settings that differ from the engine
     defaults from `tests/model_golden/cases/<case id>/recipe.yaml` and list them.
 
-- [ ] T028 [P] [US3] [M] Twins of the v1 fault examples 1 and 3 (FR-016, SC-001, OP9).
+- [x] T028 [P] [US3] [M] Twins of the v1 fault examples 1 and 3 (FR-016, SC-001, OP9).
   - Files: `examples/v2/3_fault/plot_1_faulted_intrusion.py`, `examples/v2/3_fault/plot_3_define_fault_displacement.py`
   - Needs: T007, T016
   - Wave: 6
@@ -529,7 +529,7 @@
     `plot_4_updating_fault_geometry.py` (list entry). OP9: copy the settings that differ
     from the engine defaults from `tests/model_golden/cases/<case id>/recipe.yaml`.
 
-- [ ] T029 [P] [US3] [M] Twin of the v1 fault network example (FR-016, SC-001, OP9, OP11).
+- [x] T029 [P] [US3] [M] Twin of the v1 fault network example (FR-016, SC-001, OP9, OP11).
   - Files: `examples/v2/3_fault/plot_2_fault_network.py`
   - Needs: T007, T016
   - Wave: 6
@@ -543,7 +543,7 @@
     differ from the engine defaults from
     `tests/model_golden/cases/ex_fault_2_fault_network/recipe.yaml`.
 
-- [ ] T030 [P] [US3] [M] Twins of the v1 advanced examples 1 and 3 (FR-016, SC-001, OP9).
+- [x] T030 [P] [US3] [M] Twins of the v1 advanced examples 1 and 3 (FR-016, SC-001, OP9).
   - Files: `examples/v2/4_advanced/plot_1_model_from_geological_map.py`, `examples/v2/4_advanced/plot_3_local_weights.py`
   - Needs: T007, T016
   - Wave: 6
