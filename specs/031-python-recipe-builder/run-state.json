@@ -13,7 +13,13 @@
     },
     {
       "wave": 2,
-      "base": "7b903d09"
+      "base": "7b903d09",
+      "commit": "95b1c50f",
+      "review": "pass (waves 1-2 combined, sonnet)"
+    },
+    {
+      "wave": 3,
+      "base": "95b1c50f"
     }
   ],
   "runs": {
@@ -82,13 +88,41 @@
         "model": "sonnet",
         "result": "pass"
       }
+    ],
+    "T010": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T012": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T015": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T022": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
     ]
   },
   "findings": {
-    "found": 0,
+    "found": 3,
     "rejected": 0,
     "dropped": 0,
     "fixed": 0,
-    "open_minor": []
+    "open_minor": [
+      "_builder_table.py _group_rows overwrites user unit/kind columns of non-group rows (T004)",
+      "_builder_table.py pd.NA/pd.NaT not mapped to None; 0-d column gives TypeError without method name (T004)",
+      "model-golden.yml shard 6 names files that exist only after T014/T031 (T003; resolved at end of spec)"
+    ]
   }
 }

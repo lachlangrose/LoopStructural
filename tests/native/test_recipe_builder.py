@@ -789,12 +789,17 @@ def test_units_mapping_loads_in_the_engine_with_unconformities() -> None:
     lm.Model.from_dict(b.to_dict())
 
 
-def test_check_with_a_feature_with_no_rows_names_the_feature() -> None:
-    """Check that the loader error of a feature with no rows names it."""
+def test_build_with_a_feature_with_no_rows_names_the_feature() -> None:
+    """Check that the engine error of a feature with no rows names it.
+
+    The loader accepts a feature with no rows, so ``check`` passes. The
+    instructions of ``update`` refuse it, so ``build`` gives the error.
+    """
     b = _builder(data={"X": [1.0], "Y": [1.0], "Z": [1.0], "feature_name": ["other"], "val": [0.0]})
     b.add_foliation("strati")
-    with pytest.raises(lm.EngineError, match="strati"):
-        b.check()
+    assert b.check() is None
+    with pytest.raises(lm.InstructionsError, match="strati"):
+        b.build()
 
 
 def test_check_with_a_missing_feature_names_both() -> None:
@@ -975,3 +980,711 @@ def test_units_group_row_with_a_tangent_value_gives_value_error() -> None:
         b = _builder(data=table)
         b.add_foliation("strati", units=["A", "B"])
         b.to_dict()
+
+
+# --- Story 2: folds, domain faults, abutting faults and splays ---------------
+# The key lists below are copied from the serde names of `FrameSettings`,
+# `FoldedFoliationSettings` and `FoldedFoldFrameSettings` in
+# `packages/loop_model_core/src/recipe.rs`.
+FRAME_KEYS = {
+    "buffer",
+    "cpw",
+    "gpw",
+    "interpolatortype",
+    "ipw",
+    "nelements",
+    "npw",
+    "orthogonal_sample_rule",
+    "position_tolerance",
+    "regularisation",
+    "solver",
+    "solver_kwargs",
+    "step",
+    "tol",
+    "tpw",
+    "w1",
+    "w2",
+    "w3",
+}
+FOLDED_FOLIATION_KEYS = {
+    "av_fold_axis",
+    "axis_calculate_wavelength",
+    "axis_profile",
+    "axis_profile_type",
+    "axis_wl",
+    "buffer",
+    "cgw",
+    "cpw",
+    "fold_axis",
+    "fold_axis_w",
+    "fold_norm",
+    "fold_normalisation",
+    "fold_orientation",
+    "fold_regularisation",
+    "fold_weights",
+    "gpw",
+    "interpolatortype",
+    "invert_fold_norm",
+    "ipw",
+    "limb_calculate_wavelength",
+    "limb_profile",
+    "limb_profile_type",
+    "limb_wl",
+    "nelements",
+    "npw",
+    "position_tolerance",
+    "regularisation",
+    "solver",
+    "solver_kwargs",
+    "svario",
+    "tol",
+    "tpw",
+}
+FOLDED_FRAME_KEYS = {
+    "av_fold_axis",
+    "axis_calculate_wavelength",
+    "axis_profile",
+    "axis_profile_type",
+    "axis_wl",
+    "buffer",
+    "cpw",
+    "fold_axis",
+    "fold_axis_w",
+    "fold_norm",
+    "fold_normalisation",
+    "fold_orientation",
+    "fold_regularisation",
+    "fold_weights",
+    "gpw",
+    "interpolatortype",
+    "ipw",
+    "limb_calculate_wavelength",
+    "limb_profile",
+    "limb_profile_type",
+    "limb_wl",
+    "nelements",
+    "npw",
+    "orthogonal_sample_rule",
+    "position_tolerance",
+    "regularisation",
+    "solver",
+    "solver_kwargs",
+    "step",
+    "svario",
+    "tol",
+    "tpw",
+    "w1",
+    "w2",
+    "w3",
+}
+_FOLD_VALUES = {
+    **_VALUES,
+    "interpolatortype": "DFI",
+    "axis_profile": {"type": "FOURIER_SERIES", "c0": 0.0, "c1": 1.0, "c2": 0.0, "w": 1.0},
+    "limb_profile": {
+        "type": "TRIGONOMETRIC",
+        "origin": 0.0,
+        "wavelength": 100.0,
+        "inflectionpointangle_min": -1.0,
+        "inflectionpointangle_max": 1.0,
+    },
+    "axis_profile_type": "FOURIER_SERIES",
+    "limb_profile_type": "TRIGONOMETRIC",
+    "fold_axis": [0.0, 1.0, 0.0],
+    "fold_regularisation": [0.1, 0.1, 0.1],
+    "fold_weights": {"dgz_alignment": "warn", "fold_axis_w": 0.1, "sample_rule": "centroid"},
+    "av_fold_axis": True,
+    "axis_calculate_wavelength": True,
+    "limb_calculate_wavelength": True,
+    "svario": True,
+    "invert_fold_norm": False,
+}
+_FOLD_KIND_KEYS = {
+    "fold_frame": FRAME_KEYS,
+    "folded_foliation": FOLDED_FOLIATION_KEYS,
+    "folded_fold_frame": FOLDED_FRAME_KEYS,
+}
+
+
+def _table_with(*names: str) -> dict[str, list[object]]:
+    """Make the standard model table and add a value row and a vector row of each name."""
+    table = _table()
+    for name in names:
+        row = (400.0, 400.0, 100.0, name, 1.0, NAN, NAN, NAN)
+        vector = (450.0, 450.0, 120.0, name, NAN, 0.0, 0.0, 1.0)
+        for i, column in enumerate(table):
+            table[column].extend([row[i], vector[i]])
+    return table
+
+
+def _to_json_rows(table: dict[str, list[object]]) -> list[list[object]]:
+    """Make the rows of an inline table from the columns, with ``None`` for NaN."""
+    columns = list(table)
+    count = len(table[columns[0]])
+    return [
+        [None if table[c][i] != table[c][i] else table[c][i] for c in columns] for i in range(count)
+    ]
+
+
+def _fold_frame_recipe(kind: str, settings: dict) -> dict:
+    """Make a version 3 recipe with a fold frame and one feature that has settings.
+
+    Parameters
+    ----------
+    kind : str
+        ``fold_frame``, ``folded_foliation`` or ``folded_fold_frame``.
+    settings : dict
+        The settings of the feature.
+    """
+    table = _table_with("frame", "target")
+    feature: dict = {"kind": kind, "name": "target", "settings": settings}
+    features: list[dict] = [{"kind": "fold_frame", "name": "frame"}]
+    if kind == "fold_frame":
+        feature = {"kind": kind, "name": "target", "settings": settings}
+    else:
+        feature["fold_frame"] = "frame"
+    features.append(feature)
+    return {
+        "schema": SCHEMA,
+        "version": 3,
+        "model": {
+            "bounding_box": {
+                "origin": [0, 0, 0],
+                "maximum": [1000, 1000, 500],
+                "nsteps": [28, 28, 14],
+            },
+            "data_source": {
+                "kind": "inline",
+                "dataframe": {"columns": list(table), "data": _to_json_rows(table)},
+            },
+            "history": [],
+            "features": features,
+        },
+    }
+
+
+# --- fold frames and folded features ------------------------------------------
+
+
+def test_fold_frame_gives_a_handle_a_feature_and_no_history_event() -> None:
+    """Check the handle, the entry and the history of add_fold_frame."""
+    b = _builder()
+    handle = b.add_fold_frame("frame")
+    assert isinstance(handle, lm.FeatureHandle)
+    assert (handle.name, handle.kind) == ("frame", "fold_frame")
+    recipe = b.to_dict()
+    assert _feature(recipe, "frame") == {"kind": "fold_frame", "name": "frame"}
+    assert recipe["model"]["history"] == []
+
+
+def test_fold_frame_named_arguments_go_to_their_keys() -> None:
+    """Check the keys of the named arguments of add_fold_frame."""
+    b = _builder()
+    b.add_fault("fault", 1.0)
+    b.add_fold_frame(
+        "frame",
+        data=_own(),
+        interpolatortype="PLI",
+        nelements=2000.0,
+        tol=1e-3,
+        buffer=0.2,
+        faults=["fault"],
+        regularisation=2.0,
+    )
+    entry = _feature(b.to_dict(), "frame")
+    assert entry["settings"] == {
+        "interpolatortype": "PLI",
+        "nelements": 2000.0,
+        "tol": 1e-3,
+        "buffer": 0.2,
+        "regularisation": 2.0,
+    }
+    assert entry["faults"] == ["fault"]
+
+
+def test_fold_frame_with_a_key_of_another_kind_gives_type_error() -> None:
+    """Check that a fault key is not a key of a fold frame."""
+    with pytest.raises(TypeError, match="add_fold_frame: unknown argument 'major_axis'"):
+        _builder().add_fold_frame("frame", major_axis=2.0)
+
+
+def test_folded_foliation_takes_the_last_fold_frame_when_none_is_given() -> None:
+    """Check the default of the fold_frame argument of add_folded_foliation."""
+    b = _builder()
+    b.add_fold_frame("first")
+    b.add_fold_frame("second")
+    handle = b.add_folded_foliation("limb")
+    assert (handle.name, handle.kind) == ("limb", "folded_foliation")
+    entry = _feature(b.to_dict(), "limb")
+    assert entry["kind"] == "folded_foliation"
+    assert entry["fold_frame"] == "second"
+    assert "settings" not in entry
+
+
+def test_folded_foliation_takes_the_last_folded_fold_frame_when_none_is_given() -> None:
+    """Check that a folded fold frame counts as the last fold frame."""
+    b = _builder()
+    b.add_fold_frame("frame")
+    b.add_folded_fold_frame("inner")
+    b.add_folded_foliation("limb")
+    assert _feature(b.to_dict(), "limb")["fold_frame"] == "inner"
+
+
+def test_folded_foliation_with_a_fold_frame_argument_ignores_the_last_frame() -> None:
+    """Check that a given fold frame wins over the last one."""
+    b = _builder()
+    first = b.add_fold_frame("first")
+    b.add_fold_frame("second")
+    b.add_folded_foliation("limb", fold_frame=first)
+    assert _feature(b.to_dict(), "limb")["fold_frame"] == "first"
+
+
+def test_folded_foliation_with_no_fold_frame_gives_value_error() -> None:
+    """Check that no fold frame and no argument is refused."""
+    with pytest.raises(ValueError, match="add_folded_foliation.*fold_frame"):
+        _builder().add_folded_foliation("limb")
+    b = _builder()
+    b.add_foliation("strati")
+    b.add_fault("fault", 1.0)
+    with pytest.raises(ValueError, match="add_folded_foliation.*fold_frame"):
+        b.add_folded_foliation("limb")
+
+
+def test_folded_foliation_named_arguments_go_to_their_keys() -> None:
+    """Check the keys of the named arguments of add_folded_foliation."""
+    b = _builder()
+    b.add_fold_frame("frame")
+    b.add_fault("fault", 1.0)
+    b.add_folded_foliation(
+        "limb",
+        data=_own(),
+        interpolatortype="DFI",
+        nelements=3000.0,
+        buffer=0.3,
+        svario=False,
+        tol=1e-4,
+        invert_fold_norm=True,
+        faults=["fault"],
+        fold_axis=[0.0, 1.0, 0.0],
+        limb_wl=250.0,
+    )
+    entry = _feature(b.to_dict(), "limb")
+    assert entry["settings"] == {
+        "interpolatortype": "DFI",
+        "nelements": 3000.0,
+        "buffer": 0.3,
+        "svario": False,
+        "tol": 1e-4,
+        "invert_fold_norm": True,
+        "fold_axis": [0.0, 1.0, 0.0],
+        "limb_wl": 250.0,
+    }
+    assert entry["faults"] == ["fault"]
+    assert entry["fold_frame"] == "frame"
+
+
+def test_folded_foliation_with_units_gives_a_feature_and_a_group_with_the_feature_key() -> None:
+    """Check that the group block names the feature and holds no settings."""
+    b = _builder()
+    b.add_fold_frame("frame")
+    handle = b.add_folded_foliation(
+        "limb", units=[{"name": "F1", "thickness": 10.0}, "F2"], base_value=2.0, svario=True
+    )
+    assert handle.kind == "folded_foliation"
+    recipe = b.to_dict()
+    entry = _feature(recipe, "limb")
+    assert entry["kind"] == "folded_foliation"
+    assert entry["fold_frame"] == "frame"
+    assert entry["settings"] == {"svario": True}
+    history = recipe["model"]["history"]
+    assert [(e["kind"], e["name"]) for e in history] == [("unit", "F1"), ("unit", "F2")]
+    group = history[0]["group"]
+    assert group["feature"] == "limb"
+    assert group["base_value"] == 2.0
+    assert "settings" not in group
+    assert "group" not in history[1]
+
+
+def test_folded_foliation_with_units_and_faults_gives_value_error() -> None:
+    """Check that the history gives the faults of a folded group."""
+    b = _builder()
+    b.add_fold_frame("frame")
+    with pytest.raises(ValueError, match="add_folded_foliation: the argument 'faults'"):
+        b.add_folded_foliation("limb", units=["F1"], faults=["fault"])
+
+
+def test_folded_fold_frame_gives_a_feature_with_the_fold_frame_and_no_event() -> None:
+    """Check the handle, the entry and the history of add_folded_fold_frame."""
+    b = _builder()
+    b.add_fold_frame("frame")
+    handle = b.add_folded_fold_frame("inner")
+    assert (handle.name, handle.kind) == ("inner", "folded_fold_frame")
+    recipe = b.to_dict()
+    assert _feature(recipe, "inner") == {
+        "kind": "folded_fold_frame",
+        "name": "inner",
+        "fold_frame": "frame",
+    }
+    assert recipe["model"]["history"] == []
+
+
+def test_folded_fold_frame_named_arguments_and_given_frame_go_to_their_keys() -> None:
+    """Check the keys of the named arguments of add_folded_fold_frame."""
+    b = _builder()
+    frame = b.add_fold_frame("frame")
+    b.add_fold_frame("other")
+    b.add_fault("fault", 1.0)
+    b.add_folded_fold_frame(
+        "inner",
+        fold_frame=frame,
+        data=_own(),
+        interpolatortype="DFI",
+        nelements=1500.0,
+        tol=1e-2,
+        faults=["fault"],
+        fold_axis=[1.0, 0.0, 0.0],
+    )
+    entry = _feature(b.to_dict(), "inner")
+    assert entry["fold_frame"] == "frame"
+    assert entry["faults"] == ["fault"]
+    assert entry["settings"] == {
+        "interpolatortype": "DFI",
+        "nelements": 1500.0,
+        "tol": 1e-2,
+        "fold_axis": [1.0, 0.0, 0.0],
+    }
+
+
+def test_folded_fold_frame_with_no_fold_frame_gives_value_error() -> None:
+    """Check that no fold frame and no argument is refused."""
+    with pytest.raises(ValueError, match="add_folded_fold_frame.*fold_frame"):
+        _builder().add_folded_fold_frame("inner")
+
+
+def test_fold_frame_names_and_handles_give_equal_recipes() -> None:
+    """Check scenario 8 for the fold methods: a name and a handle give the same recipe."""
+
+    def make(use_handle: bool) -> dict:
+        b = _builder(data=_table())
+        fault = b.add_fault("fault", 5.0)
+        frame = b.add_fold_frame("frame", faults=[fault if use_handle else "fault"])
+        inner = b.add_folded_fold_frame("inner", fold_frame=frame if use_handle else "frame")
+        b.add_folded_foliation(
+            "limb",
+            fold_frame=inner if use_handle else "inner",
+            faults=[fault if use_handle else "fault"],
+        )
+        return b.to_dict()
+
+    assert make(True) == make(False)
+
+
+def test_fold_reference_of_wrong_type_gives_type_error() -> None:
+    """Check that a fold_frame that is no str or handle is refused."""
+    with pytest.raises(TypeError, match="fold_frame"):
+        _builder().add_folded_foliation("limb", fold_frame=1)
+    with pytest.raises(TypeError, match="fold_frame"):
+        _builder().add_folded_fold_frame("inner", fold_frame=1)
+
+
+def test_fold_methods_with_a_duplicate_name_give_value_error_that_names_both() -> None:
+    """Check the duplicate name rule for the fold methods."""
+    b = _builder()
+    b.add_foliation("same")
+    with pytest.raises(ValueError, match="add_fold_frame: the name 'same' is already used"):
+        b.add_fold_frame("same")
+    b.add_fold_frame("frame")
+    with pytest.raises(ValueError, match="add_folded_foliation: the name 'frame' is already used"):
+        b.add_folded_foliation("frame")
+
+
+@pytest.mark.parametrize("argument", ["index", "damp"])
+def test_fold_methods_refuse_the_unsupported_arguments(argument: str) -> None:
+    """Check the rows `index` and `damp` of the unsupported table for the fold methods."""
+    for method, args in [
+        ("add_fold_frame", ("frame",)),
+        ("add_folded_foliation", ("limb",)),
+        ("add_folded_fold_frame", ("inner",)),
+        ("add_domain_fault", ("dfault",)),
+    ]:
+        b = _builder()
+        b.add_fold_frame("seed")
+        with pytest.raises(
+            ValueError, match=f"{method}: the argument '{argument}' is not supported"
+        ):
+            getattr(b, method)(*args, **{argument: 1})
+
+
+def test_fold_builder_does_not_check_that_the_referenced_frame_exists() -> None:
+    """Check that the loader, not the builder, finds a missing fold frame."""
+    b = _builder(data=_table_with("limb"))
+    b.add_folded_foliation("limb", fold_frame="ghost")
+    assert _feature(b.to_dict(), "limb")["fold_frame"] == "ghost"
+    with pytest.raises(lm.EngineError, match="ghost"):
+        b.check()
+
+
+# --- domain faults -------------------------------------------------------------
+
+
+def test_domain_fault_gives_a_handle_an_event_and_a_feature() -> None:
+    """Check the handle, the history event and the entry of add_domain_fault."""
+    b = _builder()
+    handle = b.add_domain_fault("dfault", positive=["north"], negative=["south", "east"])
+    assert isinstance(handle, lm.FeatureHandle)
+    assert (handle.name, handle.kind) == ("dfault", "domain_fault")
+    recipe = b.to_dict()
+    assert recipe["model"]["history"] == [
+        {
+            "kind": "domain_fault",
+            "feature": "dfault",
+            "positive": ["north"],
+            "negative": ["south", "east"],
+        }
+    ]
+    assert _feature(recipe, "dfault") == {"kind": "domain_fault", "name": "dfault"}
+
+
+def test_domain_fault_with_no_sides_gives_two_empty_lists() -> None:
+    """Check the default of positive and negative."""
+    b = _builder()
+    b.add_domain_fault("dfault")
+    event = b.to_dict()["model"]["history"][0]
+    assert event["positive"] == []
+    assert event["negative"] == []
+
+
+def test_domain_fault_event_is_at_the_position_of_the_call() -> None:
+    """Check that the domain fault event follows the call order."""
+    b = _builder()
+    b.add_fault("first", 1.0)
+    b.add_domain_fault("dfault")
+    b.add_fault("last", 1.0)
+    assert _events(b.to_dict()) == [
+        ("fault", "first"),
+        ("domain_fault", "dfault"),
+        ("fault", "last"),
+    ]
+
+
+def test_domain_fault_named_arguments_go_to_their_keys() -> None:
+    """Check the keys of the named arguments of add_domain_fault."""
+    b = _builder()
+    b.add_fault("fault", 1.0)
+    b.add_domain_fault(
+        "dfault",
+        data=_own(),
+        interpolatortype="FDI",
+        nelements=900.0,
+        faults=["fault"],
+        regularisation=3.0,
+    )
+    entry = _feature(b.to_dict(), "dfault")
+    assert entry["settings"] == {
+        "interpolatortype": "FDI",
+        "nelements": 900.0,
+        "regularisation": 3.0,
+    }
+    assert entry["faults"] == ["fault"]
+
+
+def test_domain_fault_names_and_handles_give_equal_recipes() -> None:
+    """Check scenario 8 for add_domain_fault."""
+
+    def make(use_handle: bool) -> dict:
+        b = _builder(data=_table())
+        fault = b.add_fault("fault", 5.0)
+        other = b.add_fault("other", 5.0)
+        b.add_domain_fault(
+            "dfault",
+            positive=[fault if use_handle else "fault"],
+            negative=[other if use_handle else "other"],
+        )
+        return b.to_dict()
+
+    assert make(True) == make(False)
+
+
+def test_domain_fault_side_of_wrong_type_gives_type_error() -> None:
+    """Check that a side item that is no str or handle is refused."""
+    with pytest.raises(TypeError, match="positive"):
+        _builder().add_domain_fault("dfault", positive=[1])
+    with pytest.raises(TypeError, match="negative"):
+        _builder().add_domain_fault("dfault", negative=[1])
+
+
+def test_domain_fault_with_a_missing_fault_is_found_by_the_loader() -> None:
+    """Check that the builder does not check the sides and the loader names the fault."""
+    b = _builder(data=_table_with("dfault"))
+    b.add_domain_fault("dfault", positive=["ghost"])
+    with pytest.raises(lm.EngineError, match="ghost"):
+        b.check()
+
+
+# --- abutting faults and splays ------------------------------------------------
+
+
+def test_abutting_fault_adds_an_abuts_entry_on_the_fault() -> None:
+    """Check the abuts key and the side of add_abutting_fault."""
+    b = _builder()
+    fault = b.add_fault("fault", 5.0)
+    other = b.add_fault("other", 5.0)
+    assert b.add_abutting_fault(fault, other) is None
+    entry = _feature(b.to_dict(), "fault")
+    assert entry["abuts"] == [{"fault": "other", "side": 1}]
+    assert "abuts" not in _feature(b.to_dict(), "other")
+
+
+def test_abutting_fault_with_positive_false_gives_side_minus_one() -> None:
+    """Check the negative side."""
+    b = _builder()
+    b.add_fault("fault", 5.0)
+    b.add_fault("other", 5.0)
+    b.add_abutting_fault("fault", "other", positive=False)
+    assert _feature(b.to_dict(), "fault")["abuts"] == [{"fault": "other", "side": -1}]
+
+
+def test_abutting_fault_adds_no_history_event() -> None:
+    """Check that add_abutting_fault leaves the history as it was."""
+    b = _builder()
+    b.add_fault("fault", 5.0)
+    b.add_fault("other", 5.0)
+    before = copy.deepcopy(b.to_dict()["model"]["history"])
+    b.add_abutting_fault("fault", "other")
+    assert b.to_dict()["model"]["history"] == before
+
+
+def test_abutting_fault_names_and_handles_give_equal_recipes() -> None:
+    """Check scenario 8 for add_abutting_fault."""
+
+    def make(use_handle: bool) -> dict:
+        b = _builder(data=_table())
+        fault = b.add_fault("fault", 5.0)
+        other = b.add_fault("other", 5.0)
+        b.add_abutting_fault(fault if use_handle else "fault", other if use_handle else "other")
+        return b.to_dict()
+
+    assert make(True) == make(False)
+
+
+def test_abutting_fault_reference_of_wrong_type_gives_type_error() -> None:
+    """Check that a fault that is no str or handle is refused."""
+    b = _builder()
+    b.add_fault("fault", 5.0)
+    with pytest.raises(TypeError, match="abutting_fault"):
+        b.add_abutting_fault("fault", 1)
+    with pytest.raises(TypeError, match="fault"):
+        b.add_abutting_fault(1, "fault")
+
+
+def test_abutting_fault_to_a_missing_fault_is_found_by_the_loader() -> None:
+    """Check that the builder does not check the abutting fault and the loader names it."""
+    b = _builder(data=_table())
+    b.add_fault("fault", 5.0)
+    b.add_abutting_fault("fault", "ghost")
+    assert _feature(b.to_dict(), "fault")["abuts"] == [{"fault": "ghost", "side": 1}]
+    with pytest.raises(lm.EngineError, match="ghost"):
+        b.check()
+
+
+def test_fault_splay_goes_to_the_splays_key() -> None:
+    """Check that the splay argument of add_fault gives a list of one name."""
+    b = _builder()
+    main = b.add_fault("main", 5.0)
+    b.add_fault("branch", 3.0, splay=main)
+    b.add_fault("other", 3.0, splay="main")
+    recipe = b.to_dict()
+    assert _feature(recipe, "branch")["splays"] == ["main"]
+    assert _feature(recipe, "other")["splays"] == ["main"]
+    assert "splays" not in _feature(recipe, "main")
+
+
+def test_fault_splay_of_wrong_type_gives_type_error() -> None:
+    """Check that a splay that is no str or handle is refused."""
+    with pytest.raises(TypeError, match="splay"):
+        _builder().add_fault("branch", 3.0, splay=1)
+
+
+def test_fault_splay_with_a_missing_fault_is_found_by_the_loader() -> None:
+    """Check that the builder does not check the splay fault and the loader names it."""
+    b = _builder(data=_table())
+    b.add_fault("fault", 5.0, splay="ghost")
+    with pytest.raises(lm.EngineError, match="ghost"):
+        b.check()
+
+
+# --- FR-008: key sets and loader ---------------------------------------------
+
+
+def test_fold_raw_recipe_with_each_settings_key_loads_in_the_engine() -> None:
+    """Check that a plain dict with each key of each fold kind loads (the test is valid)."""
+    for kind, keys in _FOLD_KIND_KEYS.items():
+        settings = {key: _FOLD_VALUES.get(key, 0.5) for key in sorted(keys)}
+        model = lm.Model.from_dict(_fold_frame_recipe(kind, settings))
+        assert isinstance(model, lm.Model), kind
+
+
+def test_fold_key_sets_equal_the_serde_names_of_recipe_rs() -> None:
+    """Check the fold key sets of the builder module against recipe.rs."""
+    from loop_model_core.builder import (
+        _FOLDED_FOLIATION_SETTINGS,
+        _FOLDED_FRAME_SETTINGS,
+        _FRAME_SETTINGS,
+    )
+
+    assert set(_FRAME_SETTINGS) == FRAME_KEYS
+    assert set(_FOLDED_FOLIATION_SETTINGS) == FOLDED_FOLIATION_KEYS
+    assert set(_FOLDED_FRAME_SETTINGS) == FOLDED_FRAME_KEYS
+    assert len(FOLDED_FOLIATION_KEYS) == 32
+    assert len(FOLDED_FRAME_KEYS) == 35
+
+
+@pytest.mark.parametrize("kind", ["fold_frame", "folded_foliation", "folded_fold_frame"])
+def test_fold_builder_with_each_settings_key_equals_the_raw_recipe_and_loads(kind: str) -> None:
+    """Check that the builder writes each key of a fold kind as given and the engine loads it."""
+    settings = {key: _FOLD_VALUES.get(key, 0.5) for key in sorted(_FOLD_KIND_KEYS[kind])}
+    b = _builder(data=_table_with("frame", "target"))
+    b.add_fold_frame("frame")
+    if kind == "fold_frame":
+        b.add_fold_frame("target", **settings)
+    elif kind == "folded_foliation":
+        b.add_folded_foliation("target", fold_frame="frame", **settings)
+    else:
+        b.add_folded_fold_frame("target", fold_frame="frame", **settings)
+    entry = _feature(b.to_dict(), "target")
+    assert entry["settings"] == settings
+    b.check()
+
+
+def test_fold_domain_and_abutting_mapping_loads_in_the_engine_with_no_solve() -> None:
+    """Check that a builder of every method of story 1 and story 2 loads with no solve."""
+    table = _table_with(
+        "frame", "inner", "limb", "limb2", "branch", "dfault", "lower", "upper", "folded_group"
+    )
+    b = _builder(data=table)
+    fault = b.add_fault("fault", 25.0, fault_slip_vector=[0.0, 0.0, 1.0])
+    frame = b.add_fold_frame("frame", faults=[fault])
+    inner = b.add_folded_fold_frame("inner")
+    b.add_folded_foliation("limb", fold_frame=inner, svario=True)
+    b.add_folded_foliation("limb2", faults=[fault])
+    b.add_folded_foliation("folded_group", fold_frame=frame, units=["G1", "G2"])
+    branch = b.add_fault("branch", 5.0, splay=fault)
+    b.add_abutting_fault(branch, fault, positive=False)
+    b.add_domain_fault("dfault", positive=[fault], negative=[branch])
+    b.add_foliation("strati", interpolatortype="FDI", nelements=5000.0, faults=[fault])
+    lower = b.add_foliation("lower", units=[{"name": "L1", "thickness": 10.0}, "L2"])
+    b.add_foliation("upper", units=[{"name": "U1", "thickness": 10.0}, "U2"])
+    b.add_unconformity(lower, 5.0)
+    b.add_onlap_unconformity("upper", 15.0)
+    recipe = b.to_dict()
+    kinds = {f["kind"] for f in recipe["model"]["features"]}
+    assert {
+        "fault",
+        "fold_frame",
+        "folded_fold_frame",
+        "folded_foliation",
+        "domain_fault",
+        "foliation",
+    } <= kinds
+    b.check()
+    assert isinstance(lm.Model.from_dict(recipe), lm.Model)

@@ -199,7 +199,7 @@
     `ValueError`; unconformity on a foliation with no `units` gives `ValueError` (OP3);
     D5 unit drop warnings. Use `pytest.importorskip("loop_model_core")`.
 
-- [ ] T010 [US1] [M] Write the builder core: handles, constructor, foliations, faults and output (D2, D3, D4, D6, D8; FR-001, FR-002, FR-004 to FR-012, FR-018, FR-020).
+- [x] T010 [US1] [M] Write the builder core: handles, constructor, foliations, faults and output (D2, D3, D4, D6, D8; FR-001, FR-002, FR-004 to FR-012, FR-018, FR-020).
   - Files: `packages/loop_model_core_py/python/loop_model_core/builder.py`
   - Needs: T004, T009
   - Wave: 3
@@ -243,7 +243,7 @@
     unconformity of the same kind; `base_value` given and not `value`; no unit left. Pass
     `GroupRanges` to `merge` (rule R8). `faults` with `units` -> `ValueError`.
 
-- [ ] T012 [P] [US1] [M] Add the analytic golden case `an_onlap_unconformity` (OP5, D15).
+- [x] T012 [P] [US1] [M] Add the analytic golden case `an_onlap_unconformity` (OP5, D15).
   - Files: `tests/model_golden/analytic.py`, `tests/model_golden/cases.py`, `tests/model_golden/test_cases.py`
   - Needs: T006
   - Wave: 3
@@ -298,7 +298,7 @@
 
 ## Phase 4: User story 2, folds and other fault relations (priority P2)
 
-- [ ] T015 [US2] [M] Tests with no solve for story 2 (FR-003, FR-007, FR-008, FR-020; D6, D15).
+- [x] T015 [US2] [M] Tests with no solve for story 2 (FR-003, FR-007, FR-008, FR-020; D6, D15).
   - Files: `tests/native/test_recipe_builder.py`
   - Needs: T009
   - Wave: 3
@@ -415,7 +415,7 @@
     left out), `2_fold/plot_3...` (no tetrahedron count). Each category README: the title of
     the v1 category README in `examples/v1/<cat>/README.rst` with "(v2)".
 
-- [ ] T022 [US3] [M] Write the gallery pair tests (SC-003, SC-006, SC-007, D13).
+- [x] T022 [US3] [M] Write the gallery pair tests (SC-003, SC-006, SC-007, D13).
   - Files: `tests/examples/test_gallery_pairs.py`
   - Needs: T003, T020
   - Wave: 3

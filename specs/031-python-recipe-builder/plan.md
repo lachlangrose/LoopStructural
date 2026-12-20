@@ -46,12 +46,19 @@ Build notes (orchestrator, 2026-12-20):
 
 - D6: `FaultSettings` in `recipe.rs` also has `w1`, `w2` and `w3` (31 keys). The
   `_FAULT_SETTINGS` set copies all serde names of `recipe.rs`, so it has these keys too.
+  The key counts in `recipe.rs` are: ScalarSettings 14, FaultSettings 32, FrameSettings 18,
+  FoldedFoliationSettings 32 and FoldedFoldFrameSettings 35 (D6 says 34 and 33; the code
+  is the reference).
 - D14: the reference ids use -1 for "no unit". `compare_to_reference` follows the Rust
   golden tests (`golden_fold.rs` `reference_ids`, `golden_surfaces.rs`): a reference -1
   agrees with the engine basement id or with the id of the top unit of the youngest group.
   A reference id that is not -1 and not a unit id of the history is not compared.
 - D13: `model-golden.yml` already had a shard 5 (basic_7 round trips), so the builder
-  shard is shard 6. The documentation job installs `pytest` before the `docs_built` step,
+  shard is shard 6.
+- D15 edge case "feature with no rows": the loader accepts it, and the instructions of
+  `update` refuse it (`InstructionsError` that names the feature). The test calls `build`
+  (`check` passes). T012 also adds `onlap_unconformity` to `NAMES` in
+  `tests/model_golden/test_analytic.py` (a file outside its list). The documentation job installs `pytest` before the `docs_built` step,
   because the `docs` extra has no `pytest`.
 
 ## Summary

@@ -244,6 +244,35 @@ def _erosional_unconformity() -> GeologicalModel:
     return model
 
 
+_ONLAP_LEVEL = 200.0
+
+
+def _onlap_unconformity() -> GeologicalModel:
+    rows = []
+    for z in (50.0, 100.0, 150.0):
+        pts = [(x, y, z) for x, y in itertools.product(_XY, _XY)]
+        rows += _value_rows("lower", pts, [z] * len(pts))
+    rows += _normal_rows("lower", [(x, 500.0, 100.0) for x in _XY], (0.0, 0.0, 1.0))
+    for z in (250.0, 300.0, 350.0):
+        pts = [(x, y, z) for x, y in itertools.product(_XY, _XY)]
+        rows += _value_rows("upper", pts, [z - _ONLAP_LEVEL] * len(pts))
+    rows += _normal_rows("upper", [(x, 500.0, 300.0) for x in _XY], (0.0, 0.0, 1.0))
+    model = _new_model(rows)
+    model.create_and_add_foliation("upper")
+    lower = model.create_and_add_foliation("lower")
+    model.add_onlap_unconformity(lower, _ONLAP_LEVEL)
+    column = model.stratigraphic_column
+    column.clear(basement=False)
+    column.add_unit("lower_0", thickness=100.0, id=0)
+    column.add_unit("lower_1", thickness=100.0, id=1)
+    column.add_unconformity(name="upper_unconformity")
+    column.add_unit("upper_0", thickness=100.0, id=2)
+    column.add_unit("upper_1", thickness=np.inf, id=3)
+    column.group_mapping["Group_0"] = "upper"
+    column.group_mapping["Group_1"] = "lower"
+    return model
+
+
 _AMP = 50.0
 _WL = 500.0
 _K = 2.0 * math.pi / _WL
@@ -477,6 +506,7 @@ MODELS: Dict[str, Callable[[], object]] = {
     "fault_throw": _fault_throw,
     "fault_tip": _fault_tip,
     "erosional_unconformity": _erosional_unconformity,
+    "onlap_unconformity": _onlap_unconformity,
     "fold": _fold,
     "fault_splay": _fault_splay,
     "abutting_fault": _abutting_fault,
@@ -600,6 +630,25 @@ def _check_unconformity(model) -> List[AnalyticCheck]:
     return [AnalyticCheck("cut", float(np.count_nonzero(wrong_up | wrong_low)) / len(xyz), 0.0)]
 
 
+def _check_onlap(model) -> List[AnalyticCheck]:
+    c = [
+        (np.arange(n) + 0.5) / n * (hi - lo) + lo
+        for n, lo, hi in zip(_GRID, BOX_ORIGIN, BOX_MAXIMUM)
+    ]
+    xyz = np.array(list(itertools.product(*c)))
+    ids = np.asarray(model.evaluate_model(xyz))
+    wrong_up = (xyz[:, 2] > _ONLAP_LEVEL + 1.0) & ~np.isin(ids, [2, 3])
+    wrong_low = (xyz[:, 2] < _ONLAP_LEVEL - 1.0) & ~np.isin(ids, [0, 1])
+    out = [AnalyticCheck("extent", float(np.count_nonzero(wrong_up | wrong_low)) / len(xyz), 0.0)]
+    # The unit ids at five heights: the upper group lies on the onlap surface.
+    heights = ((50.0, 0), (150.0, 1), (250.0, 2), (350.0, 3), (450.0, 3))
+    pts = np.array([(500.0, 500.0, z) for z, _ in heights])
+    found = np.asarray(model.evaluate_model(pts))
+    for (z, expected), got in zip(heights, found):
+        out.append(AnalyticCheck(f"unit_id_{z:g}", float(abs(got - expected)), 0.0))
+    return out
+
+
 # Known model accuracy limit (outer horizons about 22.8 m), see measurements.md.
 _FOLD_TOL = 25.0
 
@@ -711,6 +760,7 @@ _CHECKS: Dict[str, Callable[[object], List[AnalyticCheck]]] = {
     "fault_throw": _check_throw,
     "fault_tip": _check_tip,
     "erosional_unconformity": _check_unconformity,
+    "onlap_unconformity": _check_onlap,
     "fold": _check_fold,
     "fault_splay": _check_splay,
     "abutting_fault": _check_abut,

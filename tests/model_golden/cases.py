@@ -137,6 +137,7 @@ ANALYTIC_CASES: Dict[str, BuildCase] = {
         "fault_throw",
         "fault_tip",
         "erosional_unconformity",
+        "onlap_unconformity",
         "fold",
         "fault_splay",
         "abutting_fault",
