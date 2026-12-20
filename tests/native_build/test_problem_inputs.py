@@ -13,7 +13,8 @@ from loop_interpolation import FiniteDifferenceInterpolator, StructuredGrid, _na
 
 # The field of solve() on the base branch (spec 010 at 921b960b, macOS arm64).
 # The old sha256 of np.round(c, 10) matched neither macOS nor Linux, which
-# differ past the 10th digit, so the test compares with a tolerance.
+# differ past the 10th digit, so the test compares with a tolerance. The solve
+# stops at a residual of 1e-10; Linux differs from macOS by about 1.2e-9.
 BASE_FIELD = Path(__file__).with_name("solve_field_010.npy")
 
 
@@ -80,4 +81,4 @@ def test_rows_and_weights():
 def test_solve_field_is_unchanged():
     interpolator = _make()
     assert _native.solve(interpolator, 1e-10, {})
-    np.testing.assert_allclose(interpolator.c, np.load(BASE_FIELD), rtol=0, atol=1e-9)
+    np.testing.assert_allclose(interpolator.c, np.load(BASE_FIELD), rtol=0, atol=1e-8)
