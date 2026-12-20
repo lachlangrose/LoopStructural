@@ -1,0 +1,446 @@
+//! The API of the model crate: the `Engine` and its traits.
+
+use crate::error::ModelError;
+use crate::model::Model;
+use crate::model::build::Job;
+use loop_common_core::report::SolveReport;
+
+/// A callback that evaluates a feature that Python defines.
+pub trait FeatureCallback: Send + Sync {
+    /// Evaluate the feature. `points` holds 3n world values. Return n values.
+    fn evaluate(&self, feature: &str, points: &[f64]) -> Result<Vec<f64>, String>;
+}
+
+/// A source of build jobs for the stale features.
+pub trait JobSource: Send + Sync {
+    /// Return the build job of one stale feature.
+    fn job(&self, feature: &str, model: &Model) -> Result<Job, ModelError>;
+}
+
+/// Options for the load of a model.
+#[derive(Debug, Clone)]
+pub struct LoadOptions {
+    /// Read the solved fields from the fields file.
+    pub solved_fields: bool,
+    /// The number of threads to use.
+    pub threads: usize,
+}
+
+impl Default for LoadOptions {
+    fn default() -> Self {
+        LoadOptions {
+            solved_fields: true,
+            threads: 1,
+        }
+    }
+}
+
+/// The result of an update.
+#[derive(Debug, Clone)]
+pub struct UpdateReport {
+    /// The names of the features that the update built, in build order.
+    pub built: Vec<String>,
+    /// The solve reports of the built features.
+    pub reports: Vec<SolveReport>,
+}
+
+#[cfg(feature = "recipe")]
+pub use engine::Engine;
+
+#[cfg(feature = "recipe")]
+mod engine {
+    use super::{FeatureCallback, JobSource, LoadOptions, UpdateReport};
+    use crate::error::ModelError;
+    use crate::load::{empty_model, model_from_fields, recipe_digest};
+    use crate::model::Model;
+    use crate::model::build::{Job, Target};
+    use crate::recipe::{self, Feature, Recipe};
+    use loop_common_core::factory::MethodFactory;
+    use loop_common_core::report::SolveReport;
+    use std::collections::{HashMap, HashSet};
+    use std::sync::Arc;
+
+    /// A model with its recipe. It owns all its data and shares nothing with other engines.
+    pub struct Engine {
+        /// The recipe.
+        recipe: Recipe,
+        /// The last good snapshot.
+        model: Arc<Model>,
+        /// The revision of each feature. `mark_changed` increases it.
+        revisions: HashMap<String, u64>,
+        factory: Arc<dyn MethodFactory>,
+        callback: Option<Arc<dyn FeatureCallback>>,
+        job_source: Option<Arc<dyn JobSource>>,
+        /// The features that the caller defines, with their dependencies, in the order of adding.
+        externals: Vec<(String, Vec<String>)>,
+        /// The names of all features, in build order. The external features are at the end.
+        order: Vec<String>,
+        /// For each feature, the features that it needs (all relation edges of the recipe).
+        needs: HashMap<String, Vec<String>>,
+        /// The names of the stale features.
+        stale: HashSet<String>,
+        /// The index in `Model::features` of each built feature.
+        indices: HashMap<String, usize>,
+        threads: usize,
+        /// The thread pools of this engine. No other engine uses them.
+        #[cfg(feature = "parallel")]
+        pools: crate::fault::pool::PoolSet,
+    }
+
+    /// Return the names that a feature needs: cut, region, fault, fold frame, abut and splay.
+    fn needs_of(feature: &Feature) -> Vec<String> {
+        fn list(names: &Option<Vec<String>>) -> impl Iterator<Item = &String> {
+            names.iter().flatten()
+        }
+        let mut out: Vec<String> = Vec::new();
+        macro_rules! common {
+            ($e:expr) => {{
+                out.extend($e.cut_by.iter().flatten().map(|c| c.feature.clone()));
+                out.extend(
+                    $e.regions
+                        .iter()
+                        .flatten()
+                        .filter_map(|r| r.feature.clone()),
+                );
+                out.extend(list(&$e.faults).cloned());
+            }};
+        }
+        match feature {
+            Feature::Foliation(e) => {
+                common!(e);
+                out.extend(e.fold.iter().map(|f| f.fold_frame.clone()));
+            }
+            Feature::Fault(e) => {
+                common!(e);
+                out.extend(e.abuts.iter().flatten().map(|a| a.fault.clone()));
+                out.extend(list(&e.splays).cloned());
+            }
+            Feature::DomainFault(e) => common!(e),
+            Feature::FoldFrame(e) => common!(e),
+            Feature::FoldedFoliation(e) => {
+                common!(e);
+                out.push(e.fold_frame.clone());
+            }
+            Feature::FoldedFoldFrame(e) => {
+                common!(e);
+                out.push(e.fold_frame.clone());
+            }
+        }
+        out.dedup();
+        out
+    }
+
+    /// Make the error for a feature that has no field in the snapshot.
+    fn not_built(name: &str) -> ModelError {
+        ModelError::Recipe {
+            path: name.to_string(),
+            reason: "the feature is not built".to_string(),
+        }
+    }
+
+    impl Engine {
+        /// Make an engine from a recipe file. A `.json` suffix means JSON, any other suffix YAML.
+        ///
+        /// With the option `solved_fields`, and if the file `<stem>.fields.npz` is next to the
+        /// recipe, the engine reads the solved fields and makes the snapshot from them. It
+        /// builds nothing. The features that the file cannot give (folds, cuts, regions,
+        /// cubic profiles with constraints, features that need a solve) stay stale.
+        pub fn from_recipe_file(
+            path: &std::path::Path,
+            factory: Arc<dyn MethodFactory>,
+            opts: LoadOptions,
+        ) -> Result<Engine, ModelError> {
+            let text = std::fs::read_to_string(path).map_err(|e| ModelError::Recipe {
+                path: path.display().to_string(),
+                reason: format!("the file cannot be read: {e}"),
+            })?;
+            let json = path.extension().and_then(|e| e.to_str()) == Some("json");
+            let mut engine =
+                Engine::from_recipe_str(&text, json, path.parent(), factory, opts.clone())?;
+            let stem = path.file_stem().and_then(|s| s.to_str()).unwrap_or("");
+            let fields_path = path.with_file_name(format!("{stem}.fields.npz"));
+            if opts.solved_fields && fields_path.exists() {
+                let digest = recipe_digest(&text, json)?;
+                let fields = crate::fields_file::load_solved_fields(&fields_path, &digest)?;
+                let loaded = model_from_fields(&engine.recipe, &engine.order, &fields)?;
+                engine.stale.retain(|n| !loaded.indices.contains_key(n));
+                engine.model = Arc::new(loaded.model);
+                engine.indices = loaded.indices;
+            }
+            Ok(engine)
+        }
+
+        /// Make an engine from recipe text. `base` is the folder for relative paths.
+        pub fn from_recipe_str(
+            text: &str,
+            json: bool,
+            base: Option<&std::path::Path>,
+            factory: Arc<dyn MethodFactory>,
+            opts: LoadOptions,
+        ) -> Result<Engine, ModelError> {
+            let _ = base;
+            let recipe = recipe::parse(text, json)?;
+            let order = recipe.build_order()?;
+            let mut needs = HashMap::new();
+            for f in recipe.model.features.iter().flatten() {
+                needs.insert(f.name().to_string(), needs_of(f));
+            }
+            let model = Arc::new(empty_model(&recipe)?);
+            Ok(Engine {
+                stale: order.iter().cloned().collect(),
+                revisions: order.iter().map(|n| (n.clone(), 0)).collect(),
+                recipe,
+                model,
+                factory,
+                callback: None,
+                job_source: None,
+                externals: Vec::new(),
+                order,
+                needs,
+                indices: HashMap::new(),
+                threads: opts.threads,
+                #[cfg(feature = "parallel")]
+                pools: crate::fault::pool::PoolSet::new(),
+            })
+        }
+
+        /// Set the callback for the features that Python defines.
+        pub fn set_callback(&mut self, cb: Arc<dyn FeatureCallback>) {
+            self.callback = Some(cb);
+        }
+
+        /// Set the source of the build jobs.
+        pub fn set_job_source(&mut self, js: Arc<dyn JobSource>) {
+            self.job_source = Some(js);
+        }
+
+        /// Add a feature that the caller defines (for example in Python). It is not in the recipe.
+        /// It depends on the named features, joins the stale set, and the callback evaluates it.
+        /// A name that is in use gives `Recipe`. An unknown dependency gives `UnknownFeature`.
+        pub fn add_external_feature(
+            &mut self,
+            name: &str,
+            depends_on: &[&str],
+        ) -> Result<(), ModelError> {
+            if self.order.iter().any(|n| n == name) {
+                return Err(ModelError::Recipe {
+                    path: name.to_string(),
+                    reason: "the feature name is already in use".to_string(),
+                });
+            }
+            if let Some(d) = depends_on
+                .iter()
+                .find(|d| !self.order.iter().any(|n| n == *d))
+            {
+                return Err(ModelError::UnknownFeature {
+                    name: d.to_string(),
+                });
+            }
+            let deps: Vec<String> = depends_on.iter().map(|d| d.to_string()).collect();
+            self.needs.insert(name.to_string(), deps.clone());
+            self.externals.push((name.to_string(), deps));
+            self.order.push(name.to_string());
+            self.revisions.insert(name.to_string(), 0);
+            self.stale.insert(name.to_string());
+            Ok(())
+        }
+
+        /// Return the recipe of the engine.
+        pub fn recipe(&self) -> &Recipe {
+            &self.recipe
+        }
+
+        /// Return the revision of a feature. It grows with each `mark_changed` of the feature.
+        pub fn revision(&self, feature: &str) -> Option<u64> {
+            self.revisions.get(feature).copied()
+        }
+
+        /// Return the current snapshot of the model.
+        pub fn model(&self) -> &Model {
+            &self.model
+        }
+
+        /// Return the names of the stale features, in build order.
+        pub fn stale(&self) -> Vec<String> {
+            self.order
+                .iter()
+                .filter(|n| self.stale.contains(*n))
+                .cloned()
+                .collect()
+        }
+
+        /// Mark a feature as changed. The features that depend on it become stale.
+        /// The dependents are found over all relation edges, also over the transitive ones.
+        ///
+        /// A stale feature that was built gives the values of the last good snapshot, until `update` succeeds.
+        pub fn mark_changed(&mut self, feature: &str) -> Result<(), ModelError> {
+            if !self.order.iter().any(|n| n == feature) {
+                return Err(ModelError::UnknownFeature {
+                    name: feature.to_string(),
+                });
+            }
+            if let Some(r) = self.revisions.get_mut(feature) {
+                *r += 1;
+            }
+            let mut marked: HashSet<&str> = HashSet::from([feature]);
+            loop {
+                let more: Vec<&str> = self
+                    .order
+                    .iter()
+                    .filter(|n| !marked.contains(n.as_str()))
+                    .filter(|n| {
+                        self.needs
+                            .get(*n)
+                            .is_some_and(|d| d.iter().any(|x| marked.contains(x.as_str())))
+                    })
+                    .map(String::as_str)
+                    .collect();
+                if more.is_empty() {
+                    break;
+                }
+                marked.extend(more);
+            }
+            let names: Vec<String> = marked.into_iter().map(str::to_string).collect();
+            self.stale.extend(names);
+            Ok(())
+        }
+
+        fn is_external(&self, name: &str) -> bool {
+            self.externals.iter().any(|(n, _)| n == name)
+        }
+
+        /// Run `f` in the thread pool of this engine, if the feature `parallel` is on.
+        fn run<R: Send>(&self, f: impl FnOnce() -> R + Send) -> R {
+            #[cfg(feature = "parallel")]
+            return self.pools.install(self.threads, f);
+            #[cfg(not(feature = "parallel"))]
+            f()
+        }
+
+        /// Build only the stale features. On an error, the last good snapshot stays.
+        pub fn update(&mut self) -> Result<UpdateReport, ModelError> {
+            let stale = self.stale();
+            for name in &stale {
+                if self.is_external(name) {
+                    if self.callback.is_none() {
+                        return Err(ModelError::NoCallback {
+                            feature: name.clone(),
+                        });
+                    }
+                } else if self.job_source.is_none() {
+                    return Err(ModelError::NoJobSource {
+                        feature: name.clone(),
+                    });
+                }
+            }
+            let mut jobs: Vec<Job> = Vec::new();
+            let mut built: Vec<String> = Vec::new();
+            if let Some(js) = &self.job_source {
+                for name in stale.iter().filter(|n| !self.is_external(n)) {
+                    jobs.push(js.job(name, &self.model)?);
+                    built.push(name.clone());
+                }
+            }
+            let mut indices = self.indices.clone();
+            for (name, job) in built.iter().zip(&jobs) {
+                if let Target::Feature(i) = job.target {
+                    indices.insert(name.clone(), i);
+                }
+            }
+            let mut reports = Vec::new();
+            let mut snapshot = self.model.clone();
+            if !jobs.is_empty() {
+                let old = self.model.clone();
+                let factory = self.factory.clone();
+                let threads = self.threads;
+                let (model, build) =
+                    self.run(move || old.build_features(jobs, Vec::new(), threads, factory))?;
+                reports = build
+                    .into_iter()
+                    .map(|r| SolveReport {
+                        converged: r.converged,
+                        iterations: r.iterations,
+                        residual: r.residual,
+                        max_violation: 0.0,
+                        peak_bytes: 0,
+                        warnings: r.warnings,
+                        dropped: Vec::new(),
+                    })
+                    .collect();
+                snapshot = Arc::new(model);
+            }
+            self.model = snapshot;
+            self.indices = indices;
+            self.stale.clear();
+            Ok(UpdateReport { built, reports })
+        }
+
+        /// Evaluate a feature at 3n world values. The result is NaN outside the feature.
+        ///
+        /// A stale feature that was built gives the values of the last good snapshot, until `update` succeeds.
+        pub fn evaluate_feature(&self, name: &str, points: &[f64]) -> Result<Vec<f64>, ModelError> {
+            if !self.order.iter().any(|n| n == name) {
+                return Err(ModelError::UnknownFeature {
+                    name: name.to_string(),
+                });
+            }
+            if self.is_external(name) {
+                let cb = self
+                    .callback
+                    .as_ref()
+                    .ok_or_else(|| ModelError::NoCallback {
+                        feature: name.to_string(),
+                    })?;
+                let n = to_points(points, name)?.len();
+                let values = cb
+                    .evaluate(name, points)
+                    .map_err(|reason| ModelError::Callback {
+                        feature: name.to_string(),
+                        reason,
+                    })?;
+                if values.len() != n {
+                    return Err(ModelError::Callback {
+                        feature: name.to_string(),
+                        reason: format!(
+                            "the callback returned {} values for {n} points",
+                            values.len()
+                        ),
+                    });
+                }
+                return Ok(values);
+            }
+            let index = *self.indices.get(name).ok_or_else(|| not_built(name))?;
+            let pts = to_points(points, name)?;
+            let model = &self.model;
+            let threads = self.threads;
+            self.run(|| model.feature_values(index, &pts, threads))
+                .map_err(|reason| ModelError::Recipe {
+                    path: name.to_string(),
+                    reason,
+                })
+        }
+
+        /// Return the unit id for each of 3n world values.
+        pub fn evaluate_ids(&self, points: &[f64]) -> Result<Vec<i64>, ModelError> {
+            let pts = to_points(points, "points")?;
+            let model = &self.model;
+            let threads = self.threads;
+            self.run(|| model.model_ids(&pts, threads))
+                .map_err(|reason| ModelError::Recipe {
+                    path: "points".to_string(),
+                    reason,
+                })
+        }
+    }
+
+    /// Split 3n values into n points. A length that 3 does not divide gives `Recipe`.
+    fn to_points(points: &[f64], what: &str) -> Result<Vec<[f64; 3]>, ModelError> {
+        if !points.len().is_multiple_of(3) {
+            return Err(ModelError::Recipe {
+                path: what.to_string(),
+                reason: "the number of values must be a multiple of 3".to_string(),
+            });
+        }
+        Ok(points.as_chunks::<3>().0.to_vec())
+    }
+}

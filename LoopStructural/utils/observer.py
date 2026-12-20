@@ -1,6 +1,6 @@
-"""Compatibility re-export: the generic Observer pattern now lives in loop_common."""
+"""Compatibility re-export: the generic Observer pattern now lives in LoopStructural.common."""
 
-from loop_common.observer import Callback, Disposable, Observable, Observer
+from LoopStructural.common.observer import Callback, Disposable, Observable, Observer
 
 from ._api_registry import register_external_stable
 

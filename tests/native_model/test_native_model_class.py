@@ -77,7 +77,7 @@ def _points(n: int = 100) -> np.ndarray:
 
 
 def test_version():
-    assert loop_model_core.NATIVE_MODEL_VERSION == 2
+    assert loop_model_core.NATIVE_MODEL_VERSION == 3
 
 
 def test_counts():

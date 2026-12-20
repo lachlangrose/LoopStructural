@@ -174,7 +174,7 @@ impl FaultChain {
         f: impl Fn([f64; 3]) -> T + Sync + Send,
     ) -> Vec<T> {
         use rayon::prelude::*;
-        super::pool::pool(threads).install(|| points.par_iter().map(|&p| f(p)).collect())
+        super::pool::scoped(threads, || points.par_iter().map(|&p| f(p)).collect())
     }
 
     #[cfg(not(feature = "parallel"))]

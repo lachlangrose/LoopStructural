@@ -1,6 +1,6 @@
 # Golden tests for the interpolation code
 
-Run from `packages/loop_interpolation`, against the source tree (`pip install -e .` or `PYTHONPATH=src:../loop_common/src`).
+Run from `packages/loop_interpolation`, against the source tree (`pip install -e .` or `PYTHONPATH=src:../..`).
 These are step 1 of the interpolation hardening review (pin behaviour before fixing bugs).
 The figures and `--report` need matplotlib and pyvista; the tests themselves need only numpy, scipy and pytest.
 Open `--update-golden` diffs in review: the golden files are the Rust parity oracle.

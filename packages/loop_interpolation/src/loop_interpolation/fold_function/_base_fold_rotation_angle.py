@@ -5,8 +5,9 @@ from abc import ABCMeta, abstractmethod
 
 import numpy as np
 import numpy.typing as npt
-from loop_common.logging import get_logger
 from scipy.optimize import curve_fit
+
+from LoopStructural.common.logging import get_logger
 
 from .._svariogram import SVariogram
 

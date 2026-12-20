@@ -1,0 +1,31 @@
+[workspace]
+resolver = "3"
+members = [
+    "packages/loop_common_core",
+    "packages/loop_interpolation_core",
+    "packages/loop_model_core",
+    "packages/loop_interpolation_core_py",
+    "packages/loop_interpolation_core_wasm",
+    "packages/loop_model_core_py",
+    "packages/loop_common_core_py",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+
+[workspace.dependencies]
+loop-common-core = { path = "packages/loop_common_core" }
+loop-interpolation-core = { path = "packages/loop_interpolation_core" }
+loop-model-core = { path = "packages/loop_model_core" }
+rayon = "1.10"
+pyo3 = { version = "0.29", features = ["extension-module", "abi3-py39"] }
+numpy = "0.29"
+wasm-bindgen = "0.2"
+
+[profile.wasm-size]
+inherits = "release"
+opt-level = "z"
+lto = true
+codegen-units = 1
+panic = "abort"

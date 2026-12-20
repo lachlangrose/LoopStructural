@@ -1,0 +1,329 @@
+{
+  "spec": "011-native-folds-and-meshes",
+  "worktree": "/home/lgrose/dev/LoopStructural-011",
+  "branch": "feat/011-native-folds-and-meshes",
+  "review_mode": "wave",
+  "start_commit": "3c4825fe7768d62df33cb07e73a3e2578cce4ff1",
+  "base_branch": "feat/010-native-model-build",
+  "known_at_base": [
+    "pytest: test_native_fault_frame fails",
+    "ruff: 34 errors",
+    "010 SC-002 speed target may not be met"
+  ],
+  "decisions": [
+    {
+      "id": "D-env",
+      "decision": "Own .venv in the 011 worktree (editable installs point at 011, maturin develop run here), so builds do not clash with the 010 session.",
+      "reason": "Shared venv would mix native modules of two branches."
+    },
+    {
+      "id": "D-open-points",
+      "decision": "Use the defaults of OP1 to OP12 of plan.md.",
+      "reason": "tasks.md says no task is blocked."
+    },
+    {
+      "id": "D-T004-files",
+      "decision": "Accept T004 edits outside its Files: model/mod.rs, python.rs, tests/model_build.rs (compile needs: module declarations and the new Job fields). Also accept alias FoldDirections and stubs barycentre/volume.",
+      "reason": "Plan error: the stubs cannot compile without them. Recommended option: accept, small."
+    },
+    {
+      "id": "D-T001-baseline",
+      "decision": "Keep T001 baselines. Note: measured at machine load ~47 (010 session jobs), and s2[2], s1[2] times are 0.000 s so their SC-003 targets are about 0. T026 must re-run the baseline and the measure in the same load, and report those two features as not measurable if still ~0.",
+      "reason": "Cannot control load; no tolerance is changed."
+    },
+    {
+      "id": "D-w1-f1",
+      "decision": "Wave 1 finding 1 (_depends_on does not match a changed fold): add _change_tracking.py to the Files of T022 and the fix to its Context.",
+      "reason": "Without it the T005 bump points have no effect; T020 test (1),(2) needs it."
+    },
+    {
+      "id": "D-T010-tests",
+      "decision": "Add the Rust test files that build a Feature (fault_restore, model_eval, fault_grid_field, model_build, fold_build) to the Files of T010. T010 may change only their Feature construction (field type), not asserts or tolerances.",
+      "reason": "Feature.field changes to SupportField; the tests do not compile without it. Plan gap from T008 report."
+    },
+    {
+      "id": "D-w2-f1",
+      "decision": "Fix wave 2 finding 1 (T017 gradient tolerance global max instead of per point 1e-6|g|) and finding 5 (sparse NaN count assert) now; the rest are open_minor.",
+      "reason": "Rule: do not loosen a comparison tolerance."
+    },
+    {
+      "id": "D-T007-norm",
+      "decision": "Fix the T007 test row_is_normalised: row [2,2] target 4 equals row [s,s] target 2s (target divided by the row norm, as Python B /= length). The T007/T009 text '2.828' was wrong. Tolerance 1e-10 unchanged.",
+      "reason": "Python parity (add_constraints_to_least_squares line 420)."
+    },
+    {
+      "id": "D-T010-scope",
+      "decision": "Accept T010 edits to mesh/mod.rs, model/build.rs (Feature.field type) and python.rs (compile fix under --features python, done by a separate worker). Added to Files of T010.",
+      "reason": "Compile need after Feature.field change."
+    },
+    {
+      "id": "D-T018-tests",
+      "decision": "Fix three tests outside T018 Files: T017 helper _mesh_features (frame check) and _tie_rule reference (mask also by interpolator bounding box: Python and native both give NaN there), and two 010 tests that assert the old state (NATIVE_MODEL_VERSION == 2, fold not native). No tolerance changed.",
+      "reason": "Native matches Python; tests had wrong references or described the pre-011 state."
+    },
+    {
+      "id": "D-T017-tie-ref",
+      "decision": "T017 tie-rule reference changed from support.get_element_for_location to interpolator.evaluate_gradient (what the Python feature uses). Tolerance 1e-10 unchanged. Reason: the support picks another element than the feature at some face/node ties; native equals the Python feature to 4e-16.",
+      "reason": "The goal is parity with the Python feature."
+    },
+    {
+      "id": "D-gate-b",
+      "decision": "Gate re-solve (python-fold-build vs native-fold-build, stage 011): 750 pass, 1 fail: ex_basic_7_fault_parameters_b surface_distance strati4@0.0, difference inf (no surface on one side), tolerance 1.0. The same case fails the same way with the 010 engines (python-build vs native-build) at the 010 head 921b960b (32 pass 1 fail), so it is not new. Not fixed here: the recipe and the tolerance are not changed (010 moved thresholds off grid layers for case _d in 6335bdac; the 010 session owns _b). T024 will be marked [!] with these numbers; T025 (removal, gated by T024) is marked [!]. T026 and T027 do not need case _b: their Needs on T025 are changed to T024-independent so they run.",
+      "reason": "User rule: do not loosen a tolerance; mark only tasks that need the case; finish the rest."
+    },
+    {
+      "id": "D-T024-fail",
+      "decision": "T024 and T025 marked [!]. T026 Needs T024 kept in the graph but T026 runs anyway (it measures speed and does not need the failed records); T027 follows T026; T027 docs say the 010 Python path stays.",
+      "reason": "One new same-field record (ex_fold_1_folded_foliation s1__2) is rounding noise on a near-zero gradient; fixing it needs a measure or tolerance change, which is forbidden."
+    },
+    {
+      "id": "D-T026",
+      "decision": "T026 is done: it records the numbers. SC-002 not met (10.519 s vs 5.214 s; Rust native_build_features is 10.17 s of 11.0 s in cProfile). SC-003 met for 5 features, 2 not measurable. Targets not changed. The baseline was re-measured with model.update() in _build (the first baseline 1.41 s timed lazy support build only, at load 47): new baseline 20.857 s. Load during the run was 14.7 to 22.8 (not under 4).",
+      "reason": "Do not change a target; report."
+    },
+    {
+      "id": "D-T027-fixes",
+      "decision": "Fix in this spec: (1) test_frame_copy_and_lifecycle.py::test_fault_restoration_uses_current_frame[PLI] now fails with the native model on (DID NOT RAISE StaleFrameError; passes with native off): a regression of 011, the native PLI fault build skips the stale-frame check; (2) ruff I001 in _native_build.py:9 (35 vs base 34). Fix both with the smallest change in 011 code. QGIS compat job cannot run locally: reported, not claimed.",
+      "reason": "New failures caused by this spec must not be counted as base failures."
+    }
+  ],
+  "waves": [
+    {
+      "wave": 1,
+      "base": "ed8ea141",
+      "commit": "17cbd90e",
+      "review": "pass",
+      "note": "T005 regression pytest (native_model, native_build) running; VERIFY pass after T004 Files updated"
+    },
+    {
+      "wave": 2,
+      "base": "86def22b",
+      "commit": "46084af7",
+      "review": "pass",
+      "note": "lint fix by haiku after VERIFY; packages/loop_interpolation -k native partly run (41 pass, rest still running)"
+    },
+    {
+      "wave": 3,
+      "base": "46084af7",
+      "commit": "3ca3ce58",
+      "review": "pass"
+    },
+    {
+      "wave": 4,
+      "base": "b24cf493",
+      "commit": "990a44d8",
+      "review": "pass"
+    },
+    {
+      "wave": 5,
+      "base": "dca71fe2",
+      "commit": "172c3c16",
+      "review": "pass"
+    },
+    {
+      "wave": 6,
+      "base": "507c50bf",
+      "commit": "f1b57482",
+      "review": "pass"
+    },
+    {
+      "wave": 7,
+      "base": "d01475dab8af35eb6be79362906a3858e065fd54",
+      "commit": "ba891e71a722e48caa92c916fa5ba0b7d2bf141a",
+      "review": "pass-with-open-minor"
+    },
+    {
+      "wave": 8,
+      "base": "e12f773f",
+      "commit": null,
+      "review": "n/a (gate task, no code)"
+    }
+  ],
+  "runs": {
+    "T001": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T002": [
+      {
+        "model": "haiku",
+        "result": "pass"
+      }
+    ],
+    "T003": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T004": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T005": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T006": [
+      {
+        "model": "haiku",
+        "result": "pass"
+      }
+    ],
+    "T007": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T008": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T016": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T017": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T019": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T020": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T021": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T015": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T023": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T009": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T010": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T011": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T012": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T013": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T014": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T018": [
+      {
+        "model": "sonnet",
+        "result": "fail"
+      },
+      {
+        "model": "sonnet",
+        "result": "blocked (test errors)"
+      },
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T024": [
+      {
+        "model": "sonnet",
+        "result": "fail (gate not met, see measurements.md Gate)"
+      }
+    ],
+    "T026": [
+      {
+        "model": "sonnet",
+        "result": "pass (task done; SC-002 not met)"
+      }
+    ]
+  },
+  "findings": {
+    "found": 21,
+    "rejected": 0,
+    "dropped": 0,
+    "fixed": 0,
+    "open_minor": [
+      "w1: bump_owner vs bump_revision wording in T005 text (doc only)",
+      "w2 f2: fold_build.rs fold-after-frame test may not fail on wrong order",
+      "w2 f3: test_mesh_inputs spy compares no defaults via inspect.signature",
+      "w2 f4: _recipe_io.py reformat hunks and _structured_info type hint",
+      "w2 f6: test_update_folds failed-update test removes the spy",
+      "w3 f1: SparseProblem::add_rows half-filled on column error",
+      "w3 f2: dof > u32::MAX not rejected in SparseProblem::new",
+      "w3 f3: non-finite rows dropped (Python drops NaN only): note in COMPAT at T027",
+      "w3 f4: fold.rs expect() on a missing frame feature: T014/T022 must validate the frame index before geometry",
+      "w4 f1: mesh_rows skips regularisation silently when faces/quadrature is None: T014 validates a mesh job",
+      "w4 f2: steepness internal-element rule relies on unique pairs: T019 must compare row counts on a P2 mesh",
+      "w4 f3: P2/fold blocks have no Rust test: covered by T019/T023",
+      "w5 f1: data_restored honoured only by mesh jobs (grid path restores twice if flag set); Python sets it for mesh jobs only",
+      "w5 f2: parse_support P1 5*product unchecked overflow",
+      "w6 f1: T017 tie test no longer checks get_element_for_location; accepted (parity with feature). Optional: assert inside.sum()>0",
+      "w7 f1: failed-update undo sets up_to_date True; a builder already stale for a weight change may skip a rebuild (restoring saved flags brings back the RecursionError; weights are still caught via _native_weights). Add a test at T027 or find a better undo",
+      "w7 f2: test_unsupported.py region test asserts only that a log record is absent; also check a native report",
+      "w7 f3: _native_build.py ~303: zero-value row for a data-less frame member uses the dummy grid on a mesh job; restrict to non-mesh or raise _NotNative"
+    ]
+  },
+  "merges": [
+    {
+      "from": "feat/010-native-model-build",
+      "commit": "a935260e",
+      "note": "wave 12 of 010; one Feature.field construction in model_build.rs fixed after merge"
+    }
+  ]
+}

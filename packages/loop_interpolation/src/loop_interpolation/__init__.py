@@ -43,13 +43,13 @@ __all__ = [
     "direction_cosines",
     "get_fold_rotation_profile",
 ]
-from loop_common.logging import get_logger as getLogger
+from LoopStructural.common.logging import get_logger as getLogger
 
 from ._interpolatortype import InterpolatorType
 
 logger = getLogger(__name__)
 
-from loop_common.supports import (
+from LoopStructural.common.supports import (
     P1Unstructured2d,
     P2Unstructured2d,
     P2UnstructuredTetMesh,

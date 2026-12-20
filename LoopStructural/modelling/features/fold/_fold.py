@@ -1,4 +1,8 @@
+from __future__ import annotations
+
 import numpy as np
+
+from LoopStructural.common._revision_counter import bump_owner
 
 from ....utils import getLogger
 
@@ -7,6 +11,21 @@ logger = getLogger(__name__)
 
 class FoldEvent:
     """ """
+
+    # A change of one of these attributes bumps ``_revision``.
+    _revision: int = 0
+    _TRACKED_ATTRIBUTES = (
+        "foldframe",
+        "fold_axis",
+        "fold_axis_rotation",
+        "fold_limb_rotation",
+        "invert_norm",
+    )
+
+    def __setattr__(self, name: str, value) -> None:
+        object.__setattr__(self, name, value)
+        if name in type(self)._TRACKED_ATTRIBUTES:
+            bump_owner(self)
 
     def __init__(
         self,

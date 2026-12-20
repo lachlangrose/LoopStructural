@@ -25,7 +25,8 @@ from __future__ import annotations
 from typing import Callable
 
 import numpy as np
-from loop_common.logging import get_logger as getLogger
+
+from LoopStructural.common.logging import get_logger as getLogger
 
 from ._fold_event import FoldEvent
 from ._fold_norm_alignment import resolve_fold_norm_target

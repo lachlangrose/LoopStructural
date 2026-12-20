@@ -55,7 +55,7 @@ def _surface_sample_capture(feature: Any, points: np.ndarray):
         from LoopStructural.modelling.features._base_geological_feature import BaseFeature
         from LoopStructural.modelling.features._geological_feature import GeologicalFeature
         from LoopStructural.modelling.features._unconformity_feature import UnconformityFeature
-        from loop_common.supports._3d_structured_grid import StructuredGrid as SupportGrid
+        from LoopStructural.common.supports._3d_structured_grid import StructuredGrid as SupportGrid
         from loop_interpolation._discrete_interpolator import DiscreteInterpolator
         from loop_interpolation._geological_interpolator import GeologicalInterpolator
     except ImportError:

@@ -160,3 +160,26 @@ def _build_engine(name: str, native: bool) -> Engine:
 
 register_engine(_build_engine("python-build", False))
 register_engine(_build_engine("native-build", True))
+
+
+def _fold_engine(name: str, native: bool) -> Engine:
+    """Load the recipe and build it with the native model on or off (spec 011)."""
+
+    def build(path: Path, solved_fields: bool) -> GeologicalModel:
+        if (
+            native
+            and getattr(importlib.import_module("loop_model_core"), "NATIVE_MODEL_VERSION", 0) < 3
+        ):
+            raise NotSupported("loop_model_core has no native fold build")
+        model = GeologicalModel.load_recipe(path, solved_fields=solved_fields)
+        model._native_model_enabled = native
+        model._native_build_enabled = native
+        if not solved_fields:
+            model.update()
+        return model
+
+    return Engine(name, build)
+
+
+register_engine(_fold_engine("python-fold-build", False))
+register_engine(_fold_engine("native-fold-build", True))

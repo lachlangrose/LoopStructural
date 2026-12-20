@@ -13,8 +13,9 @@ from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass
 
 import numpy as np
-from loop_common._revision_counter import current_epoch
-from loop_common.utils import LoopException
+
+from LoopStructural.common._revision_counter import current_epoch
+from LoopStructural.common.utils import LoopException
 
 from ...utils import getLogger
 from ..features._native_faults import (
@@ -30,7 +31,7 @@ from ._change_tracking import fault_objects, feature_objects, revision_of
 
 logger = getLogger(__name__)
 
-REQUIRED_NATIVE_MODEL_VERSION: int = 2
+REQUIRED_NATIVE_MODEL_VERSION: int = 3
 
 _version_warned = False
 _ERRORS = (_Unsupported, TypeError, ValueError, IndexError, KeyError, AttributeError)
@@ -225,6 +226,83 @@ def _revision(objects: Callable[[], Iterable]) -> int:
         return -1
 
 
+def _mesh_support(interpolator: object, faces: bool) -> dict:
+    """Return the native support dict of a tetrahedral mesh interpolator.
+
+    Parameters
+    ----------
+    interpolator : DiscreteInterpolator
+        An interpolator on a ``TetMesh`` or a ``P2UnstructuredTetMesh``.
+    faces : bool
+        True to add the face tables (needed to build, not to evaluate).
+
+    Returns
+    -------
+    dict
+        The support dict of the native model, without ``values``.
+    """
+    support = interpolator.support
+    p2 = hasattr(support, "aabb_grid")
+    grid = support.aabb_grid if p2 else support
+    box = interpolator.bounding_box
+    search = {
+        "origin": np.asarray(grid.origin, dtype=float).tolist(),
+        "step_vector": np.asarray(grid.step_vector, dtype=float).tolist(),
+    }
+    if p2:
+        search["nsteps"] = [int(n) for n in grid.nsteps]
+    else:
+        search["nsteps_cells"] = [int(n) for n in grid.nsteps_cells]
+    face_dict = None
+    if faces:
+        quadrature = None
+        if p2:
+            points, weights = support.get_quadrature_points()
+            quadrature = {
+                "points": np.ascontiguousarray(points, dtype=float),
+                "weights": np.ascontiguousarray(weights, dtype=float),
+            }
+        face_dict = {
+            "pairs": np.ascontiguousarray(support.shared_element_relationships, dtype=np.int64),
+            "nodes": np.ascontiguousarray(support.shared_elements, dtype=np.int64),
+            "normals": np.ascontiguousarray(support.shared_element_norm, dtype=float),
+            "quadrature": quadrature,
+        }
+    return {
+        "order": 2 if p2 else 1,
+        "nodes": np.ascontiguousarray(support.nodes, dtype=float),
+        "elements": np.ascontiguousarray(support.elements, dtype=np.int64),
+        "search": {"buckets" if p2 else "cells": search},
+        "faces": face_dict,
+        "local_origin": None if box is None else np.asarray(box.local_origin, dtype=float).tolist(),
+        "local_rotation": (
+            None if box is None else np.asarray(box.local_rotation, dtype=float).tolist()
+        ),
+    }
+
+
+def _mesh_field(feature: object, build: _Build) -> dict | None:
+    """Return the field dict of a feature on a tetrahedral mesh, or None for another support."""
+    from loop_interpolation import DiscreteFoldInterpolator, P1Interpolator, P2FoldInterpolator
+
+    from LoopStructural.common.supports import P2UnstructuredTetMesh, TetMesh
+
+    interpolator = getattr(feature, "interpolator", None)
+    support = getattr(interpolator, "support", None)
+    if not isinstance(support, (TetMesh, P2UnstructuredTetMesh)):
+        return None
+    if not isinstance(interpolator, (P1Interpolator, DiscreteFoldInterpolator, P2FoldInterpolator)):
+        raise _Unsupported("interpolator class")
+    if feature.builder is not None:
+        feature.builder.up_to_date()
+    interpolator._check_frame()
+    interpolator.update()
+    build.refs.append(interpolator.c)
+    field = {**_mesh_support(interpolator, False), "values": interpolator.c}
+    build.grids.append(field)
+    return field
+
+
 def _feature_spec(feature: object, build: _Build, cutters: dict[int, tuple[int, ...]]) -> dict:
     """Return the native feature dict of a feature, or raise ``_Unsupported``."""
     from ..features._geological_feature import GeologicalFeature
@@ -232,7 +310,7 @@ def _feature_spec(feature: object, build: _Build, cutters: dict[int, tuple[int, 
     for name in ("evaluate_value", "evaluate_gradient"):
         if getattr(type(feature), name) is not getattr(GeologicalFeature, name):
             raise _Unsupported("feature")
-    field = _grid(feature, build.refs, build.grids)
+    field = _mesh_field(feature, build) or _grid(feature, build.refs, build.grids)
     order = (
         build.indices(feature.faults, feature) if getattr(feature, "faults_enabled", False) else []
     )

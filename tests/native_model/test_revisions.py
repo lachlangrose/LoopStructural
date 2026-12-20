@@ -5,7 +5,7 @@ from __future__ import annotations
 import dill as pickle  # lambdas in the interpolator need dill
 import numpy as np
 import pytest
-from loop_common._revision_counter import current_epoch
+from LoopStructural.common._revision_counter import current_epoch
 
 from LoopStructural.modelling.core import _native_model
 from LoopStructural.modelling.core._change_tracking import _RevisionList

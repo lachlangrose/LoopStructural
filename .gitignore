@@ -145,10 +145,10 @@ sandbox/*
 .codebaseGraph/
 
 # loop_interpolation_core build output (wasm pkg) and browser test dependencies
-packages/loop_interpolation_core/pkg/
-packages/loop_interpolation_core/tests_web/node_modules/
-packages/loop_interpolation_core/tests_web/test-results/
-packages/loop_interpolation_core/tests_web/playwright-report/
+packages/loop_interpolation_core_wasm/pkg/
+packages/loop_interpolation_core_wasm/tests_web/node_modules/
+packages/loop_interpolation_core_wasm/tests_web/test-results/
+packages/loop_interpolation_core_wasm/tests_web/playwright-report/
 
 # Build folder of the optional real-codec test
 packages/loop_link/.codec-validator-build/

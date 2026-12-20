@@ -7,9 +7,8 @@
 pub mod admm;
 pub mod cg;
 pub(crate) mod class_stencil;
-pub mod error;
+pub mod fdi_method;
 pub mod field;
-pub mod grid;
 pub mod interpolator;
 pub mod memory;
 pub(crate) mod par;
@@ -18,12 +17,8 @@ pub mod report;
 pub mod scalar;
 pub mod session;
 pub mod settings;
+pub mod sparse;
 pub mod stencil;
-
-#[cfg(feature = "python")]
-mod python;
-#[cfg(feature = "wasm")]
-mod wasm;
 
 /// Rayon chunk-splitting floor shared by every parallel pass in the CG hot
 /// loop (`cg.rs`, `interpolator.rs`, `stencil.rs`). Rayon's default
@@ -53,14 +48,15 @@ mod wasm;
 pub(crate) const PAR_MIN_LEN: usize = 200;
 
 pub use cg::CgResult;
-pub use error::{BoundKind, CoreError, ViolatedConstraint};
 pub use field::{Field, FieldData};
-pub use grid::StructuredGrid3D;
 pub use interpolator::{
     AdmmResult, BorderRegularisationWeights, FiniteDifferenceInterpolator, RegularisationWeights,
 };
+pub use loop_common_core::{BoundKind, CoreError, StructuredGrid3D, ViolatedConstraint};
+pub use loop_common_core::{error, grid};
 pub use memory::{MemTracker, ProblemCounts, estimate, max_grid_for_budget};
 pub use problem::Problem;
 pub use report::{MemoryEstimate, Progress, SolveReport, Stage, Step};
 pub use session::SolveSession;
 pub use settings::{Precision, Settings};
+pub use sparse::SparseProblem;

@@ -1,3 +1,5 @@
+from __future__ import annotations
+
 import numpy as np
 
 from ....geometry import BoundingBox
@@ -9,6 +11,20 @@ from ....utils._api_registry import public_api
 from ._geological_feature_builder import GeologicalFeatureBuilder
 
 logger = getLogger(__name__)
+
+
+def _normalisation_constrained(kwargs: dict, constrained):
+    """Return `constrained`; a zero fold normalisation weight (spec 011, FR-003) gives True.
+
+    The weight is read at the top level or in `fold_weights`. True keeps the
+    data as gradient constraints, so there is no norm block without the fold norm row.
+    """
+    if constrained is None:
+        weights = kwargs.get("fold_weights") or {}
+        weight = kwargs.get("fold_normalisation", weights.get("fold_normalisation"))
+        if weight is not None:
+            return weight == 0.0
+    return constrained
 
 
 class FoldedFeatureBuilder(GeologicalFeatureBuilder):
@@ -167,6 +183,57 @@ class FoldedFeatureBuilder(GeologicalFeatureBuilder):
         )
         return flr, fld
 
+    def prepare_native_job(self, **kwargs) -> tuple[dict, dict, float | None]:
+        """Prepare the interpolator for the native build, without constraints or solve.
+
+        The steps are the steps of `build` before the setup of the interpolator. The
+        data are restored here (not in Rust), because the profile fit reads them.
+
+        Parameters
+        ----------
+        kwargs
+            Keywords of `build`.
+
+        Returns
+        -------
+        tuple
+            The setup keywords, the solver keywords and the tolerance.
+        """
+        kwargs.pop("data_region", None)
+        constrained = kwargs.pop("constrained", None)
+        constrained = _normalisation_constrained(kwargs, constrained)
+        self.add_data_to_interpolator(constrained=constrained, restore=True)
+        if not self.fold.foldframe[0].is_valid():
+            raise InterpolatorError("Fold frame main coordinate is not valid")
+        if self.fold.fold_axis is None:
+            self.set_fold_axis()
+        if self.fold.fold_limb_rotation is None:
+            self.set_fold_limb_rotation()
+        self.interpolator.fold = self.fold
+        self._log_dgz_alignment(kwargs.get("fold_weights") or {})
+        kwargs.setdefault("cgw", 0.0)
+        # The base steps of `_prepare_interpolator`, but not the setup (no Python rows).
+        nelements = kwargs.get("nelements")
+        if nelements is not None and self.interpolator.n_elements != nelements:
+            self.build_arguments["nelements"] = self.interpolator.set_nelements(nelements)
+            self._up_to_date = False
+        return kwargs, kwargs.get("solver_kwargs", {}), kwargs.get("tol", None)
+
+    def _log_dgz_alignment(self, weights: dict) -> None:
+        """Log the dgz sign check of the Python setup; the native rows hide the Rust warnings."""
+        from loop_interpolation._fold_norm_alignment import resolve_fold_norm_target
+        from loop_interpolation._fold_setup import world_norm_constraints
+
+        if weights.get("fold_normalisation", 1.0) in (None, 0.0):
+            return
+        resolve_fold_norm_target(
+            fold=self.fold,
+            normal_constraints=world_norm_constraints(self.interpolator),
+            fold_norm=weights.get("fold_norm", -1.0),
+            dgz_alignment=weights.get("dgz_alignment", "warn"),
+            logger=logger,
+        )
+
     # def
     def build(self, data_region=None, constrained=None, **kwargs):
         """the main function to run the interpolation and set up the parameters
@@ -182,11 +249,7 @@ class FoldedFeatureBuilder(GeologicalFeatureBuilder):
         # not setting the norm
 
         # Use norm constraints if the fold normalisation weight is 0.
-        if constrained is None and "fold_normalisation" in kwargs:
-            if kwargs["fold_normalisation"] == 0.0:
-                constrained = False
-            else:
-                constrained = True
+        constrained = _normalisation_constrained(kwargs, constrained)
         self.add_data_to_interpolator(constrained=constrained)
         if not self.fold.foldframe[0].is_valid():
             raise InterpolatorError("Fold frame main coordinate is not valid")

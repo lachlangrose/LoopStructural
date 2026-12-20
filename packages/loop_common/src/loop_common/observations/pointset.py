@@ -1,8 +1,3 @@
+from loop_common._shim import deprecated_module
 
-from loop_common.base import LoopEntity, NumpyArray
-
-
-class PointSet(LoopEntity):
-    """A set of XYZ points representing a contact or fault trace."""
-
-    coords: NumpyArray  # Shape (3,) or (N, 3)
+deprecated_module(__name__, "LoopStructural.common.observations.pointset")

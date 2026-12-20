@@ -245,7 +245,7 @@ def test_dfi_is_repeatable_with_reseed():
 
 
 def test_p2_mesh_stores_its_geometry():
-    from loop_common.supports import P2UnstructuredTetMesh
+    from LoopStructural.common.supports import P2UnstructuredTetMesh
 
     mesh = P2UnstructuredTetMesh(
         origin=np.zeros(3), step_vector=np.ones(3) / 4, nsteps_cells=np.full(3, 4)

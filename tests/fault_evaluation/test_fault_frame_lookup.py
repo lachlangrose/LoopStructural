@@ -21,7 +21,7 @@ import copy
 
 import numpy as np
 import pytest
-from loop_common.supports import RectilinearGrid, StructuredGrid, TetMesh
+from LoopStructural.common.supports import RectilinearGrid, StructuredGrid, TetMesh
 
 from tests.fault_evaluation.models import build_model
 

@@ -8,7 +8,7 @@ from collections.abc import Callable
 
 import numpy as np
 import pandas as pd
-from loop_common.supports import P2TetMesh, StructuredGrid, TetMesh
+from LoopStructural.common.supports import P2TetMesh, StructuredGrid, TetMesh
 from loop_interpolation import (
     ConstantNormFDIInterpolator,
     ConstantNormP1Interpolator,

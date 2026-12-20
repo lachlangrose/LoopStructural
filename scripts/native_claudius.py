@@ -10,7 +10,7 @@ Needs the native core::
 
 or, in a checkout::
 
-    maturin develop --release -m packages/loop_interpolation_core/Cargo.toml
+    maturin develop --release -m packages/loop_interpolation_core_py/Cargo.toml
 
 Examples::
 

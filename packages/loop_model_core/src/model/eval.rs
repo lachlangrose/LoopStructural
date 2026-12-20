@@ -2,6 +2,7 @@
 
 use super::{Feature, Model, PAR_MIN_POINTS};
 use crate::fault::Side;
+use crate::mesh::field::FieldEval;
 
 impl Model {
     /// Value of feature `f` at `p`: NaN outside its regions.
@@ -50,8 +51,9 @@ impl Model {
         #[cfg(feature = "parallel")]
         if points.len() >= PAR_MIN_POINTS {
             use rayon::prelude::*;
-            return crate::fault::pool::pool(threads)
-                .install(|| points.par_iter().map(|&p| f(p)).collect());
+            return crate::fault::pool::scoped(threads, || {
+                points.par_iter().map(|&p| f(p)).collect()
+            });
         }
         let _ = (threads, PAR_MIN_POINTS);
         points.iter().map(|&p| f(p)).collect()

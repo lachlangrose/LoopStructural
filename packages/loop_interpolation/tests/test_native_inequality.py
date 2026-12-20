@@ -201,7 +201,7 @@ class _StubInterpolator:
 
 
 class _RecordingLogger:
-    """Replace the module logger. The loop_common logger does not propagate to caplog."""
+    """Replace the module logger. The LoopStructural.common logger does not propagate to caplog."""
 
     def __init__(self):
         self.warnings = []

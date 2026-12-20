@@ -1,6 +1,7 @@
 name: "Native model wheels"
 
 # Build the wheels and the sdist of loop-model-core.
+# The wheel comes from the binding crate loop_model_core_py.
 # pypi.yml calls this workflow and then publishes the files.
 # A pull request that changes the crate also runs it, so a broken wheel
 # build shows before a release.
@@ -14,8 +15,11 @@ on:
     branches:
       - master
     paths:
+      - 'packages/loop_common_core/**'
       - 'packages/loop_interpolation_core/**'
       - 'packages/loop_model_core/**'
+      - 'packages/loop_model_core_py/**'
+      - 'Cargo.toml'
       - '.github/workflows/model-core-wheels.yml'
   workflow_dispatch:
 
@@ -23,7 +27,7 @@ permissions:
   contents: read
 
 env:
-  MANIFEST: packages/loop_model_core/Cargo.toml
+  MANIFEST: packages/loop_model_core_py/Cargo.toml
 
 jobs:
   wheels:

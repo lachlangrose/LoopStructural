@@ -3,7 +3,7 @@ Utils
 =====
 """
 
-from loop_common.utils import rng
+from LoopStructural.common.utils import rng
 
 from ._api_registry import (
     get_registry,

@@ -2,7 +2,8 @@
 
 use crate::fault::{FaultChain, Side};
 use crate::model::PAR_MIN_POINTS;
-use crate::model::build::{Data, Grid, Table};
+use crate::model::build::{Data, Table};
+use loop_common_core::transform::RigidTransform;
 
 /// Corners of a regular tetrahedron with centre `p` and edge scale `scale`.
 pub fn regular_tetrahedron(p: [f64; 3], scale: f64) -> [[f64; 3]; 4] {
@@ -40,43 +41,29 @@ pub fn gradient_from_tetrahedron(corners: &[[f64; 3]; 4], values: [f64; 4]) -> [
 }
 
 /// World point from a local point: `R^T q + origin`.
-fn to_world(grid: &Grid, q: [f64; 3]) -> [f64; 3] {
-    let w = to_world_vector(grid, q);
-    match grid.local_origin {
-        Some(o) => std::array::from_fn(|i| w[i] + o[i]),
-        None => w,
-    }
+fn to_world(frame: &Option<RigidTransform>, q: [f64; 3]) -> [f64; 3] {
+    frame.map_or(q, |f| f.to_world(q))
 }
 
 /// World vector from a local vector: `R^T v`.
-fn to_world_vector(grid: &Grid, v: [f64; 3]) -> [f64; 3] {
-    match grid.local_rotation {
-        Some(r) => std::array::from_fn(|i| (0..3).map(|j| r[j][i] * v[j]).sum()),
-        None => v,
-    }
+fn to_world_vector(frame: &Option<RigidTransform>, v: [f64; 3]) -> [f64; 3] {
+    frame.map_or(v, |f| f.vector_to_world(v))
 }
 
 /// Local vector from a world vector: `R v`.
-fn to_local_vector(grid: &Grid, v: [f64; 3]) -> [f64; 3] {
-    match grid.local_rotation {
-        Some(r) => std::array::from_fn(|i| (0..3).map(|j| r[i][j] * v[j]).sum()),
-        None => v,
-    }
+fn to_local_vector(frame: &Option<RigidTransform>, v: [f64; 3]) -> [f64; 3] {
+    frame.map_or(v, |f| f.vector_to_local(v))
 }
 
 /// Local point from a world point: `R (p - origin)`.
-fn to_local(grid: &Grid, p: [f64; 3]) -> [f64; 3] {
-    let q = match grid.local_origin {
-        Some(o) => std::array::from_fn(|i| p[i] - o[i]),
-        None => p,
-    };
-    to_local_vector(grid, q)
+fn to_local(frame: &Option<RigidTransform>, p: [f64; 3]) -> [f64; 3] {
+    frame.map_or(p, |f| f.to_local(p))
 }
 
 /// Restore the rows of one table. `vector_order` is `Some` for a table with a vector in columns 3..6.
 fn restore_table(
     chain: &FaultChain,
-    grid: &Grid,
+    frame: &Option<RigidTransform>,
     order: &[usize],
     vector_order: Option<&[usize]>,
     table: &Table,
@@ -91,9 +78,9 @@ fn restore_table(
     let restored = vec![false; chain.faults.len()];
     let row = |src: &[f64], dst: &mut [f64]| {
         dst.copy_from_slice(src);
-        let p = to_world(grid, [src[0], src[1], src[2]]);
+        let p = to_world(frame, [src[0], src[1], src[2]]);
         if let Some(vo) = vector_order {
-            let mut v = to_world_vector(grid, [src[3], src[4], src[5]]);
+            let mut v = to_world_vector(frame, [src[3], src[4], src[5]]);
             let mut q = p;
             let mut done = restored.clone();
             for &f in vo {
@@ -107,17 +94,17 @@ fn restore_table(
                 q = chain.apply(f, q, false, &sides, &done);
                 done[f] = true;
             }
-            dst[3..6].copy_from_slice(&to_local_vector(grid, v));
+            dst[3..6].copy_from_slice(&to_local_vector(frame, v));
         }
         let p = chain.restore(order, p, false, &sides, &restored);
-        dst[0..3].copy_from_slice(&to_local(grid, p));
+        dst[0..3].copy_from_slice(&to_local(frame, p));
     };
     let mut out = table.values.clone();
     if cols >= 3 {
         #[cfg(feature = "parallel")]
         if out.len() / cols >= PAR_MIN_POINTS {
             use rayon::prelude::*;
-            crate::fault::pool::pool(threads).install(|| {
+            crate::fault::pool::scoped(threads, || {
                 out.par_chunks_mut(cols)
                     .zip(table.values.par_chunks(cols))
                     .for_each(|(d, s)| row(s, d));
@@ -135,14 +122,14 @@ fn restore_table(
 /// Restore the points and rotate the vectors of `data` through the faults (world frame).
 pub fn restore_data(
     chain: &FaultChain,
-    grid: &Grid,
+    frame: &Option<RigidTransform>,
     order: &[usize],
     vector_order: &[usize],
     data: &Data,
     threads: usize,
 ) -> Data {
-    let plain = |t: &Table| restore_table(chain, grid, order, None, t, threads);
-    let vect = |t: &Table| restore_table(chain, grid, order, Some(vector_order), t, threads);
+    let plain = |t: &Table| restore_table(chain, frame, order, None, t, threads);
+    let vect = |t: &Table| restore_table(chain, frame, order, Some(vector_order), t, threads);
     Data {
         value: plain(&data.value),
         gradient: vect(&data.gradient),

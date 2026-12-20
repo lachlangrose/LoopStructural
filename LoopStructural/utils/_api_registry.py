@@ -35,7 +35,7 @@ def register_external_stable(qualname: str, obj: Callable, tier: Tier = "stable"
     """Register a class/function LoopStructural re-exports but doesn't define.
 
     `@public_api` can't be applied at the definition site for symbols owned by
-    a separate package (e.g. `loop_common`'s `BoundingBox`/`Observable`) --
+    a separate package (e.g. `LoopStructural.common`'s `BoundingBox`/`Observable`) --
     that package has its own release cycle and shouldn't import LoopStructural
     internals. Call this instead, from the LoopStructural module that
     re-exports the symbol, to capture the same (qualname, signature, tier)

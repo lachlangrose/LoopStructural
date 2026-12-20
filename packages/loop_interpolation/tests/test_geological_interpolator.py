@@ -1,8 +1,9 @@
-from __future__ import annotations
+# Import LoopStructural first: loop_interpolation and LoopStructural import each other.
+from __future__ import annotations  # noqa: I001
 
 import numpy as np
 import pytest
-from loop_common.interfaces.representation import BaseRepresentation
+from LoopStructural.common.interfaces.representation import BaseRepresentation
 from loop_interpolation import GeologicalInterpolator
 from loop_interpolation.constraints import GradientConstraint, ValueConstraint
 

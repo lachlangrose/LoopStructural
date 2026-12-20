@@ -5,7 +5,7 @@ import itertools
 
 import numpy as np
 import pytest
-from loop_common.supports import P2TetMesh
+from LoopStructural.common.supports import P2TetMesh
 from loop_interpolation import P2FoldInterpolator, StaleFrameError
 
 from tests.fixtures.coordinate_frames import (

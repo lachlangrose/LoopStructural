@@ -9,11 +9,12 @@ from time import perf_counter
 from typing import Callable
 
 import numpy as np
-from loop_common._revision_counter import bump_owner
-from loop_common.logging import get_logger as getLogger
-from loop_common.math import get_vectors
 from scipy import sparse  # import sparse.coo_matrix, sparse.bmat, sparse.eye
 from scipy.sparse.linalg import LinearOperator
+
+from LoopStructural.common._revision_counter import bump_owner
+from LoopStructural.common.logging import get_logger as getLogger
+from LoopStructural.common.math import get_vectors
 
 from . import _solver_pipeline, _solver_strategy
 from ._diagnostics import ConstraintDiagnosticsReport, ConstraintFamilyDiagnostics
@@ -1694,7 +1695,7 @@ class DiscreteInterpolator(GeologicalInterpolator):
         return self.support.vtk({"c": self.c})
 
     def surfaces(self, value, **kwargs):
-        from loop_common.geometry._surface import Surface
+        from LoopStructural.common.geometry._surface import Surface
 
         if self.up_to_date is False:
             self.update()

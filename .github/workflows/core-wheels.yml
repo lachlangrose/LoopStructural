@@ -1,11 +1,12 @@
 name: "Native wheels"
 
-# Build the wheels and the sdist of loop-interpolation-core.
+# Build the wheels and the sdist of loop-interpolation-core and loop-common-core.
+# Each wheel comes from a binding crate (the folder name ends in _py).
 # pypi.yml calls this workflow and then publishes the files.
 # A pull request that changes the crate also runs it, so a broken wheel
 # build shows before a release.
 #
-# The crate uses abi3-py39, so one wheel for each platform works with all
+# The crates use abi3-py39, so one wheel for each platform works with all
 # Python versions from 3.9.
 
 on:
@@ -15,22 +16,24 @@ on:
       - master
     paths:
       - 'packages/loop_interpolation_core/**'
+      - 'packages/loop_interpolation_core_py/**'
+      - 'packages/loop_common_core/**'
+      - 'packages/loop_common_core_py/**'
+      - 'Cargo.toml'
       - '.github/workflows/core-wheels.yml'
   workflow_dispatch:
 
 permissions:
   contents: read
 
-env:
-  MANIFEST: packages/loop_interpolation_core/Cargo.toml
-
 jobs:
   wheels:
-    name: Wheel ${{ matrix.platform.name }}
+    name: Wheel ${{ matrix.crate }} ${{ matrix.platform.name }}
     runs-on: ${{ matrix.platform.runner }}
     strategy:
       fail-fast: false
       matrix:
+        crate: [loop_interpolation_core_py, loop_common_core_py]
         platform:
           - { name: linux-x86_64, runner: ubuntu-latest, target: x86_64, smoke: true }
           - { name: linux-aarch64, runner: ubuntu-24.04-arm, target: aarch64, smoke: true }
@@ -49,9 +52,15 @@ jobs:
         with:
           target: ${{ matrix.platform.target }}
           manylinux: auto
-          args: --release --out dist --manifest-path ${{ env.MANIFEST }}
+          args: --release --out dist --manifest-path packages/${{ matrix.crate }}/Cargo.toml
+      - name: Install the wheel and import it
+        if: matrix.platform.smoke && matrix.crate == 'loop_common_core_py'
+        shell: bash
+        run: |
+          python -m pip install --no-index --find-links dist loop-common-core
+          python -c "import loop_common_core; print(loop_common_core.BoundingBox)"
       - name: Install the wheel and solve a small problem
-        if: matrix.platform.smoke
+        if: matrix.platform.smoke && matrix.crate == 'loop_interpolation_core_py'
         shell: bash
         run: |
           python -m pip install numpy
@@ -70,22 +79,26 @@ jobs:
           EOF
       - uses: actions/upload-artifact@v4
         with:
-          name: core-wheel-${{ matrix.platform.name }}
+          name: core-wheel-${{ matrix.crate }}-${{ matrix.platform.name }}
           path: dist/*.whl
           if-no-files-found: error
 
   sdist:
-    name: Sdist
+    name: Sdist ${{ matrix.crate }}
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        crate: [loop_interpolation_core_py, loop_common_core_py]
     steps:
       - uses: actions/checkout@v4
       - name: Build the sdist
         uses: PyO3/maturin-action@v1
         with:
           command: sdist
-          args: --out dist --manifest-path ${{ env.MANIFEST }}
+          args: --out dist --manifest-path packages/${{ matrix.crate }}/Cargo.toml
       - uses: actions/upload-artifact@v4
         with:
-          name: core-sdist
+          name: core-sdist-${{ matrix.crate }}
           path: dist/*.tar.gz
           if-no-files-found: error

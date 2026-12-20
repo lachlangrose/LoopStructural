@@ -1,0 +1,327 @@
+//! The update of an `Engine`: the stale set, the job source and the last good snapshot.
+#![cfg(feature = "recipe")]
+
+mod common;
+
+use common::{FlatJobs, PROBE, Spec, TestFactory, make_engine, recipe_text, recipe_text_raw};
+use loop_model_core::api::{Engine, JobSource, LoadOptions};
+use loop_model_core::error::ModelError;
+use loop_model_core::model::Model;
+use loop_model_core::model::build::Job;
+use loop_model_core::recipe;
+use std::sync::Arc;
+
+/// `upper` is cut by `base`. `other` has no relation to them.
+const FEATURES: [Spec; 3] = [
+    ("foliation", "base", &[]),
+    ("foliation", "upper", &["base"]),
+    ("foliation", "other", &[]),
+];
+
+const NAMES: [&str; 3] = ["base", "upper", "other"];
+
+/// A job source that always fails.
+struct Failing;
+
+impl JobSource for Failing {
+    fn job(&self, feature: &str, _model: &Model) -> Result<Job, ModelError> {
+        Err(ModelError::Recipe {
+            path: feature.to_string(),
+            reason: "no job".to_string(),
+        })
+    }
+}
+
+/// A job source that gives the jobs of `inner` and fails for one feature.
+struct FailsFor {
+    inner: Arc<FlatJobs>,
+    feature: &'static str,
+}
+
+impl JobSource for FailsFor {
+    fn job(&self, feature: &str, model: &Model) -> Result<Job, ModelError> {
+        if feature == self.feature {
+            return Err(ModelError::Recipe {
+                path: feature.to_string(),
+                reason: "no job".to_string(),
+            });
+        }
+        self.inner.job(feature, model)
+    }
+}
+
+/// `b` is cut by `a`, `c` is cut by `b`. `z` has no relation to them.
+const CHAIN: [Spec; 4] = [
+    ("foliation", "a", &[]),
+    ("foliation", "b", &["a"]),
+    ("foliation", "c", &["b"]),
+    ("foliation", "z", &[]),
+];
+
+const CHAIN_NAMES: [&str; 4] = ["a", "b", "c", "z"];
+
+/// A foliation entry with a region on the positive side of the feature `region`.
+fn foliation_with_region(name: &str, region: &str) -> String {
+    format!(
+        r#"{{"kind":"foliation","name":"{name}","regions":[{{"feature":"{region}","kind":"positive"}}]}}"#
+    )
+}
+
+/// A foliation entry that lists the fault `fault` in its `faults` key.
+fn foliation_with_fault(name: &str, fault: &str) -> String {
+    format!(r#"{{"kind":"foliation","name":"{name}","faults":["{fault}"]}}"#)
+}
+
+/// The smallest fault entry that the recipe reader accepts.
+fn fault_entry(name: &str) -> String {
+    format!(r#"{{"kind":"fault","name":"{name}","displacement":500.0}}"#)
+}
+
+fn recipe_entry(name: &str) -> String {
+    format!(r#"{{"kind":"foliation","name":"{name}"}}"#)
+}
+
+fn names(list: &[&str]) -> Vec<String> {
+    list.iter().map(|s| s.to_string()).collect()
+}
+
+#[test]
+fn the_test_recipe_is_valid_and_has_the_expected_build_order() {
+    let parsed = recipe::parse(&recipe_text(&FEATURES), true).expect("parse");
+    assert_eq!(parsed.build_order().expect("order"), names(&NAMES));
+}
+
+#[test]
+fn an_empty_engine_has_every_feature_stale() {
+    let engine = make_engine(&recipe_text(&FEATURES), 1);
+    assert_eq!(engine.stale(), names(&NAMES));
+}
+
+#[test]
+fn update_calls_the_job_source_once_for_each_stale_feature() {
+    let mut engine = make_engine(&recipe_text(&FEATURES), 1);
+    let jobs = FlatJobs::new(&NAMES, 0.0);
+    engine.set_job_source(jobs.clone());
+    let report = engine.update().expect("first update");
+    assert_eq!(report.built, names(&NAMES));
+    let mut calls = jobs.calls();
+    calls.sort();
+    assert_eq!(calls, names(&["base", "other", "upper"]));
+    assert!(engine.stale().is_empty());
+    assert!(engine.model().features.iter().all(Option::is_some));
+}
+
+#[test]
+fn mark_changed_makes_the_feature_and_its_descendants_stale_only() {
+    let mut engine = make_engine(&recipe_text(&FEATURES), 1);
+    let jobs = FlatJobs::new(&NAMES, 0.0);
+    engine.set_job_source(jobs.clone());
+    engine.update().expect("first update");
+
+    engine.mark_changed("base").expect("mark base");
+    assert_eq!(engine.stale(), names(&["base", "upper"]));
+    let before: Vec<_> = engine.model().features.clone();
+    let other_before = engine.evaluate_feature("other", &PROBE).expect("other");
+    assert!(other_before.iter().all(|v| v.is_finite()));
+
+    let report = engine.update().expect("second update");
+    assert_eq!(report.built, names(&["base", "upper"]));
+    let mut calls = jobs.calls();
+    calls.sort();
+    assert_eq!(
+        calls,
+        names(&["base", "base", "other", "upper", "upper"]),
+        "the unchanged feature gets no second job"
+    );
+    assert!(engine.stale().is_empty());
+    let after = &engine.model().features;
+    let same = |i: usize| match (&before[i], &after[i]) {
+        (Some(a), Some(b)) => Arc::ptr_eq(a, b),
+        _ => false,
+    };
+    assert!(!same(0), "base is built again");
+    assert!(!same(1), "upper is built again");
+    assert!(same(2), "other keeps its Arc");
+    assert_eq!(
+        engine.evaluate_feature("other", &PROBE).expect("other"),
+        other_before
+    );
+
+    engine.mark_changed("upper").expect("mark upper");
+    assert_eq!(engine.stale(), names(&["upper"]), "no ancestor is stale");
+}
+
+/// Build the engine of `text`, mark `changed`, and check that exactly `stale` is stale in build
+/// order. Then update and check that only the features of `stale` are built again and that the
+/// other features keep their Arc.
+fn check_update_of_stale_set(text: &str, all: &[&str], changed: &str, stale: &[&str]) {
+    let mut engine = make_engine(text, 1);
+    let jobs = FlatJobs::new(all, 0.0);
+    engine.set_job_source(jobs.clone());
+    engine.update().expect("first update");
+    let before: Vec<_> = engine.model().features.clone();
+
+    engine.mark_changed(changed).expect("mark");
+    assert_eq!(engine.stale(), names(stale));
+    let report = engine.update().expect("second update");
+    assert_eq!(report.built, names(stale));
+    assert!(engine.stale().is_empty());
+    for (i, name) in all.iter().enumerate() {
+        let (Some(a), Some(b)) = (&before[i], &engine.model().features[i]) else {
+            panic!("feature {name} is missing");
+        };
+        assert_eq!(
+            Arc::ptr_eq(a, b),
+            !stale.contains(name),
+            "Arc of {name}: built again only if it is stale"
+        );
+    }
+}
+
+#[test]
+fn the_stale_set_follows_a_chain_of_depth_3() {
+    let text = recipe_text(&CHAIN);
+    let parsed = recipe::parse(&text, true).expect("parse");
+    assert_eq!(parsed.build_order().expect("order"), names(&CHAIN_NAMES));
+    check_update_of_stale_set(&text, &CHAIN_NAMES, "a", &["a", "b", "c"]);
+    check_update_of_stale_set(&text, &CHAIN_NAMES, "b", &["b", "c"]);
+    check_update_of_stale_set(&text, &CHAIN_NAMES, "c", &["c"]);
+}
+
+#[test]
+fn the_stale_set_follows_a_region_edge() {
+    // A region edge does not change the build order, so `base` is first in the list.
+    let text = recipe_text_raw(&[
+        recipe_entry("base"),
+        foliation_with_region("upper", "base"),
+        recipe_entry("other"),
+    ]);
+    let parsed = recipe::parse(&text, true).expect("parse");
+    assert_eq!(
+        parsed.build_order().expect("order"),
+        names(&["base", "upper", "other"])
+    );
+    check_update_of_stale_set(
+        &text,
+        &["base", "upper", "other"],
+        "base",
+        &["base", "upper"],
+    );
+    check_update_of_stale_set(&text, &["base", "upper", "other"], "upper", &["upper"]);
+}
+
+#[test]
+fn the_stale_set_follows_a_faults_edge() {
+    // A job for a fault needs three `FaultMember` jobs, which the flat job source cannot give.
+    // So no engine of this recipe can build the fault, and only the names can be checked on an
+    // engine where every feature is stale. The fault is after the foliation in the list.
+    let text = recipe_text_raw(&[
+        foliation_with_fault("layer", "f"),
+        fault_entry("f"),
+        recipe_entry("other"),
+    ]);
+    let parsed = recipe::parse(&text, true).expect("parse");
+    assert_eq!(
+        parsed.build_order().expect("order"),
+        names(&["f", "layer", "other"]),
+        "the fault is built before the foliation that lists it"
+    );
+    let mut engine = make_engine(&text, 1);
+    assert_eq!(engine.stale(), names(&["f", "layer", "other"]));
+    engine.mark_changed("f").expect("mark f");
+    assert_eq!(engine.stale(), names(&["f", "layer", "other"]));
+}
+
+#[test]
+fn mark_changed_of_an_unknown_feature_is_an_error() {
+    let mut engine = make_engine(&recipe_text(&FEATURES), 1);
+    match engine.mark_changed("nothing") {
+        Err(ModelError::UnknownFeature { name }) => assert_eq!(name, "nothing"),
+        other => panic!("UnknownFeature expected, got {other:?}"),
+    }
+}
+
+#[test]
+fn a_stale_feature_with_no_job_source_is_an_error() {
+    let mut engine = make_engine(&recipe_text(&FEATURES), 1);
+    match engine.update() {
+        Err(ModelError::NoJobSource { feature }) => assert_eq!(feature, "base"),
+        other => panic!("NoJobSource expected, got {other:?}"),
+    }
+    assert!(engine.model().features.iter().all(Option::is_none));
+    assert_eq!(engine.stale(), names(&NAMES));
+}
+
+#[test]
+fn a_failed_update_keeps_the_last_good_snapshot() {
+    let mut engine = make_engine(&recipe_text(&FEATURES), 1);
+    engine.set_job_source(FlatJobs::new(&NAMES, 0.0));
+    engine.update().expect("first update");
+    let before: Vec<_> = engine.model().features.clone();
+    let values = engine.evaluate_feature("base", &PROBE).expect("base");
+
+    engine.set_job_source(Arc::new(Failing));
+    engine.mark_changed("base").expect("mark base");
+    assert!(engine.update().is_err());
+    assert_eq!(engine.stale(), names(&["base", "upper"]));
+    for (a, b) in before.iter().zip(&engine.model().features) {
+        let (Some(a), Some(b)) = (a, b) else {
+            panic!("a feature is missing");
+        };
+        assert!(Arc::ptr_eq(a, b), "the snapshot did not change");
+    }
+    assert_eq!(
+        engine.evaluate_feature("base", &PROBE).expect("base"),
+        values
+    );
+}
+
+#[test]
+fn a_failure_after_a_good_job_keeps_the_last_good_snapshot() {
+    let mut engine = make_engine(&recipe_text(&FEATURES), 1);
+    engine.set_job_source(FlatJobs::new(&NAMES, 0.0));
+    engine.update().expect("first update");
+    let before: Vec<_> = engine.model().features.clone();
+    let values = engine.evaluate_feature("base", &PROBE).expect("base");
+
+    // The job of `base` is good and different from the old one. The job of `upper` fails.
+    let inner = FlatJobs::new(&NAMES, 300.0);
+    engine.set_job_source(Arc::new(FailsFor {
+        inner: inner.clone(),
+        feature: "upper",
+    }));
+    engine.mark_changed("base").expect("mark base");
+    assert!(engine.update().is_err());
+    assert_eq!(inner.calls(), names(&["base"]), "the good job was used");
+    assert_eq!(engine.stale(), names(&["base", "upper"]));
+    for (a, b) in before.iter().zip(&engine.model().features) {
+        let (Some(a), Some(b)) = (a, b) else {
+            panic!("a feature is missing");
+        };
+        assert!(Arc::ptr_eq(a, b), "no feature of the snapshot changed");
+    }
+    assert_eq!(
+        engine.evaluate_feature("base", &PROBE).expect("base"),
+        values,
+        "the new base is not visible"
+    );
+}
+
+#[test]
+fn the_example_recipe_loads_its_solved_fields_and_has_no_stale_feature() {
+    let path = std::path::Path::new(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../tests/native/data/example.recipe.yaml"
+    ));
+    let mut engine = Engine::from_recipe_file(path, Arc::new(TestFactory), LoadOptions::default())
+        .expect("example engine");
+    assert!(engine.stale().is_empty());
+    // The example recipe has one feature, `fault`, so it has no descendant.
+    engine.mark_changed("fault").expect("mark fault");
+    assert_eq!(engine.stale(), names(&["fault"]));
+    match engine.update() {
+        Err(ModelError::NoJobSource { feature }) => assert_eq!(feature, "fault"),
+        other => panic!("NoJobSource expected, got {other:?}"),
+    }
+    assert_eq!(engine.stale(), names(&["fault"]));
+}

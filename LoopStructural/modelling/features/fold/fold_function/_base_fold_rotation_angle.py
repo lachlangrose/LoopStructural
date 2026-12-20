@@ -7,6 +7,8 @@ import numpy as np
 import numpy.typing as npt
 from scipy.optimize import curve_fit
 
+from LoopStructural.common._revision_counter import bump_revision
+
 from .....utils import getLogger
 from .._svariogram import SVariogram
 
@@ -55,6 +57,7 @@ class BaseFoldRotationAngleProfile(metaclass=ABCMeta):
         self._observers.append(watcher)
 
     def notify_observers(self):
+        self._revision = bump_revision()
         for observer in self._observers:
             observer.set_not_up_to_date(self)
 

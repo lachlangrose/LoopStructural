@@ -18,7 +18,7 @@ except ImportError:
     raise
 
 # Fixed (not derived from the shared `rng`) so that repeated builds of the
-# same intrusion produce the same contact/fault clustering: `loop_common`'s
+# same intrusion produce the same contact/fault clustering: `LoopStructural.common`'s
 # shared `rng` is a fresh, unseeded `np.random.default_rng()` per process, so
 # routing this through it would make cluster labels vary run-to-run instead.
 _KMEANS_RANDOM_STATE = 0

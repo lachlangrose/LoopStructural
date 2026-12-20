@@ -18,9 +18,10 @@ Coverage
 6. FDFoldInterpolator produces a solve-able system and recovers a planar field
 """
 
-import numpy as np
+# Import LoopStructural first: loop_interpolation and LoopStructural import each other.
+import numpy as np  # noqa: I001
 import pytest
-from loop_common.supports import RectilinearGrid
+from LoopStructural.common.supports import RectilinearGrid
 from loop_interpolation import FDFoldInterpolator, FiniteDifferenceInterpolator, StructuredGrid
 
 # ---------------------------------------------------------------------------

@@ -1,5 +1,7 @@
 //! Progress and result reports of a solve.
 
+pub use loop_common_core::SolveReport;
+
 /// Stage of a solve.
 #[derive(Debug, Clone)]
 pub enum Stage {
@@ -15,17 +17,6 @@ pub struct Progress {
     pub iteration: usize,
     pub residual: f64,
     pub max_violation: f64,
-}
-
-/// Result report of a solve.
-#[derive(Debug, Clone)]
-pub struct SolveReport {
-    pub converged: bool,
-    pub iterations: usize,
-    pub residual: f64,
-    pub max_violation: f64,
-    pub peak_bytes: u64,
-    pub warnings: Vec<String>,
 }
 
 /// Result of one `step` call.

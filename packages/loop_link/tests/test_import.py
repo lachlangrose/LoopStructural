@@ -15,7 +15,6 @@ FORBIDDEN_TOP_LEVEL = {
     "qgis",
     "pyvista",
     "pandas",
-    "loop_common",
     "LoopStructural",
 }
 
