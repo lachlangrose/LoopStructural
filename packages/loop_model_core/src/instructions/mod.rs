@@ -11,9 +11,9 @@ mod support;
 use crate::definition::Definition;
 use crate::error::ModelError;
 use crate::fault::FaultChain;
-use crate::history::GroupMode;
-use crate::model::build::{FeatureShell, Job, MeshWeights, Target};
-use crate::observations::MethodClass;
+use crate::history::{GroupMode, HistoryEvent};
+use crate::model::build::{FeatureShell, IntrusionJob, Job, MeshWeights, Target};
+use crate::observations::{MethodClass, intrusion_rows};
 use crate::recipe::{
     Feature, FoldBlock, FoliationEntry, InterpolatorType, Recipe, RegionKind, ScalarSettings,
 };
@@ -28,6 +28,12 @@ use rows::{data_tables, grid_inputs, mesh_inputs};
 use settings::{CheckedSettings, SharedSettings, check_shared, solve_settings};
 use std::collections::BTreeSet;
 use support::{base_support_geometry, mesh_job, support_geometry};
+
+/// The screening weight of an intrusion that has no `screening` key.
+const INTRUSION_SCREENING: f64 = 0.05;
+/// The weights of the directional regularisation of an intrusion that has no `anisotropy` key:
+/// across the host layering, along the strike and along the width.
+const INTRUSION_ANISOTROPY: [f64; 3] = [0.1, 1.0, 1.0];
 
 /// The settings of a foliation that has no `settings` key.
 const NO_SETTINGS: ScalarSettings = ScalarSettings {
@@ -211,7 +217,8 @@ pub(crate) fn region_block_reasons(recipe: &Recipe) -> Vec<String> {
 /// It cannot be a fold frame or a folded fold frame.
 ///
 /// Each kind is also blocked if a fault of its list, the source of one of
-/// its cuts or regions, or its fold frame is blocked.
+/// its cuts or regions, its fold frame, or the host of an intrusion is blocked. An
+/// intrusion has no other reason to be blocked.
 ///
 /// The recipe load rejects a fault with a cut whose source depends on that fault as a cycle
 /// (plan OP7), so that case needs no rule here.
@@ -257,8 +264,8 @@ pub(crate) fn blocked_features(recipe: &Recipe, seeds: &BTreeSet<String>) -> BTr
                 (!regions.is_empty() && splay_link(recipe, feature)) || bad_source()
             }
             Feature::DomainFault(_) => bad_faults() || bad_source(),
-            // An intrusion has no build yet: it is blocked.
-            Feature::Intrusion(_) => true,
+            // The host of an intrusion and its faults give the blocks of the loop below.
+            Feature::Intrusion(_) => false,
         };
         let bad_cut = cuts
             .iter()
@@ -288,6 +295,7 @@ pub(crate) fn blocked_features(recipe: &Recipe, seeds: &BTreeSet<String>) -> BTr
                         .any(|n| blocked.contains(n))
                     || list.iter().any(|n| blocked.contains(n))
                     || frame.is_some_and(|n| blocked.contains(n))
+                    || matches!(f, Feature::Intrusion(e) if blocked.contains(&e.host))
                     || abuts_blocked
             })
             .map(|f| f.name().to_string())
@@ -339,6 +347,19 @@ pub(crate) fn buildable_scalar<'a>(
             settings: entry.settings.as_ref(),
             fold: None,
             domain: false,
+        });
+    }
+    if let Some(Feature::Intrusion(entry)) = found {
+        if blocked_features(def.recipe(), &group_seeds(def)).contains(feature) {
+            return Err(ModelError::Blocked {
+                features: vec![feature.to_string()],
+            });
+        }
+        return Ok(ScalarView {
+            name: &entry.name,
+            settings: entry.settings.as_ref(),
+            fold: None,
+            domain: true,
         });
     }
     let entry = buildable_foliation(def, feature)?;
@@ -410,9 +431,47 @@ pub(crate) fn make_job(
     slot: usize,
     faults: Option<(&FaultChain, &[usize])>,
 ) -> Result<(Job, usize), ModelError> {
+    scalar_job(def, feature, slot, faults, None).map(|(job, excluded, _)| (job, excluded))
+}
+
+/// Return the build job of an intrusion, the number of excluded data rows and the warnings of
+/// the conversion of its rows. `slot` is the index of the feature in the model, and `host` is
+/// the model index of its host. It solves nothing. The rows of the job are the rows of the
+/// recipe: the build shifts them by the shape value.
+///
+/// The errors of `make_job` apply. A feature that is not an intrusion gives
+/// `UnsupportedEvents`.
+pub(crate) fn intrusion_job(
+    def: &Definition,
+    feature: &str,
+    slot: usize,
+    faults: Option<(&FaultChain, &[usize])>,
+    host: usize,
+) -> Result<(Job, usize, Vec<String>), ModelError> {
+    scalar_job(def, feature, slot, faults, Some(host))
+}
+
+/// Make the job of `make_job` and `intrusion_job`. `host` is set only for an intrusion.
+fn scalar_job(
+    def: &Definition,
+    feature: &str,
+    slot: usize,
+    faults: Option<(&FaultChain, &[usize])>,
+    host: Option<usize>,
+) -> Result<(Job, usize, Vec<String>), ModelError> {
     let chain_order = faults.map_or_else(Vec::new, |(_, order)| order.to_vec());
     let model = &def.recipe().model;
+    let bbox = &model.bounding_box;
     let view = buildable_scalar(def, feature)?;
+    let intrusion = model.features.iter().flatten().find_map(|f| match f {
+        Feature::Intrusion(e) if e.name == feature => Some(e.as_ref()),
+        _ => None,
+    });
+    if intrusion.is_some() != host.is_some() {
+        return Err(ModelError::UnsupportedEvents {
+            events: vec![feature.to_string()],
+        });
+    }
 
     let error = |reason: String| ModelError::Instructions {
         feature: feature.to_string(),
@@ -455,7 +514,6 @@ pub(crate) fn make_job(
     let regularisation = regularisation[0];
     let kwargs = settings.solver_kwargs.as_ref();
 
-    let bbox = &model.bounding_box;
     let support_error = |e: ModelError| {
         error(format!(
             "the support (nelements = {nelements}, buffer = {buffer}): {e}"
@@ -468,7 +526,27 @@ pub(crate) fn make_job(
         base_support_geometry(bbox, buffer, nelements)
     }
     .map_err(support_error)?;
-    let (data, excluded) = data_tables(feature, &def.prepared_data(feature)?, frame.as_ref())?;
+    let mut warnings = Vec::new();
+    let (data, excluded) = if intrusion.is_some() {
+        let event = def
+            .source
+            .model
+            .history
+            .iter()
+            .find_map(|e| match e {
+                HistoryEvent::Intrusion(i) if i.feature.as_deref() == Some(feature) => {
+                    Some(i.name.as_str())
+                }
+                _ => None,
+            })
+            .ok_or_else(|| error("no intrusion event names this feature".to_string()))?;
+        let rows = intrusion_rows(def, event)?;
+        warnings = rows.warnings;
+        let (data, excluded) = data_tables(feature, &rows.data, frame.as_ref())?;
+        (data, excluded + rows.excluded.len())
+    } else {
+        data_tables(feature, &def.prepared_data(feature)?, frame.as_ref())?
+    };
 
     let bbox_nodes = |nodes: usize| solve_settings(kwargs, settings.tol, bbox, order, nodes);
     let (grid, mesh, mut inputs, solver_settings) = match order {
@@ -500,7 +578,8 @@ pub(crate) fn make_job(
     if !view.domain && settings.tol.is_none() {
         solver_settings.retain(|(name, _)| name != "tol");
     }
-    inputs.ridge_factor = Some(1e-8);
+    inputs.ridge_factor =
+        Some(intrusion.map_or(1e-8, |e| e.screening.unwrap_or(INTRUSION_SCREENING)));
     inputs.settings = solver_settings;
 
     let job = Job {
@@ -521,8 +600,14 @@ pub(crate) fn make_job(
         }),
         mesh,
         data_restored: false,
+        intrusion: intrusion.zip(host).map(|(e, host)| IntrusionJob {
+            host,
+            direction: e.direction,
+            shape: e.shape,
+            anisotropy: e.anisotropy.unwrap_or(INTRUSION_ANISOTROPY),
+        }),
     };
-    Ok((job, excluded))
+    Ok((job, excluded, warnings))
 }
 
 #[cfg(test)]

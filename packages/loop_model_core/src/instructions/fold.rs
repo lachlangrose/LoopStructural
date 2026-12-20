@@ -794,6 +794,7 @@ pub(crate) fn frame_instructions(
             }),
             mesh: mesh_job,
             data_restored: false,
+            intrusion: None,
         });
     }
     let instructions = FoldInstructions {
@@ -1163,6 +1164,7 @@ pub(crate) fn folded_instructions(
         }),
         mesh: Some(mesh),
         data_restored: true,
+        intrusion: None,
     }];
 
     // The coordinates 1 and 2 of a folded fold frame are FDI jobs.
@@ -1202,6 +1204,7 @@ pub(crate) fn folded_instructions(
                 }),
                 mesh: None,
                 data_restored: false,
+                intrusion: None,
             });
         }
     }

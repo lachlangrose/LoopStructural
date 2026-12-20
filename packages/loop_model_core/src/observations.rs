@@ -886,8 +886,6 @@ const OLD_INTRUSION_COLUMNS: [&str; 3] = [
 ];
 
 /// The rows of an intrusion unit, as the data of its feature.
-// A caller in a later task uses it.
-#[allow(dead_code)]
 #[derive(Debug, Clone)]
 pub(crate) struct IntrusionRows {
     /// The rows. The columns are those of `group_rows`.
@@ -975,8 +973,6 @@ pub(crate) fn check_intrusion_rows(
 /// `D` is the diagonal of the bounding box. A row of kind `orientation` keeps its vector. Each
 /// other kind is in `excluded` with the reason. If a table has a column of the Python intrusion
 /// data, there is one warning that names the columns.
-// A caller in a later task uses it.
-#[allow(dead_code)]
 pub(crate) fn intrusion_rows(def: &Definition, event: &str) -> Result<IntrusionRows, ModelError> {
     let known = def
         .source

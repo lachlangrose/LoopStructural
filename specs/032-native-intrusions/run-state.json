@@ -32,7 +32,13 @@
     },
     {
       "wave": 4,
-      "base": "9945d5ab"
+      "base": "9945d5ab",
+      "commit": "716ce349",
+      "review": "pass"
+    },
+    {
+      "wave": 5,
+      "base": "716ce349"
     }
   ],
   "runs": {
@@ -99,16 +105,25 @@
         "model": "sonnet",
         "result": "pass (rows tests checked again after T008)"
       }
+    ],
+    "T008": [
+      {
+        "model": "sonnet",
+        "result": "pass with 7 decisions; follow-up in the same agent: default-resolution rule removed, build_needs in recipe.rs"
+      }
     ]
   },
   "findings": {
-    "found": 5,
+    "found": 8,
     "rejected": 0,
     "dropped": 0,
     "fixed": 3,
     "open_minor": [
       "W3-3 intrusion_load: no tests for non-finite shape value or centre, or row weight w carried (T004)",
-      "W3-4 intrusion.rs: report misfit compared at 1e-6 with evaluate_feature; T008 must compute it from the stored field at the row points (T007)"
+      "W3-4 intrusion.rs: report misfit compared at 1e-6 with evaluate_feature; T008 must compute it from the stored field at the row points (T007)",
+      "W4-1 observations.rs check_intrusion_rows runs before resolve_history: 'no contact row' error can hide a D2 error (T006)",
+      "W4-2 resolve.rs shape/direction/method/screening errors name the feature, not the event (T005)",
+      "W4-3 observations.rs intrusion_rows keeps an orientation row with a NaN normal (T006)"
     ]
   }
 }

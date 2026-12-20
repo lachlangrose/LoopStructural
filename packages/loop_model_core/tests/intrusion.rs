@@ -158,6 +158,8 @@ fn recipe(rows: Vec<Value>) -> String {
             "name": FEATURE,
             "host": "host",
             "direction": [1, 0, 0],
+            // cell 25 m, as plan D10
+            "settings": {"nelements": 64000},
             "shape": {
                 "type": "tabular",
                 "centre": CENTRE,

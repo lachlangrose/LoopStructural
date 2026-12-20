@@ -228,6 +228,8 @@ fn sill_feature() -> String {
         "name": "sill_feature",
         "host": "strat",
         "direction": [1, 0, 0],
+        // cell 25 m, as plan D10
+        "settings": {"nelements": 64000},
         "shape": {
             "type": "tabular",
             "centre": CENTRE,

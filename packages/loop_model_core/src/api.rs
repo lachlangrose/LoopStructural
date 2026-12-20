@@ -52,6 +52,10 @@ pub struct UpdateReport {
     pub excluded_rows: Vec<(String, usize)>,
     /// The warnings of the update.
     pub warnings: Vec<String>,
+    /// For each solve report of `reports`, the largest `|f|` at the contact rows of an
+    /// intrusion. `None` for a feature that is not an intrusion. It can be shorter than
+    /// `reports`: a missing entry is `None`.
+    pub contact_misfits: Vec<Option<f64>>,
     /// The reports of the groups that the update built, oldest group first.
     #[cfg(feature = "recipe")]
     pub groups: Vec<crate::observations::GroupReport>,
@@ -85,7 +89,7 @@ mod engine {
     use crate::instructions::{
         FaultInstructions, FoldInstructions, abut_block_reasons, blocked_features,
         buildable_scalar, fault_instructions, folded_instructions, frame_instructions, group_seeds,
-        make_job, method_class, region_block_reasons,
+        intrusion_job, make_job, method_class, region_block_reasons,
     };
     use crate::load::{empty_model, model_from_fields, recipe_digest, saved_fold};
     use crate::mesh::field::{FieldEval, SupportField};
@@ -237,7 +241,7 @@ mod engine {
                     !blocked.contains(&event.name)
                 }
                 EventKind::Fold => fold_frame_ok(def, &event.name, &blocked),
-                EventKind::Intrusion => !placeholders,
+                EventKind::Intrusion => intrusion_ok(def, &event.name, &blocked, placeholders),
                 EventKind::DomainFault => !blocked.contains(&event.name),
             };
             if !supported && !names.contains(&event.name) {
@@ -245,6 +249,42 @@ mod engine {
             }
         }
         names
+    }
+
+    /// Return whether an intrusion event is not an event that the model cannot build.
+    ///
+    /// The event of an intrusion feature is built if the feature is not blocked. The event of
+    /// the history with a `feature` is built if that feature is not blocked. An event of the
+    /// history with no feature is a placeholder.
+    fn intrusion_ok(
+        def: &Definition,
+        name: &str,
+        blocked: &BTreeSet<String>,
+        placeholders: bool,
+    ) -> bool {
+        let is_feature = def
+            .recipe()
+            .model
+            .features
+            .iter()
+            .flatten()
+            .any(|f| f.name() == name && matches!(f, Feature::Intrusion(_)));
+        if is_feature {
+            return !blocked.contains(name);
+        }
+        let declared = def
+            .source
+            .model
+            .history
+            .iter()
+            .find_map(|event| match event {
+                HistoryEvent::Intrusion(i) if i.name == name => i.feature.as_deref(),
+                _ => None,
+            });
+        match declared {
+            Some(feature) => !blocked.contains(feature),
+            None => !placeholders,
+        }
     }
 
     /// Return whether a fold placeholder has no frame, or a frame that is not blocked.
@@ -265,7 +305,10 @@ mod engine {
             .filter(|e| {
                 matches!(
                     e.kind,
-                    EventKind::Foliation | EventKind::FoldedFoliation | EventKind::DomainFault
+                    EventKind::Foliation
+                        | EventKind::FoldedFoliation
+                        | EventKind::DomainFault
+                        | EventKind::Intrusion
                 )
             })
             .map(|e| e.name)
@@ -862,7 +905,27 @@ mod engine {
             let named = self.fault_list(feature);
             let order = self.built_faults(feature, &named)?;
             let faults = (!order.is_empty()).then_some((&self.snapshot.chain, order.as_slice()));
+            if let Some(host) = self.intrusion_host(feature) {
+                // A host with no slot yet gets the next free index. The build needs it built.
+                let host = self
+                    .indices
+                    .get(host)
+                    .copied()
+                    .unwrap_or(self.snapshot.features.len());
+                return intrusion_job(&self.definition, feature, slot, faults, host)
+                    .map(|(job, _, _)| job);
+            }
             make_job(&self.definition, feature, slot, faults).map(|(job, _)| job)
+        }
+
+        /// Return the name of the host of the intrusion `feature`, or `None` if the feature is not
+        /// an intrusion.
+        fn intrusion_host(&self, feature: &str) -> Option<&str> {
+            let mut features = self.recipe().model.features.iter().flatten();
+            features.find_map(|f| match f {
+                Feature::Intrusion(e) if e.name == feature => Some(e.host.as_str()),
+                _ => None,
+            })
         }
 
         /// Return the chain indices of the built faults that move the model, for the faults
@@ -1487,6 +1550,7 @@ mod engine {
                 blocked: Vec::new(),
                 excluded_rows: Vec::new(),
                 warnings: Vec::new(),
+                contact_misfits: Vec::new(),
                 groups: Vec::new(),
             };
             let mut jobs: Vec<Job> = Vec::new();
@@ -1762,6 +1826,11 @@ mod engine {
             report
                 .build_seconds
                 .extend(build.iter().map(|r| (r.name.clone(), r.seconds)));
+            // The list of the misfits has one entry for each report, up to the last one.
+            report.contact_misfits.resize(report.reports.len(), None);
+            report
+                .contact_misfits
+                .extend(build.iter().map(|r| r.contact_misfit));
             report.reports.extend(build.into_iter().map(|r| {
                 SolveReport {
                     converged: r.converged,
@@ -2075,8 +2144,12 @@ mod engine {
                     let closure = fault_closure(self.recipe(), &self.fault_list(name))
                         .map_err(|e| name_feature(e, name))?;
                     let list = closure.order;
-                    // A fault that this update built makes its users stale.
-                    let moved = list.iter().any(|n| report.built.contains(n));
+                    // A fault that this update built makes its users stale. A host that this
+                    // update built does the same for an intrusion.
+                    let moved = list.iter().any(|n| report.built.contains(n))
+                        || self
+                            .intrusion_host(name)
+                            .is_some_and(|h| report.built.iter().any(|n| n == h));
                     if built && !self.stale.contains(name) && !moved {
                         continue;
                     }
@@ -2108,8 +2181,23 @@ mod engine {
                         .filter(|&i| model.chain.faults[i].displacement != 0.0)
                         .collect();
                     let faults = (!order.is_empty()).then_some((&model.chain, order.as_slice()));
-                    let (job, excluded) = make_job(&self.definition, name, slot, faults)
-                        .map_err(|e| name_feature(e, name))?;
+                    let (job, excluded) = match self.intrusion_host(name) {
+                        Some(host) => {
+                            let host = indices.get(host).copied().ok_or_else(|| {
+                                ModelError::Instructions {
+                                    feature: name.clone(),
+                                    reason: format!("the host {host} is not built"),
+                                }
+                            })?;
+                            let (job, excluded, warnings) =
+                                intrusion_job(&self.definition, name, slot, faults, host)
+                                    .map_err(|e| name_feature(e, name))?;
+                            report.warnings.extend(warnings);
+                            (job, excluded)
+                        }
+                        None => make_job(&self.definition, name, slot, faults)
+                            .map_err(|e| name_feature(e, name))?,
+                    };
                     if excluded > 0 {
                         report.excluded_rows.push((name.clone(), excluded));
                     }

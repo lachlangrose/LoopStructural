@@ -39,6 +39,22 @@ point, except OP6 (stage S6 waits for spec 031).
   that group for `v >= boundaries[top]` (the top boundary is closed). The
   intrusion group has `top_closed: true` and `boundaries [-inf, 0]`. The
   other groups do not change (SC-003).
+- 2026-12-20 (orchestrator, T008): D6 shift. The rows are shifted by the
+  shape value interpolated from the grid nodes (the same field that is added
+  back to the node values after the solve), not by the exact shape value at
+  the row point. The stored field is `I(s_nodes) + r`, so a contact row needs
+  `r(p) = -I(s_nodes)(p)`. The exact value gave a mean contact misfit of
+  9.3 m on the test sill. Outside the grid the exact value is used. Normal
+  rows use the exact shape gradient.
+- 2026-12-20 (orchestrator, T008): D4 host evaluation. The host field is
+  evaluated as its own stored field at the node and row positions, which are
+  already in the restored space of the intrusion. This is OP3 for the usual
+  case (the same younger faults act on the host and on the intrusion). A
+  fault that is younger than the host and older than the intrusion is not
+  restored for the host (a limit, see "Limits").
+- 2026-12-20 (orchestrator, T008): the build order. `Feature::build_needs`
+  (recipe.rs) gets the intrusion `host`. The intrusion has the default grid of
+  a foliation; the tests set `nelements` for a 25 m cell (D10).
 
 ## Summary
 
@@ -515,6 +531,8 @@ No gap. FR-008 depends on the answer to OP1 (a spec text correction).
 - The shape is sampled at the grid nodes: a shape part thinner than one
   cell is not resolved.
 - FDI only.
+- The host field at the intrusion nodes ignores a fault that is younger than
+  the host and older than the intrusion (D4 answer).
 
 ## Handover
 

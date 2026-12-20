@@ -229,8 +229,8 @@ mod tests {
         // e1 follows the direction, e2 = e0 x e1.
         assert!(cf.e[1][0] > 0.0 && cf.e[1][1] > 0.0);
         let e2 = cross(cf.e[0], cf.e[1]);
-        for k in 0..3 {
-            assert!((e2[k] - cf.e[2][k]).abs() < 1e-12);
+        for (k, v) in e2.iter().enumerate() {
+            assert!((v - cf.e[2][k]).abs() < 1e-12);
         }
     }
 

@@ -1345,6 +1345,14 @@ impl Feature {
                 allowed: FAULT,
             });
         }
+        // The build of an intrusion reads the field of its host (any kind).
+        if let Feature::Intrusion(e) = self {
+            needs.push(Need {
+                place: "host".to_string(),
+                name: &e.host,
+                allowed: &[],
+            });
+        }
         if let Some(name) = own_frame {
             let place = match self {
                 Feature::Foliation(_) => "fold.fold_frame",
