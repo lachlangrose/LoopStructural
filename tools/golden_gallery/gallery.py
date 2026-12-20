@@ -63,29 +63,86 @@ def known_failures() -> Dict[str, str]:
     return out
 
 
-def _block(pack, gid, prefix, name, origin, maximum, cells, ids) -> None:
-    """Add a block model of unit ids (x fastest) to a group.
+STRATI_KINDS = ("foliation", "folded_foliation")
+FIELD_KINDS = STRATI_KINDS + ("fault", "domain_fault", "fold_frame", "folded_fold_frame")
 
-    The array is a float: a cell with no unit (id < 0) is NaN, which the viewer draws grey.
-    An integer id for "no unit" would stretch the colour range over the real units.
+
+def field_names(recipe: dict) -> List[str]:
+    """Return the features whose scalar field the engine block model holds.
+
+    The stratigraphic fields only (the faults are shown as surfaces); all fields if the
+    recipe has no foliation. Each field adds about 2 MB to the page.
     """
-    ids = np.asarray(ids)
-    unit = np.where(ids < 0, np.nan, ids).astype(np.float32)
-    origin = np.asarray(origin, dtype=float)
-    size = (np.asarray(maximum, dtype=float) - origin) / np.asarray(cells)
-    spec = {"id": "unit", "buffer": "unit", "association": "cell", "data_type": "float"}
+    features = recipe["model"]["features"]
+    strati = [f["name"] for f in features if f.get("kind") in STRATI_KINDS]
+    return strati or [f["name"] for f in features if f.get("kind") in FIELD_KINDS]
+
+
+def main_field(recipe: dict) -> Optional[str]:
+    """Return the stratigraphic field to colour by when there are no units.
+
+    The first group of the column if it has one, else the last foliation.
+    """
+    groups = (recipe["model"].get("stratigraphic_column") or {}).get("group_mapping") or {}
+    names = [f["name"] for f in recipe["model"]["features"]]
+    for name in groups.values():
+        if name in names:
+            return name
+    folis = [
+        f["name"]
+        for f in recipe["model"]["features"]
+        if f.get("kind") in ("foliation", "folded_foliation")
+    ]
+    return folis[-1] if folis else (names[0] if names else None)
+
+
+def _block(pack, oid, name, parent, origin, size, cells, arrays) -> None:
+    """Add a block model (cell arrays x fastest, as float32) to a group."""
     pack.add_block_model(
-        f"{prefix}-block",
+        oid,
         name,
-        origin,
-        size,
+        np.asarray(origin, dtype=float),
+        np.asarray(size, dtype=float),
         cells,
-        arrays={"unit": {**spec, "values": unit}},
-        parent=gid,
+        arrays={
+            key: {
+                "id": key,
+                "buffer": key,
+                "association": "cell",
+                "data_type": "float",
+                "values": np.asarray(values, dtype=np.float32),
+            }
+            for key, values in arrays.items()
+        },
+        parent=parent,
     )
 
 
-def add_reference(pack: ModelPack, case_dir: Path, recipe: dict, box) -> List[str]:
+def _units(ids) -> np.ndarray:
+    """Return unit ids as floats. A cell with no unit (id < 0) is NaN, drawn grey.
+
+    An integer id for "no unit" would stretch the colour range over the real units.
+    """
+    ids = np.asarray(ids)
+    return np.where(ids < 0, np.nan, ids).astype(np.float32)
+
+
+def _has_units(unit: np.ndarray) -> bool:
+    """Return True if the cells hold more than one unit."""
+    return len(np.unique(unit[np.isfinite(unit)])) > 1
+
+
+@dataclass
+class Start:
+    """The first view of a page: colour array by object name, objects to hide."""
+
+    colour: Dict[str, str] = field(default_factory=dict)
+    hide: List[str] = field(default_factory=list)
+    # True if the reference shows its units or the main stratigraphic field.
+    reference_main: bool = False
+
+
+def add_reference(pack: ModelPack, case_dir: Path, recipe: dict, box, start: Start) -> List[str]:
     """Add the group of the stored Python reference. Return notes for the index."""
     notes = []
     pack.add_group("reference", "Reference (Python)")
@@ -94,9 +151,44 @@ def add_reference(pack: ModelPack, case_dir: Path, recipe: dict, box) -> List[st
         surface_points = {
             k[len("surface::") :]: ref[k] for k in ref.files if k.startswith("surface::")
         }
-    flat = ids.ravel(order="F")  # x fastest
-    _block(pack, "reference", "ref", "Reference units", box[0], box[1], ids.shape, flat)
+    unit = _units(ids.ravel(order="F"))  # x fastest
+    size = (box[1] - box[0]) / np.asarray(ids.shape)
+    _block(
+        pack, "ref-block", "Reference units", "reference", box[0], size, ids.shape, {"unit": unit}
+    )
+    fields = {}
     surfaces_path = case_dir / "surfaces.npz"
+    if surfaces_path.exists():
+        with np.load(surfaces_path, allow_pickle=False) as s:
+            nodes = tuple(int(n) for n in s["nsteps"])
+            fields = {k[len("nodes__") :]: s[k] for k in s.files if k.startswith("nodes__")}
+            origin, maximum = s["origin"], s["maximum"]
+    if fields:
+        # Values at the nodes of the surface grid: one cell centred on each node.
+        step = (maximum - origin) / (np.asarray(nodes) - 1)
+        _block(
+            pack,
+            "ref-fields",
+            "Reference fields (surface grid)",
+            "reference",
+            origin - step / 2,
+            step,
+            nodes,
+            fields,
+        )
+    main = main_field(recipe)
+    start.reference_main = _has_units(unit) or main in fields
+    if _has_units(unit):
+        start.colour["Reference units"] = "unit"
+        if fields:
+            start.hide.append("Reference fields (surface grid)")
+    else:
+        notes.append("reference has no units")
+        start.hide.append("Reference units")
+    if fields:
+        start.colour["Reference fields (surface grid)"] = (
+            main if main in fields else next(iter(fields))
+        )
     if surfaces_path.exists():
         pack.add_group("ref-surfaces", "Surfaces", parent="reference")
         with np.load(surfaces_path, allow_pickle=False) as s:
@@ -140,14 +232,32 @@ def build_engine(case_dir: Path, work: Path, threads: int):
     return model
 
 
-def add_engine(pack: ModelPack, model) -> None:
-    """Add the group of the engine build: block model and surfaces."""
+def add_engine(pack: ModelPack, model, recipe: dict, start: Start) -> None:
+    """Add the group of the engine build: block model (units and fields) and surfaces."""
     pack.add_group("engine", "Engine (Rust)")
-    block = model.block_model(cells=GRID_CELLS)
-    ids = np.asarray(block["data"]["unit_id"])
-    origin = np.asarray(block["origin"], dtype=float)
-    maximum = origin + np.asarray(block["cell_sizes"]) * np.asarray(block["cells"])
-    _block(pack, "engine", "eng", "Engine units", origin, maximum, tuple(block["cells"]), ids)
+    block = model.block_model(cells=GRID_CELLS, features=field_names(recipe))
+    data = block["data"]
+    unit = _units(data["unit_id"])
+    fields = {
+        k: v
+        for k, v in data.items()
+        if block["association"].get(k) == "cell" and k not in ("unit_id", "unit")
+    }
+    _block(
+        pack,
+        "eng-block",
+        "Engine block model",
+        "engine",
+        block["origin"],
+        block["cell_sizes"],
+        tuple(block["cells"]),
+        {"unit": unit, **fields},
+    )
+    main = main_field(recipe)
+    if _has_units(unit) or not fields:
+        start.colour["Engine block model"] = "unit"
+    else:
+        start.colour["Engine block model"] = main if main in fields else next(iter(fields))
     pack.add_group("eng-surfaces", "Surfaces", parent="engine")
     surfaces = model.stratigraphic_surfaces()["surfaces"] + model.fault_surfaces()["surfaces"]
     for i, s in enumerate(surfaces):
@@ -226,20 +336,28 @@ def write_case(case_id: str, out_dir: Path, info: CaseInfo, engine: bool, thread
     bbox = recipe["model"]["bounding_box"]
     box = (np.asarray(bbox["origin"], dtype=float), np.asarray(bbox["maximum"], dtype=float))
     pack = ModelPack(f"Golden case {case_id}", origin=tuple(box[0]))
-    info.notes += add_reference(pack, case_dir, recipe, box)
+    start = Start()
+    info.notes += add_reference(pack, case_dir, recipe, box, start)
     if engine:
-        start = time.perf_counter()
+        began = time.perf_counter()
         with tempfile.TemporaryDirectory() as work:
             try:
                 model = build_engine(case_dir, Path(work), threads)
-                add_engine(pack, model)
+                add_engine(pack, model, recipe, start)
                 info.engine = "built"
             except Exception as error:
                 info.engine = "failed"
                 info.engine_error = f"{type(error).__name__}: {error}"
                 pack.add_group("engine", "Engine (Rust): build failed, see the index")
                 traceback.print_exc()
-        info.engine_seconds = time.perf_counter() - start
+        info.engine_seconds = time.perf_counter() - began
+    # The two groups overlap: show the engine first unless the reference shows the model.
+    if engine and start.reference_main:
+        start.hide.append("Engine (Rust)")
+    elif engine and info.engine == "built":
+        name = "Reference fields (surface grid)"
+        if name in start.colour and name not in start.hide:
+            start.hide.append(name)
     add_data(pack, case_dir)
     centre = (box[0] + box[1]) / 2
     distance = float(np.linalg.norm(box[1] - box[0])) * 1.6
@@ -267,53 +385,69 @@ def write_case(case_id: str, out_dir: Path, info: CaseInfo, engine: bool, thread
     )
     path = out_dir / f"{case_id}.html"
     result = pack.write_html(path, template=TEMPLATE)
-    add_startup(path)
+    add_startup(path, start)
     info.notes += result.warnings
     info.page_bytes = path.stat().st_size
 
 
 # The pack format has no default colouring or visibility: each object starts visible,
 # opaque and with no colour array. This script makes the first choices through the page's
-# own controls once the model is loaded, so the controls show them: colour both block
-# models by unit, and hide the engine group (the two groups overlap).
+# own controls once the model is loaded, so the controls show them. START is the JSON of
+# a Start: the colour array of each block model, and the objects to untick.
 STARTUP_SCRIPT = """<script>
 (function () {
+  var START = __START__;
   function rows() { return Array.from(document.querySelectorAll("button.object-name")); }
+  function row(name) { return rows().find(function (b) { return b.textContent === name; }); }
+  function setColour(name, array) {
+    var button = row(name);
+    if (!button) return false;
+    button.click();
+    var select = document.querySelector(".properties select");
+    if (!select || !Array.from(select.options).some(function (o) { return o.value === array; })) return false;
+    select.value = array;
+    select.dispatchEvent(new Event("change", { bubbles: true }));
+    return true;
+  }
   var tries = 0;
   var timer = setInterval(function () {
     tries += 1;
     var loading = document.body.innerText.indexOf("Loading the model") >= 0;
-    var engine = document.querySelector('input[aria-label="Show Engine (Rust)"]');
-    if (loading || !engine || rows().length === 0) { if (tries > 600) clearInterval(timer); return; }
+    if (loading || rows().length === 0) { if (tries > 600) clearInterval(timer); return; }
     clearInterval(timer);
-    ["Reference units", "Engine units"].forEach(function (name) {
-      var row = rows().find(function (b) { return b.textContent === name; });
-      if (!row) return;
-      row.click();
-      var select = document.querySelector(".properties select");
-      if (select && Array.from(select.options).some(function (o) { return o.value === "unit"; })) {
-        select.value = "unit";
-        select.dispatchEvent(new Event("change", { bubbles: true }));
-      }
+    var last = null;
+    Object.keys(START.colour).forEach(function (name) {
+      if (setColour(name, START.colour[name])) last = name;
     });
-    var reference = rows().find(function (b) { return b.textContent === "Reference units"; });
-    if (reference) reference.click();
-    var shown = document.querySelector(".properties select");
-    if (shown) shown.value = "unit";  // the selected row shows its colour array
-    if (engine.checked) engine.click();
+    START.hide.forEach(function (name) {
+      var box = document.querySelector('input[aria-label="Show ' + name + '"]');
+      if (box && box.checked) box.click();
+    });
+    // Leave a visible block model selected, its control showing its colour array.
+    var shown = Object.keys(START.colour).filter(function (n) { return START.hide.indexOf(n) < 0; });
+    var pick = shown.length ? shown[0] : last;
+    if (pick && row(pick)) {
+      row(pick).click();
+      var select = document.querySelector(".properties select");
+      if (select) select.value = START.colour[pick];
+    }
   }, 200);
 })();
 </script>
 """
 
 
-def add_startup(path: Path) -> None:
-    """Put STARTUP_SCRIPT before the last </body> of a written page."""
+def add_startup(path: Path, start: Start) -> None:
+    """Put STARTUP_SCRIPT, with the start choices, before the last </body> of a page."""
+    import json
+
     text = path.read_text(encoding="utf-8")
     at = text.rfind("</body>")
     if at < 0:
         raise ValueError(f"{path}: the page has no </body>")
-    path.write_text(text[:at] + STARTUP_SCRIPT + text[at:], encoding="utf-8")
+    config = json.dumps({"colour": start.colour, "hide": start.hide}).replace("<", "\\u003c")
+    script = STARTUP_SCRIPT.replace("__START__", config)
+    path.write_text(text[:at] + script + text[at:], encoding="utf-8")
 
 
 def case_info(case_id: str, failures: Dict[str, str]) -> CaseInfo:
