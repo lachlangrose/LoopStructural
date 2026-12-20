@@ -85,7 +85,9 @@
       "base": "4ed52857",
       "tasks": [
         "T026"
-      ]
+      ],
+      "commit": "6ec8eabe",
+      "review": "pass"
     }
   ],
   "runs": {
@@ -295,7 +297,7 @@
     ]
   },
   "findings": {
-    "found": 18,
+    "found": 23,
     "rejected": 0,
     "dropped": 2,
     "fixed": 6,
@@ -310,7 +312,18 @@
       "W5: split_rows test helper is copied in fault.rs and fold.rs tests",
       "W5: test_v3 imported_folder copies only top-level *.csv files",
       "W7: test_recipe_builder_build.py _data() drops a polarity column that the analytic tables do not have; docstring gives a false reason",
-      "W7: edit.rs feature_data_with_the_version_2_columns_is_rejected checks only the column, not the reason"
+      "W7: edit.rs feature_data_with_the_version_2_columns_is_rejected checks only the column, not the reason",
+      "End: orientation.rs:241-256 import ignores a given vector_type cell on a strike/dip row (agrees with D3 step 2)",
+      "End: data.rs row_type reads a Float(NaN) vector_type cell (inline YAML .nan) as an unknown type, not empty",
+      "End: CLI convert ignores --vector-type without --orientations, no usage error",
+      "End: orientation.rs copies MISSING, row_count and parse_number of data.rs",
+      "End: convert.rs R8 messages give the row number after the import split, not the source row"
     ]
+  },
+  "end_review": {
+    "focus": "all",
+    "model": "opus",
+    "range": "38964e80..6ec8eabe",
+    "verdict": "pass"
   }
 }
