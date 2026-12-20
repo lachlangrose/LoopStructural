@@ -1,12 +1,15 @@
-//! Constraints that depend on other fields: orthogonal rows and the splay constraint.
+//! Constraints that depend on other fields: orthogonal rows, the splay constraint and the
+//! fold constraints.
 
 use crate::fault::FaultChain;
 use crate::fault::Side;
 use crate::fault::gradient::{PreparedGradient, finish_gradient, prepare_gradient};
 use crate::mesh::field::FieldEval;
 use crate::model::Model;
-use crate::model::build::{Equality, Orthogonal, Reference};
-use loop_common_core::evaluate::{RegionEvaluator, ScalarEvaluator};
+use crate::model::build::{Equality, FoldJob, Orthogonal, Reference, Table};
+use crate::model::fold::{FoldEvaluator, FoldField, fold_norm_target};
+use loop_common_core::evaluate::{RegionEvaluator, ScalarEvaluator, VectorEvaluator};
+use loop_common_core::mesh::Order;
 use loop_common_core::support_constraint::SupportConstraint;
 use loop_common_core::transform::RigidTransform;
 use std::sync::Arc;
@@ -249,4 +252,94 @@ pub fn splay_constraint(model: &Model, spec: &Equality) -> Option<SupportConstra
         region: Arc::new(region),
         weight: spec.weight,
     })
+}
+
+/// The normal data (x y z vx vy vz) of a table in the local frame `frame`, in the world frame.
+fn world_normals(frame: &Option<RigidTransform>, t: &Table) -> Vec<[f64; 6]> {
+    if t.cols < 6 {
+        return vec![];
+    }
+    t.values
+        .chunks_exact(t.cols)
+        .map(|r| {
+            let (mut p, mut v) = ([r[0], r[1], r[2]], [r[3], r[4], r[5]]);
+            if let Some(f) = frame {
+                (p, v) = (f.to_world(p), f.vector_to_world(v));
+            }
+            [p[0], p[1], p[2], v[0], v[1], v[2]]
+        })
+        .collect()
+}
+
+/// Make the support constraints of the fold of a mesh job. Return them and the warnings.
+///
+/// `normals` is the normal data of the job, in the local frame `frame`. A family with no
+/// weight, or with a weight that is not more than 0, has no constraint. Only a P1 mesh has
+/// the fold regularisation. If a fold frame feature is not in `view`, there is no constraint.
+pub(crate) fn fold_constraints(
+    view: &Model,
+    frame: &Option<RigidTransform>,
+    order: Order,
+    fold: &FoldJob,
+    normals: &Table,
+    threads: usize,
+) -> (Vec<SupportConstraint>, Vec<String>) {
+    let missing = fold.geometry.frame.iter().any(|r| match r {
+        Reference::Feature(i) => !matches!(view.features.get(*i), Some(Some(_))),
+        Reference::FaultMember { .. } => false,
+    });
+    if missing {
+        let warning = "fold rows skipped: a fold frame feature is not in the model";
+        return (vec![], vec![warning.into()]);
+    }
+    let shared = Arc::new(view.clone());
+    let geometry = Arc::new(fold.geometry.clone());
+    let field = |kind| -> Arc<dyn VectorEvaluator> {
+        Arc::new(FoldEvaluator::new(
+            shared.clone(),
+            geometry.clone(),
+            kind,
+            threads,
+        ))
+    };
+    let used = |w: Option<f64>| w.filter(|&w| w > 0.0);
+    let fw = &fold.weights;
+    let mut out = Vec::new();
+    let mut warnings = Vec::new();
+    for (w, kind) in [
+        (fw.orientation, FoldField::Orientation),
+        (fw.axis, FoldField::Axis),
+    ] {
+        if let Some(weight) = used(w) {
+            let vectors = field(kind);
+            out.push(SupportConstraint::GradientOrthogonal { vectors, weight });
+        }
+    }
+    if let Some(weight) = used(fw.normalisation) {
+        let (target, found) = fold_norm_target(
+            view,
+            &fold.geometry,
+            &world_normals(frame, normals),
+            fw.norm,
+            fw.alignment,
+            threads,
+        );
+        warnings.extend(found);
+        let vectors = field(FoldField::DipIsogon { target });
+        out.push(SupportConstraint::GradientNorm { vectors, weight });
+    }
+    if let (Order::P1, Some(reg)) = (order, fw.regularisation) {
+        let kinds = [
+            FoldField::DipIsogon { target: 1.0 },
+            FoldField::Orientation,
+            FoldField::Axis,
+        ];
+        for (w, kind) in reg.into_iter().zip(kinds) {
+            if let Some(weight) = used(Some(w)) {
+                let directions = field(kind);
+                out.push(SupportConstraint::DirectionalRegularisation { directions, weight });
+            }
+        }
+    }
+    (out, warnings)
 }

@@ -243,6 +243,7 @@ version = "0.1.0"
 dependencies = [
  "loop-common-core",
  "rayon",
+ "serde_json",
 ]
 
 [[package]]

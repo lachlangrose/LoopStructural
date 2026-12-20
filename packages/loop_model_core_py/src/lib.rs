@@ -22,15 +22,13 @@ use ::loop_model_core::model::build::{
 };
 use ::loop_model_core::model::fold::{FoldAxis, FoldSpec, RotationProfile};
 use ::loop_model_core::model::mesh_extra::{FaceQuadrature, MeshExtra, RecipeFaces};
-use ::loop_model_core::model::mesh_rows::mesh_rows;
-use ::loop_model_core::model::restore_data::restore_data;
 use ::loop_model_core::model::{Feature, Group, Model, Unit};
 use loop_common_core::bbox::BoundingBox;
 use loop_common_core::grid::StructuredGrid3D;
 use loop_common_core::interpolator::SettingValue;
 use loop_common_core::mesh::{Order, Orientation, TetraSupport};
 use loop_common_core::transform::RigidTransform;
-use loop_interpolation_core::fdi_method::Factory;
+use loop_interpolation_core::StandardFactory;
 use std::sync::Arc;
 
 /// The thread pools of this module. The binding owns them, not the model crate.
@@ -2039,7 +2037,7 @@ impl PyNativeModel {
             .collect::<PyResult<Vec<_>>>()?;
         let (model, reports) = guarded_in(py, threads, || {
             self.inner
-                .build_features(jobs, shells, threads, Arc::new(Factory))
+                .build_features(jobs, shells, threads, Arc::new(StandardFactory))
         })?
         .map_err(build_error)?;
         let list = PyList::empty(py);
@@ -2047,70 +2045,6 @@ impl PyNativeModel {
             list.append(report_dict(py, r)?)?;
         }
         Ok((Self { inner: model }, list))
-    }
-
-    /// Return the rows of a mesh job after the normalisation of `SparseProblem::add_rows`.
-    ///
-    /// The result maps each block name to `{"width", "cols", "coefs", "rhs", "weights"}`.
-    fn mesh_rows<'py>(
-        &self,
-        py: Python<'py>,
-        job: &Bound<'py, PyAny>,
-        threads: usize,
-    ) -> PyResult<Bound<'py, PyDict>> {
-        let job = parse_job(0, job, self.inner.chain.faults.len())?;
-        let mesh = job
-            .mesh
-            .as_ref()
-            .ok_or_else(|| bad("job", "missing key 'mesh'"))?;
-        self.inner
-            .check_fold_frame(mesh, |_| false)
-            .map_err(|e| bad("job", e))?;
-        let blocks = guarded_in(py, threads, || {
-            let data = if job.data_restored {
-                job.data.clone()
-            } else {
-                restore_data(
-                    &self.inner.chain,
-                    &job.frame,
-                    &job.order,
-                    &job.vector_order,
-                    &job.data,
-                    threads,
-                )
-            };
-            mesh_rows(&self.inner, &job, mesh, &data, threads).0
-        })?;
-        let out = PyDict::new(py);
-        for b in blocks {
-            let w = b.width;
-            let keep: Vec<usize> = (0..b.rhs.len())
-                .filter(|&r| {
-                    b.rhs[r].is_finite()
-                        && b.weights[r].is_finite()
-                        && b.coefs[r * w..(r + 1) * w].iter().all(|c| c.is_finite())
-                })
-                .collect();
-            let (mut cols, mut coefs, mut rhs, mut weights) = (vec![], vec![], vec![], vec![]);
-            for r in keep {
-                let c = &b.coefs[r * w..(r + 1) * w];
-                let norm = c.iter().map(|v| v * v).sum::<f64>().sqrt();
-                let scale = if norm > 0.0 { 1.0 / norm } else { 1.0 };
-                cols.extend(b.cols[r * w..(r + 1) * w].iter().map(|&c| c as i64));
-                coefs.extend(c.iter().map(|v| v * scale));
-                rhs.push(b.rhs[r] * scale);
-                weights.push(b.weights[r]);
-            }
-            let n = rhs.len();
-            let d = PyDict::new(py);
-            d.set_item("width", w)?;
-            d.set_item("cols", PyArray1::from_vec(py, cols).reshape([n, w])?)?;
-            d.set_item("coefs", PyArray1::from_vec(py, coefs).reshape([n, w])?)?;
-            d.set_item("rhs", PyArray1::from_vec(py, rhs))?;
-            d.set_item("weights", PyArray1::from_vec(py, weights))?;
-            out.set_item(b.name, d)?;
-        }
-        Ok(out)
     }
 
     /// Return the unit id at each point, -1 if none. Return an (N,) int64 array.

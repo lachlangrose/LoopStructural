@@ -22,7 +22,7 @@ use crate::settings::Settings;
 use std::any::Any;
 
 /// Number of outer iterations without a 1 percent fall of the primal residual.
-const STALL_OUTER: usize = 20;
+pub(crate) const STALL_OUTER: usize = 20;
 /// Number of violated rows in an `Infeasible` error.
 const MAX_WORST: usize = 20;
 /// Largest allowed violation of a bound, as a fraction of the field range

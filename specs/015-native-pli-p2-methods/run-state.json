@@ -1,0 +1,417 @@
+{
+  "spec": "015-native-pli-p2-methods",
+  "worktree": "/Users/lgrose/dev/LoopStructural-rs-015",
+  "branch": "feat/015-native-pli-p2-methods",
+  "base_branch": "feat/014-native-tetmesh",
+  "review_mode": "wave",
+  "start_commit": "a84968ac9c5b07439071bf457555f92e9b9c0ee1",
+  "waves": [
+    {
+      "wave": 1,
+      "base": "42862998a5fc4cd888152d0d3b0b0f6c9918d2ba",
+      "commit": "d6ac78b5",
+      "review": "pass"
+    },
+    {
+      "wave": 2,
+      "base": "d6ac78b5",
+      "commit": "87ed4334",
+      "review": "pass"
+    },
+    {
+      "wave": 3,
+      "base": "87ed4334",
+      "commit": "95193797",
+      "review": "pass after fix ab7ddfcc"
+    },
+    {
+      "wave": 4,
+      "base": "ab7ddfcc",
+      "commit": "162e6cf6",
+      "review": "pass after fix c4aa1d56"
+    },
+    {
+      "wave": 5,
+      "base": "c4aa1d56",
+      "commit": "daadb0de",
+      "review": "pass after fixes 8bbd831a and the 325 limit (maintainer accepted, no third round)"
+    },
+    {
+      "wave": 6,
+      "base": "7d907be0",
+      "commit": "b7eb6e01",
+      "review": "pass after fix 528526de"
+    },
+    {
+      "wave": 7,
+      "base": "528526de",
+      "commit": "37a42367",
+      "review": "pass"
+    },
+    {
+      "wave": 8,
+      "base": "37a42367",
+      "commit": "c0cfcacf",
+      "review": "pass"
+    },
+    {
+      "wave": 9,
+      "base": "c0cfcacf",
+      "commit": "0c8e7f03",
+      "review": "pass"
+    },
+    {
+      "wave": 10,
+      "base": "0c8e7f03",
+      "commit": "effa6201",
+      "review": "pass"
+    },
+    {
+      "wave": 11,
+      "base": "effa6201",
+      "commit": "465033e5",
+      "review": "pass"
+    },
+    {
+      "wave": 12,
+      "base": "465033e5",
+      "commit": "c0bc2d2b",
+      "review": "pass"
+    },
+    {
+      "wave": 13,
+      "base": "c0bc2d2b",
+      "commit": "121eacbc",
+      "review": "pass"
+    },
+    {
+      "wave": 14,
+      "base": "121eacbc",
+      "commit": "910db6b8",
+      "review": "pass"
+    },
+    {
+      "wave": 15,
+      "base": "910db6b8",
+      "commit": "36cb1101",
+      "review": "end review: 1 major fixed, recheck passed"
+    }
+  ],
+  "runs": {
+    "T002": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T003": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T012": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T001": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T004": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T013": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T024": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T005": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      },
+      {
+        "model": "sonnet",
+        "result": "pass (review fix)"
+      }
+    ],
+    "T007": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T006": [
+      {
+        "model": "sonnet",
+        "result": "blocked: stop rule contradiction"
+      },
+      {
+        "model": "sonnet",
+        "result": "pass"
+      },
+      {
+        "model": "sonnet",
+        "result": "pass (review fix)"
+      }
+    ],
+    "T008": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T009": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T010": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T014": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T015": [
+      {
+        "model": "sonnet",
+        "result": "pass (resumed after API 529)"
+      }
+    ],
+    "T017": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T021": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T022": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      },
+      {
+        "model": "sonnet",
+        "result": "pass (review fix)"
+      }
+    ],
+    "T025": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      },
+      {
+        "model": "sonnet",
+        "result": "pass (review fix)"
+      },
+      {
+        "model": "sonnet",
+        "result": "pass (recheck fix)"
+      }
+    ],
+    "T011": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      },
+      {
+        "model": "sonnet",
+        "result": "pass (review fix)"
+      }
+    ],
+    "T019": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T016": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T018": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T020": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T023": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T026": [
+      {
+        "model": "sonnet",
+        "result": "blocked: frame test conditioning"
+      },
+      {
+        "model": "sonnet",
+        "result": "pass after test fix"
+      }
+    ],
+    "T027": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T029": [
+      {
+        "model": "sonnet",
+        "result": "pass, SC-004 target missed"
+      }
+    ],
+    "T028": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T031": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T035": [
+      {
+        "model": "haiku",
+        "result": "pass"
+      }
+    ],
+    "T032": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T033": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T034": [
+      {
+        "model": "haiku",
+        "result": "pass"
+      }
+    ],
+    "T036": [
+      {
+        "model": "haiku",
+        "result": "pass"
+      }
+    ],
+    "T037": [
+      {
+        "model": "sonnet",
+        "result": "pass for the gate"
+      }
+    ],
+    "end-review": [
+      {
+        "model": "opus",
+        "result": "1 major, 3 minor"
+      },
+      {
+        "model": "sonnet",
+        "result": "recheck pass"
+      }
+    ]
+  },
+  "findings": {
+    "found": 59,
+    "rejected": 0,
+    "dropped": 0,
+    "fixed": 13,
+    "open_minor": [
+      "tests/native/test_mesh_fixtures.py: np.allclose keeps atol=1e-8, so the check is weaker than rtol 1e-12 (T012)",
+      "make_mesh_fixtures.py: fold.weights.norm is the target norm, not a weight (T024)",
+      "sparse_bounds.rs: case 1 tolerance 2e-3 is close to the ADMM stop limit (T005)",
+      "rows.rs: strike_dip test uses only [0,0,1] (T007)",
+      "sparse_admm.rs: no stall exit or total CG budget; contradictory bounds run max_iter outer iterations (T006)",
+      "sparse.rs add_bounds: lower=upper=+inf is kept and gives a NaN solution (T006)",
+      "sparse_admm.rs: violation limit has no floor for a constant solution (T006)",
+      "sparse_admm.rs: the pre-solve convergence flag is not read (T006)",
+      "view.rs: no test fixes the d2 component order with literal axis pairs (T008)",
+      "sparse_admm.rs: admm_abs_tol is not scaled with rho (T006)",
+      "sparse_admm.rs: one mean rho does not help very uneven data weights (T006)",
+      "mesh_constraints.rs: no tests for negative or zero setting values, NaN bound, wrong array lengths, nothing stored on error (T010)",
+      "method.rs: tol accepts NaN, negative and infinite values (T011)",
+      "method.rs: observation and support kind name functions are copies of fdi_method.rs (T011)",
+      "mesh_constraints.rs: no bad-weight test for add_support_constraint (T019)",
+      "points.rs: private volume() copies TetraSupport::volume (T016)",
+      "points.rs: unit tests use one element and a linear field (T016)",
+      "points.rs: zero-length vectors are not filtered, as in the base code (T016)",
+      "method.rs: assembly blocks stay in memory during the solve, about 500 MB on the claudius P2 mesh (T018)",
+      "method.rs: report.residual is the absolute norm; FDI reports a relative one (T018)",
+      "method.rs: the part warning counts rows that add_rows later drops (T018)",
+      "mesh_constraints.rs: no test that solve uses and then clears set_start (T018)",
+      "support.rs: a zero vector is not dropped or counted (FdiMethod drops it) (T026)",
+      "support.rs: evaluator output lengths are not checked (T026)",
+      "method.rs: no test that directional blocks are not data in the part warning (T026)",
+      "support.rs and regularise.rs have the same finite() helper (T026)",
+      "P2: with FixedValues weight 1e3 the relative CG stop leaves the solution round-off dependent at tol 1e-14 (T026)",
+      "golden_pli.rs: the 90 % limit finds only large PLI errors (T031)",
+      "golden_pli.rs: zero origin and identity rotation, so it cannot find a frame mix-up (T031)",
+      "README: for P2, regularisation = 0 also removes the steepness rows (T035)",
+      "fold.rs: DipIsogon target 0 gives vectors that GradientNorm drops; the old code added grad.dgz = 0 rows (T032)",
+      "fold.rs: no test that a non-unit constant axis is normalised in the evaluator (T032)",
+      "a constant fold axis is not normalised before the limb rotation, as in Python (T032)",
+      "no test of the gpw/npw/cpw/tpw mapping and the zero-weight filter (T033)",
+      "non-finite data rows no longer give a report warning (T033)",
+      "a negative fold weight now removes the family; before it acted as positive (T033)",
+      "fold_norm = 0 now gives no normalisation rows (T033)",
+      "a bad steepness weight now fails a P2 job also when cgw = 0 (T033)",
+      "threads no longer limits row assembly for a Rust caller (T033)",
+      "COMPAT.md still lists NativeModel.mesh_rows; two READMEs still mention mesh rows (T033)",
+      "loop_model_core Cargo.toml: the optional solver feature gates no code (T033)",
+      "test_zero_normalisation_gives_gradient_rows now checks only the Python job data (T033)",
+      "P1 fold fields with fold_normalisation != 1 differ from the old native and Python results, as the task directs (T033)",
+      "ROADMAP.md: the spec 015 entry has no state and a different style from the 014 entry (T036)",
+      "fold evaluators evaluate the fold geometry about 3 times as often as the old code (end review)",
+      "Infeasible reports kind Value and a row index, also for pair bounds (end review)",
+      "job.frame is not checked against the mesh support frame (end review)",
+      "the stall test can give a false Infeasible on a feasible problem, also with uniform weights and about 100 chained pair bounds (recheck)",
+      "with max_iter below about 21, contradictory bounds return Ok with converged = false"
+    ]
+  }
+}
