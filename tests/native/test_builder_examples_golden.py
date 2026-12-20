@@ -58,6 +58,9 @@ def _models(path: Path, monkeypatch: pytest.MonkeyPatch, work: Path) -> dict[str
         plt.switch_backend("Agg")
         # pyvista reads the variable at import, which can be before this test.
         monkeypatch.setattr(pv, "OFF_SCREEN", True)
+        # The test compares models, not pictures. A runner with no display and no
+        # OSMesa VTK crashes in the render of show(), so show() only closes the plotter.
+        monkeypatch.setattr(pv.Plotter, "show", lambda self, *args, **kwargs: self.close())
         monkeypatch.chdir(work)
         try:
             _RESULTS[path] = runpy.run_path(str(path))["golden_models"]

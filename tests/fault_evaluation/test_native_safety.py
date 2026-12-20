@@ -12,7 +12,12 @@ from copy import deepcopy
 import numpy as np
 import pytest
 
-pytest.importorskip("loop_model_core")
+loop_model_core = pytest.importorskip("loop_model_core")
+# The native fault path needs the NativeModel binding. Commit aa363bb9 removed
+# it, so the tests of the native path skip without it.
+requires_native = pytest.mark.skipif(
+    not hasattr(loop_model_core, "NativeModel"), reason="requires the former NativeModel binding"
+)
 
 from loop_model_core import FaultChain
 
@@ -72,6 +77,7 @@ def _python_restored(feature, pts):
         LoopStructuralConfig.native_faults = None
 
 
+@requires_native
 def test_native_path_is_used(shared):
     _, feature, pts = shared
     assert _native_model.restore_points(feature, pts) is not None
@@ -90,6 +96,7 @@ def test_plain_python_function_uses_python_path(fresh):
     )
 
 
+@requires_native
 def test_second_call_reads_no_file_and_keeps_chain(fresh, monkeypatch):
     _, feature, pts = fresh
     feature.evaluate_value(pts)
@@ -105,6 +112,7 @@ def test_second_call_reads_no_file_and_keeps_chain(fresh, monkeypatch):
     assert feature.model._native.native is first_chain
 
 
+@requires_native
 def test_changed_displacement_is_used(fresh):
     model, feature, pts = fresh
     assert _native_model.restore_points(feature, pts) is not None
@@ -117,6 +125,7 @@ def test_changed_displacement_is_used(fresh):
     )
 
 
+@requires_native
 def test_gil_is_released_during_restore(shared):
     _, feature, pts = shared
     big = np.ascontiguousarray(np.tile(pts, (BIG_COUNT // len(pts), 1)), dtype=np.float64)
@@ -140,6 +149,7 @@ def test_gil_is_released_during_restore(shared):
     assert after - before >= 1000
 
 
+@requires_native
 def test_two_threads_equal_single_thread(fresh):
     _, feature, pts = fresh
     assert _native_model.restore_points(feature, pts) is not None
@@ -160,6 +170,7 @@ def test_two_threads_equal_single_thread(fresh):
         assert np.array_equal(got, want, equal_nan=True)
 
 
+@requires_native
 def test_one_thread_equals_all_threads(shared):
     _, feature, pts = shared
     LoopStructuralConfig.native_threads = 0
@@ -170,6 +181,7 @@ def test_one_thread_equals_all_threads(shared):
     assert np.array_equal(all_threads, one_thread, equal_nan=True)
 
 
+@requires_native
 def test_empty_points(shared):
     _, feature, _ = shared
     result = _native_model.restore_points(feature, np.zeros((0, 3)))
@@ -177,6 +189,7 @@ def test_empty_points(shared):
     assert result.shape == (0, 3)
 
 
+@requires_native
 def test_nan_coordinate(shared):
     model, feature, pts = shared
     pts = pts.copy()
@@ -189,6 +202,7 @@ def test_nan_coordinate(shared):
     np.testing.assert_allclose(result, expected, atol=_tolerance(model))
 
 
+@requires_native
 def test_bad_spec_raises_and_state_is_kept(fresh):
     _, feature, pts = fresh
     before = deepcopy(_native_model.restore_points(feature, pts))
