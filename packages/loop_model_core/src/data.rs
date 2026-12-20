@@ -113,6 +113,88 @@ pub struct PreparedData {
     pub columns: Vec<(&'static str, Vec<f64>)>,
 }
 
+/// The type of the vector of a row.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum VectorType {
+    /// The vector is the normal of the surface (`nx ny nz` before spec 033).
+    Normal,
+    /// The vector is parallel to the gradient (`gx gy gz` before spec 033).
+    Gradient,
+    /// The vector is in the surface (`tx ty tz` before spec 033).
+    Tangent,
+}
+
+impl VectorType {
+    /// The type of a text, in any letter case: `normal`, `gradient` or `tangent`.
+    /// Other text gives `None`. No trim of spaces.
+    pub fn parse(text: &str) -> Option<Self> {
+        match text.to_lowercase().as_str() {
+            "normal" => Some(Self::Normal),
+            "gradient" => Some(Self::Gradient),
+            "tangent" => Some(Self::Tangent),
+            _ => None,
+        }
+    }
+
+    /// The name in lower case.
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Normal => "normal",
+            Self::Gradient => "gradient",
+            Self::Tangent => "tangent",
+        }
+    }
+
+    /// The three prepared columns of the type: `nx ny nz`, `gx gy gz` or `tx ty tz`.
+    pub(crate) fn prepared_columns(self) -> [&'static str; 3] {
+        match self {
+            Self::Normal => ["nx", "ny", "nz"],
+            Self::Gradient => ["gx", "gy", "gz"],
+            Self::Tangent => ["tx", "ty", "tz"],
+        }
+    }
+}
+
+/// The old vector columns of a version 2 table, by type.
+pub const OLD_VECTOR_COLUMNS: [(VectorType, [&str; 3]); 3] = [
+    (VectorType::Normal, ["nx", "ny", "nz"]),
+    (VectorType::Gradient, ["gx", "gy", "gz"]),
+    (VectorType::Tangent, ["tx", "ty", "tz"]),
+];
+/// The vector columns of a version 3 table.
+pub const VECTOR_COLUMNS: [&str; 3] = ["vx", "vy", "vz"];
+/// The column of the vector type.
+pub const VECTOR_TYPE: &str = "vector_type";
+/// The orientation columns that a version 3 table does not store.
+pub const ANGLE_COLUMNS: [&str; 3] = ["strike", "dip", "polarity"];
+
+/// The type of the vector of each row of `rows`.
+///
+/// No `vector_type` column, a `Null` cell or an empty text gives `Normal`.
+/// An unknown value is an error.
+// Stub: the real check is added by a later task.
+pub(crate) fn vector_types(raw: &RawTable, rows: &[usize]) -> Result<Vec<VectorType>, ModelError> {
+    let _ = raw;
+    Ok(vec![VectorType::Normal; rows.len()])
+}
+
+/// Check the column names of a version 3 table.
+///
+/// The old vector columns (FR-007) and `strike`, `dip`, `polarity` (FR-005) give
+/// `ModelError::Data` with `line` 1 and `column` = the first such name in table order.
+// Stub: the real check is added by a later task.
+pub fn check_column_names(names: &[String], file: &str) -> Result<(), ModelError> {
+    let _ = (names, file);
+    Ok(())
+}
+
+/// Check a version 3 table: `check_column_names`, then each row (FR-006).
+// Stub: the real check is added by a later task.
+pub fn check_vector_table(table: &RawTable, file: &str) -> Result<(), ModelError> {
+    let _ = (table, file);
+    Ok(())
+}
+
 /// The columns that are read as numbers.
 const NUMERIC: [&str; 23] = [
     "X",
@@ -543,5 +625,248 @@ mod tests {
             Some(vec![CellValue::Int(0), CellValue::Int(1)])
         );
         assert_eq!(from_inline(&frame).expect("table"), table);
+    }
+
+    /// A table of `Number` columns and `Value` columns.
+    fn table(numbers: &[(&str, Vec<f64>)], values: &[(&str, Vec<CellValue>)]) -> RawTable {
+        let mut table = RawTable {
+            names: vec![],
+            columns: vec![],
+        };
+        for (name, column) in numbers {
+            table.names.push(name.to_string());
+            table.columns.push(RawColumn::Number(column.clone()));
+        }
+        for (name, column) in values {
+            table.names.push(name.to_string());
+            table.columns.push(RawColumn::Value(column.clone()));
+        }
+        table
+    }
+
+    /// The column `name` of prepared data.
+    fn prepared<'a>(data: &'a PreparedData, name: &str) -> &'a [f64] {
+        &data.columns.iter().find(|(n, _)| *n == name).expect(name).1
+    }
+
+    /// The `column`, the `line` and the `reason` of a data error.
+    fn data_error(result: Result<(), ModelError>) -> (String, u64, String) {
+        match result {
+            Err(ModelError::Data {
+                column,
+                line,
+                reason,
+                ..
+            }) => (column, line, reason),
+            other => panic!("not a data error: {other:?}"),
+        }
+    }
+
+    fn names(list: &[&str]) -> Vec<String> {
+        list.iter().map(|n| n.to_string()).collect()
+    }
+
+    #[test]
+    fn vector_type_parse_any_letter_case_without_trim() {
+        assert_eq!(VectorType::parse("normal"), Some(VectorType::Normal));
+        assert_eq!(VectorType::parse("Gradient"), Some(VectorType::Gradient));
+        assert_eq!(VectorType::parse("GRADIENT"), Some(VectorType::Gradient));
+        assert_eq!(VectorType::parse("tangent"), Some(VectorType::Tangent));
+        assert_eq!(VectorType::parse(" normal"), None);
+        assert_eq!(VectorType::parse("x"), None);
+    }
+
+    #[test]
+    fn vector_type_name_and_prepared_columns() {
+        assert_eq!(VectorType::Normal.name(), "normal");
+        assert_eq!(VectorType::Gradient.name(), "gradient");
+        assert_eq!(VectorType::Tangent.name(), "tangent");
+        assert_eq!(VectorType::Normal.prepared_columns(), ["nx", "ny", "nz"]);
+        assert_eq!(VectorType::Gradient.prepared_columns(), ["gx", "gy", "gz"]);
+        assert_eq!(VectorType::Tangent.prepared_columns(), ["tx", "ty", "tz"]);
+    }
+
+    #[test]
+    fn check_column_names_old_vector_columns() {
+        let result = check_column_names(&names(&["X", "gx", "Y", "nx"]), "a.csv");
+        let reason = "the columns gx, nx are version 2 columns: give the vector as vx, vy, vz \
+                      with a vector_type column (normal, gradient or tangent), or convert the \
+                      version 2 recipe with loop-model convert";
+        assert_eq!(data_error(result), ("gx".into(), 1, reason.into()));
+    }
+
+    #[test]
+    fn check_column_names_angle_columns() {
+        let result = check_column_names(&names(&["dip", "X", "strike"]), "a.csv");
+        let reason = "the columns dip, strike are not stored in a version 3 table: the table \
+                      stores each orientation as vx, vy, vz and vector_type; import them with \
+                      Model.import_orientations, RecipeBuilder.import_orientations or \
+                      loop-model convert --orientations import";
+        assert_eq!(data_error(result), ("dip".into(), 1, reason.into()));
+    }
+
+    #[test]
+    fn check_column_names_old_names_come_before_angle_names() {
+        let result = check_column_names(&names(&["strike", "nx"]), "a.csv");
+        let (column, line, reason) = data_error(result);
+        assert_eq!((column.as_str(), line), ("nx", 1));
+        assert!(reason.starts_with("the columns nx are version 2 columns"));
+    }
+
+    #[test]
+    fn check_column_names_accepts_version_3_names() {
+        let list = names(&["X", "Y", "Z", "vx", "vy", "vz", "vector_type"]);
+        assert!(check_column_names(&list, "a.csv").is_ok());
+    }
+
+    #[test]
+    fn check_vector_table_unknown_type() {
+        let t = table(
+            &[
+                ("vx", vec![1.0, 1.0]),
+                ("vy", vec![0.0, 0.0]),
+                ("vz", vec![0.0, 0.0]),
+            ],
+            &[("vector_type", vec![text("normal"), text("up")])],
+        );
+        let reason = "the vector type \"up\" is not known: use normal, gradient or tangent";
+        assert_eq!(
+            data_error(check_vector_table(&t, "a.csv")),
+            ("vector_type".into(), 3, reason.into())
+        );
+    }
+
+    #[test]
+    fn check_vector_table_unknown_type_of_a_number_cell() {
+        let t = table(
+            &[("vx", vec![1.0]), ("vy", vec![0.0]), ("vz", vec![0.0])],
+            &[("vector_type", vec![CellValue::Int(3)])],
+        );
+        let reason = "the vector type \"3\" is not known: use normal, gradient or tangent";
+        assert_eq!(
+            data_error(check_vector_table(&t, "a.csv")),
+            ("vector_type".into(), 2, reason.into())
+        );
+    }
+
+    #[test]
+    fn check_vector_table_partial_vector() {
+        let t = table(
+            &[
+                ("vx", vec![1.0, 1.0]),
+                ("vy", vec![0.0, f64::NAN]),
+                ("vz", vec![0.0, 2.0]),
+            ],
+            &[],
+        );
+        let reason = "the row has vx, vz but no vy: give all three of vx, vy, vz";
+        assert_eq!(
+            data_error(check_vector_table(&t, "a.csv")),
+            ("vy".into(), 3, reason.into())
+        );
+    }
+
+    #[test]
+    fn check_vector_table_partial_vector_with_an_absent_column() {
+        let t = table(&[("vx", vec![1.0])], &[]);
+        let (column, line, reason) = data_error(check_vector_table(&t, "a.csv"));
+        assert_eq!((column.as_str(), line), ("vy", 2));
+        assert_eq!(
+            reason,
+            "the row has vx but no vy, vz: give all three of vx, vy, vz"
+        );
+    }
+
+    #[test]
+    fn check_vector_table_type_without_vector() {
+        let t = table(
+            &[
+                ("vx", vec![1.0, f64::NAN]),
+                ("vy", vec![0.0, f64::NAN]),
+                ("vz", vec![0.0, f64::NAN]),
+            ],
+            &[("vector_type", vec![text("normal"), text("tangent")])],
+        );
+        let reason = "the row has the vector type \"tangent\" but no vx, vy, vz";
+        assert_eq!(
+            data_error(check_vector_table(&t, "a.csv")),
+            ("vector_type".into(), 3, reason.into())
+        );
+    }
+
+    #[test]
+    fn prepare_data_routes_each_type_with_the_same_bits() {
+        let (a, b, c) = (0.1 + 0.2, -1.0 / 3.0, 1e-300);
+        let t = table(
+            &[
+                ("vx", vec![a, b, c]),
+                ("vy", vec![b, c, a]),
+                ("vz", vec![c, a, b]),
+            ],
+            &[(
+                "vector_type",
+                vec![text("normal"), text("Gradient"), text("TANGENT")],
+            )],
+        );
+        let data = prepare_data(&t, &[0, 1, 2]).expect("prepare");
+        let bits = |name: &str| {
+            prepared(&data, name)
+                .iter()
+                .map(|v| v.to_bits())
+                .collect::<Vec<_>>()
+        };
+        let nan = f64::NAN.to_bits();
+        assert_eq!(bits("nx"), [a.to_bits(), nan, nan]);
+        assert_eq!(bits("ny"), [b.to_bits(), nan, nan]);
+        assert_eq!(bits("nz"), [c.to_bits(), nan, nan]);
+        assert_eq!(bits("gx"), [nan, b.to_bits(), nan]);
+        assert_eq!(bits("gy"), [nan, c.to_bits(), nan]);
+        assert_eq!(bits("gz"), [nan, a.to_bits(), nan]);
+        assert_eq!(bits("tx"), [nan, nan, c.to_bits()]);
+        assert_eq!(bits("ty"), [nan, nan, a.to_bits()]);
+        assert_eq!(bits("tz"), [nan, nan, b.to_bits()]);
+    }
+
+    #[test]
+    fn prepare_data_without_vector_type_column_gives_normal() {
+        let t = table(
+            &[("vx", vec![1.0]), ("vy", vec![2.0]), ("vz", vec![3.0])],
+            &[],
+        );
+        let data = prepare_data(&t, &[0]).expect("prepare");
+        assert_eq!(prepared(&data, "nx"), [1.0]);
+        assert_eq!(prepared(&data, "ny"), [2.0]);
+        assert_eq!(prepared(&data, "nz"), [3.0]);
+        assert!(prepared(&data, "gx")[0].is_nan());
+    }
+
+    #[test]
+    fn prepare_data_null_and_empty_type_give_normal() {
+        let t = table(
+            &[
+                ("vx", vec![1.0, 4.0]),
+                ("vy", vec![2.0, 5.0]),
+                ("vz", vec![3.0, 6.0]),
+            ],
+            &[("vector_type", vec![CellValue::Null, text("")])],
+        );
+        let data = prepare_data(&t, &[0, 1]).expect("prepare");
+        assert_eq!(prepared(&data, "nx"), [1.0, 4.0]);
+        assert_eq!(prepared(&data, "nz"), [3.0, 6.0]);
+        assert!(prepared(&data, "tx").iter().all(|v| v.is_nan()));
+    }
+
+    #[test]
+    fn prepare_data_polarity_is_all_one() {
+        let t = table(
+            &[
+                ("vx", vec![1.0, 1.0]),
+                ("vy", vec![0.0, 0.0]),
+                ("vz", vec![0.0, 0.0]),
+            ],
+            &[("vector_type", vec![text("gradient"), text("tangent")])],
+        );
+        let data = prepare_data(&t, &[0, 1]).expect("prepare");
+        assert_eq!(prepared(&data, "polarity"), [1.0, 1.0]);
     }
 }

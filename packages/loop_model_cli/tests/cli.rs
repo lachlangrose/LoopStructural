@@ -589,3 +589,178 @@ fn build_runs_with_an_empty_environment() {
         assert!(out.join("recipe.yaml").exists(), "{case}");
     }
 }
+
+/// The header columns of a CSV file.
+fn csv_header(path: &Path) -> Vec<String> {
+    let text = std::fs::read_to_string(path).unwrap();
+    text.lines()
+        .next()
+        .unwrap()
+        .split(',')
+        .map(str::to_string)
+        .collect()
+}
+
+/// Write `text` to `name` in a new folder. Return the folder and the path of the file.
+fn csv_file(name: &str, text: &str) -> (TempDir, PathBuf) {
+    let dir = TempDir::new().unwrap();
+    let path = dir.path().join(name);
+    std::fs::write(&path, text).unwrap();
+    (dir, path)
+}
+
+#[test]
+fn convert_orientations_import_strike_dip() {
+    let (dir, input) = csv_file("in.csv", "X,Y,Z,strike,dip,polarity\n1,2,3,90,45,1\n");
+    let out = dir.path().join("out.csv");
+    let run = run_lib(
+        &["convert", "--orientations", "import", s(&input), s(&out)],
+        None,
+    );
+    assert_eq!(run.code, 0, "{}", run.err);
+    let header = csv_header(&out);
+    for name in ["vx", "vy", "vz", "vector_type"] {
+        assert!(header.iter().any(|h| h == name), "{header:?}");
+    }
+    for name in ["strike", "dip", "polarity"] {
+        assert!(!header.iter().any(|h| h == name), "{header:?}");
+    }
+    let text = std::fs::read_to_string(&out).unwrap();
+    assert!(text.contains("gradient"), "{text}");
+    assert!(
+        run.out
+            .contains("note: imported 1 strike and dip rows as gradient"),
+        "{}",
+        run.out
+    );
+    assert!(
+        run.out.contains(&format!("wrote: {}", s(&out))),
+        "{}",
+        run.out
+    );
+}
+
+#[test]
+fn convert_orientations_import_vector_type_normal() {
+    let (dir, input) = csv_file("in.csv", "X,Y,Z,strike,dip,polarity\n1,2,3,90,45,1\n");
+    let out = dir.path().join("out.csv");
+    let run = run_lib(
+        &[
+            "convert",
+            "--orientations",
+            "import",
+            "--vector-type",
+            "normal",
+            s(&input),
+            s(&out),
+        ],
+        None,
+    );
+    assert_eq!(run.code, 0, "{}", run.err);
+    let text = std::fs::read_to_string(&out).unwrap();
+    assert!(text.contains("normal"), "{text}");
+    assert!(!text.contains("gradient"), "{text}");
+    assert!(
+        run.out
+            .contains("note: imported 1 strike and dip rows as normal"),
+        "{}",
+        run.out
+    );
+}
+
+#[test]
+fn convert_orientations_import_bad_polarity_gives_exit_2() {
+    let (dir, input) = csv_file("in.csv", "X,Y,Z,strike,dip,polarity\n1,2,3,90,45,7\n");
+    let out = dir.path().join("out.csv");
+    let run = run_lib(
+        &["convert", "--orientations", "import", s(&input), s(&out)],
+        None,
+    );
+    assert_eq!(run.code, 2, "{}", run.err);
+    assert!(run.err.contains("error:"), "{}", run.err);
+    assert!(!run.err.contains("unexpected argument"), "{}", run.err);
+    assert!(!out.exists());
+}
+
+#[test]
+fn convert_orientations_export_strike_dip() {
+    let (dir, input) = csv_file(
+        "in.csv",
+        "X,Y,Z,vx,vy,vz,vector_type\n1,2,3,0,0,1,gradient\n4,5,6,1,0,0,tangent\n",
+    );
+    let out = dir.path().join("out.csv");
+    let run = run_lib(
+        &["convert", "--orientations", "export", s(&input), s(&out)],
+        None,
+    );
+    assert_eq!(run.code, 0, "{}", run.err);
+    let header = csv_header(&out);
+    for name in ["strike", "dip"] {
+        assert!(header.iter().any(|h| h == name), "{header:?}");
+    }
+    assert!(
+        run.out
+            .contains("note: 1 tangent rows have no strike and dip"),
+        "{}",
+        run.out
+    );
+    assert!(
+        run.out.contains(&format!("wrote: {}", s(&out))),
+        "{}",
+        run.out
+    );
+}
+
+#[test]
+fn convert_orientations_export_rejects_vector_type() {
+    let (dir, input) = csv_file(
+        "in.csv",
+        "X,Y,Z,vx,vy,vz,vector_type\n1,2,3,0,0,1,gradient\n",
+    );
+    let out = dir.path().join("out.csv");
+    let run = run_lib(
+        &[
+            "convert",
+            "--orientations",
+            "export",
+            "--vector-type",
+            "normal",
+            s(&input),
+            s(&out),
+        ],
+        None,
+    );
+    assert_eq!(run.code, 2, "{}", run.err);
+    assert!(
+        run.err
+            .contains("error: --vector-type is not used with --orientations export"),
+        "{}",
+        run.err
+    );
+    assert!(!out.exists());
+}
+
+#[test]
+fn convert_orientations_import_rejects_accept_differences() {
+    let (dir, input) = csv_file("in.csv", "X,Y,Z,strike,dip,polarity\n1,2,3,90,45,1\n");
+    let out = dir.path().join("out.csv");
+    let run = run_lib(
+        &[
+            "convert",
+            "--orientations",
+            "import",
+            "--accept-differences",
+            s(&input),
+            s(&out),
+        ],
+        None,
+    );
+    assert_eq!(run.code, 2, "{}", run.err);
+    assert!(
+        run.err
+            .contains("error: --accept-differences is not used with --orientations import"),
+        "{}",
+        run.err
+    );
+    assert!(!out.exists());
+}

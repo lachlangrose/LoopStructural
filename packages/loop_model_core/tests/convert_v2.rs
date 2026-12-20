@@ -1296,3 +1296,250 @@ fn domain_crops_of_a_fault_stay_on_the_declared_fault() {
     assert_eq!(cuts[0].keep, Keep::Above);
     assert!(has_note(&c, &["fault f", "domain crops"]));
 }
+
+/// The unit vector of a strike and a dip in degrees, times the polarity. The rule of version 2:
+/// `v = [sin d cos s, -sin d sin s, cos d]`, each component divided by `|v|`.
+fn strike_dip_vector(strike: f64, dip: f64, polarity: f64) -> [f64; 3] {
+    let (s, d) = (strike.to_radians(), dip.to_radians());
+    let v = [d.sin() * s.cos(), -d.sin() * s.sin(), d.cos()];
+    let length = (v[0] * v[0] + v[1] * v[1] + v[2] * v[2]).sqrt();
+    [
+        v[0] / length * polarity,
+        v[1] / length * polarity,
+        v[2] / length * polarity,
+    ]
+}
+
+/// The vector of a row, read from the cells `vx vy vz`. The text must be a number.
+fn row_vector(row: &[(String, String)]) -> [f64; 3] {
+    ["vx", "vy", "vz"].map(|n| {
+        cell(row, n)
+            .parse::<f64>()
+            .unwrap_or_else(|_| panic!("the cell {n} is not a number: {:?}", cell(row, n)))
+    })
+}
+
+/// Convert a model table with these columns and one row, and give the rows at `x`.
+fn converted_rows(columns: &str, row: &str, x: f64) -> Vec<Vec<(String, String)>> {
+    let c = convert_ok(&with_rows(columns, &format!("      - [{row}]\n")));
+    rows_at(&c, x)
+}
+
+#[test]
+fn vectors_nx_row_gives_a_normal_vector() {
+    let found = converted_rows(
+        "X, Y, Z, feature_name, nx, ny, nz",
+        "21.0, 1.0, 1.0, young, 0.25, 0.5, 0.75",
+        21.0,
+    );
+    assert_eq!(found.len(), 1);
+    assert_eq!(row_vector(&found[0]), [0.25, 0.5, 0.75]);
+    assert_eq!(cell(&found[0], "vector_type"), "normal");
+    assert_eq!(cell(&found[0], "kind"), "orientation");
+}
+
+#[test]
+fn vectors_gx_row_gives_a_gradient_vector() {
+    let found = converted_rows(
+        "X, Y, Z, feature_name, gx, gy, gz",
+        "22.0, 1.0, 1.0, young, 0.25, 0.5, 0.75",
+        22.0,
+    );
+    assert_eq!(found.len(), 1);
+    assert_eq!(row_vector(&found[0]), [0.25, 0.5, 0.75]);
+    assert_eq!(cell(&found[0], "vector_type"), "gradient");
+}
+
+#[test]
+fn vectors_tx_row_gives_a_tangent_vector() {
+    let found = converted_rows(
+        "X, Y, Z, feature_name, tx, ty, tz",
+        "23.0, 1.0, 1.0, young, 0.25, 0.5, 0.75",
+        23.0,
+    );
+    assert_eq!(found.len(), 1);
+    assert_eq!(row_vector(&found[0]), [0.25, 0.5, 0.75]);
+    assert_eq!(cell(&found[0], "vector_type"), "tangent");
+}
+
+#[test]
+fn vectors_group_row_with_only_a_tangent_is_an_orientation_row() {
+    let found = converted_rows(
+        "X, Y, Z, feature_name, tx, ty, tz",
+        "24.0, 1.0, 1.0, young, 1.0, 0.0, 0.0",
+        24.0,
+    );
+    assert_eq!(found.len(), 1, "the row is kept");
+    assert_eq!(cell(&found[0], "kind"), "orientation");
+    assert_eq!(cell(&found[0], "unit"), "a");
+}
+
+#[test]
+fn vectors_strike_and_dip_give_a_gradient_vector_times_the_polarity() {
+    let columns = "X, Y, Z, feature_name, strike, dip, polarity";
+    for (x, polarity) in [(25.0, 1.0), (26.0, -1.0)] {
+        let row = format!("{x}, 1.0, 1.0, young, 30.0, 40.0, {polarity}");
+        let found = converted_rows(columns, &row, x);
+        assert_eq!(found.len(), 1);
+        assert_eq!(
+            row_vector(&found[0]),
+            strike_dip_vector(30.0, 40.0, polarity),
+            "polarity {polarity}"
+        );
+        assert_eq!(cell(&found[0], "vector_type"), "gradient");
+    }
+}
+
+#[test]
+fn vectors_row_with_two_sets_gives_two_rows_in_the_order_of_the_types() {
+    let columns = "X, Y, Z, feature_name, tx, ty, tz, gx, gy, gz, nx, ny, nz";
+    let row = "27.0, 1.0, 1.0, young, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9";
+    let c = convert_ok(&with_rows(columns, &format!("      - [{row}]\n")));
+    let all = observation_rows(&c);
+    let found = rows_at(&c, 27.0);
+    assert_eq!(found.len(), 3);
+    let types: Vec<&str> = found.iter().map(|r| cell(r, "vector_type")).collect();
+    assert_eq!(types, ["normal", "gradient", "tangent"]);
+    assert_eq!(row_vector(&found[0]), [0.7, 0.8, 0.9]);
+    assert_eq!(row_vector(&found[1]), [0.4, 0.5, 0.6]);
+    assert_eq!(row_vector(&found[2]), [0.1, 0.2, 0.3]);
+    for row in &found {
+        assert_eq!(cell(row, "Y"), "1.0");
+        assert_eq!(cell(row, "feature_name"), cell(&found[0], "feature_name"));
+    }
+    // The rows are next to each other.
+    let first = all
+        .iter()
+        .position(|r| cell(r, "X").parse::<f64>().is_ok_and(|v| v == 27.0))
+        .expect("the first row");
+    assert_eq!(cell(&all[first + 2], "vector_type"), "tangent");
+    assert!(
+        has_note(
+            &c,
+            &[
+                "split 1 rows with two or more vector sets of model_data.csv into one row for each set"
+            ]
+        ),
+        "notes: {:?}",
+        c.notes
+    );
+}
+
+#[test]
+fn vectors_gx_row_with_polarity_minus_one_is_flipped_and_noted() {
+    let columns = "X, Y, Z, feature_name, gx, gy, gz, polarity";
+    let row = "28.0, 1.0, 1.0, young, 0.25, 0.5, 0.75, -1.0";
+    let c = convert_ok(&with_rows(columns, &format!("      - [{row}]\n")));
+    let found = rows_at(&c, 28.0);
+    assert_eq!(found.len(), 1);
+    assert_eq!(row_vector(&found[0]), [-0.25, -0.5, -0.75]);
+    assert_eq!(cell(&found[0], "vector_type"), "gradient");
+    assert!(
+        has_note(
+            &c,
+            &[
+                "applied the polarity of model_data.csv to 1 rows with a vector; version 2 applied it only to strike and dip rows"
+            ]
+        ),
+        "notes: {:?}",
+        c.notes
+    );
+}
+
+#[test]
+fn vectors_row_with_strike_dip_and_gx_is_an_error() {
+    let columns = "X, Y, Z, feature_name, strike, dip, gx, gy, gz";
+    let row = "29.0, 1.0, 1.0, young, 30.0, 40.0, 0.0, 0.0, 1.0";
+    let message = convert_err(&with_rows(columns, &format!("      - [{row}]\n")));
+    assert!(message.contains("model_data.csv"), "message: {message}");
+    assert!(message.contains("strike"), "message: {message}");
+}
+
+#[test]
+fn vectors_output_has_no_old_vector_column() {
+    let columns =
+        "X, Y, Z, feature_name, nx, ny, nz, gx, gy, gz, tx, ty, tz, strike, dip, polarity";
+    let row =
+        "30.0, 1.0, 1.0, young, 0.1, 0.2, 0.3, null, null, null, null, null, null, null, null, 1";
+    let c = convert_ok(&with_rows(columns, &format!("      - [{row}]\n")));
+    let (_, table) = c
+        .tables
+        .iter()
+        .find(|(_, rows)| rows.first().is_some_and(|h| h.iter().any(|n| n == "kind")))
+        .expect("the model table");
+    for old in [
+        "nx", "ny", "nz", "gx", "gy", "gz", "tx", "ty", "tz", "strike", "dip", "polarity",
+    ] {
+        assert!(!table[0].iter().any(|n| n == old), "the column {old} stays");
+    }
+    for new in ["vx", "vy", "vz", "vector_type"] {
+        assert!(table[0].iter().any(|n| n == new), "no column {new}");
+    }
+}
+
+/// A model with a group `young` and a free foliation `extra` that has this `data_source` text and no model table.
+fn feature_source_body(source: &str) -> String {
+    format!(
+        "\x20 stratigraphic_column:
+    elements:
+    - {{name: a, id: 1, min_value: 0.0, max_value: 5.0}}
+    group_mapping: {{Group_0: young}}
+  features:
+  - {{kind: foliation, name: young}}
+  - {{kind: foliation, name: extra, data_source: {source}}}
+"
+    )
+}
+
+/// The reference path of the `data_source` of the foliation `extra`.
+fn extra_reference(c: &Converted) -> String {
+    let features = c.recipe.model.features.as_ref().expect("features");
+    let Some(Feature::Foliation(entry)) = features
+        .iter()
+        .find(|f| matches!(f, Feature::Foliation(e) if e.name == "extra"))
+    else {
+        panic!("no foliation extra");
+    };
+    match entry.data_source.as_ref().expect("a data_source") {
+        loop_model_core::recipe::DataSource::Reference(r) => r.path.clone(),
+        other => panic!("not a reference: {other:?}"),
+    }
+}
+
+#[test]
+fn vectors_feature_inline_table_is_converted_and_written_as_a_file() {
+    let source = "{kind: inline, dataframe: {columns: [X, Y, Z, nx, ny, nz], data: [[1.0, 1.0, 1.0, 0.0, 0.0, 1.0]]}}";
+    let c = convert_ok(&feature_source_body(source));
+    assert_eq!(extra_reference(&c), "extra_data.csv");
+    let (_, rows) = c
+        .tables
+        .iter()
+        .find(|(name, _)| name == "extra_data.csv")
+        .expect("the table extra_data.csv");
+    assert!(rows[0].iter().any(|n| n == "vector_type"));
+    assert!(!rows[0].iter().any(|n| n == "nx"));
+    let index = rows[0].iter().position(|n| n == "vector_type").unwrap();
+    assert_eq!(rows[1][index], "normal");
+}
+
+#[test]
+fn vectors_feature_reference_table_is_converted_and_keeps_its_file_name() {
+    let folder = Path::new(env!("CARGO_TARGET_TMPDIR")).join("convert_v2_feature_reference");
+    std::fs::create_dir_all(&folder).expect("make the folder");
+    std::fs::write(
+        folder.join("orient.csv"),
+        "X,Y,Z,gx,gy,gz\n1.0,1.0,1.0,0.0,0.0,1.0\n",
+    )
+    .expect("write the table");
+    let body = feature_source_body("{kind: reference, path: orient.csv}");
+    let text = format!("{HEAD}{body}");
+    let c = convert::convert(&text, false, Some(&folder)).expect("the conversion succeeds");
+    assert_eq!(extra_reference(&c), "orient.csv");
+    let (_, rows) = c
+        .tables
+        .iter()
+        .find(|(name, _)| name == "orient.csv")
+        .expect("the table orient.csv");
+    assert!(rows[0].iter().any(|n| n == "vector_type"));
+    assert!(!rows[0].iter().any(|n| n == "gx"));
+}

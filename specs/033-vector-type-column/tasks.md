@@ -84,7 +84,7 @@
 
 ## Phase 2: Foundation
 
-- [ ] T003 [P] [Found] [M] Add the types, constants and check stubs to `data.rs`, with unit tests that fail (D1, D2; FR-001 to FR-007, FR-011).
+- [x] T003 [P] [Found] [M] Add the types, constants and check stubs to `data.rs`, with unit tests that fail (D1, D2; FR-001 to FR-007, FR-011).
   - Files: `packages/loop_model_core/src/data.rs`
   - Needs: T001, T002
   - Wave: 2
@@ -210,7 +210,7 @@
 
 ## Phase 3: User story 3 - The converter writes the new columns (P1)
 
-- [ ] T010 [P] [US3] [M] Test: the converter writes `vx vy vz` and `vector_type` (story 3; FR-008 to FR-010, FR-018, FR-019).
+- [x] T010 [P] [US3] [M] Test: the converter writes `vx vy vz` and `vector_type` (story 3; FR-008 to FR-010, FR-018, FR-019).
   - Files: `packages/loop_model_core/tests/convert_v2.rs`
   - Needs: T001
   - Wave: 2
@@ -251,7 +251,7 @@
 
 ## Phase 4: User story 5 - Strike and dip as an import and an export (P2)
 
-- [ ] T012 [P] [US5] [M] Test: `loop-model convert --orientations import|export` (D5; FR-017, FR-020; OP6).
+- [x] T012 [P] [US5] [M] Test: `loop-model convert --orientations import|export` (D5; FR-017, FR-020; OP6).
   - Files: `packages/loop_model_cli/tests/cli.rs`
   - Needs: T001
   - Wave: 2
@@ -287,7 +287,7 @@
 
 ## Phase 5: User story 4 - Builder setter methods for each vector type (P2)
 
-- [ ] T014 [P] [US4] [M] Test: new columns, errors, setters, import and export in Python (D8; stories 1, 2, 4, 5; SC-002, SC-005).
+- [x] T014 [P] [US4] [M] Test: new columns, errors, setters, import and export in Python (D8; stories 1, 2, 4, 5; SC-002, SC-005).
   - Files: `tests/native/test_vector_columns.py`
   - Needs: T001
   - Wave: 2
