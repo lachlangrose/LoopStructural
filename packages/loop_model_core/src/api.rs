@@ -48,6 +48,8 @@ pub struct UpdateReport {
     pub blocked: Vec<String>,
     /// For each feature with excluded data rows, its name and the number of these rows.
     pub excluded_rows: Vec<(String, usize)>,
+    /// The warnings of the update.
+    pub warnings: Vec<String>,
     /// The reports of the groups that the update built, oldest group first.
     #[cfg(feature = "recipe")]
     pub groups: Vec<crate::observations::GroupReport>,
@@ -63,20 +65,21 @@ mod engine {
     use crate::definition::{BoundaryValues, Definition};
     use crate::edit::Edit;
     use crate::error::ModelError;
-    use crate::extents::{Extent, apply_extents, extents_of};
+    use crate::extents::{Extent, apply_extents, extents_of, link_faults, refresh_faults};
     use crate::fields_file::{FieldGrid, FieldSupport, SolvedField, write_solved_fields};
     use crate::groups::snapshot_groups;
     use crate::history::resolve::write_ids;
     use crate::history::{GroupMode, History, HistoryRecipe, parse_history};
     use crate::impact::{Effect, Impact};
     use crate::instructions::{
-        blocked_foliations, buildable_foliation, group_seeds, make_job, method_class,
+        FaultInstructions, blocked_features, buildable_foliation, fault_instructions, group_seeds,
+        make_job, method_class,
     };
     use crate::load::{empty_model, model_from_fields, recipe_digest};
     use crate::mesh::field::{FieldEval, SupportField};
     use crate::mesh::search::Search;
-    use crate::model::ModelSnapshot;
-    use crate::model::build::{Job, Target};
+    use crate::model::build::{FaultShell, Job, Target};
+    use crate::model::{Feature as ModelFeature, ModelSnapshot};
     use crate::observations::{GroupReport, group_rows, interface_boundaries};
     use crate::recipe::{Feature, Recipe};
     use crate::relations::EventKind;
@@ -94,6 +97,8 @@ mod engine {
         /// The names of the recipe features, in build order.
         order: Vec<String>,
         indices: HashMap<String, usize>,
+        /// The index in `ModelSnapshot::chain` of each built fault.
+        fault_indices: HashMap<String, usize>,
         /// `mark_changed` and `add_external_feature` also write here, so an undo keeps them.
         revisions: HashMap<String, u64>,
         /// The boundary values of the groups of the last successful update.
@@ -121,6 +126,8 @@ mod engine {
         stale: HashSet<String>,
         /// The index in `ModelSnapshot::features` of each built feature.
         indices: HashMap<String, usize>,
+        /// The index in `ModelSnapshot::chain` of each built fault.
+        fault_indices: HashMap<String, usize>,
         /// The state of the last successful update. At load, the loaded state.
         committed: Committed,
         /// The boundary values of the groups. The cut entries of the recipe take them.
@@ -167,17 +174,27 @@ mod engine {
     /// Return the names of the events that the model cannot build.
     ///
     /// A foliation event is not in the result. An unconformity event is not in the result if
-    /// its base is a foliation that is not blocked. A fold or intrusion placeholder is in the
-    /// result only with `placeholders`.
+    /// its base is a foliation or a fault that is not blocked. The event of a fault that is not
+    /// blocked is not in the result. A blocked fault stays an event. A fold or intrusion
+    /// placeholder is in the result only with `placeholders`.
     fn unsupported_events(def: &Definition, placeholders: bool) -> Vec<String> {
-        let blocked = blocked_foliations(def.recipe(), &group_seeds(def));
+        let blocked = blocked_features(def.recipe(), &group_seeds(def));
         let mut built = foliations(def);
         built.retain(|n| !blocked.contains(n));
+        let faults: HashSet<String> = def
+            .events()
+            .into_iter()
+            .filter(|e| e.kind == EventKind::Fault && !blocked.contains(&e.name))
+            .map(|e| e.name)
+            .collect();
         let mut names: Vec<String> = Vec::new();
         for event in def.events() {
             let supported = match event.kind {
                 EventKind::Foliation => true,
-                EventKind::Unconformity => built.contains(&event.name),
+                EventKind::Unconformity => {
+                    built.contains(&event.name) || faults.contains(&event.name)
+                }
+                EventKind::Fault => faults.contains(&event.name),
                 EventKind::Fold | EventKind::Intrusion => !placeholders,
                 _ => false,
             };
@@ -355,7 +372,9 @@ mod engine {
                 engine.committed.boundaries = engine.boundaries.clone();
                 engine.snapshot = Arc::new(loaded.model);
                 engine.committed.indices = loaded.indices.clone();
+                engine.committed.fault_indices = loaded.fault_indices.clone();
                 engine.indices = loaded.indices;
+                engine.fault_indices = loaded.fault_indices;
             }
             Ok(engine)
         }
@@ -383,6 +402,7 @@ mod engine {
                     definition: definition.clone(),
                     order: order.clone(),
                     indices: HashMap::new(),
+                    fault_indices: HashMap::new(),
                     revisions: revisions.clone(),
                     boundaries: BoundaryValues::new(),
                 },
@@ -400,6 +420,7 @@ mod engine {
                 order,
                 needs,
                 indices: HashMap::new(),
+                fault_indices: HashMap::new(),
                 threads: opts.threads,
                 #[cfg(feature = "parallel")]
                 pools: crate::fault::pool::PoolSet::new(),
@@ -609,13 +630,20 @@ mod engine {
             written
         }
 
-        /// Return the solved field of each foliation, in build order. The errors are the
-        /// refusals of `save_with_fields`.
+        /// Return the solved fields in build order. A foliation gives one field. A fault gives
+        /// its 3 frame fields. The errors are the refusals of `save_with_fields`.
         fn solved_fields(&self) -> Result<Vec<SolvedField>, ModelError> {
             let foliations = foliations(&self.definition);
-            let blocked = blocked_foliations(self.recipe(), &group_seeds(&self.definition));
+            let faults: HashSet<String> = self
+                .definition
+                .events()
+                .into_iter()
+                .filter(|e| e.kind == EventKind::Fault)
+                .map(|e| e.name)
+                .collect();
+            let blocked = blocked_features(self.recipe(), &group_seeds(&self.definition));
             let stale = |n: &String| self.stale.contains(n) && !blocked.contains(n);
-            if self.has_pending_edits() || foliations.iter().any(stale) {
+            if self.has_pending_edits() || foliations.iter().chain(&faults).any(stale) {
                 return Err(ModelError::PendingEdits);
             }
             if !blocked.is_empty() {
@@ -628,18 +656,28 @@ mod engine {
             if !events.is_empty() {
                 return Err(ModelError::UnsupportedEvents { events });
             }
-            self.order
-                .iter()
-                .filter(|n| foliations.contains(*n))
-                .map(|name| {
-                    let slot = self.indices.get(name);
-                    let feature = slot
-                        .and_then(|&i| self.snapshot.features.get(i))
-                        .and_then(Option::as_ref)
-                        .ok_or_else(|| not_built(name))?;
-                    solved_field(name, &feature.field)
-                })
-                .collect()
+            let mut out = Vec::new();
+            for name in self.order.iter().filter(|n| foliations.contains(*n)) {
+                let slot = self.indices.get(name);
+                let feature = slot
+                    .and_then(|&i| self.snapshot.features.get(i))
+                    .and_then(Option::as_ref)
+                    .ok_or_else(|| not_built(name))?;
+                out.push(solved_field(name, &feature.field)?);
+            }
+            // A fault is saved as its 3 frame fields. Its slot in `features` is not saved.
+            for name in self.order.iter().filter(|n| faults.contains(*n)) {
+                let fault = self
+                    .fault_indices
+                    .get(name)
+                    .and_then(|&i| self.snapshot.chain.faults.get(i))
+                    .ok_or_else(|| not_built(name))?;
+                for (k, frame) in fault.frame.iter().enumerate() {
+                    let field = SupportField::Grid(frame.clone());
+                    out.push(solved_field(&format!("{name}__{k}"), &field)?);
+                }
+            }
+            Ok(out)
         }
 
         /// Return the build job of a feature. It solves nothing.
@@ -651,7 +689,79 @@ mod engine {
         pub fn instructions(&self, feature: &str) -> Result<Job, ModelError> {
             let slot = self.indices.get(feature).copied();
             let slot = slot.unwrap_or(self.snapshot.features.len());
-            make_job(&self.definition, feature, slot).map(|(job, _)| job)
+            if self.job_source.is_some() {
+                return make_job(&self.definition, feature, slot, None).map(|(job, _)| job);
+            }
+            buildable_foliation(&self.definition, feature)?;
+            let list = self.fault_list(feature);
+            let mut order = Vec::new();
+            for name in &list {
+                let built = self.fault_indices.get(name).filter(|_| {
+                    let field = self
+                        .indices
+                        .get(name)
+                        .is_some_and(|&i| has_field(&self.snapshot, i));
+                    field && !self.stale.contains(name)
+                });
+                let Some(&i) = built else {
+                    return Err(ModelError::Instructions {
+                        feature: feature.to_string(),
+                        reason: format!("fault {name} is not built; call update"),
+                    });
+                };
+                if self
+                    .snapshot
+                    .chain
+                    .faults
+                    .get(i)
+                    .is_some_and(|f| f.displacement != 0.0)
+                {
+                    order.push(i);
+                }
+            }
+            let faults = (!order.is_empty()).then_some((&self.snapshot.chain, order.as_slice()));
+            make_job(&self.definition, feature, slot, faults).map(|(job, _)| job)
+        }
+
+        /// Return the `faults` list of a feature of the recipe. A name that is not there gives
+        /// an empty list.
+        fn fault_list(&self, feature: &str) -> Vec<String> {
+            let mut features = self.recipe().model.features.iter().flatten();
+            features
+                .find(|f| f.name() == feature)
+                .map(|f| f.faults_and_frame().0.to_vec())
+                .unwrap_or_default()
+        }
+
+        /// Return true if `name` is a fault of the recipe.
+        fn is_fault(&self, name: &str) -> bool {
+            let mut features = self.recipe().model.features.iter().flatten();
+            features.any(|f| f.name() == name && matches!(f, Feature::Fault(_)))
+        }
+
+        /// Return true if `name` is a fault of the recipe that is blocked.
+        fn is_blocked_fault(&self, name: &str) -> bool {
+            let mut features = self.recipe().model.features.iter().flatten();
+            let kind = features.any(|f| {
+                f.name() == name && matches!(f, Feature::Fault(_) | Feature::DomainFault(_))
+            });
+            kind && blocked_features(self.recipe(), &group_seeds(&self.definition)).contains(name)
+        }
+
+        /// Return the instructions of a fault. It solves nothing.
+        ///
+        /// A name that the recipe does not have gives `UnknownFeature`. A feature that is not
+        /// a fault gives `UnsupportedEvents`. A blocked fault gives `Blocked`. A setting or data
+        /// that the model cannot use gives `Instructions`.
+        pub fn fault_instructions(&self, fault: &str) -> Result<FaultInstructions, ModelError> {
+            let index = self.snapshot.chain.faults.len();
+            let blocked = self.is_blocked_fault(fault);
+            if blocked {
+                return Err(ModelError::Blocked {
+                    features: vec![fault.to_string()],
+                });
+            }
+            fault_instructions(&self.definition, fault, index).map(|(instructions, _)| instructions)
         }
 
         /// The cuts and base restrictions of a foliation. It solves nothing.
@@ -659,9 +769,16 @@ mod engine {
         /// A boundary value that the last update found fills each entry that takes one.
         ///
         /// A name that the recipe does not have gives `UnknownFeature`. A feature that is not
-        /// a foliation gives `UnsupportedEvents`. A blocked foliation gives `Blocked`.
+        /// a foliation or a fault gives `UnsupportedEvents`. A blocked feature gives `Blocked`.
         pub fn extents(&self, feature: &str) -> Result<Vec<Extent>, ModelError> {
-            buildable_foliation(&self.definition, feature)?;
+            if self.is_blocked_fault(feature) {
+                return Err(ModelError::Blocked {
+                    features: vec![feature.to_string()],
+                });
+            }
+            if !self.is_fault(feature) {
+                buildable_foliation(&self.definition, feature)?;
+            }
             let recipe = self.definition.recipe_with(&self.boundaries);
             Ok(extents_of(&recipe, feature))
         }
@@ -806,6 +923,7 @@ mod engine {
                 definition: self.definition.clone(),
                 order: self.order[..recipe_features].to_vec(),
                 indices: self.indices.clone(),
+                fault_indices: self.fault_indices.clone(),
                 revisions: self.revisions.clone(),
                 boundaries: self.boundaries.clone(),
             };
@@ -820,6 +938,7 @@ mod engine {
         fn undo(&mut self) {
             self.definition = self.committed.definition.clone();
             self.indices = self.committed.indices.clone();
+            self.fault_indices = self.committed.fault_indices.clone();
             self.revisions = self.committed.revisions.clone();
             self.boundaries = self.committed.boundaries.clone();
             self.order = self.committed.order.clone();
@@ -892,11 +1011,14 @@ mod engine {
                 not_built_events: Vec::new(),
                 blocked: Vec::new(),
                 excluded_rows: Vec::new(),
+                warnings: Vec::new(),
                 groups: Vec::new(),
             };
             let mut jobs: Vec<Job> = Vec::new();
             let mut indices = self.indices.clone();
-            // The blocked foliations. With a job source, the model does not use this rule.
+            let mut fault_indices = self.fault_indices.clone();
+            let mut native: Option<ModelSnapshot> = None;
+            // The blocked features. With a job source, the model does not use this rule.
             let mut blocked = BTreeSet::new();
             // The functions of the blocked groups, and the targets of a boundary with no value.
             let mut seeds = BTreeSet::new();
@@ -914,35 +1036,17 @@ mod engine {
             } else {
                 report.not_built_events = unsupported_events(&self.definition, true);
                 seeds = group_seeds(&self.definition);
-                blocked = blocked_foliations(self.recipe(), &seeds);
-                let foliations = foliations(&self.definition);
-                // The build accepts new slots only in sequence from the end of the list.
-                let mut next = self.snapshot.features.len();
-                for name in self.order.iter().filter(|n| foliations.contains(*n)) {
-                    if blocked.contains(name) {
-                        report.blocked.push(name.clone());
-                        continue;
-                    }
-                    let slot = indices.get(name).copied();
-                    let built = slot.is_some_and(|i| has_field(&self.snapshot, i));
-                    if built && !self.stale.contains(name) {
-                        continue;
-                    }
-                    let slot = slot.unwrap_or_else(|| {
-                        next += 1;
-                        next - 1
-                    });
-                    let (job, excluded) = make_job(&self.definition, name, slot)
-                        .map_err(|e| name_feature(e, name))?;
-                    if excluded > 0 {
-                        report.excluded_rows.push((name.clone(), excluded));
-                    }
-                    indices.insert(name.clone(), slot);
-                    jobs.push(job);
-                    report.built.push(name.clone());
-                }
+                blocked = blocked_features(self.recipe(), &seeds);
+                native = Some(self.build_native(
+                    &mut report,
+                    &mut indices,
+                    &mut fault_indices,
+                    &blocked,
+                )?);
             }
-            let mut model = if jobs.is_empty() {
+            let mut model = if let Some(model) = native {
+                model
+            } else if jobs.is_empty() {
                 ModelSnapshot::clone(&self.snapshot)
             } else {
                 let old = self.snapshot.clone();
@@ -972,6 +1076,10 @@ mod engine {
                     .collect();
                 model
             };
+            if self.job_source.is_none() {
+                let warnings = self.level_warnings(&model, &fault_indices, &report.built);
+                report.warnings.extend(warnings);
+            }
             let mut boundaries = self.boundaries.clone();
             if self.job_source.is_none() {
                 let bbox = &self.recipe().model.bounding_box;
@@ -1031,7 +1139,7 @@ mod engine {
                     .collect();
                 if !no_value.is_empty() {
                     seeds.extend(no_value);
-                    let all = blocked_foliations(self.recipe(), &seeds);
+                    let all = blocked_features(self.recipe(), &seeds);
                     let foliations = foliations(&self.definition);
                     let names = self.order.iter().filter(|n| foliations.contains(*n));
                     for name in names.filter(|n| all.contains(*n) && !blocked.contains(*n)) {
@@ -1052,6 +1160,9 @@ mod engine {
                     }
                 }
                 let recipe = def.recipe_with(&boundaries);
+                let names: Vec<String> = fault_indices.keys().cloned().collect();
+                link_faults(&recipe, &indices, &fault_indices, &mut model);
+                refresh_faults(&recipe, &names, &indices, &fault_indices, &mut model)?;
                 apply_extents(&recipe, &blocked, &indices, &mut model);
                 // A group takes only a feature that has a field.
                 let mut fields = indices.clone();
@@ -1074,8 +1185,275 @@ mod engine {
             }
             self.snapshot = Arc::new(model);
             self.indices = indices;
+            self.fault_indices = fault_indices;
             self.boundaries = boundaries;
             Ok(report)
+        }
+
+        /// Build the jobs of `jobs` and `shells` on `model`. Add the solve reports to `report`.
+        /// A solve that does not converge gives `NoConvergence`.
+        fn solve(
+            &self,
+            model: ModelSnapshot,
+            jobs: Vec<Job>,
+            shells: Vec<FaultShell>,
+            report: &mut UpdateReport,
+        ) -> Result<ModelSnapshot, ModelError> {
+            let factory = self.factory.clone();
+            let threads = self.threads;
+            let (model, build) =
+                self.run(move || model.build_features(jobs, shells, threads, factory))?;
+            if let Some(r) = build.iter().find(|r| !r.converged) {
+                return Err(ModelError::NoConvergence {
+                    feature: r.name.clone(),
+                });
+            }
+            report
+                .reports
+                .extend(build.into_iter().map(|r| SolveReport {
+                    converged: r.converged,
+                    iterations: r.iterations,
+                    residual: r.residual,
+                    max_violation: 0.0,
+                    peak_bytes: 0,
+                    warnings: r.warnings,
+                    dropped: Vec::new(),
+                }));
+            Ok(model)
+        }
+
+        /// Build the faults and the foliations that need a build, one after the other, on a
+        /// copy of the snapshot. Change `indices` and `fault_indices` to the new values.
+        fn build_native(
+            &self,
+            report: &mut UpdateReport,
+            indices: &mut HashMap<String, usize>,
+            fault_indices: &mut HashMap<String, usize>,
+            blocked: &BTreeSet<String>,
+        ) -> Result<ModelSnapshot, ModelError> {
+            let foliations = foliations(&self.definition);
+            let mut model = ModelSnapshot::clone(&self.snapshot);
+            // A new chain with the faults that stay. This compacts the indices.
+            let mut chain = Vec::new();
+            fault_indices.clear();
+            for name in self.order.iter().filter(|n| self.is_fault(n)) {
+                let slot = self.indices.get(name).copied();
+                let old = self
+                    .fault_indices
+                    .get(name)
+                    .and_then(|&i| self.snapshot.chain.faults.get(i));
+                let field = slot.is_some_and(|i| has_field(&self.snapshot, i));
+                if let Some(fault) = old
+                    && field
+                    && !blocked.contains(name)
+                    && !self.stale.contains(name)
+                {
+                    fault_indices.insert(name.clone(), chain.len());
+                    chain.push(fault.clone());
+                }
+            }
+            model.chain.faults = chain;
+            link_faults(self.recipe(), indices, fault_indices, &mut model);
+            // The boundary values that the cuts of the faults take. A group function that this
+            // update builds gives new values before the faults that it cuts are refreshed.
+            let mut boundaries = self.boundaries.clone();
+            for name in &self.order {
+                let is_fault = self.is_fault(name);
+                if !is_fault && !foliations.contains(name) {
+                    continue;
+                }
+                if blocked.contains(name) {
+                    // `blocked` lists only the foliations. `not_built_events` has the faults.
+                    if !is_fault {
+                        report.blocked.push(name.clone());
+                    }
+                    continue;
+                }
+                let slot = indices.get(name).copied();
+                if is_fault {
+                    if fault_indices.contains_key(name) {
+                        continue;
+                    }
+                    let index = model.chain.faults.len();
+                    let (instructions, excluded) =
+                        fault_instructions(&self.definition, name, index)
+                            .map_err(|e| name_feature(e, name))?;
+                    if excluded > 0 {
+                        report.excluded_rows.push((name.clone(), excluded));
+                    }
+                    report.warnings.extend(instructions.warnings);
+                    let jobs = Vec::from(instructions.jobs);
+                    model = self.solve(model, jobs, vec![instructions.shell], report)?;
+                    let feature = ModelFeature {
+                        name: name.clone(),
+                        field: SupportField::Grid(model.chain.faults[index].frame[0].clone()),
+                        order: Vec::new(),
+                        regions: Vec::new(),
+                    };
+                    let slot = slot.unwrap_or(model.features.len());
+                    if slot < model.features.len() {
+                        model.features[slot] = Some(Arc::new(feature));
+                    } else {
+                        model.features.push(Some(Arc::new(feature)));
+                    }
+                    indices.insert(name.clone(), slot);
+                    fault_indices.insert(name.clone(), index);
+                } else {
+                    let built = slot.is_some_and(|i| has_field(&model, i));
+                    let list = self.fault_list(name);
+                    // A fault that this update built makes its users stale.
+                    let moved = list.iter().any(|n| report.built.contains(n));
+                    if built && !self.stale.contains(name) && !moved {
+                        continue;
+                    }
+                    let slot = slot.unwrap_or(model.features.len());
+                    let recipe = self.definition.recipe_with(&boundaries);
+                    refresh_faults(&recipe, &list, indices, fault_indices, &mut model)
+                        .map_err(|e| name_feature(e, name))?;
+                    let order: Vec<usize> = list
+                        .iter()
+                        .filter_map(|n| fault_indices.get(n).copied())
+                        .filter(|&i| model.chain.faults[i].displacement != 0.0)
+                        .collect();
+                    let faults = (!order.is_empty()).then_some((&model.chain, order.as_slice()));
+                    let (job, excluded) = make_job(&self.definition, name, slot, faults)
+                        .map_err(|e| name_feature(e, name))?;
+                    if excluded > 0 {
+                        report.excluded_rows.push((name.clone(), excluded));
+                    }
+                    model = self.solve(model, vec![job], Vec::new(), report)?;
+                    indices.insert(name.clone(), slot);
+                    self.interface_values(name, slot, &model, &mut boundaries)?;
+                }
+                report.built.push(name.clone());
+            }
+            Ok(model)
+        }
+
+        /// Return a warning for each 2 faults of one history level that intersect and have no
+        /// stated relation (`faults`, `abuts` or `splays`). At least one of the 2 faults is in
+        /// `built`, so a warning comes after a build of a frame.
+        ///
+        /// The 2 faults intersect if one cell of a grid of 16 x 16 x 16 cells on the model box
+        /// holds a part of the 2 fault surfaces (coordinate 0 changes sign in the cell) and a
+        /// point of the cell where each fault has a displacement other than 0.
+        fn level_warnings(
+            &self,
+            model: &ModelSnapshot,
+            fault_indices: &HashMap<String, usize>,
+            built: &[String],
+        ) -> Vec<String> {
+            const CELLS: usize = 16;
+            let entry = |name: &str| {
+                let mut features = self.recipe().model.features.iter().flatten();
+                features.find_map(|f| match f {
+                    Feature::Fault(e) if e.name == name => Some(e),
+                    _ => None,
+                })
+            };
+            let related = |a: &str, b: &str| {
+                entry(a).is_some_and(|e| {
+                    e.faults.iter().flatten().any(|n| n == b)
+                        || e.abuts.iter().flatten().any(|x| x.fault == b)
+                        || e.splays.iter().flatten().any(|n| n == b)
+                })
+            };
+            let bbox = &self.recipe().model.bounding_box;
+            let n = CELLS + 1;
+            let mut points = Vec::with_capacity(n * n * n);
+            for i in 0..n {
+                for j in 0..n {
+                    for k in 0..n {
+                        let t = [i, j, k].map(|v| v as f64 / CELLS as f64);
+                        points.push(std::array::from_fn(|a| {
+                            bbox.origin[a] + t[a] * (bbox.maximum[a] - bbox.origin[a])
+                        }));
+                    }
+                }
+            }
+            let node = |i: usize, j: usize, k: usize| (i * n + j) * n + k;
+            // For each fault: the value of coordinate 0 and the displacement at each node.
+            let sample = |index: usize| -> (Vec<f64>, Vec<f64>) {
+                let fault = &model.chain.faults[index];
+                let values = points.iter().map(|&p| fault.frame[0].value(p)).collect();
+                (values, model.chain.displacement(index, &points))
+            };
+            let mut warnings = Vec::new();
+            for level in &self.definition.history().levels {
+                let faults: Vec<(&String, usize)> = level
+                    .iter()
+                    .filter_map(|name| fault_indices.get(name).map(|&i| (name, i)))
+                    .collect();
+                for (x, &(a, ia)) in faults.iter().enumerate() {
+                    for &(b, ib) in &faults[x + 1..] {
+                        let new = built.contains(a) || built.contains(b);
+                        if !new || related(a, b) || related(b, a) {
+                            continue;
+                        }
+                        let (sa, sb) = (sample(ia), sample(ib));
+                        let crosses = |values: &[f64], corners: &[usize]| {
+                            let v: Vec<f64> = corners.iter().map(|&c| values[c]).collect();
+                            v.iter().all(|x| x.is_finite())
+                                && v.iter().any(|&x| x <= 0.0)
+                                && v.iter().any(|&x| x >= 0.0)
+                        };
+                        let moves = |d: &[f64], corners: &[usize]| {
+                            corners.iter().any(|&c| d[c].is_finite() && d[c] != 0.0)
+                        };
+                        let mut meet = false;
+                        'cells: for i in 0..CELLS {
+                            for j in 0..CELLS {
+                                for k in 0..CELLS {
+                                    let corners: Vec<usize> = (0..8)
+                                        .map(|c| {
+                                            node(i + (c >> 2), j + ((c >> 1) & 1), k + (c & 1))
+                                        })
+                                        .collect();
+                                    if crosses(&sa.0, &corners)
+                                        && crosses(&sb.0, &corners)
+                                        && moves(&sa.1, &corners)
+                                        && moves(&sb.1, &corners)
+                                    {
+                                        meet = true;
+                                        break 'cells;
+                                    }
+                                }
+                            }
+                        }
+                        if meet {
+                            let reason = "no relation is stated (faults, abuts or splays)";
+                            warnings.push(format!(
+                                "the faults {a} and {b} are in one level of the history and \
+                                 intersect, but {reason}"
+                            ));
+                        }
+                    }
+                }
+            }
+            warnings
+        }
+
+        /// Find the boundary values of each group in interfaces mode whose function is
+        /// `name`, from the raw field in `slot` of `model`. Write them into `boundaries`.
+        fn interface_values(
+            &self,
+            name: &str,
+            slot: usize,
+            model: &ModelSnapshot,
+            boundaries: &mut BoundaryValues,
+        ) -> Result<(), ModelError> {
+            let Some(Some(feature)) = model.features.get(slot) else {
+                return Ok(());
+            };
+            let groups = self.definition.history().groups.iter();
+            for group in groups.filter(|g| g.function == name && g.mode == GroupMode::Interfaces) {
+                let field = |points: &[[f64; 3]]| -> Vec<f64> {
+                    points.iter().map(|&p| feature.field.value(p)).collect()
+                };
+                let found = interface_boundaries(&self.definition, &group.name, &field)?;
+                boundaries.insert(group.name.clone(), found.iter().map(|b| b.value).collect());
+            }
+            Ok(())
         }
 
         /// Evaluate a feature at 3n world values. The result is NaN outside the feature.
@@ -1123,6 +1501,70 @@ mod engine {
                 })
         }
 
+        /// Return the displacement of all faults at 3n world values, in model units.
+        ///
+        /// It is the sum over the faults with a displacement other than 0. A blocked fault
+        /// gives `UnsupportedEvents`, because the sum would not be complete.
+        pub fn evaluate_displacement(&self, points: &[f64]) -> Result<Vec<f64>, ModelError> {
+            let pts = to_points(points, "points")?;
+            let events: Vec<String> = self
+                .order
+                .iter()
+                .filter(|n| self.is_blocked_fault(n))
+                .cloned()
+                .collect();
+            if !events.is_empty() {
+                return Err(ModelError::UnsupportedEvents { events });
+            }
+            if let Some(name) = self
+                .order
+                .iter()
+                .find(|n| self.is_fault(n) && !self.fault_indices.contains_key(*n))
+            {
+                return Err(not_built(name));
+            }
+            let chain = &self.snapshot.chain;
+            self.run(|| {
+                let mut sum = vec![0.0; pts.len()];
+                for (i, fault) in chain.faults.iter().enumerate() {
+                    if fault.displacement != 0.0 {
+                        for (s, d) in sum.iter_mut().zip(chain.displacement(i, &pts)) {
+                            *s += d;
+                        }
+                    }
+                }
+                Ok(sum)
+            })
+        }
+
+        /// Return the displacement of one fault at 3n world values, in model units.
+        ///
+        /// A name that is not a fault of the model gives `UnknownFeature`. A blocked fault
+        /// gives `UnsupportedEvents`. A fault with no field gives `Recipe`.
+        pub fn evaluate_fault_displacement(
+            &self,
+            fault: &str,
+            points: &[f64],
+        ) -> Result<Vec<f64>, ModelError> {
+            if !self.order.iter().any(|n| n == fault) || !self.is_fault(fault) {
+                return Err(ModelError::UnknownFeature {
+                    name: fault.to_string(),
+                });
+            }
+            if self.is_blocked_fault(fault) {
+                return Err(ModelError::UnsupportedEvents {
+                    events: vec![fault.to_string()],
+                });
+            }
+            let index = *self
+                .fault_indices
+                .get(fault)
+                .ok_or_else(|| not_built(fault))?;
+            let pts = to_points(points, fault)?;
+            let chain = &self.snapshot.chain;
+            Ok(self.run(|| chain.displacement(index, &pts)))
+        }
+
         /// Return the unit id for each of 3n world values.
         ///
         /// With no job source, a definition that has events that the engine cannot build
@@ -1135,7 +1577,7 @@ mod engine {
                     return Err(ModelError::UnsupportedEvents { events });
                 }
                 let seeds = group_seeds(&self.definition);
-                let blocked = blocked_foliations(self.recipe(), &seeds);
+                let blocked = blocked_features(self.recipe(), &seeds);
                 let mut features: Vec<String> = Vec::new();
                 for group in &self.definition.history().groups {
                     let name = &group.function;

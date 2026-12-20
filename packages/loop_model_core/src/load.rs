@@ -2,19 +2,18 @@
 
 use crate::definition::{BoundaryValues, Definition};
 use crate::error::ModelError;
-use crate::extents::apply_extents;
-use crate::fault::profile::{Profile, Profile1};
+use crate::extents::{apply_extents, extents_of, link_faults, refresh_faults, steps_of};
 use crate::fault::{BlockSettings, Extension, Fault, FaultChain, GridField};
 use crate::fields_file::{FieldGrid, FieldSupport, SolvedField, SolvedFields};
 use crate::groups::snapshot_groups;
 use crate::history::GroupMode;
-use crate::instructions::blocked_foliations;
+use crate::instructions::{blocked_features, profile_of};
 use crate::mesh::field::FieldEval;
 use crate::mesh::field::{SupportField, TetraField};
 use crate::mesh::search::Search;
 use crate::model::{Feature, ModelSnapshot};
 use crate::observations::interface_boundaries;
-use crate::recipe::{self, FaultEntry, FunctionSpec, Recipe};
+use crate::recipe::{self, Recipe};
 use loop_common_core::bbox::BoundingBox;
 use loop_common_core::grid::StructuredGrid3D;
 use loop_common_core::mesh::{Order, Orientation, TetraSupport};
@@ -210,6 +209,8 @@ pub(crate) struct Loaded {
     pub model: ModelSnapshot,
     /// The index in `ModelSnapshot::features` of each built feature.
     pub indices: HashMap<String, usize>,
+    /// The index in `ModelSnapshot::chain` of each built fault.
+    pub fault_indices: HashMap<String, usize>,
 }
 
 /// Make the model with no feature.
@@ -231,88 +232,6 @@ pub(crate) fn empty_model(recipe: &Recipe) -> Result<ModelSnapshot, ModelError> 
         bounds: BoundingBox::new(b.origin, b.maximum)?,
         basement: None,
     })
-}
-
-/// A cubic part of a built-in profile.
-fn cubic(w: [f64; 4], lim: [f64; 2], min: f64, max: f64, points: [(f64, f64); 2]) -> Profile1 {
-    Profile1::Cubic {
-        w,
-        lim,
-        min,
-        max,
-        value_points: points.to_vec(),
-    }
-}
-
-/// The profile `BaseFault` (`three` is false) or `BaseFault3D` (`three` is true) of the Python code.
-fn base_profile(three: bool) -> Profile {
-    let (a, b) = (
-        [
-            1.9999999999998892,
-            -2.999999999999839,
-            -2.8257447813134585e-16,
-            0.9999999999999727,
-        ],
-        [
-            1.9999999999998892,
-            2.999999999999839,
-            -2.8257447813134585e-16,
-            -0.9999999999999727,
-        ],
-    );
-    let (pos_lim, neg_lim) = if three {
-        ([-1.0, 1.0], [-1.0, 1.0])
-    } else {
-        ([0.0, 1.0], [-1.0, 0.0])
-    };
-    let (pos_max, neg_min) = if three {
-        (1.0, -1.0)
-    } else {
-        (999999.0, -99999.0)
-    };
-    let positive = cubic(a, pos_lim, -99999.0, pos_max, [(0.0, 1.0), (1.0, 0.0)]);
-    let negative = cubic(b, neg_lim, neg_min, 999999.0, [(0.0, -1.0), (-1.0, 0.0)]);
-    Profile {
-        scale: 0.5,
-        gx: Profile1::Composite {
-            positive: Box::new(positive),
-            negative: Box::new(negative),
-        },
-        gy: if three {
-            Profile1::SmoothPeak
-        } else {
-            Profile1::Ones
-        },
-        gz: Profile1::SmoothPeak,
-    }
-}
-
-/// Make a profile part from a function entry. A cubic with constraints is not supported.
-fn part(f: &FunctionSpec) -> Option<Profile1> {
-    Some(match f {
-        FunctionSpec::Ones(_) => Profile1::Ones,
-        FunctionSpec::Zeros(_) => Profile1::Zeros,
-        FunctionSpec::SmoothPeak(_) => Profile1::SmoothPeak,
-        FunctionSpec::Cubic(_) => return None,
-        FunctionSpec::Composite(c) => Profile1::Composite {
-            positive: Box::new(part(&c.positive)?),
-            negative: Box::new(part(&c.negative)?),
-        },
-    })
-}
-
-/// Make the profile of a fault entry, or `None` if the load cannot make it.
-fn profile_of(entry: &FaultEntry) -> Option<Profile> {
-    match entry.profile.as_ref() {
-        None | Some(recipe::Profile::BaseFault(_)) => Some(base_profile(false)),
-        Some(recipe::Profile::BaseFault3D(_)) => Some(base_profile(true)),
-        Some(recipe::Profile::Displacement(d)) => Some(Profile {
-            scale: d.scale,
-            gx: part(&d.gx)?,
-            gy: part(&d.gy)?,
-            gz: part(&d.gz)?,
-        }),
-    }
 }
 
 /// Make a field on a grid from the values of a solved field.
@@ -573,7 +492,7 @@ fn none<T>(list: &Option<Vec<T>>) -> bool {
 /// Make the model of the solved fields. `order` is the build order of the recipe.
 ///
 /// The load makes a fault that has no cutter, region, fault, abut or splay, with a profile
-/// that it can make, and a foliation that is not blocked (see `blocked_foliations`). A fault
+/// that it can make, and a foliation that is not blocked (see `blocked_features`). A fault
 /// needs structured grids. A foliation can have a structured grid or a tetrahedral mesh.
 ///
 /// The load then applies the cuts and base restrictions of the unconformities to the
@@ -600,67 +519,92 @@ pub(crate) fn model_from_fields(
         .flatten()
         .map(|f| (f.name(), f))
         .collect();
-    let blocked = blocked_foliations(recipe, &std::collections::BTreeSet::new());
+    let blocked = blocked_features(recipe, &std::collections::BTreeSet::new());
     let mut indices = HashMap::new();
+    let mut fault_indices = HashMap::new();
     model.features = vec![None; order.len()];
-    for (index, name) in order.iter().enumerate() {
-        let Some(entry) = entries.get(name.as_str()) else {
-            continue;
-        };
-        let built = match entry {
-            recipe::Feature::Fault(e) => {
-                let members: Option<Vec<GridField>> = (0..3)
-                    .map(|k| field(&format!("{name}__{k}")).and_then(|f| grid_field(f, frame)))
-                    .collect();
-                let simple = none(&e.cut_by)
-                    && none(&e.regions)
-                    && none(&e.faults)
-                    && none(&e.abuts)
-                    && none(&e.splays);
-                match (simple, profile_of(e), members) {
-                    (true, Some(profile), Some(m)) if m.len() == 3 => {
-                        let mut it = m.into_iter();
-                        let (Some(a), Some(b), Some(c)) = (it.next(), it.next(), it.next()) else {
-                            continue;
-                        };
-                        let feature = Feature {
-                            name: name.clone(),
-                            field: SupportField::Grid(a.clone()),
-                            order: Vec::new(),
-                            regions: Vec::new(),
-                        };
-                        model.chain.faults.push(Arc::new(Fault {
-                            frame: [a, b, c],
-                            cutters: Vec::new(),
-                            regions: [Vec::new(), Vec::new(), Vec::new()],
-                            profile,
-                            displacement: e.displacement,
-                            steps: e
-                                .steps
-                                .and_then(|s| usize::try_from(s).ok())
-                                .filter(|&s| s >= 1)
-                                .unwrap_or(10),
-                        }));
-                        Some(feature)
-                    }
-                    _ => None,
-                }
+    // The build order puts the faults of a foliation first. The cut source of a fault can
+    // come after the fault: the build order has no edge from a feature to its own cut source,
+    // and a group function of the history is a late feature. Thus the pass repeats until it
+    // loads no more features.
+    loop {
+        let loaded = indices.len();
+        for (index, name) in order.iter().enumerate() {
+            if indices.contains_key(name) {
+                continue;
             }
-            recipe::Feature::Foliation(_) if !blocked.contains(name) => field(name)
-                .map(|f| support_field(f, frame))
-                .transpose()?
-                .flatten()
-                .map(|field| Feature {
+            let entry = entries.get(name.as_str()).copied();
+            if let Some(recipe::Feature::Fault(e)) = entry {
+                let simple =
+                    none(&e.regions) && none(&e.faults) && none(&e.abuts) && none(&e.splays);
+                // A cut source must be loaded, else the fault stays stale.
+                let sources_loaded = extents_of(recipe, name)
+                    .iter()
+                    .all(|x| indices.contains_key(&x.source));
+                if blocked.contains(name) || !simple || !sources_loaded {
+                    continue;
+                }
+                let grid =
+                    |k: usize| field(&format!("{name}__{k}")).and_then(|f| grid_field(f, frame));
+                let (Some(a), Some(b)) = (grid(0), grid(1)) else {
+                    continue;
+                };
+                // A missing third field is a zero field on the grid of the first.
+                let c = match field(&format!("{name}__2")) {
+                    None => GridField {
+                        values: vec![0.0; a.values.len()],
+                        ..a.clone()
+                    },
+                    Some(f) => match grid_field(f, frame) {
+                        Some(c) => c,
+                        None => continue,
+                    },
+                };
+                let profile = profile_of(e)?;
+                let feature = Feature {
+                    name: name.clone(),
+                    field: SupportField::Grid(a.clone()),
+                    order: Vec::new(),
+                    regions: Vec::new(),
+                };
+                fault_indices.insert(name.clone(), model.chain.faults.len());
+                model.chain.faults.push(Arc::new(Fault {
+                    frame: [a, b, c],
+                    cutters: Vec::new(),
+                    regions: [Vec::new(), Vec::new(), Vec::new()],
+                    profile,
+                    displacement: e.displacement,
+                    steps: steps_of(e),
+                }));
+                model.features[index] = Some(Arc::new(feature));
+                indices.insert(name.clone(), index);
+            } else if let Some(recipe::Feature::Foliation(e)) = entry {
+                let faults_loaded = e
+                    .faults
+                    .iter()
+                    .flatten()
+                    .all(|n| fault_indices.contains_key(n));
+                if blocked.contains(name) || !faults_loaded {
+                    continue;
+                }
+                let Some(field) = field(name)
+                    .map(|f| support_field(f, frame))
+                    .transpose()?
+                    .flatten()
+                else {
+                    continue;
+                };
+                model.features[index] = Some(Arc::new(Feature {
                     name: name.clone(),
                     field,
                     order: Vec::new(),
                     regions: Vec::new(),
-                }),
-            _ => None,
-        };
-        if let Some(feature) = built {
-            model.features[index] = Some(Arc::new(feature));
-            indices.insert(name.clone(), index);
+                }));
+                indices.insert(name.clone(), index);
+            }
+        }
+        if indices.len() == loaded {
+            break;
         }
     }
     // The boundaries of the groups. The raw fields have no region yet.
@@ -689,13 +633,21 @@ pub(crate) fn model_from_fields(
             }
         }
     }
-    for name in apply_extents(&def.recipe_with(&values), &blocked, &indices, &mut model) {
+    let recipe = def.recipe_with(&values);
+    let fault_names: Vec<String> = fault_indices.keys().cloned().collect();
+    link_faults(&recipe, &indices, &fault_indices, &mut model);
+    refresh_faults(&recipe, &fault_names, &indices, &fault_indices, &mut model)?;
+    for name in apply_extents(&recipe, &blocked, &indices, &mut model) {
         indices.remove(&name);
     }
     // `indices` has only the features that have a field.
     model.groups = Arc::new(snapshot_groups(def.history(), &values, &indices));
     model.basement = def.history().basement.as_ref().map(|u| u.id);
-    Ok(Loaded { model, indices })
+    Ok(Loaded {
+        model,
+        indices,
+        fault_indices,
+    })
 }
 
 #[cfg(test)]
@@ -794,6 +746,66 @@ model:
         let values = nodes.iter().map(|p| p[2]).collect();
         let loaded = load(FieldSupport::P2 { support_json }, values).expect("load");
         check_z(&loaded);
+    }
+
+    /// Load a fault `f` and a foliation `a` with `f` in its faults. The fault event is after
+    /// the group of `a`, so the history gives `f` to `a`. The file has the fields `names` on
+    /// a grid of 3 x 3 x 3 nodes.
+    fn load_fault(names: &[&str]) -> Loaded {
+        let def = definition(
+            r#"
+schema: LoopStructural.GeologicalModelRecipe
+version: 3
+model:
+  bounding_box: {origin: [0, 10, 20], maximum: [2, 14, 26], nsteps: [3, 3, 3]}
+  features:
+    - {kind: fault, name: f, displacement: 2.0}
+    - {kind: foliation, name: a}
+  history:
+    - {kind: unit, name: low, id: 1, group: {name: ga, feature: a}}
+    - {kind: fault, feature: f, acts_on: [ga]}
+"#,
+        );
+        let fields = SolvedFields {
+            fields: names
+                .iter()
+                .map(|n| SolvedField {
+                    name: (*n).to_string(),
+                    support: FieldSupport::Grid(tet_grid([3, 3, 3])),
+                    values: vec![1.0; 27],
+                })
+                .collect(),
+        };
+        let order = ["f".to_string(), "a".to_string()];
+        model_from_fields(&def, &order, &fields).expect("load")
+    }
+
+    #[test]
+    fn a_fault_with_three_fields_is_loaded() {
+        let loaded = load_fault(&["f__0", "f__1", "f__2", "a"]);
+        assert_eq!(loaded.fault_indices, HashMap::from([("f".to_string(), 0)]));
+        assert_eq!(loaded.indices.len(), 2);
+        let fault = &loaded.model.chain.faults[0];
+        assert!((fault.frame[2].values[0] - 1.0).abs() < 1e-12);
+        assert_eq!(fault.displacement, 2.0);
+        assert_eq!(fault.steps, 10);
+        let a = loaded.model.features[1].as_ref().expect("a");
+        assert_eq!(a.order, [0]);
+    }
+
+    #[test]
+    fn a_fault_with_no_third_field_gets_a_zero_field() {
+        let loaded = load_fault(&["f__0", "f__1", "a"]);
+        let fault = &loaded.model.chain.faults[0];
+        assert_eq!(fault.frame[2].values, vec![0.0; 27]);
+        assert!(loaded.indices.contains_key("f"));
+    }
+
+    #[test]
+    fn a_fault_with_a_missing_field_is_not_loaded_and_its_foliation_stays_stale() {
+        let loaded = load_fault(&["f__0", "a"]);
+        assert!(loaded.fault_indices.is_empty());
+        assert!(loaded.indices.is_empty());
     }
 
     #[test]

@@ -1,7 +1,7 @@
 //! Solve session: a state machine that gives control back often.
 
 use crate::admm::{AdmmOutcome, AdmmState};
-use crate::cg::{CgState, CgStatus};
+use crate::cg::{CgState, CgStatus, check_stop_settings, dot_s, ignored_stop_warning, stop_limit};
 use crate::error::CoreError;
 use crate::field::{Field, FieldData};
 use crate::interpolator::FiniteDifferenceInterpolator;
@@ -54,6 +54,7 @@ impl<S: Scalar> State<S> {
         } else {
             interp.scratch_len()
         };
+        check_stop_settings(s)?;
         let solver = if interp.n_inequality_constraints() > 0 {
             Solver::Admm(AdmmState::new(tracker, interp, s)?)
         } else {
@@ -61,7 +62,8 @@ impl<S: Scalar> State<S> {
             let mut rhs: Vec<S> = tracker.try_zeroed(interp.dof())?;
             interp.write_data_rhs(&mut rhs);
             let diag = interp.try_diagonal(tracker)?;
-            Solver::Cg(CgState::new(tracker, rhs, diag, s.tol, s.max_iter)?)
+            let limit = stop_limit(s, dot_s(&rhs, &rhs).sqrt())?;
+            Solver::Cg(CgState::new(tracker, rhs, diag, limit, s.max_iter)?)
         };
         let mut scratch: Vec<S> = tracker.try_zeroed(scratch_len)?;
         let mut solver = solver;
@@ -104,6 +106,14 @@ impl<S: Scalar> State<S> {
         match self.solver {
             Solver::Cg(cg) => cg.x,
             Solver::Admm(a) => a.x,
+        }
+    }
+
+    /// Return the relative limit of the stop rule. ADMM uses `tol`.
+    fn limit(&self, tol: f64) -> f64 {
+        match &self.solver {
+            Solver::Cg(cg) => cg.limit(),
+            Solver::Admm(_) => tol,
         }
     }
 
@@ -203,7 +213,7 @@ pub struct SolveSession {
     stage: Stage,
     /// Set when the solve has ended: true if it converged.
     done: Option<bool>,
-    /// Tolerance of the solve.
+    /// Relative limit of the stop rule of the solve.
     tol: f64,
     /// Single precision CG: the residual from `x`, computed again in `f64`.
     final_residual: Option<f64>,
@@ -230,15 +240,23 @@ impl SolveSession {
             Precision::F64 => Inner::F64(State::new(interp, &mut tracker, s, x0)?),
             Precision::F32 => Inner::F32(State::new(interp, &mut tracker, s, x0)?),
         };
+        let limit = match &inner {
+            Inner::F64(st) => st.limit(s.tol),
+            Inner::F32(st) => st.limit(s.tol),
+        };
+        let mut notes = Vec::new();
+        if problem.interpolator().n_inequality_constraints() > 0 {
+            notes.extend(ignored_stop_warning(s));
+        }
         Ok(Self {
             problem,
             inner,
             tracker,
             stage: Stage::Setup,
             done: None,
-            tol: s.tol,
+            tol: limit,
             final_residual: None,
-            notes: Vec::new(),
+            notes,
             failed: None,
             #[cfg(test)]
             inject_finalize_error: None,

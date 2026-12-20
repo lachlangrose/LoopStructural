@@ -34,6 +34,10 @@ pub mod setting {
     pub const CONSTANT_NORM: &str = "constant_norm";
     /// Number of iterations for the constant norm: Int.
     pub const CONSTANT_NORM_ITERATIONS: &str = "constant_norm_iterations";
+    /// Relative tolerance of the solver: Float.
+    pub const RTOL: &str = "rtol";
+    /// Absolute tolerance of the solver: Float.
+    pub const ATOL: &str = "atol";
 }
 
 /// What a method can do.

@@ -65,7 +65,7 @@ fn finite(values: &[f64]) -> bool {
 }
 
 /// Make the data tables of a feature, in the local frame, in the row order of `data`. All
-/// gradient rows become normal rows. Also return the number of excluded data rows: rows that
+/// gradient rows become normal rows. See [`data_tables_with`]. Also return the number of excluded data rows: rows that
 /// are not finite, have a short vector or have a weight of 0. A row with a weight of 0 stays
 /// in its table, but no selection takes it.
 ///
@@ -75,6 +75,17 @@ pub(crate) fn data_tables(
     feature: &str,
     data: &PreparedData,
     frame: Option<&RigidTransform>,
+) -> Result<(Data, usize), ModelError> {
+    data_tables_with(feature, data, frame, false)
+}
+
+/// Make the data tables as [`data_tables`] does. If `gradient_table`, a row with a gradient
+/// goes to the gradient table and a row with a normal goes to the normal table (a fault).
+pub(crate) fn data_tables_with(
+    feature: &str,
+    data: &PreparedData,
+    frame: Option<&RigidTransform>,
+    gradient_table: bool,
 ) -> Result<(Data, usize), ModelError> {
     let column = |name: &str| -> &[f64] {
         data.columns
@@ -138,8 +149,18 @@ pub(crate) fn data_tables(
             Ok(Some([x, y, z, vx, vy, vz, weight(i)]))
         })
     };
-    // The gradient of a row replaces its normal.
-    let normal = vectors(&|i| vector(g, i).or_else(|| vector(n, i)))?;
+    // The gradient of a row replaces its normal, unless the gradient has its own table.
+    let (normal, gradient) = if gradient_table {
+        let normal = vectors(&|i| vector(n, i))?;
+        (normal, vectors(&|i| vector(g, i))?)
+    } else {
+        let normal = vectors(&|i| vector(g, i).or_else(|| vector(n, i)))?;
+        let gradient = Table {
+            cols: 7,
+            values: Vec::new(),
+        };
+        (normal, gradient)
+    };
     let tangent = vectors(&|i| vector(t, i))?;
 
     // The local position of a row of an inequality family.
@@ -181,10 +202,7 @@ pub(crate) fn data_tables(
 
     let tables = Data {
         value,
-        gradient: Table {
-            cols: 7,
-            values: Vec::new(),
-        },
+        gradient,
         normal,
         tangent,
         interface,

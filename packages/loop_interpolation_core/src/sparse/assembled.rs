@@ -2,7 +2,7 @@
 
 use super::{CoreError, Precision, Settings, SolveReport, SparseProblem, jacobi};
 use crate::PAR_MIN_LEN;
-use crate::cg::conjugate_gradient_preconditioned;
+use crate::cg::{conjugate_gradient_preconditioned, stop_limit};
 use crate::par::*;
 
 pub(crate) struct AssembledNormal {
@@ -118,6 +118,9 @@ impl SparseProblem {
         }
         let (normal, assembly_bytes) = AssembledNormal::from_problem(&self);
         let peak_bytes = assembly_bytes.max(normal.bytes() + (self.dof * 8 * 4) as u64);
+        // The stop rule of `solve`: `rtol` and `atol` apply when they are given.
+        let b_norm = normal.rhs.iter().map(|v| v * v).sum::<f64>().sqrt();
+        let limit = stop_limit(settings, b_norm)?;
         let start = self.start.take();
         let warnings = std::mem::take(&mut self.warnings);
         drop(self);
@@ -128,7 +131,7 @@ impl SparseProblem {
             &normal.rhs,
             start,
             settings.max_iter,
-            settings.tol,
+            limit,
         );
         let report = SolveReport {
             converged: cg.converged,

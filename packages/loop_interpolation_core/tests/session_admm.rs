@@ -247,6 +247,8 @@ fn settings_has_only_the_d8_fields() {
         inner_tol: 1e-6,
         admm_abs_tol: 1e-4,
         admm_rel_tol: 1e-3,
+        rtol: None,
+        atol: None,
     };
     assert_eq!(s.max_iter, 5000);
 }
