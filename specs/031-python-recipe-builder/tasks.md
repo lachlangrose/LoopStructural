@@ -41,7 +41,7 @@
 
 ## Phase 1: Setup
 
-- [ ] T001 [Setup] [M] Change the engine package to the mixed maturin layout with a builder stub (S1, D1, OP1).
+- [x] T001 [Setup] [M] Change the engine package to the mixed maturin layout with a builder stub (S1, D1, OP1).
   - Files: `packages/loop_model_core_py/pyproject.toml`, `packages/loop_model_core_py/loop_model_core.pyi`, `packages/loop_model_core_py/python/loop_model_core/loop_model_core.pyi`, `packages/loop_model_core_py/python/loop_model_core/__init__.py`, `packages/loop_model_core_py/python/loop_model_core/py.typed`, `packages/loop_model_core_py/python/loop_model_core/builder.py`, `tests/native/test_recipe_builder.py`
   - Needs: none
   - Wave: 1
@@ -65,7 +65,7 @@
     old name is an attribute, `loop_model_core.Model is loop_model_core.loop_model_core.Model`,
     and that `RecipeBuilder` and `FeatureHandle` are exported. No Rust change.
 
-- [ ] T002 [Setup] [S] Move the examples into `examples/v1/` with no content change (FR-015, SC-005, D10).
+- [x] T002 [Setup] [S] Move the examples into `examples/v1/` with no content change (FR-015, SC-005, D10).
   - Files: `examples/`
   - Needs: none
   - Wave: 1
@@ -76,7 +76,7 @@
     examples/v1/README.rst` (make `examples/v1` first). Change no file content. Do not edit
     any other file: the path updates are T006, T007 and T008.
 
-- [ ] T003 [P] [Setup] [M] CI jobs and the `docs_built` marker (SC-001, SC-002, SC-004, SC-006, SC-007, D13).
+- [x] T003 [P] [Setup] [M] CI jobs and the `docs_built` marker (SC-001, SC-002, SC-004, SC-006, SC-007, D13).
   - Files: `.github/workflows/model-golden.yml`, `.github/workflows/documentation.yml`, `pyproject.toml`
   - Needs: none
   - Wave: 1
