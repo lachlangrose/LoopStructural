@@ -134,7 +134,10 @@ pyvista.BUILDING_GALLERY = True
 
 sphinx_gallery_conf = {
     "examples_dirs": ["../../examples/v1", "../../examples/v2"],
-    "gallery_dirs": ["_auto_examples", "_auto_examples_v2"],  # path to where to save gallery generated output
+    "gallery_dirs": [
+        "_auto_examples",
+        "_auto_examples_v2",
+    ],  # path to where to save gallery generated output
     "image_scrapers": ("matplotlib", "pyvista"),
     "within_subsection_order": ExampleTitleSortKey,
     "reference_url": {"LoopStructural": None},
