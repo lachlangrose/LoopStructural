@@ -37,7 +37,13 @@
     },
     {
       "wave": 6,
-      "base": "048d7e03"
+      "base": "048d7e03",
+      "commit": "12b5a300",
+      "review": "pass (2 minor)"
+    },
+    {
+      "wave": 7,
+      "base": "12b5a300"
     }
   ],
   "runs": {
@@ -227,10 +233,15 @@
         "result": "pass"
       }
     ],
-    "T031": []
+    "T031": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ]
   },
   "findings": {
-    "found": 11,
+    "found": 13,
     "rejected": 0,
     "dropped": 0,
     "fixed": 0,
@@ -245,7 +256,9 @@
       "no test covers an erode on the older of two groups after the T009 test change (T011)",
       "builder.py: a unit name equal to a feature or event name is not checked; the loader reports it (T011)",
       "test_sc004_one_million_rows compares two models from the same to_dict; does not check the row count (T014)",
-      "fold frames, folded fold frames and domain faults get no automatic faults list (OP2 names foliations only) (T016)"
+      "fold frames, folded fold frames and domain faults get no automatic faults list (OP2 names foliations only) (T016)",
+      "T017: domain-fault test last assert {below,above} <= {0..3} cannot fail",
+      "T017: plan.md states the abutting-fault xfail cause as fact; the test reason hedges it"
     ]
   }
 }

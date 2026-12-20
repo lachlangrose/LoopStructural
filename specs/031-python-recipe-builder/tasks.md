@@ -557,7 +557,7 @@
     to `**settings`). OP9: copy the settings that differ from the engine defaults from
     `tests/model_golden/cases/<case id>/recipe.yaml` and list them.
 
-- [ ] T031 [US3] [M] Compare the twins of the golden examples with the references (SC-001, D14, OP6).
+- [x] T031 [US3] [M] Compare the twins of the golden examples with the references (SC-001, D14, OP6).
   - Files: `tests/native/test_builder_examples_golden.py`
   - Needs: T005, T024, T025, T027, T028, T029, T030
   - Wave: 7
@@ -565,7 +565,7 @@
     tests/native/test_builder_examples_golden.py` passes (run it in the background).
   - Context: One test per golden example case with a twin: all `EXAMPLE_CASES` of
     `tests/model_golden/cases.py` but `ex_fault_4_minor_axis_3` and `ex_fault_4_minor_axis_6`
-    (24 cases), each `@pytest.mark.golden_slow`. Run the twin with `runpy.run_path` (env
+    (23 cases; the task first said 24 by mistake), each `@pytest.mark.golden_slow`. Run the twin with `runpy.run_path` (env
     `MPLBACKEND=Agg`, `PYVISTA_OFF_SCREEN=true`, working folder a `tmp_path`), take
     `golden_models[case_id]`, assert `compare_to_reference(model, case_id, ids=case_id not in
     _NO_IDS) == []`. `_NO_IDS = {"ex_basic_6_unconformities_and_faults",
