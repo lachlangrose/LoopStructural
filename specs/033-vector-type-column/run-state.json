@@ -46,7 +46,7 @@
     },
     {
       "wave": 6,
-      "base": null
+      "base": "b1db9823"
     }
   ],
   "runs": {
@@ -142,6 +142,18 @@
       {
         "model": "sonnet",
         "result": "pass (blocked_recipe rows by header)"
+      }
+    ],
+    "T015": [
+      {
+        "model": "sonnet",
+        "result": "pass (test_scenario_3 of T014 corrected by orchestrator: flat field meets a tangent exactly)"
+      }
+    ],
+    "T016": [
+      {
+        "model": "sonnet",
+        "result": "pass"
       }
     ]
   },

@@ -312,7 +312,7 @@
     import and export with `Model` (a `UserWarning` for tangent rows) and with the builder.
     numpy only, numpy docstrings, type hints.
 
-- [ ] T015 [US4] [M] Add the builder setters, `import_orientations` and the column check (D7; FR-013, FR-014, FR-017; OP7).
+- [x] T015 [US4] [M] Add the builder setters, `import_orientations` and the column check (D7; FR-013, FR-014, FR-017; OP7).
   - Files: `packages/loop_model_core_py/python/loop_model_core/_builder_table.py`, `packages/loop_model_core_py/python/loop_model_core/builder.py`, `packages/loop_model_core_py/README.md`
   - Needs: T009, T014
   - Wave: 6
@@ -334,7 +334,7 @@
 
 ## Phase 6: User story 1 - Fixtures, tests and examples use the new columns (P1)
 
-- [ ] T016 [US1] [M] Migrate the 8 version 3 table fixtures with the command line import (D9; FR-015).
+- [x] T016 [US1] [M] Migrate the 8 version 3 table fixtures with the command line import (D9; FR-015).
   - Files: `packages/loop_model_core/tests/data/faulted_faults/an_crossing_faults/model_data.csv`, `packages/loop_model_core/tests/data/faulted_faults/cutting_faults/model_data.csv`, `packages/loop_model_core/tests/data/folds/an_fold/data.csv`, `packages/loop_model_core/tests/data/folds/ex_fold_1_folded_foliation/data.csv`, `packages/loop_model_core/tests/data/folds/ex_fold_2_refolded_folds/data.csv`, `packages/loop_model_core/tests/data/folds/ex_fold_3_p2_fold/data.csv`, `packages/loop_model_core/tests/data/folds/faulted_fold/model_data.csv`, `packages/loop_model_core_py/tests_data/an_fault_throw/data.csv`
   - Needs: T013
   - Wave: 6
