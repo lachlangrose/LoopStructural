@@ -47,7 +47,9 @@ PALETTE = [
     (188, 189, 34),
     (23, 190, 207),
 ]
-NO_UNIT = {"id": -1, "name": "no unit", "colour": [40, 40, 40, 255]}
+# The viewer needs value-map ids >= 0, so a negative unit id (no unit) gets this id.
+NO_UNIT_ID = 65535
+NO_UNIT_COLOUR = [40, 40, 40, 255]
 
 
 @dataclass
@@ -100,12 +102,15 @@ def _value_map(units: List[dict], ids: np.ndarray) -> List[dict]:
     known = {u["id"] for u in units}
     for value in np.unique(ids):
         if int(value) not in known:
-            out.append({**NO_UNIT, "id": int(value), "name": f"id {int(value)}"})
+            name = "no unit" if int(value) == NO_UNIT_ID else f"id {int(value)}"
+            out.append({"id": int(value), "name": name, "colour": NO_UNIT_COLOUR})
     return out
 
 
-def _block(pack, gid, prefix, origin, maximum, cells, ids, value_map) -> None:
+def _block(pack, gid, prefix, origin, maximum, cells, ids, units) -> None:
     """Add a block model of unit ids (x fastest) to a group."""
+    ids = np.where(np.asarray(ids) < 0, NO_UNIT_ID, ids).astype(np.int32)
+    value_map = _value_map(units, ids)
     origin = np.asarray(origin, dtype=float)
     size = (np.asarray(maximum, dtype=float) - origin) / np.asarray(cells)
     pack.add_block_model(
@@ -120,7 +125,7 @@ def _block(pack, gid, prefix, origin, maximum, cells, ids, value_map) -> None:
                 "buffer": "unit",
                 "association": "cell",
                 "data_type": "integer",
-                "values": np.asarray(ids, dtype=np.int32),
+                "values": ids,
                 "value_map": value_map,
             }
         },
@@ -146,7 +151,7 @@ def add_reference(pack: ModelPack, case_dir: Path, recipe: dict, box) -> List[st
         box[1],
         ids.shape,
         flat,
-        _value_map(reference_units(recipe), flat),
+        reference_units(recipe),
     )
     surfaces_path = case_dir / "surfaces.npz"
     if surfaces_path.exists():
@@ -208,9 +213,7 @@ def add_engine(pack: ModelPack, model, recipe_units: List[dict]) -> None:
     ]
     origin = np.asarray(block["origin"], dtype=float)
     maximum = origin + np.asarray(block["cell_sizes"]) * np.asarray(block["cells"])
-    _block(
-        pack, "engine", "eng", origin, maximum, tuple(block["cells"]), ids, _value_map(units, ids)
-    )
+    _block(pack, "engine", "eng", origin, maximum, tuple(block["cells"]), ids, units)
     pack.add_group("eng-surfaces", "Surfaces", parent="engine")
     surfaces = model.stratigraphic_surfaces()["surfaces"] + model.fault_surfaces()["surfaces"]
     for i, s in enumerate(surfaces):
