@@ -1,22 +1,43 @@
 //! Import and export of orientations: old vector sets, strike and dip, and polarity
 //! become `vx vy vz` and `vector_type`, and the reverse for strike and dip.
 
-use std::path::Path;
+use std::fs::{self, File};
+use std::path::{Path, PathBuf};
 
-use crate::data::{RawTable, VectorType};
+use crate::data::{
+    ANGLE_COLUMNS, CellValue, OLD_VECTOR_COLUMNS, RawColumn, RawTable, VECTOR_COLUMNS, VECTOR_TYPE,
+    VectorType, check_vector_table, read_csv, vector_types,
+};
 use crate::error::ModelError;
+use crate::save::write_csv;
+
+/// The texts that mean "no value" in a number cell (the same as the table reader).
+const MISSING: [&str; 19] = [
+    "", "#N/A", "#N/A N/A", "#NA", "-1.#IND", "-1.#QNAN", "-NaN", "-nan", "1.#IND", "1.#QNAN",
+    "<NA>", "N/A", "NA", "NULL", "NaN", "None", "n/a", "nan", "null",
+];
 
 /// The unit vector of a strike and a dip in degrees. The rule of `prepare_data` before
 /// spec 033: `v = [sin d cos s, -sin d sin s, cos d]`, each component divided by |v|.
-pub fn vector_from_strike_dip(_strike: f64, _dip: f64) -> [f64; 3] {
-    todo!("T007")
+pub fn vector_from_strike_dip(strike: f64, dip: f64) -> [f64; 3] {
+    let (s, d) = (strike.to_radians(), dip.to_radians());
+    let vector = [d.sin() * s.cos(), -d.sin() * s.sin(), d.cos()];
+    let length = vector.iter().map(|c| c * c).sum::<f64>().sqrt();
+    vector.map(|component| component / length)
 }
 
 /// The strike and the dip in degrees of a vector: dip = acos(vz / |v|) (clamped to
 /// [-1, 1]), strike = atan2(-vy, vx) in [0, 360). A zero or NaN vector gives (NaN, NaN).
 /// It is the inverse of `vector_from_strike_dip` for dip in (0, 180).
-pub fn strike_dip_from_vector(_v: [f64; 3]) -> (f64, f64) {
-    todo!("T007")
+pub fn strike_dip_from_vector(v: [f64; 3]) -> (f64, f64) {
+    let length = v.iter().map(|c| c * c).sum::<f64>().sqrt();
+    if length.is_nan() || length == 0.0 {
+        return (f64::NAN, f64::NAN);
+    }
+    let dip = (v[2] / length).clamp(-1.0, 1.0).acos().to_degrees();
+    let strike = (-v[1]).atan2(v[0]).to_degrees().rem_euclid(360.0);
+    // A tiny negative angle can round to 360 in `rem_euclid`.
+    (if strike >= 360.0 { 0.0 } else { strike }, dip)
 }
 
 /// The result of an import.
@@ -31,14 +52,277 @@ pub struct ImportReport {
     pub strike_dip_rows: usize,
 }
 
+/// The number of rows of a table.
+fn row_count(table: &RawTable) -> usize {
+    table.columns.first().map_or(0, |column| match column {
+        RawColumn::Number(values) => values.len(),
+        RawColumn::Value(values) => values.len(),
+    })
+}
+
+/// The error of a cell of the row `row`.
+fn cell_error(file: &str, row: usize, column: &str, reason: String) -> ModelError {
+    ModelError::Data {
+        file: file.into(),
+        line: row as u64 + 2,
+        column: column.into(),
+        reason,
+    }
+}
+
+/// The cell of a column at `row`.
+fn cell_at(column: &RawColumn, row: usize) -> CellValue {
+    match column {
+        RawColumn::Number(values) => match values[row] {
+            v if v.is_nan() => CellValue::Null,
+            v => CellValue::Float(v),
+        },
+        RawColumn::Value(values) => values[row].clone(),
+    }
+}
+
+/// The number of the column `name`, row by row. `None` if the table has no such column.
+/// A text that is not a number is an error.
+fn read_numbers(table: &RawTable, name: &str, file: &str) -> Result<Option<Vec<f64>>, ModelError> {
+    let Some(index) = table.names.iter().position(|n| n == name) else {
+        return Ok(None);
+    };
+    let values = match &table.columns[index] {
+        RawColumn::Number(values) => values.clone(),
+        RawColumn::Value(cells) => cells
+            .iter()
+            .enumerate()
+            .map(|(row, cell)| match cell {
+                CellValue::Null => Ok(f64::NAN),
+                CellValue::Int(v) => Ok(*v as f64),
+                CellValue::Float(v) => Ok(*v),
+                CellValue::Text(text) if MISSING.contains(&text.as_str()) => Ok(f64::NAN),
+                CellValue::Text(text) => text
+                    .parse()
+                    .map_err(|_| cell_error(file, row, name, format!("{text:?} is not a number"))),
+                CellValue::Bool(v) => {
+                    Err(cell_error(file, row, name, format!("{v} is not a number")))
+                }
+            })
+            .collect::<Result<_, _>>()?,
+    };
+    Ok(Some(values))
+}
+
+/// The three components of a set, row by row. `None` if the table has none of the columns.
+fn read_set(
+    table: &RawTable,
+    names: [&str; 3],
+    file: &str,
+) -> Result<Option<[Vec<f64>; 3]>, ModelError> {
+    let mut parts = Vec::with_capacity(3);
+    for name in names {
+        parts.push(read_numbers(table, name, file)?);
+    }
+    if parts.iter().all(Option::is_none) {
+        return Ok(None);
+    }
+    let rows = row_count(table);
+    let [x, y, z]: [Vec<f64>; 3] = parts
+        .into_iter()
+        .map(|part| part.unwrap_or_else(|| vec![f64::NAN; rows]))
+        .collect::<Vec<_>>()
+        .try_into()
+        .unwrap_or_default();
+    Ok(Some([x, y, z]))
+}
+
+/// The vector of a row of a set. `None` if all components are NaN.
+fn set_at(set: &Option<[Vec<f64>; 3]>, row: usize) -> Option<[f64; 3]> {
+    let set = set.as_ref()?;
+    let v = [set[0][row], set[1][row], set[2][row]];
+    v.iter().any(|c| !c.is_nan()).then_some(v)
+}
+
+/// A cell that gives a vector type text: `None` for a null or an empty text.
+fn given_type(cell: CellValue) -> Option<CellValue> {
+    match cell {
+        CellValue::Null => None,
+        CellValue::Text(ref text) if text.is_empty() => None,
+        other => Some(other),
+    }
+}
+
+/// A row of the result of an import.
+struct OutRow {
+    /// The input row that the output row copies.
+    source: usize,
+    /// The vector, or NaN for a row with no vector.
+    vector: [f64; 3],
+    /// The `vector_type` cell.
+    kind: CellValue,
+}
+
 /// Import a table: old vector sets, strike and dip, and polarity become `vx vy vz` and
 /// `vector_type`. `file` names the table in errors.
 pub fn import_orientations(
-    _table: &RawTable,
-    _vector_type: VectorType,
-    _file: &str,
+    table: &RawTable,
+    vector_type: VectorType,
+    file: &str,
 ) -> Result<ImportReport, ModelError> {
-    todo!("T007")
+    let rows = row_count(table);
+    let mut old = Vec::with_capacity(OLD_VECTOR_COLUMNS.len());
+    for (_, names) in OLD_VECTOR_COLUMNS {
+        old.push(read_set(table, names, file)?);
+    }
+    let given = read_set(table, VECTOR_COLUMNS, file)?;
+    let strike = read_numbers(table, ANGLE_COLUMNS[0], file)?;
+    let dip = read_numbers(table, ANGLE_COLUMNS[1], file)?;
+    let polarity = read_numbers(table, ANGLE_COLUMNS[2], file)?;
+    let type_column = table
+        .names
+        .iter()
+        .position(|n| n == VECTOR_TYPE)
+        .map(|i| &table.columns[i]);
+
+    let mut out = Vec::with_capacity(rows);
+    let mut split_rows = 0;
+    let mut flipped_rows = 0;
+    let mut strike_dip_rows = 0;
+    for row in 0..rows {
+        let sign = match polarity.as_ref().map_or(f64::NAN, |p| p[row]) {
+            p if p.is_nan() || p == 1.0 => 1.0,
+            p if p == 0.0 || p == -1.0 => -1.0,
+            p => {
+                return Err(cell_error(
+                    file,
+                    row,
+                    ANGLE_COLUMNS[2],
+                    format!("the polarity {p} is not 1, -1 or 0"),
+                ));
+            }
+        };
+        let angles = match (
+            strike.as_ref().map_or(f64::NAN, |s| s[row]),
+            dip.as_ref().map_or(f64::NAN, |d| d[row]),
+        ) {
+            (s, d) if s.is_nan() && d.is_nan() => None,
+            (_, d) if d.is_nan() => {
+                return Err(cell_error(
+                    file,
+                    row,
+                    ANGLE_COLUMNS[1],
+                    "the row has strike but no dip".into(),
+                ));
+            }
+            (s, _) if s.is_nan() => {
+                return Err(cell_error(
+                    file,
+                    row,
+                    ANGLE_COLUMNS[0],
+                    "the row has dip but no strike".into(),
+                ));
+            }
+            (s, d) => Some((s, d)),
+        };
+
+        // The sets of the row, in the order of the import rule.
+        let mut sets: Vec<([f64; 3], CellValue)> = Vec::new();
+        for ((kind, _), set) in OLD_VECTOR_COLUMNS.iter().zip(&old) {
+            if let Some(v) = set_at(set, row) {
+                sets.push((v.map(|c| c * sign), CellValue::Text(kind.name().into())));
+            }
+        }
+        let own_type = type_column.and_then(|column| given_type(cell_at(column, row)));
+        if let Some(v) = set_at(&given, row) {
+            let kind = own_type
+                .clone()
+                .unwrap_or_else(|| CellValue::Text(VectorType::Normal.name().into()));
+            sets.push((v.map(|c| c * sign), kind));
+        }
+        if let Some((s, d)) = angles {
+            if !sets.is_empty() {
+                return Err(cell_error(
+                    file,
+                    row,
+                    ANGLE_COLUMNS[0],
+                    "the row has a vector and a strike and dip: give one orientation for each row"
+                        .into(),
+                ));
+            }
+            strike_dip_rows += 1;
+            let v = vector_from_strike_dip(s, d);
+            sets.push((
+                v.map(|c| c * sign),
+                CellValue::Text(vector_type.name().into()),
+            ));
+        }
+
+        if sets.len() > 1 {
+            split_rows += 1;
+        }
+        if sets.is_empty() {
+            // A row with no set keeps a type cell that the input gave: the check reports it.
+            out.push(OutRow {
+                source: row,
+                vector: [f64::NAN; 3],
+                kind: own_type.unwrap_or(CellValue::Null),
+            });
+        }
+        for (vector, kind) in sets {
+            if sign < 0.0 {
+                flipped_rows += 1;
+            }
+            out.push(OutRow {
+                source: row,
+                vector,
+                kind,
+            });
+        }
+    }
+
+    let new_columns = |name: &str| -> RawColumn {
+        match VECTOR_COLUMNS.iter().position(|n| *n == name) {
+            Some(i) => RawColumn::Number(out.iter().map(|r| r.vector[i]).collect()),
+            None => RawColumn::Value(out.iter().map(|r| r.kind.clone()).collect()),
+        }
+    };
+    let added: Vec<&str> = VECTOR_COLUMNS.into_iter().chain([VECTOR_TYPE]).collect();
+    let removed = |name: &String| {
+        OLD_VECTOR_COLUMNS
+            .iter()
+            .any(|(_, names)| names.contains(&name.as_str()))
+            || ANGLE_COLUMNS.contains(&name.as_str())
+    };
+    let mut names = Vec::new();
+    let mut columns = Vec::new();
+    for (name, column) in table.names.iter().zip(&table.columns) {
+        if removed(name) {
+            continue;
+        }
+        names.push(name.clone());
+        if added.contains(&name.as_str()) {
+            columns.push(new_columns(name));
+        } else {
+            columns.push(match column {
+                RawColumn::Number(values) => {
+                    RawColumn::Number(out.iter().map(|r| values[r.source]).collect())
+                }
+                RawColumn::Value(cells) => {
+                    RawColumn::Value(out.iter().map(|r| cells[r.source].clone()).collect())
+                }
+            });
+        }
+    }
+    for name in added {
+        if !names.iter().any(|n| n == name) {
+            names.push(name.to_string());
+            columns.push(new_columns(name));
+        }
+    }
+    let result = RawTable { names, columns };
+    check_vector_table(&result, file)?;
+    Ok(ImportReport {
+        table: result,
+        split_rows,
+        flipped_rows,
+        strike_dip_rows,
+    })
 }
 
 /// The result of an export.
@@ -50,22 +334,104 @@ pub struct ExportedTable {
 }
 
 /// Add `strike` and `dip` (degrees) from the vector of each `normal` and `gradient` row.
-pub fn export_orientations(_table: &RawTable, _file: &str) -> Result<ExportedTable, ModelError> {
-    todo!("T007")
+pub fn export_orientations(table: &RawTable, file: &str) -> Result<ExportedTable, ModelError> {
+    check_vector_table(table, file)?;
+    let rows = row_count(table);
+    let set = read_set(table, VECTOR_COLUMNS, file)?;
+    let all_rows: Vec<usize> = (0..rows).collect();
+    let types = vector_types(table, &all_rows)?;
+    let mut strike = Vec::with_capacity(rows);
+    let mut dip = Vec::with_capacity(rows);
+    let mut tangent_rows = 0;
+    for (row, kind) in types.into_iter().enumerate() {
+        let (s, d) = match (kind, set_at(&set, row)) {
+            (VectorType::Tangent, Some(_)) => {
+                tangent_rows += 1;
+                (f64::NAN, f64::NAN)
+            }
+            (_, Some(v)) => strike_dip_from_vector(v),
+            (_, None) => (f64::NAN, f64::NAN),
+        };
+        strike.push(s);
+        dip.push(d);
+    }
+    let mut result = table.clone();
+    result.names.push(ANGLE_COLUMNS[0].into());
+    result.columns.push(RawColumn::Number(strike));
+    result.names.push(ANGLE_COLUMNS[1].into());
+    result.columns.push(RawColumn::Number(dip));
+    Ok(ExportedTable {
+        table: result,
+        tangent_rows,
+    })
+}
+
+/// Write `table` as CSV to `<output>.tmp-<pid>`, then rename it to `output`.
+fn write_table(table: &RawTable, output: &Path) -> Result<(), ModelError> {
+    let mut name = output.as_os_str().to_owned();
+    name.push(format!(".tmp-{}", std::process::id()));
+    let temp = PathBuf::from(name);
+    let fail = |e: std::io::Error| ModelError::Recipe {
+        path: output.display().to_string(),
+        reason: format!("the write failed: {e}"),
+    };
+    let written = File::create(&temp)
+        .and_then(|file| write_csv(file, table))
+        .and_then(|file| file.sync_all())
+        .and_then(|()| fs::rename(&temp, output));
+    if let Err(e) = written {
+        // A temporary file that is not there is not an error.
+        let _ = fs::remove_file(&temp);
+        return Err(fail(e));
+    }
+    Ok(())
 }
 
 /// Import the CSV table `input` and write the CSV table `output`. Returns the notes.
 pub fn import_file(
-    _input: &Path,
-    _output: &Path,
-    _vector_type: VectorType,
+    input: &Path,
+    output: &Path,
+    vector_type: VectorType,
 ) -> Result<Vec<String>, ModelError> {
-    todo!("T007")
+    let table = read_csv(input)?;
+    let report = import_orientations(&table, vector_type, &input.display().to_string())?;
+    write_table(&report.table, output)?;
+    let mut notes = Vec::new();
+    if report.strike_dip_rows > 0 {
+        notes.push(format!(
+            "imported {} strike and dip rows as {}",
+            report.strike_dip_rows,
+            vector_type.name()
+        ));
+    }
+    if report.split_rows > 0 {
+        notes.push(format!(
+            "split {} rows with two or more vector sets into one row for each set",
+            report.split_rows
+        ));
+    }
+    if report.flipped_rows > 0 {
+        notes.push(format!(
+            "applied a polarity of -1 to {} rows",
+            report.flipped_rows
+        ));
+    }
+    Ok(notes)
 }
 
 /// Export the CSV table `input` and write the CSV table `output`. Returns the notes.
-pub fn export_file(_input: &Path, _output: &Path) -> Result<Vec<String>, ModelError> {
-    todo!("T007")
+pub fn export_file(input: &Path, output: &Path) -> Result<Vec<String>, ModelError> {
+    let table = read_csv(input)?;
+    let exported = export_orientations(&table, &input.display().to_string())?;
+    write_table(&exported.table, output)?;
+    let mut notes = Vec::new();
+    if exported.tangent_rows > 0 {
+        notes.push(format!(
+            "{} tangent rows have no strike and dip",
+            exported.tangent_rows
+        ));
+    }
+    Ok(notes)
 }
 
 #[cfg(test)]

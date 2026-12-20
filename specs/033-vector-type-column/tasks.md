@@ -157,7 +157,7 @@
     angles from a fixed LCG, strike [0, 360), dip [0.01, 90], within 1e-9 degrees (strike on
     the circle).
 
-- [ ] T007 [Found] [M] Implement the import and the export in `orientation.rs` (D3; FR-017 to FR-020, SC-006).
+- [x] T007 [Found] [M] Implement the import and the export in `orientation.rs` (D3; FR-017 to FR-020, SC-006).
   - Files: `packages/loop_model_core/src/orientation.rs`
   - Needs: T004, T005, T006
   - Wave: 4
@@ -173,9 +173,9 @@
     `<output>.tmp-<pid>`, then rename. Note texts in plan D3 (only when n > 0).
 
 - [ ] T008 [P] [Found] [M] Change the test tables in engine source modules to the new columns (D9; FR-015).
-  - Files: `packages/loop_model_core/src/history/resolve.rs`, `packages/loop_model_core/src/instructions/fold.rs`, `packages/loop_model_core/src/instructions/fault.rs`, `packages/loop_model_core/src/observations.rs`
-  - Needs: T004
-  - Wave: 4
+  - Files: `packages/loop_model_core/src/history/resolve.rs`, `packages/loop_model_core/src/instructions/fold.rs`, `packages/loop_model_core/src/instructions/fault.rs`, `packages/loop_model_core/src/observations.rs`, `packages/loop_model_core/src/test_v3.rs`
+  - Needs: T004, T007
+  - Wave: 5
   - Done when: `cargo test --release --lib history::resolve:: instructions::fold::
     instructions::fault:: observations::` passes.
   - Context: Change only test code: version 3 input tables and `prepare_data` input tables
@@ -185,6 +185,11 @@
     `tx ty tz` -> `tangent`. A row with two sets becomes two rows. Never change the
     expected prepared data (`PreparedData` keeps the names `nx..tz`, OP1) and never change
     non-test code (`fault.rs` `infer_normal`, `push_row` read prepared names).
+    Added in the run (2026-12-20): the test helper `src/test_v3.rs` (`fault_source`) gives
+    the version 2 golden cases and the inline fixtures of `tests/data/instructions` to the
+    engine with their old columns. These files must not change (FR-016), so the helper
+    imports their tables with `orientation::import_orientations` (inline) and
+    `orientation::import_file` (CSV, written to a temporary folder).
 
 - [ ] T009 [P] [Found] [M] Add the Python bindings `Model.import_orientations`, `Model.export_orientations` and `_check_table_columns` (D6; FR-012, FR-013, FR-017, FR-020; OP5).
   - Files: `packages/loop_model_core_py/src/model.rs`, `packages/loop_model_core_py/src/values.rs`, `packages/loop_model_core_py/src/lib.rs`, `packages/loop_model_core_py/python/loop_model_core/loop_model_core.pyi`, `packages/loop_model_core_py/python/loop_model_core/__init__.py`
@@ -514,8 +519,8 @@
 | 1 | T001, T002 | 0 | 2 |
 | 2 | T003, T010, T012, T014 | 0 | 4 |
 | 3 | T004, T005, T006 | 0 | 3 |
-| 4 | T007, T008 | 0 | 2 |
-| 5 | T009, T011, T013 | 0 | 3 |
+| 4 | T007 | 0 | 1 |
+| 5 | T008, T009, T011, T013 | 0 | 4 |
 | 6 | T015, T016 | 0 | 2 |
 | 7 | T017, T018, T019, T020, T021, T022, T023, T024 | 0 | 8 |
 | 8 | T025 | 0 | 1 |

@@ -19,7 +19,13 @@
     },
     {
       "wave": 3,
-      "base": "860a2fa6"
+      "base": "860a2fa6",
+      "commit": "3a47b0eb",
+      "review": "pass"
+    },
+    {
+      "wave": 4,
+      "base": "3a47b0eb"
     }
   ],
   "runs": {
@@ -76,17 +82,31 @@
         "model": "sonnet",
         "result": "pass"
       }
+    ],
+    "T007": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T008": [
+      {
+        "model": "sonnet",
+        "result": "blocked: test_v3.rs not in Files (moved to wave 5)"
+      }
     ]
   },
   "findings": {
-    "found": 4,
+    "found": 7,
     "rejected": 0,
-    "dropped": 1,
+    "dropped": 2,
     "fixed": 1,
     "open_minor": [
       "W1: vector_columns.rs does not assert that it found 36 cases (compare mode still reports missing keys)",
       "W2: test_sc005 _equal treats NaN and None as different (risk for text columns outside the setter columns)",
-      "W2: data.rs prepare_data_polarity_is_all_one passes on the base code (regression guard only)"
+      "W2: data.rs prepare_data_polarity_is_all_one passes on the base code (regression guard only)",
+      "W3: no Rust test of an old column in a unit or feature table (check_tables loop); T019 adds the edit test",
+      "W3: orientation test export_gives_angles_only_for_a_long_normal checks only the dips"
     ]
   }
 }

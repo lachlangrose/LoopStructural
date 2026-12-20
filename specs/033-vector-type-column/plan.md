@@ -42,6 +42,10 @@ Answered 2026-12-20 by the managing session with the recommended defaults
 - OP1 to OP10: the defaults as written in "Open points".
 - The spec cascade of OP1, OP2 and OP4 is applied to `spec.md` (FR-012,
   FR-017, the Decisions, story 3 scenario 5).
+- Run decision (orchestrator, 2026-12-20): T008 also changes the test helper
+  `src/test_v3.rs`. It imports the old columns of the version 2 golden cases and the
+  inline fixtures of `tests/data/instructions` with the `orientation` module, because
+  these files do not change (FR-016).
 
 ## Summary
 
