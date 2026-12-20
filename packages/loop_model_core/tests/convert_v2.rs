@@ -1404,7 +1404,7 @@ fn vectors_row_with_two_sets_gives_two_rows_in_the_order_of_the_types() {
     assert_eq!(row_vector(&found[1]), [0.4, 0.5, 0.6]);
     assert_eq!(row_vector(&found[2]), [0.1, 0.2, 0.3]);
     for row in &found {
-        assert_eq!(cell(row, "Y"), "1.0");
+        assert_eq!(cell(row, "Y").parse::<f64>().ok(), Some(1.0));
         assert_eq!(cell(row, "feature_name"), cell(&found[0], "feature_name"));
     }
     // The rows are next to each other.
