@@ -25,7 +25,13 @@
     },
     {
       "wave": 3,
-      "base": "ee678849"
+      "base": "ee678849",
+      "commit": "94fe6651",
+      "fix_commit": "58ed0e43",
+      "review": "pass (second round)"
+    },
+    {
+      "wave": 4
     }
   ],
   "runs": {
@@ -79,10 +85,10 @@
     ]
   },
   "findings": {
-    "found": 4,
+    "found": 5,
     "rejected": 0,
     "dropped": 0,
-    "fixed": 2,
+    "fixed": 3,
     "open_minor": [
       "W3-3 intrusion_load: no tests for non-finite shape value or centre, or row weight w carried (T004)",
       "W3-4 intrusion.rs: report misfit compared at 1e-6 with evaluate_feature; T008 must compute it from the stored field at the row points (T007)"

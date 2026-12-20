@@ -21,7 +21,7 @@ point, except OP6 (stage S6 waits for spec 031).
 | OP2 | The frame coordinates 1 and 2. The host gives only coordinate 0. | Coordinates 1 and 2 are straight distances along the frame directions at the shape centre (D4). The thin direction follows the host (curved); the plan directions do not. | D4 |
 | OP3 | The host field at the intrusion grid nodes when the faults of the host and of the intrusion differ. | Evaluate the host field with its own restore order at the node position, as for an orthogonal reference of a frame. Correct when the same younger faults act on both (the usual case). | D4 |
 | OP4 | The default weights (screening and the 3 anisotropy weights). | Start values `screening = 0.05`, `anisotropy = [0.1, 1.0, 1.0]` (across, along strike, along width). Stage S5 measures them on the synthetic cases and records the result in `measurements.md`; the code default is the measured value. | D6, FR-019 |
-| OP5 | The intrusion unit has a value only where `f <= 0`. | The intrusion feature gets a cut by itself (`keep: below`, `value: 0`). If the cut slot code rejects a cut by its own feature, add `top_closed: bool` to `Group` instead and close the top boundary at 0. | D7 |
+| OP5 | The intrusion unit has a value only where `f <= 0`. | (Answered: the second form, `top_closed`; see "Answers".) The intrusion feature gets a cut by itself (`keep: below`, `value: 0`). If the cut slot code rejects a cut by its own feature, add `top_closed: bool` to `Group` instead and close the top boundary at 0. | D7 |
 | OP6 | The file of the spec 031 builder and the v2 gallery folder. | Use the files that spec 031 makes. Stage S6 starts after spec 031 is built. | S6 |
 | OP7 | The bounds of the `inside` and `outside` inequality rows. The engine rejects an infinite bound (spec 017 D3). | `inside`: `[-D, 0]`; `outside`: `[0, D]`; `D` is the diagonal of the bounding box. | D3 |
 
@@ -367,8 +367,9 @@ In `history/resolve.rs`:
   function does (FR-011).
 - The intrusion makes a `Group { name, feature: Some(i), ids: [id],
   boundaries: [f64::NEG_INFINITY, 0.0], path }`, placed at `pos` in the
-  group order. The feature gets a cut by itself `keep: Below, value: 0`
-  (OP5), so the unit has a value only inside.
+  group order, with `top_closed: true` (OP5 answer, see "Answers"): the
+  unit lookup gives the intrusion id only where `f <= 0`. The feature gets no
+  cut by itself, so it has a value at each point of the box.
 - Domain fault lists: an intrusion name already resolves as an older event
   (spec 026). The intrusion group gets the path of `pos`.
 
