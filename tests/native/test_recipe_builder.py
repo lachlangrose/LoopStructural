@@ -783,7 +783,10 @@ def test_units_mapping_loads_in_the_engine_with_unconformities() -> None:
         "lower", units=[{"name": "L1", "thickness": 10.0}, {"name": "L2", "thickness": 10.0}]
     )
     b.add_foliation("upper", units=[{"name": "U1", "thickness": 10.0}, "U2"])
-    b.add_unconformity(lower, 5.0)
+    assert lower.name == "lower"
+    # Two adjacent groups need a contact between them (the engine joins units
+    # with no contact into one group), so the erode is on the upper group.
+    b.add_unconformity("upper", 5.0)
     b.add_onlap_unconformity("upper", 15.0)
     b.check()
     lm.Model.from_dict(b.to_dict())
@@ -1688,3 +1691,74 @@ def test_fold_domain_and_abutting_mapping_loads_in_the_engine_with_no_solve() ->
     } <= kinds
     b.check()
     assert isinstance(lm.Model.from_dict(recipe), lm.Model)
+
+
+def _display_builder() -> lm.RecipeBuilder:
+    """Make a builder with a fault and a foliation for the display tests.
+
+    Returns
+    -------
+    lm.RecipeBuilder
+        A builder with the fault ``f``, which has three own rows and the
+        method FDI, and the foliation ``s``, which has three model rows.
+    """
+    table = {
+        "X": [100.0, 500.0, 900.0, 100.0, 500.0, 900.0],
+        "Y": [100.0, 500.0, 900.0, 100.0, 100.0, 900.0],
+        "Z": [100.0, 100.0, 100.0, 200.0, 200.0, 300.0],
+        "feature_name": ["s", "s", "s", "f", "f", "f"],
+        "val": [0.0, 0.0, 0.0, 0.0, 0.0, 0.0],
+    }
+    b = lm.RecipeBuilder(ORIGIN, MAXIMUM, data=table)
+    own = {
+        "X": [100.0, 500.0, 900.0],
+        "Y": [100.0, 500.0, 900.0],
+        "Z": [200.0, 200.0, 200.0],
+        "val": [0.0, 1.0, 2.0],
+    }
+    with pytest.warns(UserWarning):
+        b.add_fault("f", 10.0, data=own, interpolatortype="FDI")
+    b.add_foliation("s")
+    return b
+
+
+def _display_features_table(html: str) -> str:
+    """Return the table of the features, which has a ``name`` header."""
+    tables = [part.split("</table>")[0] for part in html.split("<table")[1:]]
+    found = [t for t in tables if "<th>name</th>" in t]
+    assert len(found) == 1
+    return found[0]
+
+
+def test_display_repr_lists_the_box_history_and_features() -> None:
+    """Check the text form of a builder with a fault and a foliation."""
+    text = repr(_display_builder())
+    assert text.startswith("RecipeBuilder: box (")
+    assert "History (oldest first):" in text
+    assert "Features:" in text
+    assert "f  fault  FDI  3 rows" in text
+    assert "s  foliation  engine default  3 rows" in text
+    assert text.index("f  fault") < text.index("s  foliation")
+
+
+def test_display_html_has_a_features_table_and_a_history_list() -> None:
+    """Check the HTML form of a builder with a fault and a foliation."""
+    html = _display_builder()._repr_html_()
+    assert html.count("<table") <= 2
+    table = _display_features_table(html)
+    for header in ["name", "kind", "method", "rows"]:
+        assert table.count(f"<th>{header}</th>") == 1
+    rows = table.split("<tr")[1:]
+    assert len(rows) == 3, "one header row and one row for each feature"
+    assert ">f<" in rows[1] and "fault" in rows[1] and "FDI" in rows[1]
+    assert ">s<" in rows[2] and "foliation" in rows[2]
+    assert html.count("<ol") == 1
+
+
+def test_display_html_escapes_feature_names() -> None:
+    """Check that a feature name with ``<`` is escaped in the HTML."""
+    b = _display_builder()
+    b.add_foliation("a<b")
+    html = b._repr_html_()
+    assert "a&lt;b" in html
+    assert "a<b" not in html

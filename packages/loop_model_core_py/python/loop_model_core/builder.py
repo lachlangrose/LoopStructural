@@ -475,6 +475,85 @@ class _Feature:
     auto_faults: bool = False
 
 
+@dataclass
+class _Group:
+    """The state of one group (a foliation with ``units``).
+
+    Attributes
+    ----------
+    name : str
+        The feature name, which is also the group name.
+    units : list of dict
+        The units from the base up. Keys: ``name`` and, when set, ``thickness``
+        (None for no thickness), ``id`` and ``colour``.
+    base : float
+        The base value of the group.
+    base_given : bool
+        True when the user gave ``base_value``.
+    settings : dict
+        The settings that the user gave. They go into the group block.
+    feature : str or None
+        The name of a feature entry that holds the settings (a folded
+        foliation). The group block then has ``feature`` and no settings.
+    erode : str or None
+        The event name of the erode unconformity, if there is one.
+    onlap : str or None
+        The event name of the onlap unconformity, if there is one.
+    """
+
+    name: str
+    units: list[dict[str, Any]]
+    base: float
+    base_given: bool
+    settings: dict[str, Any]
+    feature: str | None = None
+    erode: str | None = None
+    onlap: str | None = None
+
+    def ranges(self) -> GroupRanges:
+        """Return the unit ranges of the group."""
+        result = GroupRanges()
+        lower = self.base
+        for unit in self.units:
+            thickness = unit.get("thickness")
+            upper = math.inf if thickness is None else lower + thickness
+            result.units.append(unit["name"])
+            result.lower.append(lower)
+            result.upper.append(upper)
+            lower = upper
+        return result
+
+    def events(self) -> list[dict[str, Any]]:
+        """Return the history events of the group, with the unconformities."""
+        events: list[dict[str, Any]] = []
+        if self.erode is not None:
+            events.append({"kind": "unconformity", "name": self.erode, "type": "erode"})
+        for index, unit in enumerate(self.units):
+            event: dict[str, Any] = {"kind": "unit", "name": unit["name"]}
+            for key in ("id", "colour"):
+                if key in unit:
+                    event[key] = unit[key]
+            thickness = unit.get("thickness")
+            if thickness is not None and math.isfinite(thickness):
+                event["thickness"] = thickness
+            if index == 0:
+                group: dict[str, Any] = {"name": self.name}
+                if self.base != 0.0 or self.base_given:
+                    group["base_value"] = self.base
+                if self.feature is not None:
+                    group["feature"] = self.feature
+                elif self.settings:
+                    group["settings"] = copy.deepcopy(self.settings)
+                event["group"] = group
+            events.append(event)
+        if self.onlap is not None:
+            events.append({"kind": "unconformity", "name": self.onlap, "type": "onlap"})
+        return events
+
+
+_UNIT_KEYS = ("name", "thickness", "id", "colour")
+
+
 class RecipeBuilder:
     """A builder of a version 3 recipe of the engine.
 
@@ -539,6 +618,8 @@ class RecipeBuilder:
         self._features: list[_Feature] = []
         self._own: dict[str, _Columns] = {}
         self._names: dict[str, str] = {}
+        self._groups: dict[str, _Group] = {}
+        self._unit_names: dict[str, str] = {}
         self._added = 0
 
     # --- the box and the basement -------------------------------------------
@@ -639,17 +720,86 @@ class RecipeBuilder:
             )
         return cols
 
+    def _claim_units(self, method: str, group: str, units: list[dict[str, Any]]) -> None:
+        """Check that the unit names are new, then keep them."""
+        seen: dict[str, str] = {}
+        for unit in units:
+            name = unit["name"]
+            owner = self._unit_names.get(name) or seen.get(name)
+            if owner is not None:
+                raise ValueError(
+                    f"{method}: the unit name '{name}' is already used by a unit of the group "
+                    f"'{owner}'"
+                )
+            seen[name] = group
+        self._unit_names.update(seen)
+
     def _group_ranges(self) -> dict[str, GroupRanges]:
         """Return the unit ranges of the groups, by feature name.
 
-        A group (a foliation with ``units``) is the extension point of the
-        builder. It adds its unit events to the history and its ranges here.
+        The ranges follow the unconformities that were added to the group.
         """
-        return {}
+        return {name: group.ranges() for name, group in self._groups.items()}
 
     def _history_events(self) -> list[dict[str, Any]]:
-        """Return the history events in order, with a copy of each."""
-        return copy.deepcopy(self._history)
+        """Return the history events in order, with a copy of each.
+
+        A group is one entry of the history list. Its unit events and its
+        unconformity events are made here, so a later unconformity changes
+        them.
+        """
+        events: list[dict[str, Any]] = []
+        for item in self._history:
+            if item["kind"] == "_group":
+                events.extend(self._groups[item["name"]].events())
+            else:
+                events.append(copy.deepcopy(item))
+        return events
+
+    @staticmethod
+    def _parse_units(method: str, units: object) -> list[dict[str, Any]]:
+        """Check the argument `units` and return a copy as a list of dicts."""
+        if isinstance(units, (str, bytes)) or not isinstance(units, Sequence):
+            raise TypeError(f"{method}: the argument 'units' must be a sequence of str or mapping")
+        if len(units) == 0:
+            raise ValueError(f"{method}: the argument 'units' must not be empty")
+        result: list[dict[str, Any]] = []
+        for item in units:
+            if isinstance(item, str):
+                item = {"name": item}
+            if not isinstance(item, Mapping):
+                raise TypeError(f"{method}: each item of 'units' must be a str or a mapping")
+            for key in item:
+                if key not in _UNIT_KEYS:
+                    raise TypeError(
+                        f"{method}: the item of 'units' has unknown key '{key}'; "
+                        "use name, thickness, id or colour"
+                    )
+            name = item.get("name")
+            if not isinstance(name, str) or not name:
+                raise TypeError(f"{method}: each item of 'units' needs a 'name' that is a str")
+            unit: dict[str, Any] = {"name": name}
+            if item.get("thickness") is not None:
+                thickness = float(_number(item["thickness"], method, "units"))
+                if math.isnan(thickness) or thickness <= 0.0:
+                    raise ValueError(
+                        f"{method}: the 'thickness' of the unit '{name}' must be above 0"
+                    )
+                unit["thickness"] = thickness
+            if "id" in item:
+                if not isinstance(item["id"], (int, np.integer)) or isinstance(item["id"], bool):
+                    raise TypeError(
+                        f"{method}: the 'id' of the unit '{name}' in 'units' must be an int"
+                    )
+                unit["id"] = int(item["id"])
+            if "colour" in item:
+                if not isinstance(item["colour"], str):
+                    raise TypeError(
+                        f"{method}: the 'colour' of the unit '{name}' in 'units' must be a str"
+                    )
+                unit["colour"] = item["colour"]
+            result.append(unit)
+        return result
 
     # --- story 1: foliations and faults -------------------------------------
 
@@ -685,9 +835,11 @@ class RecipeBuilder:
             The faults that cut the foliation. Default: the faults that are
             added after the foliation, youngest first.
         units : sequence of str or mapping, optional
-            The units of a group. Not implemented yet.
+            The units of a group, from the base up. An item is a name or a
+            mapping with ``name`` and, optionally, ``thickness``, ``id`` and
+            ``colour``. A foliation with units adds no feature entry.
         base_value : float, optional
-            The base value of a group. Not implemented yet.
+            The base value of a group. It needs ``units``. Default: 0.0.
         **settings
             Other settings keys of a foliation, for example ``regularisation``.
 
@@ -712,20 +864,28 @@ class RecipeBuilder:
             ("data", "faults", "units", "base_value"),
         )
         user_faults = None if faults is None else _names_of(faults, method, "faults")
+        group_units = None
         if units is not None:
             if faults is not None:
                 raise ValueError(
                     f"{method}: the argument 'faults' is not supported by the engine: "
                     "the history gives the faults of a group"
                 )
-            raise NotImplementedError(f"{method}: the argument 'units' is not implemented yet")
-        if base_value is not None:
-            raise NotImplementedError(f"{method}: the argument 'base_value' needs 'units'")
+            group_units = self._parse_units(method, units)
+        elif base_value is not None:
+            raise ValueError(f"{method}: the argument 'base_value' needs 'units'")
+        base = 0.0 if base_value is None else float(_number(base_value, method, "base_value"))
         self._check_name(method, name)
         own = self._read_own(method, name, data)
+        if group_units is not None:
+            self._claim_units(method, name, group_units)
         self._claim(method, name, "foliation")
         if own is not None:
             self._own[name] = own
+        if group_units is not None:
+            self._groups[name] = _Group(name, group_units, base, base_value is not None, collected)
+            self._history.append({"kind": "_group", "name": name})
+            return FeatureHandle(name, "foliation")
         entry: dict[str, Any] = {"kind": "foliation", "name": name}
         if collected:
             entry["settings"] = collected
@@ -880,12 +1040,16 @@ class RecipeBuilder:
         )
 
     def add_unconformity(self, feature: Ref, value: float) -> FeatureHandle:
-        """Add an erode unconformity at the base of a group. Not implemented yet.
+        """Add an erode unconformity at the base of a group.
+
+        The base of the group becomes `value`. The units whose upper limit is
+        at or below `value` are dropped, with a warning. The first unit that
+        stays gets the thickness from `value` to its upper limit.
 
         Parameters
         ----------
         feature : str or FeatureHandle
-            The group.
+            The group, a foliation that was added with ``units``.
         value : float
             The value of the unconformity.
 
@@ -893,16 +1057,28 @@ class RecipeBuilder:
         -------
         FeatureHandle
             The handle of the unconformity event.
+
+        Raises
+        ------
+        TypeError
+            When an argument has the wrong type.
+        ValueError
+            When `feature` is not a group, has an erode unconformity already,
+            has a ``base_value`` that is not `value`, or no unit stays.
         """
-        raise NotImplementedError("add_unconformity is not implemented yet")
+        return self._add_unconformity("add_unconformity", feature, value, erode=True)
 
     def add_onlap_unconformity(self, feature: Ref, value: float) -> FeatureHandle:
-        """Add an onlap unconformity at the top of a group. Not implemented yet.
+        """Add an onlap unconformity at the top of a group.
+
+        The units whose lower limit is at or above `value` are dropped, with
+        a warning. The last unit that stays gets the thickness from its lower
+        limit to `value`.
 
         Parameters
         ----------
         feature : str or FeatureHandle
-            The group.
+            The group, a foliation that was added with ``units``.
         value : float
             The value of the unconformity.
 
@@ -910,8 +1086,69 @@ class RecipeBuilder:
         -------
         FeatureHandle
             The handle of the unconformity event.
+
+        Raises
+        ------
+        TypeError
+            When an argument has the wrong type.
+        ValueError
+            When `feature` is not a group, has an onlap unconformity already,
+            or no unit stays.
         """
-        raise NotImplementedError("add_onlap_unconformity is not implemented yet")
+        return self._add_unconformity("add_onlap_unconformity", feature, value, erode=False)
+
+    def _add_unconformity(
+        self, method: str, feature: Ref, value: float, *, erode: bool
+    ) -> FeatureHandle:
+        """Change a group for an erode or an onlap unconformity (D5)."""
+        name = _name_of(feature, method, "feature")
+        cut = float(_number(value, method, "value"))
+        if not math.isfinite(cut):
+            raise ValueError(f"{method}: the argument 'value' must be finite")
+        group = self._groups.get(name)
+        if group is None:
+            raise ValueError(
+                f"{method}: the feature '{name}' is not a group; give `units` to add_foliation"
+            )
+        kind = "erode" if erode else "onlap"
+        if (group.erode if erode else group.onlap) is not None:
+            raise ValueError(f"{method}: the group '{name}' has an {kind} unconformity already")
+        if erode and group.base_given and group.base != cut:
+            raise ValueError(
+                f"{method}: the 'base_value' {group.base} of the group '{name}' "
+                f"is not the argument 'value' {cut}"
+            )
+        event = f"{name}_unconformity" if erode else f"{name}_onlap"
+        self._check_name(method, event)
+        ranges = group.ranges()
+        if erode:
+            keep = [i for i, up in enumerate(ranges.upper) if up > cut]
+        else:
+            keep = [i for i, low in enumerate(ranges.lower) if low < cut]
+        if not keep:
+            raise ValueError(f"{method}: no unit of the group '{name}' is left for the value {cut}")
+        dropped = [ranges.units[i] for i in range(len(ranges.units)) if i not in keep]
+        units = [group.units[i] for i in keep]
+        if erode:
+            if math.isfinite(ranges.upper[keep[0]]):
+                units[0]["thickness"] = ranges.upper[keep[0]] - cut
+            group.base = cut
+            group.erode = event
+        else:
+            units[-1]["thickness"] = cut - ranges.lower[keep[-1]]
+            group.onlap = event
+        for unit in dropped:
+            self._unit_names.pop(unit, None)
+        group.units = units
+        self._claim(method, event, "unconformity")
+        if dropped:
+            warnings.warn(
+                f"{method}: the units {', '.join(dropped)} of the group '{name}' "
+                f"are dropped for the value {cut}",
+                UserWarning,
+                stacklevel=3,
+            )
+        return FeatureHandle(event, "unconformity")
 
     # --- output -------------------------------------------------------------
 

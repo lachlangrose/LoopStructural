@@ -10,6 +10,7 @@ cases:
   - an_fault_throw
   - an_fault_tip
   - an_flat_layers
+  - an_onlap_unconformity
   - ex_advanced_1_map_foliation
   - ex_advanced_1_map_processor
   - ex_advanced_1_map_with_faults

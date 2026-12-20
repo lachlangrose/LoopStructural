@@ -223,7 +223,7 @@
     None/False/mapping rules of D3. Do not catch engine errors (D8). Leave the `units`,
     `base_value` and unconformity bodies as `NotImplementedError` for T011.
 
-- [ ] T011 [US1] [M] Write groups and unconformities (D5; FR-002, FR-004; OP3, OP4).
+- [x] T011 [US1] [M] Write groups and unconformities (D5; FR-002, FR-004; OP3, OP4).
   - Files: `packages/loop_model_core_py/python/loop_model_core/builder.py`
   - Needs: T010
   - Wave: 4
@@ -260,7 +260,7 @@
     add `"an_onlap_unconformity"` to `ANALYTIC_IDS`. Do not write files under
     `tests/model_golden/cases/`.
 
-- [ ] T013 [US1] [M] Make the reference of `an_onlap_unconformity` with the regenerate command (OP5, spec 008 process).
+- [x] T013 [US1] [M] Make the reference of `an_onlap_unconformity` with the regenerate command (OP5, spec 008 process).
   - Files: `tests/model_golden/cases/an_onlap_unconformity/`, `specs/031-python-recipe-builder/verification.md`
   - Needs: T012
   - Wave: 4
@@ -351,7 +351,7 @@
 
 ## Phase 5: User story 4, see the builder in a notebook (priority P3)
 
-- [ ] T018 [US4] [S] Tests of the text and HTML display (FR-013, FR-014, story 4).
+- [x] T018 [US4] [S] Tests of the text and HTML display (FR-013, FR-014, story 4).
   - Files: `tests/native/test_recipe_builder.py`
   - Needs: T015
   - Wave: 4

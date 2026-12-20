@@ -12,7 +12,7 @@ from tests.model_golden.engines import get_engine
 
 pytestmark = [pytest.mark.golden_slow, pytest.mark.usefixtures("native_fold_on")]
 
-_DIRECTORIES = ("examples/1_basic/", "examples/2_fold/", "examples/3_fault/")
+_DIRECTORIES = ("examples/v1/1_basic/", "examples/v1/2_fold/", "examples/v1/3_fault/")
 _EXAMPLE_IDS = [
     case_id
     for case_id in load_stage("011").cases
