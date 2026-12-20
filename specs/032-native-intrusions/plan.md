@@ -27,7 +27,9 @@ point, except OP6 (stage S6 waits for spec 031).
 
 ## Answers
 
-(empty)
+- 2026-12-20 (orchestrator, by instruction of the session that started the
+  build): OP1 to OP7 take the recommended defaults of the table above. OP6:
+  stage S6 (T015, T016, T017) and T021 wait for spec 031.
 
 ## Summary
 
