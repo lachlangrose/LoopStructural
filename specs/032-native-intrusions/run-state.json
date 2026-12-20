@@ -53,6 +53,15 @@
       "base": "11a27626",
       "skipped": [
         "T015 blocked by spec 031"
+      ],
+      "commit": "a3031894",
+      "review": "pass"
+    },
+    {
+      "wave": 8,
+      "base": "a3031894",
+      "skipped": [
+        "T016 blocked by spec 031"
       ]
     }
   ],
@@ -147,6 +156,12 @@
       {
         "model": "sonnet",
         "result": "7/9: dyke 30 m below grid limit; orchestrator chose 50 m; pass 9/9"
+      }
+    ],
+    "T013": [
+      {
+        "model": "sonnet",
+        "result": "pass; scan all pass; orchestrator kept 0.05 / [0.1,1,1] (rule degenerate)"
       }
     ]
   },

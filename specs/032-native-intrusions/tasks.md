@@ -116,7 +116,7 @@
 
 ## Phase 5: Default weights
 
-- [ ] T013 [US1] [M] Measure the default weights (plan D10, OP4).
+- [x] T013 [US1] [M] Measure the default weights (plan D10, OP4).
   - Files: `specs/032-native-intrusions/measurements.md`, `packages/loop_model_core/tests/intrusion_weights.rs`
   - Needs: T012
   - Wave: 8
