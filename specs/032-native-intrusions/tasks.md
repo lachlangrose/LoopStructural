@@ -56,15 +56,15 @@
   - Done when: `cargo test --release --test intrusion_load` compiles and fails before T005 and T006.
   - Context: build recipes as JSON text (see `tests/history_relations.rs` for the pattern). Cases, each an error that names the intrusion and the item: event `feature` not declared; host younger than the event; host unknown; `direction` `[0,0,0]`; `thickness` `0`; `radii` with `-1`; `interpolatortype: PLI` (the existing unsupported-method error, names `PLI`); `screening: -1`; a `contact` row on a unit that is not an intrusion unit (names the row and the unit); no `contact` row. Rows: `contact` gives a value row `v = 0`; `inside` an inequality row `[-D, 0]`; `outside` `[0, D]` (`D` = box diagonal); `orientation` a normal row; a table with column `intrusion_side` gives one warning that names the column. A recipe with only `{kind: intrusion, name: x}` still gives `not_built_events` with `x`.
 
-- [ ] T005 [US1] [M] Load checks of plan D2.
+- [x] T005 [US1] [M] Load checks of plan D2.
   - Files: `packages/loop_model_core/src/history/resolve.rs`, `packages/loop_model_core/src/instructions/settings.rs`
   - Needs: T004
   - Wave: 4
   - Done when: the check cases of `cargo test --release --test intrusion_load` pass.
   - Context: host rule: a group function whose units are all before the event in the history, or a fault event before it. FDI only: `settings.interpolatortype` is `None` or `FDI`, else the existing unsupported-method error of the settings check, with the intrusion name and the method. Values finite and above 0 for shape sizes; `screening >= 0`; `anisotropy` each `>= 0`; `|direction| > 1e-12`.
 
-- [ ] T006 [P] [US1] [M] Rows of plan D3.
-  - Files: `packages/loop_model_core/src/observations.rs`
+- [x] T006 [P] [US1] [M] Rows of plan D3.
+  - Files: `packages/loop_model_core/src/observations.rs`, `packages/loop_model_core/src/definition.rs` (added 2026-12-20: the load path calls the row check and reads the table of an intrusion event)
   - Needs: T004
   - Wave: 4
   - Done when: the row cases of `cargo test --release --test intrusion_load` pass.

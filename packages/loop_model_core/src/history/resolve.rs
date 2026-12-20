@@ -7,8 +7,8 @@ use crate::data::{DataTarget, RawColumn, RawTable};
 use crate::error::ModelError;
 use crate::recipe::{
     Colour, CutEntry, DataSource, FaultEntry, Feature, FoldBlock, FoldSettings,
-    FoldedFoliationSettings, FoliationEntry, InterpolatorType, Keep, ModelSection, Recipe,
-    UnconformityEntry, UnconformityType,
+    FoldedFoliationSettings, FoliationEntry, InterpolatorType, IntrusionShape, Keep, ModelSection,
+    Recipe, UnconformityEntry, UnconformityType,
 };
 
 use super::{
@@ -779,6 +779,123 @@ fn split_groups(
         return Err(history_error(i, reason));
     }
     Ok(groups)
+}
+
+/// Check that the method of an intrusion is FDI. `None` is FDI. Every other method gives the
+/// error of the settings check for a method that is not supported.
+fn check_intrusion_method(
+    feature: &str,
+    method: Option<InterpolatorType>,
+) -> Result<(), ModelError> {
+    let name = match method {
+        None | Some(InterpolatorType::FDI) => return Ok(()),
+        Some(InterpolatorType::PLI) => "PLI",
+        Some(InterpolatorType::P1) => "P1",
+        Some(InterpolatorType::P2) => "P2",
+        Some(InterpolatorType::P2Fold) => "P2Fold",
+        Some(InterpolatorType::DFI) => "DFI",
+        Some(InterpolatorType::FdiCn) => "FDI_CN",
+        Some(InterpolatorType::P1Cn) => "P1_CN",
+    };
+    Err(ModelError::Instructions {
+        feature: feature.to_string(),
+        reason: format!("the method {name} is not supported"),
+    })
+}
+
+/// Check the intrusion events that name a feature (plan D2). An event with no feature is a
+/// placeholder and has no check.
+fn check_intrusions(
+    history: &[HistoryEvent],
+    declared: &[Feature],
+    planned: &[Planned<'_>],
+) -> Result<(), ModelError> {
+    for (i, event) in history.iter().enumerate() {
+        let HistoryEvent::Intrusion(e) = event else {
+            continue;
+        };
+        let Some(feature_name) = e.feature.as_deref() else {
+            continue;
+        };
+        let Some(Feature::Intrusion(f)) = declared
+            .iter()
+            .find(|d| d.name() == feature_name && matches!(d, Feature::Intrusion(_)))
+        else {
+            let reason = format!(
+                "the intrusion event '{}' names the feature '{feature_name}', which is not a declared intrusion",
+                e.name
+            );
+            return Err(history_error(i, reason));
+        };
+        let in_group = planned
+            .iter()
+            .find(|g| g.function == f.host)
+            .is_some_and(|g| g.units.iter().all(|u| u.0 < i));
+        let is_fault = history
+            .iter()
+            .take(i)
+            .any(|h| matches!(h, HistoryEvent::Fault(x) if x.feature == f.host));
+        if !in_group && !is_fault {
+            let reason = format!(
+                "the intrusion '{}' has the host '{}', which is not a group function or a fault that is older than the event",
+                e.name, f.host
+            );
+            return Err(history_error(i, reason));
+        }
+        let feature_error = |reason: String| ModelError::Instructions {
+            feature: f.name.clone(),
+            reason,
+        };
+        let norm = f.direction.iter().map(|v| v * v).sum::<f64>().sqrt();
+        if !f.direction.iter().all(|v| v.is_finite()) || norm <= 1e-12 {
+            return Err(feature_error(format!(
+                "the direction {:?} must be finite and its norm must be above 1e-12",
+                f.direction
+            )));
+        }
+        let (centre, sizes, key) = match &f.shape {
+            IntrusionShape::Tabular {
+                centre,
+                length,
+                width,
+                thickness,
+            } => (
+                centre,
+                vec![*length, *width, *thickness],
+                "length, width and thickness",
+            ),
+            IntrusionShape::Ellipsoid { centre, radii } => (centre, radii.to_vec(), "radii"),
+        };
+        if sizes.iter().any(|v| !v.is_finite() || *v <= 0.0) {
+            return Err(feature_error(format!(
+                "the shape values {key} are {sizes:?}; each must be finite and above 0"
+            )));
+        }
+        if !centre.iter().all(|v| v.is_finite()) {
+            return Err(feature_error(format!(
+                "the shape centre {centre:?} must be finite"
+            )));
+        }
+        check_intrusion_method(
+            &f.name,
+            f.settings.as_ref().and_then(|s| s.interpolatortype),
+        )?;
+        if let Some(s) = f.screening
+            && !(s.is_finite() && s >= 0.0)
+        {
+            return Err(feature_error(format!(
+                "the screening {s} must be finite and not below 0"
+            )));
+        }
+        if let Some(a) = &f.anisotropy
+            && a.iter().any(|v| !v.is_finite() || *v < 0.0)
+        {
+            return Err(feature_error(format!(
+                "the anisotropy {a:?} must be finite and not below 0 in each value"
+            )));
+        }
+    }
+    Ok(())
 }
 
 /// A group after step 3.
@@ -2019,6 +2136,7 @@ pub(crate) fn resolve_history_keeping(
     let paths = domain_paths(&source.model.history);
     let raw = split_groups(&source.model.history, declared, &paths)?;
     let planned = plan_groups(&source.model.history, declared, raw)?;
+    check_intrusions(&source.model.history, declared, &planned)?;
     let basement_name = events.basement.as_ref().map(|b| b.name.as_str());
     let counts = count_observations(tables, &planned, basement_name);
     let groups: Vec<HistoryGroup> = planned

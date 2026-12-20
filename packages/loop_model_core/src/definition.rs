@@ -11,7 +11,7 @@ use crate::data::{
 use crate::error::ModelError;
 use crate::history::resolve::{CutPlace, CutSlot, resolve_history};
 use crate::history::{History, HistoryEvent, HistoryRecipe};
-use crate::observations::{MethodClass, group_data};
+use crate::observations::{MethodClass, check_intrusion_rows, group_data};
 use crate::recipe::{DataSource, Feature, InterpolatorType, Recipe, SuppliedProfile};
 
 /// The values of the boundaries of the groups. The key is the name of the group.
@@ -288,6 +288,7 @@ impl Definition {
                     let name = b.name.clone().unwrap_or_else(|| "basement".to_string());
                     (name, s)
                 }),
+                HistoryEvent::Intrusion(i) => i.data_source.as_mut().map(|s| (i.name.clone(), s)),
                 _ => None,
             })
             .map(|(name, s)| (DataTarget::Unit(name), s));
@@ -328,6 +329,7 @@ impl Definition {
             tables.insert(target, table);
         }
         check_tables(&source, &tables, folder)?;
+        check_intrusion_rows(&source, &tables)?;
         let resolved = resolve_history(&source, &tables)?;
         check_profiles(&resolved.recipe)?;
         Ok(Definition {

@@ -31,7 +31,8 @@
       "review": "pass (second round)"
     },
     {
-      "wave": 4
+      "wave": 4,
+      "base": "9945d5ab"
     }
   ],
   "runs": {
@@ -81,6 +82,22 @@
       {
         "model": "sonnet",
         "result": "pass (review fix: OP5 value convention)"
+      }
+    ],
+    "T005": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T006": [
+      {
+        "model": "sonnet",
+        "result": "blocked: needs definition.rs"
+      },
+      {
+        "model": "sonnet",
+        "result": "pass (rows tests checked again after T008)"
       }
     ]
   },

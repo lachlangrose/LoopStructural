@@ -878,6 +878,233 @@ pub(crate) fn interface_boundaries(
     boundary_reports(&def.source, &def.history, &def.tables, group, field)
 }
 
+/// The columns of the Python intrusion data that the engine does not read.
+const OLD_INTRUSION_COLUMNS: [&str; 3] = [
+    "intrusion_contact_type",
+    "intrusion_side",
+    "intrusion_anisotropy",
+];
+
+/// The rows of an intrusion unit, as the data of its feature.
+// A caller in a later task uses it.
+#[allow(dead_code)]
+#[derive(Debug, Clone)]
+pub(crate) struct IntrusionRows {
+    /// The rows. The columns are those of `group_rows`.
+    pub data: PreparedData,
+    /// The rows that the intrusion does not use, with the reason.
+    pub excluded: Vec<ExcludedObservation>,
+    /// The warnings of the conversion.
+    pub warnings: Vec<String>,
+}
+
+/// The name of a table, for an error text.
+fn target_name(target: &DataTarget) -> String {
+    match target {
+        DataTarget::Model => "the table of the model".to_string(),
+        DataTarget::Feature(name) => format!("the table of the feature '{name}'"),
+        DataTarget::Unit(name) => format!("the table of the unit '{name}'"),
+    }
+}
+
+/// Check the rows of the intrusion units (the plan D2 and D3).
+///
+/// A row of kind `contact` or `outside` on a unit that is not the unit of an intrusion event
+/// gives a recipe error that names the row and the unit. An intrusion event with a `feature`
+/// and no row of kind `contact` gives a recipe error that names the intrusion.
+pub(crate) fn check_intrusion_rows(
+    source: &HistoryRecipe,
+    tables: &BTreeMap<DataTarget, Arc<RawTable>>,
+) -> Result<(), ModelError> {
+    let intrusions: Vec<(&str, bool)> = source
+        .model
+        .history
+        .iter()
+        .filter_map(|event| match event {
+            HistoryEvent::Intrusion(i) => Some((i.name.as_str(), i.feature.is_some())),
+            _ => None,
+        })
+        .collect();
+    let mut contacts: BTreeSet<&str> = BTreeSet::new();
+    for (target, raw) in tables {
+        let fixed = match target {
+            DataTarget::Model => None,
+            DataTarget::Unit(name) => Some(name.as_str()),
+            DataTarget::Feature(_) => continue,
+        };
+        let columns = RowColumns::new(raw);
+        for row in 0..row_count(raw) {
+            let Some(unit) = columns.unit_of(fixed, row) else {
+                continue;
+            };
+            let kind = parse_kind(text_at(columns.kind, row).unwrap_or(""));
+            let is_intrusion = intrusions.iter().any(|(name, _)| *name == unit);
+            match kind {
+                Some(UnitDataKind::Contact) if is_intrusion => {
+                    contacts.insert(unit);
+                }
+                Some(kind @ (UnitDataKind::Contact | UnitDataKind::Outside)) if !is_intrusion => {
+                    return Err(ModelError::Recipe {
+                        path: format!("{}, row {row}", target_name(target)),
+                        reason: format!(
+                            "the row of kind '{}' is on the unit '{unit}', which is not an intrusion unit",
+                            kind_name(kind)
+                        ),
+                    });
+                }
+                _ => {}
+            }
+        }
+    }
+    for &(name, declared) in &intrusions {
+        if declared && !contacts.contains(name) {
+            return Err(ModelError::Recipe {
+                path: format!("intrusion '{name}'"),
+                reason: "the intrusion has no row of kind 'contact'".to_string(),
+            });
+        }
+    }
+    Ok(())
+}
+
+/// Make the data rows of the intrusion feature of an intrusion event (the plan D3).
+///
+/// The rows are the rows of the unit `event` in the table of the model and in the table of the
+/// unit. The columns are those of `group_rows`. A row of kind `contact` has `val` 0. A row of
+/// kind `inside` has the bounds `-D` and 0, a row of kind `outside` the bounds 0 and `D`, where
+/// `D` is the diagonal of the bounding box. A row of kind `orientation` keeps its vector. Each
+/// other kind is in `excluded` with the reason. If a table has a column of the Python intrusion
+/// data, there is one warning that names the columns.
+// A caller in a later task uses it.
+#[allow(dead_code)]
+pub(crate) fn intrusion_rows(def: &Definition, event: &str) -> Result<IntrusionRows, ModelError> {
+    let known = def
+        .source
+        .model
+        .history
+        .iter()
+        .any(|e| matches!(e, HistoryEvent::Intrusion(i) if i.name == event));
+    if !known {
+        return Err(ModelError::Recipe {
+            path: format!("intrusion '{event}'"),
+            reason: "the history has no intrusion event of this name".to_string(),
+        });
+    }
+    let bbox = &def.source.model.bounding_box;
+    let diagonal = (0..3)
+        .map(|i| (bbox.maximum[i] - bbox.origin[i]).powi(2))
+        .sum::<f64>()
+        .sqrt();
+    let mut out: Vec<Vec<f64>> = vec![Vec::new(); COLUMNS.len()];
+    let mut excluded: Vec<ExcludedObservation> = Vec::new();
+    let mut old: BTreeSet<&str> = BTreeSet::new();
+    let mut total = 0;
+    let own = DataTarget::Unit(event.to_string());
+    for target in [DataTarget::Model, own] {
+        let Some(raw) = def.tables.get(&target) else {
+            continue;
+        };
+        let fixed = match &target {
+            DataTarget::Unit(name) => Some(name.as_str()),
+            _ => None,
+        };
+        let columns = RowColumns::new(raw);
+        let mut rows: Vec<usize> = Vec::new();
+        let mut kinds: Vec<UnitDataKind> = Vec::new();
+        for row in 0..row_count(raw) {
+            if columns.unit_of(fixed, row) != Some(event) {
+                continue;
+            }
+            let kind_text = text_at(columns.kind, row).unwrap_or("");
+            let verdict = match parse_kind(kind_text) {
+                None => Err(format!("the kind '{kind_text}' is not known")),
+                Some(
+                    kind @ (UnitDataKind::Contact
+                    | UnitDataKind::Inside
+                    | UnitDataKind::Outside
+                    | UnitDataKind::Orientation),
+                ) if columns
+                    .position
+                    .map(|c| number_at(c, row))
+                    .iter()
+                    .all(|v| v.is_finite()) =>
+                {
+                    Ok(kind)
+                }
+                Some(UnitDataKind::Contact | UnitDataKind::Inside | UnitDataKind::Outside)
+                | Some(UnitDataKind::Orientation) => Err("the position is not finite".to_string()),
+                Some(_) => Err("not a kind of an intrusion unit".to_string()),
+            };
+            match verdict {
+                Ok(kind) => {
+                    rows.push(row);
+                    kinds.push(kind);
+                }
+                Err(reason) => excluded.push(ExcludedObservation {
+                    table: target.clone(),
+                    row,
+                    unit: Some(event.to_string()),
+                    reason,
+                }),
+            }
+        }
+        if rows.is_empty() {
+            continue;
+        }
+        old.extend(
+            OLD_INTRUSION_COLUMNS
+                .into_iter()
+                .filter(|name| column(raw, name).is_some()),
+        );
+        let first = total;
+        let prepared = prepare_data(raw, &rows)?;
+        for (name, values) in &prepared.columns {
+            if let Some(place) = COLUMNS.iter().position(|c| c == name) {
+                out[place].extend_from_slice(values);
+            }
+        }
+        total += rows.len();
+        out[CHAIN].resize(total, 0.0);
+        for (offset, kind) in kinds.iter().enumerate() {
+            let at = first + offset;
+            let nan = f64::NAN;
+            let (val, lower, upper) = match kind {
+                UnitDataKind::Contact => (0.0, nan, nan),
+                UnitDataKind::Inside => (nan, -diagonal, 0.0),
+                UnitDataKind::Outside => (nan, 0.0, diagonal),
+                _ => (nan, nan, nan),
+            };
+            if *kind != UnitDataKind::Orientation {
+                for column in &mut out[VECTOR_START..VECTOR_END] {
+                    column[at] = nan;
+                }
+            }
+            out[VAL][at] = val;
+            out[LOWER][at] = lower;
+            out[UPPER][at] = upper;
+            out[INTERFACE][at] = nan;
+            out[PAIR_ID][at] = nan;
+        }
+    }
+    let warnings = if old.is_empty() {
+        Vec::new()
+    } else {
+        let names: Vec<&str> = old.into_iter().collect();
+        vec![format!(
+            "the intrusion '{event}' has the columns {}, which the engine does not use",
+            names.join(", ")
+        )]
+    };
+    Ok(IntrusionRows {
+        data: PreparedData {
+            rows: total,
+            columns: COLUMNS.iter().copied().zip(out).collect(),
+        },
+        excluded,
+        warnings,
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
