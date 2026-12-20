@@ -123,7 +123,7 @@
   - Done when: `measurements.md` has the scan table and the chosen values, from `cargo test --release --test intrusion_weights -- --ignored --nocapture`.
   - Context: an `#[ignore]` test prints, for the sill, the ellipsoid and a sparse sill (20 contact rows): mean `|f|` at contacts and the count of open edges, for `screening` in `{0.005, 0.01, 0.02, 0.05, 0.1, 0.2}` and anisotropy across in `{0.01, 0.1, 1}` (along = 1). Choose the smallest screening that gives SC-001 and SC-002 in all three cases. Record the machine, commit and date.
 
-- [ ] T014 [US1] [S] Set the measured default weights.
+- [x] T014 [US1] [S] Set the measured default weights.
   - Files: `packages/loop_model_core/src/instructions/mod.rs`
   - Needs: T013
   - Wave: 9

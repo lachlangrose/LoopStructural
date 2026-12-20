@@ -30,9 +30,11 @@ use std::collections::BTreeSet;
 use support::{base_support_geometry, mesh_job, support_geometry};
 
 /// The screening weight of an intrusion that has no `screening` key.
+/// The value comes from the scan in `specs/032-native-intrusions/measurements.md` (T013).
 const INTRUSION_SCREENING: f64 = 0.05;
 /// The weights of the directional regularisation of an intrusion that has no `anisotropy` key:
 /// across the host layering, along the strike and along the width.
+/// The values come from the scan in `specs/032-native-intrusions/measurements.md` (T013).
 const INTRUSION_ANISOTROPY: [f64; 3] = [0.1, 1.0, 1.0];
 
 /// The settings of a foliation that has no `settings` key.

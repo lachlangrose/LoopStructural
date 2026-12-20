@@ -172,6 +172,12 @@
         "model": "sonnet",
         "result": "pass; scan all pass; orchestrator kept 0.05 / [0.1,1,1] (rule degenerate)"
       }
+    ],
+    "T014": [
+      {
+        "model": "haiku",
+        "result": "pass (doc comments only; values unchanged)"
+      }
     ]
   },
   "findings": {
