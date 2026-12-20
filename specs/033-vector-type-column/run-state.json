@@ -19,7 +19,7 @@
     },
     {
       "wave": 3,
-      "base": null
+      "base": "860a2fa6"
     }
   ],
   "runs": {
@@ -54,6 +54,24 @@
       }
     ],
     "T014": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T004": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T005": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T006": [
       {
         "model": "sonnet",
         "result": "pass"

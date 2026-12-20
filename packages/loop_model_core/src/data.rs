@@ -168,35 +168,222 @@ pub const VECTOR_TYPE: &str = "vector_type";
 /// The orientation columns that a version 3 table does not store.
 pub const ANGLE_COLUMNS: [&str; 3] = ["strike", "dip", "polarity"];
 
+/// The number of rows of a table.
+fn row_count(table: &RawTable) -> usize {
+    table.columns.first().map_or(0, |column| match column {
+        RawColumn::Number(values) => values.len(),
+        RawColumn::Value(values) => values.len(),
+    })
+}
+
+/// The cell of the `vector_type` column at `row`. `None` if the table has no such column.
+fn type_cell(table: &RawTable, row: usize) -> Option<CellValue> {
+    let (_, column) = table
+        .names
+        .iter()
+        .zip(&table.columns)
+        .find(|(n, _)| *n == VECTOR_TYPE)?;
+    Some(match column {
+        RawColumn::Number(values) => match values.get(row) {
+            Some(v) if v.is_nan() => CellValue::Null,
+            Some(v) => CellValue::Float(*v),
+            None => CellValue::Null,
+        },
+        RawColumn::Value(values) => values.get(row).cloned().unwrap_or(CellValue::Null),
+    })
+}
+
+/// The text of a cell as a CSV file has it.
+fn cell_text(cell: &CellValue) -> String {
+    match cell {
+        CellValue::Null => String::new(),
+        CellValue::Bool(v) => v.to_string(),
+        CellValue::Int(v) => v.to_string(),
+        CellValue::Float(v) => v.to_string(),
+        CellValue::Text(v) => v.clone(),
+    }
+}
+
+/// The type that the cell of a row gives. `Ok(None)` if the cell has no type: no column,
+/// a `Null` cell or an empty text. `Err` has the text of an unknown value.
+fn cell_type(cell: Option<&CellValue>) -> Result<Option<VectorType>, String> {
+    match cell {
+        None | Some(CellValue::Null) => Ok(None),
+        Some(CellValue::Text(text)) if text.is_empty() => Ok(None),
+        Some(cell) => {
+            let text = cell_text(cell);
+            VectorType::parse(&text).map(Some).ok_or(text)
+        }
+    }
+}
+
+/// The error of an unknown vector type at `row`.
+fn unknown_type_error(file: &str, row: usize, value: &str) -> ModelError {
+    ModelError::Data {
+        file: file.into(),
+        line: row as u64 + 2,
+        column: VECTOR_TYPE.into(),
+        reason: format!(
+            "the vector type \"{value}\" is not known: use normal, gradient or tangent"
+        ),
+    }
+}
+
 /// The type of the vector of each row of `rows`.
 ///
 /// No `vector_type` column, a `Null` cell or an empty text gives `Normal`.
-/// An unknown value is an error.
-// Stub: the real check is added by a later task.
+/// An unknown value is an error. The file of the error is "inline data", as in `from_inline`:
+/// the load checks run before this function, so a checked table has no unknown value.
 pub(crate) fn vector_types(raw: &RawTable, rows: &[usize]) -> Result<Vec<VectorType>, ModelError> {
-    let _ = raw;
-    Ok(vec![VectorType::Normal; rows.len()])
+    rows.iter()
+        .map(|&row| {
+            cell_type(type_cell(raw, row).as_ref())
+                .map(|t| t.unwrap_or(VectorType::Normal))
+                .map_err(|value| unknown_type_error("inline data", row, &value))
+        })
+        .collect()
 }
 
 /// Check the column names of a version 3 table.
 ///
 /// The old vector columns (FR-007) and `strike`, `dip`, `polarity` (FR-005) give
 /// `ModelError::Data` with `line` 1 and `column` = the first such name in table order.
-// Stub: the real check is added by a later task.
 pub fn check_column_names(names: &[String], file: &str) -> Result<(), ModelError> {
-    let _ = (names, file);
+    let old: Vec<&str> = OLD_VECTOR_COLUMNS
+        .iter()
+        .flat_map(|(_, columns)| columns.iter().copied())
+        .collect();
+    let error = |found: Vec<&String>, reason: String| ModelError::Data {
+        file: file.into(),
+        line: 1,
+        column: found[0].clone(),
+        reason,
+    };
+    let found: Vec<&String> = names.iter().filter(|n| old.contains(&n.as_str())).collect();
+    if !found.is_empty() {
+        let list = found
+            .iter()
+            .map(|n| n.as_str())
+            .collect::<Vec<_>>()
+            .join(", ");
+        let reason = format!(
+            "the columns {list} are version 2 columns: give the vector as vx, vy, vz with a \
+             vector_type column (normal, gradient or tangent), or convert the version 2 recipe \
+             with loop-model convert"
+        );
+        return Err(error(found, reason));
+    }
+    let found: Vec<&String> = names
+        .iter()
+        .filter(|n| ANGLE_COLUMNS.contains(&n.as_str()))
+        .collect();
+    if !found.is_empty() {
+        let list = found
+            .iter()
+            .map(|n| n.as_str())
+            .collect::<Vec<_>>()
+            .join(", ");
+        let reason = format!(
+            "the columns {list} are not stored in a version 3 table: the table stores each \
+             orientation as vx, vy, vz and vector_type; import them with Model.import_orientations, \
+             RecipeBuilder.import_orientations or loop-model convert --orientations import"
+        );
+        return Err(error(found, reason));
+    }
     Ok(())
 }
 
 /// Check a version 3 table: `check_column_names`, then each row (FR-006).
-// Stub: the real check is added by a later task.
+///
+/// A row has an unknown vector type, a vector with one or two components, or a vector type
+/// and no vector: each gives `ModelError::Data`. The `line` of a row is `row + 2`.
 pub fn check_vector_table(table: &RawTable, file: &str) -> Result<(), ModelError> {
-    let _ = (table, file);
+    check_column_names(&table.names, file)?;
+    let components: Vec<Option<&Vec<f64>>> = VECTOR_COLUMNS
+        .iter()
+        .map(|name| {
+            table
+                .names
+                .iter()
+                .zip(&table.columns)
+                .find(|(n, _)| *n == name)
+                .and_then(|(_, column)| match column {
+                    RawColumn::Number(values) => Some(values),
+                    RawColumn::Value(_) => None,
+                })
+        })
+        .collect();
+    for row in 0..row_count(table) {
+        let cell = type_cell(table, row);
+        let vector_type =
+            cell_type(cell.as_ref()).map_err(|value| unknown_type_error(file, row, &value))?;
+        let empty: Vec<bool> = components
+            .iter()
+            .map(|c| {
+                c.and_then(|values| values.get(row))
+                    .is_none_or(|v| v.is_nan())
+            })
+            .collect();
+        let error = |column: &str, reason: String| ModelError::Data {
+            file: file.into(),
+            line: row as u64 + 2,
+            column: column.into(),
+            reason,
+        };
+        if empty.contains(&true) && empty.contains(&false) {
+            let join = |want: bool| {
+                VECTOR_COLUMNS
+                    .iter()
+                    .zip(&empty)
+                    .filter(|(_, e)| **e == want)
+                    .map(|(n, _)| *n)
+                    .collect::<Vec<_>>()
+                    .join(", ")
+            };
+            let first = VECTOR_COLUMNS[empty.iter().position(|e| *e).unwrap_or_default()];
+            let reason = format!(
+                "the row has {} but no {}: give all three of vx, vy, vz",
+                join(false),
+                join(true)
+            );
+            return Err(error(first, reason));
+        }
+        if let Some(vector_type) = vector_type
+            && !empty.contains(&false)
+        {
+            let reason = format!(
+                "the row has the vector type \"{}\" but no vx, vy, vz",
+                cell.as_ref()
+                    .map(cell_text)
+                    .unwrap_or_else(|| vector_type.name().into())
+            );
+            return Err(error(VECTOR_TYPE, reason));
+        }
+    }
     Ok(())
 }
 
 /// The columns that are read as numbers.
-const NUMERIC: [&str; 23] = [
+const NUMERIC: [&str; 14] = [
+    "X",
+    "Y",
+    "Z",
+    "vx",
+    "vy",
+    "vz",
+    "w",
+    "val",
+    "coord",
+    "interface",
+    "l",
+    "u",
+    "pair_id",
+    "thickness",
+];
+
+/// The columns of the prepared data, in order. The nine vector columns are the
+/// internal names of the three vector types (see `VectorType::prepared_columns`).
+const PREPARED_COLUMNS: [&str; 20] = [
     "X",
     "Y",
     "Z",
@@ -217,9 +404,6 @@ const NUMERIC: [&str; 23] = [
     "l",
     "u",
     "pair_id",
-    "strike",
-    "dip",
-    "thickness",
 ];
 
 /// The texts that mean "no value" in a numeric column (as `pandas.read_csv`).
@@ -372,9 +556,6 @@ pub(crate) fn to_inline(table: &RawTable) -> InlineFrame {
     }
 }
 
-/// The number of names at the start of `NUMERIC` that are in the prepared data.
-const PREPARED: usize = 20;
-
 /// The values of the rows `rows` of the column `name`. `None` if the table has no such column.
 fn numbers(raw: &RawTable, name: &str, rows: &[usize]) -> Result<Option<Vec<f64>>, ModelError> {
     let Some((_, column)) = raw.names.iter().zip(&raw.columns).find(|(n, _)| *n == name) else {
@@ -403,48 +584,59 @@ fn numbers(raw: &RawTable, name: &str, rows: &[usize]) -> Result<Option<Vec<f64>
 
 /// Prepares the rows `rows` of the table `raw` for a build.
 ///
-/// The result is that of `GeologicalModel.prepare_data` of Python, without the text columns.
 /// The columns are `X Y Z nx ny nz tx ty tz gx gy gz w val coord interface polarity l u pair_id`.
-/// An absent column is NaN, but `w` and `polarity` are 1 and `coord` is 0. A `polarity` of 0
-/// becomes -1 and a NaN `w` becomes 1. A row with a `strike` and a `dip` (in degrees) gets its
-/// gradient from them. The function does not change `raw`.
+/// An absent column is NaN, but `w` is 1 and `coord` is 0. A NaN `w` becomes 1. `polarity` is
+/// 1 in every row. The table stores a vector in `vx vy vz` and its type in `vector_type`: for
+/// each row with a `vx`, `vy` or `vz` that is not NaN, the function copies the three values
+/// into the three columns of the type (`nx ny nz`, `gx gy gz` or `tx ty tz`) with no
+/// arithmetic. No `vector_type` column, a `Null` cell or an empty text gives `normal`. The
+/// function does not change `raw`.
 ///
 /// A column that is not a column of numbers, or a row that is not in a column, is an error.
 pub fn prepare_data(raw: &RawTable, rows: &[usize]) -> Result<PreparedData, ModelError> {
-    let mut columns = Vec::with_capacity(PREPARED);
-    for name in &NUMERIC[..PREPARED] {
+    let mut columns = Vec::with_capacity(PREPARED_COLUMNS.len());
+    for name in &PREPARED_COLUMNS {
         let default = match *name {
             "w" | "polarity" => 1.0,
             "coord" => 0.0,
             _ => f64::NAN,
         };
-        let mut values = numbers(raw, name, rows)?.unwrap_or_else(|| vec![default; rows.len()]);
-        match *name {
-            "polarity" => values
-                .iter_mut()
-                .filter(|v| **v == 0.0)
-                .for_each(|v| *v = -1.0),
-            "w" => values
-                .iter_mut()
-                .filter(|v| v.is_nan())
-                .for_each(|v| *v = 1.0),
-            _ => {}
-        }
+        let values = match *name {
+            "nx" | "ny" | "nz" | "tx" | "ty" | "tz" | "gx" | "gy" | "gz" => {
+                vec![f64::NAN; rows.len()]
+            }
+            "polarity" => vec![1.0; rows.len()],
+            _ => {
+                let mut values =
+                    numbers(raw, name, rows)?.unwrap_or_else(|| vec![default; rows.len()]);
+                if *name == "w" {
+                    values
+                        .iter_mut()
+                        .filter(|v| v.is_nan())
+                        .for_each(|v| *v = 1.0);
+                }
+                values
+            }
+        };
         columns.push((*name, values));
     }
-    if let (Some(strike), Some(dip)) = (numbers(raw, "strike", rows)?, numbers(raw, "dip", rows)?) {
-        let at = |name: &str| NUMERIC.iter().position(|n| *n == name).unwrap_or_default();
-        let (gradient, polarity) = ([at("gx"), at("gy"), at("gz")], at("polarity"));
-        for (row, (&s, &d)) in strike.iter().zip(&dip).enumerate() {
-            if s.is_nan() || d.is_nan() {
+    if VECTOR_COLUMNS
+        .iter()
+        .any(|name| raw.names.iter().any(|n| n == name))
+    {
+        let vectors: Vec<Vec<f64>> = VECTOR_COLUMNS
+            .iter()
+            .map(|name| Ok(numbers(raw, name, rows)?.unwrap_or_else(|| vec![f64::NAN; rows.len()])))
+            .collect::<Result<_, ModelError>>()?;
+        let types = vector_types(raw, rows)?;
+        for (i, vector_type) in types.into_iter().enumerate() {
+            if vectors.iter().all(|v| v[i].is_nan()) {
                 continue;
             }
-            let (s, d) = (s.to_radians(), d.to_radians());
-            let vector = [d.sin() * s.cos(), -d.sin() * s.sin(), d.cos()];
-            let length = vector.iter().map(|c| c * c).sum::<f64>().sqrt();
-            let sign = columns[polarity].1[row];
-            for (column, component) in gradient.into_iter().zip(vector) {
-                columns[column].1[row] = component / length * sign;
+            for (name, vector) in vector_type.prepared_columns().into_iter().zip(&vectors) {
+                if let Some((_, values)) = columns.iter_mut().find(|(n, _)| *n == name) {
+                    values[i] = vector[i];
+                }
             }
         }
     }

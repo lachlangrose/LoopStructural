@@ -104,7 +104,7 @@
     `vector_type` column gives normal; a `Null` and an empty text give normal; `polarity`
     column of the result is all 1.0.
 
-- [ ] T004 [Found] [M] Implement `prepare_data` routing and the load checks in `data.rs` (D1, D2; FR-001 to FR-007).
+- [x] T004 [Found] [M] Implement `prepare_data` routing and the load checks in `data.rs` (D1, D2; FR-001 to FR-007).
   - Files: `packages/loop_model_core/src/data.rs`
   - Needs: T003
   - Wave: 3
@@ -122,7 +122,7 @@
     column is absent. Strike and dip tests of `tests/data_prepare.rs` fail now; T018 moves
     them.
 
-- [ ] T005 [P] [Found] [M] Call `check_vector_table` for every table and change the saved numeric columns (D2, D6; FR-007, FR-011, FR-012).
+- [x] T005 [P] [Found] [M] Call `check_vector_table` for every table and change the saved numeric columns (D2, D6; FR-007, FR-011, FR-012).
   - Files: `packages/loop_model_core/src/definition.rs`, `packages/loop_model_core/src/save.rs`
   - Needs: T003
   - Wave: 3
@@ -137,7 +137,7 @@
     normal), same values. `save.rs`: `NUMERIC` becomes `["w"]` (`[&str; 1]`); make
     `write_csv` `pub(crate)` (T007 uses it).
 
-- [ ] T006 [P] [Found] [M] Add the `orientation` module with stubs and its unit tests that fail (D3, D10; FR-017 to FR-020, SC-006).
+- [x] T006 [P] [Found] [M] Add the `orientation` module with stubs and its unit tests that fail (D3, D10; FR-017 to FR-020, SC-006).
   - Files: `packages/loop_model_core/src/orientation.rs`, `packages/loop_model_core/src/lib.rs`
   - Needs: T003
   - Wave: 3
