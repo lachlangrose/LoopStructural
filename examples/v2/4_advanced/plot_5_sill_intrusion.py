@@ -52,8 +52,10 @@ contact_rows = sill_rows[["X", "Y", "Z", "val", "kind"]]
 # thickness. The example takes them from the extent of the contact rows:
 #
 # - the centre is the middle of the extent in X, Y and Z,
-# - the length is the extent in X, the width is the extent in Y, with a
-#   margin of 10 % on each side,
+# - the plan of the sill is an ellipse. The length and the width are the
+#   full sizes of the plan. They are the extent of the contact rows in X and
+#   Y, times ``sqrt(2)`` (so the corners of the extent are on the ellipse)
+#   and a margin of 10 %. Then each contact row is inside the plan,
 # - the thickness is the distance from the mean floor Z to the mean roof Z.
 #
 # The long axis of the sill is X, so ``direction`` is the X axis.
@@ -61,7 +63,7 @@ contact_rows = sill_rows[["X", "Y", "Z", "val", "kind"]]
 xyz = sill_rows[["X", "Y", "Z"]].to_numpy(dtype=float)
 low, high = xyz.min(axis=0), xyz.max(axis=0)
 centre = [float(v) for v in (low + high) / 2]
-margin = 1.2
+margin = 1.1 * np.sqrt(2.0)
 length, width = (high[:2] - low[:2]) * margin
 roof = sill_rows[sill_rows["intrusion_contact_type"] == "roof"]["Z"].mean()
 floor = sill_rows[sill_rows["intrusion_contact_type"] == "floor"]["Z"].mean()
@@ -79,9 +81,12 @@ print(shape)
 ######################################################################
 # Building the model
 # ~~~~~~~~~~~~~~~~~~
-# The host is a foliation group with units. The unit ``strat_lower`` is
-# below the layer value 0 and the unit ``strat_upper`` is above it. The
-# sill is the younger feature: ``add_intrusion`` takes the host, the
+# The host is a foliation group with units. The layer value is 0 on the
+# plane Z = 2 and it grows by 1 for each 1 of Z. The group starts at
+# ``base_value`` -2, so the unit ``strat_lower`` has the values -2 to 0
+# (Z 0 to 2) and the unit ``strat_upper`` is above it (Z above 2). The sill
+# has Z about 1.1 to 2.2, so it crosses the boundary of these two units.
+# The sill is the younger feature: ``add_intrusion`` takes the host, the
 # direction, the shape and the contact rows. The grid has 40 cells in each
 # direction, so the sill is more than two cells thick.
 
@@ -92,6 +97,7 @@ b.add_foliation(
         {"name": "strat_lower", "thickness": 2.0, "id": 1},
         {"name": "strat_upper", "id": 2},
     ],
+    base_value=-2.0,
     nelements=1000,
     data=host_rows,
 )
@@ -119,7 +125,8 @@ print("unit id at the centre:", model.unit_ids(centre_point))
 ######################################################################
 # The sill surface and the block model
 # ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-# Draw the surface of the sill with its contact rows. Then draw the block
+# Draw the surface of the sill in red, the surfaces of the host in grey, and
+# the contact rows of the sill as points. Then draw the block
 # model: the unit id of each cell. Cell data runs with x fastest, so the
 # flat array has the order of a pyvista ``ImageData``.
 
@@ -134,7 +141,8 @@ plotter = pv.Plotter()
 plotter.set_background("white")
 for surface in model.stratigraphic_surfaces()["surfaces"]:
     if len(surface["triangles"]):
-        plotter.add_mesh(to_mesh(surface), color="tab:red", opacity=0.6)
+        is_sill = surface["name"] == "tabular_intrusion"
+        plotter.add_mesh(to_mesh(surface), color="tab:red" if is_sill else "lightgrey", opacity=0.6)
 plotter.add_points(xyz, color="black", point_size=8)
 plotter.show()
 

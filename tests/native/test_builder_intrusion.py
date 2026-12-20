@@ -313,6 +313,7 @@ def test_options_go_to_the_feature_entry_and_the_event() -> None:
         colour="#aa0000",
         id=SILL_ID,
         truncates=["fault"],
+        data=_sill_table(),
     )
     model = builder.to_dict()["model"]
     entry = next(f for f in model["features"] if f["name"] == FEATURE)
@@ -323,6 +324,7 @@ def test_options_go_to_the_feature_entry_and_the_event() -> None:
     assert event["colour"] == "#aa0000"
     assert event["id"] == SILL_ID
     assert event["truncates"] == ["fault"]
+    builder.check()
 
 
 def test_rows_have_unit_and_no_feature_name() -> None:
@@ -345,3 +347,37 @@ def test_shape_and_feature_name_are_checked() -> None:
         builder.add_intrusion("sill", HOST, DIRECTION, [1, 2, 3])  # type: ignore[arg-type]
     with pytest.raises(ValueError, match="feature_name"):
         builder.add_intrusion("sill", HOST, DIRECTION, SHAPE, feature_name="sill")
+
+
+def test_feature_name_type_is_checked_first() -> None:
+    """A feature name that is not a str is a `TypeError` that names `feature_name`."""
+    builder = _host_builder()
+    with pytest.raises(TypeError, match="argument 'feature_name' must be a str"):
+        builder.add_intrusion("sill", HOST, DIRECTION, SHAPE, feature_name=5)  # type: ignore[arg-type]
+
+
+def test_event_name_of_an_intrusion_names_the_intrusion() -> None:
+    """A unit that takes the name of an intrusion event says that the intrusion uses it."""
+    builder = _intrusion_builder()
+    with pytest.raises(ValueError, match="already used by the intrusion event 'sill'"):
+        builder.add_foliation("g", units=["sill"])
+
+
+@pytest.mark.parametrize("suffix", [".json", ".yaml"])
+def test_save_round_trip_of_an_intrusion(tmp_path: Any, suffix: str) -> None:
+    """The file of an intrusion builder loads to the same recipe as the mapping."""
+    builder = _intrusion_builder()
+    path = tmp_path / f"model{suffix}"
+    builder.save(path)
+    loaded = lm.Model.from_file(path)
+    assert loaded.recipe == lm.Model.from_dict(builder.to_dict()).recipe
+
+
+def test_repr_shows_the_intrusion_and_its_rows() -> None:
+    """The text of the builder has the intrusion event, its feature and the row count."""
+    builder = _intrusion_builder()
+    text = repr(builder)
+    rows = len(_sill_table()["X"])
+    assert "intrusion sill" in text
+    assert "sill_feature  intrusion" in text
+    assert f"{rows} rows" in text

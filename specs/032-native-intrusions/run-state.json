@@ -250,10 +250,10 @@
     ]
   },
   "findings": {
-    "found": 30,
+    "found": 38,
     "rejected": 0,
     "dropped": 0,
-    "fixed": 15,
+    "fixed": 22,
     "open_minor": [
       "W3-3 intrusion_load: no tests for non-finite shape value or centre, or row weight w carried (T004)",
       "W3-4 intrusion.rs: report misfit compared at 1e-6 with evaluate_feature; T008 must compute it from the stored field at the row points (T007)",
@@ -269,7 +269,9 @@
       "W6-5 impact.rs: host ExtentOnly also gives the intrusion NewSolve (safe, too wide) (T011)",
       "END-2 build.rs: tangent rows of an intrusion unit are not shifted by the shape (T008)",
       "END-3 intrusion.rs node_frame nearest-good search is O(bad x good) (T003)",
-      "END-4 api.rs Model::instructions with job_source sends an intrusion to make_job and gets UnsupportedEvents (T008)"
+      "END-4 api.rs Model::instructions with job_source sends an intrusion to make_job and gets UnsupportedEvents (T008)",
+      "END3-8 builder.py add_intrusion: model-table rows with unit == event name are not replaced by data= and give no warning (documented) (T016)",
+      "W8b recipe.rs IntrusionEntry.host doc says 'a feature with a gradient'; the engine accepts only a group or a fault (T002)"
     ]
   },
   "end_review": {
@@ -289,5 +291,10 @@
     "fmt": "pass",
     "pytest": "at c7071d5b: 3850 passed, 30 failed (baseline set), 130 skipped"
   },
-  "merge_031": "4c192d47"
+  "merge_031": "4c192d47",
+  "end_review_story3": {
+    "model": "opus",
+    "first": "changes needed: 1 major (example test does not check the intrusion surface), 7 minor",
+    "fixed": "findings 1-7"
+  }
 }

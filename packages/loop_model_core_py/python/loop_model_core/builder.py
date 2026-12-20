@@ -747,6 +747,11 @@ class RecipeBuilder:
             name = unit["name"]
             owner = self._unit_names.get(name) or seen.get(name)
             if owner is not None:
+                if owner in self._intrusions:
+                    raise ValueError(
+                        f"{method}: the unit name '{name}' is already used by the intrusion "
+                        f"event '{self._intrusions[owner]}'"
+                    )
                 raise ValueError(
                     f"{method}: the unit name '{name}' is already used by a unit of the group "
                     f"'{owner}'"
@@ -1650,6 +1655,8 @@ class RecipeBuilder:
             event["colour"] = colour
         if truncates is not None:
             event["truncates"] = _names_of(truncates, method, "truncates")
+        if feature_name is not None and not isinstance(feature_name, str):
+            raise TypeError(f"{method}: the argument 'feature_name' must be a str")
         feature = f"{name}_feature" if feature_name is None else feature_name
         self._check_name(method, name)
         self._check_name(method, feature)

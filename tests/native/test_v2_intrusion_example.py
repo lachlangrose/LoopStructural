@@ -36,3 +36,9 @@ def test_sill_example_builds_the_sill(monkeypatch: pytest.MonkeyPatch, tmp_path:
     centre = np.array([namespace["centre"]])
     assert model.evaluate("tabular_intrusion_feature", centre)[0] < 0
     assert model.unit_ids(centre)[0] == SILL_ID
+    # The model makes the surface of the sill, and the sill feature is near
+    # zero on the contact rows (the roof and the floor).
+    surfaces = {s["name"]: s for s in model.stratigraphic_surfaces()["surfaces"]}
+    assert len(surfaces["tabular_intrusion"]["triangles"]) > 0
+    xyz = namespace["xyz"]
+    assert np.abs(model.evaluate("tabular_intrusion_feature", xyz)).mean() < 0.1
