@@ -1,7 +1,7 @@
 # Tasks: Intrusions in the Rust engine
 
 **Input**: `specs/032-native-intrusions/` (`spec.md`, `plan.md`)
-**Prerequisites**: `plan.md` (required), `spec.md`, specs 016 to 028 built (branch `feat/032-native-intrusions` from `feat/028-engine-python-object-cli`); spec 031 built for T017 and T018
+**Prerequisites**: `plan.md` (required), `spec.md`, specs 016 to 028 built (branch `feat/032-native-intrusions` from `feat/028-engine-python-object-cli`); spec 031 built for T015 to T017 (merged in 4c192d47)
 
 <!-- Written in ASD-STE100 Simplified Technical English. -->
 
@@ -18,9 +18,10 @@
   `cargo clippy --all-targets -- -D warnings`. Run one cargo command at a time.
   From the repository root: `pytest`, `ruff check LoopStructural packages`.
 - The rule is "no new failure" against the base that T001 records.
-- Open points OP1 to OP7 use the defaults of `plan.md`. T017 and T018 wait
-  for spec 031 (OP6). T021 needs them, so the spec closes after spec 031 is
-  built. Waves 1 to 8 can run now.
+- Open points OP1 to OP7 use the defaults of `plan.md`. Spec 031 is built
+  and merged into this branch (4c192d47, 2026-12-20), so T015, T016, T017
+  and T021 are no longer blocked. The builder method is `add_intrusion`
+  (spec 031 FR-002: `add_` and the v1 noun of `create_and_add_intrusion`).
 
 ## Phase 1: Setup
 
@@ -132,29 +133,26 @@
 
 ## Phase 6: User story 3 — the recipe builder (P2)
 
-- [ ] T015 [US3] [M] Test: `create_and_add_intrusion` on the spec 031 builder (story 3 scenarios 1 and 2; SC-005).
-  - Files: `tests/unit/model_core/test_builder_intrusion.py`
+- [ ] T015 [US3] [M] Test: `add_intrusion` on the spec 031 builder (story 3 scenarios 1 and 2; SC-005).
+  - Files: `tests/native/test_builder_intrusion.py`
   - Needs: T010
   - Wave: 7
-  - Blocked by: spec 031
-  - Done when: `pytest tests/unit/model_core/test_builder_intrusion.py` fails before T016.
-  - Context: the builder model of the `tests/intrusion.rs` sill equals the model from the same recipe mapping (difference 0 at 1000 points). Each of `intrusion_frame_name`, `intrusion_frame_parameters`, `intrusion_lateral_extent_model`, `intrusion_vertical_extent_model`, `geometric_scaling_parameters` gives the spec 031 error that names the argument. Use the test folder that spec 031 uses, if it differs.
+  - Done when: `pytest tests/native/test_builder_intrusion.py` fails before T016 for the reason that `RecipeBuilder` has no `add_intrusion`.
+  - Context: spec 031 builder: `loop_model_core.RecipeBuilder` in `packages/loop_model_core_py/python/loop_model_core/builder.py`; see `tests/native/test_recipe_builder_build.py` for the test style (`lm = pytest.importorskip("loop_model_core")`). Case: the sill of `packages/loop_model_core/tests/intrusion.rs` (host foliation `host` as a group with units, sill event `sill` with feature `sill_feature`, tabular shape, rows of kind `contact`, `inside`, `outside`; box and nelements as in that file). (a) The builder model with `add_foliation(..., units=...)` then `add_intrusion("sill", "host", direction, shape, data=...)` equals the model of the recipe mapping written by hand in the test (version 3, same history): value difference 0 (`<= 1e-9`) at 1000 points of the sill feature, and the same unit ids. (b) `builder.to_dict()` has the feature entry `{"kind": "intrusion", "name": "sill_feature", "host": ..., "direction": ..., "shape": ...}` before the history event `{"kind": "intrusion", "name": "sill", "feature": "sill_feature"}` in call order. (c) Each of `intrusion_frame_name`, `intrusion_frame_parameters`, `intrusion_lateral_extent_model`, `intrusion_vertical_extent_model`, `geometric_scaling_parameters` given as a keyword raises `ValueError` with the text `add_intrusion: the argument '<name>' is not supported by the engine` (the spec 031 `_UNSUPPORTED` form). (d) An unknown keyword raises `TypeError` (`unknown argument`). (e) A handle from `add_foliation` is accepted as `host`. The Python package must be rebuilt with `maturin develop --release` only if the Rust crate changed; T015 does not change it.
 
-- [ ] T016 [US3] [M] The builder method `create_and_add_intrusion` (plan D11).
-  - Files: `packages/loop_model_core_py/`
+- [ ] T016 [US3] [M] The builder method `add_intrusion` (plan D11).
+  - Files: `packages/loop_model_core_py/python/loop_model_core/builder.py`, `packages/loop_model_core_py/python/loop_model_core/loop_model_core.pyi` (only if the stub lists the builder methods)
   - Needs: T015
   - Wave: 8
-  - Blocked by: spec 031
-  - Done when: `pytest tests/unit/model_core/test_builder_intrusion.py` passes.
-  - Context: `create_and_add_intrusion(self, name, host, direction, shape, *, feature_name=None, colour=None, id=None, data=None, faults=None, truncates=None, screening=None, anisotropy=None, **settings)`. `shape` is a mapping in recipe form. Feature name default `name + "_feature"`. Adds the feature and the event in call order. Numpy docstring and type hints (constitution). Put it in the builder module of spec 031.
+  - Done when: `pytest tests/native/test_builder_intrusion.py tests/native/test_recipe_builder.py tests/native/test_recipe_builder_build.py` passes.
+  - Context: `add_intrusion(self, name, host, direction, shape, *, feature_name=None, colour=None, id=None, data=None, faults=None, truncates=None, screening=None, anisotropy=None, **settings) -> FeatureHandle`. `host` is a str or a `FeatureHandle` (`_name_of`). `direction` with `_vector3`. `shape` is a mapping in recipe form (`{"type": "tabular", "centre", "length", "width", "thickness"}` or `{"type": "ellipsoid", "centre", "radii"}`), copied with `_plain`. Feature name default `name + "_feature"`. The feature entry (`kind: intrusion`, recipe form of `Feature::Intrusion` in `packages/loop_model_core/src/recipe.rs`) and the history event (`kind: intrusion`, form of `IntrusionEvent` in `packages/loop_model_core/src/history/mod.rs`) go in call order (spec 031 FR-004); look at how `add_unconformity` and `add_foliation` put the feature and the history entries. Add the five v1 frame arguments of T015 to `_UNSUPPORTED` for `add_intrusion` with the reason "the engine intrusion has no frame or extent models (spec 032)". Settings keys: the scalar settings that `_FOLIATION_SETTINGS` allows, except the ones that the engine rejects for an intrusion. `data` rows go through `_read_own` like `add_foliation`. Numpy docstring and type hints (constitution), in the style of the other methods. Do not change the Rust crate.
 
 - [ ] T017 [US3] [M] The v2 gallery example of a sill (FR-016).
-  - Files: `examples/`
+  - Files: `examples/v2/4_advanced/plot_5_sill_intrusion.py`, `tests/native/test_v2_intrusion_example.py`
   - Needs: T016
   - Wave: 9
-  - Blocked by: spec 031
-  - Done when: the spec 031 test that runs each v2 example passes with the new example.
-  - Context: one example in the v2 folder of spec 031: a layered model and a sill from `LoopStructural.datasets.load_tabular_intrusion` rows, with the roof and floor rows as `contact` rows. Show the intrusion surface and the block model.
+  - Done when: `pytest tests/native/test_v2_intrusion_example.py tests/examples/test_gallery_pairs.py` passes.
+  - Context: the v2 gallery is `examples/v2` (spec 031 plan Handover); this example has no v1 twin, which `tests/examples/test_gallery_pairs.py` allows (it checks only v1 to v2). Do not add a line to the "Examples with no v2 twin" list of `examples/v2/README.rst` (that list is for v1 files only; no v1 intrusion example is on it). Example: sphinx-gallery form like `examples/v2/3_fault/plot_1_faulted_intrusion.py` (title docstring, `# %%` cells). A layered model (`add_foliation` with units) and a sill from `LoopStructural.datasets.load_tabular_intrusion` rows, with the roof and floor rows as `contact` rows of the sill unit; use `add_intrusion`. Show the intrusion surface and the block model with the pyvista calls that the other v2 examples use. Keep the build under 30 s. The test runs the example with `runpy.run_path` under `MPLBACKEND=Agg` and `pyvista.OFF_SCREEN = True` (see `tests/native/test_builder_examples_golden.py`) and checks that the built model has the sill unit (value inside the sill below 0 at the sill centre).
 
 ## Phase 7: Finish
 
@@ -212,6 +210,6 @@ T001 -> T002 -> T004 -> T005 -> T008 -> T010 -> T012 -> T013 -> T014 -> T018 -> 
   module T003 run side by side.
 - Story 1: T004 → T005, T006 → T008 (build) → T010 (cuts), T011 (impact).
 - Story 2: T012 after story 1. Weights: T013 → T014.
-- Story 3: T015 → T016 → T017, all blocked until spec 031 is built.
+- Story 3: T015 → T016 → T017 (spec 031 is merged).
 - Finish: T018, T019, T020 after T014; T021 after all, so the spec closes
   after story 3.

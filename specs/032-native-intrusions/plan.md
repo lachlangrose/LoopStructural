@@ -60,6 +60,12 @@ point, except OP6 (stage S6 waits for spec 031).
   inside the dyke is almost flat: the gradient angle at the centre was 9.2
   degrees (limit 5) and one inside row had f > 0. With 50 m the angle is
   0.09 degrees. A shape part must be about two cells thick (see "Limits").
+- 2026-12-20 (orchestrator, after spec 031 merged in 4c192d47): the builder
+  method is `add_intrusion` (spec 031 FR-002). Builder:
+  `packages/loop_model_core_py/python/loop_model_core/builder.py`. Builder
+  tests: `tests/native/`. v2 gallery: `examples/v2/`; the sill example is
+  `examples/v2/4_advanced/plot_5_sill_intrusion.py`. No v1 intrusion example
+  is on the 031 "no v2 twin" list, so that list does not change.
 
 ## Summary
 
@@ -438,8 +444,10 @@ New test file `packages/loop_model_core/tests/intrusion.rs`:
 
 ### D11. Spec 031 builder and gallery (FR-015, FR-016, SC-005, OP6; S6)
 
-- Builder method:
-  `create_and_add_intrusion(self, name, host, direction, shape, *,
+- Builder method (named by spec 031 FR-002, `add_` and the v1 noun;
+  answer of 2026-12-20): `loop_model_core.RecipeBuilder.add_intrusion` in
+  `packages/loop_model_core_py/python/loop_model_core/builder.py`:
+  `add_intrusion(self, name, host, direction, shape, *,
   feature_name=None, colour=None, id=None, data=None, faults=None,
   truncates=None, screening=None, anisotropy=None, **settings)`.
   `shape` is a mapping in the recipe form (`{"type": "tabular", ...}`). The
@@ -450,7 +458,8 @@ New test file `packages/loop_model_core/tests/intrusion.rs`:
   `geometric_scaling_parameters` with the spec 031 error that names the
   argument.
 - Test: the builder model equals the recipe mapping model (SC-005).
-- Gallery: one v2 example, a sill in a layered model with the
+- Gallery: one v2 example, `examples/v2/4_advanced/plot_5_sill_intrusion.py`,
+  a sill in a layered model with the
   `tabular_intrusion` data set rows mapped to the new kinds.
 
 ### D12. Documents (S7)
@@ -482,8 +491,10 @@ New test file `packages/loop_model_core/tests/intrusion.rs`:
 
 **Python and gallery (S6, after spec 031)**
 
-- The builder module of spec 031 (OP6) and its test file.
-- The v2 gallery folder of spec 031: one intrusion example.
+- `packages/loop_model_core_py/python/loop_model_core/builder.py` and
+  `tests/native/test_builder_intrusion.py`.
+- `examples/v2/4_advanced/plot_5_sill_intrusion.py` and
+  `tests/native/test_v2_intrusion_example.py`.
 
 **Documents**
 

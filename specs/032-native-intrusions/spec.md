@@ -185,7 +185,7 @@ contact points on both sides of the fault are within SC-001.
 
 ### User story 3: Add an intrusion with the recipe builder (priority: P2)
 
-The user calls `create_and_add_intrusion` on the spec 031 builder with the
+The user calls `add_intrusion` on the spec 031 builder with the
 contact rows, the host, the direction, the shape and its parameters, and
 builds the model. A v2 gallery example shows a sill in a layered model.
 
@@ -199,10 +199,10 @@ The v2 example runs with no error.
 
 **Acceptance scenarios**:
 
-1. **Given** a builder with a foliation and `create_and_add_intrusion`,
+1. **Given** a builder with a foliation and `add_intrusion`,
    **When** the user builds it, **Then** the model is equal to the model
    from the same recipe mapping (SC-005).
-2. **Given** a builder, **When** the user calls `create_and_add_intrusion`
+2. **Given** a builder, **When** the user calls `add_intrusion`
    with an old Python argument, **Then** the call fails and names the
    argument.
 3. **Given** the v2 intrusion example, **When** the test suite runs it,
@@ -291,7 +291,8 @@ The v2 example runs with no error.
 - **FR-014** (story 1): The build report MUST give the largest contact
   misfit of each intrusion.
 - **FR-015** (story 3): The spec 031 builder MUST give
-  `create_and_add_intrusion` with the host, the direction, the shape, the
+  `add_intrusion` (spec 031 FR-002 name of the v1
+  `create_and_add_intrusion`) with the host, the direction, the shape, the
   shape parameters and the data rows. It MUST reject the old Python
   intrusion arguments with an error that names them.
 - **FR-016** (story 3): The v2 gallery MUST have an intrusion example.
