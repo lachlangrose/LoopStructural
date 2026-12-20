@@ -5,7 +5,6 @@ use crate::history::HistoryRecipe;
 use crate::orientation::{import_file, import_orientations};
 use serde_yaml_ng::{Mapping, Value};
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicUsize, Ordering};
 
 /// A temporary folder with the CSV tables of a folder, written with the new columns.
 ///
@@ -30,11 +29,15 @@ impl Drop for TempFolder {
 ///
 /// A strike and dip row becomes a gradient row, as in the version 2 converter.
 pub(crate) fn imported_folder(folder: &Path) -> TempFolder {
-    static COUNTER: AtomicUsize = AtomicUsize::new(0);
+    // No static counter: the model crate holds no global state (layer rule 5).
+    let nanos = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| d.as_nanos());
+    let thread = format!("{:?}", std::thread::current().id());
+    let thread: String = thread.chars().filter(char::is_ascii_digit).collect();
     let target = std::env::temp_dir().join(format!(
-        "loop-test-v3-{}-{}",
-        std::process::id(),
-        COUNTER.fetch_add(1, Ordering::Relaxed)
+        "loop-test-v3-{}-{thread}-{nanos}",
+        std::process::id()
     ));
     std::fs::create_dir_all(&target).expect("a temporary folder");
     let result = TempFolder(target);
