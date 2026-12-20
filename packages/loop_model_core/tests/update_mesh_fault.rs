@@ -1374,8 +1374,10 @@ fn s5_2_independent_mesh_faults_build_and_move_a_foliation_in_the_list_order() {
     }
 }
 
+// Spec 022 FR-001 builds a faulted fault after its displacing fault.
+// Before spec 022, this test asserted that f stays blocked.
 #[test]
-fn s5_a_linked_mesh_fault_stays_blocked() {
+fn s5_a_linked_mesh_fault_is_built_after_its_displacing_fault() {
     let features = [
         with_keys(
             method_fault("f", [1.0, 0.0, 0.0], [0.0, 0.0, 1.0], "PLI"),
@@ -1387,29 +1389,30 @@ fn s5_a_linked_mesh_fault_stays_blocked() {
         plain("B", &["f"]),
     ];
     let mut engine = engine(&recipe_text_raw(&features));
-    let report = engine.update().expect("the update builds the rest");
+    let report = engine.update().expect("the update builds all features");
     assert_eq!(
         sorted(report.built.clone()),
-        names(&["A", "c"]),
+        names(&["A", "B", "c", "f", "g"]),
         "blocked: {:?}",
         report.blocked
     );
+    assert!(report.blocked.is_empty(), "{:?}", report.blocked);
+    assert!(engine.fault_instructions("f").is_ok());
+    let all = ["f", "g", "c"];
+    let index = |name: &str| {
+        report
+            .built
+            .iter()
+            .filter(|n| all.contains(&n.as_str()))
+            .position(|n| n == name)
+            .expect("the fault is built")
+    };
+    let (i_f, i_g) = (index("f"), index("g"));
     assert!(
-        report.blocked.contains(&"B".to_string()),
-        "{:?}",
-        report.blocked
+        engine.snapshot().chain.faults[i_f].cutters.contains(&i_g),
+        "the cutters of f: {:?}",
+        engine.snapshot().chain.faults[i_f].cutters
     );
-    for fault in ["f", "g"] {
-        match engine.fault_instructions(fault) {
-            Err(ModelError::Blocked { features }) => {
-                assert!(features.contains(&fault.to_string()), "{features:?}")
-            }
-            other => panic!(
-                "Blocked is expected for {fault}, found {:?}",
-                other.map(|_| ())
-            ),
-        }
-    }
 }
 
 // ---- the Python references of ids and displacement (SC-003, SC-004) ----

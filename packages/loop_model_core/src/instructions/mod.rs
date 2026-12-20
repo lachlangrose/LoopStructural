@@ -75,9 +75,11 @@ pub(crate) fn group_seeds(def: &Definition) -> BTreeSet<String> {
 
 /// Return the names of the blocked features. The model cannot build them.
 ///
-/// A fault is blocked if it has `faults`, `abuts`, `splays` or `regions`, or a cut whose
-/// source is not a foliation. A fault that such an entry names is blocked too, so both ends
-/// of a link are blocked. A domain fault, a fold frame and any other kind are blocked.
+/// A fault is blocked if it has `abuts`, `splays` or `regions`, or a cut whose source is not
+/// a foliation. A `faults` list is not a reason by itself. A fault that an entry with
+/// `abuts`, `splays` or `regions` names is blocked too, so both ends of such a link are
+/// blocked. A fault is also blocked if a fault of its `faults` list is blocked.
+/// A domain fault, a fold frame and any other kind are blocked.
 ///
 /// A foliation is blocked if it has a region, a `frame` block, a `fold` block, a name in
 /// `faults` that is not a fault, or a cut whose source is not a foliation. A cut, or the
@@ -116,7 +118,6 @@ pub(crate) fn blocked_features(recipe: &Recipe, seeds: &BTreeSet<String>) -> BTr
             }
             Feature::Fault(e) => {
                 !regions.is_empty()
-                    || !fault_list.is_empty()
                     || e.abuts.as_ref().is_some_and(|a| !a.is_empty())
                     || e.splays.as_ref().is_some_and(|s| !s.is_empty())
             }
@@ -130,7 +131,7 @@ pub(crate) fn blocked_features(recipe: &Recipe, seeds: &BTreeSet<String>) -> BTr
         }
         // Both ends of a link are blocked. The fault of a link is blocked above.
         if let Feature::Fault(e) = feature {
-            let named = e.faults.iter().flatten().chain(e.splays.iter().flatten());
+            let named = e.splays.iter().flatten();
             let abutted = e.abuts.iter().flatten().map(|a| &a.fault);
             let regioned = regions.iter().filter_map(|r| r.feature.as_ref());
             blocked.extend(

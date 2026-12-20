@@ -921,7 +921,8 @@ fn refuse_to_save_a_model_with_pending_edits() {
 
 /// A fault with a link to the fault "g". Both are blocked, so the engine does not build them.
 /// Each entry is the smallest fault entry that the recipe reader accepts.
-const LINKED_FAULT: &str = r#"{"kind":"fault","name":"f","displacement":50.0,"faults":["g"]}"#;
+const LINKED_FAULT: &str =
+    r#"{"kind":"fault","name":"f","displacement":50.0,"abuts":[{"fault":"g","side":1}]}"#;
 const FAULT_G: &str = r#"{"kind":"fault","name":"g","displacement":50.0}"#;
 
 #[test]

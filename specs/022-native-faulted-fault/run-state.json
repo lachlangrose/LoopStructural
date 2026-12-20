@@ -1,0 +1,270 @@
+{
+  "spec": "022-native-faulted-fault",
+  "worktree": "/Users/lgrose/dev/LoopStructural-rs-022",
+  "branch": "feat/022-native-faulted-fault",
+  "review_mode": "wave",
+  "start_commit": "171ecb5c",
+  "waves": [
+    {
+      "wave": 1,
+      "base": "171ecb5c",
+      "commit": "620acf34",
+      "review": "n/a (record only)"
+    },
+    {
+      "wave": 2,
+      "base": "171ecb5c",
+      "commit": "5622f44d",
+      "review": "pass"
+    },
+    {
+      "wave": 3,
+      "base": "5622f44d",
+      "commit": "8d7603b9",
+      "review": "pass after fix 491e58d7 (round 2)",
+      "fix_commit": "491e58d7"
+    },
+    {
+      "wave": 4,
+      "base": "8d7603b9",
+      "commit": "110133c3",
+      "review": "pass after fix 9fe868f6 (round 2)",
+      "fix_commit": "9fe868f6"
+    },
+    {
+      "wave": 5,
+      "base": "110133c3",
+      "commit": "1592b4d6",
+      "review": "pass after fix 3cd845e2 (round 2)",
+      "fix_commit": "3cd845e2"
+    },
+    {
+      "wave": 6,
+      "base": "3cd845e2",
+      "commit": "efeec180",
+      "review": "pass (4 minor)"
+    },
+    {
+      "wave": 7,
+      "base": "efeec180",
+      "commit": "4cafcf22",
+      "review": "pass (2 minor)"
+    },
+    {
+      "wave": 8,
+      "base": "4cafcf22",
+      "commit": "5b103a4a",
+      "review": "n/a (one ROADMAP line, read by the orchestrator)"
+    },
+    {
+      "wave": 9,
+      "base": "5b103a4a",
+      "commit": "281ad3c8",
+      "review": "end review: changes needed, fixed in 4c1fd193, recheck pass"
+    }
+  ],
+  "runs": {
+    "T001": [
+      {
+        "model": "orchestrator (commands only)",
+        "result": "pass"
+      }
+    ],
+    "T002": [
+      {
+        "model": "sonnet",
+        "result": "fail"
+      },
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T004": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T005": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      },
+      {
+        "model": "sonnet",
+        "result": "pass (fix: fixtures)"
+      }
+    ],
+    "T009": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      },
+      {
+        "model": "sonnet",
+        "result": "pass (helper fix and domain test rewrite)"
+      }
+    ],
+    "T011": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T003": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T006": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T007": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      },
+      {
+        "model": "sonnet",
+        "result": "pass (review fix)"
+      }
+    ],
+    "T012": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      },
+      {
+        "model": "sonnet",
+        "result": "pass (fix: OP2 tests)"
+      },
+      {
+        "model": "sonnet",
+        "result": "pass (fix: SC-009 helpers)"
+      }
+    ],
+    "T008": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      },
+      {
+        "model": "sonnet",
+        "result": "pass (fix: Python closure order)"
+      }
+    ],
+    "T014": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T017": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      },
+      {
+        "model": "sonnet",
+        "result": "pass (review fix)"
+      }
+    ],
+    "T010": [
+      {
+        "model": "sonnet",
+        "result": "pass (1 s3_ test failed for a test bug, fixed in T009)"
+      }
+    ],
+    "T015": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      },
+      {
+        "model": "sonnet",
+        "result": "pass (review fix)"
+      }
+    ],
+    "T013": [
+      {
+        "model": "opus",
+        "result": "diagnosis: cutting_faults x4 = spec 019 FR-002 diff 2"
+      },
+      {
+        "model": "opus",
+        "result": "diagnosis: an_crossing centre on fault_b"
+      },
+      {
+        "model": "opus",
+        "result": "diagnosis: SC-009 test fixture"
+      }
+    ],
+    "T016": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T018": [
+      {
+        "model": "haiku",
+        "result": "pass"
+      }
+    ],
+    "review-fix": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "mesh-test-change": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T019": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ]
+  },
+  "findings": {
+    "found": 22,
+    "rejected": 0,
+    "dropped": 0,
+    "fixed": 7,
+    "open_minor": [
+      "wave 2 T005: test_faulted_fault_fixtures.py does not assert order == [] for zero_b/fault_a.json",
+      "wave 2 T009: s3_instructions_after_... chain_index relies on the build order of report.built",
+      "wave 3 T012: s4_an_erode_after_a_faulted_fault_cuts_it only checks extents not empty",
+      "wave 3 T006: fixture test does not check reference ids against a solve (task asks only for keys)",
+      "wave 4 T008: a fault that names itself in its faults list is ignored by fault_closure (load already refuses it through build_order)",
+      "wave 4 T017: names_of maps job.order to names through the recipe build order, not the loaded chain (right for the 2 cases)",
+      "wave 5 T012: s4_the_displacement_of_a_faulted_fault_is_a_part_of_the_sum compares the engine with its own chain; s4_ edge tests check only that the build succeeds",
+      "wave 6 T005: make_faulted_fault_fixtures.py --force alone does not give a consistent set; convert_recipe and _run_fields must run after it (digest of recipe.v3.yaml)",
+      "wave 6 T013: api.rs:1386 fault_indices[d] can panic for an added displacement-0 fault that is not built (fixed in wave 7 as a T013 fix round)",
+      "wave 6 T008: closure before also counts abuts/splays; Python cutters_first reads only faults lists (plan D2, spec 020 FR-016; listed in verification.md)",
+      "wave 6 T013: moving_indices repeats the loop of Model::fault_instructions; error texts differ",
+      "wave 6 T008: closure.rs:28-30 doc comment has a stray line break",
+      "wave 7 T015: no s6_ test loads a fault whose closure has a displacement-0 fault with no saved fields",
+      "wave 7 T016: fault_closure runs again for each fault on each repeat pass of model_from_fields (small cost)",
+      "end review: Model::instructions checks has_field, fault_instructions does not (differs only after a partial load)",
+      "recheck: long doc comment line in Model::instructions, no note on the error mapping",
+      "recheck: update_mesh_fault s5_a_linked_mesh_fault_is_built_after_its_displacing_fault reads the chain index from report.built order"
+    ]
+  },
+  "end_review": {
+    "range": "171ecb5c..5b103a4a",
+    "model": "opus",
+    "verdict": "changes needed (1 major, 2 minor)",
+    "fix_commit": "4c1fd193",
+    "recheck": "pass (2 minor)"
+  }
+}

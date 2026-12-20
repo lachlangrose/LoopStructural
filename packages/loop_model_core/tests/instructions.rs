@@ -742,8 +742,9 @@ fn rules_a_blocked_foliation_gives_blocked() {
     let region = json!([{"kind": "positive", "feature": "base"}]);
     let text = recipe_text_raw(&[
         r#"{"kind":"fault","name":"f","displacement":1.0}"#.to_string(),
-        // The fault "lf" has a link to "lg". Both are blocked (spec 019).
-        r#"{"kind":"fault","name":"lf","displacement":1.0,"faults":["lg"]}"#.to_string(),
+        // The fault "lf" abuts "lg". Both are blocked (spec 019).
+        r#"{"kind":"fault","name":"lf","displacement":1.0,"abuts":[{"fault":"lg","side":1}]}"#
+            .to_string(),
         r#"{"kind":"fault","name":"lg","displacement":1.0}"#.to_string(),
         plain("base"),
         with_key("cut", "cut_by", cut),
@@ -799,9 +800,10 @@ fn rules_a_blocked_foliation_gives_blocked() {
 #[test]
 fn rules_extents_errors() {
     // `PanicFactory` stops the test if the engine calls it.
-    // The fault "f" has a link to "g", so "f" is blocked.
+    // The fault "f" abuts "g", so "f" is blocked.
     let text = recipe_text_raw(&[
-        r#"{"kind":"fault","name":"f","displacement":1.0,"faults":["g"]}"#.to_string(),
+        r#"{"kind":"fault","name":"f","displacement":1.0,"abuts":[{"fault":"g","side":1}]}"#
+            .to_string(),
         r#"{"kind":"fault","name":"g","displacement":1.0}"#.to_string(),
         with_key("faulted", "faults", json!(["f"])),
         foliation("free", json!({}), &point_rows()),
@@ -830,7 +832,7 @@ fn rules_extents_errors() {
 fn rules_a_fault_and_an_unknown_name_give_their_errors() {
     // A fault with a link is blocked. A fault with no link and no data gives "no data".
     let text = recipe_text_raw(&[
-        r#"{"kind":"fault","name":"north_fault","displacement":1.0,"faults":["south_fault"]}"#
+        r#"{"kind":"fault","name":"north_fault","displacement":1.0,"abuts":[{"fault":"south_fault","side":1}]}"#
             .to_string(),
         r#"{"kind":"fault","name":"south_fault","displacement":1.0}"#.to_string(),
         foliation("a", json!({}), &point_rows()),

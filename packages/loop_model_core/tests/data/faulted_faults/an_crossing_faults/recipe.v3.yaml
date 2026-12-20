@@ -1,0 +1,151 @@
+schema: LoopStructural.GeologicalModelRecipe
+version: 3
+model:
+  bounding_box:
+    local_origin:
+    - 0.0
+    - 0.0
+    - 0.0
+    local_rotation:
+    - - 1.0
+      - 0.0
+      - 0.0
+    - - 0.0
+      - 1.0
+      - 0.0
+    - - 0.0
+      - 0.0
+      - 1.0
+    maximum:
+    - 1000.0
+    - 1000.0
+    - 1000.0
+    nsteps:
+    - 22
+    - 22
+    - 22
+    origin:
+    - 0.0
+    - 0.0
+    - 0.0
+  data_source:
+    kind: reference
+    path: model_data.csv
+  history:
+  - kind: unit
+    name: unit_0
+    id: 0
+    colour:
+    - 0.6936671192240179
+    - 0.0016892929687057912
+    - 0.08906618743688621
+    thickness: 300.0
+    group:
+      name: strati
+      settings:
+        cpw: 1.0
+        interpolatortype: FDI
+        nelements: 10000.0
+        npw: 1.0
+        regularisation: 1.0
+        tol: 1.0000000000000001e-7
+      base_value: 0.0
+  - kind: unit
+    name: unit_1
+    id: 1
+    colour:
+    - 0.08956612060905167
+    - 0.9813483012237639
+    - 0.6303083716207787
+    thickness: 200.0
+  - kind: unit
+    name: unit_2
+    id: 2
+    colour:
+    - 0.1188583197064863
+    - 0.8031901607778983
+    - 0.09346471612490326
+    thickness: 200.0
+  - kind: unit
+    name: unit_3
+    id: 3
+    colour:
+    - 0.46886644333121097
+    - 0.14360368126513623
+    - 0.1853740331953614
+  - kind: fault
+    feature: fault_b
+  - kind: fault
+    feature: fault_a
+  features:
+  - kind: fault
+    abuts: []
+    displacement: 30.0
+    faults: []
+    geometry_updates: []
+    name: fault_b
+    profile:
+      type: BaseFault
+    regions: []
+    settings:
+      fault_buffer: 0.2
+      fault_center:
+      - 500.0
+      - 500.0
+      - 500.0
+      fault_dip: 90.0
+      fault_dip_anisotropy: 0.0
+      fault_normal_vector:
+      - 0.0
+      - 1.0
+      - 0.0
+      fault_slip_vector:
+      - 0.0
+      - 0.0
+      - 1.0
+      fault_trace_anisotropy: 0.0
+      force_mesh_geometry: false
+      intermediate_axis: 2000.0
+      interpolatortype: FDI
+      major_axis: 2000.0
+      minor_axis: 1000.0
+      nelements: 10000.0
+      points: false
+    splays: []
+    steps: 10
+  - kind: fault
+    abuts: []
+    displacement: 50.0
+    faults:
+    - fault_b
+    geometry_updates: []
+    name: fault_a
+    profile:
+      type: BaseFault
+    regions: []
+    settings:
+      fault_buffer: 0.2
+      fault_center:
+      - 500.0
+      - 400.0
+      - 500.0
+      fault_dip: 90.0
+      fault_dip_anisotropy: 0.0
+      fault_normal_vector:
+      - 0.8660254037844386
+      - 0.0
+      - 0.5000000000000001
+      fault_slip_vector:
+      - 0.5000000000000001
+      - 0.0
+      - -0.8660254037844386
+      fault_trace_anisotropy: 0.0
+      force_mesh_geometry: false
+      intermediate_axis: 2000.0
+      interpolatortype: FDI
+      major_axis: 2000.0
+      minor_axis: 1000.0
+      nelements: 10000.0
+      points: false
+    splays: []
+    steps: 10

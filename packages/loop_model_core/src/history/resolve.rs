@@ -992,7 +992,8 @@ fn check_names(
     Ok(())
 }
 
-/// Check that no fault abuts or splays from a fault of a later level (FR-015).
+/// Check that no fault abuts or splays from a fault of a later level, and that no fault
+/// displaces a fault of a later level (FR-015, spec 022 FR-009).
 fn check_levels(
     history: &[HistoryEvent],
     declared: &BTreeMap<&str, &FaultEntry>,
@@ -1020,6 +1021,20 @@ fn check_levels(
             if level_of.get(other).zip(own).is_some_and(|(o, l)| o > l) {
                 let reason = format!(
                     "the fault '{}' {verb} the fault '{other}', which is in a later level",
+                    f.feature
+                );
+                return Err(history_error(i, reason));
+            }
+        }
+        for displacer in entry.faults.iter().flatten() {
+            let own = level_of.get(f.feature.as_str());
+            if level_of
+                .get(displacer.as_str())
+                .zip(own)
+                .is_some_and(|(d, l)| d < l)
+            {
+                let reason = format!(
+                    "the fault '{displacer}' displaces the fault '{}', which is in a later level",
                     f.feature
                 );
                 return Err(history_error(i, reason));
@@ -2278,6 +2293,22 @@ mod tests {
         let splays = r#","splays":["F3"]"#;
         let (_, reason) = err(&story(["", splays, ""]), &story_tables());
         assert!(reason.contains("F2") && reason.contains("F3"), "{reason}");
+    }
+
+    #[test]
+    fn relations_error_displaces_a_fault_of_a_later_level() {
+        // F1 is in level 0 and F3 is in level 1: F1 displaces F3, which is in a later level.
+        let faults = r#","faults":["F1"]"#;
+        let (_, reason) = err(&story(["", "", faults]), &story_tables());
+        assert!(reason.contains("F1") && reason.contains("F3"), "{reason}");
+        assert!(reason.contains("later level"), "{reason}");
+    }
+
+    #[test]
+    fn relations_displaces_a_fault_of_the_same_level_is_accepted() {
+        // F1 and F2 are in one level: no error.
+        let faults = r#","faults":["F1"]"#;
+        ok(&story(["", faults, ""]), &story_tables());
     }
 
     #[test]

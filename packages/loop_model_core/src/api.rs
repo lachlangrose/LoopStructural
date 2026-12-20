@@ -70,6 +70,7 @@ mod engine {
     use crate::extents::{Extent, apply_extents, extents_of, link_faults, refresh_faults};
     use crate::fields_file::{FieldGrid, FieldSupport, SolvedField, write_solved_fields};
     use crate::groups::snapshot_groups;
+    use crate::history::closure::fault_closure;
     use crate::history::resolve::write_ids;
     use crate::history::{GroupMode, History, HistoryRecipe, parse_history};
     use crate::impact::{Effect, Impact};
@@ -683,8 +684,9 @@ mod engine {
 
         /// Return the build job of a feature. It solves nothing.
         ///
-        /// The target is the model slot of the feature. A feature with no slot gets the next
-        /// free index. A name that the recipe does not have gives `UnknownFeature`. A feature
+        /// The faults of the job are the closure of the `faults` list of the feature, in the
+        /// order that `update` uses to build it. The target is the model slot of the feature.
+        /// A feature with no slot gets the next free index. A name that the recipe does not have gives `UnknownFeature`. A feature
         /// that is not a foliation gives `UnsupportedEvents`. A blocked foliation gives
         /// `Blocked`. A setting or data that the model cannot use gives `Instructions`.
         pub fn instructions(&self, feature: &str) -> Result<Job, ModelError> {
@@ -694,9 +696,11 @@ mod engine {
                 return make_job(&self.definition, feature, slot, None).map(|(job, _)| job);
             }
             buildable_foliation(&self.definition, feature)?;
-            let list = self.fault_list(feature);
+            let named = self.fault_list(feature);
+            let closure =
+                fault_closure(self.recipe(), &named).map_err(|e| name_feature(e, feature))?;
             let mut order = Vec::new();
-            for name in &list {
+            for name in &closure.order {
                 let built = self.fault_indices.get(name).filter(|_| {
                     let field = self
                         .indices
@@ -705,6 +709,10 @@ mod engine {
                     field && !self.stale.contains(name)
                 });
                 let Some(&i) = built else {
+                    // A fault that only the closure adds, with displacement 0, has no field.
+                    if !named.contains(name) && self.recipe_displacement_is_zero(name) {
+                        continue;
+                    }
                     return Err(ModelError::Instructions {
                         feature: feature.to_string(),
                         reason: format!("fault {name} is not built; call update"),
@@ -732,6 +740,14 @@ mod engine {
                 .find(|f| f.name() == feature)
                 .map(|f| f.faults_and_frame().0.to_vec())
                 .unwrap_or_default()
+        }
+
+        /// Return true if the fault `name` of the recipe has displacement 0.
+        fn recipe_displacement_is_zero(&self, name: &str) -> bool {
+            let mut features = self.recipe().model.features.iter().flatten();
+            features.any(|f| {
+                f.name() == name && matches!(f, Feature::Fault(x) if x.displacement == 0.0)
+            })
         }
 
         /// Return true if `name` is a fault of the recipe.
@@ -762,7 +778,31 @@ mod engine {
                     features: vec![fault.to_string()],
                 });
             }
-            fault_instructions(&self.definition, fault, index).map(|(instructions, _)| instructions)
+            let closure = fault_closure(self.recipe(), &self.fault_list(fault))?;
+            let mut indices = Vec::new();
+            for name in &closure.order {
+                let moves = self.recipe().model.features.iter().flatten().any(
+                    |f| matches!(f, Feature::Fault(e) if e.name == *name && e.displacement != 0.0),
+                );
+                if !moves {
+                    continue;
+                }
+                let built = self
+                    .fault_indices
+                    .get(name)
+                    .filter(|_| !self.stale.contains(name));
+                let Some(&i) = built else {
+                    return Err(ModelError::Instructions {
+                        feature: fault.to_string(),
+                        reason: format!("fault {name} is not built; call update"),
+                    });
+                };
+                indices.push(i);
+            }
+            let faults =
+                (!indices.is_empty()).then_some((&self.snapshot.chain, indices.as_slice()));
+            fault_instructions(&self.definition, fault, index, faults)
+                .map(|(instructions, _)| instructions)
         }
 
         /// The cuts and base restrictions of a foliation. It solves nothing.
@@ -1163,7 +1203,7 @@ mod engine {
                 }
                 let recipe = def.recipe_with(&boundaries);
                 let names: Vec<String> = fault_indices.keys().cloned().collect();
-                link_faults(&recipe, &indices, &fault_indices, &mut model);
+                link_faults(&recipe, &indices, &fault_indices, &mut model)?;
                 refresh_faults(&recipe, &names, &indices, &fault_indices, &mut model)?;
                 apply_extents(&recipe, &blocked, &indices, &mut model);
                 // A group takes only a feature that has a field.
@@ -1227,6 +1267,32 @@ mod engine {
             Ok(model)
         }
 
+        /// Return the chain indices of the faults `names` with displacement other than 0.
+        /// A fault that is not in `fault_indices` gives `Instructions`.
+        fn moving_indices(
+            &self,
+            names: &[String],
+            fault_indices: &HashMap<String, usize>,
+        ) -> Result<Vec<usize>, ModelError> {
+            let mut order = Vec::new();
+            for name in names {
+                let moves = self.recipe().model.features.iter().flatten().any(
+                    |f| matches!(f, Feature::Fault(e) if e.name == *name && e.displacement != 0.0),
+                );
+                if !moves {
+                    continue;
+                }
+                let Some(&i) = fault_indices.get(name) else {
+                    return Err(ModelError::Instructions {
+                        feature: name.clone(),
+                        reason: format!("fault {name} is not built"),
+                    });
+                };
+                order.push(i);
+            }
+            Ok(order)
+        }
+
         /// Build the faults and the foliations that need a build, one after the other, on a
         /// copy of the snapshot. Change `indices` and `fault_indices` to the new values.
         fn build_native(
@@ -1248,17 +1314,22 @@ mod engine {
                     .get(name)
                     .and_then(|&i| self.snapshot.chain.faults.get(i));
                 let field = slot.is_some_and(|i| has_field(&self.snapshot, i));
+                // Each fault of the closure must stay too. The loop runs in build order.
+                let closure = fault_closure(self.recipe(), &self.fault_list(name))
+                    .map_err(|e| name_feature(e, name))?;
+                let closed = closure.order.iter().all(|n| fault_indices.contains_key(n));
                 if let Some(fault) = old
                     && field
                     && !blocked.contains(name)
                     && !self.stale.contains(name)
+                    && closed
                 {
                     fault_indices.insert(name.clone(), chain.len());
                     chain.push(fault.clone());
                 }
             }
             model.chain.faults = chain;
-            link_faults(self.recipe(), indices, fault_indices, &mut model);
+            link_faults(self.recipe(), indices, fault_indices, &mut model)?;
             // The boundary values that the cuts of the faults take. A group function that this
             // update builds gives new values before the faults that it cuts are refreshed.
             let mut boundaries = self.boundaries.clone();
@@ -1280,8 +1351,17 @@ mod engine {
                         continue;
                     }
                     let index = model.chain.faults.len();
+                    let closure = fault_closure(self.recipe(), &self.fault_list(name))
+                        .map_err(|e| name_feature(e, name))?;
+                    let recipe = self.definition.recipe_with(&boundaries);
+                    refresh_faults(&recipe, &closure.order, indices, fault_indices, &mut model)
+                        .map_err(|e| name_feature(e, name))?;
+                    let order = self
+                        .moving_indices(&closure.order, fault_indices)
+                        .map_err(|e| name_feature(e, name))?;
+                    let faults = (!order.is_empty()).then_some((&model.chain, order.as_slice()));
                     let (instructions, excluded) =
-                        fault_instructions(&self.definition, name, index)
+                        fault_instructions(&self.definition, name, index, faults)
                             .map_err(|e| name_feature(e, name))?;
                     if excluded > 0 {
                         report.excluded_rows.push((name.clone(), excluded));
@@ -1292,7 +1372,7 @@ mod engine {
                     let feature = ModelFeature {
                         name: name.clone(),
                         field: model.chain.faults[index].frame[0].clone(),
-                        order: Vec::new(),
+                        order,
                         regions: Vec::new(),
                     };
                     let slot = slot.unwrap_or(model.features.len());
@@ -1305,7 +1385,9 @@ mod engine {
                     fault_indices.insert(name.clone(), index);
                 } else {
                     let built = slot.is_some_and(|i| has_field(&model, i));
-                    let list = self.fault_list(name);
+                    let closure = fault_closure(self.recipe(), &self.fault_list(name))
+                        .map_err(|e| name_feature(e, name))?;
+                    let list = closure.order;
                     // A fault that this update built makes its users stale.
                     let moved = list.iter().any(|n| report.built.contains(n));
                     if built && !self.stale.contains(name) && !moved {
@@ -1315,6 +1397,16 @@ mod engine {
                     let recipe = self.definition.recipe_with(&boundaries);
                     refresh_faults(&recipe, &list, indices, fault_indices, &mut model)
                         .map_err(|e| name_feature(e, name))?;
+                    for d in &closure.added {
+                        if fault_indices
+                            .get(d)
+                            .is_some_and(|&i| model.chain.faults[i].displacement != 0.0)
+                        {
+                            report.warnings.push(format!(
+                                "feature {name}: the fault {d} displaces a fault of the list and restores the feature too; the list does not name it"
+                            ));
+                        }
+                    }
                     let order: Vec<usize> = list
                         .iter()
                         .filter_map(|n| fault_indices.get(n).copied())
