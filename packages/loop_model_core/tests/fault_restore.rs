@@ -152,7 +152,9 @@ fn sign_region_excludes_point() {
 fn unconformity_region() {
     let mut a = fault(0.0, Profile1::Ones, 0.7, 1);
     a.regions[0].push(Region::Unconformity {
-        field: grid(|_, _, z| z),
+        field: std::sync::Arc::new(loop_model_core::mesh::field::SupportField::Grid(grid(
+            |_, _, z| z,
+        ))),
         faults: vec![],
         value: 1.0,
         sign: true,

@@ -1,0 +1,1470 @@
+#![cfg(feature = "recipe")]
+//! Tests of the unconformities that the engine builds (spec 018).
+//!
+//! The `probe_` tests check that the Rust solve of the base `strati2` converges. The `us1_`
+//! tests use flat foliations, where the value is `z - level`, and these rules:
+//! - A cut with `keep: below` keeps a source value <= v. With `keep: above` it keeps >= v.
+//! - An erosional base keeps values >= its value. An onlap base keeps values <= its value.
+//! - Both sides keep a point on the value (`model_eval.rs` has the test of this rule).
+//!
+//! Thus the surface of a source at the value `v` is at `z = level + v`.
+//!
+//! The `us2_` tests edit a built model and check the update.
+//!
+//! The `dis_` tests check the column disagreements of the update report.
+//!
+//! The `save_` tests save a built model with its solved fields and load it again.
+
+pub mod common;
+
+use common::{FlatJobs, make_engine, recipe_text_raw};
+use loop_common_core::error::CoreError;
+use loop_common_core::factory::{MethodFactory, SupportSpec};
+use loop_common_core::interpolator::Interpolator;
+use loop_interpolation_core::StandardFactory;
+use loop_model_core::data::{CellValue, DataTarget};
+use loop_model_core::error::ModelError;
+use loop_model_core::fault::Region;
+use loop_model_core::mesh::field::{FieldEval, SupportField};
+use loop_model_core::recipe::{CutEntry, Feature, Keep, UnconformityType};
+use loop_model_core::{
+    Disagreement, Edit, LoadOptions, Model, Relationship, RowEdit, SettingsBlock, UpdateReport,
+};
+use std::io::Read;
+use std::path::Path;
+use std::sync::Arc;
+
+/// Remove the relations that block `strati2`, update, and check each solve.
+fn probe(case: &str) {
+    let path = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../tests/model_golden/cases")
+        .join(case)
+        .join("recipe.yaml");
+    let mut engine = Model::from_recipe_file(
+        &path,
+        Arc::new(loop_interpolation_core::StandardFactory),
+        LoadOptions {
+            solved_fields: false,
+            threads: 1,
+        },
+    )
+    .unwrap();
+    // The job of a feature holds no region. Thus the solve is the same as with the cut.
+    let relations = [
+        Relationship::Cut {
+            target: "strati".to_string(),
+            entry: CutEntry {
+                feature: "strati2".to_string(),
+                keep: Keep::Below,
+                value: 1.0,
+            },
+        },
+        Relationship::UnconformityBase {
+            feature: "strati2".to_string(),
+            value: 1.0,
+            kind: UnconformityType::Erosional,
+        },
+    ];
+    for relation in relations {
+        engine.edit(Edit::RemoveRelationship(relation)).unwrap();
+    }
+
+    let report = engine.update().unwrap();
+
+    let i = report.built.iter().position(|n| n == "strati2").unwrap();
+    assert_eq!(report.reports.len(), report.built.len());
+    assert!(report.reports.iter().all(|r| r.converged));
+    // Use `--nocapture` to see these numbers.
+    println!(
+        "{case}: strati2 iterations={} nodes={} residual={:e}",
+        report.reports[i].iterations,
+        engine.instructions("strati2").unwrap().grid.n_nodes(),
+        report.reports[i].residual,
+    );
+}
+
+#[test]
+fn probe_ex_basic_4() {
+    probe("ex_basic_4_multiple_groups");
+}
+
+#[test]
+fn probe_ex_basic_5() {
+    probe("ex_basic_5_using_stratigraphic_column");
+}
+
+// ---------------------------------------------------------------- user story 1
+
+/// The empty column of `recipe_text_raw`.
+const NO_COLUMN: &str = r#""stratigraphic_column":{"elements":[],"group_mapping":{}}"#;
+
+/// The JSON text of a foliation with flat layers: the value is `z - level` and the normal
+/// points up. The method is FDI. `extra` is the JSON text of more keys, each with a leading
+/// comma.
+fn flat(name: &str, level: f64, extra: &str) -> String {
+    let mut data = Vec::new();
+    for x in [100.0, 500.0, 900.0] {
+        for y in [100.0, 500.0, 900.0] {
+            for z in [200.0, 500.0, 800.0] {
+                data.push(format!("[{x},{y},{z},{},null,null,null]", z - level));
+                data.push(format!("[{x},{y},{z},null,0,0,1]"));
+            }
+        }
+    }
+    format!(
+        concat!(
+            r#"{{"kind":"foliation","name":"{}","settings":{{"nelements":1000}},"#,
+            r#""data_source":{{"kind":"inline","dataframe":{{"#,
+            r#""columns":["X","Y","Z","val","nx","ny","nz"],"data":[{}]}}}}{}}}"#
+        ),
+        name,
+        data.join(","),
+        extra
+    )
+}
+
+/// The same foliation as `flat`, with a different method and number of elements.
+fn flat_method(name: &str, level: f64, extra: &str, method: &str, nelements: u32) -> String {
+    flat(name, level, extra).replacen(
+        r#""nelements":1000"#,
+        &format!(r#""interpolatortype":"{method}","nelements":{nelements}"#),
+        1,
+    )
+}
+
+/// The smallest fault entry that the recipe reader accepts.
+fn fault(name: &str) -> String {
+    format!(r#"{{"kind":"fault","name":"{name}","displacement":50.0}}"#)
+}
+
+/// The `cut_by` key of a feature, with a leading comma. Each cut is (source, keep, value).
+fn cut_by(cuts: &[(&str, &str, f64)]) -> String {
+    let entries: Vec<String> = cuts
+        .iter()
+        .map(|(source, keep, value)| {
+            format!(r#"{{"feature":"{source}","keep":"{keep}","value":{value:?}}}"#)
+        })
+        .collect();
+    format!(r#","cut_by":[{}]"#, entries.join(","))
+}
+
+/// The recipe text with a list of unconformities. Each entry is (base, type, value).
+fn with_unconformities(text: &str, list: &[(&str, &str, f64)]) -> String {
+    let entries: Vec<String> = list
+        .iter()
+        .map(|(base, kind, value)| {
+            format!(r#"{{"feature":"{base}","type":"{kind}","value":{value:?}}}"#)
+        })
+        .collect();
+    let key = format!(r#""model":{{"unconformities":[{}],"#, entries.join(","));
+    text.replacen(r#""model":{"#, &key, 1)
+}
+
+/// The JSON text of a column unit. `keys` is the JSON text of more keys, each with a comma.
+fn unit(name: &str, keys: &str) -> String {
+    format!(r#"{{"name":"{name}"{keys}}}"#)
+}
+
+/// A column marker that separates two groups.
+fn marker(kind: &str) -> String {
+    format!(r#"{{"name":"unc","unconformity_type":"{kind}"}}"#)
+}
+
+/// The recipe text with a column. `elements` is in the order from the bottom.
+fn with_column(text: &str, elements: &[String], mapping: &str) -> String {
+    let column = format!(
+        r#""stratigraphic_column":{{"elements":[{}],"group_mapping":{{{mapping}}}}}"#,
+        elements.join(",")
+    );
+    text.replacen(NO_COLUMN, &column, 1)
+}
+
+/// Make an engine with the real methods and no job source.
+fn engine(text: &str) -> Model {
+    let options = LoadOptions {
+        solved_fields: false,
+        threads: 1,
+    };
+    Model::from_recipe_str(text, true, None, Arc::new(StandardFactory), options).expect("engine")
+}
+
+/// Make an engine, run its first update and check that no foliation is blocked.
+fn built(text: &str) -> (Model, UpdateReport) {
+    let mut engine = engine(text);
+    let report = engine.update().expect("update");
+    assert!(report.blocked.is_empty(), "blocked: {:?}", report.blocked);
+    (engine, report)
+}
+
+fn names(list: &[&str]) -> Vec<String> {
+    list.iter().map(|s| s.to_string()).collect()
+}
+
+fn sorted(mut list: Vec<String>) -> Vec<String> {
+    list.sort();
+    list
+}
+
+/// Points on the vertical line through the middle of the box, as 3n values.
+fn column_points(z: &[f64]) -> Vec<f64> {
+    z.iter().flat_map(|&z| [450.0, 550.0, z]).collect()
+}
+
+/// Points at 9 places in x and y for each level, as 3n values.
+fn lattice(z: &[f64]) -> Vec<f64> {
+    let mut points = Vec::new();
+    for x in [150.0, 450.0, 850.0] {
+        for y in [150.0, 550.0, 850.0] {
+            points.extend(z.iter().flat_map(|&z| [x, y, z]));
+        }
+    }
+    points
+}
+
+/// The levels of the checks. Each one is 50 or more from each surface that a test uses.
+const LEVELS: [f64; 6] = [100.0, 250.0, 420.0, 580.0, 750.0, 900.0];
+
+/// Check a flat feature at the lattice of `LEVELS`. Where `keep(z)` is true, the value is
+/// `z - level`. At each other point there is no value.
+fn assert_extent(engine: &Model, feature: &str, level: f64, keep: impl Fn(f64) -> bool) {
+    let points = lattice(&LEVELS);
+    let values = engine.evaluate_feature(feature, &points).expect("values");
+    assert_eq!(values.len(), points.len() / 3);
+    for (p, v) in points.as_chunks::<3>().0.iter().zip(values) {
+        if keep(p[2]) {
+            assert!((v - (p[2] - level)).abs() < 1.0, "{feature} at {p:?}: {v}");
+        } else {
+            assert!(v.is_nan(), "{feature} at {p:?} must have no value: {v}");
+        }
+    }
+}
+
+#[test]
+fn us1_an_onlap_base_keeps_below_and_its_cut_keeps_above_with_unit_ids() {
+    // The value of each foliation is z. The surface is at z = 500.
+    let features = [
+        flat("base", 0.0, ""),
+        flat("cover", 0.0, &cut_by(&[("base", "above", 500.0)])),
+    ];
+    let text = with_unconformities(&recipe_text_raw(&features), &[("base", "onlap", 500.0)]);
+    let elements = [
+        unit("b1", r#","id":1,"max_value":300"#),
+        unit("b2", r#","id":2,"min_value":300"#),
+        marker("onlap"),
+        unit("c0", r#","id":5,"min_value":100,"max_value":200"#),
+        unit("c1", r#","id":3,"min_value":600,"max_value":700"#),
+        unit("c2", r#","id":4,"min_value":700"#),
+    ];
+    let mapping = r#""Group_0":"cover","Group_1":"base""#;
+    let (engine, report) = built(&with_column(&text, &elements, mapping));
+    assert_eq!(sorted(report.built), names(&["base", "cover"]));
+    assert!(report.not_built_events.is_empty());
+
+    assert_extent(&engine, "base", 0.0, |z| z <= 500.0);
+    assert_extent(&engine, "cover", 0.0, |z| z >= 500.0);
+    // z = 150 and 400: "cover" has no value, so the base gives 1 and 2. With no cut, z = 150
+    // gives 5. z = 550: the base has no value and "cover" (550) is in no unit. z = 650 and
+    // 850: "cover" gives 3 and 4.
+    let points = column_points(&[150.0, 400.0, 550.0, 650.0, 850.0]);
+    let ids = engine.evaluate_ids(&points).expect("ids");
+    assert_eq!(ids, vec![1, 2, -1, 3, 4]);
+}
+
+#[test]
+fn us1_an_erosional_base_keeps_above_and_its_cut_keeps_below_with_unit_ids() {
+    // The value of each foliation is z. The surface is at z = 500.
+    let features = [
+        flat("old", 0.0, &cut_by(&[("base", "below", 500.0)])),
+        flat("base", 0.0, ""),
+    ];
+    let text = with_unconformities(&recipe_text_raw(&features), &[("base", "erosional", 500.0)]);
+    let elements = [
+        unit("o1", r#","id":1,"max_value":300"#),
+        unit("o2", r#","id":2,"min_value":300"#),
+        marker("erode"),
+        unit("b0", r#","id":5,"min_value":100,"max_value":200"#),
+        unit("b1", r#","id":3,"min_value":600,"max_value":700"#),
+        unit("b2", r#","id":4,"min_value":700"#),
+    ];
+    let mapping = r#""Group_0":"base","Group_1":"old""#;
+    let (engine, report) = built(&with_column(&text, &elements, mapping));
+    assert_eq!(sorted(report.built), names(&["base", "old"]));
+    assert!(report.not_built_events.is_empty());
+
+    assert_extent(&engine, "base", 0.0, |z| z >= 500.0);
+    assert_extent(&engine, "old", 0.0, |z| z <= 500.0);
+    // z = 150 and 400: the base has no value, so "old" gives 1 and 2. With no restriction,
+    // z = 150 gives 5. z = 550: "old" has no value and the base (550) is in no unit.
+    // z = 650 and 850: the base gives 3 and 4.
+    let points = column_points(&[150.0, 400.0, 550.0, 650.0, 850.0]);
+    let ids = engine.evaluate_ids(&points).expect("ids");
+    assert_eq!(ids, vec![1, 2, -1, 3, 4]);
+}
+
+#[test]
+fn us1_a_list_entry_with_no_cut_restricts_only_the_base() {
+    let features = [
+        // Value z - 100: the value 200 is at z = 300.
+        flat("eroding", 100.0, ""),
+        // Value z - 500: the value 200 is at z = 700.
+        flat("onlapping", 500.0, ""),
+        flat("free", 0.0, ""),
+    ];
+    let list = [
+        ("eroding", "erosional", 200.0),
+        ("onlapping", "onlap", 200.0),
+    ];
+    let (engine, _) = built(&with_unconformities(&recipe_text_raw(&features), &list));
+
+    assert_extent(&engine, "eroding", 100.0, |z| z >= 300.0);
+    assert_extent(&engine, "onlapping", 500.0, |z| z <= 700.0);
+    // No cut and no entry: the feature keeps each point.
+    assert_extent(&engine, "free", 0.0, |_| true);
+}
+
+#[test]
+fn us1_a_cut_with_no_list_entry_applies() {
+    let features = [
+        // Value z - 100: the value 200 is at z = 300.
+        flat("source", 100.0, ""),
+        flat("above", 0.0, &cut_by(&[("source", "above", 200.0)])),
+        flat("below", 0.0, &cut_by(&[("source", "below", 200.0)])),
+    ];
+    let (engine, report) = built(&recipe_text_raw(&features));
+    assert!(report.not_built_events.is_empty());
+
+    assert_extent(&engine, "above", 0.0, |z| z >= 300.0);
+    assert_extent(&engine, "below", 0.0, |z| z <= 300.0);
+    // A cut does not restrict its source. Only a list entry does.
+    assert_extent(&engine, "source", 100.0, |_| true);
+}
+
+#[test]
+fn us1_a_feature_with_2_cuts_has_values_only_where_both_keep_it() {
+    let cuts = cut_by(&[("lower", "above", 300.0), ("upper", "below", 700.0)]);
+    let features = [
+        flat("lower", 0.0, ""),
+        flat("upper", 0.0, ""),
+        flat("between", 0.0, &cuts),
+    ];
+    let (engine, _) = built(&recipe_text_raw(&features));
+
+    assert_extent(&engine, "between", 0.0, |z| (300.0..=700.0).contains(&z));
+}
+
+#[test]
+fn us1_a_cut_that_leaves_no_value_is_not_an_error() {
+    // The value of the source is z. It is never 5000 or more in the box.
+    let features = [
+        flat("source", 0.0, ""),
+        flat("empty", 0.0, &cut_by(&[("source", "above", 5000.0)])),
+    ];
+    let (engine, report) = built(&recipe_text_raw(&features));
+    assert_eq!(sorted(report.built), names(&["empty", "source"]));
+
+    assert_extent(&engine, "empty", 0.0, |_| false);
+}
+
+#[test]
+fn us1_a_cut_reads_the_raw_field_of_its_source() {
+    // "m" has no value above z = 500. "low" keeps "m" <= 700, which is z <= 700. Thus
+    // "low" has values from 500 to 700, where "m" has none.
+    let features = [
+        flat("top", 0.0, ""),
+        flat("m", 0.0, &cut_by(&[("top", "below", 500.0)])),
+        flat("low", 0.0, &cut_by(&[("m", "below", 700.0)])),
+    ];
+    let (engine, _) = built(&recipe_text_raw(&features));
+    assert_extent(&engine, "m", 0.0, |z| z <= 500.0);
+    assert_extent(&engine, "low", 0.0, |z| z <= 700.0);
+
+    // The same rule for a base restriction: "base" has no value below z = 500, and "old"
+    // keeps "base" <= 700, also below z = 500.
+    let features = [
+        flat("base", 0.0, ""),
+        flat("old", 0.0, &cut_by(&[("base", "below", 700.0)])),
+    ];
+    let text = with_unconformities(&recipe_text_raw(&features), &[("base", "erosional", 500.0)]);
+    let (engine, _) = built(&text);
+    assert_extent(&engine, "base", 0.0, |z| z >= 500.0);
+    assert_extent(&engine, "old", 0.0, |z| z <= 700.0);
+}
+
+/// A gradient is NaN at each point where the value is NaN. At each other point the gradient
+/// is (0, 0, 1).
+#[test]
+fn us1_a_gradient_is_nan_where_the_value_is_nan() {
+    let features = [
+        flat("base", 0.0, ""),
+        flat("old", 0.0, &cut_by(&[("base", "below", 500.0)])),
+    ];
+    let text = with_unconformities(&recipe_text_raw(&features), &[("base", "erosional", 500.0)]);
+    let (engine, _) = built(&text);
+
+    // The values: "base" keeps z >= 500 and "old" keeps z <= 500.
+    assert_extent(&engine, "base", 0.0, |z| z >= 500.0);
+    assert_extent(&engine, "old", 0.0, |z| z <= 500.0);
+
+    let points = lattice(&LEVELS);
+    let points = points.as_chunks::<3>().0;
+    for (feature, keeps_above) in [("base", true), ("old", false)] {
+        let gradients = engine
+            .evaluate_gradients(feature, points)
+            .expect("gradients");
+        assert_eq!(gradients.len(), points.len());
+        for (p, g) in points.iter().zip(gradients) {
+            if (p[2] > 500.0) == keeps_above {
+                for (found, expected) in g.iter().zip([0.0, 0.0, 1.0]) {
+                    assert!((found - expected).abs() < 0.01, "{feature} at {p:?}: {g:?}");
+                }
+            } else {
+                assert!(g.iter().all(|c| c.is_nan()), "{feature} at {p:?}: {g:?}");
+            }
+        }
+    }
+}
+
+/// Build an erosional base and a foliation that it cuts. Each argument is (method,
+/// nelements). The value of the base is `z - 400`, so the unconformity value 100 is at
+/// z = 500.
+fn check_mesh_methods(base: (&str, u32), cut: (&str, u32)) {
+    let cuts = cut_by(&[("base", "below", 100.0)]);
+    let features = [
+        flat_method("base", 400.0, "", base.0, base.1),
+        flat_method("old", 0.0, &cuts, cut.0, cut.1),
+    ];
+    let text = with_unconformities(&recipe_text_raw(&features), &[("base", "erosional", 100.0)]);
+    let (engine, report) = built(&text);
+    assert_eq!(sorted(report.built), names(&["base", "old"]));
+    assert!(report.not_built_events.is_empty());
+
+    // The levels are 80 or more from the surface. The cut foliation has no value above it.
+    assert_extent(&engine, "old", 0.0, |z| z < 500.0);
+    assert_extent(&engine, "base", 400.0, |z| z > 500.0);
+}
+
+#[test]
+fn us1_a_pli_base_cuts_a_p2_foliation() {
+    check_mesh_methods(("PLI", 500), ("P2", 50));
+}
+
+#[test]
+fn us1_a_p2_base_cuts_a_pli_foliation() {
+    check_mesh_methods(("P2", 50), ("PLI", 500));
+}
+
+#[test]
+fn us1_a_blocked_base_blocks_a_chain_of_2_cuts() {
+    // The fault blocks "base". It cuts "m", and "m" cuts "n". "ok" has a cut from a
+    // foliation that is not blocked.
+    let on_base = cut_by(&[("base", "below", 500.0)]);
+    let on_m = cut_by(&[("m", "below", 500.0)]);
+    let on_free = cut_by(&[("free", "below", 500.0)]);
+    let features = [
+        fault("f"),
+        // The sources come last. Thus one pass of the blocked rule is not sufficient.
+        flat("n", 0.0, &on_m),
+        flat("m", 0.0, &on_base),
+        flat("base", 0.0, r#","faults":["f"]"#),
+        flat("free", 0.0, ""),
+        flat("ok", 0.0, &on_free),
+    ];
+    let text = with_unconformities(&recipe_text_raw(&features), &[("base", "erosional", 500.0)]);
+    let mut engine = engine(&text);
+
+    let report = engine.update().expect("update");
+    assert_eq!(sorted(report.blocked), names(&["base", "m", "n"]));
+    assert_eq!(sorted(report.built), names(&["free", "ok"]));
+    assert_extent(&engine, "ok", 0.0, |z| z <= 500.0);
+}
+
+#[test]
+fn us1_a_cut_from_a_fault_blocks_the_foliation() {
+    // "ok" has a cut from a foliation: it is not blocked.
+    let features = [
+        fault("f"),
+        flat("a", 0.0, &cut_by(&[("f", "below", 0.0)])),
+        flat("source", 0.0, ""),
+        flat("ok", 0.0, &cut_by(&[("source", "below", 500.0)])),
+    ];
+    let mut engine = engine(&recipe_text_raw(&features));
+
+    let report = engine.update().expect("update");
+    assert_eq!(report.blocked, names(&["a"]));
+    assert_eq!(sorted(report.built), names(&["ok", "source"]));
+    assert_extent(&engine, "ok", 0.0, |z| z <= 500.0);
+    assert!(
+        engine
+            .evaluate_feature("a", &column_points(&[500.0]))
+            .is_err(),
+        "a blocked foliation has no values"
+    );
+}
+
+#[test]
+fn us1_a_cut_of_a_fault_stays_an_unsupported_event() {
+    let cuts = cut_by(&[("base", "below", 500.0)]) + "}";
+    let features = [flat("base", 0.0, ""), fault("f").replacen('}', &cuts, 1)];
+    let (engine, report) = built(&recipe_text_raw(&features));
+    assert_eq!(report.built, names(&["base"]));
+    // The unconformity of "base" is supported. The fault is not.
+    assert_eq!(report.not_built_events, names(&["f"]));
+
+    match engine.evaluate_ids(&column_points(&[500.0])) {
+        Err(ModelError::UnsupportedEvents { events }) => assert_eq!(events, names(&["f"])),
+        other => panic!("UnsupportedEvents is expected, found {other:?}"),
+    }
+    let dir = std::env::temp_dir().join(format!("loop_unconformity_{}", std::process::id()));
+    std::fs::create_dir_all(&dir).expect("folder");
+    let saved = engine.save_with_fields(&dir.join("m.json"));
+    std::fs::remove_dir_all(&dir).expect("remove");
+    match saved {
+        Err(ModelError::UnsupportedEvents { events }) => assert_eq!(events, names(&["f"])),
+        other => panic!("UnsupportedEvents is expected, found {other:?}"),
+    }
+}
+
+#[test]
+fn us1_a_blocked_base_stays_an_unsupported_event() {
+    // The region blocks "base". A region is not an event. Thus only the unconformity of
+    // "base" can be an unsupported event.
+    let regions = r#","regions":[{"kind":"positive","feature":"free"}]"#;
+    let features = [flat("free", 0.0, ""), flat("base", 0.0, regions)];
+    let text = with_unconformities(&recipe_text_raw(&features), &[("base", "erosional", 500.0)]);
+    let mut engine = engine(&text);
+
+    let report = engine.update().expect("update");
+    assert_eq!(report.blocked, names(&["base"]));
+    assert_eq!(report.built, names(&["free"]));
+    assert_eq!(report.not_built_events, names(&["base"]));
+    match engine.evaluate_ids(&column_points(&[500.0])) {
+        Err(ModelError::UnsupportedEvents { events }) => assert_eq!(events, names(&["base"])),
+        other => panic!("UnsupportedEvents is expected, found {other:?}"),
+    }
+    // The save checks the blocked foliations before the events. It stops before it writes.
+    let path = std::env::temp_dir().join("loop_unconformity_blocked_base.json");
+    match engine.save_with_fields(&path) {
+        Err(ModelError::Blocked { features }) => assert_eq!(features, names(&["base"])),
+        other => panic!("Blocked is expected, found {other:?}"),
+    }
+}
+
+/// The flat data gives a linear field with each method. Thus a failure of a different test
+/// with PLI or P2 is not a failure of its data. This test has no cut.
+#[test]
+fn us1_flat_data_gives_a_flat_field_with_each_method() {
+    let features = [
+        flat("fdi", 100.0, ""),
+        flat_method("pli", 400.0, "", "PLI", 500),
+        flat_method("p2", 400.0, "", "P2", 50),
+    ];
+    let (engine, _) = built(&recipe_text_raw(&features));
+
+    assert_extent(&engine, "fdi", 100.0, |_| true);
+    assert_extent(&engine, "pli", 400.0, |_| true);
+    assert_extent(&engine, "p2", 400.0, |_| true);
+}
+
+// ---------------------------------------------------------------- user story 2
+
+/// The model of the edit tests. The value of "old" and of "base" is `z`. With `listed`, the
+/// list has an erosional entry of "base" at 500. With `cut`, "base" cuts "old" (keep below
+/// 500). The group of "old" is below the marker and the group of "base" is above it.
+fn edit_model(listed: bool, cut: bool) -> String {
+    let cuts = if cut {
+        cut_by(&[("base", "below", 500.0)])
+    } else {
+        String::new()
+    };
+    let features = [flat("old", 0.0, &cuts), flat("base", 0.0, "")];
+    let mut text = recipe_text_raw(&features);
+    if listed {
+        text = with_unconformities(&text, &[("base", "erosional", 500.0)]);
+    }
+    let elements = [
+        unit("o1", r#","id":1,"max_value":300"#),
+        unit("o2", r#","id":2,"min_value":300"#),
+        marker("erode"),
+        unit("b0", r#","id":5,"min_value":100,"max_value":200"#),
+        unit("b1", r#","id":3,"min_value":600,"max_value":700"#),
+        unit("b2", r#","id":4,"min_value":700"#),
+    ];
+    with_column(&text, &elements, r#""Group_0":"base","Group_1":"old""#)
+}
+
+/// The levels of the unit id checks.
+const ID_LEVELS: [f64; 6] = [150.0, 250.0, 400.0, 550.0, 650.0, 850.0];
+
+/// The expected state of the model of `edit_model`.
+struct State {
+    /// The level of "base": its value is `z - base_level`.
+    base_level: f64,
+    /// True at each `z` where "base" has a value.
+    base: fn(f64) -> bool,
+    /// True at each `z` where "old" has a value.
+    old: fn(f64) -> bool,
+    /// The unit ids at `ID_LEVELS`. The group of "base" has priority.
+    ids: [i64; 6],
+}
+
+/// "base" keeps z >= 500 and "old" keeps z <= 500.
+const LISTED_AND_CUT: State = State {
+    base_level: 0.0,
+    base: |z| z >= 500.0,
+    old: |z| z <= 500.0,
+    ids: [1, 1, 2, -1, 3, 4],
+};
+
+/// No list entry: "base" keeps each point. "old" keeps z <= 500.
+const CUT_ONLY: State = State {
+    base_level: 0.0,
+    base: |_| true,
+    old: |z| z <= 500.0,
+    ids: [5, 1, 2, -1, 3, 4],
+};
+
+/// No cut: "old" keeps each point. "base" keeps z >= 500.
+const LISTED_ONLY: State = State {
+    base_level: 0.0,
+    base: |z| z >= 500.0,
+    old: |_| true,
+    ids: [1, 1, 2, 2, 3, 4],
+};
+
+fn assert_state(engine: &Model, state: &State) {
+    assert_extent(engine, "base", state.base_level, state.base);
+    assert_extent(engine, "old", 0.0, state.old);
+    let ids = engine
+        .evaluate_ids(&column_points(&ID_LEVELS))
+        .expect("ids");
+    assert_eq!(ids, state.ids);
+}
+
+/// The values of a feature at the lattice of `LEVELS`.
+fn values(engine: &Model, feature: &str) -> Vec<f64> {
+    engine
+        .evaluate_feature(feature, &lattice(&LEVELS))
+        .expect("values")
+}
+
+/// A point stays if it has a value before and after. Its value must have the same bits.
+fn assert_stays(before: &[f64], after: &[f64]) {
+    let mut stayed = 0;
+    for (a, b) in before.iter().zip(after) {
+        if !a.is_nan() && !b.is_nan() {
+            assert_eq!(a.to_bits(), b.to_bits(), "{a} changed to {b}");
+            stayed += 1;
+        }
+    }
+    assert!(stayed > 0, "no point stays");
+}
+
+/// The values of the raw field of a feature at the lattice of `LEVELS`, as bits. The raw
+/// field has no region. Thus an edit of extents must not change these values.
+fn raw_bits(engine: &Model, feature: &str) -> Vec<u64> {
+    let mut features = engine.snapshot().features.iter().flatten();
+    let found = features
+        .find(|f| f.name == feature)
+        .expect("a built feature");
+    // The field reads the point as it is only if no fault moves it.
+    assert!(found.order.is_empty(), "{feature} has faults");
+    let values: Vec<f64> = lattice(&LEVELS)
+        .as_chunks::<3>()
+        .0
+        .iter()
+        .map(|&p| found.field.value(p))
+        .collect();
+    assert!(
+        values.iter().any(|v| v.is_finite()),
+        "{feature}: no value to compare"
+    );
+    values.into_iter().map(f64::to_bits).collect()
+}
+
+/// Build the model, apply an edit of extents and update. The update must solve nothing.
+fn check_extent_edit(text: &str, before: &State, edit: Edit, after: &State) {
+    let (mut engine, _) = built(text);
+    assert_state(&engine, before);
+    let raw = |engine: &Model| ["base", "old"].map(|n| raw_bits(engine, n));
+    let before_raw = raw(&engine);
+
+    engine.edit(edit).expect("a valid edit");
+    let report = engine.update().expect("update");
+
+    assert!(report.built.is_empty(), "built: {:?}", report.built);
+    assert!(report.reports.is_empty());
+    assert!(report.blocked.is_empty(), "blocked: {:?}", report.blocked);
+    assert_state(&engine, after);
+    assert_eq!(raw(&engine), before_raw, "a raw field changed");
+}
+
+/// The list entry of `edit_model`.
+fn base_entry() -> Relationship {
+    Relationship::UnconformityBase {
+        feature: "base".to_string(),
+        value: 500.0,
+        kind: UnconformityType::Erosional,
+    }
+}
+
+/// The cut of `edit_model`.
+fn base_cut() -> Relationship {
+    Relationship::Cut {
+        target: "old".to_string(),
+        entry: CutEntry {
+            feature: "base".to_string(),
+            keep: Keep::Below,
+            value: 500.0,
+        },
+    }
+}
+
+/// Change the list entry of `edit_model`.
+fn set_base(new_value: f64, kind: UnconformityType) -> Edit {
+    Edit::SetUnconformity {
+        feature: "base".to_string(),
+        value: 500.0,
+        new_value,
+        kind,
+    }
+}
+
+#[test]
+fn us2_a_new_unconformity_value_solves_nothing() {
+    // The list entry and the cut get the value 700.
+    let after = State {
+        base_level: 0.0,
+        base: |z| z >= 700.0,
+        old: |z| z <= 700.0,
+        ids: [1, 1, 2, 2, 2, 4],
+    };
+    let edit = set_base(700.0, UnconformityType::Erosional);
+    check_extent_edit(&edit_model(true, true), &LISTED_AND_CUT, edit, &after);
+}
+
+#[test]
+fn us2_a_new_unconformity_type_moves_only_the_restriction_of_the_base() {
+    // An onlap base keeps z <= 500. The cut keeps its side.
+    let after = State {
+        base_level: 0.0,
+        base: |z| z <= 500.0,
+        old: |z| z <= 500.0,
+        ids: [5, 1, 2, -1, -1, -1],
+    };
+    let edit = set_base(500.0, UnconformityType::Onlap);
+    check_extent_edit(&edit_model(true, true), &LISTED_AND_CUT, edit, &after);
+}
+
+#[test]
+fn us2_an_added_unconformity_solves_nothing() {
+    let edit = Edit::AddRelationship(base_entry());
+    check_extent_edit(&edit_model(false, true), &CUT_ONLY, edit, &LISTED_AND_CUT);
+}
+
+#[test]
+fn us2_a_removed_unconformity_solves_nothing() {
+    let edit = Edit::RemoveRelationship(base_entry());
+    check_extent_edit(&edit_model(true, true), &LISTED_AND_CUT, edit, &CUT_ONLY);
+}
+
+#[test]
+fn us2_an_added_cut_solves_nothing() {
+    let edit = Edit::AddRelationship(base_cut());
+    check_extent_edit(
+        &edit_model(true, false),
+        &LISTED_ONLY,
+        edit,
+        &LISTED_AND_CUT,
+    );
+}
+
+#[test]
+fn us2_a_removed_cut_solves_nothing() {
+    let edit = Edit::RemoveRelationship(base_cut());
+    check_extent_edit(&edit_model(true, true), &LISTED_AND_CUT, edit, &LISTED_ONLY);
+}
+
+#[test]
+fn us2_a_data_edit_of_a_base_builds_the_base_and_moves_the_cut() {
+    let (mut engine, _) = built(&edit_model(true, true));
+    assert_state(&engine, &LISTED_AND_CUT);
+    let old = values(&engine, "old");
+
+    // The value rows of `flat` are the even rows. Their z has the sequence 200, 500, 800.
+    // The new value is z - 200. Thus the value 500 moves to z = 700.
+    for k in 0..27 {
+        let z = [200.0, 500.0, 800.0][k % 3];
+        let edit = Edit::Data {
+            target: DataTarget::Feature("base".to_string()),
+            rows: RowEdit::Set {
+                row: 2 * k,
+                column: "val".to_string(),
+                value: CellValue::Float(z - 200.0),
+            },
+        };
+        engine.edit(edit).expect("a valid edit");
+    }
+    let report = engine.update().expect("update");
+
+    assert_eq!(report.built, names(&["base"]));
+    assert_eq!(report.reports.len(), 1);
+    // z = 850: the value of "base" is 650, in the unit 3.
+    let after = State {
+        base_level: 200.0,
+        base: |z| z >= 700.0,
+        old: |z| z <= 700.0,
+        ids: [1, 1, 2, 2, 2, 3],
+    };
+    assert_state(&engine, &after);
+    assert_stays(&old, &values(&engine, "old"));
+}
+
+#[test]
+fn us2_a_failed_update_keeps_the_extents_from_before() {
+    let (mut engine, _) = built(&edit_model(true, true));
+    let definition = engine.definition().clone();
+    let extents = |engine: &Model| ["base", "old"].map(|n| engine.extents(n).expect("extents"));
+    let bits = |engine: &Model| {
+        ["base", "old"].map(|n| values(engine, n).into_iter().map(f64::to_bits).collect())
+    };
+    let before_extents = extents(&engine);
+    let before_bits: [Vec<u64>; 2] = bits(&engine);
+
+    // The first edit moves the extents. The second one makes the solve of "base" fail.
+    engine
+        .edit(set_base(700.0, UnconformityType::Onlap))
+        .expect("a valid edit");
+    let setting = Edit::Setting {
+        feature: "base".to_string(),
+        block: SettingsBlock::Main,
+        key: "solver_kwargs".to_string(),
+        value: Some(serde_json::json!({"maxiter": 1})),
+    };
+    engine.edit(setting).expect("a valid edit");
+    match engine.update() {
+        Err(ModelError::NoConvergence { feature }) => assert_eq!(feature, "base"),
+        other => panic!("NoConvergence is expected, found {other:?}"),
+    }
+
+    assert!(
+        *engine.definition() == definition,
+        "the edits are not undone"
+    );
+    assert_eq!(extents(&engine), before_extents);
+    assert_eq!(bits(&engine), before_bits);
+    assert_state(&engine, &LISTED_AND_CUT);
+
+    // No edit is pending.
+    let report = engine.update().expect("update after the failure");
+    assert!(report.built.is_empty(), "built: {:?}", report.built);
+    assert_eq!(extents(&engine), before_extents);
+    assert_eq!(bits(&engine), before_bits);
+}
+
+// ---------------------------------------------------------------- column disagreements
+
+/// A column marker with a name.
+fn named_marker(name: &str, kind: &str) -> String {
+    format!(r#"{{"name":"{name}","unconformity_type":"{kind}"}}"#)
+}
+
+/// A column unit with the id `id`.
+fn dis_unit(id: u32) -> String {
+    unit(&format!("u{id}"), &format!(r#","id":{id}"#))
+}
+
+fn disagreement(marker: &str, onlap: bool, feature: &str) -> Disagreement {
+    Disagreement {
+        marker: marker.to_string(),
+        onlap,
+        feature: feature.to_string(),
+    }
+}
+
+/// The recipe text of a model with a column. `elements` is in the order from the bottom.
+fn dis_text(
+    features: &[String],
+    list: &[(&str, &str, f64)],
+    elements: &[String],
+    mapping: &str,
+) -> String {
+    let text = with_unconformities(&recipe_text_raw(features), list);
+    with_column(&text, elements, mapping)
+}
+
+/// Build the model. No foliation is blocked. Return the disagreements of the report.
+fn disagreements(
+    features: &[String],
+    list: &[(&str, &str, f64)],
+    elements: &[String],
+    mapping: &str,
+) -> Vec<Disagreement> {
+    built(&dis_text(features, list, elements, mapping))
+        .1
+        .disagreements
+}
+
+#[test]
+fn dis_an_erode_marker_over_an_onlap_entry_is_reported() {
+    let features = [flat("old", 0.0, ""), flat("cover", 0.0, "")];
+    let elements = [dis_unit(1), marker("erode"), dis_unit(2)];
+    let mapping = r#""Group_0":"cover","Group_1":"old""#;
+    let list = [("cover", "onlap", 500.0)];
+    let (engine, report) = built(&dis_text(&features, &list, &elements, mapping));
+
+    assert_eq!(report.disagreements, [disagreement("unc", false, "cover")]);
+    // A disagreement does not stop the build. The list entry applies, not the marker.
+    assert_eq!(sorted(report.built), names(&["cover", "old"]));
+    assert_extent(&engine, "cover", 0.0, |z| z <= 500.0);
+}
+
+#[test]
+fn dis_an_onlap_marker_over_erosional_entries_is_reported_once() {
+    let features = [flat("old", 0.0, ""), flat("cover", 0.0, "")];
+    let elements = [dis_unit(1), marker("onlap"), dis_unit(2)];
+    let mapping = r#""Group_0":"cover","Group_1":"old""#;
+    let list = [("cover", "erosional", 300.0), ("cover", "erosional", 500.0)];
+    let found = disagreements(&features, &list, &elements, mapping);
+    assert_eq!(found, [disagreement("unc", true, "cover")]);
+}
+
+/// The order of the list is the order of the groups: from the top. The bottom group has no
+/// marker below it. Thus its entry is not compared.
+#[test]
+fn dis_2_disagreements_are_in_the_order_of_the_groups() {
+    let features = [
+        flat("bottom", 0.0, ""),
+        flat("middle", 0.0, ""),
+        flat("top", 0.0, ""),
+    ];
+    let elements = [
+        dis_unit(1),
+        named_marker("low", "erode"),
+        dis_unit(2),
+        named_marker("high", "onlap"),
+        dis_unit(3),
+    ];
+    let mapping = r#""Group_0":"top","Group_1":"middle","Group_2":"bottom""#;
+    let list = [
+        ("bottom", "onlap", 500.0),
+        ("middle", "onlap", 500.0),
+        ("top", "erosional", 500.0),
+    ];
+    let found = disagreements(&features, &list, &elements, mapping);
+    let expected = [
+        disagreement("high", true, "top"),
+        disagreement("low", false, "middle"),
+    ];
+    assert_eq!(found, expected);
+}
+
+/// Only "bad" does not agree with its marker.
+#[test]
+fn dis_matching_types_are_not_reported() {
+    let features = [
+        flat("base", 0.0, ""),
+        flat("eroding", 0.0, ""),
+        flat("onlapping", 0.0, ""),
+        flat("bad", 0.0, ""),
+    ];
+    let elements = [
+        dis_unit(1),
+        named_marker("m1", "erode"),
+        dis_unit(2),
+        named_marker("m2", "onlap"),
+        dis_unit(3),
+        named_marker("m3", "erode"),
+        dis_unit(4),
+    ];
+    let mapping = r#""Group_0":"bad","Group_1":"onlapping","Group_2":"eroding","Group_3":"base""#;
+    let list = [
+        ("eroding", "erosional", 500.0),
+        ("onlapping", "onlap", 500.0),
+        ("bad", "onlap", 500.0),
+    ];
+    let found = disagreements(&features, &list, &elements, mapping);
+    assert_eq!(found, [disagreement("m3", false, "bad")]);
+}
+
+/// A cut is not an entry. "target" has a cut and no entry. "source" is the source of the
+/// cut and has no entry. A marker is below each of these 2 groups.
+#[test]
+fn dis_a_feature_with_no_entry_is_not_reported() {
+    let features = [
+        flat("base", 0.0, ""),
+        flat("source", 0.0, ""),
+        flat("bad", 0.0, ""),
+        flat("target", 0.0, &cut_by(&[("source", "above", 500.0)])),
+    ];
+    let elements = [
+        dis_unit(1),
+        named_marker("m1", "erode"),
+        dis_unit(2),
+        named_marker("m2", "onlap"),
+        dis_unit(3),
+        named_marker("m3", "erode"),
+        dis_unit(4),
+    ];
+    let mapping = r#""Group_0":"target","Group_1":"bad","Group_2":"source","Group_3":"base""#;
+    let list = [("bad", "erosional", 500.0)];
+    let found = disagreements(&features, &list, &elements, mapping);
+    assert_eq!(found, [disagreement("m2", true, "bad")]);
+}
+
+/// The entries of "mixed_a" and "mixed_b" have the 2 types, in the 2 orders.
+#[test]
+fn dis_one_entry_of_each_type_is_not_reported() {
+    let features = [
+        flat("base", 0.0, ""),
+        flat("mixed_a", 0.0, ""),
+        flat("mixed_b", 0.0, ""),
+        flat("bad", 0.0, ""),
+    ];
+    let elements = [
+        dis_unit(1),
+        named_marker("m1", "erode"),
+        dis_unit(2),
+        named_marker("m2", "onlap"),
+        dis_unit(3),
+        named_marker("m3", "erode"),
+        dis_unit(4),
+    ];
+    let mapping = r#""Group_0":"bad","Group_1":"mixed_b","Group_2":"mixed_a","Group_3":"base""#;
+    let list = [
+        ("mixed_a", "onlap", 700.0),
+        ("mixed_a", "erosional", 300.0),
+        ("mixed_b", "erosional", 300.0),
+        ("mixed_b", "onlap", 700.0),
+        ("bad", "onlap", 500.0),
+    ];
+    let found = disagreements(&features, &list, &elements, mapping);
+    assert_eq!(found, [disagreement("m3", false, "bad")]);
+}
+
+/// The marker "top" has no unit above it. It does not agree with the entry of the group
+/// below it. Thus an engine that compares it with that group fails.
+#[test]
+fn dis_a_marker_with_no_unit_above_is_not_reported() {
+    let features = [flat("old", 0.0, ""), flat("bad", 0.0, "")];
+    let elements = [
+        dis_unit(1),
+        named_marker("low", "erode"),
+        dis_unit(2),
+        named_marker("top", "erode"),
+    ];
+    let mapping = r#""Group_0":"bad","Group_1":"old""#;
+    let list = [("bad", "onlap", 500.0)];
+    let found = disagreements(&features, &list, &elements, mapping);
+    assert_eq!(found, [disagreement("low", false, "bad")]);
+}
+
+/// The top group has no mapping and no feature has the name `Group_0`. The group below it
+/// maps to a fault, which has an entry. A fault is not a foliation.
+#[test]
+fn dis_a_group_with_no_foliation_is_not_reported() {
+    let features = [fault("f"), flat("old", 0.0, ""), flat("bad", 0.0, "")];
+    let elements = [
+        dis_unit(1),
+        named_marker("m1", "erode"),
+        dis_unit(2),
+        named_marker("m2", "erode"),
+        dis_unit(3),
+        named_marker("m3", "erode"),
+        dis_unit(4),
+    ];
+    let mapping = r#""Group_1":"f","Group_2":"bad","Group_3":"old""#;
+    let list = [("f", "onlap", 500.0), ("bad", "onlap", 500.0)];
+    let found = disagreements(&features, &list, &elements, mapping);
+    assert_eq!(found, [disagreement("m1", false, "bad")]);
+}
+
+#[test]
+fn dis_a_group_with_no_mapping_uses_the_feature_with_its_name() {
+    let features = [flat("old", 0.0, ""), flat("Group_0", 0.0, "")];
+    let elements = [dis_unit(1), marker("erode"), dis_unit(2)];
+    let list = [("Group_0", "onlap", 500.0)];
+    let found = disagreements(&features, &list, &elements, r#""Group_1":"old""#);
+    assert_eq!(found, [disagreement("unc", false, "Group_0")]);
+}
+
+/// Only the marker immediately below the lowest unit of a group is compared. Each group
+/// above the bottom group has 2 markers below it, and the group of "bad" has 2 units.
+#[test]
+fn dis_of_2_adjacent_markers_only_the_upper_one_is_compared() {
+    let features = [
+        flat("base", 0.0, ""),
+        flat("bad", 0.0, ""),
+        flat("good", 0.0, ""),
+    ];
+    let elements = [
+        dis_unit(1),
+        named_marker("bad_low", "onlap"),
+        named_marker("bad_high", "erode"),
+        dis_unit(2),
+        dis_unit(3),
+        named_marker("good_low", "erode"),
+        named_marker("good_high", "onlap"),
+        dis_unit(4),
+    ];
+    let mapping = r#""Group_0":"good","Group_1":"bad","Group_2":"base""#;
+    let list = [("bad", "onlap", 500.0), ("good", "onlap", 500.0)];
+    let found = disagreements(&features, &list, &elements, mapping);
+    assert_eq!(found, [disagreement("bad_high", false, "bad")]);
+}
+
+#[test]
+fn dis_a_second_update_with_no_edit_reports_the_same_list() {
+    let features = [flat("old", 0.0, ""), flat("cover", 0.0, "")];
+    let elements = [dis_unit(1), marker("erode"), dis_unit(2)];
+    let mapping = r#""Group_0":"cover","Group_1":"old""#;
+    let list = [("cover", "onlap", 500.0)];
+    let (mut engine, first) = built(&dis_text(&features, &list, &elements, mapping));
+
+    let second = engine.update().expect("second update");
+
+    assert!(second.built.is_empty(), "built: {:?}", second.built);
+    let expected = [disagreement("unc", false, "cover")];
+    assert_eq!(first.disagreements, expected);
+    assert_eq!(second.disagreements, expected);
+}
+
+#[test]
+fn dis_an_update_with_a_job_source_reports_the_list() {
+    // `FlatJobs` makes the data of each feature. Thus the recipe has none.
+    let features = ["old", "cover"].map(|n| format!(r#"{{"kind":"foliation","name":"{n}"}}"#));
+    let elements = [dis_unit(1), marker("erode"), dis_unit(2)];
+    let mapping = r#""Group_0":"cover","Group_1":"old""#;
+    let list = [("cover", "onlap", 500.0)];
+    let mut engine = make_engine(&dis_text(&features, &list, &elements, mapping), 1);
+    engine.set_job_source(FlatJobs::new(&["old", "cover"], 0.0));
+
+    let report = engine.update().expect("update");
+
+    assert_eq!(report.built, names(&["old", "cover"]));
+    assert_eq!(report.disagreements, [disagreement("unc", false, "cover")]);
+}
+
+// ---------------------------------------------------------------- golden cases
+
+/// The grid of `GRID_CELLS` in `tests/model_golden/measures.py`.
+const CELLS: [usize; 3] = [100, 100, 50];
+
+/// Read the array `name` of an npz file. The array is in C order with the shape `CELLS`.
+fn reference<T: npyz::Deserialize>(path: &Path, name: &str) -> Vec<T> {
+    let file = std::fs::File::open(path).expect("npz file");
+    let mut archive = zip::ZipArchive::new(file).expect("zip");
+    let mut bytes = Vec::new();
+    archive
+        .by_name(&format!("{name}.npy"))
+        .expect(name)
+        .read_to_end(&mut bytes)
+        .expect("bytes of the array");
+    let npy = npyz::NpyFile::new(bytes.as_slice()).expect("npy");
+    assert_eq!(npy.shape(), CELLS.map(|n| n as u64));
+    assert_eq!(npy.order(), npyz::Order::C);
+    npy.into_vec::<T>().expect("values")
+}
+
+/// Set `left_out` for each point that is at a distance of `margin` or less from the surface
+/// `field = value`. The distance is `|v - value| / |grad v|`.
+fn leave_out_near(
+    left_out: &mut [bool],
+    points: &[f64],
+    field: &SupportField,
+    value: f64,
+    margin: f64,
+) {
+    for (out, &p) in left_out.iter_mut().zip(points.as_chunks::<3>().0) {
+        let g = field.gradient(p);
+        let norm = g.iter().map(|c| c * c).sum::<f64>().sqrt();
+        *out |= (field.value(p) - value).abs() / norm <= margin;
+    }
+}
+
+/// Check that the comparison has points and that no more than half of them are left out.
+fn check_left_out(what: &str, left_out: &[bool]) {
+    let out = left_out.iter().filter(|&&o| o).count();
+    let compared = left_out.len() - out;
+    println!("{what}: compared={compared} left_out={out}");
+    assert!(compared > 0, "{what}: no point is compared");
+    assert!(
+        2 * out <= left_out.len(),
+        "{what}: {out} of {} points are left out",
+        left_out.len()
+    );
+}
+
+/// SC-001 and SC-002: build a golden case. The points with no value of each foliation must be
+/// those of the reference. With `ids`, the unit ids must also agree.
+fn golden(case: &str, ids: bool) {
+    let dir = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../tests/model_golden/cases")
+        .join(case);
+    let options = LoadOptions {
+        solved_fields: false,
+        threads: 1,
+    };
+    let mut engine =
+        Model::from_recipe_file(&dir.join("recipe.yaml"), Arc::new(StandardFactory), options)
+            .expect("engine");
+    let report = engine.update().expect("update");
+    assert!(report.blocked.is_empty(), "blocked: {:?}", report.blocked);
+
+    let model = &engine.recipe().model;
+    let origin = model.bounding_box.origin;
+    let side: [f64; 3] = std::array::from_fn(|a| model.bounding_box.maximum[a] - origin[a]);
+    let margin = 1e-3 * side.into_iter().fold(0.0, f64::max);
+    // The cell centres, x slowest.
+    let centre = |a: usize, i: usize| origin[a] + (i as f64 + 0.5) * (side[a] / CELLS[a] as f64);
+    let mut points = Vec::with_capacity(3 * CELLS.iter().product::<usize>());
+    for i in 0..CELLS[0] {
+        for j in 0..CELLS[1] {
+            for k in 0..CELLS[2] {
+                points.extend([centre(0, i), centre(1, j), centre(2, k)]);
+            }
+        }
+    }
+    let n = points.len() / 3;
+
+    // Leave out the points near the surface of a region of any built foliation.
+    let mut left_out = vec![false; n];
+    for feature in engine.snapshot().features.iter().flatten() {
+        for region in &feature.regions {
+            let Region::Unconformity {
+                field,
+                faults,
+                value,
+                ..
+            } = region
+            else {
+                panic!("{case}: {} has a region of a fault", feature.name);
+            };
+            // The field reads the point as it is only if no fault moves it.
+            assert!(faults.is_empty(), "{case}: {} has faults", feature.name);
+            leave_out_near(&mut left_out, &points, field, *value, margin);
+        }
+    }
+    check_left_out(case, &left_out);
+
+    let npz = dir.join("reference.npz");
+    let (mut with_no_value, mut failures) = (0, Vec::new());
+    for entry in model.features.iter().flatten() {
+        let Feature::Foliation(foliation) = entry else {
+            continue;
+        };
+        let name = foliation.name.as_str();
+        let values = engine.evaluate_feature(name, &points).expect("values");
+        let expected = reference::<bool>(&npz, &format!("nan::{name}"));
+        assert_eq!(values.len(), n);
+        assert_eq!(expected.len(), n);
+        let mut different = 0;
+        for ((v, &nan), &out) in values.iter().zip(&expected).zip(&left_out) {
+            if !out {
+                with_no_value += usize::from(nan);
+                different += usize::from(v.is_nan() != nan);
+            }
+        }
+        if different > 0 {
+            failures.push(format!("{name}: {different} points with no value differ"));
+        }
+    }
+    println!("{case}: compared with no value={with_no_value}");
+    assert!(with_no_value > 0, "{case}: no point with no value");
+    assert!(failures.is_empty(), "{case}: {failures:?}");
+
+    if !ids {
+        return;
+    }
+    // Also leave out the points near a unit boundary. The field of a group is the raw field:
+    // it has no region.
+    let snapshot = engine.snapshot();
+    for group in snapshot.groups.iter() {
+        let Some(index) = group.feature else { continue };
+        let feature = snapshot.features[index].as_ref().expect("a group field");
+        assert!(feature.order.is_empty(), "{case}: a group has faults");
+        for value in group.units.iter().flat_map(|u| [u.min, u.max]) {
+            if value.is_finite() {
+                leave_out_near(&mut left_out, &points, &feature.field, value, margin);
+            }
+        }
+    }
+    check_left_out(&format!("{case} ids"), &left_out);
+
+    let found = engine.evaluate_ids(&points).expect("ids");
+    let expected = reference::<i32>(&npz, "ids");
+    assert_eq!(found.len(), n);
+    assert_eq!(expected.len(), n);
+    let different = found
+        .iter()
+        .zip(&expected)
+        .zip(&left_out)
+        .filter(|((id, reference), out)| !**out && **id != i64::from(**reference))
+        .count();
+    assert_eq!(different, 0, "{case}: {different} unit ids differ");
+}
+
+#[test]
+fn golden_an_erosional_unconformity() {
+    golden("an_erosional_unconformity", true);
+}
+
+/// The reference ids of this case are all -1. Thus the test does not compare them.
+#[test]
+fn golden_ex_basic_4_multiple_groups() {
+    golden("ex_basic_4_multiple_groups", false);
+}
+
+/// The reference ids of this case are all -1. Thus the test does not compare them.
+#[test]
+fn golden_ex_basic_5_using_stratigraphic_column() {
+    golden("ex_basic_5_using_stratigraphic_column", false);
+}
+
+#[test]
+fn golden_ex_advanced_1_map_processor() {
+    golden("ex_advanced_1_map_processor", true);
+}
+
+// ---------------------------------------------------------------- user story 3
+
+/// A factory that panics. A load must not solve.
+struct PanicFactory;
+
+impl MethodFactory for PanicFactory {
+    fn create(&self, method: &str, _: &SupportSpec) -> Result<Box<dyn Interpolator>, CoreError> {
+        panic!("a solve called the method factory for {method}");
+    }
+}
+
+/// Save the model with its solved fields and load it with a factory that panics. `test` makes
+/// the name of the temporary folder, which this function removes.
+fn save_and_load(engine: &Model, test: &str) -> Model {
+    let name = format!("loop_unconformity_{test}_{}", std::process::id());
+    let dir = std::env::temp_dir().join(name);
+    std::fs::create_dir_all(&dir).expect("folder");
+    let path = dir.join("m.json");
+    let loaded = engine.save_with_fields(&path).and_then(|()| {
+        Model::from_recipe_file(&path, Arc::new(PanicFactory), LoadOptions::default())
+    });
+    std::fs::remove_dir_all(&dir).expect("remove");
+    loaded.expect("save and load")
+}
+
+/// The loaded model must give the values and the extents of the saved model. Each feature is
+/// (name, has points with a value, has points with no value) at the lattice of `LEVELS`.
+fn assert_same_features(saved: &Model, loaded: &Model, features: &[(&str, bool, bool)]) {
+    let model = &saved.recipe().model;
+    let side = (0..3)
+        .map(|a| model.bounding_box.maximum[a] - model.bounding_box.origin[a])
+        .fold(0.0, f64::max);
+    for &(name, finite, nan) in features {
+        let expected = values(saved, name);
+        // These checks make sure that the comparison can fail.
+        assert_eq!(expected.iter().any(|v| v.is_finite()), finite, "{name}");
+        assert_eq!(expected.iter().any(|v| v.is_nan()), nan, "{name}");
+        let found = values(loaded, name);
+        assert_eq!(found.len(), expected.len());
+        for (i, (a, b)) in expected.iter().zip(&found).enumerate() {
+            assert_eq!(a.is_nan(), b.is_nan(), "{name} at point {i}: {a} and {b}");
+            assert!(
+                a.is_nan() || (a - b).abs() <= 1e-8 * side,
+                "{name} at point {i}: {a} and {b}"
+            );
+        }
+        assert_eq!(
+            loaded.extents(name).expect("extents"),
+            saved.extents(name).expect("extents"),
+            "{name}"
+        );
+    }
+}
+
+/// The update of a loaded model must solve nothing.
+fn assert_no_solve(loaded: &mut Model) {
+    let report = loaded.update().expect("update");
+    assert!(report.built.is_empty(), "built: {:?}", report.built);
+    assert!(report.reports.is_empty());
+    assert!(report.blocked.is_empty(), "blocked: {:?}", report.blocked);
+}
+
+/// SC-005: save and load the model of `edit_model` with the method `method`.
+fn check_save_and_load(method: &str, nelements: u32, test: &str) {
+    let settings = format!(r#""interpolatortype":"{method}","nelements":{nelements}"#);
+    let text = edit_model(true, true).replace(r#""nelements":1000"#, &settings);
+    assert_eq!(text.matches(&settings).count(), 2);
+    let (engine, _) = built(&text);
+    assert_state(&engine, &LISTED_AND_CUT);
+    let points = lattice(&ID_LEVELS);
+    let ids = engine.evaluate_ids(&points).expect("ids");
+    // The ids are not all -1: each unit of the column that has a point is in the list.
+    for id in [-1, 1, 2, 3, 4] {
+        assert!(ids.contains(&id), "no point with the id {id}");
+    }
+
+    let mut loaded = save_and_load(&engine, test);
+
+    assert!(loaded.stale().is_empty(), "stale: {:?}", loaded.stale());
+    let features = [("base", true, true), ("old", true, true)];
+    let check = |loaded: &Model| {
+        assert_same_features(&engine, loaded, &features);
+        assert_eq!(loaded.evaluate_ids(&points).expect("ids"), ids);
+    };
+    check(&loaded);
+    assert_no_solve(&mut loaded);
+    check(&loaded);
+}
+
+#[test]
+fn save_and_load_of_an_fdi_model_with_an_unconformity() {
+    check_save_and_load("FDI", 1000, "fdi");
+}
+
+#[test]
+fn save_and_load_of_a_pli_model_with_an_unconformity() {
+    check_save_and_load("PLI", 500, "pli");
+}
+
+#[test]
+fn save_and_load_of_a_p2_model_with_an_unconformity() {
+    check_save_and_load("P2", 50, "p2");
+}
+
+/// The base has no `cut_by`. Its restriction comes only from the list. The check is before
+/// the first update of the loaded model.
+#[test]
+fn save_a_loaded_base_keeps_its_restriction_with_no_update() {
+    // The surfaces: "eroding" at z = 300 and "onlapping" at z = 700.
+    let features = [flat("eroding", 100.0, ""), flat("onlapping", 500.0, "")];
+    let list = [
+        ("eroding", "erosional", 200.0),
+        ("onlapping", "onlap", 200.0),
+    ];
+    let (engine, _) = built(&with_unconformities(&recipe_text_raw(&features), &list));
+
+    let loaded = save_and_load(&engine, "base");
+
+    assert!(loaded.stale().is_empty(), "stale: {:?}", loaded.stale());
+    assert_extent(&loaded, "eroding", 100.0, |z| z >= 300.0);
+    assert_extent(&loaded, "onlapping", 500.0, |z| z <= 700.0);
+    let expected = [("eroding", true, true), ("onlapping", true, true)];
+    assert_same_features(&engine, &loaded, &expected);
+}
+
+#[test]
+fn save_and_load_of_a_cut_foliation_with_no_value() {
+    // The value of the source is z. It is never 5000 or more in the box.
+    let features = [
+        flat("source", 0.0, ""),
+        flat("empty", 0.0, &cut_by(&[("source", "above", 5000.0)])),
+    ];
+    let (engine, _) = built(&recipe_text_raw(&features));
+    assert_extent(&engine, "empty", 0.0, |_| false);
+
+    let mut loaded = save_and_load(&engine, "empty");
+
+    assert!(loaded.stale().is_empty(), "stale: {:?}", loaded.stale());
+    let expected = [("source", true, false), ("empty", false, true)];
+    assert_same_features(&engine, &loaded, &expected);
+    assert_no_solve(&mut loaded);
+    assert_same_features(&engine, &loaded, &expected);
+}

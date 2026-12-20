@@ -142,7 +142,9 @@ fn faulted_values_equal_restored_field_values() {
 #[test]
 fn unconformity_region_masks_values() {
     let region = Region::Unconformity {
-        field: grid(|x, _, _| x),
+        field: Arc::new(loop_model_core::mesh::field::SupportField::Grid(grid(
+            |x, _, _| x,
+        ))),
         faults: vec![],
         value: 0.5,
         sign: true,
@@ -157,6 +159,49 @@ fn unconformity_region_masks_values() {
         .unwrap();
     assert!((v[0] - 1.0).abs() < 1e-12);
     assert!(v[1].is_nan());
+}
+
+/// A model with one unconformity region at value 1.0 on source `source`.
+fn unconformity_model(source: GridField, sign: bool) -> ModelSnapshot {
+    let region = Region::Unconformity {
+        field: Arc::new(loop_model_core::mesh::field::SupportField::Grid(source)),
+        faults: vec![],
+        value: 1.0,
+        sign,
+    };
+    model(
+        chain(vec![]),
+        vec![Some(feature(grid(|_, y, _| y), vec![], vec![region]))],
+        vec![],
+    )
+}
+
+#[test]
+fn unconformity_region_keeps_both_sides_on_the_value() {
+    // The point [1.0, 2.0, 0.0] lies on the value surface.
+    // Both signs keep it.
+    let pts = [[0.0, 2.0, 0.0], [2.0, 2.0, 0.0], [1.0, 2.0, 0.0]];
+
+    // Sign true keeps the low side and drops the high side.
+    let m = unconformity_model(grid(|x, _, _| x), true);
+    let v = m.feature_values(0, &pts, 1).unwrap();
+    assert!((v[0] - 2.0).abs() < 1e-12);
+    assert!(v[1].is_nan());
+    assert!((v[2] - 2.0).abs() < 1e-12);
+
+    // Sign false keeps the high side and drops the low side.
+    let m = unconformity_model(grid(|x, _, _| x), false);
+    let v = m.feature_values(0, &pts, 1).unwrap();
+    assert!(v[0].is_nan());
+    assert!((v[1] - 2.0).abs() < 1e-12);
+    assert!((v[2] - 2.0).abs() < 1e-12);
+
+    // A NaN source value gives NaN for both signs.
+    for sign in [true, false] {
+        let m = unconformity_model(grid(|_, _, _| f64::NAN), sign);
+        let v = m.feature_values(0, &[[1.0, 2.0, 0.0]], 1).unwrap();
+        assert!(v[0].is_nan());
+    }
 }
 
 #[test]

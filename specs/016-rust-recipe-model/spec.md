@@ -155,6 +155,8 @@ Python.
    the same data, settings, events, relationships and column.
 2. **Given** a saved model, **when** Python loads it, **then** the load
    succeeds with no change of the recipe format.
+   Note (spec 020, 2026-12-09): superseded. The model saves recipe version 3 only, and Python 1.x
+   does not read it.
 3. **Given** a recipe with an old solved-field file, **when** the definition is
    saved over it, **then** the old file is removed.
 4. **Given** a save that fails with an error in the middle, **when** the files
@@ -183,6 +185,9 @@ Python.
 - **FR-002** (story 1): The engine MUST record only relationships that the
   recipe or an edit states. It MUST NOT derive them from the order or the age
   of events.
+  Note (spec 020, 2026-12-09): spec 020 changes this rule. The position of an event in the history
+  gives the relations between faults and units, and between unconformities
+  and faults. An explicit list wins. Relations between faults stay explicit.
 - **FR-003** (story 1): The build order MUST come from the build
   relationships (those of FR-007 that need a new solve). For the feature that
   has a cut or region, it MUST be part of the cycle check only. The source of a
@@ -195,6 +200,9 @@ Python.
   stratigraphic column and the bounding box. A column edit MUST keep the
   foliation of each group that stays. A change of the value of an unconformity
   MUST change its matching cuts.
+  Note (spec 020, 2026-12-09): in recipe version 3 the history replaces the stratigraphic column,
+  `group_mapping` and the stratigraphic unconformities. Spec 020 owns the
+  edits of the history.
 - **FR-006** (story 2): An invalid edit MUST fail when it is made and change
   nothing.
 - **FR-007** (story 3): An edit of an event MUST have this effect on a feature
@@ -225,6 +233,7 @@ Python.
   each build relationship.
 - **SC-002**: All golden cases load, save and load again with 0 differences,
   and Python loads 100 % of the saved cases.
+  Note (spec 020, 2026-12-09): the Python load part is superseded. The model saves version 3 only.
 - **SC-003**: Each kind of relationship of FR-001 has at least 1 test of the
   report of FR-008.
 - **SC-004**: Each kind of edit of FR-005 has at least 1 test of a valid edit
@@ -288,3 +297,10 @@ Python.
 - **Q** A data path outside the folder of the recipe? **A** Write to the
   referenced path.
 - **Q** A process stop during a save? **A** Not covered.
+
+2026-12-09, cascade from spec 020 (geological history):
+
+- Notes are added to the relation rule, story 4 scenario 2, the Python
+  load criterion and the edit rule. Spec 020 changes
+  the relation rule, the recipe version (3, read and saved) and the column.
+  The code changes are in the plan of spec 020. This spec gets no new task.

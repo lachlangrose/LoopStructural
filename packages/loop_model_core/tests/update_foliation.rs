@@ -192,7 +192,7 @@ fn us1_a_fault_blocks_its_foliation_and_the_report_names_both() {
 }
 
 #[test]
-fn us1_the_base_of_an_unconformity_is_blocked() {
+fn us1_the_base_of_an_unconformity_is_built_with_values_on_its_side_only() {
     let features = [flat("base", 0.0, "", false), flat("clean", 0.0, "", false)];
     let text = recipe_text_raw(&features).replacen(
         r#""model":{"#,
@@ -202,13 +202,27 @@ fn us1_the_base_of_an_unconformity_is_blocked() {
     let mut engine = engine(&text);
 
     let report = engine.update().expect("update");
-    assert_eq!(report.built, names(&["clean"]));
-    assert_eq!(report.blocked, names(&["base"]));
-    assert_eq!(report.not_built_events, names(&["base"]));
-    match engine.evaluate_ids(&column_points(&[500.0])) {
-        Err(ModelError::UnsupportedEvents { events }) => assert_eq!(events, names(&["base"])),
-        other => panic!("UnsupportedEvents is expected, found {other:?}"),
+    assert_eq!(sorted(report.built), names(&["base", "clean"]));
+    assert!(report.blocked.is_empty(), "blocked: {:?}", report.blocked);
+    assert!(report.not_built_events.is_empty());
+    // The value of `base` is z. An erosional base keeps the points at or above 500.
+    let z = [150.0, 420.0, 580.0, 730.0];
+    let values = engine
+        .evaluate_feature("base", &column_points(&z))
+        .expect("values");
+    for (v, z) in values.iter().zip(z) {
+        if z < 500.0 {
+            assert!(v.is_nan(), "base at z = {z}: {v}");
+        } else {
+            assert!((v - z).abs() < 1.0, "base at z = {z}: {v}");
+        }
     }
+    assert_flat(&engine, "clean", 0.0);
+    // The recipe has no column, so no point has a unit.
+    assert_eq!(
+        engine.evaluate_ids(&column_points(&z)).expect("ids"),
+        vec![-1; z.len()]
+    );
 }
 
 #[test]
@@ -439,12 +453,12 @@ fn remove(name: &str) -> Edit {
     }
 }
 
-/// The cut of "A" by "B".
+/// The cut of "A" by the fault "f". It blocks "A".
 fn cut_of_a() -> Relationship {
     Relationship::Cut {
         target: "A".to_string(),
         entry: CutEntry {
-            feature: "B".to_string(),
+            feature: "f".to_string(),
             keep: Keep::Below,
             value: 0.0,
         },
@@ -640,48 +654,58 @@ fn three_foliations(extra: &str) -> [String; 3] {
     ]
 }
 
+/// The foliations of `three_foliations` and the fault "f".
+fn three_foliations_and_a_fault(extra: &str) -> Vec<String> {
+    let mut features = three_foliations(extra).to_vec();
+    features.push(fault("f"));
+    features
+}
+
 #[test]
 fn us2_a_blocked_foliation_has_no_values_and_the_removal_of_its_cut_builds_it() {
-    // "C" has no relationship.
-    let mut engine = built(&recipe_text_raw(&three_foliations("")));
-    let (a, c) = (bits(&engine, "A"), bits(&engine, "C"));
+    // "B" and "C" have no relationship.
+    let mut engine = built(&recipe_text_raw(&three_foliations_and_a_fault("")));
+    let (a, b, c) = (bits(&engine, "A"), bits(&engine, "B"), bits(&engine, "C"));
 
-    // "A" and "B" were built before. They are now blocked: "A" has a cut and "B" is the
-    // base of an unconformity. This is not a failure.
+    // "A" was built before. It is now blocked: it has a cut by a fault. This is not a
+    // failure.
     apply(&mut engine, [Edit::AddRelationship(cut_of_a())]);
     let edited = engine.definition().clone();
     for _ in 0..2 {
         let report = engine.update().expect("a blocked foliation is no failure");
         assert!(report.built.is_empty(), "built: {:?}", report.built);
-        assert_eq!(sorted(report.blocked), names(&["A", "B"]));
-        assert_no_values(&engine, &["A", "B"]);
+        assert_eq!(report.blocked, names(&["A"]));
+        assert_no_values(&engine, &["A"]);
+        assert_eq!(bits(&engine, "B"), b);
         assert_eq!(bits(&engine, "C"), c);
         assert!(*engine.definition() == edited, "the edit stays");
     }
 
     apply(&mut engine, [Edit::RemoveRelationship(cut_of_a())]);
     let report = engine.update().expect("update");
-    assert_eq!(sorted(report.built), names(&["A", "B"]));
+    assert_eq!(report.built, names(&["A"]));
     assert!(report.blocked.is_empty());
     assert_eq!(bits(&engine, "A"), a);
+    assert_eq!(bits(&engine, "B"), b);
     assert_eq!(bits(&engine, "C"), c);
 }
 
 #[test]
 fn us2_the_removal_of_the_last_cut_of_a_new_engine_builds_the_foliation() {
-    let cut = r#","cut_by":[{"feature":"B","keep":"below","value":0.0}]"#;
-    let mut engine = engine(&recipe_text_raw(&three_foliations(cut)));
+    let cut = r#","cut_by":[{"feature":"f","keep":"below","value":0.0}]"#;
+    let mut engine = engine(&recipe_text_raw(&three_foliations_and_a_fault(cut)));
     let report = engine.update().expect("first update");
-    assert_eq!(report.built, names(&["C"]));
-    assert_eq!(sorted(report.blocked), names(&["A", "B"]));
-    assert_no_values(&engine, &["A", "B"]);
-    let c = bits(&engine, "C");
+    assert_eq!(sorted(report.built), names(&["B", "C"]));
+    assert_eq!(report.blocked, names(&["A"]));
+    assert_no_values(&engine, &["A"]);
+    let (b, c) = (bits(&engine, "B"), bits(&engine, "C"));
 
     apply(&mut engine, [Edit::RemoveRelationship(cut_of_a())]);
     let report = engine.update().expect("update");
-    assert_eq!(sorted(report.built), names(&["A", "B"]));
+    assert_eq!(report.built, names(&["A"]));
     assert_flat(&engine, "A", 0.0);
     assert_flat(&engine, "B", 500.0);
+    assert_eq!(bits(&engine, "B"), b);
     assert_eq!(bits(&engine, "C"), c);
 }
 

@@ -155,6 +155,9 @@ A user saves the model and loads it again without a solve.
   feature without a solve.
 - **FR-005** (story 1): The engine MUST give field values, gradients and unit
   ids from the stratigraphic column of the recipe.
+  Note (spec 020, 2026-12-09): spec 020 changes the unit lookup: the top unit is open above, a
+  basement is below the lowest group, and a point on a contact gets the unit
+  above.
 - **FR-006** (story 1): A setting or method name that the engine cannot build
   MUST give an error that names it. The engine MUST NOT ignore it.
 - **FR-007** (story 1): An update MUST build each foliation that is not blocked
@@ -168,6 +171,7 @@ A user saves the model and loads it again without a solve.
   PLI and P2 foliations in the present format, and MUST make the stratigraphic
   groups on load. It MUST NOT save solved fields while a foliation is blocked
   or the model has an unsupported event.
+  Note (spec 020, 2026-12-09): the model saves recipe version 3 only (spec 020).
 - **FR-011** (story 1): The Rust path MUST NOT need Python at build time or at
   run time.
 
@@ -194,6 +198,7 @@ A user saves the model and loads it again without a solve.
 - **SC-005**: For 1 FDI, 1 PLI and 1 P2 model, save and load give 0 solves,
   identical unit ids, and each value within 1e-8 times the largest box side.
   Python loads the saved FDI and PLI models.
+  Note (spec 020, 2026-12-09): the Python load part is superseded. The model saves version 3 only.
 
 ## Risks
 
@@ -222,6 +227,8 @@ A user saves the model and loads it again without a solve.
   one end-to-end unit id check.
 - **Q** What happens when an update fails? **A** All pending edits are undone.
 - **Q** A group loses its foliation? **A** Allowed; its unit ids are -1.
+  Note (spec 020, 2026-12-09): in spec 020 each group has a group function. Without one, the
+  function is made automatically.
 - **Q** What happens with events that have no instructions yet? **A** Build
   the foliations that do not depend on them, and report the rest.
 - **Q** Must the build be as fast as Python? **A** No.
@@ -243,3 +250,10 @@ A user saves the model and loads it again without a solve.
 - **Q** Rows that Python excludes? **A** Exclude them and report the number.
 - **Q** More than 100 000 inequality pairs? **A** An error, no random sample.
 - **Q** Save of solved fields with an unsupported event? **A** Refused.
+
+2026-12-09, cascade from spec 020 (geological history):
+
+- Notes are added to the unit id rule, the save rule, the Python load
+  criterion and one clarification. Spec 020 changes
+  the unit lookup and the recipe version. The code changes are in the plan of
+  spec 020. This spec gets no new task.
