@@ -529,6 +529,7 @@ CASES = {
 # Such a case skips scenario 2 (the re-solve tier belongs to spec 008).
 NONDETERMINISTIC_CASES = {}
 
-# The support is not a structured support, so it has no solved-field file
-# (plan D6): scenario 1 checks the error, the others use the recipe only.
-NO_SOLVED_FIELDS_CASES = {"fold_3_p2_fold"}
+# A case whose support has no solved-field file: scenario 1 checks the error,
+# the others use the recipe only. Spec 011 added the solved-field file of the
+# P2 mesh, so fold_3_p2_fold is no longer here.
+NO_SOLVED_FIELDS_CASES = set()

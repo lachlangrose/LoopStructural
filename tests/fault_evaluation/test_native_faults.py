@@ -9,7 +9,12 @@ from __future__ import annotations
 import numpy as np
 import pytest
 
-pytest.importorskip("loop_model_core")
+loop_model_core = pytest.importorskip("loop_model_core")
+# The native fault path needs the NativeModel binding. Commit aa363bb9 removed
+# it, so the tests of the native path skip without it.
+requires_native = pytest.mark.skipif(
+    not hasattr(loop_model_core, "NativeModel"), reason="requires the former NativeModel binding"
+)
 
 from LoopStructural import LoopStructuralConfig
 from LoopStructural.modelling.core import _native_model
@@ -59,6 +64,7 @@ def _variants(feature):
     return cases
 
 
+@requires_native
 @pytest.mark.parametrize("name", MODELS)
 def test_native_restore_matches_python(name, monkeypatch, record_property):
     """Native and Python restoration agree for every supported faulted feature."""
@@ -114,6 +120,7 @@ def _supported_feature():
     return _case("f1_u0")[3][0]
 
 
+@requires_native
 def test_native_used_by_default(monkeypatch):
     """Story 4, scenario 1: with the defaults the native path is used."""
     monkeypatch.delenv(ENV_VAR, raising=False)
@@ -130,6 +137,7 @@ def test_native_off_by_setting(monkeypatch):
     assert _native_model.restore_points(_supported_feature(), points) is None
 
 
+@requires_native
 def test_native_off_by_variable(monkeypatch):
     """Story 4, scenario 3: the variable "0" turns it off; the setting wins over it."""
     points = _case("f1_u0")[1]

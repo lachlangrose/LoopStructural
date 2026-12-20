@@ -33,4 +33,5 @@ Documentation = "https://Loop3d.org/LoopStructural/"
 
 [tool.maturin]
 manifest-path = "Cargo.toml"
-module-name = "loop_model_core"
+python-source = "python"
+module-name = "loop_model_core.loop_model_core"

@@ -429,6 +429,15 @@ Decision date: 2026-12-18 (spec 026, FR-018).
 - `onlap_domain` is ignored because of a spec 020 converter defect (an onlap entry on the younger group). See `specs/026-native-domain-faults-regions/verification.md`.
 - This changes the edge cases of spec 018 and spec 019 that block a feature with a `regions` entry. It is a minor change. It needs no major-version note.
 
+### Python recipe builder and gallery v1 and v2 (spec 031)
+Decision date: 2026-12-20 (spec 031).
+
+- The recipe builder is pure Python in the engine package: `loop_model_core.builder.RecipeBuilder`, exported as `loop_model_core.RecipeBuilder`. It writes a version 3 recipe (`to_dict`, `save`) and builds a `loop_model_core.Model` (`build`). `LoopStructural` does not import it. There is no Rust change.
+- The engine package uses the maturin mixed layout: the extension is `loop_model_core.loop_model_core`, and the package `loop_model_core` re-exports its names.
+- Gallery: the v1 examples move to `examples/v1` (page folder `_auto_examples`, so the old page addresses stay). The v2 twins are in `examples/v2` (page folder `_auto_examples_v2`). A v2 twin builds the model of its v1 example with the builder.
+- Release note: a new feature, so a minor version of the engine package. No public `GeologicalModel` API changes.
+- Known gap (OP12, follow-up): a change only in the engine Python package (`packages/loop_model_core_py/python`) does not start a release of the engine package. The release-please configuration does not change in this spec.
+
 ## Stage sequence
 
 - [x] **Stage 0 — Planning infra.** This file, release/versioning/compat
@@ -1241,3 +1250,4 @@ Decision date: 2026-12-18 (spec 026, FR-018).
   - 2026-12-10: spec 019 is ported onto this spec (branch `feat/019-native-fault`). The blocked rule is one function, `blocked_features(recipe, seeds)`, with the fault conditions. The warning for two intersecting faults of one level is in `UpdateReport::warnings`. See `specs/019-native-fault/verification.md`, "Port onto spec 020".
 - **2026-12-17:** Spec 029 (`specs/029-pli-orthogonal-weight`) on branch `feat/029-pli-orthogonal-weight`. Decision: see "Measure weight of PLI and P2 mesh terms (spec 029)".
 - **2026-12-17:** Spec 025 (`specs/025-native-fold`) on branch `feat/025-native-fold`. Decision: see "Measure weight of the fold rows (spec 025)".
+- **2026-12-20:** Spec 031 (`specs/031-python-recipe-builder`) on branch `feat/031-python-recipe-builder`. Decision: see "Python recipe builder and gallery v1 and v2 (spec 031)".

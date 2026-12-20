@@ -1451,8 +1451,8 @@ mod tests {
             assert_eq!(job.inputs.ridge_factor, Some(1e-8));
         }
         // The box 0 to 10 grown by 0.1 and then by 0.2 starts at -3.4.
-        for c in 0..3 {
-            assert!((jobs[0].grid.origin[c] + 3.4).abs() < 1e-9);
+        for origin in &jobs[0].grid.origin {
+            assert!((origin + 3.4).abs() < 1e-9);
         }
         // Coordinate 0 has no orthogonal row. Coordinate 1 uses coordinate 0 (coordinate 2 has
         // no data). Coordinate 2 has none.

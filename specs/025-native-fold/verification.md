@@ -156,6 +156,19 @@ families. The files `FD` and `FDFold` were written again by `--update-golden` wi
 only, and were restored from HEAD. `pytest packages/loop_interpolation/tests` passes (744 passed,
 34 skipped, this run).
 
+## Known failures
+
+- `tests/model_golden/test_example_cases.py::test_example_case_matches_reference[ex_fold_3_p2_fold]`
+  depends on the platform. The reference of T007 was made on macOS arm64. On macOS the case
+  passes (`s0` orientation misfit 41.6). On Linux CI (x86_64), with the same code, it fails:
+  `s0` orientation misfit 60.4 > 45.8 and `surface_distance s0@-74.33` 4909 > 10. Before this
+  spec it was the other way round: the Linux reference passed on CI and the macOS build failed
+  (`surface_distance s0@-329.74` 21789). The P2 fold solve does not settle on one answer, which
+  is a P2 fold solve stability defect, not a reference error. The reference stays, and the case
+  is `xfail(strict=False)` (CI fix of 2026-12-20).
+- `ex_basic_7_fault_parameters_d` and `ex_fold_1_folded_foliation` of the same test are base
+  defects (from spec 010) and are `xfail(strict=False)` from the 013 branch up.
+
 ## Ignored tests
 
 15 ignored tests in `loop_model_core` (baseline: 14). 14 ignored tests in `loop_interpolation_core`

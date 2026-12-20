@@ -67,7 +67,7 @@ def test_there_is_one_file_for_each_name() -> None:
 
     The folder can also have files that another script writes.
     """
-    assert len(fixtures.CASES) == 6
+    assert len(fixtures.CASES) == 7
     assert {f"{name}.json" for name in fixtures.NAMES} <= {p.name for p in fixtures.OUT.iterdir()}
 
 

@@ -5,7 +5,7 @@ Usage::
     python -m benchmarks.native_folds.timing --baseline --write specs/011-native-folds-and-meshes/measurements.md
 
 ``--baseline`` checks the start condition and lists the support class of each fault
-frame member. It builds the model part of ``examples/2_fold/plot_2_refolded_folds.py``
+frame member. It builds the model part of ``examples/v1/2_fold/plot_2_refolded_folds.py``
 (median of 3). It then evaluates the value of ``s2[0..2]``, ``s1[0..2]`` and ``s0`` at
 500 000 points (median of 3). It writes the sections "Start", "Fault supports",
 "Baselines" and "Targets". SC-002 is 0.25 x the build time. SC-003 is 0.15 x the

@@ -1,0 +1,35 @@
+{
+  "box_size": 1000.0,
+  "case": "an_onlap_unconformity",
+  "data_sha256": "4bedf9ba3b396ce62b8c20a1363b6ae212651490748135b3897e9af4f0b5cbd5",
+  "engine": "python",
+  "provenance": {
+    "LoopStructural": "1.12.0",
+    "commit": "a4b1797996ed6d98590e96fff44d2accc4dc64f0",
+    "computer": {
+      "cpu": "arm",
+      "machine": "arm64"
+    },
+    "dirty": true,
+    "numpy": "2.4.6",
+    "os": "macOS-15.6.1-arm64-arm-64bit-Mach-O",
+    "python": "3.13.2",
+    "scipy": "1.18.0",
+    "threads": {
+      "MKL_NUM_THREADS": null,
+      "OMP_NUM_THREADS": null,
+      "OPENBLAS_NUM_THREADS": null,
+      "RAYON_NUM_THREADS": null,
+      "cpu_count": 10
+    }
+  },
+  "reason": "new analytic case an_onlap_unconformity for the spec 031 onlap scenario",
+  "recipe_sha256": "2c55c5492202eca252d10bce72cb6aefbefd02de22e98b7c6d4f54938e6a493d",
+  "reference_sha256": "f7036d93f80d9f10de0d83b87198dc519fd425b447ce1368266df629974eb5ff",
+  "schema": "LoopStructural.ModelGoldenReference",
+  "source": "analytic",
+  "tags": [
+    "unconformity"
+  ],
+  "version": 1
+}

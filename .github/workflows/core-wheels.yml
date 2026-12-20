@@ -14,6 +14,7 @@ on:
   pull_request:
     branches:
       - master
+      - loopstructural2
     paths:
       - 'packages/loop_interpolation_core/**'
       - 'packages/loop_interpolation_core_py/**'
@@ -69,11 +70,14 @@ jobs:
           import numpy as np
           import loop_interpolation_core as core
 
-          problem = core.Problem([0.0, 0.0, 0.0], [8, 8, 8], [1.0, 1.0, 1.0])
-          points = np.array([2.0, 2.0, 2.0, 5.0, 5.0, 5.0])
-          problem.add_value(points, np.array([0.0, 1.0]), np.ones(2))
-          field, report = problem.solve({})
+          problem = core.Interpolator.from_grid([0.0, 0.0, 0.0], [8, 8, 8], [1.0, 1.0, 1.0])
+          points = np.array([[2.0, 2.0, 2.0], [5.0, 5.0, 5.0]])
+          problem.add_observation(
+              "value", points=points, values=np.array([0.0, 1.0]), weights=np.ones(2)
+          )
+          report = problem.solve()
           assert report["converged"], report
+          field = problem.values()
           assert field.shape == (512,), field.shape
           print("solve converged in", report["iterations"], "iterations")
           EOF

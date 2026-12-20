@@ -9,6 +9,7 @@ on:
   pull_request:
     branches:
       - master
+      - loopstructural2
     paths:
       - '**.py'
       - .github/workflows/linter.yml

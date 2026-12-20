@@ -41,7 +41,7 @@ jobs:
 
       - name: Install PyVista and dependencies
         run: |
-          pip install -e .[docs]
+          pip install ./packages/loop_model_core_py -e .[docs]
 
       - name: Install custom OSMesa VTK variant
         run: |
@@ -52,6 +52,12 @@ jobs:
 
       - name: Build Documentation
         run: make -C docs html
+
+      - name: Check the built documentation
+        # The docs extra has no pytest, so install it here.
+        run: |
+          pip install pytest
+          pytest tests/examples/test_gallery_pairs.py -m docs_built
 
       - name: Dump Sphinx Warnings and Errors
         if: always()
