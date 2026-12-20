@@ -34,22 +34,6 @@ CASES_DIR = ROOT / "tests" / "model_golden" / "cases"
 TEMPLATE = Path(__file__).parent / "template" / "model-viewer.template.html"
 # The grid of the stored references (tests/model_golden/measures.py GRID_CELLS).
 GRID_CELLS: Tuple[int, int, int] = (100, 100, 50)
-# Unit colours by unit id (tab10), used when the recipe gives no RGB colour.
-PALETTE = [
-    (31, 119, 180),
-    (255, 127, 14),
-    (44, 160, 44),
-    (214, 39, 40),
-    (148, 103, 189),
-    (140, 86, 75),
-    (227, 119, 194),
-    (127, 127, 127),
-    (188, 189, 34),
-    (23, 190, 207),
-]
-# The viewer needs value-map ids >= 0, so a negative unit id (no unit) gets this id.
-NO_UNIT_ID = 65535
-NO_UNIT_COLOUR = [40, 40, 40, 255]
 
 
 @dataclass
@@ -79,56 +63,24 @@ def known_failures() -> Dict[str, str]:
     return out
 
 
-def _rgba(colour, index: int) -> List[int]:
-    """Return an RGBA list for a recipe colour (an RGB list of 0..1), else a palette colour."""
-    if isinstance(colour, (list, tuple)) and len(colour) >= 3:
-        return [int(round(float(c) * 255)) for c in colour[:3]] + [255]
-    return list(PALETTE[index % len(PALETTE)]) + [255]
+def _block(pack, gid, prefix, name, origin, maximum, cells, ids) -> None:
+    """Add a block model of unit ids (x fastest) to a group.
 
-
-def reference_units(recipe: dict) -> List[dict]:
-    """Return the value map (id, name, colour) of the units of a version 2 recipe."""
-    elements = recipe["model"].get("stratigraphic_column", {}).get("elements", [])
-    units = [e for e in elements if "id" in e]
-    return [
-        {"id": int(u["id"]), "name": str(u["name"]), "colour": _rgba(u.get("colour"), int(u["id"]))}
-        for u in units
-    ]
-
-
-def _value_map(units: List[dict], ids: np.ndarray) -> List[dict]:
-    """Return the value map, with an entry for the ids that have no unit."""
-    out = list(units)
-    known = {u["id"] for u in units}
-    for value in np.unique(ids):
-        if int(value) not in known:
-            name = "no unit" if int(value) == NO_UNIT_ID else f"id {int(value)}"
-            out.append({"id": int(value), "name": name, "colour": NO_UNIT_COLOUR})
-    return out
-
-
-def _block(pack, gid, prefix, origin, maximum, cells, ids, units) -> None:
-    """Add a block model of unit ids (x fastest) to a group."""
-    ids = np.where(np.asarray(ids) < 0, NO_UNIT_ID, ids).astype(np.int32)
-    value_map = _value_map(units, ids)
+    The array is a float: a cell with no unit (id < 0) is NaN, which the viewer draws grey.
+    An integer id for "no unit" would stretch the colour range over the real units.
+    """
+    ids = np.asarray(ids)
+    unit = np.where(ids < 0, np.nan, ids).astype(np.float32)
     origin = np.asarray(origin, dtype=float)
     size = (np.asarray(maximum, dtype=float) - origin) / np.asarray(cells)
+    spec = {"id": "unit", "buffer": "unit", "association": "cell", "data_type": "float"}
     pack.add_block_model(
         f"{prefix}-block",
-        "Block model (unit)",
+        name,
         origin,
         size,
         cells,
-        arrays={
-            "unit": {
-                "id": "unit",
-                "buffer": "unit",
-                "association": "cell",
-                "data_type": "integer",
-                "values": ids,
-                "value_map": value_map,
-            }
-        },
+        arrays={"unit": {**spec, "values": unit}},
         parent=gid,
     )
 
@@ -143,16 +95,7 @@ def add_reference(pack: ModelPack, case_dir: Path, recipe: dict, box) -> List[st
             k[len("surface::") :]: ref[k] for k in ref.files if k.startswith("surface::")
         }
     flat = ids.ravel(order="F")  # x fastest
-    _block(
-        pack,
-        "reference",
-        "ref",
-        box[0],
-        box[1],
-        ids.shape,
-        flat,
-        reference_units(recipe),
-    )
+    _block(pack, "reference", "ref", "Reference units", box[0], box[1], ids.shape, flat)
     surfaces_path = case_dir / "surfaces.npz"
     if surfaces_path.exists():
         pack.add_group("ref-surfaces", "Surfaces", parent="reference")
@@ -197,23 +140,14 @@ def build_engine(case_dir: Path, work: Path, threads: int):
     return model
 
 
-def add_engine(pack: ModelPack, model, recipe_units: List[dict]) -> None:
+def add_engine(pack: ModelPack, model) -> None:
     """Add the group of the engine build: block model and surfaces."""
     pack.add_group("engine", "Engine (Rust)")
     block = model.block_model(cells=GRID_CELLS)
     ids = np.asarray(block["data"]["unit_id"])
-    by_name = {u["name"]: u["colour"] for u in recipe_units}
-    units = [
-        {
-            "id": int(e["id"]),
-            "name": str(e["name"]),
-            "colour": by_name.get(str(e["name"]), _rgba(None, int(e["id"]))),
-        }
-        for e in block.get("value_maps", {}).get("unit_id", [])
-    ]
     origin = np.asarray(block["origin"], dtype=float)
     maximum = origin + np.asarray(block["cell_sizes"]) * np.asarray(block["cells"])
-    _block(pack, "engine", "eng", origin, maximum, tuple(block["cells"]), ids, units)
+    _block(pack, "engine", "eng", "Engine units", origin, maximum, tuple(block["cells"]), ids)
     pack.add_group("eng-surfaces", "Surfaces", parent="engine")
     surfaces = model.stratigraphic_surfaces()["surfaces"] + model.fault_surfaces()["surfaces"]
     for i, s in enumerate(surfaces):
@@ -298,7 +232,7 @@ def write_case(case_id: str, out_dir: Path, info: CaseInfo, engine: bool, thread
         with tempfile.TemporaryDirectory() as work:
             try:
                 model = build_engine(case_dir, Path(work), threads)
-                add_engine(pack, model, reference_units(recipe))
+                add_engine(pack, model)
                 info.engine = "built"
             except Exception as error:
                 info.engine = "failed"
@@ -333,8 +267,53 @@ def write_case(case_id: str, out_dir: Path, info: CaseInfo, engine: bool, thread
     )
     path = out_dir / f"{case_id}.html"
     result = pack.write_html(path, template=TEMPLATE)
+    add_startup(path)
     info.notes += result.warnings
     info.page_bytes = path.stat().st_size
+
+
+# The pack format has no default colouring or visibility: each object starts visible,
+# opaque and with no colour array. This script makes the first choices through the page's
+# own controls once the model is loaded, so the controls show them: colour both block
+# models by unit, and hide the engine group (the two groups overlap).
+STARTUP_SCRIPT = """<script>
+(function () {
+  function rows() { return Array.from(document.querySelectorAll("button.object-name")); }
+  var tries = 0;
+  var timer = setInterval(function () {
+    tries += 1;
+    var loading = document.body.innerText.indexOf("Loading the model") >= 0;
+    var engine = document.querySelector('input[aria-label="Show Engine (Rust)"]');
+    if (loading || !engine || rows().length === 0) { if (tries > 600) clearInterval(timer); return; }
+    clearInterval(timer);
+    ["Reference units", "Engine units"].forEach(function (name) {
+      var row = rows().find(function (b) { return b.textContent === name; });
+      if (!row) return;
+      row.click();
+      var select = document.querySelector(".properties select");
+      if (select && Array.from(select.options).some(function (o) { return o.value === "unit"; })) {
+        select.value = "unit";
+        select.dispatchEvent(new Event("change", { bubbles: true }));
+      }
+    });
+    var reference = rows().find(function (b) { return b.textContent === "Reference units"; });
+    if (reference) reference.click();
+    var shown = document.querySelector(".properties select");
+    if (shown) shown.value = "unit";  // the selected row shows its colour array
+    if (engine.checked) engine.click();
+  }, 200);
+})();
+</script>
+"""
+
+
+def add_startup(path: Path) -> None:
+    """Put STARTUP_SCRIPT before the last </body> of a written page."""
+    text = path.read_text(encoding="utf-8")
+    at = text.rfind("</body>")
+    if at < 0:
+        raise ValueError(f"{path}: the page has no </body>")
+    path.write_text(text[:at] + STARTUP_SCRIPT + text[at:], encoding="utf-8")
 
 
 def case_info(case_id: str, failures: Dict[str, str]) -> CaseInfo:

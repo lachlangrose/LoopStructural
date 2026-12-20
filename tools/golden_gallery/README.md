@@ -28,9 +28,17 @@ WebGPU (Chrome, Edge, Safari 26).
   and dip direction (from `nx, ny, nz`, `gx, gy, gz`, or `dip, strike` with the
   right-hand rule).
 
-Unit colours come from the recipe when it gives an RGB colour; else a fixed
-palette by unit id. The engine units take the colour of the reference unit of
-the same name. The engine may rename units (for example `series2_3`).
+The unit ids are a float array: a cell with no unit is NaN and is drawn grey.
+The viewer colours the ids with a colour map (viridis); it does not use unit
+colours. The engine numbers and names its units in its own way (the converter
+may rename them, for example `series2_3`), so the same colour in the two groups
+need not be the same unit.
+
+The page format cannot set a starting colouring or visibility, so each page
+ends with a small script that uses the page's own controls when the model has
+loaded. It colours both block models by `unit` and hides the Engine (Rust)
+group. To see the surfaces, untick the block model (it is opaque and hides
+them); to compare, tick the Engine (Rust) group and untick the reference.
 
 The index shows the tags of `reference.json`, the tier (`an_*` fast,
 `ex_*` `golden_slow`), the known failures (the xfail cases of

@@ -13,4 +13,6 @@ def test_gallery_writes_pages_without_engine(tmp_path):
         page = tmp_path / f"{case}.html"
         assert page.stat().st_size > 1_000_000  # the viewer template is inside
         assert f'href="{case}.html"' in index
-        assert "Reference (Python)" in page.read_text(encoding="utf-8")
+        text = page.read_text(encoding="utf-8")
+        assert "Reference (Python)" in text
+        assert "Reference units" in text and text.count("</body>") == 1
