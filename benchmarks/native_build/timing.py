@@ -151,7 +151,7 @@ def baseline(path):
         "",
         (f"Median of {RUNS} builds, no profiler. The claudius model is the data of `load_claudius`, "
         "the bounding box of the data and one FDI foliation `strati` (`nelements=1e4`, "
-        "as `examples/1_basic/plot_2_surface_modelling.py`); `examples/claudius_fdi_comparison.py` "
+        "as `examples/v1/1_basic/plot_2_surface_modelling.py`); `examples/claudius_fdi_comparison.py` "
         "does not exist. The solver is set on every feature build."),
         "",
         "| Model | Solver | Median build time |",

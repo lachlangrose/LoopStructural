@@ -11,7 +11,12 @@ import logging
 import numpy as np
 import pytest
 
-pytest.importorskip("loop_model_core")
+loop_model_core = pytest.importorskip("loop_model_core")
+# The native fault path needs the NativeModel binding. Commit aa363bb9 removed
+# it, so the tests of the native path skip without it.
+pytestmark = pytest.mark.skipif(
+    not hasattr(loop_model_core, "NativeModel"), reason="requires the former NativeModel binding"
+)
 
 from LoopStructural import LoopStructuralConfig
 from LoopStructural.modelling.core import _native_model

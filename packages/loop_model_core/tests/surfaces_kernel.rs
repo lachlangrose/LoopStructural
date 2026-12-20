@@ -188,8 +188,8 @@ fn surface_grid_fills_the_box() {
     let g = surface_grid(&b, [11, 21, 6]).unwrap();
     assert_eq!(g.nodes, [11, 21, 6]);
     assert_eq!(g.origin, [0.0; 3]);
-    for a in 0..3 {
-        assert!((g.step[a] - 1.0).abs() < 1e-12);
+    for step in &g.step {
+        assert!((step - 1.0).abs() < 1e-12);
     }
     assert!(surface_grid(&b, [1, 5, 5]).is_err());
 }

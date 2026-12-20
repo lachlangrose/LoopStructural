@@ -124,12 +124,13 @@ loop-common-core = { path = "packages/loop_common_core_py" }
 loop-model-core = { path = "packages/loop_model_core_py" }
 
 [tool.pytest.ini_options]
-addopts = "--import-mode=importlib -m \"not golden_slow and not example_gallery\""
+addopts = "--import-mode=importlib -m \"not golden_slow and not example_gallery and not docs_built\""
 testpaths = ["tests"]
 pythonpath = ["."]
 markers = [
     "golden_slow: large build cases of spec 008; run in the separate CI job",
     "example_gallery: runs every example script; run in the example CI job",
+    "docs_built: needs the built docs; run in the documentation job",
 ]
 
 [tool.isort]

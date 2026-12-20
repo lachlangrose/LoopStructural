@@ -77,6 +77,43 @@ All errors of the engine are subclasses of `EngineError`: `RecipeError`,
 `CoreError`, `BuildError`, `CancelledError` and `EnginePanicError`. The text of an
 error is the text of the engine.
 
+## Build a recipe in Python
+
+`loop_model_core.RecipeBuilder` writes a version 3 recipe. Give it the box,
+the table and the features. Then call `build()` to get a `Model`.
+
+```python
+import numpy as np
+from loop_model_core import RecipeBuilder
+
+nan = float("nan")
+table = {
+    "X": [100.0, 900.0, 500.0, 500.0, 500.0, 500.0],
+    "Y": [100.0, 900.0, 500.0, 100.0, 900.0, 500.0],
+    "Z": [100.0, 100.0, 150.0, 200.0, 300.0, 250.0],
+    "feature_name": ["s", "s", "s", "f", "f", "f"],
+    "val": [0.0, 0.0, nan, 0.0, 0.0, nan],
+    "nx": [nan, nan, 0.0, nan, nan, 1.0],
+    "ny": [nan, nan, 0.0, nan, nan, 0.0],
+    "nz": [nan, nan, 1.0, nan, nan, 0.0],
+}
+b = RecipeBuilder((0, 0, 0), (1000, 1000, 500), nsteps=(20, 20, 10), data=table)
+b.add_foliation("s", units=[{"name": "a", "thickness": 100.0}, "b"])
+b.add_fault("f", 100, fault_center=[500, 500, 250], major_axis=1000,
+            minor_axis=300, intermediate_axis=500, fault_slip_vector=[0, 0, -1])
+model = b.build()
+points = np.array([[100.0, 100.0, 100.0], [500.0, 500.0, 200.0], [800.0, 300.0, 400.0]])
+print(model.evaluate("s", points))
+```
+
+Follow these rules:
+
+- Call the `add_*` methods in order, oldest first.
+- A fault displaces the features that are added before it.
+- `add_unconformity` and `add_onlap_unconformity` need a foliation that has `units`.
+- `to_dict()` returns the recipe. `save(path)` writes the recipe to a file.
+- `check()` loads the recipe in the engine. It does not solve the model.
+
 ## The command `loop-model`
 
 The wheel puts the command `loop-model` on the path. It runs the command line of

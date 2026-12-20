@@ -6,6 +6,7 @@ on:
   push:
     branches:
       - master
+      - loopstructural2
   workflow_dispatch:
 
 permissions:
@@ -32,7 +33,7 @@ jobs:
       - name: Install PyVista and dependencies
         # pip does not read tool.uv.sources. loop-common-core is not on PyPI, and the
         # published loop-common and loop-interpolation are older than this repository.
-        run: pip install ./packages/loop_common_core_py -e ./packages/loop_common -e ./packages/loop_interpolation -e .[docs,tests]
+        run: pip install ./packages/loop_common_core_py -e ./packages/loop_common -e ./packages/loop_interpolation ./packages/loop_model_core_py -e .[docs,tests]
       - name: Install custom OSMesa VTK variant
         run: |
           pip uninstall vtk -y
@@ -45,7 +46,8 @@ jobs:
   # Shards 1 to 3 run the tests/integration round trips (12, 7 and 6 tests).
   # Shard 4 runs the 50 tests/model_golden cases. The example cases take about
   # 2 h in total (about 5 min for each faulted case), so shard 4 has a 120 min
-  # limit. The balance of the shards is not measured.
+  # limit. Shard 5 runs the basic_7 round trips. Shard 6 runs the recipe builder
+  # tests in tests/native. The balance of the shards is not measured.
   golden-slow:
     name: Golden slow (shard ${{ matrix.shard }})
     runs-on: ubuntu-latest
@@ -75,6 +77,12 @@ jobs:
             paths: tests/model_golden
             select: ""
             timeout: 120
+          # Shard 6 runs the recipe builder tests. The select value is empty, so
+          # -k "" selects all the tests in these files.
+          - shard: 6
+            paths: tests/native/test_recipe_builder_build.py tests/native/test_builder_examples_golden.py
+            select: ""
+            timeout: 60
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -84,7 +92,8 @@ jobs:
       - name: Install dependencies
         # pip does not read tool.uv.sources. loop-common-core is not on PyPI, and the
         # published loop-common and loop-interpolation are older than this repository.
-        run: pip install ./packages/loop_common_core_py -e ./packages/loop_common -e ./packages/loop_interpolation -e .[all,tests]
+        # The fault network example loads its fault trace with geopandas.
+        run: pip install ./packages/loop_common_core_py -e ./packages/loop_common -e ./packages/loop_interpolation ./packages/loop_model_core_py -e .[all,tests] geopandas
       - name: Run golden slow tests
         run: pytest -m golden_slow ${{ matrix.paths }} -k "${{ matrix.select }}" -v
         # The select values are fixed text in this file, not user input.

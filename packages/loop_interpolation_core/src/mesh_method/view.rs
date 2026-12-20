@@ -468,11 +468,11 @@ mod tests {
                 for (e, bary) in [(pair[0], s.bary_a[p]), (pair[1], s.bary_b[p])] {
                     assert!((bary.iter().sum::<f64>() - 1.0).abs() < 1e-12);
                     let corners = &v.element(e as usize)[..4];
-                    for axis in 0..3 {
+                    for (axis, want) in s.local[p].iter().enumerate() {
                         let x: f64 = (0..4)
                             .map(|c| bary[c] * v.node(corners[c] as usize)[axis])
                             .sum();
-                        assert!((x - s.local[p][axis]).abs() < 1e-12);
+                        assert!((x - want).abs() < 1e-12);
                     }
                 }
             }

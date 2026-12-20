@@ -17,6 +17,7 @@ NAMES = [
     "fault_throw",
     "fault_tip",
     "erosional_unconformity",
+    "onlap_unconformity",
     "fold",
     "fault_splay",
     "abutting_fault",
