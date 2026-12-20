@@ -244,7 +244,10 @@ pub(crate) fn apply_extents_framed(
         };
         if !matches!(
             entry,
-            Feature::Foliation(_) | Feature::Fault(_) | Feature::DomainFault(_)
+            Feature::Foliation(_)
+                | Feature::Fault(_)
+                | Feature::DomainFault(_)
+                | Feature::Intrusion(_)
         ) || blocked.contains(name)
         {
             continue;

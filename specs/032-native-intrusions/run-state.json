@@ -77,7 +77,8 @@
     },
     {
       "wave": 10,
-      "base": "c7071d5b"
+      "base": "c7071d5b",
+      "commit": "0330dc0e"
     }
   ],
   "runs": {
@@ -159,6 +160,10 @@
       {
         "model": "sonnet",
         "result": "fix round: younger-fault test data sign (new agent), pass"
+      },
+      {
+        "model": "sonnet",
+        "result": "end review fix: erode and younger intrusion cuts + extents.rs regions, pass"
       }
     ],
     "T011": [
@@ -205,10 +210,10 @@
     ]
   },
   "findings": {
-    "found": 20,
+    "found": 24,
     "rejected": 0,
     "dropped": 0,
-    "fixed": 7,
+    "fixed": 8,
     "open_minor": [
       "W3-3 intrusion_load: no tests for non-finite shape value or centre, or row weight w carried (T004)",
       "W3-4 intrusion.rs: report misfit compared at 1e-6 with evaluate_feature; T008 must compute it from the stored field at the row points (T007)",
@@ -222,7 +227,14 @@
       "W6-2 groups.rs intrusion group older than every unit is seen by bottom_groups as a bottom group (T010)",
       "W6-3 intrusion_cut: no test for a non-empty truncates list (T010)",
       "W6-4 impact.rs: no test of a history edit of the intrusion event (T011)",
-      "W6-5 impact.rs: host ExtentOnly also gives the intrusion NewSolve (safe, too wide) (T011)"
+      "W6-5 impact.rs: host ExtentOnly also gives the intrusion NewSolve (safe, too wide) (T011)",
+      "END-2 build.rs: tangent rows of an intrusion unit are not shifted by the shape (T008)",
+      "END-3 intrusion.rs node_frame nearest-good search is O(bad x good) (T003)",
+      "END-4 api.rs Model::instructions with job_source sends an intrusion to make_job and gets UnsupportedEvents (T008)"
     ]
+  },
+  "end_review": {
+    "model": "opus",
+    "first": "changes needed: 1 major (younger erode / intrusion does not cut an older intrusion), 3 minor"
   }
 }

@@ -798,3 +798,118 @@ fn surfaces_have_a_surface_and_a_value_map_entry_of_the_intrusion_unit() {
         .expect("the value map");
     assert!(map.iter().any(|e| e.id == SILL_ID && e.name == "sill"));
 }
+
+// ---- the cut of a younger erode and a younger intrusion ----
+
+/// The `cut_by` list of the feature "sill_feature" in the resolved recipe.
+fn sill_cut_by(model: &Model) -> Vec<CutEntry> {
+    model
+        .definition()
+        .recipe()
+        .model
+        .features
+        .iter()
+        .flatten()
+        .find_map(|f| match f {
+            Feature::Intrusion(e) if e.name == "sill_feature" => {
+                Some(e.cut_by.clone().unwrap_or_default())
+            }
+            _ => None,
+        })
+        .expect("the feature of the sill")
+}
+
+#[test]
+fn a_younger_erode_cuts_the_intrusion() {
+    let options = Options {
+        extra_features: vec![
+            json!({"kind": "foliation", "name": "cover",
+            "settings": {"nelements": 1000, "interpolatortype": "FDI"}})
+            .to_string(),
+        ],
+        tail: vec![
+            json!({"kind": "unconformity", "name": "E1", "type": "erode"}),
+            json!({"kind": "unit", "name": "top", "id": 3,
+                   "group": {"name": "cover", "feature": "cover"}}),
+        ],
+        ..Options::default()
+    };
+    let cuts = sill_cut_by(&load(&options));
+    assert!(cuts.iter().any(|c| c.feature == "cover"), "{cuts:?}");
+}
+
+#[test]
+fn a_younger_erode_leaves_the_intrusion_without_value_above_the_surface() {
+    let mut rows = standard_rows(|p| p);
+    for x in [100.0, 500.0, 900.0] {
+        for y in [100.0, 500.0, 900.0] {
+            for z in [600.0, 800.0] {
+                rows.push(json!(["top", "value", x, y, z, z, null, null, null]));
+                rows.push(json!(["top", "orientation", x, y, z, null, 0, 0, 1]));
+            }
+        }
+    }
+    let options = Options {
+        rows,
+        extra_features: vec![
+            json!({"kind": "foliation", "name": "cover",
+            "settings": {"nelements": 1000, "interpolatortype": "FDI"}})
+            .to_string(),
+        ],
+        tail: vec![
+            json!({"kind": "unconformity", "name": "E1", "type": "erode"}),
+            json!({"kind": "unit", "name": "top", "id": 3,
+                   "group": {"name": "cover", "feature": "cover", "base_value": 515.0}}),
+        ],
+        ..Options::default()
+    };
+    let model = built(&options);
+    let sill = values(&model, "sill_feature", &[[500.0, 500.0, 522.0]]);
+    assert!(
+        sill[0].is_nan(),
+        "the sill must have no value above the erode surface: {sill:?}"
+    );
+}
+
+#[test]
+fn a_younger_intrusion_cuts_the_older_intrusion() {
+    let rows = (0..4)
+        .map(|i| {
+            json!([
+                "sill2",
+                "contact",
+                500.0 + 10.0 * i as f64,
+                500.0,
+                800.0,
+                null,
+                null,
+                null,
+                null
+            ])
+        })
+        .chain(standard_rows(|p| p))
+        .collect();
+    let options = Options {
+        rows,
+        extra_features: vec![
+            json!({
+                "kind": "intrusion",
+                "name": "sill2_feature",
+                "host": "strat",
+                "direction": [1, 0, 0],
+                "settings": {"nelements": 64000},
+                "shape": {"type": "tabular", "centre": [500.0, 500.0, 800.0],
+                          "length": 600.0, "width": 400.0, "thickness": 50.0},
+            })
+            .to_string(),
+        ],
+        tail: vec![json!({"kind": "intrusion", "name": "sill2",
+                          "feature": "sill2_feature", "id": 10})],
+        ..Options::default()
+    };
+    let cuts = sill_cut_by(&load(&options));
+    assert!(
+        cuts.iter().any(|c| c.feature == "sill2_feature"),
+        "{cuts:?}"
+    );
+}

@@ -1903,7 +1903,31 @@ fn derive_relations(
             .map(|&(i, name, _)| (name, i))
             .collect();
         let faults = restore_order(&acting, &before)?;
-        let cuts = domain_crop_entries(&paths[pos], &explicit_cuts(declared, feature));
+        let mut cuts: Vec<CutEntry> = Vec::new();
+        // A younger erode cuts the intrusion, as it cuts a domain fault.
+        for contact in contacts.iter().filter(|c| c.kind == ContactType::Erode) {
+            let truncated = match contact.truncates {
+                Some(list) => list.iter().any(|f| f == feature),
+                None => contact.pos > pos && acts_on_path(&paths[contact.pos], &paths[pos]),
+            };
+            if let (true, Some(a)) = (truncated, contact.above) {
+                builder.cut(feature, &mut cuts, (a, 0), Keep::Below);
+            }
+        }
+        // A younger intrusion cuts the intrusion, as it cuts an older fault.
+        for &(at, younger, other) in &intrusion_events {
+            let truncated = match &younger.truncates {
+                Some(list) => list.iter().any(|f| f == feature),
+                None => true,
+            };
+            if truncated && at > pos && acts_on_path(&paths[at], &paths[pos]) {
+                cuts.push(intrusion_cut(other));
+            }
+        }
+        cuts.extend(domain_crop_entries(
+            &paths[pos],
+            &explicit_cuts(declared, feature),
+        ));
         lists.insert(feature.to_string(), (faults, cuts));
     }
     // A domain fault is displaced by the younger faults on a prefix path, and truncated by the
