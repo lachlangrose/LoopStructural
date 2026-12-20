@@ -51,7 +51,6 @@ fn bits(value: f64) -> u64 {
     }
 }
 
-/// The digest of the prepared data of one feature, as 16 lower-case hex digits.
 /// The prepared columns that hold an observation. A row with no number in all of them gives
 /// no constraint.
 const OBSERVATIONS: [&str; 14] = [
@@ -71,6 +70,7 @@ const OBSERVATIONS: [&str; 14] = [
     "pair_id",
 ];
 
+/// The digest of the prepared data of one feature, as 16 lower-case hex digits.
 fn digest(rows: usize, columns: &[(&str, Vec<f64>)]) -> String {
     // Rows with no observation are left out. The version 2 converter before spec 033 counted
     // the `polarity` cell of a value row of a group as a vector cell, so it split the row and

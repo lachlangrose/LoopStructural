@@ -34,7 +34,19 @@
     },
     {
       "wave": 5,
-      "base": "2af5a3ae"
+      "base": "2af5a3ae",
+      "commit": "c1913fdd",
+      "review": "pass",
+      "tasks": [
+        "T008",
+        "T009",
+        "T011",
+        "T013"
+      ]
+    },
+    {
+      "wave": 6,
+      "base": null
     }
   ],
   "runs": {
@@ -134,10 +146,10 @@
     ]
   },
   "findings": {
-    "found": 9,
+    "found": 12,
     "rejected": 0,
     "dropped": 2,
-    "fixed": 1,
+    "fixed": 2,
     "open_minor": [
       "W1: vector_columns.rs does not assert that it found 36 cases (compare mode still reports missing keys)",
       "W2: test_sc005 _equal treats NaN and None as different (risk for text columns outside the setter columns)",
@@ -145,7 +157,9 @@
       "W3: no Rust test of an old column in a unit or feature table (check_tables loop); T019 adds the edit test",
       "W3: orientation test export_gives_angles_only_for_a_long_normal checks only the dips",
       "W4: strike_dip_from_vector can give strike -0.0 (writes \"-0.0\")",
-      "W4: orientation.rs keeps a private copy of the MISSING token list of data.rs"
+      "W4: orientation.rs keeps a private copy of the MISSING token list of data.rs",
+      "W5: split_rows test helper is copied in fault.rs and fold.rs tests",
+      "W5: test_v3 imported_folder copies only top-level *.csv files"
     ]
   }
 }
