@@ -44,7 +44,7 @@ are also written into spec.md (scenario 7 and SC-001).
 
 Build notes (orchestrator, 2026-12-20):
 
-- D6: `FaultSettings` in `recipe.rs` also has `w1`, `w2` and `w3` (31 keys). The
+- D6: `FaultSettings` in `recipe.rs` also has `w1`, `w2` and `w3`. The
   `_FAULT_SETTINGS` set copies all serde names of `recipe.rs`, so it has these keys too.
   The key counts in `recipe.rs` are: ScalarSettings 14, FaultSettings 32, FrameSettings 18,
   FoldedFoliationSettings 32 and FoldedFoldFrameSettings 35 (D6 says 34 and 33; the code
@@ -54,12 +54,26 @@ Build notes (orchestrator, 2026-12-20):
   agrees with the engine basement id or with the id of the top unit of the youngest group.
   A reference id that is not -1 and not a unit id of the history is not compared.
 - D13: `model-golden.yml` already had a shard 5 (basic_7 round trips), so the builder
-  shard is shard 6.
+  shard is shard 6. The documentation job installs `pytest` before the `docs_built` step,
+  because the `docs` extra has no `pytest`.
 - D15 edge case "feature with no rows": the loader accepts it, and the instructions of
   `update` refuse it (`InstructionsError` that names the feature). The test calls `build`
   (`check` passes). T012 also adds `onlap_unconformity` to `NAMES` in
-  `tests/model_golden/test_analytic.py` (a file outside its list). The documentation job installs `pytest` before the `docs_built` step,
-  because the `docs` extra has no `pytest`.
+  `tests/model_golden/test_analytic.py` (a file outside its list).
+- D5: two adjacent groups need a contact event between them. The engine joins units with
+  no contact into one group, so a second group block is a loader error
+  (`history/resolve.rs`, `split_groups`). The builder adds no implicit contact; `check`
+  gives the loader error. The T009 test that loads two groups puts the erode on the upper
+  group. The `base_value != value` check applies to `add_unconformity` (erode) only: the
+  onlap value is the top of the group, not its base.
+- T013: the regenerate command writes 4 files (`recipe.yaml`, `data.csv`,
+  `reference.json`, `reference.npz`). `surfaces.npz` comes from
+  `tests/native/make_surface_references.py` (spec 027) and only the cases of the explicit
+  list in `golden_surfaces.rs` need it, so the new case has none. The new case is added
+  to the stage lists `tests/model_golden/stages/010.yaml` and `011.yaml` (the test
+  `test_real_stage_files_list_the_cases_without_excluded_tags` needs it).
+- D10: `tests/native_folds/test_examples_011.py` filters the example cases by their
+  source folder; its folders get `v1/` (else the golden_slow test selects no case).
 
 ## Summary
 
