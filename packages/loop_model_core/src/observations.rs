@@ -254,6 +254,8 @@ pub(crate) fn parse_kind(text: &str) -> Option<UnitDataKind> {
         "inside" => Some(UnitDataKind::Inside),
         "orientation" => Some(UnitDataKind::Orientation),
         "thickness" => Some(UnitDataKind::Thickness),
+        "contact" => Some(UnitDataKind::Contact),
+        "outside" => Some(UnitDataKind::Outside),
         "value" => Some(UnitDataKind::Value),
         _ => None,
     }
@@ -267,6 +269,8 @@ pub(crate) fn kind_name(kind: UnitDataKind) -> &'static str {
         UnitDataKind::Inside => "inside",
         UnitDataKind::Orientation => "orientation",
         UnitDataKind::Thickness => "thickness",
+        UnitDataKind::Contact => "contact",
+        UnitDataKind::Outside => "outside",
         UnitDataKind::Value => "value",
     }
 }

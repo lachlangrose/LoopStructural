@@ -403,7 +403,7 @@ pub(crate) fn fold_keys(feature: &Feature) -> Option<FoldKeys<'_>> {
             let settings = e.settings.as_ref().unwrap_or(&NO_SETTINGS);
             foliation_keys(settings, block.settings.as_ref())
         }),
-        Feature::Fault(_) | Feature::DomainFault(_) => None,
+        Feature::Fault(_) | Feature::DomainFault(_) | Feature::Intrusion(_) => None,
     }
 }
 

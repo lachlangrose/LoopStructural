@@ -125,6 +125,61 @@ pub enum Feature {
     FoldedFoliation(Box<FoldedFoliationEntry>),
     /// A folded fold frame.
     FoldedFoldFrame(Box<FoldedFoldFrameEntry>),
+    /// An intrusion.
+    Intrusion(Box<IntrusionEntry>),
+}
+
+/// The `IntrusionEntry` definition of the schema.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct IntrusionEntry {
+    /// The `name` key.
+    pub name: String,
+    /// The `host` key: an older feature with a gradient, a group function or a fault.
+    pub host: String,
+    /// The `direction` key: the world direction of frame coordinate 1 before it is made orthogonal.
+    pub direction: [f64; 3],
+    /// The `shape` key.
+    pub shape: IntrusionShape,
+    /// The `faults` key: the younger faults that displace the intrusion (as for a foliation).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub faults: Option<Vec<String>>,
+    /// The `cut_by` key: the cuts (filled by the history, as for the other features).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub cut_by: Option<Vec<CutEntry>>,
+    /// The `screening` key: the screening weight of the residual (FDI ridge factor). None: default.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub screening: Option<f64>,
+    /// The `anisotropy` key: the directional regularisation weights along coordinates 0, 1 and 2. None: default.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub anisotropy: Option<[f64; 3]>,
+    /// The `settings` key.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub settings: Option<ScalarSettings>,
+}
+
+/// The shape of an intrusion. The sizes are in world units. Coordinate 0 is across the host layering.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "type", rename_all = "snake_case", deny_unknown_fields)]
+pub enum IntrusionShape {
+    /// An elliptical plan with a constant thickness. The sizes are the full extents along 1, 2 and 0.
+    Tabular {
+        /// The centre of the shape.
+        centre: [f64; 3],
+        /// The full extent along coordinate 1.
+        length: f64,
+        /// The full extent along coordinate 2.
+        width: f64,
+        /// The full extent along coordinate 0.
+        thickness: f64,
+    },
+    /// An ellipsoid.
+    Ellipsoid {
+        /// The centre of the shape.
+        centre: [f64; 3],
+        /// The radii along coordinates 0, 1 and 2.
+        radii: [f64; 3],
+    },
 }
 
 /// The list of interpolator types.
@@ -1218,6 +1273,7 @@ impl Feature {
             Feature::FoldFrame(e) => &e.name,
             Feature::FoldedFoliation(e) => &e.name,
             Feature::FoldedFoldFrame(e) => &e.name,
+            Feature::Intrusion(e) => &e.name,
         }
     }
 
@@ -1230,6 +1286,7 @@ impl Feature {
             Feature::FoldFrame(_) => "fold_frame",
             Feature::FoldedFoliation(_) => "folded_foliation",
             Feature::FoldedFoldFrame(_) => "folded_fold_frame",
+            Feature::Intrusion(_) => "intrusion",
         }
     }
 }
@@ -1256,6 +1313,7 @@ impl Feature {
             Feature::FoldFrame(e) => (&e.faults, None),
             Feature::FoldedFoliation(e) => (&e.faults, Some(&e.fold_frame)),
             Feature::FoldedFoldFrame(e) => (&e.faults, Some(&e.fold_frame)),
+            Feature::Intrusion(e) => (&e.faults, None),
         };
         (items(faults), frame.map(String::as_str))
     }
@@ -1269,6 +1327,7 @@ impl Feature {
             Feature::FoldFrame(e) => (&e.cut_by, &e.regions),
             Feature::FoldedFoliation(e) => (&e.cut_by, &e.regions),
             Feature::FoldedFoldFrame(e) => (&e.cut_by, &e.regions),
+            Feature::Intrusion(e) => (&e.cut_by, &None),
         };
         (items(cut_by), items(regions))
     }

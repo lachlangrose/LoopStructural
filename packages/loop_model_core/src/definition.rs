@@ -56,6 +56,7 @@ pub(crate) fn source_of(feature: &Feature) -> Option<&DataSource> {
         Feature::FoldFrame(e) => e.data_source.as_ref(),
         Feature::FoldedFoliation(e) => e.data_source.as_ref(),
         Feature::FoldedFoldFrame(e) => e.data_source.as_ref(),
+        Feature::Intrusion(_) => None,
     }
 }
 
@@ -68,6 +69,7 @@ pub(crate) fn source_of_mut(feature: &mut Feature) -> Option<&mut DataSource> {
         Feature::FoldFrame(e) => e.data_source.as_mut(),
         Feature::FoldedFoliation(e) => e.data_source.as_mut(),
         Feature::FoldedFoldFrame(e) => e.data_source.as_mut(),
+        Feature::Intrusion(_) => None,
     }
 }
 
@@ -148,6 +150,7 @@ fn cut_list_mut(feature: &mut Feature) -> Option<&mut Vec<crate::recipe::CutEntr
         Feature::FoldFrame(e) => e.cut_by.as_mut(),
         Feature::FoldedFoliation(e) => e.cut_by.as_mut(),
         Feature::FoldedFoldFrame(e) => e.cut_by.as_mut(),
+        Feature::Intrusion(e) => e.cut_by.as_mut(),
     }
 }
 

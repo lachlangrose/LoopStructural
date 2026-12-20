@@ -33,8 +33,8 @@
 
 ## Phase 2: Foundation
 
-- [ ] T002 [Found] [M] Add the recipe types of plan D1 and an arm for them in each match, with no new behaviour.
-  - Files: `packages/loop_model_core/src/history/mod.rs`, `packages/loop_model_core/src/recipe.rs`, `packages/loop_model_core/src/history/resolve.rs`, `packages/loop_model_core/src/history_edit.rs`, `packages/loop_model_core/src/relations.rs`, `packages/loop_model_core/src/api.rs`, `packages/loop_model_core/src/instructions/mod.rs`, `packages/loop_model_core/src/observations.rs`, `packages/loop_model_core/tests/history_edit.rs`, `packages/loop_model_core/tests/history_read.rs`, `packages/loop_model_core/tests/history_relations.rs`, `packages/loop_model_core/tests/relations.rs`, `packages/loop_model_core/tests/observations.rs`
+- [x] T002 [Found] [M] Add the recipe types of plan D1 and an arm for them in each match, with no new behaviour.
+  - Files: `packages/loop_model_core/src/history/mod.rs`, `packages/loop_model_core/src/recipe.rs`, `packages/loop_model_core/src/history/resolve.rs`, `packages/loop_model_core/src/history_edit.rs`, `packages/loop_model_core/src/relations.rs`, `packages/loop_model_core/src/api.rs`, `packages/loop_model_core/src/instructions/mod.rs`, `packages/loop_model_core/src/observations.rs`, `packages/loop_model_core/tests/history_edit.rs`, `packages/loop_model_core/tests/history_read.rs`, `packages/loop_model_core/tests/history_relations.rs`, `packages/loop_model_core/tests/relations.rs`, `packages/loop_model_core/tests/observations.rs`, `packages/loop_model_core/src/convert.rs`, `packages/loop_model_core/src/definition.rs`, `packages/loop_model_core/src/edit.rs`, `packages/loop_model_core/src/impact.rs`, `packages/loop_model_core/src/instructions/fold.rs` (the last five added 2026-12-20 by the orchestrator: each has a `match` on `Feature`)
   - Needs: T001
   - Wave: 2
   - Done when: `cargo test --release` in `packages/loop_model_core` gives no new failure against `baseline.md`, and a recipe `{kind: intrusion, name: x}` still loads as a placeholder.

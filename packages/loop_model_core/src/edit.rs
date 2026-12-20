@@ -581,6 +581,7 @@ fn edit_setting(
             Feature::FoldFrame(e) => set_key(&mut e.settings, key, value)?,
             Feature::FoldedFoliation(e) => set_key(&mut e.settings, key, value)?,
             Feature::FoldedFoldFrame(e) => set_key(&mut e.settings, key, value)?,
+            Feature::Intrusion(e) => set_key(&mut e.settings, key, value)?,
         },
         SettingsBlock::Fold => {
             let Feature::Foliation(e) = feature else {
@@ -611,6 +612,7 @@ pub(crate) fn source_slot(feature: &mut Feature) -> Option<&mut Option<DataSourc
         Feature::FoldFrame(e) => Some(&mut e.data_source),
         Feature::FoldedFoliation(e) => Some(&mut e.data_source),
         Feature::FoldedFoldFrame(e) => Some(&mut e.data_source),
+        Feature::Intrusion(_) => None,
     }
 }
 
@@ -806,6 +808,7 @@ fn faults_slot(feature: &mut Feature) -> &mut Option<Vec<String>> {
         Feature::FoldFrame(e) => &mut e.faults,
         Feature::FoldedFoliation(e) => &mut e.faults,
         Feature::FoldedFoldFrame(e) => &mut e.faults,
+        Feature::Intrusion(e) => &mut e.faults,
     }
 }
 
@@ -818,18 +821,20 @@ fn cuts_slot(feature: &mut Feature) -> &mut Option<Vec<CutEntry>> {
         Feature::FoldFrame(e) => &mut e.cut_by,
         Feature::FoldedFoliation(e) => &mut e.cut_by,
         Feature::FoldedFoldFrame(e) => &mut e.cut_by,
+        Feature::Intrusion(e) => &mut e.cut_by,
     }
 }
 
-/// Return the list of the regions of a feature.
-fn regions_slot(feature: &mut Feature) -> &mut Option<Vec<RegionEntry>> {
+/// Return the list of the regions of a feature. An intrusion has none.
+fn regions_slot(feature: &mut Feature) -> Result<&mut Option<Vec<RegionEntry>>, ModelError> {
     match feature {
-        Feature::Foliation(e) => &mut e.regions,
-        Feature::Fault(e) => &mut e.regions,
-        Feature::DomainFault(e) => &mut e.regions,
-        Feature::FoldFrame(e) => &mut e.regions,
-        Feature::FoldedFoliation(e) => &mut e.regions,
-        Feature::FoldedFoldFrame(e) => &mut e.regions,
+        Feature::Foliation(e) => Ok(&mut e.regions),
+        Feature::Fault(e) => Ok(&mut e.regions),
+        Feature::DomainFault(e) => Ok(&mut e.regions),
+        Feature::FoldFrame(e) => Ok(&mut e.regions),
+        Feature::FoldedFoliation(e) => Ok(&mut e.regions),
+        Feature::FoldedFoldFrame(e) => Ok(&mut e.regions),
+        Feature::Intrusion(e) => Err(edit_error(format!("the feature {} has no regions", e.name))),
     }
 }
 
@@ -934,7 +939,7 @@ fn add_relationship(
         }
         Relationship::Region { target, entry } => {
             check_finite(&entry)?;
-            push(regions_slot(feature_mut(section, &target)?), entry);
+            push(regions_slot(feature_mut(section, &target)?)?, entry);
             extent(target)
         }
         Relationship::UnconformityBase { .. } => return Err(history_gives()),
@@ -991,7 +996,7 @@ fn remove_relationship(
             extent(target)
         }
         Relationship::Region { target, entry } => {
-            remove_item(regions_slot(feature_mut(section, &target)?), &entry);
+            remove_item(regions_slot(feature_mut(section, &target)?)?, &entry);
             extent(target)
         }
         Relationship::UnconformityBase { .. } => return Err(history_gives()),

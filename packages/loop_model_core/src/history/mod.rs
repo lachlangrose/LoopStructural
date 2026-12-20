@@ -63,7 +63,7 @@ pub enum HistoryEvent {
     /// A fold. The engine builds no fold for it. It folds the foliation of each older group (FR-018).
     Fold(FoldPlaceholder),
     /// An intrusion. It is a placeholder.
-    Intrusion(IntrusionPlaceholder),
+    Intrusion(IntrusionEvent),
 }
 
 /// The basement event.
@@ -184,6 +184,10 @@ pub enum UnitDataKind {
     Orientation,
     /// A thickness.
     Thickness,
+    /// A point on the contact of an intrusion.
+    Contact,
+    /// A point outside an intrusion.
+    Outside,
     /// A scalar value.
     Value,
 }
@@ -249,12 +253,27 @@ pub struct FoldPlaceholder {
     pub settings: Option<FoldSettings>,
 }
 
-/// A placeholder for an intrusion event.
+/// An intrusion event. With no `feature` it is a placeholder, as before.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
-pub struct IntrusionPlaceholder {
-    /// The name of the intrusion.
+pub struct IntrusionEvent {
+    /// The name of the event. It is also the name of the intrusion unit.
     pub name: String,
+    /// The name of a declared intrusion feature. None: a placeholder.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub feature: Option<String>,
+    /// The unit id.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub id: Option<i64>,
+    /// The colour of the unit.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub colour: Option<Colour>,
+    /// The table of the unit.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub data_source: Option<DataSource>,
+    /// The faults that the intrusion cuts. None: each older fault.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub truncates: Option<Vec<String>>,
 }
 
 /// The schema name of a recipe file.

@@ -818,6 +818,7 @@ fn data_source_of(feature: &Feature) -> Option<&DataSource> {
         Feature::FoldFrame(e) => e.data_source.as_ref(),
         Feature::FoldedFoliation(e) => e.data_source.as_ref(),
         Feature::FoldedFoldFrame(e) => e.data_source.as_ref(),
+        Feature::Intrusion(_) => None,
     }
 }
 

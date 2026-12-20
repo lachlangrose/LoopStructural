@@ -202,6 +202,7 @@ fn split(feature: &Feature) -> (Feature, String) {
         Feature::FoldFrame(e) => (e.cut_by.take(), e.regions.take(), None),
         Feature::FoldedFoliation(e) => (e.cut_by.take(), e.regions.take(), None),
         Feature::FoldedFoldFrame(e) => (e.cut_by.take(), e.regions.take(), None),
+        Feature::Intrusion(e) => (e.cut_by.take(), None, None),
     };
     (core, format!("{extent:?}"))
 }

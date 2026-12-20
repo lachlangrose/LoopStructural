@@ -2,7 +2,7 @@
 
 use crate::definition::Definition;
 use crate::error::ModelError;
-use crate::history::{FoldPlaceholder, HistoryEvent, IntrusionPlaceholder};
+use crate::history::{FoldPlaceholder, HistoryEvent, IntrusionEvent};
 use crate::recipe::{AbutEntry, CutEntry, Feature, RegionEntry, UnconformityType};
 
 /// The kind of an event.
@@ -95,6 +95,7 @@ impl Definition {
                     Feature::FoldFrame(_) => EventKind::FoldFrame,
                     Feature::FoldedFoliation(_) => EventKind::FoldedFoliation,
                     Feature::FoldedFoldFrame(_) => EventKind::FoldedFoldFrame,
+                    Feature::Intrusion(_) => EventKind::Intrusion,
                 },
                 value: None,
                 contact: None,
@@ -105,7 +106,7 @@ impl Definition {
         events.extend(self.source.model.history.iter().filter_map(|event| {
             let (name, kind) = match event {
                 HistoryEvent::Fold(FoldPlaceholder { name, .. }) => (name, EventKind::Fold),
-                HistoryEvent::Intrusion(IntrusionPlaceholder { name }) => {
+                HistoryEvent::Intrusion(IntrusionEvent { name, .. }) => {
                     (name, EventKind::Intrusion)
                 }
                 _ => return None,

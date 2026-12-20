@@ -257,6 +257,8 @@ pub(crate) fn blocked_features(recipe: &Recipe, seeds: &BTreeSet<String>) -> BTr
                 (!regions.is_empty() && splay_link(recipe, feature)) || bad_source()
             }
             Feature::DomainFault(_) => bad_faults() || bad_source(),
+            // An intrusion has no build yet: it is blocked.
+            Feature::Intrusion(_) => true,
         };
         let bad_cut = cuts
             .iter()
