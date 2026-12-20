@@ -210,6 +210,10 @@ A user saves a built model with a splay and loads it again without a solve.
   (spec 020).
 - A splay that also abuts its main fault (spec 023): both relations apply. The
   splay rows change the solve, and the abut changes where the splay acts.
+- [Amended by spec 026 (cascade), 2026-12-17: a splay relation between a fault of the
+  positive list and a fault of the negative list of one domain fault event is
+  a load error that names both faults and the domain fault. Spec 026 has the
+  task.]
 - A splay that a third fault displaces (spec 022): the region uses the value-0
   points of the splay as given, not restored, as in Python.
 - A main fault that is blocked: the splay and each feature that depends on it

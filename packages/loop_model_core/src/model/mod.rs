@@ -8,6 +8,7 @@ pub mod mesh_extra;
 pub mod restore_data;
 
 use crate::fault::{FaultChain, Region};
+use crate::history::resolve::DomainSide;
 use crate::mesh::field::SupportField;
 use loop_common_core::bbox::BoundingBox;
 use std::sync::Arc;
@@ -52,6 +53,8 @@ pub struct Group {
     /// The boundaries of the units. The length is the unit count plus 1. The last one is the
     /// top boundary. NaN: the boundary has no value.
     pub boundaries: Vec<f64>,
+    /// The domain path of the group: empty for a group outside all domains.
+    pub path: Vec<DomainSide>,
 }
 
 /// Below this count of points the batch functions do not use the thread pool.

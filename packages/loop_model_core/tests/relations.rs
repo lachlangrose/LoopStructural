@@ -233,11 +233,12 @@ fn cut() {
 
 #[test]
 fn region() {
+    // Spec 026 makes a positive or negative entry with no feature a load error.
     let engine = engine(&[
         FOLIATION_A,
         r#"{"kind":"foliation","name":"b","regions":[
             {"kind":"positive","feature":"a"},
-            {"kind":"negative","point":[1.0,2.0,3.0],"vector":[0.0,0.0,1.0]}]}"#,
+            {"kind":"negative","feature":"a","point":[1.0,2.0,3.0],"vector":[0.0,0.0,1.0]}]}"#,
     ]);
     assert_same(
         &engine.definition().relationships(),
@@ -254,7 +255,7 @@ fn region() {
             Relationship::Region {
                 target: "b".into(),
                 entry: RegionEntry {
-                    feature: None,
+                    feature: Some("a".into()),
                     kind: RegionKind::Negative,
                     point: Some([1.0, 2.0, 3.0]),
                     vector: Some([0.0, 0.0, 1.0]),

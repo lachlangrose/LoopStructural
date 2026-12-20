@@ -126,24 +126,54 @@ impl ModelSnapshot {
             .map(|g| g.feature.map(|i| self.get_feature(i)).transpose())
             .collect::<Result<Vec<_>, _>>()?;
         let (sides, restored) = self.free_state();
+        let order = self.lookup_order();
+        let bottom = self.bottom_groups();
         Ok(Self::map_points(points, threads, |p| {
             if !self.bounds.contains(p) {
                 return -1;
             }
-            // The groups are oldest first: look from the youngest.
-            for (index, (group, feature)) in self.groups.iter().zip(&features).enumerate().rev() {
+            for &index in &order {
+                let (group, feature) = (&self.groups[index], &features[index]);
                 let Some(feature) = feature else { continue };
                 let v = self.feature_value(feature, p, &sides, &restored);
                 if v.is_nan() || group.ids.is_empty() {
                     continue;
                 }
-                return self.unit_of(group, index == 0, v);
+                return self.unit_of(group, bottom[index], v);
             }
             self.basement.unwrap_or(-1)
         }))
     }
 
-    /// The unit id of the value `v` in `group`. `oldest` is true for the oldest group.
+    /// The group indices in lookup order: sorted by path (`positive` before negative, a prefix
+    /// before a longer path), then the youngest group first.
+    fn lookup_order(&self) -> Vec<usize> {
+        let key = |i: usize| {
+            self.groups[i]
+                .path
+                .iter()
+                .map(|s| (s.fault.as_str(), !s.positive))
+                .collect::<Vec<_>>()
+        };
+        let mut order: Vec<usize> = (0..self.groups.len()).collect();
+        order.sort_by(|&a, &b| key(a).cmp(&key(b)).then(b.cmp(&a)));
+        order
+    }
+
+    /// For each group: true if no older group has a path that starts with the path of this
+    /// group.
+    fn bottom_groups(&self) -> Vec<bool> {
+        (0..self.groups.len())
+            .map(|i| {
+                let path = &self.groups[i].path;
+                !self.groups[..i]
+                    .iter()
+                    .any(|older| older.path.starts_with(path))
+            })
+            .collect()
+    }
+
+    /// The unit id of the value `v` in `group`. `oldest` is true for a bottom group.
     fn unit_of(&self, group: &Group, oldest: bool, v: f64) -> i64 {
         let (ids, bounds) = (&group.ids, &group.boundaries);
         let top = ids.len();

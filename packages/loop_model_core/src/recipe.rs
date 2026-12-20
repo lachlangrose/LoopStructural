@@ -171,6 +171,48 @@ pub enum ProfileType {
     Trigonometric,
 }
 
+/// A rotation profile that the recipe gives (FR-007). The engine does not fit it.
+///
+/// `c0 + c1 cos(2 pi s / w) + c2 sin(2 pi s / w)` is the tangent of the angle.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "type")]
+pub enum SuppliedProfile {
+    /// A Fourier series profile.
+    #[serde(rename = "FOURIER_SERIES")]
+    FourierSeries(FourierParams),
+    /// The trigonometric profile of Laurent 2016. The angles are in radians.
+    #[serde(rename = "TRIGONOMETRIC")]
+    Trigonometric(TrigonometricParams),
+}
+
+/// The parameters of a Fourier series profile.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct FourierParams {
+    /// The constant term.
+    pub c0: f64,
+    /// The cosine coefficient.
+    pub c1: f64,
+    /// The sine coefficient.
+    pub c2: f64,
+    /// The period.
+    pub w: f64,
+}
+
+/// The parameters of a trigonometric profile.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct TrigonometricParams {
+    /// The origin of the profile.
+    pub origin: f64,
+    /// The wavelength of the profile.
+    pub wavelength: f64,
+    /// The minimum inflection point angle.
+    pub inflectionpointangle_min: f64,
+    /// The maximum inflection point angle.
+    pub inflectionpointangle_max: f64,
+}
+
 /// The action for the alignment of the fold gradient.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -555,6 +597,9 @@ pub struct FoldSettings {
     /// The `axis_calculate_wavelength` key.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub axis_calculate_wavelength: Option<bool>,
+    /// The `axis_profile` key: a supplied fold axis rotation profile (FR-007).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub axis_profile: Option<SuppliedProfile>,
     /// The `axis_profile_type` key.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub axis_profile_type: Option<ProfileType>,
@@ -588,6 +633,9 @@ pub struct FoldSettings {
     /// The `limb_calculate_wavelength` key.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub limb_calculate_wavelength: Option<bool>,
+    /// The `limb_profile` key: a supplied fold limb rotation profile (FR-007).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub limb_profile: Option<SuppliedProfile>,
     /// The `limb_profile_type` key.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub limb_profile_type: Option<ProfileType>,
@@ -661,6 +709,9 @@ pub struct FoldedFoldFrameSettings {
     /// The `axis_calculate_wavelength` key.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub axis_calculate_wavelength: Option<bool>,
+    /// The `axis_profile` key: a supplied fold axis rotation profile (FR-007).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub axis_profile: Option<SuppliedProfile>,
     /// The `axis_profile_type` key.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub axis_profile_type: Option<ProfileType>,
@@ -706,6 +757,9 @@ pub struct FoldedFoldFrameSettings {
     /// The `limb_calculate_wavelength` key.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub limb_calculate_wavelength: Option<bool>,
+    /// The `limb_profile` key: a supplied fold limb rotation profile (FR-007).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub limb_profile: Option<SuppliedProfile>,
     /// The `limb_profile_type` key.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub limb_profile_type: Option<ProfileType>,
@@ -791,6 +845,9 @@ pub struct FoldedFoliationSettings {
     /// The `axis_calculate_wavelength` key.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub axis_calculate_wavelength: Option<bool>,
+    /// The `axis_profile` key: a supplied fold axis rotation profile (FR-007).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub axis_profile: Option<SuppliedProfile>,
     /// The `axis_profile_type` key.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub axis_profile_type: Option<ProfileType>,
@@ -842,6 +899,9 @@ pub struct FoldedFoliationSettings {
     /// The `limb_calculate_wavelength` key.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub limb_calculate_wavelength: Option<bool>,
+    /// The `limb_profile` key: a supplied fold limb rotation profile (FR-007).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub limb_profile: Option<SuppliedProfile>,
     /// The `limb_profile_type` key.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub limb_profile_type: Option<ProfileType>,
@@ -1252,6 +1312,18 @@ impl Feature {
                     allowed: FAULT,
                 });
             }
+            // The side of a region needs the field of its source (plan D8).
+            for (j, r) in items(&e.regions).iter().enumerate() {
+                if let (RegionKind::Positive | RegionKind::Negative, Some(name)) =
+                    (r.kind, r.feature.as_deref())
+                {
+                    needs.push(Need {
+                        place: format!("regions[{j}].feature"),
+                        name,
+                        allowed: &[],
+                    });
+                }
+            }
         }
         needs
     }
@@ -1370,6 +1442,15 @@ impl Recipe {
             let mut b: Vec<usize> = Vec::new();
             let mut a: Vec<usize> = Vec::new();
             let mut r: Vec<usize> = Vec::new();
+            // A sign entry needs a source feature. `region_needs` skips an entry with none.
+            for (j, entry) in f.cuts_and_regions().1.iter().enumerate() {
+                if entry.kind != RegionKind::Everywhere && entry.feature.is_none() {
+                    return Err(recipe_error(
+                        &format!("model.features[{i}] ({}).regions[{j}].feature", f.name()),
+                        "a positive or negative region entry has no source feature".to_string(),
+                    ));
+                }
+            }
             for (is_build, needs) in [(true, f.build_needs()), (false, f.region_needs())] {
                 for need in needs {
                     let found = index.get(need.name).copied().and_then(|k| {
@@ -1562,6 +1643,41 @@ mod tests {
         assert_eq!(
             recipe.build_order().map_err(|e| e.to_string()),
             Ok(vec!["a".to_string()])
+        );
+    }
+
+    #[test]
+    fn a_fault_builds_after_the_source_of_its_region() {
+        // The fault is first in the list. Its region source is later.
+        let recipe = recipe(
+            vec![
+                feature(
+                    "{kind: fault, name: f, displacement: 1.0, regions: [{kind: positive, feature: d}]}",
+                ),
+                feature("{kind: fault, name: d, displacement: 1.0}"),
+            ],
+            None,
+        );
+        assert_eq!(
+            recipe.build_order().map_err(|e| e.to_string()),
+            Ok(vec!["d".to_string(), "f".to_string()])
+        );
+    }
+
+    #[test]
+    fn a_fault_region_of_kind_everywhere_adds_no_build_edge() {
+        let recipe = recipe(
+            vec![
+                feature(
+                    "{kind: fault, name: f, displacement: 1.0, regions: [{kind: everywhere, feature: d}]}",
+                ),
+                feature("{kind: fault, name: d, displacement: 1.0}"),
+            ],
+            None,
+        );
+        assert_eq!(
+            recipe.build_order().map_err(|e| e.to_string()),
+            Ok(vec!["f".to_string(), "d".to_string()])
         );
     }
 

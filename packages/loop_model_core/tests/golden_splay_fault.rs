@@ -106,6 +106,7 @@ impl CaseFolder {
             &folder.join("recipe.fields.npz"),
             &v3_digest,
             &fields.fields,
+            &Default::default(),
         )
         .expect("fields file");
         CaseFolder(folder)

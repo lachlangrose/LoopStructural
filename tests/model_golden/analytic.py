@@ -21,6 +21,7 @@ from LoopStructural.modelling.features.fault._fault_function import (
     Zeros,
     smooth_peak,
 )
+from LoopStructural.utils.regions import NegativeRegion, PositiveRegion, RegionEverywhere
 
 BOX_ORIGIN: Tuple[float, float, float] = (0.0, 0.0, 0.0)
 BOX_MAXIMUM: Tuple[float, float, float] = (1000.0, 1000.0, 500.0)
@@ -388,6 +389,88 @@ def _abutting_fault() -> GeologicalModel:
     return model
 
 
+_DOMAIN_X = 500.0
+
+
+def _domain_fault() -> GeologicalModel:
+    rows = []
+    plane = [
+        (_DOMAIN_X, y, z) for y, z in itertools.product(_XY, (100.0, 175.0, 250.0, 325.0, 400.0))
+    ]
+    rows += _value_rows("dfault", plane, [0.0] * len(plane))
+    rows += _normal_rows("dfault", plane[::5], (1.0, 0.0, 0.0))
+    for name, levels in (("older", (100.0, 200.0, 300.0)), ("younger", (150.0, 250.0, 350.0))):
+        for z in levels:
+            pts = [(x, y, z) for x, y in itertools.product(_XY, _XY)]
+            rows += _value_rows(name, pts, [z] * len(pts))
+        rows += _normal_rows(name, [(x, 500.0, 250.0) for x in _XY], (0.0, 0.0, 1.0))
+    model = _new_model(rows)
+    # A domain fault reads the model table as it is, so it needs all columns.
+    model.data = model.prepare_data(model.data)
+    model.create_and_add_foliation("older")
+    model.create_and_add_domain_fault("dfault")
+    model.create_and_add_foliation("younger")
+    # Two groups with two units each, so the unit ids differ on the two sides of the fault.
+    column = model.stratigraphic_column
+    column.clear(basement=False)
+    column.add_unit("older_0", thickness=150.0, id=0)
+    column.add_unit("older_1", thickness=np.inf, id=1)
+    column.add_unconformity(name="domain_unconformity")
+    column.add_unit("younger_0", thickness=350.0, id=2)
+    column.add_unit("younger_1", thickness=np.inf, id=3)
+    column.group_mapping["Group_0"] = "younger"
+    column.group_mapping["Group_1"] = "older"
+    return model
+
+
+_UP = np.array([0.0, 0.0, 1.0])
+_MID = np.array([500.0, 500.0, 250.0])
+
+
+def _regions() -> GeologicalModel:
+    rows = []
+    # The source dips along x (value z - 250 - 0.2 (x - 500)): the entry of "top" with no
+    # point and no vector needs a horizontal gradient (spec 026, FR-009).
+    for z in (100.0, 250.0, 400.0):
+        pts = [(x, y, z) for x, y in itertools.product(_XY, _XY)]
+        rows += _value_rows("source", pts, [z - 250.0 - 0.2 * (x - 500.0) for x, _, _ in pts])
+    tilt = 1.0 / (1.0 + 0.2**2) ** 0.5
+    rows += _normal_rows("source", [(x, 500.0, 250.0) for x in _XY], (-0.2 * tilt, 0.0, tilt))
+    for name, levels in (("upper", (300.0, 350.0, 400.0)), ("top", (320.0, 370.0, 420.0))):
+        for z in levels:
+            pts = [(x, y, z) for x, y in itertools.product(_XY, _XY)]
+            rows += _value_rows(name, pts, [z] * len(pts))
+        rows += _normal_rows(name, [(x, 500.0, 250.0) for x in _XY], (0.0, 0.0, 1.0))
+    plane = [
+        (_DOMAIN_X, y, z) for y, z in itertools.product(_XY, (100.0, 175.0, 250.0, 325.0, 400.0))
+    ]
+    rows += _value_rows("fault", plane, [0.0] * len(plane))
+    rows += _normal_rows("fault", plane[::5], (1.0, 0.0, 0.0))
+    pts = [(x, y, 200.0) for x, y in itertools.product(_XY, _XY)]
+    rows += _value_rows("free", pts, [200.0] * len(pts))
+    rows += _normal_rows("free", [(x, 500.0, 200.0) for x in _XY], (0.0, 0.0, 1.0))
+    model = _new_model(rows)
+    source = model.create_and_add_foliation("source")
+    free = model.create_and_add_foliation("free")
+    free.add_region(RegionEverywhere())
+    upper = model.create_and_add_foliation("upper")
+    upper.add_region(PositiveRegion(source, vector=_UP, point=_MID))
+    top = model.create_and_add_foliation("top")
+    top.add_region(PositiveRegion(source))
+    fault = model.create_and_add_fault(
+        "fault",
+        50.0,
+        fault_center=_FAULT_CENTRE,
+        fault_normal_vector=(1.0, 0.0, 0.0),
+        fault_slip_vector=(0.0, 0.0, -1.0),
+        major_axis=1000.0,
+        minor_axis=400.0,
+        intermediate_axis=1000.0,
+    )
+    fault.add_region(NegativeRegion(source, vector=_UP, point=_MID))
+    return model
+
+
 MODELS: Dict[str, Callable[[], object]] = {
     "flat_layers": _flat_layers,
     "dipping_plane": _dipping_plane,
@@ -397,6 +480,8 @@ MODELS: Dict[str, Callable[[], object]] = {
     "fold": _fold,
     "fault_splay": _fault_splay,
     "abutting_fault": _abutting_fault,
+    "domain_fault": _domain_fault,
+    "regions": _regions,
 }
 
 
@@ -570,6 +655,56 @@ def _check_abut(model) -> List[AnalyticCheck]:
     return out
 
 
+_SIDE_X = (100.0, 300.0, 700.0, 900.0)
+_PROBE_Z = (300.0, 350.0, 400.0)
+
+
+def _values(model, feature: str, xs, zs) -> np.ndarray:
+    """Return the values of a feature at the points ``xs`` x ``_XY`` x ``zs``."""
+    xyz = np.array([(x, y, z) for x, y, z in itertools.product(xs, _XY, zs)])
+    return np.asarray(model[feature].evaluate_value(xyz), dtype=float)
+
+
+def _wrong_state(model, feature: str, xs, zs, active: bool) -> float:
+    """Return the number of points where the feature is not in the stated state."""
+    found = ~np.isnan(_values(model, feature, xs, zs))
+    return float(np.count_nonzero(found != active))
+
+
+def _check_domain(model) -> List[AnalyticCheck]:
+    # The older group is cropped to x >= 500, the younger group to x <= 500.
+    out = []
+    for name, here, there in (
+        ("older", (700.0, 900.0), (100.0, 300.0)),
+        ("younger", (100.0, 300.0), (700.0, 900.0)),
+    ):
+        wrong = _wrong_state(model, name, here, _PROBE_Z, True)
+        wrong += _wrong_state(model, name, there, _PROBE_Z, False)
+        out.append(AnalyticCheck(f"domain_{name}", wrong, 0.0))
+        found = _values(model, name, here, _PROBE_Z)
+        truth = np.array([z for _ in here for _ in _XY for z in _PROBE_Z])
+        out.append(AnalyticCheck(f"value_{name}", _err(float(np.max(np.abs(found - truth)))), 1.0))
+    return out
+
+
+def _check_regions(model) -> List[AnalyticCheck]:
+    # The source is zero at z = 250: upper and top live above it, the fault below it.
+    low, high = (100.0, 150.0, 200.0), _PROBE_Z
+    out = []
+    for name in ("upper", "top"):
+        # The low points come first: a region with no point takes its point from them.
+        wrong = _wrong_state(model, name, _SIDE_X, low, False)
+        wrong += _wrong_state(model, name, _SIDE_X, high, True)
+        out.append(AnalyticCheck(f"region_{name}", wrong, 0.0))
+    wrong = _wrong_state(model, "fault", _SIDE_X, low, True)
+    wrong += _wrong_state(model, "fault", _SIDE_X, high, False)
+    out.append(AnalyticCheck("region_fault", wrong, 0.0))
+    found = _values(model, "upper", _SIDE_X, high)
+    truth = np.array([z for _ in _SIDE_X for _ in _XY for z in high])
+    out.append(AnalyticCheck("value_upper", _err(float(np.max(np.abs(found - truth)))), 1.0))
+    return out
+
+
 _CHECKS: Dict[str, Callable[[object], List[AnalyticCheck]]] = {
     "flat_layers": _check_flat,
     "dipping_plane": _check_dip,
@@ -579,6 +714,8 @@ _CHECKS: Dict[str, Callable[[object], List[AnalyticCheck]]] = {
     "fold": _check_fold,
     "fault_splay": _check_splay,
     "abutting_fault": _check_abut,
+    "domain_fault": _check_domain,
+    "regions": _check_regions,
 }
 
 

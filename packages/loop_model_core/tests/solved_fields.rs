@@ -438,7 +438,7 @@ fn file_round_trip_of_the_three_supports() {
     let dir = folder("round_trip");
     let path = dir.join("m.fields.npz");
     let written = three_fields();
-    write_solved_fields(&path, DIGEST, &written).expect("write");
+    write_solved_fields(&path, DIGEST, &written, &Default::default()).expect("write");
     let read = load_solved_fields(&path, DIGEST).expect("load").fields;
     assert_eq!(read.len(), written.len());
     for (r, w) in read.iter().zip(&written) {
@@ -456,7 +456,7 @@ fn file_metadata_has_the_keys_of_python() {
     let dir = folder("metadata");
     let path = dir.join("m.fields.npz");
     let written = three_fields();
-    write_solved_fields(&path, DIGEST, &written).expect("write");
+    write_solved_fields(&path, DIGEST, &written, &Default::default()).expect("write");
 
     let mut archive = zip::ZipArchive::new(std::fs::File::open(&path).expect("open")).expect("zip");
     let mut npy = Vec::new();
@@ -598,13 +598,9 @@ const FAULT_EVENT: &str = r#"{"kind":"fault","feature":"f"}"#;
 /// Spec 020: the column and the mapping are gone. The data of "a" is in the table of the model.
 fn with_units_and_fault(features: &[String], fault: bool) -> String {
     // The fault event is first: a fault acts on the groups before it, so it acts on no group.
-    // Each fault of the features has an event (spec 019: "g" of `FAULT_G` too).
     let mut events = Vec::new();
     if fault {
         events.push(FAULT_EVENT.to_string());
-        if features.iter().any(|f| f == FAULT_G) {
-            events.push(r#"{"kind":"fault","feature":"g"}"#.to_string());
-        }
     }
     events.push(r#"{"kind":"unit","name":"lower","id":1,"group":{"feature":"a"}}"#.to_string());
     events.push(r#"{"kind":"unit","name":"upper","id":2}"#.to_string());
@@ -919,17 +915,20 @@ fn refuse_to_save_a_model_with_pending_edits() {
     assert_pending(refused(&engine, "thickness"));
 }
 
-/// A fault with a link to the fault "g". Both are blocked, so the engine does not build them.
+/// A fault with a link to the fold frame "g". A fold frame cannot be a region source, so the
+/// fault is blocked and the engine does not build it. The fold frame has a region, so it is
+/// blocked too.
 /// Each entry is the smallest fault entry that the recipe reader accepts.
 const LINKED_FAULT: &str = r#"{"kind":"fault","name":"f","displacement":50.0,"regions":[{"kind":"positive","feature":"g"}]}"#;
-const FAULT_G: &str = r#"{"kind":"fault","name":"g","displacement":50.0}"#;
+const FRAME_G: &str =
+    r#"{"kind":"fold_frame","name":"g","regions":[{"kind":"positive","feature":"a"}]}"#;
 
 #[test]
 fn refuse_to_save_a_model_with_a_blocked_foliation() {
     // The fault "f" is blocked because of its link. Thus its foliation is blocked.
     let features = [
         LINKED_FAULT.to_string(),
-        FAULT_G.to_string(),
+        FRAME_G.to_string(),
         curved("faulted", "FDI", r#","faults":["f"]"#),
         curved_function("a", "FDI"),
     ];
@@ -949,7 +948,7 @@ fn refuse_to_save_a_model_with_an_unsupported_event() {
     // A fault with a link is blocked, so it stays an event that the engine cannot save.
     let features = [
         LINKED_FAULT.to_string(),
-        FAULT_G.to_string(),
+        FRAME_G.to_string(),
         curved_function("a", "FDI"),
     ];
     let mut engine = real_engine(&with_units_and_fault(&features, true));

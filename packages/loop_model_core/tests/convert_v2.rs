@@ -300,6 +300,35 @@ fn groups_onlap_entry_of_the_older_group_gives_an_onlap() {
 }
 
 #[test]
+#[ignore = "spec 020 converter defect: an onlap entry on the younger group (rules R3 and R5, keep_groups) drops the units of that group; see specs/026-native-domain-faults-regions/verification.md"]
+fn groups_onlap_entry_of_the_younger_group_gives_an_onlap() {
+    // The pattern of tests/data/onlap_domain with no domain fault. `old` keeps the part below
+    // the value 2 of `young`, so the cut rule makes `old` the older group. The onlap entry is
+    // on `young`. Python keeps the units of both groups. The converter today makes `young` a
+    // free feature and drops the unit `up`.
+    let body = "\x20 stratigraphic_column:
+    elements:
+    - {name: lo, id: 1, min_value: 0.0, max_value: 10.0, thickness: 10.0}
+    - {name: marker, unconformity_type: erode}
+    - {name: up, id: 2, min_value: 0.0, max_value: 5.0, thickness: 5.0}
+    group_mapping: {Group_0: young, Group_1: old}
+  features:
+  - {kind: foliation, name: young}
+  - kind: foliation
+    name: old
+    cut_by: [{feature: young, keep: below, value: 2.0}]
+  unconformities:
+  - {feature: young, type: onlap, value: 2.0}
+";
+    let c = convert_ok(body);
+    assert_eq!(group_names(&c), ["old", "young"]);
+    assert_eq!(unit_names(&c), ["lo", "up"]);
+    let list = unconformities(&c);
+    assert_eq!(list.len(), 1);
+    assert_eq!(list[0].kind, ContactType::Onlap);
+}
+
+#[test]
 fn groups_no_unconformity_makes_a_free_feature() {
     let c = convert_ok(TWO_GROUPS);
     // The younger group is a free feature and its units are dropped.
@@ -1180,4 +1209,90 @@ fn sc002_converted_faulted_golden_cases_keep_the_relations() {
         }
     }
     assert!(failures.is_empty(), "{}", failures.join("\n"));
+}
+
+/// A column of two groups with no unconformity. A domain fault `D` crops the group `old`
+/// with `old_keep` and the group `young` with `young_keep`.
+fn domain_crop_body(old_keep: &str, young_keep: &str) -> String {
+    format!(
+        "\x20 stratigraphic_column:
+    elements:
+    - {{name: lo, id: 1, min_value: 0.0, max_value: 10.0}}
+    - {{name: marker, unconformity_type: erode}}
+    - {{name: up, id: 2, min_value: 0.0, max_value: 5.0}}
+    group_mapping: {{Group_0: young, Group_1: old}}
+  features:
+  - {{kind: domain_fault, name: D, settings: {{regularisation: 2.0}}}}
+  - {{kind: foliation, name: old, settings: {{regularisation: 3.0}}, cut_by: [{{feature: D, keep: {old_keep}, value: 0.0}}]}}
+  - {{kind: foliation, name: young, cut_by: [{{feature: D, keep: {young_keep}, value: 0.0}}]}}
+"
+    )
+}
+
+#[test]
+fn domain_crops_two_cropped_groups_stay_two_groups() {
+    let c = convert_ok(&domain_crop_body("above", "below"));
+    assert_eq!(group_names(&c), ["old", "young"]);
+    assert_eq!(unit_names(&c), ["lo", "up"]);
+    assert!(unconformities(&c).is_empty());
+    // The domain fault is a free declared feature with its keys and has no event.
+    let features = c.recipe.model.features.as_ref().expect("features");
+    let domain = features
+        .iter()
+        .find_map(|f| match f {
+            Feature::DomainFault(e) if e.name == "D" => Some(e),
+            _ => None,
+        })
+        .expect("the domain fault D stays declared");
+    assert!(domain.settings.is_some());
+    assert!(
+        events(&c)
+            .iter()
+            .all(|e| !matches!(e, HistoryEvent::Fault(f) if f.feature == "D"))
+    );
+    // Both group functions are declared with only their domain crop. The blocks name them.
+    for (name, keep) in [("old", Keep::Above), ("young", Keep::Below)] {
+        let entry = declared_foliation(&c, name);
+        let cuts = entry.cut_by.as_ref().expect("the crop stays");
+        assert_eq!(cuts.len(), 1);
+        assert_eq!(cuts[0].feature, "D");
+        assert_eq!(cuts[0].keep, keep);
+    }
+    assert!(declared_foliation(&c, "old").settings.is_some());
+    let block = block_of(&c, "lo");
+    assert_eq!(block.feature.as_deref(), Some("old"));
+    assert!(block.settings.is_none());
+    assert_eq!(block_of(&c, "up").feature.as_deref(), Some("young"));
+    assert!(has_note(&c, &["young", "domain crops"]));
+}
+
+#[test]
+fn domain_crops_with_the_same_keep_do_not_keep_the_group() {
+    let c = convert_ok(&domain_crop_body("above", "above"));
+    assert_eq!(group_names(&c), ["old"]);
+    assert!(has_note(&c, &["young", "no unconformity"]));
+}
+
+#[test]
+fn domain_crops_of_a_fault_stay_on_the_declared_fault() {
+    let body = format!(
+        "{TWO_GROUPS}  - {{kind: domain_fault, name: D}}\n  - {{kind: fault, name: f, displacement: 1.0, cut_by: [{{feature: D, keep: above, value: 0.0}}]}}\n  unconformities:\n  - {{feature: young, type: erosional, value: 0.0}}\n"
+    );
+    let c = convert_ok(&body);
+    let fault = c
+        .recipe
+        .model
+        .features
+        .iter()
+        .flatten()
+        .find_map(|f| match f {
+            Feature::Fault(e) if e.name == "f" => Some(e),
+            _ => None,
+        })
+        .expect("the fault f");
+    let cuts = fault.cut_by.as_ref().expect("the domain crop stays");
+    assert_eq!(cuts.len(), 1);
+    assert_eq!(cuts[0].feature, "D");
+    assert_eq!(cuts[0].keep, Keep::Above);
+    assert!(has_note(&c, &["fault f", "domain crops"]));
 }

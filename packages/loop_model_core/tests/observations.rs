@@ -637,7 +637,8 @@ fn us1_a_placeholder_does_not_make_the_lookup_of_ids_fail() {
     let mut without = model(&flat_interfaces(vec![]));
     let update = with.update().expect("update");
     without.update().expect("update");
-    assert!(update.not_built_events.contains(&"fold_1".to_string()));
+    // A fold placeholder with no frame is supported (spec 025, FR-017).
+    assert!(!update.not_built_events.contains(&"fold_1".to_string()));
     assert!(update.not_built_events.contains(&"intrusion_1".to_string()));
     let points = [
         500.0, 500.0, 100.0, 500.0, 500.0, 400.0, 500.0, 500.0, 900.0,

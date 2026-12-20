@@ -351,6 +351,7 @@ fn the_example_recipe_loads_its_solved_fields_and_has_no_stale_feature() {
         &path.with_file_name("recipe.fields.npz"),
         &v3_digest,
         &fields.fields,
+        &std::collections::BTreeMap::new(),
     )
     .expect("write fields");
     // The fault job has a frame, which `TestFactory` does not accept.

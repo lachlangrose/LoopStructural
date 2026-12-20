@@ -1,6 +1,7 @@
 """
 Piecewise linear interpolator using folds
 """
+
 from __future__ import annotations
 
 from typing import Callable
@@ -17,6 +18,7 @@ from ._fold_setup import (
     world_norm_constraints,
 )
 from ._interpolatortype import InterpolatorType
+from ._measure import element_volume_factors
 from ._p1interpolator import P1Interpolator as PiecewiseLinearInterpolator
 from ._regularisation import DirectionalRegularisation
 
@@ -112,8 +114,6 @@ class DiscreteFoldInterpolator(PiecewiseLinearInterpolator):
         """
         # get the gradient of all of the elements of the mesh
         eg = self.support.get_element_gradients(np.arange(self.support.n_elements))
-        # get array of all nodes for all elements N,4,3
-        nodes = self.support.nodes[self.support.get_elements()[np.arange(self.support.n_elements)]]
         # the fold provider works in world coordinates, so sample it at the
         # world barycentres and convert each direction to local coordinates
         world_bc, deformed_w, axis_w, dgz_w = sample_fold_geometry(
@@ -122,12 +122,11 @@ class DiscreteFoldInterpolator(PiecewiseLinearInterpolator):
         deformed_orientation = self.world_to_local_vectors(deformed_w)
         fold_axis = self.world_to_local_vectors(axis_w)
         dgz = self.world_to_local_vectors(dgz_w)
-        # calculate element volume for weighting
-        vecs = nodes[:, 1:, :] - nodes[:, 0, None, :]
-        vol = np.abs(np.linalg.det(vecs)) / 6
         weight = np.ones(self.support.n_elements, dtype=float)
         if mask_fn is not None:
             weight[mask_fn(world_bc)] = 0
+        # measure weight of spec 025: element measure / reference measure
+        factor = element_volume_factors(self.support)
         if fold_orientation is not None:
             """
             dot product between vector in deformed ori plane = 0
@@ -138,14 +137,13 @@ class DiscreteFoldInterpolator(PiecewiseLinearInterpolator):
                 deformed_orientation,
                 eg,
             )
-            A *= vol[:, None]
             B = np.zeros(A.shape[0])
             idc = self.support.get_elements()
             self.add_constraints_to_least_squares(
                 A,
                 B,
                 idc,
-                w=weight * fold_orientation,
+                w=weight * factor * fold_orientation,
                 name="fold orientation",
             )
 
@@ -159,7 +157,6 @@ class DiscreteFoldInterpolator(PiecewiseLinearInterpolator):
                 fold_axis,
                 eg,
             )
-            A *= vol[:, None]
             B = np.zeros(A.shape[0]).tolist()
             idc = self.support.get_elements()
 
@@ -167,7 +164,7 @@ class DiscreteFoldInterpolator(PiecewiseLinearInterpolator):
                 A,
                 B,
                 idc,
-                w=weight * fold_axis_w,
+                w=weight * factor * fold_axis_w,
                 name="fold axis",
             )
 
@@ -177,7 +174,6 @@ class DiscreteFoldInterpolator(PiecewiseLinearInterpolator):
             """
             logger.info(f"Adding fold normalisation constraint to  w = {fold_normalisation}")
             A = np.einsum("ij,ijk->ik", dgz, eg)
-            A *= vol[:, None]
 
             target_norm = resolve_fold_norm_target(
                 fold=self.fold,
@@ -189,14 +185,13 @@ class DiscreteFoldInterpolator(PiecewiseLinearInterpolator):
             )
             B = np.ones(A.shape[0]) * target_norm
             B *= fold_normalisation
-            B *= vol
             idc = self.support.get_elements()
 
             self.add_constraints_to_least_squares(
                 A,
                 B,
                 idc,
-                w=weight * fold_normalisation,
+                w=weight * factor * fold_normalisation,
                 name="fold normalisation",
             )
 
