@@ -455,6 +455,7 @@ impl Interpolator for FdiMethod {
                     points,
                     vectors,
                     weights,
+                    ..
                 } => p.add_tangent(points, vectors, weights)?,
                 Observation::Interface {
                     points,

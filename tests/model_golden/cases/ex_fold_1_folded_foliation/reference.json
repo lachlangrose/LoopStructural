@@ -1,31 +1,31 @@
 {
   "box_size": 10000.0,
   "case": "ex_fold_1_folded_foliation",
-  "data_sha256": "3910720ab937dc48d0daa4d135df08f0f9b84cd0da025fec971a309df7789ee2",
+  "data_sha256": "5542f8a08a9358b29e179eaa48db2d8bee5bf7c4a2e205007d37d55110dc263b",
   "engine": "python",
   "provenance": {
     "LoopStructural": "1.12.0",
-    "commit": "8209e4adca4dc9b9708a2103664185d46efbb365",
+    "commit": "4e63474bbcd5aa43f3a3ea5ec229ea12b51a9316",
     "computer": {
-      "cpu": "12th Gen Intel(R) Core(TM) i7-12700H",
-      "machine": "x86_64"
+      "cpu": "arm",
+      "machine": "arm64"
     },
     "dirty": true,
-    "numpy": "2.5.5",
-    "os": "Linux-7.0.0-44-generic-x86_64-with-glibc2.43",
-    "python": "3.13.13",
-    "scipy": "1.18.1",
+    "numpy": "2.4.6",
+    "os": "macOS-15.6.1-arm64-arm-64bit-Mach-O",
+    "python": "3.13.2",
+    "scipy": "1.18.0",
     "threads": {
       "MKL_NUM_THREADS": null,
       "OMP_NUM_THREADS": null,
       "OPENBLAS_NUM_THREADS": null,
       "RAYON_NUM_THREADS": null,
-      "cpu_count": 20
+      "cpu_count": 10
     }
   },
-  "reason": "regenerate: project vertices onto surface (spec 008 review)",
-  "recipe_sha256": "878dead0f74585be484f75001829161a24f992dad7ab6479c34ecdd1a7795fdb",
-  "reference_sha256": "e97ee08a6e4235fbf62d36359d03e162178d05762f836d12c39b7bed3577ab08",
+  "reason": "spec 029: PLI edge jump rows are weighted by face area / mean face area; s0 has 20 normals and no value data, so the field scale comes from the regularisation only",
+  "recipe_sha256": "14771ab963a748149c95420adcef7d32050e5647666f4572259c42a828628c0a",
+  "reference_sha256": "1b066b44dc507a13b7dc3a6fe9c6bee1a9f48090432af5c8509c33f0cf939d94",
   "schema": "LoopStructural.ModelGoldenReference",
   "source": "examples/2_fold/plot_1_adding_folds_to_surfaces.py",
   "tags": [

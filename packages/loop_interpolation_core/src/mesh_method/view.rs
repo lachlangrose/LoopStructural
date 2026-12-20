@@ -52,44 +52,79 @@ pub(crate) struct MeshView {
     overrides: MeshOverrides,
     /// Number of faces of the caller on each element.
     shared: Option<Vec<usize>>,
+    /// Volume of each element divided by the volume of the axis-aligned box of the nodes
+    /// (local frame) divided by the element count.
+    volume_factors: Vec<f64>,
+    /// Area of each face of `faces()` divided by the mean area of the faces of `faces()`.
+    area_factors: Vec<f64>,
 }
 
 impl MeshView {
     /// Make a view of `mesh`.
     pub(crate) fn new(mesh: Arc<TetraSupport>) -> MeshView {
+        let mut low = [f64::INFINITY; 3];
+        let mut high = [f64::NEG_INFINITY; 3];
+        for x in mesh.nodes() {
+            for k in 0..3 {
+                low[k] = low[k].min(x[k]);
+                high[k] = high[k].max(x[k]);
+            }
+        }
+        let box_volume: f64 = (0..3).map(|k| high[k] - low[k]).product();
+        let reference_volume = box_volume / mesh.n_elements() as f64;
+        let volume_factors = (0..mesh.n_elements())
+            .map(|e| mesh.volume(e).abs() / reference_volume)
+            .collect();
+        let area_factors =
+            area_factors(mesh.faces(), mesh.nodes()).expect("a face of a valid mesh has an area");
         MeshView {
             mesh,
             overrides: MeshOverrides::default(),
             shared: None,
+            volume_factors,
+            area_factors,
         }
     }
 
+    /// Return the volume of element `e` divided by the reference volume.
+    pub(crate) fn volume_factor(&self, e: usize) -> f64 {
+        self.volume_factors[e]
+    }
+
+    /// Return the area of face `k` of `faces()` divided by the reference area.
+    pub(crate) fn area_factor(&self, k: usize) -> f64 {
+        self.area_factors[k]
+    }
+
     /// Use the data of the caller. Error: the reason why the data does not fit the mesh.
-    pub(crate) fn set_overrides(&mut self, o: MeshOverrides) -> Result<(), &'static str> {
+    pub(crate) fn set_overrides(&mut self, o: MeshOverrides) -> Result<(), String> {
         let (n_elements, n_nodes) = (self.n_elements(), self.n_nodes());
         if let Some(f) = &o.faces {
             if f.nodes.len() != f.pairs.len() || f.normals.len() != f.pairs.len() {
-                return Err("faces: pairs, nodes and normals must have the same length");
+                return Err("faces: pairs, nodes and normals must have the same length".into());
             }
             if f.pairs.iter().flatten().any(|&e| e as usize >= n_elements) {
-                return Err("faces: an element index is out of range");
+                return Err("faces: an element index is out of range".into());
             }
             if f.nodes.iter().flatten().any(|&n| n as usize >= n_nodes) {
-                return Err("faces: a node index is out of range");
+                return Err("faces: a node index is out of range".into());
             }
         }
         if let Some(q) = &o.quadrature {
             let Some(f) = &o.faces else {
-                return Err("quadrature needs faces");
+                return Err("quadrature needs faces".into());
             };
             let n = q.per_face.checked_mul(f.pairs.len());
             if n.and_then(|n| n.checked_mul(3)) != Some(q.points.len()) {
-                return Err("quadrature: points must have 3 * per_face * n_faces values");
+                return Err("quadrature: points must have 3 * per_face * n_faces values".into());
             }
             if n != Some(q.weights.len()) {
-                return Err("quadrature: weights must have per_face * n_faces values");
+                return Err("quadrature: weights must have per_face * n_faces values".into());
             }
         }
+        let faces = o.faces.as_ref().unwrap_or(self.mesh.faces());
+        let area_factors = area_factors(faces, self.mesh.nodes())?;
+        self.area_factors = area_factors;
         self.shared = o.faces.as_ref().map(|f| {
             let mut count = vec![0; n_elements];
             for &e in f.pairs.iter().flatten() {
@@ -331,6 +366,42 @@ impl MeshView {
     }
 }
 
+/// Return the area of the triangle with the corners `x`.
+fn triangle_area(x: [[f64; 3]; 3]) -> f64 {
+    let a: [f64; 3] = std::array::from_fn(|k| x[1][k] - x[0][k]);
+    let b: [f64; 3] = std::array::from_fn(|k| x[2][k] - x[0][k]);
+    let c = [
+        a[1] * b[2] - a[2] * b[1],
+        a[2] * b[0] - a[0] * b[2],
+        a[0] * b[1] - a[1] * b[0],
+    ];
+    0.5 * (c[0] * c[0] + c[1] * c[1] + c[2] * c[2]).sqrt()
+}
+
+/// Return the area factor of each face (area divided by the mean area), or the error text that names the first face with an area that is not more
+/// than 0 or not finite.
+fn area_factors(faces: &Faces, nodes: &[[f64; 3]]) -> Result<Vec<f64>, String> {
+    let areas = faces
+        .nodes
+        .iter()
+        .zip(&faces.pairs)
+        .enumerate()
+        .map(|(k, (face, pair))| {
+            let area = triangle_area(face.map(|n| nodes[n as usize]));
+            if area > 0.0 && area.is_finite() {
+                Ok(area)
+            } else {
+                Err(format!(
+                    "faces: face {k} (elements {} and {}) has an area of {area}",
+                    pair[0], pair[1]
+                ))
+            }
+        })
+        .collect::<Result<Vec<f64>, String>>()?;
+    let mean = areas.iter().sum::<f64>() / areas.len() as f64;
+    Ok(areas.iter().map(|a| a / mean).collect())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -428,5 +499,56 @@ mod tests {
     fn locate_batch_panics_on_a_bad_length() {
         let frame = RigidTransform::IDENTITY;
         view(false, Some(frame)).locate_batch(&[0.1, 0.2, 0.3, 0.4]);
+    }
+
+    #[test]
+    fn measures_of_two_tetrahedra() {
+        let v = view(true, None);
+        // Box of the nodes: 1 x 1 x 1, 2 elements.
+        // Element 0 has a volume of 1/6; element 1 has a volume of 1/3.
+        assert!((v.volume_factor(0) - 1.0 / 3.0).abs() < 1e-12);
+        assert!((v.volume_factor(1) - 2.0 / 3.0).abs() < 1e-12);
+        // The shared face is the equilateral triangle with the side sqrt(2).
+        assert!((v.area_factor(0) - 1.0).abs() < 1e-12);
+    }
+
+    #[test]
+    fn a_split_grid_has_a_mean_volume_factor_and_a_mean_area_factor_of_1() {
+        // One cube of side 2 split into 6 tetrahedra around the diagonal 0-6.
+        let nodes: Vec<[f64; 3]> = (0..8)
+            .map(|i| {
+                [
+                    2.0 * (i & 1) as f64,
+                    2.0 * ((i >> 1) & 1) as f64,
+                    2.0 * ((i >> 2) & 1) as f64,
+                ]
+            })
+            .collect();
+        let elements = vec![
+            0, 1, 3, 7, 0, 1, 5, 7, 0, 2, 3, 7, 0, 2, 6, 7, 0, 4, 5, 7, 0, 4, 6, 7,
+        ];
+        let mesh =
+            TetraSupport::new_p2_from_p1(nodes, elements, None, Orientation::Any, None).unwrap();
+        let v = MeshView::new(Arc::new(mesh));
+        let n = v.n_elements();
+        let mean = (0..n).map(|e| v.volume_factor(e)).sum::<f64>() / n as f64;
+        assert!((mean - 1.0).abs() < 1e-12, "mean {mean}");
+        let n = v.faces().nodes.len();
+        let mean = (0..n).map(|k| v.area_factor(k)).sum::<f64>() / n as f64;
+        assert!((mean - 1.0).abs() < 1e-12, "mean area factor {mean}");
+    }
+
+    #[test]
+    fn caller_faces_with_an_area_of_0_give_an_error() {
+        let mut v = view(true, None);
+        let mut faces = v.faces().clone();
+        // Two equal nodes make a face with no area.
+        faces.nodes[0] = [1, 1, 2];
+        let o = MeshOverrides {
+            faces: Some(faces),
+            ..MeshOverrides::default()
+        };
+        let reason = v.set_overrides(o).unwrap_err();
+        assert_eq!(reason, "faces: face 0 (elements 1 and 0) has an area of 0");
     }
 }

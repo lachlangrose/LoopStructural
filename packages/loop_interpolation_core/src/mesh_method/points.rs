@@ -90,6 +90,7 @@ pub(crate) fn observation_rows(v: &MeshView, o: &Observation, asm: &mut Assembly
             points,
             vectors,
             weights,
+            element_weighted,
         } => {
             let kept = locate(v, points, asm, "tangent", |i| {
                 finite_vector(vectors, i) && weights[i].is_finite()
@@ -98,13 +99,15 @@ pub(crate) fn observation_rows(v: &MeshView, o: &Observation, asm: &mut Assembly
                 let Point { i, e, bary } = kept[k];
                 let mut t = vector(vectors, i);
                 let mut w = weights[i];
-                // P1 uses a unit vector and multiplies the weight by the element volume.
+                // P1 uses a unit vector. The orthogonal rows of a frame have the volume factor.
                 if v.order() == Order::P1 {
                     let length = t.iter().map(|x| x * x).sum::<f64>().sqrt();
                     if length > 0.0 {
                         t = t.map(|x| x / length);
                     }
-                    w *= volume(v, e);
+                }
+                if *element_weighted {
+                    w *= v.volume_factor(e);
                 }
                 let a = contract(&v.shape_gradients(e, bary), t, n);
                 Row::new(&[(v.element(e), &a[..n])], 0.0, w)
@@ -147,16 +150,6 @@ pub(crate) fn observation_rows(v: &MeshView, o: &Observation, asm: &mut Assembly
         }
         Observation::ValueBound { .. } | Observation::PairBound { .. } => {}
     }
-}
-
-/// Return the volume of element `e` from its 4 corners.
-fn volume(v: &MeshView, e: usize) -> f64 {
-    let x: [[f64; 3]; 4] = std::array::from_fn(|c| v.node(v.element(e)[c] as usize));
-    let [a, b, c]: [[f64; 3]; 3] =
-        std::array::from_fn(|i| std::array::from_fn(|k| x[i + 1][k] - x[0][k]));
-    let det = a[0] * (b[1] * c[2] - b[2] * c[1]) - a[1] * (b[0] * c[2] - b[2] * c[0])
-        + a[2] * (b[0] * c[1] - b[1] * c[0]);
-    det.abs() / 6.0
 }
 
 /// Return vector `i` of an array of 3 values for each point.
@@ -342,24 +335,32 @@ mod tests {
     }
 
     #[test]
-    fn tangent_rows_use_the_volume_and_a_unit_vector_on_p1_only() {
+    fn tangent_rows_use_a_unit_vector_on_p1_only_and_the_volume_factor_if_element_weighted() {
         let t = [0.0, 3.0, 4.0];
-        for (order, length, volume) in [(Order::P1, 5.0, 4.0 / 3.0), (Order::P2, 1.0, 1.0)] {
+        for (order, length) in [(Order::P1, 5.0), (Order::P2, 1.0)] {
             let v = view(order, Some(frame()));
-            let asm = assemble(
-                &v,
-                Observation::Tangent {
-                    points: [A, OUT].concat(),
-                    vectors: [t, t].concat(),
-                    weights: vec![0.5, 1.0],
-                },
-            );
-            let b = &asm.blocks[0];
-            assert_eq!((b.name.as_str(), b.width), ("tangent", v.width()));
-            close(&apply(&v, b), &[dot(t, G) / length]);
-            assert_eq!(b.rhs, [0.0]);
-            close(&b.weights, &[0.5 * volume]);
-            assert_eq!(asm.dropped, dropped("tangent", 1));
+            for element_weighted in [false, true] {
+                let asm = assemble(
+                    &v,
+                    Observation::Tangent {
+                        points: [A, OUT].concat(),
+                        vectors: [t, t].concat(),
+                        weights: vec![0.5, 1.0],
+                        element_weighted,
+                    },
+                );
+                let b = &asm.blocks[0];
+                assert_eq!((b.name.as_str(), b.width), ("tangent", v.width()));
+                close(&apply(&v, b), &[dot(t, G) / length]);
+                assert_eq!(b.rhs, [0.0]);
+                let factor = if element_weighted {
+                    v.volume_factor(0)
+                } else {
+                    1.0
+                };
+                close(&b.weights, &[0.5 * factor]);
+                assert_eq!(asm.dropped, dropped("tangent", 1));
+            }
         }
     }
 

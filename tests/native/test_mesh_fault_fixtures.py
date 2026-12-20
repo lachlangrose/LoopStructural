@@ -126,6 +126,10 @@ def test_the_npz_files_have_the_arrays_and_sizes() -> None:
             for fault in fixtures.fixtures.FAULT_CASES[case]:
                 expected |= {f"points::{fault}", f"displacement::{fault}"}
                 expected |= {f"frame::{fault}::{c}" for c in range(3)}
+                expected |= {f"iterations::{fault}::{c}" for c in range(3)} | {f"nodes::{fault}"}
+                for c in range(3):
+                    iterations = int(data[f"iterations::{fault}::{c}"])
+                    assert iterations <= 10 * int(data[f"nodes::{fault}"]), f"{path.name} {c}"
                 assert data[f"points::{fault}"].shape == (n_points, 3), path.name
                 assert data[f"displacement::{fault}"].shape == (n_points,), path.name
                 finite = 0

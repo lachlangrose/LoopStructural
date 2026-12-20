@@ -18,12 +18,6 @@ use crate::sparse::SparseProblem;
 pub const STEEPNESS_WEIGHT: &str = "steepness_weight";
 /// Name of the setting for the sample rule, `centroid` or `gauss4` (P2).
 pub const SAMPLE_RULE: &str = "sample_rule";
-/// Name of the setting for the stop rule of Python (`true` or `false`, off by default).
-///
-/// When it is on, CG stops on the Jacobi-scaled residual: `||S r|| <= max(rtol * ||S rhs||,
-/// atol)` with `S = diag^(-1/2)`. The model builder sets it on for the fault jobs on a mesh
-/// only. The method accepts it, but `capabilities().settings` does not list it.
-pub const SCALED_STOP: &str = "scaled_stop";
 
 /// Error `UnsupportedConstraint` if the method does not list the constraint `kind`.
 fn check_kind(caps: &Capabilities, kind: &str, listed: bool) -> Result<(), CoreError> {
@@ -122,6 +116,7 @@ fn check_observation(o: &Observation) -> Result<(), CoreError> {
             points,
             vectors,
             weights,
+            ..
         } => {
             let n = count_points(kind, points)?;
             check_len(kind, "vectors", vectors, 3 * n)?;
@@ -232,8 +227,6 @@ pub struct MeshMethod {
     supports: Vec<SupportConstraint>,
     start: Option<Vec<f64>>,
     solution: Vec<f64>,
-    /// The value of the setting `SCALED_STOP`.
-    scaled_stop: bool,
 }
 
 /// Piecewise linear interpolator (P1 mesh).
@@ -302,7 +295,6 @@ impl MeshMethod {
             supports: Vec::new(),
             start: None,
             solution: Vec::new(),
-            scaled_stop: false,
         })
     }
 
@@ -313,7 +305,7 @@ impl MeshMethod {
     pub fn with_overrides(mut self, overrides: MeshOverrides) -> Result<MeshMethod, CoreError> {
         self.mesh
             .set_overrides(overrides)
-            .map_err(|reason| invalid("support", reason))?;
+            .map_err(|reason| invalid("support", &reason))?;
         Ok(self)
     }
 
@@ -337,6 +329,18 @@ impl MeshMethod {
             &self.solution,
             points,
         ))
+    }
+
+    /// Return the name and the row weights of each block of rows, in the order of the
+    /// assembly. For tests that compare the rows with Python (spec 029 SC-005).
+    #[doc(hidden)]
+    pub fn row_weights(&self) -> Result<Vec<(String, Vec<f64>)>, CoreError> {
+        let asm = self.assemble()?;
+        Ok(asm
+            .blocks
+            .into_iter()
+            .map(|b| (b.name, b.weights))
+            .collect())
     }
 
     /// Make all rows: regularisation, observations, support constraints. Add the part
@@ -423,13 +427,6 @@ impl Interpolator for MeshMethod {
         if name == setting::CONSTANT_NORM && value == SettingValue::Bool(false) {
             return Ok(());
         }
-        if name == SCALED_STOP {
-            let SettingValue::Bool(on) = value else {
-                return Err(invalid(name, "wrong type or value"));
-            };
-            self.scaled_stop = on;
-            return Ok(());
-        }
         if !self.caps.settings.contains(&name) {
             return Err(CoreError::UnsupportedSetting {
                 setting: name.into(),
@@ -502,7 +499,6 @@ impl Interpolator for MeshMethod {
         } else if !self.solution.is_empty() {
             problem.set_start(&self.solution)?;
         }
-        problem.set_scaled_stop(self.scaled_stop);
         let bounded = problem.n_bounds() > 0;
         let (solution, mut report) = if self.mesh.order() == Order::P1 {
             problem.solve_assembled(&self.cfg.solver)?
