@@ -177,7 +177,7 @@
   - Done when: spec 020 has an "[Amended by spec 032 ...]" note under FR-007 and FR-018, and under story 2 scenario 7.
   - Context: use the form of the spec 026 notes in that file: `[Amended by spec 032 (cascade), 2026-12-20: ...]`. FR-007: kinds `contact` and `outside` exist for intrusion units only. FR-018 and scenario 7: an intrusion event with a declared feature is built; a placeholder (no feature) is still not built.
 
-- [ ] T021 [Finish] [M] Final checks.
+- [x] T021 [Finish] [M] Final checks.
   - Files: `specs/032-native-intrusions/verification.md`
   - Needs: T017, T018, T019, T020
   - Wave: 11

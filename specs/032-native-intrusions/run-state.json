@@ -97,6 +97,13 @@
       "tasks": [
         "T017"
       ]
+    },
+    {
+      "wave": "11",
+      "base": "eaeeb15c",
+      "tasks": [
+        "T021"
+      ]
     }
   ],
   "runs": {
@@ -247,6 +254,12 @@
         "model": "sonnet",
         "result": "pass"
       }
+    ],
+    "T021": [
+      {
+        "model": "sonnet",
+        "result": "pass (FR-003 row corrected by the orchestrator)"
+      }
     ]
   },
   "findings": {
@@ -295,6 +308,14 @@
   "end_review_story3": {
     "model": "opus",
     "first": "changes needed: 1 major (example test does not check the intrusion surface), 7 minor",
-    "fixed": "findings 1-7"
+    "fixed": "findings 1-7",
+    "second": "pass (opus, round 2)"
+  },
+  "final_checks_after_031": {
+    "cargo_test": "at 939128fe: 1497 passed, 0 failed, 26 ignored, 70 binaries (baseline failure now #[ignore] by the 031 merge)",
+    "clippy": "pass",
+    "fmt": "pass",
+    "pytest": "at eaeeb15c: 4012 passed, 2 failed (both in baseline), 159 skipped",
+    "ruff_story3_files": "pass"
   }
 }
