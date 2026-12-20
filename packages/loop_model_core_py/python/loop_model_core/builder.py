@@ -718,6 +718,9 @@ class RecipeBuilder:
             raise ValueError(
                 f"{method}: the name '{name}' is already used by the {self._names[name]} '{name}'"
             )
+        if name in self._intrusions.values():
+            # The name of an intrusion event is a unit name, not a feature name.
+            raise ValueError(f"{method}: the name '{name}' is already used by the intrusion event")
 
     def _read_own(self, method: str, name: str, data: Table) -> _Columns | None:
         """Read the rows that are given with a feature. Warn when they replace rows."""
@@ -1569,8 +1572,8 @@ class RecipeBuilder:
             The name of the event. It is also the name of the intrusion unit.
             It must be new.
         host : str or FeatureHandle
-            The older feature that the intrusion cuts: a feature with a
-            gradient, a group or a fault.
+            The older group (a foliation added with ``units``) or the older
+            fault that the intrusion cuts.
         direction : array_like
             The world direction of frame coordinate 1, 3 numbers.
         shape : mapping
@@ -1586,11 +1589,13 @@ class RecipeBuilder:
         data : mapping or data frame, optional
             The rows of the intrusion unit. They need X, Y and Z. The column
             ``kind`` gives the row kind: ``contact``, ``inside``, ``outside``
-            or ``orientation``. They replace the rows of the model table that
-            have the feature name `name`.
+            or ``orientation``. The rows get the column ``unit`` (the event
+            name) and no ``feature_name``. They replace only the rows of the
+            model table that have ``feature_name`` equal to `name`.
         faults : sequence of str or FeatureHandle, optional
             The faults that displace the intrusion. Default: the faults that
-            are added after the intrusion, youngest first.
+            are added after the intrusion, youngest first. An empty sequence
+            also gives the engine default: no ``faults`` key is written.
         truncates : sequence of str or FeatureHandle, optional
             The faults that the intrusion cuts. Default: each older fault.
         screening : float, optional

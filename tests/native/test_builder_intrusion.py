@@ -288,3 +288,60 @@ def test_host_can_be_a_handle() -> None:
     entry = builder.to_dict()["model"]["features"][0]
     assert entry["kind"] == "intrusion"
     assert entry["host"] == HOST
+
+
+def test_event_name_is_claimed() -> None:
+    """The event name cannot be used again by a later feature."""
+    builder = _host_builder()
+    builder.add_intrusion("sill", HOST, DIRECTION, SHAPE, data=_sill_table())
+    with pytest.raises(ValueError, match="already used"):
+        builder.add_foliation("sill", data=_host_rows())
+
+
+def test_options_go_to_the_feature_entry_and_the_event() -> None:
+    """Screening, anisotropy and settings go to the entry; colour, id and truncates to the event."""
+    builder = _host_builder()
+    builder.add_fault("fault", 25.0)
+    builder.add_intrusion(
+        "sill",
+        HOST,
+        DIRECTION,
+        SHAPE,
+        screening=0.5,
+        anisotropy=[1.0, 2.0, 3.0],
+        nelements=500,
+        colour="#aa0000",
+        id=SILL_ID,
+        truncates=["fault"],
+    )
+    model = builder.to_dict()["model"]
+    entry = next(f for f in model["features"] if f["name"] == FEATURE)
+    assert entry["screening"] == 0.5
+    assert entry["anisotropy"] == [1.0, 2.0, 3.0]
+    assert entry["settings"] == {"nelements": 500}
+    event = model["history"][-1]
+    assert event["colour"] == "#aa0000"
+    assert event["id"] == SILL_ID
+    assert event["truncates"] == ["fault"]
+
+
+def test_rows_have_unit_and_no_feature_name() -> None:
+    """The inline rows of the intrusion have the unit and no feature name."""
+    builder = _host_builder()
+    builder.add_intrusion("sill", HOST, DIRECTION, SHAPE, data=_sill_table())
+    frame = builder.to_dict()["model"]["data_source"]["dataframe"]
+    columns = frame["columns"]
+    units = [row[columns.index("unit")] for row in frame["data"]]
+    names = [row[columns.index("feature_name")] for row in frame["data"]]
+    sill_rows = [i for i, unit in enumerate(units) if unit == "sill"]
+    assert len(sill_rows) == len(_sill_table()["X"])
+    assert all(names[i] is None or names[i] != names[i] for i in sill_rows)
+
+
+def test_shape_and_feature_name_are_checked() -> None:
+    """A shape that is not a mapping is a `TypeError`; a feature name equal to the name is not."""
+    builder = _host_builder()
+    with pytest.raises(TypeError, match="shape"):
+        builder.add_intrusion("sill", HOST, DIRECTION, [1, 2, 3])  # type: ignore[arg-type]
+    with pytest.raises(ValueError, match="feature_name"):
+        builder.add_intrusion("sill", HOST, DIRECTION, SHAPE, feature_name="sill")

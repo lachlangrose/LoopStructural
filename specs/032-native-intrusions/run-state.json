@@ -81,14 +81,15 @@
       "tasks": [
         "T015"
       ],
-      "review": "orchestrator read the test; reviewed with wave 8b"
+      "review": "reviewed with wave 8b"
     },
     {
       "wave": "8b",
       "base": "48f98ece",
       "tasks": [
         "T016"
-      ]
+      ],
+      "review": "changes needed (1 major event name not claimed, 4 minor); all fixed in the fix commit; orchestrator read the fix diff (round 2)"
     },
     {
       "wave": "9b",
@@ -249,10 +250,10 @@
     ]
   },
   "findings": {
-    "found": 25,
+    "found": 30,
     "rejected": 0,
     "dropped": 0,
-    "fixed": 10,
+    "fixed": 15,
     "open_minor": [
       "W3-3 intrusion_load: no tests for non-finite shape value or centre, or row weight w carried (T004)",
       "W3-4 intrusion.rs: report misfit compared at 1e-6 with evaluate_feature; T008 must compute it from the stored field at the row points (T007)",
