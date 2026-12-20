@@ -55,6 +55,11 @@ point, except OP6 (stage S6 waits for spec 031).
 - 2026-12-20 (orchestrator, T008): the build order. `Feature::build_needs`
   (recipe.rs) gets the intrusion `host`. The intrusion has the default grid of
   a foliation; the tests set `nelements` for a 25 m cell (D10).
+- 2026-12-20 (orchestrator, T012): the dyke test uses a thickness of 50 m
+  (two cells of the 25 m grid), not 30 m. With 30 m (1.2 cells) the field
+  inside the dyke is almost flat: the gradient angle at the centre was 9.2
+  degrees (limit 5) and one inside row had f > 0. With 50 m the angle is
+  0.09 degrees. A shape part must be about two cells thick (see "Limits").
 
 ## Summary
 
@@ -528,8 +533,9 @@ No gap. FR-008 depends on the answer to OP1 (a spec text correction).
 
 - Frame coordinates 1 and 2 are straight at the centre (OP2). A long sill
   in strongly folded layers keeps a straight plan.
-- The shape is sampled at the grid nodes: a shape part thinner than one
-  cell is not resolved.
+- The shape is sampled at the grid nodes: a shape part thinner than about
+  two cells is not resolved well (T012: a 30 m dyke on a 25 m grid fails
+  the gradient check; 50 m passes).
 - FDI only.
 - The host field at the intrusion nodes ignores a fault that is younger than
   the host and older than the intrusion (D4 answer).

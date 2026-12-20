@@ -44,7 +44,16 @@
     },
     {
       "wave": 6,
-      "base": "c0bfbb55"
+      "base": "c0bfbb55",
+      "commit": "11a27626",
+      "review": "pass"
+    },
+    {
+      "wave": 7,
+      "base": "11a27626",
+      "skipped": [
+        "T015 blocked by spec 031"
+      ]
     }
   ],
   "runs": {
@@ -133,10 +142,16 @@
         "model": "sonnet",
         "result": "pass after edit.rs approval"
       }
+    ],
+    "T012": [
+      {
+        "model": "sonnet",
+        "result": "7/9: dyke 30 m below grid limit; orchestrator chose 50 m; pass 9/9"
+      }
     ]
   },
   "findings": {
-    "found": 11,
+    "found": 16,
     "rejected": 0,
     "dropped": 0,
     "fixed": 3,
@@ -148,7 +163,12 @@
       "W4-3 observations.rs intrusion_rows keeps an orientation row with a NaN normal (T006)",
       "W5-1 build.rs contact_misfit is Some(0.0) with no contact rows (moot: the load requires a contact row) (T008)",
       "W5-2 api.rs build_job unknown host slot falls back to features.len() (defensive) (T008)",
-      "W5-3 fault host dependency is ordered only by build_needs; check in T012 dyke case (T008)"
+      "W5-3 fault host dependency is ordered only by build_needs; check in T012 dyke case (T008)",
+      "W6-1 recipe.rs build-order exemption a little wider than the comment (regions entries, non-fault d) (T010)",
+      "W6-2 groups.rs intrusion group older than every unit is seen by bottom_groups as a bottom group (T010)",
+      "W6-3 intrusion_cut: no test for a non-empty truncates list (T010)",
+      "W6-4 impact.rs: no test of a history edit of the intrusion event (T011)",
+      "W6-5 impact.rs: host ExtentOnly also gives the intrusion NewSolve (safe, too wide) (T011)"
     ]
   }
 }

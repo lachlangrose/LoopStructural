@@ -107,7 +107,7 @@
 
 ## Phase 4: User story 2 — pluton, dyke, faulted intrusion (P2)
 
-- [ ] T012 [US2] [M] Test and fix: ellipsoid, dyke on a fault, faulted intrusion (story 2 scenarios 1 to 3).
+- [x] T012 [US2] [M] Test and fix: ellipsoid, dyke on a fault, faulted intrusion (story 2 scenarios 1 to 3).
   - Files: `packages/loop_model_core/tests/intrusion_story2.rs`
   - Needs: T010, T011
   - Wave: 7
