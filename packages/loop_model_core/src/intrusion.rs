@@ -323,8 +323,8 @@ mod tests {
         let nodes = [[0.0; 3], [1.0, 0.0, 0.0]];
         let nf = node_frame(&grads, &nodes, DIRECTION).unwrap();
         assert_eq!(nf.filled, 0);
-        for k in 0..3 {
-            assert_eq!(nf.e[k].len(), 2);
+        for e in &nf.e {
+            assert_eq!(e.len(), 2);
         }
         assert_eq!(nf.e[0][1], [0.0, 0.0, 1.0]);
     }
@@ -336,9 +336,9 @@ mod tests {
         // Node 2 has a gradient parallel to the direction, so it is bad too.
         let nf = node_frame(&grads, &nodes, DIRECTION).unwrap();
         assert_eq!(nf.filled, 2);
-        for k in 0..3 {
-            assert_eq!(nf.e[k][1], nf.e[k][0]);
-            assert_eq!(nf.e[k][2], nf.e[k][0]);
+        for e in &nf.e {
+            assert_eq!(e[1], e[0]);
+            assert_eq!(e[2], e[0]);
         }
         let grads = [[0.0, 0.0, 1.0], [0.0, 0.0, 0.0]];
         let nodes = [[0.0; 3], [1.0, 0.0, 0.0]];
