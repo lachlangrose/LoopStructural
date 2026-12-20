@@ -5,7 +5,7 @@ Two rules are checked here:
 1. A setting that the native solver does not support raises
    ``NotImplementedError``. The message names the setting.
 2. When the native core is not installed, choosing ``"native"`` raises
-   ``ImportError`` with the install hint ``pip install loop-interpolation[native]``.
+   ``ImportError`` with an install hint for the shared binding.
 
 These tests do not need ``loop_interpolation_core``. The unsupported-setting
 checks run before the core import. The missing-core check blocks the import
@@ -108,15 +108,14 @@ def test_unsupported_setting_with_native_raises_not_implemented(setting, config)
         interp.solve_system(solver="native", solver_kwargs=solver_kwargs)
 
 
-def test_native_without_core_raises_import_error_with_install_hint(monkeypatch):
-    # A None entry in sys.modules makes "import loop_interpolation_core" raise
-    # ImportError. This works even when the core is installed.
-    monkeypatch.setitem(sys.modules, "loop_interpolation_core", None)
+@pytest.mark.parametrize("core", [None, object()], ids=["missing", "without-interpolator"])
+def test_native_without_shared_binding_raises_import_error(monkeypatch, core):
+    monkeypatch.setitem(sys.modules, "loop_interpolation_core", core)
 
     interp = _build_interpolator()
     interp.setup_interpolator()
 
-    with pytest.raises(ImportError, match=re.escape("pip install loop-interpolation[native]")):
+    with pytest.raises(ImportError, match=re.escape("pip install -U loop-interpolation-core")):
         interp.solve_system(solver="native")
 
 
@@ -127,13 +126,11 @@ def _fold_grid_data():
     return np.array([[1.0, 1.0, 1.0, 0.0, 1.0], [2.0, 2.0, 2.0, 1.0, 1.0]])
 
 
-def test_native_rejects_p1_interpolator():
+def test_native_rejects_p1_on_a_hexahedral_grid():
     from loop_interpolation import PiecewiseLinearInterpolator as P1
 
-    from LoopStructural.common.supports import TetMesh
-
-    interp = P1(TetMesh())
-    with pytest.raises(NotImplementedError, match="FiniteDifferenceInterpolator"):
+    interp = P1(_make_grid())
+    with pytest.raises(NotImplementedError, match="tetrahedral mesh"):
         interp.solve_system(solver="native")
 
 

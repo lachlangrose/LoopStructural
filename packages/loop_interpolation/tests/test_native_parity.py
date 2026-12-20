@@ -309,9 +309,9 @@ def test_native_interface_only_single_point_groups_adds_nothing():
 
     calls = []
 
-    class _Problem:
-        def add_interface(self, *args):
-            calls.append(args)
+    class RecordingInterpolator:
+        def add_observation(self, kind, **data):
+            calls.append((kind, data))
 
     class _Interp:
         def __init__(self):
@@ -323,7 +323,7 @@ def test_native_interface_only_single_point_groups_adds_nothing():
         def get_interface_constraints(self):
             return np.array([[1.0, 1, 1, 0], [2, 2, 2, 1], [3, 3, 3, np.nan], [4, 4, 4, np.nan]])
 
-    _native._add_data(_Problem(), _Interp())
+    _native._add_data(RecordingInterpolator(), _Interp())
     assert calls == []
 
 

@@ -4,6 +4,8 @@
 //! A location with a result that is not finite has no row. `asm.dropped` counts these
 //! locations.
 
+use crate::CoreError;
+
 use super::regularise::{edge_jumps_p1, edge_jumps_p2};
 use super::rows::{Assembly, MeshSettings, Row, SampleRule, block, contract, par_map};
 use super::view::MeshView;
@@ -27,7 +29,7 @@ pub(crate) fn support_rows(
     cfg: &MeshSettings,
     c: &SupportConstraint,
     asm: &mut Assembly,
-) {
+) -> Result<(), CoreError> {
     match c {
         SupportConstraint::FixedValues {
             reference,
@@ -39,7 +41,7 @@ pub(crate) fn support_rows(
             // The row is "gradient . t = 0".
             let target = |t: [f64; 3]| finite(t).then_some((t, 0.0));
             let name = "gradient_orthogonal";
-            gradient_rows(v, cfg, &**vectors, *weight, name, target, asm);
+            gradient_rows(v, cfg, &**vectors, *weight, name, target, asm)
         }
         SupportConstraint::GradientNorm { vectors, weight } => {
             // The row is "gradient . t / |t| = |t|".
@@ -48,10 +50,10 @@ pub(crate) fn support_rows(
                 (length.is_finite() && length > 0.0).then(|| (t.map(|x| x / length), length))
             };
             let name = "gradient_norm";
-            gradient_rows(v, cfg, &**vectors, *weight, name, target, asm);
+            gradient_rows(v, cfg, &**vectors, *weight, name, target, asm)
         }
         SupportConstraint::DirectionalRegularisation { directions, weight } => {
-            directional_rows(v, &**directions, *weight, asm);
+            directional_rows(v, &**directions, *weight, asm)
         }
     }
 }
@@ -67,14 +69,18 @@ fn world_points(v: &MeshView, local: &[[f64; 3]]) -> Vec<f64> {
 }
 
 /// Return the local vectors of `vectors` at the local points `local`.
-fn local_vectors(v: &MeshView, vectors: &dyn VectorEvaluator, local: &[[f64; 3]]) -> Vec<[f64; 3]> {
-    vectors
-        .vectors(&world_points(v, local))
+fn local_vectors(
+    v: &MeshView,
+    vectors: &dyn VectorEvaluator,
+    local: &[[f64; 3]],
+) -> Result<Vec<[f64; 3]>, CoreError> {
+    Ok(vectors
+        .try_vectors(&world_points(v, local))?
         .as_chunks::<3>()
         .0
         .iter()
         .map(|&x| v.vector_to_local(x))
-        .collect()
+        .collect())
 }
 
 /// Add the rows "node value = reference * scale" for the nodes in the region. A node outside
@@ -86,11 +92,11 @@ fn fixed_values(
     region: &dyn RegionEvaluator,
     weight: f64,
     asm: &mut Assembly,
-) {
+) -> Result<(), CoreError> {
     let nodes: Vec<[f64; 3]> = par_map(v.n_nodes(), |i| v.node(i));
     let world = world_points(v, &nodes);
     let inside: Vec<usize> = region
-        .contains(&world)
+        .try_contains(&world)?
         .iter()
         .enumerate()
         .filter_map(|(i, &b)| b.then_some(i))
@@ -100,7 +106,7 @@ fn fixed_values(
         .flat_map(|&i| world[3 * i..3 * i + 3].iter().copied())
         .collect();
     let values: Vec<f64> = reference
-        .values(&kept_world)
+        .try_values(&kept_world)?
         .iter()
         .map(|x| x * scale)
         .collect();
@@ -110,6 +116,7 @@ fn fixed_values(
         .map(|&k| Row::new(&[(&[inside[k] as u32], &[1.0])], values[k], weight));
     asm.blocks.extend(block("fixed_values", 1, rows));
     asm.dropped.extend(drop_report("fixed_values", dropped));
+    Ok(())
 }
 
 /// Add one row on the gradient for each sample point of each element. `target` gives the
@@ -123,7 +130,7 @@ fn gradient_rows(
     name: &str,
     target: impl Fn([f64; 3]) -> Option<([f64; 3], f64)> + Sync + Send,
     asm: &mut Assembly,
-) {
+) -> Result<(), CoreError> {
     // (barycentric coordinates, square root of the rule weight)
     let rule: Vec<([f64; 4], f64)> = match (v.order(), cfg.sample_rule) {
         (Order::P2, SampleRule::Gauss4) => (0..4)
@@ -143,7 +150,7 @@ fn gradient_rows(
         let x: [[f64; 3]; 4] = std::array::from_fn(|c| v.node(v.element(e)[c] as usize));
         std::array::from_fn(|k| (0..4).map(|c| bary[c] * x[c][k]).sum())
     });
-    let t = local_vectors(v, vectors, &points);
+    let t = local_vectors(v, vectors, &points)?;
     let n = v.width();
     let rows = par_map(points.len(), |p| {
         let (e, (bary, factor)) = (p / q, rule[p % q]);
@@ -156,6 +163,7 @@ fn gradient_rows(
     asm.blocks
         .extend(block(name, n, rows.into_iter().flatten()));
     asm.dropped.extend(drop_report(name, dropped));
+    Ok(())
 }
 
 /// Add the jump rows of the shared faces along the directions. The vectors are not
@@ -165,17 +173,17 @@ fn directional_rows(
     directions: &dyn VectorEvaluator,
     weight: f64,
     asm: &mut Assembly,
-) {
+) -> Result<(), CoreError> {
     let name = DIRECTIONAL_BLOCK;
     let t = match v.order() {
         Order::P1 => {
-            let t = local_vectors(v, directions, &v.face_centres());
+            let t = local_vectors(v, directions, &v.face_centres())?;
             asm.blocks.extend(edge_jumps_p1(v, weight, Some(&t), name));
             t
         }
         Order::P2 => {
             let fs = v.face_samples();
-            let t = local_vectors(v, directions, &fs.local);
+            let t = local_vectors(v, directions, &fs.local)?;
             asm.blocks
                 .extend(edge_jumps_p2(v, &fs, weight, Some(&t), name));
             t
@@ -184,6 +192,7 @@ fn directional_rows(
     let dropped = t.iter().filter(|&&x| !finite(x)).count();
     asm.dropped
         .extend(drop_report("directional_regularisation", dropped));
+    Ok(())
 }
 
 #[cfg(test)]
@@ -243,7 +252,7 @@ mod tests {
 
     fn rows(v: &MeshView, c: SupportConstraint) -> Assembly {
         let mut asm = Assembly::default();
-        support_rows(v, &MeshSettings::default(), &c, &mut asm);
+        support_rows(v, &MeshSettings::default(), &c, &mut asm).unwrap();
         asm
     }
 

@@ -5,7 +5,7 @@
 
 use loop_common_core::mesh::{ElementSearch, Location, Order, TetraSupport};
 
-/// Tolerance of the P1 barycentric test; the value of the Python `_BARYCENTRIC_TOLERANCE`.
+/// Tolerance of the barycentric tests; the value of the Python `_BARYCENTRIC_TOLERANCE`.
 const BARYCENTRIC_TOLERANCE: f64 = 1e-10;
 
 type V3 = [f64; 3];
@@ -132,17 +132,23 @@ impl Search {
                 let index = cell_of(p, origin, cells, step_vector)?;
                 let g = index[0] + cells[0] * index[1] + cells[0] * cells[1] * index[2];
                 let mut found = None;
+                let mut near = None;
                 // The last candidate with all coordinates >= 0 wins (Python overwrites).
+                // Round-off can make all elements of a shared face fail this test. Then the
+                // first candidate in the tolerance wins.
                 for &e in &items[starts[g] as usize..starts[g + 1] as usize] {
                     let b = barycentric_p2(&corners(s, e as usize), p);
+                    let location = Location {
+                        element: e as usize,
+                        bary: b,
+                    };
                     if b.iter().all(|&c| c >= 0.0) {
-                        found = Some(Location {
-                            element: e as usize,
-                            bary: b,
-                        });
+                        found = Some(location);
+                    } else if near.is_none() && b.iter().all(|&c| c >= -BARYCENTRIC_TOLERANCE) {
+                        near = Some(location);
                     }
                 }
-                found
+                found.or(near)
             }
         }
     }
@@ -186,5 +192,42 @@ impl Search {
 impl ElementSearch for Search {
     fn locate(&self, mesh: &TetraSupport, local: [f64; 3]) -> Option<Location> {
         Search::locate(self, mesh, local)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use loop_common_core::mesh::Orientation;
+
+    #[test]
+    fn bucket_search_accepts_round_off_and_rejects_outside_points() {
+        let corners = [
+            [0.0, 0.0, 0.0],
+            [1.0, 0.0, 0.0],
+            [0.0, 1.0, 0.0],
+            [0.0, 0.0, 1.0],
+        ];
+        // The edge nodes have no effect on the search.
+        let nodes = (0..10).map(|i| corners[i % 4]).collect();
+        let s = TetraSupport::new(
+            Order::P2,
+            nodes,
+            (0..10).collect(),
+            None,
+            Orientation::Any,
+            None,
+        )
+        .expect("P2 support");
+        let search = Search::Buckets {
+            origin: [-1.0; 3],
+            nsteps: [2; 3],
+            step_vector: [3.0; 3],
+            starts: vec![0, 1],
+            items: vec![0],
+        };
+        assert!(search.locate(&s, [0.2, 0.2, -1e-12]).is_some());
+        assert!(search.locate(&s, [0.2, 0.2, -1e-8]).is_none());
+        assert!(search.locate(&s, [0.6, 0.6, 0.6]).is_none());
     }
 }

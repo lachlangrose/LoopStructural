@@ -4,7 +4,7 @@
 pub mod common;
 
 use common::{TestFactory, make_engine, recipe_text_raw};
-use loop_model_core::api::{Engine, LoadOptions};
+use loop_model_core::api::{LoadOptions, Model};
 use loop_model_core::recipe::{
     AbutEntry, CutEntry, Keep, RegionEntry, RegionKind, Side, UnconformityType,
 };
@@ -14,7 +14,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 /// Make an engine from the JSON text of each feature entry.
-fn engine(entries: &[&str]) -> Engine {
+fn engine(entries: &[&str]) -> Model {
     make_engine(&text(entries), 1)
 }
 
@@ -382,7 +382,7 @@ fn load_error(entries: &[&str]) -> String {
         solved_fields: false,
         threads: 1,
     };
-    match Engine::from_recipe_str(&text(entries), true, None, Arc::new(TestFactory), opts) {
+    match Model::from_recipe_str(&text(entries), true, None, Arc::new(TestFactory), opts) {
         Err(e) => e.to_string(),
         Ok(_) => panic!("the recipe was accepted"),
     }
@@ -606,7 +606,7 @@ fn golden_cases_match_python() {
             threads: 1,
         };
         let recipe = cases().join(&case).join("recipe.yaml");
-        let engine = Engine::from_recipe_file(&recipe, Arc::new(TestFactory), opts)
+        let engine = Model::from_recipe_file(&recipe, Arc::new(TestFactory), opts)
             .unwrap_or_else(|e| panic!("{case}: {e}"));
         let definition = engine.definition();
 

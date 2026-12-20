@@ -1,7 +1,7 @@
 //! Thread pools for the fault kernel.
 //!
 //! The crate keeps no global pool. A `PoolSet` is a value that an owner holds (for example an
-//! `Engine`). Code that runs inside a pool of an owner uses this pool. Code that runs outside
+//! `Model`). Code that runs inside a pool of an owner uses this pool. Code that runs outside
 //! any pool makes a pool for the one call.
 
 use std::sync::{Arc, Mutex};
@@ -52,7 +52,7 @@ impl PoolSet {
 
 /// Run `f` so that the parallel iterators in it use a pool.
 ///
-/// If the caller already runs in a pool (for example the pool of an `Engine`), `f` uses this
+/// If the caller already runs in a pool (for example the pool of an `Model`), `f` uses this
 /// pool and `threads` is not used. Otherwise the function makes a pool of `threads` threads
 /// (zero means all cores) for this one call. If this fails, `f` runs here.
 pub fn scoped<R: Send>(threads: usize, f: impl FnOnce() -> R + Send) -> R {

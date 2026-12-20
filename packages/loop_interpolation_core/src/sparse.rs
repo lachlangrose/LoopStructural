@@ -14,6 +14,9 @@ use crate::settings::Precision;
 use crate::settings::Settings;
 use std::cell::RefCell;
 
+mod assembled;
+pub(crate) use assembled::AssembledNormal;
+
 /// Largest number of unknowns (the same limit as `Problem`).
 const MAX_NODES: u64 = isize::MAX as u64 / 8;
 
@@ -55,29 +58,10 @@ impl<'a> NormalOperator<'a> {
     pub(crate) fn from_problem(problem: &'a SparseProblem) -> NormalOperator<'a> {
         let n_rows = problem.n_rows();
         let dof = problem.dof;
-        let nnz = problem.cols.len();
         let w2: Vec<f64> = problem.weights.iter().map(|w| w * w).collect();
         let ridge2 = problem.ridge_factor * problem.ridge_factor;
 
-        // CSC of the matrix: entries of each column in the order of the rows.
-        let mut col_ptr = vec![0usize; dof + 1];
-        for &c in &problem.cols {
-            col_ptr[c as usize + 1] += 1;
-        }
-        for c in 0..dof {
-            col_ptr[c + 1] += col_ptr[c];
-        }
-        let mut fill = col_ptr.clone();
-        let mut row_idx = vec![0u32; nnz];
-        let mut csc_vals = vec![0.0; nnz];
-        for r in 0..n_rows {
-            for k in problem.row_ptr[r]..problem.row_ptr[r + 1] {
-                let c = problem.cols[k] as usize;
-                row_idx[fill[c]] = r as u32;
-                csc_vals[fill[c]] = problem.coefs[k];
-                fill[c] += 1;
-            }
-        }
+        let (col_ptr, row_idx, csc_vals) = problem.compressed_columns();
 
         let mut rhs = vec![0.0; dof];
         let mut diag = vec![ridge2; dof];
@@ -196,6 +180,29 @@ fn invalid(constraint: String, reason: &str) -> CoreError {
 }
 
 impl SparseProblem {
+    /// CSC, with the entries of each column in ascending row order.
+    fn compressed_columns(&self) -> (Vec<usize>, Vec<u32>, Vec<f64>) {
+        let mut col_ptr = vec![0; self.dof + 1];
+        for &c in &self.cols {
+            col_ptr[c as usize + 1] += 1;
+        }
+        for c in 0..self.dof {
+            col_ptr[c + 1] += col_ptr[c];
+        }
+        let mut fill = col_ptr.clone();
+        let mut row_idx = vec![0; self.cols.len()];
+        let mut values = vec![0.0; self.cols.len()];
+        for r in 0..self.n_rows() {
+            for k in self.row_ptr[r]..self.row_ptr[r + 1] {
+                let c = self.cols[k] as usize;
+                row_idx[fill[c]] = r as u32;
+                values[fill[c]] = self.coefs[k];
+                fill[c] += 1;
+            }
+        }
+        (col_ptr, row_idx, values)
+    }
+
     /// Make an empty problem with `dof` unknowns. The default ridge factor is 1e-8.
     pub fn new(dof: usize) -> Result<SparseProblem, CoreError> {
         if dof == 0 {

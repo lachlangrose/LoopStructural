@@ -307,7 +307,6 @@ name = "loop-model-core-py"
 version = "0.1.0"
 dependencies = [
  "loop-common-core",
- "loop-interpolation-core",
  "loop-model-core",
  "numpy",
  "pyo3",

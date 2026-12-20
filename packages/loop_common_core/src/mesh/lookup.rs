@@ -6,6 +6,10 @@ use super::{BARY_TOL, Located, Location, NO_ELEMENT, NO_NEIGHBOUR, Obb, TetraSup
 const CHUNK: usize = 4096;
 /// The largest number of cells along one axis.
 const MAX_CELLS_AXIS: usize = 2048;
+/// The largest mean number of table entries of one element. Grid meshes give 8 to 340 entries,
+/// and the largest values are for cells with an aspect ratio of 1000. Only elements that are
+/// large compared with their number reach the limit. Then the table gets larger cells.
+const MAX_ENTRIES_PER_ELEMENT: usize = 512;
 
 /// The lookup table of a mesh. It is a table of cells with the element list of each cell.
 #[derive(Debug, Clone)]
@@ -241,34 +245,8 @@ impl Lookup {
             }
         }
         let pad = 1e-8 * lmax;
-        // Cell counts.
-        let cap = 64.max(4 * n_elements);
-        let mut h = (volume(&obb) / n_elements as f64).cbrt();
-        let mut nc = [1usize; 3];
-        if h > 0.0 && h.is_finite() {
-            loop {
-                nc = obb.extent.map(|x| {
-                    if x > 0.0 {
-                        (x / h).ceil().clamp(1.0, MAX_CELLS_AXIS as f64) as usize
-                    } else {
-                        1
-                    }
-                });
-                if nc[0] * nc[1] * nc[2] <= cap {
-                    break;
-                }
-                h *= 1.26;
-            }
-        }
-        let inv_h: [f64; 3] = std::array::from_fn(|d| {
-            if obb.extent[d] > 0.0 {
-                nc[d] as f64 / obb.extent[d]
-            } else {
-                0.0
-            }
-        });
-        // The cell range of each element.
-        let range = |c: &[u32; 4]| {
+        // The cell range of each element in a table of `nc` cells.
+        let range = |c: &[u32; 4], nc: [usize; 3], inv_h: [f64; 3]| {
             let mut lo = [f64::INFINITY; 3];
             let mut hi = [f64::NEG_INFINITY; 3];
             for &n in c {
@@ -283,12 +261,55 @@ impl Lookup {
             let b: [usize; 3] = std::array::from_fn(|d| cell_of(hi[d] + pad, inv_h[d], nc[d]));
             (a, b)
         };
+        // Cell counts. Larger cells give a smaller table. They do not change the element that a
+        // query finds: each cell has all elements whose box can hold its points, in index order.
+        let cap = 64.max(4 * n_elements);
+        // The prefix sums of the table are `u32`. With 1 cell, there is 1 entry for each element.
+        let max_entries = n_elements
+            .saturating_mul(MAX_ENTRIES_PER_ELEMENT)
+            .min(u32::MAX as usize);
+        let mut h = (volume(&obb) / n_elements as f64).cbrt();
+        let mut nc = [1usize; 3];
+        let mut inv_h: [f64; 3];
+        loop {
+            let usable = h > 0.0 && h.is_finite();
+            if usable {
+                nc = obb.extent.map(|x| {
+                    if x > 0.0 {
+                        (x / h).ceil().clamp(1.0, MAX_CELLS_AXIS as f64) as usize
+                    } else {
+                        1
+                    }
+                });
+            }
+            inv_h = std::array::from_fn(|d| {
+                if obb.extent[d] > 0.0 {
+                    nc[d] as f64 / obb.extent[d]
+                } else {
+                    0.0
+                }
+            });
+            let n_cells = nc[0] * nc[1] * nc[2];
+            if !usable || n_cells == 1 {
+                break;
+            }
+            if n_cells <= cap {
+                let entries = corners.iter().fold(0usize, |sum, c| {
+                    let (a, b) = range(c, nc, inv_h);
+                    sum.saturating_add((0..3).map(|d| b[d] - a[d] + 1).product())
+                });
+                if entries <= max_entries {
+                    break;
+                }
+            }
+            h *= 1.26;
+        }
         let n_cells = nc[0] * nc[1] * nc[2];
         let index = |i: usize, j: usize, k: usize| (k * nc[1] + j) * nc[0] + i;
         // Pass 1: count.
         let mut starts = vec![0u32; n_cells + 1];
         for c in &corners {
-            let (a, b) = range(c);
+            let (a, b) = range(c, nc, inv_h);
             for k in a[2]..=b[2] {
                 for j in a[1]..=b[1] {
                     for i in a[0]..=b[0] {
@@ -304,7 +325,7 @@ impl Lookup {
         let mut items = vec![0u32; starts[n_cells] as usize];
         let mut next: Vec<u32> = starts[..n_cells].to_vec();
         for (e, c) in corners.iter().enumerate() {
-            let (a, b) = range(c);
+            let (a, b) = range(c, nc, inv_h);
             for k in a[2]..=b[2] {
                 for j in a[1]..=b[1] {
                     for i in a[0]..=b[0] {
@@ -431,5 +452,53 @@ impl TetraSupport {
     pub fn locate_brute_force(&self, p: [f64; 3]) -> Option<Location> {
         let p = self.local_point(p)?;
         self.first_holding(p, 0..self.n_elements())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::super::{Order, Orientation, TetraSupport};
+    use super::*;
+
+    /// Make separate thin tetrahedra on the plane x + y + z = 0. The square that holds their
+    /// first corners has the side 1.
+    fn tilted_sheet(n: usize) -> TetraSupport {
+        let r2 = 0.5_f64.sqrt();
+        let r3 = (1.0_f64 / 3.0).sqrt();
+        let r6 = (1.0_f64 / 6.0).sqrt();
+        let (u, v, w) = ([r2, -r2, 0.0], [r6, r6, -2.0 * r6], [r3; 3]);
+        let side = (n as f64).sqrt().ceil() as usize;
+        let mut nodes = Vec::with_capacity(4 * n);
+        for e in 0..n {
+            let x = (e % side) as f64 / side as f64;
+            let y = (e / side) as f64 / side as f64;
+            for [a, b, c] in [
+                [0.0, 0.0, 0.0],
+                [0.12, 0.0, 0.0],
+                [0.0, 0.12, 0.0],
+                [0.0, 0.0, 1e-6],
+            ] {
+                nodes.push(std::array::from_fn(|k| {
+                    (x + a) * u[k] + (y + b) * v[k] + c * w[k]
+                }));
+            }
+        }
+        let elements = (0..4 * n as u32).collect();
+        TetraSupport::new(Order::P1, nodes, elements, None, Orientation::Any, None).expect("mesh")
+    }
+
+    #[test]
+    fn the_table_of_a_tilted_thin_mesh_is_bounded() {
+        let n = 40_000;
+        let mesh = tilted_sheet(n);
+        let entries = mesh.lookup.items.len();
+        assert!(entries <= MAX_ENTRIES_PER_ELEMENT * n, "{entries} entries");
+        // Larger cells do not change the element that is found.
+        for e in (0..n).step_by(97) {
+            let p = mesh.barycentre(e);
+            let found = mesh.locate(p).expect("locate").element;
+            let expected = mesh.locate_brute_force(p).expect("brute force").element;
+            assert_eq!(found, expected, "element {e}");
+        }
     }
 }

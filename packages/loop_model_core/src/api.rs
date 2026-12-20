@@ -1,7 +1,7 @@
-//! The API of the model crate: the `Engine` and its traits.
+//! The API of the model crate: the `Model` and its traits.
 
 use crate::error::ModelError;
-use crate::model::Model;
+use crate::model::ModelSnapshot;
 use crate::model::build::Job;
 use loop_common_core::report::SolveReport;
 
@@ -14,7 +14,7 @@ pub trait FeatureCallback: Send + Sync {
 /// A source of build jobs for the stale features.
 pub trait JobSource: Send + Sync {
     /// Return the build job of one stale feature.
-    fn job(&self, feature: &str, model: &Model) -> Result<Job, ModelError>;
+    fn job(&self, feature: &str, model: &ModelSnapshot) -> Result<Job, ModelError>;
 }
 
 /// Options for the load of a model.
@@ -42,10 +42,16 @@ pub struct UpdateReport {
     pub built: Vec<String>,
     /// The solve reports of the built features.
     pub reports: Vec<SolveReport>,
+    /// The events of the recipe that the update cannot build.
+    pub not_built_events: Vec<String>,
+    /// The features that the update did not build because a relationship blocks them.
+    pub blocked: Vec<String>,
+    /// For each feature with excluded data rows, its name and the number of these rows.
+    pub excluded_rows: Vec<(String, usize)>,
 }
 
 #[cfg(feature = "recipe")]
-pub use engine::Engine;
+pub use engine::Model;
 
 #[cfg(feature = "recipe")]
 mod engine {
@@ -53,22 +59,41 @@ mod engine {
     use crate::definition::Definition;
     use crate::edit::Edit;
     use crate::error::ModelError;
-    use crate::impact::Impact;
+    use crate::fields_file::{FieldGrid, FieldSupport, SolvedField, write_solved_fields};
+    use crate::groups::column_groups;
+    use crate::impact::{Effect, Impact};
+    use crate::instructions::{blocked_foliations, make_job};
     use crate::load::{empty_model, model_from_fields, recipe_digest};
-    use crate::model::Model;
+    use crate::mesh::field::SupportField;
+    use crate::mesh::search::Search;
+    use crate::model::ModelSnapshot;
     use crate::model::build::{Job, Target};
     use crate::recipe::{self, Feature, Recipe};
+    use crate::relations::EventKind;
+    use loop_common_core::bbox::BoundingBox;
     use loop_common_core::factory::MethodFactory;
+    use loop_common_core::mesh::{NO_NEIGHBOUR, Order, TetraSupport};
     use loop_common_core::report::SolveReport;
-    use std::collections::{HashMap, HashSet};
+    use std::collections::{BTreeSet, HashMap, HashSet};
+    use std::hash::{BuildHasher, RandomState};
     use std::sync::Arc;
 
-    /// A model with its recipe. It owns all its data and shares nothing with other engines.
-    pub struct Engine {
+    /// The state of the last successful update. A failed update goes back to it.
+    struct Committed {
+        definition: Definition,
+        /// The names of the recipe features, in build order.
+        order: Vec<String>,
+        indices: HashMap<String, usize>,
+        /// `mark_changed` and `add_external_feature` also write here, so an undo keeps them.
+        revisions: HashMap<String, u64>,
+    }
+
+    /// A model with its recipe. It owns all its data and shares nothing with other models.
+    pub struct Model {
         /// The recipe and its data.
         definition: Definition,
         /// The last good snapshot.
-        model: Arc<Model>,
+        snapshot: Arc<ModelSnapshot>,
         /// The revision of each feature. `mark_changed` increases it.
         revisions: HashMap<String, u64>,
         factory: Arc<dyn MethodFactory>,
@@ -82,10 +107,18 @@ mod engine {
         needs: HashMap<String, Vec<String>>,
         /// The names of the stale features.
         stale: HashSet<String>,
-        /// The index in `Model::features` of each built feature.
+        /// The index in `ModelSnapshot::features` of each built feature.
         indices: HashMap<String, usize>,
+        /// The state of the last successful update. At load, the loaded state.
+        committed: Committed,
+        /// The names that pending edits newly put into `stale`.
+        edited: BTreeSet<String>,
+        /// The stale marks of the features that pending edits removed.
+        removed_marks: BTreeSet<String>,
+        /// The names that `mark_changed` got after the last successful update.
+        marked: BTreeSet<String>,
         threads: usize,
-        /// The thread pools of this engine. No other engine uses them.
+        /// The thread pools of this model. No other model uses them.
         #[cfg(feature = "parallel")]
         pools: crate::fault::pool::PoolSet,
     }
@@ -117,6 +150,126 @@ mod engine {
             .collect()
     }
 
+    /// Return the names of the events that are not foliations. The model cannot build them.
+    fn unsupported_events(def: &Definition) -> Vec<String> {
+        let mut names: Vec<String> = Vec::new();
+        for event in def.events() {
+            if event.kind != EventKind::Foliation && !names.contains(&event.name) {
+                names.push(event.name);
+            }
+        }
+        names
+    }
+
+    /// Return the names of the foliations of the definition.
+    fn foliations(def: &Definition) -> HashSet<String> {
+        def.events()
+            .into_iter()
+            .filter(|e| e.kind == EventKind::Foliation)
+            .map(|e| e.name)
+            .collect()
+    }
+
+    /// Return the JSON text of a P2 support, with the keys of the Python `to_dict`.
+    ///
+    /// The 3 grid keys are there only for a cell search. The grid of a bucket search is not
+    /// the grid of the mesh.
+    fn p2_json(support: &TetraSupport, search: &Search) -> String {
+        let n = support.n_elements();
+        let elements: Vec<&[u32]> = (0..n).map(|e| support.element(e)).collect();
+        // Python uses -1 for no neighbour.
+        let neighbour = |x| {
+            if x == NO_NEIGHBOUR { -1 } else { i64::from(x) }
+        };
+        let neighbours: Vec<[i64; 4]> = (0..n)
+            .map(|e| support.neighbours(e).map(neighbour))
+            .collect();
+        let mut out = serde_json::json!({
+            // `SupportType.P2UnstructuredTetMesh` of Python.
+            "type": 11,
+            "nodes": support.nodes(),
+            "elements": elements,
+            "neighbours": neighbours,
+        });
+        if let Search::Cells {
+            origin,
+            nsteps_cells,
+            step_vector,
+        } = search
+        {
+            out["origin"] = serde_json::json!(origin);
+            out["step_vector"] = serde_json::json!(step_vector);
+            out["nsteps_cells"] = serde_json::json!(nsteps_cells);
+        }
+        out.to_string()
+    }
+
+    /// Return a field of the snapshot as the fields file holds it.
+    ///
+    /// A linear mesh with no cell search has no grid, so the file cannot hold it.
+    fn solved_field(name: &str, field: &SupportField) -> Result<SolvedField, ModelError> {
+        // The recipe has the local frame, so the rotation of the file is the identity.
+        let grid = |origin, step_vector, nsteps| FieldGrid {
+            origin,
+            step_vector,
+            nsteps,
+            rotation_xy: [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]],
+        };
+        let (support, values) = match field {
+            SupportField::Grid(f) => {
+                let g = &f.grid;
+                let support = FieldSupport::Grid(grid(g.origin, g.step_vector, g.nsteps));
+                (support, &f.values)
+            }
+            SupportField::Tetra(f) => {
+                let support = match (f.support.order(), f.search.as_ref()) {
+                    (Order::P2, search) => FieldSupport::P2 {
+                        support_json: p2_json(&f.support, search),
+                    },
+                    (
+                        Order::P1,
+                        Search::Cells {
+                            origin,
+                            nsteps_cells,
+                            step_vector,
+                        },
+                    ) => {
+                        let nodes = nsteps_cells.map(|n| n + 1);
+                        FieldSupport::Tet(grid(*origin, *step_vector, nodes))
+                    }
+                    (Order::P1, Search::Buckets { .. }) => {
+                        return Err(ModelError::Recipe {
+                            path: name.to_string(),
+                            reason: "a linear mesh with no grid cannot be saved".to_string(),
+                        });
+                    }
+                };
+                (support, &f.values)
+            }
+        };
+        Ok(SolvedField {
+            name: name.to_string(),
+            support,
+            values: values.clone(),
+        })
+    }
+
+    /// True if the snapshot has a field in the slot.
+    fn has_field(model: &ModelSnapshot, slot: usize) -> bool {
+        matches!(model.features.get(slot), Some(Some(_)))
+    }
+
+    /// Give a core error or a data error the name of its feature. Other errors do not change.
+    fn name_feature(error: ModelError, feature: &str) -> ModelError {
+        match error {
+            ModelError::Core(_) | ModelError::Data { .. } => ModelError::Instructions {
+                feature: feature.to_string(),
+                reason: error.to_string(),
+            },
+            other => other,
+        }
+    }
+
     /// Make the error for a feature that has no field in the snapshot.
     fn not_built(name: &str) -> ModelError {
         ModelError::Recipe {
@@ -125,25 +278,25 @@ mod engine {
         }
     }
 
-    impl Engine {
-        /// Make an engine from a recipe file. A `.json` suffix means JSON, any other suffix YAML.
+    impl Model {
+        /// Make a model from a recipe file. A `.json` suffix means JSON, any other suffix YAML.
         ///
         /// With the option `solved_fields`, and if the file `<stem>.fields.npz` is next to the
-        /// recipe, the engine reads the solved fields and makes the snapshot from them. It
+        /// recipe, the model reads the solved fields and makes the snapshot from them. It
         /// builds nothing. The features that the file cannot give (folds, cuts, regions,
         /// cubic profiles with constraints, features that need a solve) stay stale.
         pub fn from_recipe_file(
             path: &std::path::Path,
             factory: Arc<dyn MethodFactory>,
             opts: LoadOptions,
-        ) -> Result<Engine, ModelError> {
+        ) -> Result<Model, ModelError> {
             let text = std::fs::read_to_string(path).map_err(|e| ModelError::Recipe {
                 path: path.display().to_string(),
                 reason: format!("the file cannot be read: {e}"),
             })?;
             let json = path.extension().and_then(|e| e.to_str()) == Some("json");
             let mut engine =
-                Engine::from_recipe_str(&text, json, path.parent(), factory, opts.clone())?;
+                Model::from_recipe_str(&text, json, path.parent(), factory, opts.clone())?;
             let stem = path.file_stem().and_then(|s| s.to_str()).unwrap_or("");
             let fields_path = path.with_file_name(format!("{stem}.fields.npz"));
             if opts.solved_fields && fields_path.exists() {
@@ -151,32 +304,43 @@ mod engine {
                 let fields = crate::fields_file::load_solved_fields(&fields_path, &digest)?;
                 let loaded = model_from_fields(engine.recipe(), &engine.order, &fields)?;
                 engine.stale.retain(|n| !loaded.indices.contains_key(n));
-                engine.model = Arc::new(loaded.model);
+                engine.snapshot = Arc::new(loaded.model);
+                engine.committed.indices = loaded.indices.clone();
                 engine.indices = loaded.indices;
             }
             Ok(engine)
         }
 
-        /// Make an engine from recipe text. `base` is the folder for relative paths.
+        /// Make a model from recipe text. `base` is the folder for relative paths.
         ///
-        /// The engine reads all data. An absent or bad data file is an error.
+        /// The model reads all data. An absent or bad data file is an error.
         pub fn from_recipe_str(
             text: &str,
             json: bool,
             base: Option<&std::path::Path>,
             factory: Arc<dyn MethodFactory>,
             opts: LoadOptions,
-        ) -> Result<Engine, ModelError> {
+        ) -> Result<Model, ModelError> {
             let recipe = recipe::parse(text, json)?;
             let order = recipe.build_order()?;
             let needs = recipe_needs(&recipe);
             let model = Arc::new(empty_model(&recipe)?);
             let definition = Definition::load(recipe, base)?;
-            Ok(Engine {
+            let revisions: HashMap<String, u64> = order.iter().map(|n| (n.clone(), 0)).collect();
+            Ok(Model {
                 stale: order.iter().cloned().collect(),
-                revisions: order.iter().map(|n| (n.clone(), 0)).collect(),
+                committed: Committed {
+                    definition: definition.clone(),
+                    order: order.clone(),
+                    indices: HashMap::new(),
+                    revisions: revisions.clone(),
+                },
+                edited: BTreeSet::new(),
+                removed_marks: BTreeSet::new(),
+                marked: BTreeSet::new(),
+                revisions,
                 definition,
-                model,
+                snapshot: model,
                 factory,
                 callback: None,
                 job_source: None,
@@ -202,13 +366,19 @@ mod engine {
 
         /// Add a feature that the caller defines (for example in Python). It is not in the recipe.
         /// It depends on the named features, joins the stale set, and the callback evaluates it.
-        /// A name that is in use gives `Recipe`. An unknown dependency gives `UnknownFeature`.
+        /// A name that is in use gives `Recipe`. A feature that a pending edit removed keeps
+        /// its name in use until `update` succeeds. An unknown dependency gives
+        /// `UnknownFeature`.
+        ///
+        /// A failed `update` keeps the external feature. It removes only the dependencies on
+        /// the features that the undo removes.
         pub fn add_external_feature(
             &mut self,
             name: &str,
             depends_on: &[&str],
         ) -> Result<(), ModelError> {
-            if self.order.iter().any(|n| n == name) {
+            let in_use = |order: &[String]| order.iter().any(|n| n == name);
+            if in_use(&self.order) || in_use(&self.committed.order) {
                 return Err(ModelError::Recipe {
                     path: name.to_string(),
                     reason: "the feature name is already in use".to_string(),
@@ -227,11 +397,12 @@ mod engine {
             self.externals.push((name.to_string(), deps));
             self.order.push(name.to_string());
             self.revisions.insert(name.to_string(), 0);
+            self.committed.revisions.insert(name.to_string(), 0);
             self.stale.insert(name.to_string());
             Ok(())
         }
 
-        /// Return the recipe of the engine.
+        /// Return the recipe of the model.
         pub fn recipe(&self) -> &Recipe {
             self.definition.recipe()
         }
@@ -243,9 +414,11 @@ mod engine {
 
         /// Apply an edit and report the features that it affects. It builds nothing.
         ///
-        /// The features of the report, and the external features that depend on them, become
-        /// stale. The snapshot does not change. A removed feature keeps its slot in the
-        /// snapshot. On an error, the engine does not change.
+        /// With a job source, all features of the report become stale. With none, only the
+        /// features of the report that need a new solve become stale. In the two cases, the
+        /// external features that depend on a feature of the report become stale.
+        /// The snapshot does not change. A removed feature keeps its slot in the snapshot.
+        /// On an error, the model does not change.
         ///
         /// The edited definition must pass the checks of the load. The removal of a feature
         /// that an external feature depends on gives `InUse`. A new feature with the name of
@@ -286,7 +459,11 @@ mod engine {
 
             // No step after this line can fail.
             for name in &removed {
-                self.stale.remove(name);
+                // A mark that no pending edit made must come back after an undo.
+                let by_edit = self.edited.remove(name);
+                if self.stale.remove(name) && !by_edit {
+                    self.removed_marks.insert(name.clone());
+                }
                 self.indices.remove(name);
                 self.revisions.remove(name);
             }
@@ -305,7 +482,19 @@ mod engine {
                     changed.insert(name);
                 }
             }
-            self.stale.extend(changed.into_iter().map(str::to_string));
+            // With no job source, `update` builds only for a new solve.
+            if self.job_source.is_none() {
+                for (name, effect) in &impact.features {
+                    if *effect != Effect::NewSolve {
+                        changed.remove(name.as_str());
+                    }
+                }
+            }
+            for name in changed {
+                if self.stale.insert(name.to_string()) {
+                    self.edited.insert(name.to_string());
+                }
+            }
             self.definition = next;
             Ok(impact)
         }
@@ -315,14 +504,131 @@ mod engine {
             crate::save::save(&self.definition, path)
         }
 
+        /// Save the recipe, its data and the solved fields. `path` is the new recipe file.
+        ///
+        /// The solved fields file is `<stem>.fields.npz`, next to `path`. Its format is the
+        /// format of the Python package.
+        ///
+        /// All checks run before any file changes. Pending edits, or a stale foliation that is
+        /// not blocked, give `PendingEdits`. A blocked foliation gives `Blocked`. An event that
+        /// is not a foliation gives `UnsupportedEvents`.
+        ///
+        /// Then the model does `save`, which removes the old fields file, and writes the new
+        /// one. If the write of the fields fails, the definition stays saved with no fields
+        /// file.
+        pub fn save_with_fields(&self, path: &std::path::Path) -> Result<(), ModelError> {
+            let fields = self.solved_fields()?;
+            self.save(path)?;
+            let fail = |reason: String| ModelError::Recipe {
+                path: path.display().to_string(),
+                reason,
+            };
+            // The digest is of the text that the save wrote.
+            let text = std::fs::read_to_string(path)
+                .map_err(|e| fail(format!("the file cannot be read: {e}")))?;
+            let json = path.extension().and_then(|e| e.to_str()) == Some("json");
+            let digest = recipe_digest(&text, json)?;
+            let stem = path.file_stem().and_then(|s| s.to_str()).unwrap_or("");
+            let target = path.with_file_name(format!("{stem}.fields.npz"));
+            // A reader must not see an incomplete file. Each save has its own name.
+            let tag = RandomState::new().hash_one(std::process::id());
+            let temp = path.with_file_name(format!(".{stem}.fields.npz.{tag:016x}.tmp"));
+            let written = write_solved_fields(&temp, &digest, &fields).and_then(|()| {
+                std::fs::rename(&temp, &target)
+                    .map_err(|e| fail(format!("the fields file cannot be written: {e}")))
+            });
+            if written.is_err() {
+                // A temporary file that is not there is not an error.
+                let _ = std::fs::remove_file(&temp);
+            }
+            written
+        }
+
+        /// Return the solved field of each foliation, in build order. The errors are the
+        /// refusals of `save_with_fields`.
+        fn solved_fields(&self) -> Result<Vec<SolvedField>, ModelError> {
+            let foliations = foliations(&self.definition);
+            let blocked = blocked_foliations(&self.definition);
+            let stale = |n: &String| self.stale.contains(n) && !blocked.contains(n);
+            if self.has_pending_edits() || foliations.iter().any(stale) {
+                return Err(ModelError::PendingEdits);
+            }
+            if !blocked.is_empty() {
+                let features = self.order.iter().filter(|n| blocked.contains(*n));
+                return Err(ModelError::Blocked {
+                    features: features.cloned().collect(),
+                });
+            }
+            let events = unsupported_events(&self.definition);
+            if !events.is_empty() {
+                return Err(ModelError::UnsupportedEvents { events });
+            }
+            self.order
+                .iter()
+                .filter(|n| foliations.contains(*n))
+                .map(|name| {
+                    let slot = self.indices.get(name);
+                    let feature = slot
+                        .and_then(|&i| self.snapshot.features.get(i))
+                        .and_then(Option::as_ref)
+                        .ok_or_else(|| not_built(name))?;
+                    solved_field(name, &feature.field)
+                })
+                .collect()
+        }
+
+        /// Return the build job of a feature. It solves nothing.
+        ///
+        /// The target is the model slot of the feature. A feature with no slot gets the next
+        /// free index. A name that the recipe does not have gives `UnknownFeature`. A feature
+        /// that is not a foliation gives `UnsupportedEvents`. A blocked foliation gives
+        /// `Blocked`. A setting or data that the model cannot use gives `Instructions`.
+        pub fn instructions(&self, feature: &str) -> Result<Job, ModelError> {
+            let slot = self.indices.get(feature).copied();
+            let slot = slot.unwrap_or(self.snapshot.features.len());
+            make_job(&self.definition, feature, slot).map(|(job, _)| job)
+        }
+
+        /// Return the gradient of a feature at each world point. The result is NaN outside
+        /// the feature.
+        ///
+        /// A name that the model does not have gives `UnknownFeature`. A feature with no
+        /// field in the snapshot, and an external feature, give `Recipe`.
+        pub fn evaluate_gradients(
+            &self,
+            feature: &str,
+            points: &[[f64; 3]],
+        ) -> Result<Vec<[f64; 3]>, ModelError> {
+            if !self.order.iter().any(|n| n == feature) {
+                return Err(ModelError::UnknownFeature {
+                    name: feature.to_string(),
+                });
+            }
+            let index = *self
+                .indices
+                .get(feature)
+                .ok_or_else(|| not_built(feature))?;
+            let model = &self.snapshot;
+            let threads = self.threads;
+            // The largest side of the box. Only a feature with faults uses this scale.
+            let (low, high) = (model.bounds.origin, model.bounds.maximum);
+            let scale = (0..3).fold(0.0, |s: f64, k| s.max(high[k] - low[k]));
+            self.run(|| model.feature_gradients(index, points, scale, threads))
+                .map(|(gradients, _)| gradients)
+                .map_err(|reason| ModelError::Recipe {
+                    path: feature.to_string(),
+                    reason,
+                })
+        }
+
         /// Return the revision of a feature. It grows with each `mark_changed` of the feature.
         pub fn revision(&self, feature: &str) -> Option<u64> {
             self.revisions.get(feature).copied()
         }
 
         /// Return the current snapshot of the model.
-        pub fn model(&self) -> &Model {
-            &self.model
+        pub fn snapshot(&self) -> &ModelSnapshot {
+            &self.snapshot
         }
 
         /// Return the names of the stale features, in build order.
@@ -338,43 +644,105 @@ mod engine {
         /// The dependents are found over all relation edges, also over the transitive ones.
         ///
         /// A stale feature that was built gives the values of the last good snapshot, until `update` succeeds.
+        /// A mark stays after a failed `update`.
         pub fn mark_changed(&mut self, feature: &str) -> Result<(), ModelError> {
             if !self.order.iter().any(|n| n == feature) {
                 return Err(ModelError::UnknownFeature {
                     name: feature.to_string(),
                 });
             }
-            if let Some(r) = self.revisions.get_mut(feature) {
-                *r += 1;
+            for revisions in [&mut self.revisions, &mut self.committed.revisions] {
+                if let Some(r) = revisions.get_mut(feature) {
+                    *r += 1;
+                }
             }
-            let mut marked: HashSet<&str> = HashSet::from([feature]);
+            self.marked.insert(feature.to_string());
+            let names = self.with_dependents([feature]);
+            for name in &names {
+                self.edited.remove(name);
+            }
+            self.stale.extend(names);
+            Ok(())
+        }
+
+        /// Return the roots and all features that depend on them, over all relation edges.
+        fn with_dependents<'a>(&'a self, roots: impl IntoIterator<Item = &'a str>) -> Vec<String> {
+            let mut found: HashSet<&str> = roots.into_iter().collect();
             loop {
                 let more: Vec<&str> = self
                     .order
                     .iter()
-                    .filter(|n| !marked.contains(n.as_str()))
+                    .filter(|n| !found.contains(n.as_str()))
                     .filter(|n| {
                         self.needs
                             .get(*n)
-                            .is_some_and(|d| d.iter().any(|x| marked.contains(x.as_str())))
+                            .is_some_and(|d| d.iter().any(|x| found.contains(x.as_str())))
                     })
                     .map(String::as_str)
                     .collect();
                 if more.is_empty() {
                     break;
                 }
-                marked.extend(more);
+                found.extend(more);
             }
-            let names: Vec<String> = marked.into_iter().map(str::to_string).collect();
-            self.stale.extend(names);
-            Ok(())
+            found.into_iter().map(str::to_string).collect()
         }
 
         fn is_external(&self, name: &str) -> bool {
             self.externals.iter().any(|(n, _)| n == name)
         }
 
-        /// Run `f` in the thread pool of this engine, if the feature `parallel` is on.
+        /// True if the definition is not the definition of the last successful update.
+        fn has_pending_edits(&self) -> bool {
+            let (now, last) = (&self.definition, &self.committed.definition);
+            // A NaN in the recipe is not equal to itself. Its debug text is equal.
+            now != last
+                && (now.tables != last.tables
+                    || format!("{:?}", now.recipe) != format!("{:?}", last.recipe))
+        }
+
+        /// Keep the present state as the state of the last successful update.
+        fn commit(&mut self) {
+            let recipe_features = self.order.len() - self.externals.len();
+            self.committed = Committed {
+                definition: self.definition.clone(),
+                order: self.order[..recipe_features].to_vec(),
+                indices: self.indices.clone(),
+                revisions: self.revisions.clone(),
+            };
+            self.edited.clear();
+            self.removed_marks.clear();
+            self.marked.clear();
+        }
+
+        /// Go back to the state of the last successful update. With no pending edit, this
+        /// changes nothing. The snapshot, the marks of `mark_changed` and the external
+        /// features stay.
+        fn undo(&mut self) {
+            self.definition = self.committed.definition.clone();
+            self.indices = self.committed.indices.clone();
+            self.revisions = self.committed.revisions.clone();
+            self.order = self.committed.order.clone();
+            self.order
+                .extend(self.externals.iter().map(|(n, _)| n.clone()));
+            // An external feature can depend on a feature that only a pending edit added.
+            for (_, deps) in &mut self.externals {
+                deps.retain(|d| self.order.contains(d));
+            }
+            self.needs = recipe_needs(self.definition.recipe());
+            self.needs.extend(self.externals.iter().cloned());
+            for name in std::mem::take(&mut self.edited) {
+                self.stale.remove(&name);
+            }
+            self.stale.extend(std::mem::take(&mut self.removed_marks));
+            self.stale.retain(|n| self.order.contains(n));
+            // `mark_changed` used the pending graph. The restored graph can have more dependents.
+            let roots = self.marked.iter().filter(|n| self.order.contains(n));
+            let names = self.with_dependents(roots.map(String::as_str));
+            self.stale.extend(names);
+        }
+
+        /// Run `f` in the thread pool of this model, if the feature `parallel` is on.
         fn run<R: Send>(&self, f: impl FnOnce() -> R + Send) -> R {
             #[cfg(feature = "parallel")]
             return self.pools.install(self.threads, f);
@@ -382,45 +750,106 @@ mod engine {
             f()
         }
 
-        /// Build only the stale features. On an error, the last good snapshot stays.
+        /// Build the features that need a build.
+        ///
+        /// On an error, the last good snapshot stays and all pending edits are undone: the
+        /// definition is again the definition of the last successful update.
+        ///
+        /// With a job source, the model builds the stale features with its jobs.
+        ///
+        /// With no job source, the model makes the jobs from the definition. It builds each
+        /// foliation that is not blocked and that is stale or has no field. It removes the
+        /// field of each blocked or removed feature, and makes the bounds and the
+        /// stratigraphic groups again. Other recipe features stay stale. A solve that does
+        /// not converge gives `NoConvergence`.
         pub fn update(&mut self) -> Result<UpdateReport, ModelError> {
-            let stale = self.stale();
-            for name in &stale {
-                if self.is_external(name) {
-                    if self.callback.is_none() {
-                        return Err(ModelError::NoCallback {
-                            feature: name.clone(),
-                        });
-                    }
-                } else if self.job_source.is_none() {
-                    return Err(ModelError::NoJobSource {
-                        feature: name.clone(),
-                    });
-                }
+            let result = self.build();
+            match result {
+                Ok(_) => self.commit(),
+                Err(_) => self.undo(),
             }
+            result
+        }
+
+        /// The build of `update`. It changes the model only if it succeeds.
+        fn build(&mut self) -> Result<UpdateReport, ModelError> {
+            let stale = self.stale();
+            if let Some(name) = stale.iter().find(|n| self.is_external(n))
+                && self.callback.is_none()
+            {
+                return Err(ModelError::NoCallback {
+                    feature: name.clone(),
+                });
+            }
+            let mut report = UpdateReport {
+                built: Vec::new(),
+                reports: Vec::new(),
+                not_built_events: Vec::new(),
+                blocked: Vec::new(),
+                excluded_rows: Vec::new(),
+            };
             let mut jobs: Vec<Job> = Vec::new();
-            let mut built: Vec<String> = Vec::new();
+            let mut indices = self.indices.clone();
+            // The blocked foliations. With a job source, the model does not use this rule.
+            let mut blocked = BTreeSet::new();
             if let Some(js) = &self.job_source {
                 for name in stale.iter().filter(|n| !self.is_external(n)) {
-                    jobs.push(js.job(name, &self.model)?);
-                    built.push(name.clone());
+                    let job = js
+                        .job(name, &self.snapshot)
+                        .map_err(|e| name_feature(e, name))?;
+                    if let Target::Feature(i) = job.target {
+                        indices.insert(name.clone(), i);
+                    }
+                    jobs.push(job);
+                    report.built.push(name.clone());
+                }
+            } else {
+                report.not_built_events = unsupported_events(&self.definition);
+                blocked = blocked_foliations(&self.definition);
+                let foliations = foliations(&self.definition);
+                // The build accepts new slots only in sequence from the end of the list.
+                let mut next = self.snapshot.features.len();
+                for name in self.order.iter().filter(|n| foliations.contains(*n)) {
+                    if blocked.contains(name) {
+                        report.blocked.push(name.clone());
+                        continue;
+                    }
+                    let slot = indices.get(name).copied();
+                    let built = slot.is_some_and(|i| has_field(&self.snapshot, i));
+                    if built && !self.stale.contains(name) {
+                        continue;
+                    }
+                    let slot = slot.unwrap_or_else(|| {
+                        next += 1;
+                        next - 1
+                    });
+                    let (job, excluded) = make_job(&self.definition, name, slot)
+                        .map_err(|e| name_feature(e, name))?;
+                    if excluded > 0 {
+                        report.excluded_rows.push((name.clone(), excluded));
+                    }
+                    indices.insert(name.clone(), slot);
+                    jobs.push(job);
+                    report.built.push(name.clone());
                 }
             }
-            let mut indices = self.indices.clone();
-            for (name, job) in built.iter().zip(&jobs) {
-                if let Target::Feature(i) = job.target {
-                    indices.insert(name.clone(), i);
-                }
-            }
-            let mut reports = Vec::new();
-            let mut snapshot = self.model.clone();
-            if !jobs.is_empty() {
-                let old = self.model.clone();
+            let mut model = if jobs.is_empty() {
+                ModelSnapshot::clone(&self.snapshot)
+            } else {
+                let old = self.snapshot.clone();
                 let factory = self.factory.clone();
                 let threads = self.threads;
                 let (model, build) =
                     self.run(move || old.build_features(jobs, Vec::new(), threads, factory))?;
-                reports = build
+                // `build_features` only warns. The jobs of a job source keep that rule.
+                if self.job_source.is_none()
+                    && let Some(r) = build.iter().find(|r| !r.converged)
+                {
+                    return Err(ModelError::NoConvergence {
+                        feature: r.name.clone(),
+                    });
+                }
+                report.reports = build
                     .into_iter()
                     .map(|r| SolveReport {
                         converged: r.converged,
@@ -432,12 +861,42 @@ mod engine {
                         dropped: Vec::new(),
                     })
                     .collect();
-                snapshot = Arc::new(model);
+                model
+            };
+            if self.job_source.is_none() {
+                // A blocked or removed feature has no field.
+                let used: HashSet<usize> = indices
+                    .iter()
+                    .filter(|(name, _)| !blocked.contains(*name))
+                    .map(|(_, &i)| i)
+                    .collect();
+                for (i, slot) in model.features.iter_mut().enumerate() {
+                    if !used.contains(&i) {
+                        *slot = None;
+                    }
+                }
+                let bbox = &self.recipe().model.bounding_box;
+                model.bounds = BoundingBox::new(bbox.origin, bbox.maximum)?;
+                // A group takes only a feature that has a field.
+                let mut fields = indices.clone();
+                fields.retain(|_, i| has_field(&model, *i));
+                model.groups = Arc::new(column_groups(self.recipe(), &fields)?);
             }
-            self.model = snapshot;
+            // No step after this line can fail.
+            if self.job_source.is_some() {
+                self.stale.clear();
+            } else {
+                for name in &report.built {
+                    self.stale.remove(name);
+                }
+                // The callback evaluates an external feature. It needs no build.
+                for (name, _) in &self.externals {
+                    self.stale.remove(name);
+                }
+            }
+            self.snapshot = Arc::new(model);
             self.indices = indices;
-            self.stale.clear();
-            Ok(UpdateReport { built, reports })
+            Ok(report)
         }
 
         /// Evaluate a feature at 3n world values. The result is NaN outside the feature.
@@ -476,7 +935,7 @@ mod engine {
             }
             let index = *self.indices.get(name).ok_or_else(|| not_built(name))?;
             let pts = to_points(points, name)?;
-            let model = &self.model;
+            let model = &self.snapshot;
             let threads = self.threads;
             self.run(|| model.feature_values(index, &pts, threads))
                 .map_err(|reason| ModelError::Recipe {
@@ -486,9 +945,18 @@ mod engine {
         }
 
         /// Return the unit id for each of 3n world values.
+        ///
+        /// With no job source, a definition that has events that are not foliations gives
+        /// `UnsupportedEvents`.
         pub fn evaluate_ids(&self, points: &[f64]) -> Result<Vec<i64>, ModelError> {
+            if self.job_source.is_none() {
+                let events = unsupported_events(&self.definition);
+                if !events.is_empty() {
+                    return Err(ModelError::UnsupportedEvents { events });
+                }
+            }
             let pts = to_points(points, "points")?;
-            let model = &self.model;
+            let model = &self.snapshot;
             let threads = self.threads;
             self.run(|| model.model_ids(&pts, threads))
                 .map_err(|reason| ModelError::Recipe {

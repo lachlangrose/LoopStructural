@@ -14,7 +14,7 @@ use std::sync::Arc;
 
 /// One snapshot of a model. It is read only after it is made.
 #[derive(Debug, Clone)]
-pub struct Model {
+pub struct ModelSnapshot {
     /// All supported faults of the model; a fault index is its index here.
     pub chain: FaultChain,
     /// One entry for each model feature index; None: not supported (Python evaluates it).

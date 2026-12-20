@@ -40,7 +40,7 @@ fn the_example_digest_equals_the_digest_in_its_fields_file() {
 
 #[test]
 fn the_loaded_example_gives_the_values_of_the_python_model() {
-    use loop_model_core::api::{Engine, LoadOptions};
+    use loop_model_core::api::{LoadOptions, Model};
     use std::sync::Arc;
     struct NoMethod;
     impl loop_common_core::factory::MethodFactory for NoMethod {
@@ -77,7 +77,7 @@ fn the_loaded_example_gives_the_values_of_the_python_model() {
         .iter()
         .map(|v| v.as_f64().expect("number"))
         .collect();
-    let engine = Engine::from_recipe_file(
+    let engine = Model::from_recipe_file(
         &data().join("example.recipe.yaml"),
         Arc::new(NoMethod),
         LoadOptions::default(),

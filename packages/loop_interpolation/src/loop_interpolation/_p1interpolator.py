@@ -204,6 +204,8 @@ class P1Interpolator(DiscreteInterpolator):
 
         self.use_regularisation_weight_scale = kwargs.get("use_regularisation_weight_scale", False)
         self.regularisation_weight_sigma = kwargs.get("regularisation_weight_sigma", None)
+        if self.solver == "native":
+            return self._finish_native_setup()
         if self.use_regularisation_weight_scale:
             self._update_regularisation_scale_from_norm_constraints()
 
@@ -241,6 +243,7 @@ class P1Interpolator(DiscreteInterpolator):
             lower_bound=kwargs.get("inequality_pair_lower_bound", -np.inf),
         )
         self._warn_ignored_data(("interface",))
+        self._setup_constraint_names = frozenset(self.constraints)
         return self.finalize_setup_diagnostics_report()
 
     def add_gradient_orthogonal_constraints(
@@ -267,6 +270,8 @@ class P1Interpolator(DiscreteInterpolator):
         -------
 
         """
+        if self._record_native_orthogonal(name, points, vectors, w, b):
+            return
         if points.shape[0] > 0:
             grad, elements, inside = self.support.evaluate_shape_derivatives(
                 points[:, : self.dimensions]

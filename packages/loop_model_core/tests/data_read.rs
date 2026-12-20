@@ -8,7 +8,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use common::{TestFactory, recipe_text_raw};
-use loop_model_core::api::{Engine, LoadOptions};
+use loop_model_core::api::{LoadOptions, Model};
 use loop_model_core::data::{CellValue, DataTarget, RawColumn, RawTable};
 use loop_model_core::error::ModelError;
 
@@ -75,16 +75,16 @@ fn options() -> LoadOptions {
     }
 }
 
-fn load_str(text: &str, json: bool, base: Option<&Path>) -> Result<Engine, ModelError> {
-    Engine::from_recipe_str(text, json, base, Arc::new(TestFactory), options())
+fn load_str(text: &str, json: bool, base: Option<&Path>) -> Result<Model, ModelError> {
+    Model::from_recipe_str(text, json, base, Arc::new(TestFactory), options())
 }
 
-fn load_file(path: &Path) -> Result<Engine, ModelError> {
-    Engine::from_recipe_file(path, Arc::new(TestFactory), options())
+fn load_file(path: &Path) -> Result<Model, ModelError> {
+    Model::from_recipe_file(path, Arc::new(TestFactory), options())
 }
 
 /// Write `csv` as `data.csv` and a recipe with one foliation "a" that uses it. Load the recipe.
-fn load_csv(name: &str, csv: &str) -> Result<Engine, ModelError> {
+fn load_csv(name: &str, csv: &str) -> Result<Model, ModelError> {
     let dir = folder(name);
     std::fs::write(dir.join("data.csv"), csv).expect("write CSV");
     let text = recipe(&reference("data.csv"), &[foliation("a", None)]);
@@ -93,7 +93,7 @@ fn load_csv(name: &str, csv: &str) -> Result<Engine, ModelError> {
     load_file(&path)
 }
 
-fn model_table(engine: &Engine) -> &RawTable {
+fn model_table(engine: &Model) -> &RawTable {
     engine
         .definition()
         .raw_data(&DataTarget::Model)
@@ -119,7 +119,7 @@ fn texts(values: &[&str]) -> RawColumn {
 }
 
 /// The file, line and column of a data error.
-fn data_error(result: Result<Engine, ModelError>) -> (String, u64, String) {
+fn data_error(result: Result<Model, ModelError>) -> (String, u64, String) {
     match result {
         Err(ModelError::Data {
             file, line, column, ..

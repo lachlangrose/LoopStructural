@@ -8,7 +8,7 @@ use crate::model::constraints::{
 use crate::model::fold::FoldSpec;
 use crate::model::mesh_extra::MeshExtra;
 use crate::model::restore_data::restore_data;
-use crate::model::{Feature, Model};
+use crate::model::{Feature, ModelSnapshot};
 use loop_common_core::error::CoreError;
 use loop_common_core::evaluate::VectorEvaluator;
 use loop_common_core::factory::{MethodFactory, SupportSpec};
@@ -29,7 +29,7 @@ const GRID_METHOD: &str = "fdi";
 /// What a job builds.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Target {
-    /// A model feature (`Model.features` index).
+    /// A model feature (`ModelSnapshot.features` index).
     Feature(usize),
     /// One frame coordinate (0, 1 or 2) of a fault (chain index).
     FaultMember { fault: usize, coordinate: usize },
@@ -525,7 +525,7 @@ fn dependencies(jobs: &[Job], j: usize) -> BTreeSet<usize> {
         .collect()
 }
 
-impl Model {
+impl ModelSnapshot {
     /// Check the jobs and the fault shells against this model (D6 step 1).
     fn check_jobs(&self, jobs: &[Job], faults: &[FaultShell]) -> Result<(), NativeBuildError> {
         let invalid = |job: &str, reason: String| NativeBuildError::Invalid {
@@ -646,7 +646,7 @@ impl Model {
     /// Build one mesh job on the work copy with the method "pli" or "p2" of `factory`.
     fn build_mesh_job(
         &self,
-        work: &mut Model,
+        work: &mut ModelSnapshot,
         job: &Job,
         mesh: &MeshJob,
         threads: usize,
@@ -786,7 +786,7 @@ impl Model {
         faults: Vec<FaultShell>,
         threads: usize,
         factory: Arc<dyn MethodFactory>,
-    ) -> Result<(Model, Vec<BuildReport>), NativeBuildError> {
+    ) -> Result<(ModelSnapshot, Vec<BuildReport>), NativeBuildError> {
         self.check_jobs(&jobs, &faults)?;
         let mut work = self.clone();
         let nf = jobs

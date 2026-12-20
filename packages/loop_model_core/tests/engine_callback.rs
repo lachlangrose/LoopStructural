@@ -1,10 +1,10 @@
-//! The callback of an `Engine` for an external feature that Python defines (FR-007, C-008).
+//! The callback of an `Model` for an external feature that Python defines (FR-007, C-008).
 #![cfg(feature = "recipe")]
 
 mod common;
 
 use common::{FlatJobs, PROBE, Spec, make_engine, recipe_text};
-use loop_model_core::api::{Engine, FeatureCallback};
+use loop_model_core::api::{FeatureCallback, Model};
 use loop_model_core::error::ModelError;
 use std::sync::Arc;
 
@@ -38,7 +38,7 @@ fn names(list: &[&str]) -> Vec<String> {
 }
 
 /// An engine with the job source, and `py` that depends on `base`.
-fn engine_with_py() -> (Engine, Arc<FlatJobs>) {
+fn engine_with_py() -> (Model, Arc<FlatJobs>) {
     let mut engine = make_engine(&recipe_text(&FEATURES), 1);
     let jobs = FlatJobs::new(&BUILT, 0.0);
     engine.set_job_source(jobs.clone());
@@ -101,7 +101,7 @@ fn no_callback_keeps_the_old_snapshot() {
     let mut engine = make_engine(&recipe_text(&FEATURES), 1);
     engine.set_job_source(FlatJobs::new(&BUILT, 0.0));
     engine.update().expect("first update");
-    let before: Vec<_> = engine.model().features.clone();
+    let before: Vec<_> = engine.snapshot().features.clone();
     let values = engine.evaluate_feature("base", &PROBE).expect("base");
 
     engine
@@ -112,7 +112,7 @@ fn no_callback_keeps_the_old_snapshot() {
         engine.update(),
         Err(ModelError::NoCallback { .. })
     ));
-    for (a, b) in before.iter().zip(&engine.model().features) {
+    for (a, b) in before.iter().zip(&engine.snapshot().features) {
         let (Some(a), Some(b)) = (a, b) else {
             panic!("a feature is missing");
         };

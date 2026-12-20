@@ -4,14 +4,14 @@
 //!
 //! The two runs use one build of the model crate. The only difference is the recipe key
 //! `interpolatortype`: `FDI` on the grid of the box, `PLI` on a P1 mesh of the same grid.
-//! The `Engine` does not make jobs from a recipe, so the job source of this test reads the
+//! The `Model` does not make jobs from a recipe, so the job source of this test reads the
 //! key and makes a grid job or a mesh job.
 //!
 //! The factory of the two runs is `StandardFactory`. A wrapper records each request. The PLI
 //! run MUST ask the factory for "pli" on a tetrahedral support (FR-009, D9): this shows that
 //! the model uses the `Interpolator` and does not build the mesh rows itself.
 //!
-//! `Engine::evaluate_ids` cannot be used: an engine from a recipe has no stratigraphic group,
+//! `Model::evaluate_ids` cannot be used: an engine from a recipe has no stratigraphic group,
 //! so all ids are -1. The test makes the unit ids from the field values and the unit limits of
 //! the stratigraphic column of the case.
 
@@ -23,10 +23,10 @@ use loop_common_core::grid::StructuredGrid3D;
 use loop_common_core::interpolator::Interpolator;
 use loop_common_core::mesh::{Order, TetraSupport};
 use loop_interpolation_core::StandardFactory;
-use loop_model_core::api::{Engine, JobSource, LoadOptions};
+use loop_model_core::api::{JobSource, LoadOptions, Model};
 use loop_model_core::error::ModelError;
 use loop_model_core::mesh::search::Search;
-use loop_model_core::model::Model;
+use loop_model_core::model::ModelSnapshot;
 use loop_model_core::model::build::{
     Data, FeatureShell, Inputs, Job, MeshJob, MeshWeights, Pairs, Rows, Table, Target,
 };
@@ -108,7 +108,7 @@ struct CaseJobs {
 }
 
 impl JobSource for CaseJobs {
-    fn job(&self, feature: &str, _model: &Model) -> Result<Job, ModelError> {
+    fn job(&self, feature: &str, _model: &ModelSnapshot) -> Result<Job, ModelError> {
         let step = std::array::from_fn(|a| BOX_MAX[a] / (NSTEPS[a] - 1) as f64);
         let grid = StructuredGrid3D::new([0.0; 3], NSTEPS, step);
         let mesh = match self.interpolator {
@@ -213,7 +213,7 @@ fn unit_ids(recipe: &Path, factory: Arc<Recording>, points: &[f64]) -> Vec<usize
         solved_fields: false,
         threads: 1,
     };
-    let mut engine = Engine::from_recipe_file(recipe, factory, opts).expect("engine");
+    let mut engine = Model::from_recipe_file(recipe, factory, opts).expect("engine");
     let interpolator = engine
         .recipe()
         .model

@@ -1,8 +1,8 @@
-"""Adapter between a ``FiniteDifferenceInterpolator`` and the native core.
+"""Adapter between the Python discrete interpolators and the native core.
 
 The native core is the Rust package ``loop_interpolation_core``. This module
-reads the stored constraint data of the interpolator, builds a core
-``Problem``, solves it, and writes the field back to ``interpolator.c``.
+reads the stored constraint data, configures a core ``Interpolator``, and
+writes the solved field back to ``interpolator.c``.
 
 Two functions are public:
 
@@ -57,11 +57,11 @@ Python column layouts are x y z | data | weight.
   regularisation sample points (the nodes) and passed with its weight.
 * A constraint family with weight 0 is not sent to the core. The core
   raises an error for a weight of 0.
-* ``ridge_factor`` goes to ``Problem.set_ridge_factor``. ``solve_system``
+* ``ridge_factor`` goes through ``Interpolator.set_setting``. ``solve_system``
   gives the value of the solve (``solver_kwargs`` or the interpolator
   default). When the ridge is off, the adapter sends 0.
 * The start value (``x0`` or ``warm_start`` in ``solver_kwargs``) goes to
-  ``Problem.set_start``. Without it the core starts from 0.
+  ``Interpolator.set_start``. Without it the core starts from 0.
 * Column scaling (``apply_scaling_matrix``) is ignored for any value. It
   changes the conditioning of the matrix, not the minimiser. One info line
   says that the adapter skips it.
@@ -107,8 +107,8 @@ _BORDER_KEYS = ("dx", "dy", "dz")
 _IGNORED_KEYS = ("constant_norm_iterations", "rtol", "atol")
 
 _INSTALL_HINT = (
-    "solver='native' needs the package loop_interpolation_core. "
-    "Install it with: pip install loop-interpolation[native]"
+    "solver='native' needs loop_interpolation_core with the shared Interpolator binding. "
+    "Install or upgrade it with: pip install -U loop-interpolation-core"
 )
 
 
@@ -124,7 +124,7 @@ def check_supported(interpolator, setup_kwargs, solver_kwargs) -> None:
 
     Parameters
     ----------
-    interpolator : FiniteDifferenceInterpolator
+    interpolator : FiniteDifferenceInterpolator, P1Interpolator or P2Interpolator
     setup_kwargs : dict or None
         The keywords of ``setup_interpolator``.
     solver_kwargs : dict or None
@@ -133,20 +133,7 @@ def check_supported(interpolator, setup_kwargs, solver_kwargs) -> None:
     setup_kwargs = dict(setup_kwargs or {})
     solver_kwargs = dict(solver_kwargs or {})
 
-    # Only the plain finite difference class is known to match the core.
-    # A subclass must set the class attribute supports_native = True in its
-    # own body. The flag is not inherited, so a subclass of a supported
-    # subclass must set it again.
-    # Fold, P1 and P2 interpolators add terms that the core cannot represent.
-    from ._finite_difference_interpolator import FiniteDifferenceInterpolator
-
-    cls = type(interpolator)
-    if cls is not FiniteDifferenceInterpolator and not cls.__dict__.get("supports_native", False):
-        raise _unsupported(
-            "interpolator class",
-            f"{cls.__name__} is not supported; the core works with "
-            "FiniteDifferenceInterpolator on a uniform structured grid",
-        )
+    method = _method(interpolator)
 
     # Sparse rows that the user adds are not in the raw data. The core cannot
     # read them. setup_interpolator records the names of the rows that it
@@ -166,8 +153,19 @@ def check_supported(interpolator, setup_kwargs, solver_kwargs) -> None:
 
     support = interpolator.support
     if getattr(support, "dimension", None) != 3:
-        raise _unsupported("2D support", "the core works on 3D structured grids")
-    if type(support).__name__ == "RectilinearGrid" or not all(
+        raise _unsupported("2D support", "the core works on 3D grids and tetrahedral meshes")
+    if method != "fdi":
+        elements = getattr(support, "elements", None)
+        if (
+            elements is None
+            or elements.ndim != 2
+            or elements.shape[1] != (4 if method == "pli" else 10)
+        ):
+            raise _unsupported("support type", f"{method} requires a matching tetrahedral mesh")
+        for key in ("steepness_wtfunc", "quadrature_points"):
+            if setup_kwargs.get(key, _weight(interpolator, key, None)) is not None:
+                raise _unsupported(key)
+    elif type(support).__name__ == "RectilinearGrid" or not all(
         hasattr(support, name) for name in ("origin", "nsteps", "step_vector")
     ):
         raise _unsupported("support type", "the core works on uniform structured grids")
@@ -211,9 +209,35 @@ def check_supported(interpolator, setup_kwargs, solver_kwargs) -> None:
                 f"solver='native' does not support the solver keyword '{key}'. "
                 f"Supported keywords: {', '.join(_SOLVER_KEYS)}"
             )
+        if method != "fdi" and solver_kwargs[key] is not None:
+            if key == "precision" and solver_kwargs[key] == "f64":
+                continue
+            if key not in ("tol", "maxiter", *_IGNORED_KEYS):
+                raise _unsupported(key, f"the {method} solver does not support this option")
 
     if getattr(interpolator, "apply_scaling_matrix", False):
         logger.info("solver='native': column scaling (apply_scaling_matrix) is skipped.")
+
+
+def _method(interpolator) -> str:
+    from ._finite_difference_interpolator import FiniteDifferenceInterpolator
+    from ._p1interpolator import P1Interpolator
+    from ._p2interpolator import P2Interpolator
+
+    cls = type(interpolator)
+    methods = (
+        (FiniteDifferenceInterpolator, "fdi"),
+        (P1Interpolator, "pli"),
+        (P2Interpolator, "p2"),
+    )
+    for base, method in methods:
+        if cls is base or (isinstance(interpolator, base) and cls.__dict__.get("supports_native")):
+            return method
+    raise _unsupported(
+        "interpolator class",
+        f"{cls.__name__} is not supported; use FiniteDifferenceInterpolator, "
+        "P1Interpolator or P2Interpolator",
+    )
 
 
 def _core_settings(tol, solver_kwargs, n_nodes=None) -> dict:
@@ -634,34 +658,28 @@ def problem_inputs(
     }
 
 
-def _send(problem, data: Mapping[str, np.ndarray], inputs: dict) -> None:
-    """Call the Problem methods for the rows of `inputs` from the tables of `data`."""
-    problem.set_regularisation(inputs["regularisation"])
-    problem.set_border_regularisation(inputs["border"])
-    for term in inputs["directional"]:
-        problem.add_directional_regularisation(term["vectors"], term["weight"])
-    _send_data(problem, data, inputs)
-    _send_inequalities(problem, data, inputs)
-
-
 def _send_data(problem, data: Mapping[str, np.ndarray], inputs: dict) -> None:
     """Send the value, gradient, normal, tangent and interface rows."""
-    for family, method in (
-        ("value", "add_value"),
-        ("gradient", "add_gradient"),
-        ("normal", "add_normal"),
-        ("tangent", "add_tangent"),
-    ):
+    for family in _FAMILIES:
         rows = inputs[family]["rows"]
         if rows.size:
-            add = getattr(problem, method)  # looked up only when rows exist
             table = np.asarray(data[family], dtype=np.float64)[rows]
             values = table[:, 3] if family == "value" else table[:, 3:6]
-            add(_flat(table[:, :3]), _flat(values), inputs[family]["weights"])
+            problem.add_observation(
+                family,
+                points=_flat(table[:, :3]),
+                **{"values" if family == "value" else "vectors": _flat(values)},
+                weights=inputs[family]["weights"],
+            )
     interface = inputs["interface"]
     if interface is not None:
         table = np.asarray(data["interface"], dtype=np.float64)[interface["rows"]]
-        problem.add_interface(_flat(table[:, :3]), _flat(table[:, 3]), interface["weight"])
+        problem.add_observation(
+            "interface",
+            points=_flat(table[:, :3]),
+            ids=_flat(table[:, 3]),
+            weight=interface["weight"],
+        )
 
 
 def _send_inequalities(problem, data: Mapping[str, np.ndarray], inputs: dict) -> None:
@@ -669,8 +687,12 @@ def _send_inequalities(problem, data: Mapping[str, np.ndarray], inputs: dict) ->
     bound = inputs["value_bound"]
     if bound["rows"].size:
         table = np.asarray(data["inequality"], dtype=np.float64)[bound["rows"]]
-        problem.add_value_bound(
-            _flat(table[:, :3]), _flat(table[:, 3]), _flat(table[:, 4]), bound["weights"]
+        problem.add_observation(
+            "value_bound",
+            points=_flat(table[:, :3]),
+            lower=_flat(table[:, 3]),
+            upper=_flat(table[:, 4]),
+            weights=bound["weights"],
         )
     pair = inputs["pair_bound"]
     if not pair["a"].size:
@@ -679,12 +701,13 @@ def _send_inequalities(problem, data: Mapping[str, np.ndarray], inputs: dict) ->
     # The rows go in chunks, so no call holds all combinations at once.
     for start in range(0, pair["a"].size, _PAIR_CHUNK):
         k = slice(start, start + _PAIR_CHUNK)
-        problem.add_pair_bound(
-            _flat(table[pair["a"][k], :3]),
-            _flat(table[pair["b"][k], :3]),
-            pair["lower"][k],
-            pair["upper"][k],
-            pair["weights"][k],
+        problem.add_observation(
+            "pair_bound",
+            points_a=_flat(table[pair["a"][k], :3]),
+            points_b=_flat(table[pair["b"][k], :3]),
+            lower=pair["lower"][k],
+            upper=pair["upper"][k],
+            weights=pair["weights"][k],
         )
 
 
@@ -727,7 +750,7 @@ def _add_extra_rows(problem, interpolator) -> None:
         orthogonal = {}
     for name, (points, vectors, w) in orthogonal.items():
         _add_weighted(
-            problem.add_tangent,
+            lambda p, v, w: problem.add_observation("tangent", points=p, vectors=v, weights=w),
             points,
             vectors,
             _weights(w, points.shape[0]),
@@ -740,7 +763,76 @@ def _add_extra_rows(problem, interpolator) -> None:
     if not isinstance(equality, dict):
         equality = {}
     for name, (points, values, w) in equality.items():
-        _add_weighted(problem.add_value, points, values, _weights(w, points.shape[0]), name=name)
+        _add_weighted(
+            lambda p, v, w: problem.add_observation("value", points=p, values=v, weights=w),
+            points,
+            values,
+            _weights(w, points.shape[0]),
+            name=name,
+        )
+
+
+def _configure_mesh(problem, interpolator, method, setup_kwargs, solver_kwargs, tol):
+    problem.set_setting("regularisation", max(0.0, float(_weight(interpolator, "cgw"))))
+    if method == "p2":
+        problem.set_setting(
+            "steepness_weight", float(_weight(interpolator, "steepness_weight", 0.01))
+        )
+
+    config = interpolator.resolve_regularisation_config(
+        regularisation=setup_kwargs.get("regularisation"),
+        directional_regularisation=setup_kwargs.get("directional_regularisation"),
+    )
+    for term in config.directional:
+        if term.weight == 0:
+            continue
+        if not callable(term.direction):
+            raise _unsupported("directional_regularisation", "mesh directions must be callable")
+
+        def directions(points, direction=term.direction):
+            world = interpolator.local_to_world_points(points)
+            return interpolator.world_to_local_vectors(np.asarray(direction(world), dtype=float))
+
+        problem.add_support_constraint(
+            "directional_regularisation", weight=abs(term.weight), directions=directions
+        )
+
+    value_bound, pair_bound = _inequality_inputs(interpolator, setup_kwargs)
+    inputs = {
+        family: _family_inputs(interpolator, family, *args[:3])
+        for family, args in _FAMILIES.items()
+    }
+    inputs.update(
+        interface=_interface_inputs(interpolator), value_bound=value_bound, pair_bound=pair_bound
+    )
+    data = _tables(interpolator)
+    _send_data(problem, data, inputs)
+    _send_inequalities(problem, data, inputs)
+    settings = _core_settings(
+        solver_kwargs.get("tol", tol), solver_kwargs, interpolator.support.n_nodes
+    )
+    settings.pop("precision", None)  # Mesh solves use float64.
+    return settings
+
+
+def _configure_fdi(problem, interpolator, setup_kwargs, solver_kwargs, tol):
+    inputs = problem_inputs(interpolator, setup_kwargs, solver_kwargs, tol)
+    for key, value in inputs["regularisation"].items():
+        problem.set_setting(f"regularisation_{key}", value)
+    for key, value in inputs["border"].items():
+        problem.set_setting(f"border_{key}", value)
+    for term in inputs["directional"]:
+
+        def directions(_points, vectors=term["vectors"]):
+            return vectors
+
+        problem.add_support_constraint(
+            "directional_regularisation", weight=term["weight"], directions=directions
+        )
+    data = _tables(interpolator)
+    _send_data(problem, data, inputs)
+    _send_inequalities(problem, data, inputs)
+    return inputs["settings"]
 
 
 def solve(interpolator, tol, solver_kwargs, x0=None, ridge_factor=None) -> bool:
@@ -748,7 +840,7 @@ def solve(interpolator, tol, solver_kwargs, x0=None, ridge_factor=None) -> bool:
 
     Parameters
     ----------
-    interpolator : FiniteDifferenceInterpolator
+    interpolator : FiniteDifferenceInterpolator, P1Interpolator or P2Interpolator
     tol : float or None
         Relative residual tolerance. ``None`` keeps the default of the core.
     solver_kwargs : dict or None
@@ -789,28 +881,35 @@ def solve(interpolator, tol, solver_kwargs, x0=None, ridge_factor=None) -> bool:
     check_supported(interpolator, setup_kwargs, solver_kwargs)
 
     try:
-        import loop_interpolation_core as core
+        from loop_interpolation_core import Interpolator
     except ImportError as err:
         raise ImportError(_INSTALL_HINT) from err
 
     support = interpolator.support
-    problem = core.Problem(
-        np.asarray(support.origin, dtype=np.float64),
-        np.asarray(support.nsteps, dtype=np.int64),
-        np.asarray(support.step_vector, dtype=np.float64),
-    )
-    inputs = problem_inputs(interpolator, setup_kwargs, solver_kwargs, tol)
-    _send(problem, _tables(interpolator), inputs)
+    method = _method(interpolator)
+    if method == "fdi":
+        problem = Interpolator.from_grid(
+            np.asarray(support.origin, dtype=np.float64),
+            np.asarray(support.nsteps, dtype=np.int64),
+            np.asarray(support.step_vector, dtype=np.float64),
+        )
+        settings = _configure_fdi(problem, interpolator, setup_kwargs, solver_kwargs, tol)
+    else:
+        problem = Interpolator.from_mesh(
+            method, np.asarray(support.nodes, dtype=np.float64), support.elements
+        )
+        settings = _configure_mesh(problem, interpolator, method, setup_kwargs, solver_kwargs, tol)
+
     _add_extra_rows(problem, interpolator)
     if ridge_factor is not None:
-        problem.set_ridge_factor(float(ridge_factor))
+        problem.set_setting("ridge_factor", float(ridge_factor))
     if x0 is not None:
         problem.set_start(np.ascontiguousarray(x0, dtype=np.float64))
 
-    field, report = problem.solve(inputs["settings"])
-
-    # The core can return float32. ``c`` is always float64.
-    field = np.asarray(field, dtype=np.float64)
+    for key, value in settings.items():
+        problem.set_setting(key, value)
+    report = problem.solve()
+    field = problem.values()
     if field.shape[0] != support.n_nodes:
         raise RuntimeError(
             f"The native solver returned {field.shape[0]} values. "

@@ -10,7 +10,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use common::TestFactory;
-use loop_model_core::api::{Engine, LoadOptions};
+use loop_model_core::api::{LoadOptions, Model};
 use loop_model_core::data::{CellValue, PreparedData, RawColumn, RawTable, prepare_data};
 use serde_json::Value;
 
@@ -220,7 +220,7 @@ fn prepared_data_equals_python() {
             solved_fields: false,
             threads: 1,
         };
-        let engine = Engine::from_recipe_file(&recipe, Arc::new(TestFactory), opts)
+        let engine = Model::from_recipe_file(&recipe, Arc::new(TestFactory), opts)
             .unwrap_or_else(|e| panic!("{case}: {e}"));
 
         let features = fixture["prepared"].as_object().expect("prepared data");

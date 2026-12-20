@@ -2,7 +2,7 @@
 //! `tests/native/make_fields_fixture.py`; the literals are its output.
 #![cfg(feature = "recipe")]
 
-use loop_model_core::{ModelError, SolvedFields, load_solved_fields};
+use loop_model_core::{FieldSupport, ModelError, SolvedFields, load_solved_fields};
 use std::path::{Path, PathBuf};
 
 const DIGEST: &str = "b788f32211a2c76ddcc2c739896c2fe9b75ffbadbb0e5076f14c96fa4ed8c252";
@@ -31,17 +31,20 @@ fn loads_with_the_right_digest() {
     assert_eq!(names, ["fault__0", "fault__1", "fault__2"]);
     for f in &fields.fields {
         assert_eq!(f.values.len(), 11340);
-        assert_eq!(f.grid.nsteps, [27, 20, 21]);
+        let FieldSupport::Grid(grid) = &f.support else {
+            panic!("expected a structured grid, got {:?}", f.support);
+        };
+        assert_eq!(grid.nsteps, [27, 20, 21]);
         assert_eq!(
-            f.grid.origin,
+            grid.origin,
             [-2852.7714, 1400.9693204464277, -76.58379527603847]
         );
         assert_eq!(
-            f.grid.step_vector,
+            grid.step_vector,
             [430.7692307692308, 442.10526315789474, 450.0]
         );
         assert_eq!(
-            f.grid.rotation_xy,
+            grid.rotation_xy,
             [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]]
         );
     }
@@ -215,7 +218,7 @@ fn wrong_schema_is_an_error() {
 #[test]
 fn other_support_type_is_an_error() {
     let reason = failure("support", &metadata_json(1, SCHEMA, "P2", [2, 2, 2]), 8);
-    assert!(reason.contains("only a structured grid"), "{reason}");
+    assert!(reason.contains("the support of f is P2"), "{reason}");
 }
 
 #[test]

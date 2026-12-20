@@ -25,7 +25,7 @@ use loop_common_core::report::SolveReport;
 use loop_common_core::support_constraint::SupportConstraint;
 use loop_model_core::fault::{BlockSettings, Extension, FaultChain};
 use loop_model_core::mesh::field::SupportField;
-use loop_model_core::model::Model;
+use loop_model_core::model::ModelSnapshot;
 use loop_model_core::model::build::{Data, FeatureShell, Inputs, Job, Pairs, Rows, Table, Target};
 use std::sync::Arc;
 use std::time::Instant;
@@ -385,7 +385,7 @@ fn test_method_builds_an_flat_layers_with_no_model_change() {
         mesh: None,
         data_restored: false,
     };
-    let model = Model {
+    let model = ModelSnapshot {
         chain: FaultChain {
             faults: vec![],
             block: BlockSettings {

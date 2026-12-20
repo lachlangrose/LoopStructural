@@ -4,7 +4,7 @@
 pub mod common;
 
 use common::{FlatJobs, PROBE, Spec, make_engine, recipe_text};
-use loop_model_core::api::{Engine, FeatureCallback};
+use loop_model_core::api::{FeatureCallback, Model};
 use loop_model_core::error::ModelError;
 use loop_model_core::recipe::{
     AbutEntry, BoundingBoxEntry, ColumnElement, ColumnUnconformityEntry, ColumnUnconformityType,
@@ -21,7 +21,7 @@ use std::sync::Arc;
 // ---------------------------------------------------------------- helpers
 
 /// Make an engine from the features and the other keys of the `model` section.
-fn engine(features: Value, extra: Value) -> Engine {
+fn engine(features: Value, extra: Value) -> Model {
     let mut model = json!({
         "bounding_box": {"origin": [0, 0, 0], "maximum": [1000, 1000, 1000], "nsteps": [5, 5, 5]},
         "stratigraphic_column": {"elements": [], "group_mapping": {}},
@@ -39,7 +39,7 @@ fn engine(features: Value, extra: Value) -> Engine {
 }
 
 /// The edit must fail and the definition must not change. Return the error.
-fn rejected(engine: &mut Engine, edit: Edit) -> ModelError {
+fn rejected(engine: &mut Model, edit: Edit) -> ModelError {
     let before = engine.definition().clone();
     let stale = engine.stale();
     let error = engine.edit(edit).expect_err("the edit must fail");
@@ -60,18 +60,18 @@ fn rejected(engine: &mut Engine, edit: Edit) -> ModelError {
 }
 
 /// The edit must fail with `ModelError::Edit` and change nothing.
-fn rejected_edit(engine: &mut Engine, edit: Edit) {
+fn rejected_edit(engine: &mut Model, edit: Edit) {
     let error = rejected(engine, edit);
     assert!(matches!(error, ModelError::Edit { .. }), "got {error:?}");
 }
 
 /// The edit must succeed.
-fn applied(engine: &mut Engine, edit: Edit) {
+fn applied(engine: &mut Model, edit: Edit) {
     engine.edit(edit).expect("a valid edit");
 }
 
 /// Return the feature entry of `name`.
-fn feature<'a>(engine: &'a Engine, name: &str) -> Option<&'a Feature> {
+fn feature<'a>(engine: &'a Model, name: &str) -> Option<&'a Feature> {
     engine
         .recipe()
         .model
@@ -82,7 +82,7 @@ fn feature<'a>(engine: &'a Engine, name: &str) -> Option<&'a Feature> {
 }
 
 /// Return the entry of `name` as a JSON value, to read its keys.
-fn entry(engine: &Engine, name: &str) -> Value {
+fn entry(engine: &Model, name: &str) -> Value {
     serde_json::to_value(feature(engine, name).expect("the feature")).expect("JSON")
 }
 
@@ -117,7 +117,7 @@ fn inline(rows: &[(f64, &str)]) -> Value {
 }
 
 /// `a` (two rows) and `b` (one row) use the model table. `own` has its own table.
-fn data_engine() -> Engine {
+fn data_engine() -> Model {
     engine(
         json!([
             {"kind": "foliation", "name": "a"},
@@ -129,7 +129,7 @@ fn data_engine() -> Engine {
     )
 }
 
-fn raw<'a>(engine: &'a Engine, target: &DataTarget) -> &'a RawTable {
+fn raw<'a>(engine: &'a Model, target: &DataTarget) -> &'a RawTable {
     engine.definition().raw_data(target).expect("a table")
 }
 
@@ -263,7 +263,7 @@ fn data_remove_of_the_last_rows_of_a_feature_is_rejected() {
 // ---------------------------------------------------------------- settings
 
 /// A foliation with a fold and a frame block, a fold frame and a fault.
-fn settings_engine() -> Engine {
+fn settings_engine() -> Model {
     engine(
         json!([
             {"kind": "fold_frame", "name": "frame"},
@@ -534,7 +534,7 @@ fn feature_add_with_a_reference_source_reads_the_file() {
     )
     .expect("a CSV file");
     let text = common::recipe_text_raw(&[r#"{"kind":"foliation","name":"a"}"#.to_string()]);
-    let mut engine = Engine::from_recipe_str(
+    let mut engine = Model::from_recipe_str(
         &text,
         true,
         Some(&folder),
@@ -713,7 +713,7 @@ fn feature_remove_of_an_unknown_feature_is_rejected() {
 
 // ---------------------------------------------------------------- relationships
 
-fn relationship_engine() -> Engine {
+fn relationship_engine() -> Model {
     engine(
         json!([
             {"kind": "foliation", "name": "base"},
@@ -878,7 +878,7 @@ fn relationship_remove_of_an_absent_relationship_is_rejected() {
 // ---------------------------------------------------------------- unconformity
 
 /// `base` has an unconformity at 0. `upper` and `side` cut with it, `deep` cuts at 5.
-fn unconformity_engine() -> Engine {
+fn unconformity_engine() -> Model {
     let cut_at = |name: &str, value: f64| {
         json!({"kind": "foliation", "name": name,
                "cut_by": [{"feature": "base", "keep": "below", "value": value}]})
@@ -964,7 +964,7 @@ fn marker(uuid: &str) -> ColumnElement {
 }
 
 /// An engine with a column. The first element is the oldest.
-fn column_engine_of(elements: &[ColumnElement], mapping: Value) -> Engine {
+fn column_engine_of(elements: &[ColumnElement], mapping: Value) -> Model {
     let features: Vec<Value> = ["a", "b", "c", "old", "young"]
         .iter()
         .map(|n| json!({"kind": "foliation", "name": n}))
@@ -976,12 +976,12 @@ fn column_engine_of(elements: &[ColumnElement], mapping: Value) -> Engine {
 }
 
 /// Bottom to top: `u1 u2 | u3 u4`. The top group is `Group_0`.
-fn column_engine() -> Engine {
+fn column_engine() -> Model {
     column_engine_mapped(json!({"Group_0": "young", "Group_1": "old"}))
 }
 
 /// The column of `column_engine` with a different group mapping.
-fn column_engine_mapped(mapping: Value) -> Engine {
+fn column_engine_mapped(mapping: Value) -> Model {
     column_engine_of(
         &[
             ColumnElement::Unit(unit_entry("u1", 10.0, 0.0, 10.0)),
@@ -995,7 +995,7 @@ fn column_engine_mapped(mapping: Value) -> Engine {
 }
 
 /// Bottom to top: `u1 | u2 | u3`, with the foliations `a`, `b` and `c`.
-fn three_groups() -> Engine {
+fn three_groups() -> Model {
     column_engine_of(
         &[
             unit("u1", 1.0),
@@ -1008,7 +1008,7 @@ fn three_groups() -> Engine {
     )
 }
 
-fn assert_mapping(engine: &Engine, expected: &[(&str, &str)]) {
+fn assert_mapping(engine: &Model, expected: &[(&str, &str)]) {
     let found: Vec<(&str, &str)> = engine
         .recipe()
         .model
@@ -1021,7 +1021,7 @@ fn assert_mapping(engine: &Engine, expected: &[(&str, &str)]) {
 }
 
 /// The `(uuid, min_value, max_value)` of each unit, oldest first.
-fn ranges(engine: &Engine) -> Vec<(String, f64, f64)> {
+fn ranges(engine: &Model) -> Vec<(String, f64, f64)> {
     engine
         .recipe()
         .model
@@ -1039,7 +1039,7 @@ fn ranges(engine: &Engine) -> Vec<(String, f64, f64)> {
         .collect()
 }
 
-fn assert_ranges(engine: &Engine, expected: [(f64, f64); 4]) {
+fn assert_ranges(engine: &Model, expected: [(f64, f64); 4]) {
     let expected: Vec<(String, f64, f64)> = ["u1", "u2", "u3", "u4"]
         .iter()
         .zip(expected)
@@ -1190,7 +1190,7 @@ fn column_replace_that_is_not_valid_is_rejected() {
 }
 
 /// The column of `column_engine` with unit values that do not agree with the thicknesses.
-fn stale_engine() -> Engine {
+fn stale_engine() -> Model {
     column_engine_of(
         &[
             ColumnElement::Unit(unit_entry("u1", 10.0, 1.0, 2.0)),
@@ -1282,7 +1282,7 @@ fn column_map_group_of_an_unknown_unit_or_name_is_rejected() {
 }
 
 /// The `(id, uuid)` of the element at `index`. A marker has no id.
-fn id_and_uuid(engine: &Engine, index: usize) -> (Option<i64>, Option<&str>) {
+fn id_and_uuid(engine: &Model, index: usize) -> (Option<i64>, Option<&str>) {
     match &engine.recipe().model.stratigraphic_column.elements[index] {
         ColumnElement::Unit(u) => (u.id, u.uuid.as_deref()),
         ColumnElement::Unconformity(m) => (None, m.uuid.as_deref()),
@@ -1304,7 +1304,7 @@ fn marker_with_no_uuid() -> ColumnElement {
 }
 
 /// Bottom to top: `u1 u2 |`, with the unit ids 7 and 3.
-fn id_engine() -> Engine {
+fn id_engine() -> Model {
     column_engine_of(
         &[
             unit_with(Some("u1"), Some(7)),

@@ -17,7 +17,7 @@ use loop_model_core::model::fold::{
     FoldAxis, FoldSpec, RotationProfile, deformed_orientation, fold_norm_target,
 };
 use loop_model_core::model::mesh_extra::{FaceQuadrature, MeshExtra, RecipeFaces};
-use loop_model_core::model::{Feature, Model};
+use loop_model_core::model::{Feature, ModelSnapshot};
 use std::sync::Arc;
 
 const MASK_EVEN: [[usize; 4]; 5] = [
@@ -93,8 +93,8 @@ fn empty_chain() -> FaultChain {
     }
 }
 
-fn model(features: Vec<Option<Arc<Feature>>>) -> Model {
-    Model {
+fn model(features: Vec<Option<Arc<Feature>>>) -> ModelSnapshot {
+    ModelSnapshot {
         chain: empty_chain(),
         features,
         groups: Arc::new(vec![]),
@@ -187,7 +187,7 @@ fn feature(name: &str, f: impl Fn(f64, f64, f64) -> f64) -> Option<Arc<Feature>>
 }
 
 /// A plane fold frame: coordinate 0 is `x + 0.5 y`, coordinate 1 is `z`.
-fn plane_frame_model() -> Model {
+fn plane_frame_model() -> ModelSnapshot {
     model(vec![
         feature("gx", |x, y, _| x + 0.5 * y),
         feature("gy", |_, _, z| z),

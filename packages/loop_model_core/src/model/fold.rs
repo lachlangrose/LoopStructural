@@ -1,6 +1,6 @@
 //! Fold geometry: rotation profiles and the fold directions at points.
 
-use crate::model::Model;
+use crate::model::ModelSnapshot;
 use crate::model::build::{Alignment, Reference};
 use loop_common_core::evaluate::VectorEvaluator;
 use std::sync::Arc;
@@ -102,7 +102,7 @@ fn rotate(axis: V3, angle: f64, v: V3) -> V3 {
     [0, 1, 2].map(|j| r[0][j] * v[0] + r[1][j] * v[1] + r[2][j] * v[2])
 }
 
-fn frame_values(view: &Model, r: &Reference, p: &[V3], threads: usize) -> Vec<f64> {
+fn frame_values(view: &ModelSnapshot, r: &Reference, p: &[V3], threads: usize) -> Vec<f64> {
     match r {
         Reference::Feature(i) => view
             .feature_values(*i, p, threads)
@@ -111,7 +111,13 @@ fn frame_values(view: &Model, r: &Reference, p: &[V3], threads: usize) -> Vec<f6
     }
 }
 
-fn frame_gradients(view: &Model, r: &Reference, scale: f64, p: &[V3], threads: usize) -> Vec<V3> {
+fn frame_gradients(
+    view: &ModelSnapshot,
+    r: &Reference,
+    scale: f64,
+    p: &[V3],
+    threads: usize,
+) -> Vec<V3> {
     match r {
         Reference::Feature(i) => {
             view.feature_gradients(*i, p, scale, threads)
@@ -124,7 +130,7 @@ fn frame_gradients(view: &Model, r: &Reference, scale: f64, p: &[V3], threads: u
 
 /// Return the fold direction, fold axis and dgz at world points (one row each).
 pub fn deformed_orientation(
-    view: &Model,
+    view: &ModelSnapshot,
     fold: &FoldSpec,
     points: &[[f64; 3]],
     threads: usize,
@@ -185,7 +191,7 @@ pub enum FoldField {
 /// A vector is NaN where the fold is not defined.
 #[derive(Debug, Clone)]
 pub struct FoldEvaluator {
-    view: Arc<Model>,
+    view: Arc<ModelSnapshot>,
     fold: Arc<FoldSpec>,
     kind: FoldField,
     threads: usize,
@@ -194,7 +200,12 @@ pub struct FoldEvaluator {
 impl FoldEvaluator {
     /// Make an evaluator. `view` must have the features of the fold frame, or
     /// [`VectorEvaluator::vectors`] panics.
-    pub fn new(view: Arc<Model>, fold: Arc<FoldSpec>, kind: FoldField, threads: usize) -> Self {
+    pub fn new(
+        view: Arc<ModelSnapshot>,
+        fold: Arc<FoldSpec>,
+        kind: FoldField,
+        threads: usize,
+    ) -> Self {
         Self {
             view,
             fold,
@@ -225,7 +236,7 @@ impl VectorEvaluator for FoldEvaluator {
 
 /// Port of `resolve_fold_norm_target`. Return the target and the warnings.
 pub fn fold_norm_target(
-    view: &Model,
+    view: &ModelSnapshot,
     fold: &FoldSpec,
     normals: &[[f64; 6]],
     fold_norm: f64,
@@ -313,7 +324,7 @@ mod tests {
     /// Return the evaluator of a plane fold frame. In the local frame, coordinate 0 is
     /// `x + 0.5 y`, coordinate 1 is `z` and the fold axis is y.
     fn evaluator(kind: FoldField) -> FoldEvaluator {
-        let view = Model {
+        let view = ModelSnapshot {
             chain: FaultChain {
                 faults: vec![],
                 block: BlockSettings {
