@@ -1422,6 +1422,20 @@ impl Feature {
     }
 }
 
+/// True when the feature `at` is cut by an intrusion whose host is `host`, and the cut comes
+/// after the build of the intrusion: `at` is the host, or a fault of the host.
+fn cut_after_build(features: &[Feature], host: Option<usize>, at: usize) -> bool {
+    let Some(host) = host else { return false };
+    host == at
+        || features
+            .get(at)
+            .zip(features.get(host))
+            .is_some_and(|(f, h)| {
+                matches!(f, Feature::Fault(_))
+                    && h.faults_and_frame().0.iter().any(|n| n == f.name())
+            })
+}
+
 /// Run Kahn's algorithm. Return the order, smallest index first among the
 /// ready nodes. The nodes that a cycle blocks are not in the order.
 fn kahn(edges: &[Vec<usize>]) -> Vec<usize> {
@@ -1462,7 +1476,15 @@ fn kahn(edges: &[Vec<usize>]) -> Vec<usize> {
 /// `build[u]` and `region[u]` hold the indices of the features that `u` uses and
 /// of the sources of its cuts and regions. The new edges also go into `all`,
 /// which the cycle check uses.
-fn add_extent_edges(build: &mut [Vec<usize>], all: &mut [Vec<usize>], region: &[Vec<usize>]) {
+///
+/// `host_of[s]` is the index of the host of an intrusion `s`. No edge makes a host build after
+/// its own intrusion: the cut is applied after the intrusion is built.
+fn add_extent_edges(
+    build: &mut [Vec<usize>],
+    all: &mut [Vec<usize>],
+    region: &[Vec<usize>],
+    host_of: &[Option<usize>],
+) {
     // Find all edges first: a new edge does not make `s` a feature that `u` uses.
     let edges: Vec<(usize, usize)> = build
         .iter()
@@ -1471,7 +1493,7 @@ fn add_extent_edges(build: &mut [Vec<usize>], all: &mut [Vec<usize>], region: &[
             used.iter()
                 .filter_map(|&d| region.get(d))
                 .flatten()
-                .filter_map(move |&s| (s != u).then_some((u, s)))
+                .filter_map(move |&s| (s != u && host_of[s] != Some(u)).then_some((u, s)))
         })
         .collect();
     for (u, s) in edges {
@@ -1502,6 +1524,13 @@ impl Recipe {
                 ));
             }
         }
+        let host_of: Vec<Option<usize>> = features
+            .iter()
+            .map(|f| match f {
+                Feature::Intrusion(e) => index.get(e.host.as_str()).copied(),
+                _ => None,
+            })
+            .collect();
         let mut build: Vec<Vec<usize>> = Vec::new();
         let mut all: Vec<Vec<usize>> = Vec::new();
         let mut region: Vec<Vec<usize>> = Vec::new();
@@ -1535,6 +1564,11 @@ impl Recipe {
                             format!("'{}' is not a {what} of the recipe", need.name),
                         ));
                     };
+                    // A cut by an intrusion of this feature, or of a feature that uses this
+                    // fault, is applied after the intrusion is built: it is not a need.
+                    if !is_build && cut_after_build(features, host_of[k], i) {
+                        continue;
+                    }
                     let list = if is_build { &mut b } else { &mut r };
                     if !list.contains(&k) {
                         list.push(k);
@@ -1548,7 +1582,7 @@ impl Recipe {
             all.push(a);
             region.push(r);
         }
-        add_extent_edges(&mut build, &mut all, &region);
+        add_extent_edges(&mut build, &mut all, &region, &host_of);
         for (i, u) in items(&self.model.unconformities).iter().enumerate() {
             if !index.contains_key(u.feature.as_str()) {
                 return Err(recipe_error(

@@ -38,7 +38,13 @@
     },
     {
       "wave": 5,
-      "base": "716ce349"
+      "base": "716ce349",
+      "commit": "c0bfbb55",
+      "review": "pass"
+    },
+    {
+      "wave": 6,
+      "base": "c0bfbb55"
     }
   ],
   "runs": {
@@ -111,10 +117,26 @@
         "model": "sonnet",
         "result": "pass with 7 decisions; follow-up in the same agent: default-resolution rule removed, build_needs in recipe.rs"
       }
+    ],
+    "T010": [
+      {
+        "model": "sonnet",
+        "result": "pass after 3 file approvals in the same agent"
+      },
+      {
+        "model": "sonnet",
+        "result": "fix round: younger-fault test data sign (new agent), pass"
+      }
+    ],
+    "T011": [
+      {
+        "model": "sonnet",
+        "result": "pass after edit.rs approval"
+      }
     ]
   },
   "findings": {
-    "found": 8,
+    "found": 11,
     "rejected": 0,
     "dropped": 0,
     "fixed": 3,
@@ -123,7 +145,10 @@
       "W3-4 intrusion.rs: report misfit compared at 1e-6 with evaluate_feature; T008 must compute it from the stored field at the row points (T007)",
       "W4-1 observations.rs check_intrusion_rows runs before resolve_history: 'no contact row' error can hide a D2 error (T006)",
       "W4-2 resolve.rs shape/direction/method/screening errors name the feature, not the event (T005)",
-      "W4-3 observations.rs intrusion_rows keeps an orientation row with a NaN normal (T006)"
+      "W4-3 observations.rs intrusion_rows keeps an orientation row with a NaN normal (T006)",
+      "W5-1 build.rs contact_misfit is Some(0.0) with no contact rows (moot: the load requires a contact row) (T008)",
+      "W5-2 api.rs build_job unknown host slot falls back to features.len() (defensive) (T008)",
+      "W5-3 fault host dependency is ordered only by build_needs; check in T012 dyke case (T008)"
     ]
   }
 }

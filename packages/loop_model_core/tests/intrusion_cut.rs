@@ -143,10 +143,10 @@ fn away_from(points: Vec<[f64; 3]>, x: f64) -> Vec<[f64; 3]> {
 }
 
 /// The point after a fault on the plane `x = plane` with the throw `THROW`: the side of the
-/// positive normal (+x) moves up along the slip vector (+z).
+/// positive normal (+x) moves down by `THROW`: the engine restores a point of this side by +`THROW` along the slip vector (+z).
 fn displaced(p: [f64; 3], plane: f64) -> [f64; 3] {
     if p[0] > plane {
-        [p[0], p[1], p[2] + THROW]
+        [p[0], p[1], p[2] - THROW]
     } else {
         p
     }
@@ -159,7 +159,7 @@ fn flat(points: &[[f64; 3]]) -> Vec<f64> {
 // ---- the recipe ----
 
 /// The JSON text of a fault on the plane `x = plane`. The positive side of the normal (+x)
-/// moves by `THROW` along +z.
+/// moves down by `THROW` (a restore moves it by +`THROW` along +z).
 fn fault_entry(name: &str, plane: f64) -> String {
     let center = [plane, 500.0, 500.0];
     let normal = [1.0, 0.0, 0.0];
@@ -241,15 +241,30 @@ fn sill_feature() -> String {
     .to_string()
 }
 
-/// The rows of the host: the value is `z`, the normal points up.
-fn host_rows() -> Vec<Value> {
+/// The rows of the host: the value is `z`, the normal points up. A younger fault on the plane
+/// `x = plane` moves the rows of its positive side (down): they are given at their present-day
+/// position, with the value of the restored position.
+fn host_rows(younger_plane: Option<f64>) -> Vec<Value> {
     let mut rows = Vec::new();
     for x in [100.0, 300.0, 700.0, 900.0] {
         for y in [150.0, 350.0, 650.0, 850.0] {
             for z in [200.0, 500.0, 800.0] {
                 let unit = if z < 500.0 { "lower" } else { "upper" };
-                rows.push(json!([unit, "value", x, y, z, z, null, null, null]));
-                rows.push(json!([unit, "orientation", x, y, z, null, 0, 0, 1]));
+                let q = younger_plane.map_or([x, y, z], |plane| displaced([x, y, z], plane));
+                rows.push(json!([
+                    unit, "value", q[0], q[1], q[2], z, null, null, null
+                ]));
+                rows.push(json!([
+                    unit,
+                    "orientation",
+                    q[0],
+                    q[1],
+                    q[2],
+                    null,
+                    0,
+                    0,
+                    1
+                ]));
             }
         }
     }
@@ -336,7 +351,7 @@ fn recipe(options: &Options) -> String {
     let mut root: Value = serde_json::from_str(&recipe_text_raw(&features)).expect("recipe text");
     root["model"]["bounding_box"]["nsteps"] = json!([40, 40, 40]);
     root["model"]["history"] = Value::Array(history);
-    let mut table = host_rows();
+    let mut table = host_rows(options.younger.first().map(|(_, plane)| *plane));
     table.extend(options.rows.iter().cloned());
     root["model"]["data_source"] = json!({"kind": "inline", "dataframe": {
         "columns": ["unit", "kind", "X", "Y", "Z", "val", "nx", "ny", "nz"],
@@ -544,7 +559,7 @@ fn faults_an_empty_truncates_list_keeps_the_value_of_the_fault() {
 #[test]
 fn faults_a_younger_fault_moves_the_contacts_on_both_sides() {
     // The fault is on the plane x = 600. The data of the sill are in the present-day model:
-    // the points of the east side (x > 600) are 100 higher. The test points are other
+    // the points of the east side (x > 600) are 100 lower. The test points are other
     // points of the contact, moved in the same way.
     let plane = 600.0;
     let moved = |p: [f64; 3]| displaced(p, plane);
@@ -574,7 +589,14 @@ fn faults_a_younger_fault_moves_the_contacts_on_both_sides() {
         // The faces move up or down by the tolerance: the point is inside on the inner side
         // and outside on the outer side of the contact.
         let face = (p[2] - CENTRE[2]).abs() > HALF_THICKNESS - 1e-6;
-        if face {
+        // The shape is sampled at the grid nodes (plan, "Limits"): a face point that is less
+        // than one cell (25 m) from the rim is not resolved to the tolerance. Such a point
+        // is not tested.
+        let rim = (((p[0] - CENTRE[0]) / HALF_LENGTH).powi(2)
+            + ((p[1] - CENTRE[1]) / HALF_WIDTH).powi(2))
+        .sqrt();
+        let near_rim = (rim - 1.0) * 200.0 > -25.0;
+        if face && !near_rim {
             let up = if p[2] > CENTRE[2] { 1.0 } else { -1.0 };
             let inner = [q[0], q[1], q[2] - up * tolerance];
             let outer = [q[0], q[1], q[2] + up * tolerance];
@@ -671,9 +693,20 @@ fn set_cell(row: usize, column: &str, value: f64) -> Edit {
 fn impact_an_edit_of_a_contact_row_solves_only_the_intrusion() {
     let mut model = load(&Options::default());
     // The rows of the host come first. The first row of the sill is a contact row.
-    let first = host_rows().len();
+    let first = host_rows(None).len();
     let report = impact_of(&mut model, set_cell(first, "X", 450.0));
-    assert_eq!(report, [("sill_feature".to_string(), Effect::NewSolve)]);
+    // The cut of the older features changes only their regions: no host solve.
+    let solved: Vec<&str> = report
+        .iter()
+        .filter(|(_, effect)| *effect == Effect::NewSolve)
+        .map(|(name, _)| name.as_str())
+        .collect();
+    assert_eq!(solved, ["sill_feature"]);
+    assert!(
+        report
+            .iter()
+            .all(|(name, effect)| name == "sill_feature" || *effect == Effect::ExtentOnly)
+    );
 }
 
 #[test]
@@ -733,4 +766,35 @@ fn block_model_has_the_id_of_the_intrusion_at_the_cell_centres_with_a_negative_v
         }
     }
     assert!(inside > 0, "the block model has cells inside the sill");
+}
+
+// ---- the surfaces ----
+
+#[test]
+fn surfaces_have_a_surface_and_a_value_map_entry_of_the_intrusion_unit() {
+    let model = built(&Options::default());
+    let result = model
+        .stratigraphic_surfaces(None, false, None)
+        .expect("surfaces");
+    let sill = result
+        .surfaces
+        .iter()
+        .find(|s| s.name == "sill")
+        .unwrap_or_else(|| panic!("no surface of the sill; skipped: {:?}", result.skipped));
+    assert!(!sill.triangles.is_empty());
+    // The surface is the margin of the sill: the shape value is near 0 at each vertex.
+    for v in &sill.vertices {
+        assert!(shape(*v).abs() < 30.0, "{v:?}: {}", shape(*v));
+    }
+    let block = model
+        .block_model(&BlockModelRequest::default())
+        .expect("block model");
+    let map = block
+        .block_model
+        .data
+        .iter()
+        .find(|a| a.name == UNIT_ID)
+        .and_then(|a| a.value_map.as_ref())
+        .expect("the value map");
+    assert!(map.iter().any(|e| e.id == SILL_ID && e.name == "sill"));
 }

@@ -238,6 +238,7 @@ pub(crate) fn blocked_features(recipe: &Recipe, seeds: &BTreeSet<String>) -> BTr
                         Feature::Foliation(_)
                             | Feature::FoldedFoliation(_)
                             | Feature::DomainFault(_)
+                            | Feature::Intrusion(_)
                     )
             })
             .map(Feature::name)

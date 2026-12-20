@@ -12,8 +12,8 @@ use crate::recipe::{
 };
 
 use super::{
-    ContactType, GroupBlock, GroupMode, HistoryEvent, HistoryRecipe, ObservationFilter,
-    UnconformityEvent, UnitDataKind, UnitEvent,
+    ContactType, GroupBlock, GroupMode, HistoryEvent, HistoryRecipe, IntrusionEvent,
+    ObservationFilter, UnconformityEvent, UnitDataKind, UnitEvent,
 };
 use crate::observations::{MethodClass, RowColumns, RowRules, kind_name, parse_kind};
 
@@ -35,6 +35,26 @@ pub struct History {
     pub positions: BTreeMap<String, usize>,
     /// The domain path of each domain fault event, by the name of its domain fault.
     pub domains: BTreeMap<String, Vec<DomainSide>>,
+    /// The groups of the intrusions that have a feature, oldest first.
+    pub intrusions: Vec<HistoryIntrusion>,
+}
+
+/// The group of an intrusion: one unit that the field of the intrusion gives below 0.
+#[derive(Debug, Clone, PartialEq)]
+pub struct HistoryIntrusion {
+    /// The name of the intrusion event. It is also the name of the group.
+    pub name: String,
+    /// The name of the intrusion feature.
+    pub function: String,
+    /// The unit id.
+    pub id: i64,
+    /// The colour of the unit.
+    pub colour: Option<Colour>,
+    /// The domain path of the intrusion event.
+    pub path: Vec<DomainSide>,
+    /// The number of groups of units that start before the event. The group of the intrusion
+    /// follows them in the group order.
+    pub at: usize,
 }
 
 /// One step of a domain path: a domain fault and the side of its list.
@@ -154,6 +174,7 @@ fn explicit_id(event: &HistoryEvent) -> Option<i64> {
     match event {
         HistoryEvent::Basement(b) => b.id,
         HistoryEvent::Unit(u) => u.id,
+        HistoryEvent::Intrusion(i) if i.feature.is_some() => i.id,
         _ => None,
     }
 }
@@ -211,7 +232,12 @@ fn assign_ids(history: &[HistoryEvent], kept: Option<i64>) -> Result<(Vec<i64>, 
         free
     };
     for (i, event) in history.iter().enumerate() {
-        let is_unit = matches!(event, HistoryEvent::Basement(_) | HistoryEvent::Unit(_));
+        // An intrusion with a feature is a unit. A placeholder is not.
+        let is_unit = match event {
+            HistoryEvent::Basement(_) | HistoryEvent::Unit(_) => true,
+            HistoryEvent::Intrusion(i) => i.feature.is_some(),
+            _ => false,
+        };
         if is_unit && explicit_id(event).is_none() {
             ids[i] = next_id(&mut top, i)?;
         }
@@ -241,6 +267,11 @@ pub(crate) fn write_ids(source: &mut HistoryRecipe, history: &History) {
                 let name = b.name.as_deref().unwrap_or(BASEMENT_NAME);
                 if let Some(&id) = units.get(name) {
                     b.id = Some(id);
+                }
+            }
+            HistoryEvent::Intrusion(n) if n.feature.is_some() => {
+                if let Some(i) = history.intrusions.iter().find(|i| i.name == n.name) {
+                    n.id = Some(i.id);
                 }
             }
             _ => {}
@@ -1721,6 +1752,15 @@ fn explicit_cuts(declared: &[Feature], name: &str) -> Vec<CutEntry> {
         .collect()
 }
 
+/// The cut of an older item by the intrusion feature: it keeps the part outside the intrusion.
+fn intrusion_cut(feature: &str) -> CutEntry {
+    CutEntry {
+        feature: feature.to_string(),
+        keep: Keep::Above,
+        value: 0.0,
+    }
+}
+
 /// Steps 7 and 8: the relations that the history gives (plan D4).
 fn derive_relations(
     source: &HistoryRecipe,
@@ -1747,6 +1787,15 @@ fn derive_relations(
         })
         .collect();
     let fault_names: BTreeSet<&str> = fault_events.iter().map(|f| f.1).collect();
+    // The intrusion events that have a feature: the position, the event and the feature name.
+    let intrusion_events: Vec<(usize, &IntrusionEvent, &str)> = history
+        .iter()
+        .enumerate()
+        .filter_map(|(i, e)| match e {
+            HistoryEvent::Intrusion(n) => n.feature.as_deref().map(|f| (i, n, f)),
+            _ => None,
+        })
+        .collect();
     let paths = domain_paths(history);
     check_names(history, groups, &fault_names, &paths)?;
     check_levels(history, &entries, &level_of, &paths)?;
@@ -1803,6 +1852,12 @@ fn derive_relations(
             let top = builder.top(b);
             builder.cut(&group.function, &mut cuts, (b, top), Keep::Above);
         }
+        // An intrusion that is younger than the group erodes it (plan D7).
+        for &(pos, _, feature) in &intrusion_events {
+            if pos > last && acts_on_path(&paths[pos], &group.path) {
+                cuts.push(intrusion_cut(feature));
+            }
+        }
         cuts.extend(domain_crop_entries(
             &group.path,
             &explicit_cuts(declared, &group.function),
@@ -1820,11 +1875,36 @@ fn derive_relations(
                 builder.cut(name, &mut cuts, (a, 0), Keep::Below);
             }
         }
+        // A younger intrusion cuts the faults that it truncates: each older fault, or the
+        // faults of its `truncates` list.
+        for &(at, event, feature) in &intrusion_events {
+            let truncated = match &event.truncates {
+                Some(list) => list.iter().any(|f| f == name),
+                None => true,
+            };
+            if truncated && at > pos && acts_on_path(&paths[at], &paths[pos]) {
+                cuts.push(intrusion_cut(feature));
+            }
+        }
         cuts.extend(domain_crop_entries(
             &paths[pos],
             &explicit_cuts(declared, name),
         ));
         lists.insert(name.to_string(), (Vec::new(), cuts));
+    }
+    // An intrusion gets the faults list of a feature at its place, and the crops of its path.
+    for &(pos, event, feature) in &intrusion_events {
+        let acting: Vec<(&str, usize)> = fault_events
+            .iter()
+            .filter(|(i, _, acts_on)| match acts_on {
+                Some(list) => list.contains(&event.name),
+                None => *i > pos && acts_on_path(&paths[*i], &paths[pos]),
+            })
+            .map(|&(i, name, _)| (name, i))
+            .collect();
+        let faults = restore_order(&acting, &before)?;
+        let cuts = domain_crop_entries(&paths[pos], &explicit_cuts(declared, feature));
+        lists.insert(feature.to_string(), (faults, cuts));
     }
     // A domain fault is displaced by the younger faults on a prefix path, and truncated by the
     // younger erodes on a prefix path.
@@ -2085,7 +2165,7 @@ fn event_name(history: &[HistoryEvent], index: usize) -> &str {
 
 /// Write the derived `faults` and `cut_by` lists into a feature.
 ///
-/// A fault gets its `cut_by` list only. A domain fault keeps its own `faults` list. A feature of another kind is not changed.
+/// A fault gets its `cut_by` list only. A domain fault or an intrusion keeps its own `faults` list. A feature of another kind is not changed.
 fn set_relations(feature: &mut Feature, faults: Vec<String>, cuts: Vec<CutEntry>) {
     let faults = (!faults.is_empty()).then_some(faults);
     let cuts = (!cuts.is_empty()).then_some(cuts);
@@ -2099,6 +2179,12 @@ fn set_relations(feature: &mut Feature, faults: Vec<String>, cuts: Vec<CutEntry>
             e.cut_by = cuts;
         }
         Feature::Fault(e) => e.cut_by = cuts,
+        Feature::Intrusion(e) => {
+            if e.faults.is_none() {
+                e.faults = faults;
+            }
+            e.cut_by = cuts;
+        }
         Feature::DomainFault(e) => {
             if e.faults.is_none() {
                 e.faults = faults;
@@ -2180,6 +2266,23 @@ pub(crate) fn resolve_history_keeping(
             _ => None,
         })
         .collect();
+    let intrusions: Vec<HistoryIntrusion> = source
+        .model
+        .history
+        .iter()
+        .enumerate()
+        .filter_map(|(i, e)| match e {
+            HistoryEvent::Intrusion(n) => n.feature.as_ref().map(|function| HistoryIntrusion {
+                name: n.name.clone(),
+                function: function.clone(),
+                id: events.ids[i],
+                colour: n.colour.clone(),
+                path: paths[i].clone(),
+                at: spans.iter().filter(|s| s.0 < i).count(),
+            }),
+            _ => None,
+        })
+        .collect();
     let recipe = Recipe {
         model: ModelSection {
             bounding_box: source.model.bounding_box.clone(),
@@ -2208,6 +2311,7 @@ pub(crate) fn resolve_history_keeping(
             levels: relations.levels,
             positions: events.positions,
             domains,
+            intrusions,
         },
         slots: relations.slots,
     })

@@ -177,6 +177,10 @@ impl ModelSnapshot {
                 if v.is_nan() || group.ids.is_empty() {
                     continue;
                 }
+                // A closed top gives no unit above the top boundary: an older group does.
+                if group.top_closed && group.boundaries.last().is_some_and(|&top| v >= top) {
+                    continue;
+                }
                 return self.unit_of(group, bottom[index], v);
             }
             self.basement.unwrap_or(-1)
@@ -248,8 +252,23 @@ impl ModelSnapshot {
         for g in self.groups.iter() {
             let Some(fi) = g.feature else { continue };
             let (grads, _) = self.feature_gradients(fi, points, scale, threads)?;
-            for (o, gr) in out.iter_mut().zip(&grads) {
-                if !gr.iter().any(|v| v.is_nan()) {
+            // A closed group gives a gradient only where it gives the unit.
+            let top = g.top_closed.then(|| g.boundaries.last().copied()).flatten();
+            let values = match (top, self.get_feature(fi)) {
+                (Some(_), Ok(f)) => {
+                    let (sides, restored) = self.free_state();
+                    Some(Self::map_points(points, threads, |p| {
+                        self.feature_value(f, p, &sides, &restored)
+                    }))
+                }
+                _ => None,
+            };
+            for (k, (o, gr)) in out.iter_mut().zip(&grads).enumerate() {
+                let closed = match (top, &values) {
+                    (Some(top), Some(v)) => v[k].is_nan() || v[k] >= top,
+                    _ => false,
+                };
+                if !closed && !gr.iter().any(|v| v.is_nan()) {
                     *o = *gr;
                 }
             }

@@ -91,15 +91,15 @@
   - Done when: `cargo test --release --test intrusion_cut` compiles and fails before T010 and T011.
   - Context: same sill as `tests/intrusion.rs`. Checks: the foliation has no value at the centre; the unit id at the centre is the intrusion id; outside the intrusion the unit is the foliation unit; an older fault through `x = 500` has no value and no displacement inside; with `truncates: []` the fault keeps its value; a younger fault (100 m, through `x = 600`) moves the contacts on both sides within 2.5 m; a domain fault list that names the intrusion loads; an edit of a contact row solves only the intrusion (impact report), an edit of the host solves the host and the intrusion; the block model of spec 027 has the intrusion id at cell centres with `f < 0`.
 
-- [ ] T010 [US1] [M] Cut, unit and faults of plan D7.
-  - Files: `packages/loop_model_core/src/history/resolve.rs`, `packages/loop_model_core/src/model/mod.rs`, `packages/loop_model_core/src/model/eval.rs` (the last two added 2026-12-20 for the OP5 answer)
+- [x] T010 [US1] [M] Cut, unit and faults of plan D7.
+  - Files: `packages/loop_model_core/src/history/resolve.rs`, `packages/loop_model_core/src/model/mod.rs`, `packages/loop_model_core/src/model/eval.rs` (the last two added 2026-12-20 for the OP5 answer), `packages/loop_model_core/src/groups.rs`, `packages/loop_model_core/tests/model_eval.rs`, `packages/loop_model_core/tests/unit_lookup.rs` (added 2026-12-20: literals of `Group` and `HistoryGroup` get `top_closed`), `packages/loop_model_core/src/recipe.rs` (build order: the cut of an intrusion on its host side is not a build need), `packages/loop_model_core/src/api/engine/surfaces.rs`, `packages/loop_model_core/src/instructions/mod.rs` (an intrusion is a valid cut source), `packages/loop_model_core/src/model/build.rs`, `packages/loop_model_core/src/api.rs`, `packages/loop_model_core/src/intrusion.rs` (fix round for the younger-fault case) and one new test in `packages/loop_model_core/tests/intrusion_cut.rs` (the intrusion unit in the surfaces and the block model, FR-013) (added 2026-12-20)
   - Needs: T008, T009
   - Wave: 6
   - Done when: the cut, unit and fault cases of `cargo test --release --test intrusion_cut` pass.
   - Context: an intrusion event with `feature` at history position `pos` acts as an erode contact: each group whose last unit is before `pos` and on the path of `pos`, and each fault event before `pos` (or only the faults of `truncates`), gets `CutEntry { feature: <intrusion feature>, keep: Keep::Above, value: 0.0 }`. The feature gets the faults list of a feature at `pos`. New `Group { ids: [id], boundaries: [f64::NEG_INFINITY, 0.0], .. }` at `pos`; OP5 answer (plan "Answers"): the feature gets NO cut by itself; add `top_closed: bool` to `Group` (serde default false, so saved models and other groups do not change), and the unit lookup gives no unit of a closed group for `v >= boundaries[top]`; the intrusion group has `top_closed: true`. If `Group` is built or written in other files, report them. See the erode code at `history/resolve.rs:1660-1705`.
 
-- [ ] T011 [P] [US1] [M] Impact of plan D8.
-  - Files: `packages/loop_model_core/src/impact.rs`
+- [x] T011 [P] [US1] [M] Impact of plan D8.
+  - Files: `packages/loop_model_core/src/impact.rs`, `packages/loop_model_core/src/edit.rs` (added 2026-12-20: a row edit of the intrusion unit gives a new solve of the intrusion feature), the impact assertions in `packages/loop_model_core/tests/intrusion_cut.rs` (added 2026-12-20: an older feature cut by the intrusion gets `ExtentOnly`, plan D8)
   - Needs: T008, T009
   - Wave: 6
   - Done when: the impact cases of `cargo test --release --test intrusion_cut` pass.

@@ -447,6 +447,16 @@ fn edit_data(
             effects.push((group.function.clone(), Effect::NewSolve));
         }
     }
+    // A change of the rows of an intrusion unit makes a new solve of its intrusion.
+    for feature in def.recipe.model.features.iter().flatten() {
+        let name = feature.name();
+        if let Feature::Intrusion(_) = feature
+            && crate::impact::intrusion_unit(def, name).is_some_and(|u| changed_units.contains(u))
+            && !effects.iter().any(|(n, _)| n == name)
+        {
+            effects.push((name.to_string(), Effect::NewSolve));
+        }
+    }
     let table = Arc::new(table);
     for target in shared {
         set_table(def, target, &table)?;
