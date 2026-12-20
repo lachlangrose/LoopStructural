@@ -30,6 +30,15 @@ point, except OP6 (stage S6 waits for spec 031).
 - 2026-12-20 (orchestrator, by instruction of the session that started the
   build): OP1 to OP7 take the recommended defaults of the table above. OP6:
   stage S6 (T015, T016, T017) and T021 wait for spec 031.
+- 2026-12-20 (orchestrator, wave 3 review): OP5 takes its second form. The
+  self-cut (`keep: below`, `value: 0`) makes the intrusion field have no value
+  outside the intrusion. Spec story 1 scenarios 3 and 4, SC-002 and SC-004
+  need a value and a finite gradient at each point in the box. So the
+  intrusion feature gets no cut by itself. `Group` gets `top_closed: bool`
+  (serde default `false`): when it is true, the unit lookup gives no unit of
+  that group for `v >= boundaries[top]` (the top boundary is closed). The
+  intrusion group has `top_closed: true` and `boundaries [-inf, 0]`. The
+  other groups do not change (SC-003).
 
 ## Summary
 

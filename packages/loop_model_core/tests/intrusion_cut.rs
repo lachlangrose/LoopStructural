@@ -9,9 +9,9 @@
 //! is `max(|c0| - 25, (rho - 1) * 200)` with `c0 = z - 500` and
 //! `rho = sqrt(((x - 500) / 300)^2 + ((y - 500) / 200)^2)`.
 //!
-//! The intrusion feature has a value only inside the sill, where `f <= 0`. A point where
-//! `f > 0` has no value (NaN). The tests use the sign of the value, so each one is true for
-//! a value at the contact of either sign.
+//! The intrusion feature has a value at each point. The value is below 0 inside the sill and
+//! above 0 outside. The unit lookup gives the id of the sill only where `f <= 0`. The tests use
+//! the sign of the value, so each one is true for a value at the contact of either sign.
 
 #![cfg(feature = "recipe")]
 
@@ -384,9 +384,14 @@ fn values(model: &Model, feature: &str, points: &[[f64; 3]]) -> Vec<f64> {
         .expect("values")
 }
 
-/// A value inside the sill: it exists and it is not above 0.
+/// A value inside the sill: it is finite and it is not above 0.
 fn is_inside(v: f64) -> bool {
     v.is_finite() && v <= 0.0
+}
+
+/// A value outside the sill: it is finite and it is above 0.
+fn is_outside(v: f64) -> bool {
+    v.is_finite() && v > 0.0
 }
 
 // ---- scenario 2: the cut and the unit ----
@@ -410,7 +415,7 @@ fn cut_the_foliation_has_no_value_at_the_centre() {
 }
 
 #[test]
-fn cut_the_intrusion_has_a_value_only_inside() {
+fn cut_the_intrusion_has_a_value_everywhere() {
     let model = built(&Options::default());
     let inside = inside_points(21, 10);
     for (p, v) in inside.iter().zip(values(&model, "sill_feature", &inside)) {
@@ -418,7 +423,7 @@ fn cut_the_intrusion_has_a_value_only_inside() {
     }
     let outside = outside_points(22, 10);
     for (p, v) in outside.iter().zip(values(&model, "sill_feature", &outside)) {
-        assert!(!is_inside(v), "sill_feature at {p:?} must be outside: {v}");
+        assert!(is_outside(v), "sill_feature at {p:?} must be outside: {v}");
     }
 }
 
@@ -573,7 +578,7 @@ fn faults_a_younger_fault_moves_the_contacts_on_both_sides() {
             let outer = [q[0], q[1], q[2] + up * tolerance];
             let v = values(&model, "sill_feature", &[inner, outer]);
             assert!(is_inside(v[0]), "{inner:?} must be inside: {}", v[0]);
-            assert!(!is_inside(v[1]), "{outer:?} must be outside: {}", v[1]);
+            assert!(is_outside(v[1]), "{outer:?} must be outside: {}", v[1]);
         }
     }
 }
@@ -717,10 +722,11 @@ fn block_model_has_the_id_of_the_intrusion_at_the_cell_centres_with_a_negative_v
         .expect("values");
     let mut inside = 0;
     for (k, (&id, &v)) in ids.iter().zip(&f).enumerate() {
-        if v.is_finite() && v < 0.0 {
+        assert!(v.is_finite(), "cell {k} must have a value: {v}");
+        if v < 0.0 {
             inside += 1;
             assert_eq!(id, SILL_ID, "cell {k} has f = {v}");
-        } else {
+        } else if v > 0.0 {
             assert_ne!(id, SILL_ID, "cell {k} has f = {v}");
         }
     }

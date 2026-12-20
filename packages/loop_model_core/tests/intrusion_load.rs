@@ -1,7 +1,8 @@
 //! Test: the load checks and the rows of an intrusion (spec 032, FR-005, FR-009, FR-018).
 //!
-//! The recipes are version 3 JSON text with inline tables. The group `g` has the units `a` and
-//! `b`. The intrusion feature is `I`. The intrusion event and its unit are `x`.
+//! The recipes are version 3 JSON text with inline tables. The group `group_g` has the units
+//! `unit_alpha` and `unit_beta`. The intrusion feature is `sill_feature_i`. The intrusion event
+//! and its unit are `sill_x`. The names are long so that they cannot match a word of an error text.
 //!
 //! The rows of an intrusion are read from the job of its feature (`Model::instructions`). The
 //! warnings are read from the report of `Model::update`.
@@ -26,13 +27,13 @@ fn diagonal() -> f64 {
 /// One row of the model table: unit, kind, position and an optional normal.
 type Row = (&'static str, &'static str, [f64; 3], Option<[f64; 3]>);
 
-/// The rows of the units `a` and `b` and of the intrusion `x`.
+/// The rows of the units `unit_alpha` and `unit_beta` and of the intrusion `sill_x`.
 fn default_rows() -> Vec<Row> {
     vec![
-        ("a", "inside", [100.0, 100.0, 100.0], None),
-        ("b", "inside", [200.0, 100.0, 100.0], None),
-        ("x", "contact", [500.0, 500.0, 500.0], None),
-        ("x", "contact", [520.0, 500.0, 500.0], None),
+        ("unit_alpha", "inside", [100.0, 100.0, 100.0], None),
+        ("unit_beta", "inside", [200.0, 100.0, 100.0], None),
+        ("sill_x", "contact", [500.0, 500.0, 500.0], None),
+        ("sill_x", "contact", [520.0, 500.0, 500.0], None),
     ]
 }
 
@@ -73,18 +74,18 @@ fn tabular() -> Value {
 
 /// An intrusion feature that is valid. `change` can edit the object.
 fn feature(change: impl FnOnce(&mut Value)) -> Value {
-    let mut f = json!({"kind": "intrusion", "name": "I", "host": "g",
+    let mut f = json!({"kind": "intrusion", "name": "sill_feature_i", "host": "group_g",
         "direction": [1.0, 0.0, 0.0], "shape": tabular()});
     change(&mut f);
     f
 }
 
-/// The history: the units `a` and `b` in the group `g`, then the intrusion event.
+/// The history: the units `unit_alpha` and `unit_beta` in the group `group_g`, then the intrusion event.
 fn history() -> Vec<Value> {
     vec![
-        json!({"kind": "unit", "name": "a", "thickness": 10.0, "group": {"name": "g"}}),
-        json!({"kind": "unit", "name": "b", "thickness": 10.0}),
-        json!({"kind": "intrusion", "name": "x", "feature": "I", "id": 5}),
+        json!({"kind": "unit", "name": "unit_alpha", "thickness": 10.0, "group": {"name": "group_g"}}),
+        json!({"kind": "unit", "name": "unit_beta", "thickness": 10.0}),
+        json!({"kind": "intrusion", "name": "sill_x", "feature": "sill_feature_i"}),
     ]
 }
 
@@ -162,44 +163,47 @@ fn rows_of(t: &Table, cols: usize) -> Vec<Vec<f64>> {
 #[test]
 fn load_a_valid_intrusion() {
     let m = model(&with_feature(feature(|_| {})));
-    assert!(m.instructions("I").is_ok(), "the job of the intrusion");
+    assert!(
+        m.instructions("sill_feature_i").is_ok(),
+        "the job of the intrusion"
+    );
 }
 
 #[test]
 fn load_error_event_feature_is_not_declared() {
     let text = recipe(history(), vec![], &default_rows(), None);
-    assert_load_error(&text, &["x", "I"]);
+    assert_load_error(&text, &["sill_x", "sill_feature_i"]);
 }
 
 #[test]
 fn load_error_host_is_younger_than_the_event() {
     let history = vec![
-        json!({"kind": "unit", "name": "a", "thickness": 10.0, "group": {"name": "g"}}),
+        json!({"kind": "unit", "name": "unit_alpha", "thickness": 10.0, "group": {"name": "group_g"}}),
         json!({"kind": "unconformity", "name": "E1", "type": "erode"}),
-        json!({"kind": "intrusion", "name": "x", "feature": "I", "id": 5}),
-        json!({"kind": "unit", "name": "b", "thickness": 10.0, "group": {"name": "h"}}),
+        json!({"kind": "intrusion", "name": "sill_x", "feature": "sill_feature_i"}),
+        json!({"kind": "unit", "name": "unit_beta", "thickness": 10.0, "group": {"name": "group_h"}}),
     ];
-    let f = feature(|f| f["host"] = json!("h"));
+    let f = feature(|f| f["host"] = json!("group_h"));
     let text = recipe(history, vec![f], &default_rows(), None);
-    assert_load_error(&text, &["x", "h"]);
+    assert_load_error(&text, &["sill_x", "group_h"]);
 }
 
 #[test]
 fn load_error_host_is_unknown() {
     let text = with_feature(feature(|f| f["host"] = json!("nowhere")));
-    assert_load_error(&text, &["x", "nowhere"]);
+    assert_load_error(&text, &["sill_x", "nowhere"]);
 }
 
 #[test]
 fn load_error_direction_is_zero() {
     let text = with_feature(feature(|f| f["direction"] = json!([0.0, 0.0, 0.0])));
-    assert_load_error(&text, &["I", "direction"]);
+    assert_load_error(&text, &["sill_feature_i", "direction"]);
 }
 
 #[test]
 fn load_error_thickness_is_zero() {
     let text = with_feature(feature(|f| f["shape"]["thickness"] = json!(0.0)));
-    assert_load_error(&text, &["I", "thickness"]);
+    assert_load_error(&text, &["sill_feature_i", "thickness"]);
 }
 
 #[test]
@@ -207,7 +211,7 @@ fn load_error_radius_is_negative() {
     let shape = json!({"type": "ellipsoid", "centre": [500.0, 500.0, 500.0],
         "radii": [100.0, -1.0, 100.0]});
     let text = with_feature(feature(|f| f["shape"] = shape));
-    assert_load_error(&text, &["I", "radii"]);
+    assert_load_error(&text, &["sill_feature_i", "radii"]);
 }
 
 #[test]
@@ -215,29 +219,49 @@ fn load_error_method_pli_is_not_supported() {
     let text = with_feature(feature(|f| {
         f["settings"] = json!({"interpolatortype": "PLI"});
     }));
-    assert_load_error(&text, &["I", "PLI"]);
+    assert_load_error(&text, &["sill_feature_i", "PLI"]);
+}
+
+#[test]
+fn load_error_anisotropy_is_negative() {
+    let text = with_feature(feature(|f| f["anisotropy"] = json!([0.1, -1.0, 1.0])));
+    assert_load_error(&text, &["sill_feature_i", "anisotropy"]);
+}
+
+#[test]
+fn load_a_host_that_is_an_older_fault_event() {
+    let history = vec![
+        json!({"kind": "unit", "name": "unit_alpha", "thickness": 10.0, "group": {"name": "group_g"}}),
+        json!({"kind": "unit", "name": "unit_beta", "thickness": 10.0}),
+        json!({"kind": "fault", "feature": "fault_f", "acts_on": []}),
+        json!({"kind": "intrusion", "name": "sill_x", "feature": "sill_feature_i"}),
+    ];
+    let fault = json!({"kind": "fault", "name": "fault_f", "displacement": 3.0});
+    let f = feature(|f| f["host"] = json!("fault_f"));
+    let text = recipe(history, vec![fault, f], &default_rows(), None);
+    let _ = model(&text);
 }
 
 #[test]
 fn load_error_screening_is_negative() {
     let text = with_feature(feature(|f| f["screening"] = json!(-1.0)));
-    assert_load_error(&text, &["I", "screening"]);
+    assert_load_error(&text, &["sill_feature_i", "screening"]);
 }
 
 #[test]
 fn load_error_contact_row_on_a_unit_that_is_not_an_intrusion() {
     let mut rows = default_rows();
-    rows.push(("a", "contact", [300.0, 300.0, 300.0], None));
+    rows.push(("unit_alpha", "contact", [300.0, 300.0, 300.0], None));
     let text = recipe(history(), vec![feature(|_| {})], &rows, None);
-    assert_load_error(&text, &["contact", "a"]);
+    assert_load_error(&text, &["contact", "unit_alpha"]);
 }
 
 #[test]
 fn load_error_outside_row_on_a_unit_that_is_not_an_intrusion() {
     let mut rows = default_rows();
-    rows.push(("b", "outside", [300.0, 300.0, 300.0], None));
+    rows.push(("unit_beta", "outside", [300.0, 300.0, 300.0], None));
     let text = recipe(history(), vec![feature(|_| {})], &rows, None);
-    assert_load_error(&text, &["outside", "b"]);
+    assert_load_error(&text, &["outside", "unit_beta"]);
 }
 
 #[test]
@@ -247,13 +271,15 @@ fn load_error_intrusion_has_no_contact_row() {
         .filter(|r| r.1 != "contact")
         .collect();
     let text = recipe(history(), vec![feature(|_| {})], &rows, None);
-    assert_load_error(&text, &["x", "contact"]);
+    assert_load_error(&text, &["sill_x", "contact"]);
 }
 
 #[test]
 fn rows_contact_gives_a_value_row_of_zero() {
     let m = model(&with_feature(feature(|_| {})));
-    let job = m.instructions("I").expect("the job of the intrusion");
+    let job = m
+        .instructions("sill_feature_i")
+        .expect("the job of the intrusion");
     let value = rows_of(&job.data.value, 5);
     assert_eq!(value.len(), 2, "one value row for each contact row");
     for row in &value {
@@ -265,9 +291,11 @@ fn rows_contact_gives_a_value_row_of_zero() {
 #[test]
 fn rows_inside_gives_an_inequality_row_below_zero() {
     let mut rows = default_rows();
-    rows.push(("x", "inside", [510.0, 500.0, 500.0], None));
+    rows.push(("sill_x", "inside", [510.0, 500.0, 500.0], None));
     let text = recipe(history(), vec![feature(|_| {})], &rows, None);
-    let job = model(&text).instructions("I").expect("the job");
+    let job = model(&text)
+        .instructions("sill_feature_i")
+        .expect("the job");
     let inequality = rows_of(&job.data.inequality, 5);
     assert_eq!(inequality.len(), 1);
     assert_eq!(inequality[0][..3], [510.0, 500.0, 500.0]);
@@ -278,9 +306,11 @@ fn rows_inside_gives_an_inequality_row_below_zero() {
 #[test]
 fn rows_outside_gives_an_inequality_row_above_zero() {
     let mut rows = default_rows();
-    rows.push(("x", "outside", [900.0, 900.0, 900.0], None));
+    rows.push(("sill_x", "outside", [900.0, 900.0, 900.0], None));
     let text = recipe(history(), vec![feature(|_| {})], &rows, None);
-    let job = model(&text).instructions("I").expect("the job");
+    let job = model(&text)
+        .instructions("sill_feature_i")
+        .expect("the job");
     let inequality = rows_of(&job.data.inequality, 5);
     assert_eq!(inequality.len(), 1);
     assert_eq!(inequality[0][..3], [900.0, 900.0, 900.0]);
@@ -292,13 +322,15 @@ fn rows_outside_gives_an_inequality_row_above_zero() {
 fn rows_orientation_gives_a_normal_row() {
     let mut rows = default_rows();
     rows.push((
-        "x",
+        "sill_x",
         "orientation",
         [510.0, 500.0, 500.0],
         Some([0.0, 0.0, 1.0]),
     ));
     let text = recipe(history(), vec![feature(|_| {})], &rows, None);
-    let job = model(&text).instructions("I").expect("the job");
+    let job = model(&text)
+        .instructions("sill_feature_i")
+        .expect("the job");
     let normal = rows_of(&job.data.normal, 7);
     assert_eq!(normal.len(), 1);
     assert_eq!(normal[0][..3], [510.0, 500.0, 500.0]);
@@ -326,15 +358,15 @@ fn rows_column_intrusion_side_gives_one_warning() {
 #[test]
 fn placeholder_intrusion_is_still_not_built() {
     let history = vec![
-        json!({"kind": "unit", "name": "a", "thickness": 10.0}),
-        json!({"kind": "intrusion", "name": "x"}),
+        json!({"kind": "unit", "name": "unit_alpha", "thickness": 10.0}),
+        json!({"kind": "intrusion", "name": "sill_x"}),
     ];
-    let rows: Vec<Row> = vec![("a", "inside", [100.0, 100.0, 100.0], None)];
+    let rows: Vec<Row> = vec![("unit_alpha", "inside", [100.0, 100.0, 100.0], None)];
     let text = recipe(history, vec![], &rows, None);
     let mut m = load_standard(&text);
     let report = m.update().expect("the update");
     assert!(
-        report.not_built_events.contains(&"x".to_string()),
+        report.not_built_events.contains(&"sill_x".to_string()),
         "not built: {:?}",
         report.not_built_events
     );

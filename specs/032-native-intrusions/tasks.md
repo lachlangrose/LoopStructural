@@ -68,7 +68,7 @@
   - Needs: T004
   - Wave: 4
   - Done when: the row cases of `cargo test --release --test intrusion_load` pass.
-  - Context: table of plan D3: `contact` → value `x y z 0 w`; `inside` → inequality `x y z -D 0`; `outside` → inequality `x y z 0 D`; `orientation` → normal `x y z nx ny nz w`; other kinds excluded with reason "not a kind of an intrusion unit". `D` = diagonal of the bounding box (no infinite bound: spec 017 D3 rejects it). One warning for the columns `intrusion_contact_type`, `intrusion_side`, `intrusion_anisotropy`. The unit of the rows is the intrusion event `name`.
+  - Context: table of plan D3: `contact` → value `x y z 0 w`; `inside` → inequality `x y z -D 0`; `outside` → inequality `x y z 0 D`; `orientation` → normal `x y z nx ny nz w`; other kinds excluded with reason "not a kind of an intrusion unit". `D` = diagonal of the bounding box (no infinite bound: spec 017 D3 rejects it). One warning for the columns `intrusion_contact_type`, `intrusion_side`, `intrusion_anisotropy`. The unit of the rows is the intrusion event `name`. Note (orchestrator, 2026-12-20): the row tests of `tests/intrusion_load.rs` read the rows through `Model::instructions(<feature>).data`, which works only after T008 makes the intrusion job; so in wave 4 the row tests can still fail with `UnsupportedEvents`, and the orchestrator checks them again after T008. The `intrusion_side` warning test must pass in wave 4.
 
 - [x] T007 [P] [US1] [M] Test: build of a tabular sill (scenarios 1, 3, 4, 9, 10, 12; SC-001, SC-002, SC-004).
   - Files: `packages/loop_model_core/tests/intrusion.rs`
@@ -92,11 +92,11 @@
   - Context: same sill as `tests/intrusion.rs`. Checks: the foliation has no value at the centre; the unit id at the centre is the intrusion id; outside the intrusion the unit is the foliation unit; an older fault through `x = 500` has no value and no displacement inside; with `truncates: []` the fault keeps its value; a younger fault (100 m, through `x = 600`) moves the contacts on both sides within 2.5 m; a domain fault list that names the intrusion loads; an edit of a contact row solves only the intrusion (impact report), an edit of the host solves the host and the intrusion; the block model of spec 027 has the intrusion id at cell centres with `f < 0`.
 
 - [ ] T010 [US1] [M] Cut, unit and faults of plan D7.
-  - Files: `packages/loop_model_core/src/history/resolve.rs`
+  - Files: `packages/loop_model_core/src/history/resolve.rs`, `packages/loop_model_core/src/model/mod.rs`, `packages/loop_model_core/src/model/eval.rs` (the last two added 2026-12-20 for the OP5 answer)
   - Needs: T008, T009
   - Wave: 6
   - Done when: the cut, unit and fault cases of `cargo test --release --test intrusion_cut` pass.
-  - Context: an intrusion event with `feature` at history position `pos` acts as an erode contact: each group whose last unit is before `pos` and on the path of `pos`, and each fault event before `pos` (or only the faults of `truncates`), gets `CutEntry { feature: <intrusion feature>, keep: Keep::Above, value: 0.0 }`. The feature gets the faults list of a feature at `pos`. New `Group { ids: [id], boundaries: [f64::NEG_INFINITY, 0.0], .. }` at `pos`; the feature gets its own cut `keep: Below, value: 0` (OP5; if the slot code rejects a cut by its own feature, add `top_closed: bool` to `Group` and close the top at 0 instead, and say so in the commit). See the erode code at `history/resolve.rs:1660-1705`.
+  - Context: an intrusion event with `feature` at history position `pos` acts as an erode contact: each group whose last unit is before `pos` and on the path of `pos`, and each fault event before `pos` (or only the faults of `truncates`), gets `CutEntry { feature: <intrusion feature>, keep: Keep::Above, value: 0.0 }`. The feature gets the faults list of a feature at `pos`. New `Group { ids: [id], boundaries: [f64::NEG_INFINITY, 0.0], .. }` at `pos`; OP5 answer (plan "Answers"): the feature gets NO cut by itself; add `top_closed: bool` to `Group` (serde default false, so saved models and other groups do not change), and the unit lookup gives no unit of a closed group for `v >= boundaries[top]`; the intrusion group has `top_closed: true`. If `Group` is built or written in other files, report them. See the erode code at `history/resolve.rs:1660-1705`.
 
 - [ ] T011 [P] [US1] [M] Impact of plan D8.
   - Files: `packages/loop_model_core/src/impact.rs`
