@@ -5,16 +5,34 @@ on:
     branches:
       - master
       - loopstructural2
+    # The root suite (pytest testpaths = tests). A change in a package that
+    # LoopStructural does not use (map2loop, loop_link, visualisation) runs
+    # only that package's tests in packages.yml.
     paths:
-      - '**.py'
+      - 'LoopStructural/**'
+      - 'tests/**'
+      - 'packages/loop_common/**'
+      - 'packages/loop_interpolation/**'
+      - 'packages/loop_common_core/**'
+      - 'packages/loop_common_core_py/**'
+      - pyproject.toml
       - .github/workflows/tester.yml
 
   pull_request:
     branches:
       - master
       - loopstructural2
+    # The root suite (pytest testpaths = tests). A change in a package that
+    # LoopStructural does not use (map2loop, loop_link, visualisation) runs
+    # only that package's tests in packages.yml.
     paths:
-      - '**.py'
+      - 'LoopStructural/**'
+      - 'tests/**'
+      - 'packages/loop_common/**'
+      - 'packages/loop_interpolation/**'
+      - 'packages/loop_common_core/**'
+      - 'packages/loop_common_core_py/**'
+      - pyproject.toml
       - .github/workflows/tester.yml
   workflow_dispatch:
 jobs:
