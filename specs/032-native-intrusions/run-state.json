@@ -89,6 +89,13 @@
       "tasks": [
         "T016"
       ]
+    },
+    {
+      "wave": "9b",
+      "base": "74046818",
+      "tasks": [
+        "T017"
+      ]
     }
   ],
   "runs": {
@@ -229,6 +236,12 @@
       }
     ],
     "T016": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T017": [
       {
         "model": "sonnet",
         "result": "pass"

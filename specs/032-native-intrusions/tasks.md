@@ -147,7 +147,7 @@
   - Done when: `pytest tests/native/test_builder_intrusion.py tests/native/test_recipe_builder.py tests/native/test_recipe_builder_build.py` passes.
   - Context: `add_intrusion(self, name, host, direction, shape, *, feature_name=None, colour=None, id=None, data=None, faults=None, truncates=None, screening=None, anisotropy=None, **settings) -> FeatureHandle`. `host` is a str or a `FeatureHandle` (`_name_of`). `direction` with `_vector3`. `shape` is a mapping in recipe form (`{"type": "tabular", "centre", "length", "width", "thickness"}` or `{"type": "ellipsoid", "centre", "radii"}`), copied with `_plain`. Feature name default `name + "_feature"`. The feature entry (`kind: intrusion`, recipe form of `Feature::Intrusion` in `packages/loop_model_core/src/recipe.rs`) and the history event (`kind: intrusion`, form of `IntrusionEvent` in `packages/loop_model_core/src/history/mod.rs`) go in call order (spec 031 FR-004); look at how `add_unconformity` and `add_foliation` put the feature and the history entries. Add the five v1 frame arguments of T015 to `_UNSUPPORTED` for `add_intrusion` with the reason "the engine intrusion has no frame or extent models (spec 032)". Settings keys: the scalar settings that `_FOLIATION_SETTINGS` allows, except the ones that the engine rejects for an intrusion. `data` rows go through `_read_own` like `add_foliation`. Numpy docstring and type hints (constitution), in the style of the other methods. Do not change the Rust crate.
 
-- [ ] T017 [US3] [M] The v2 gallery example of a sill (FR-016).
+- [x] T017 [US3] [M] The v2 gallery example of a sill (FR-016).
   - Files: `examples/v2/4_advanced/plot_5_sill_intrusion.py`, `tests/native/test_v2_intrusion_example.py`
   - Needs: T016
   - Wave: 9
