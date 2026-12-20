@@ -41,7 +41,7 @@
 
 ## Phase 1: Setup (baselines on the base commit)
 
-- [ ] T001 [Setup] [M] Write the SC-001 digest test and record the digests on the base commit (S0, D10, OP10).
+- [x] T001 [Setup] [M] Write the SC-001 digest test and record the digests on the base commit (S0, D10, OP10).
   - Files: `packages/loop_model_core/tests/vector_columns.rs`, `packages/loop_model_core/tests/data/vector_columns/prepared_digests.json`
   - Needs: none
   - Wave: 1
@@ -62,7 +62,7 @@
     difference in the failure text. Use only APIs that exist on the base commit. Do not
     change engine code.
 
-- [ ] T002 [Setup] [M] Write the timing example and record the SC-003 baseline on the base commit (S0, D10, OP9).
+- [x] T002 [Setup] [M] Write the timing example and record the SC-003 baseline on the base commit (S0, D10, OP9).
   - Files: `packages/loop_model_cli/examples/vector_columns_timing.rs`, `benchmarks/vector_columns/baseline.json`
   - Needs: none
   - Wave: 1
