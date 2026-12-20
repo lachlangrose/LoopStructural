@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - master
+      - loopstructural2
     paths:
       - '**.py'
       - .github/workflows/tester.yml
@@ -11,6 +12,7 @@ on:
   pull_request:
     branches:
       - master
+      - loopstructural2
     paths:
       - '**.py'
       - .github/workflows/tester.yml

@@ -14,6 +14,7 @@ on:
   pull_request:
     branches:
       - master
+      - loopstructural2
     paths:
       - 'packages/loop_interpolation_core/**'
       - 'packages/loop_interpolation_core_py/**'
