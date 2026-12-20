@@ -164,6 +164,10 @@
       {
         "model": "sonnet",
         "result": "end review fix: erode and younger intrusion cuts + extents.rs regions, pass"
+      },
+      {
+        "model": "sonnet",
+        "result": "end review round 3: erode/younger intrusion ignore truncates for the intrusion cut, pass"
       }
     ],
     "T011": [
@@ -210,10 +214,10 @@
     ]
   },
   "findings": {
-    "found": 24,
+    "found": 25,
     "rejected": 0,
     "dropped": 0,
-    "fixed": 8,
+    "fixed": 9,
     "open_minor": [
       "W3-3 intrusion_load: no tests for non-finite shape value or centre, or row weight w carried (T004)",
       "W3-4 intrusion.rs: report misfit compared at 1e-6 with evaluate_feature; T008 must compute it from the stored field at the row points (T007)",
@@ -235,6 +239,8 @@
   },
   "end_review": {
     "model": "opus",
-    "first": "changes needed: 1 major (younger erode / intrusion does not cut an older intrusion), 3 minor"
+    "first": "changes needed: 1 major (younger erode / intrusion does not cut an older intrusion), 3 minor",
+    "second": "changes needed: same finding on the truncates path (1 major)",
+    "third": "orchestrator round 3 (outside the 2-round protocol): fix as the reviewer prescribed, with the reviewer's regression test; diff read by the orchestrator"
   }
 }

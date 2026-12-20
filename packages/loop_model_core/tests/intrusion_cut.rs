@@ -913,3 +913,34 @@ fn a_younger_intrusion_cuts_the_older_intrusion() {
         "{cuts:?}"
     );
 }
+
+#[test]
+fn an_erode_with_a_truncates_list_cuts_the_intrusion() {
+    let mut rows = standard_rows(|p| p);
+    for x in [100.0, 500.0, 900.0] {
+        for y in [100.0, 500.0, 900.0] {
+            for z in [600.0, 800.0] {
+                rows.push(json!(["top", "value", x, y, z, z, null, null, null]));
+                rows.push(json!(["top", "orientation", x, y, z, null, 0, 0, 1]));
+            }
+        }
+    }
+    let options = Options {
+        older: vec![("f_old", 950.0)],
+        rows,
+        extra_features: vec![
+            json!({"kind": "foliation", "name": "cover",
+                   "settings": {"nelements": 1000, "interpolatortype": "FDI"}})
+            .to_string(),
+        ],
+        tail: vec![
+            json!({"kind": "unconformity", "name": "E1", "type": "erode", "truncates": ["f_old"]}),
+            json!({"kind": "unit", "name": "top", "id": 3,
+                   "group": {"name": "cover", "feature": "cover", "base_value": 515.0}}),
+        ],
+        ..Options::default()
+    };
+    let model = built(&options);
+    let v = values(&model, "sill_feature", &[[500.0, 500.0, 522.0]]);
+    assert!(v[0].is_nan(), "{v:?} {:?}", sill_cut_by(&model));
+}
