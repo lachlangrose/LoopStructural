@@ -92,7 +92,8 @@ jobs:
       - name: Install dependencies
         # pip does not read tool.uv.sources. loop-common-core is not on PyPI, and the
         # published loop-common and loop-interpolation are older than this repository.
-        run: pip install ./packages/loop_common_core_py -e ./packages/loop_common -e ./packages/loop_interpolation ./packages/loop_model_core_py -e .[all,tests]
+        # The fault network example loads its fault trace with geopandas.
+        run: pip install ./packages/loop_common_core_py -e ./packages/loop_common -e ./packages/loop_interpolation ./packages/loop_model_core_py -e .[all,tests] geopandas
       - name: Run golden slow tests
         run: pytest -m golden_slow ${{ matrix.paths }} -k "${{ matrix.select }}" -v
         # The select values are fixed text in this file, not user input.
