@@ -10,7 +10,6 @@ from typing import Any
 
 import numpy as np
 import pytest
-from loop_link.selection import Selection, SelectionWatcher, parse_selection_result
 
 from loop_link.encode import encode_object, hello_frame
 from loop_link.errors import (
@@ -21,6 +20,7 @@ from loop_link.errors import (
 )
 from loop_link.objects import BlockModel
 from loop_link.protocol import Frame, ProtocolError
+from loop_link.selection import Selection, SelectionWatcher, parse_selection_result
 from loop_link.testing import FakeViewer
 
 WAIT = 3.0

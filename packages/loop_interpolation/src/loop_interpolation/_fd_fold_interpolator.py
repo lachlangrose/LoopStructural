@@ -1,6 +1,7 @@
 """
 Finite difference interpolator with fold constraints.
 """
+
 from __future__ import annotations
 
 from typing import Callable

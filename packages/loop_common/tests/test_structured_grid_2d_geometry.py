@@ -1,4 +1,5 @@
 """StructuredGrid2DGeometry: the geometry and node-value interpolation the 2D support builds on."""
+
 import logging
 
 import numpy as np
@@ -60,10 +61,9 @@ def test_bilinear_reproduces_a_linear_field(geometry):
 def test_bilinear_returns_node_values_at_interior_nodes(geometry):
     values = np.random.default_rng(1).normal(size=geometry.n_nodes)
     nodes = geometry.nodes
-    interior = (
-        (nodes > geometry.origin + 1e-9).all(axis=1)
-        & (nodes < geometry.origin + (geometry.nsteps - 1) * geometry.step_vector - 1e-9).all(axis=1)
-    )
+    interior = (nodes > geometry.origin + 1e-9).all(axis=1) & (
+        nodes < geometry.origin + (geometry.nsteps - 1) * geometry.step_vector - 1e-9
+    ).all(axis=1)
     np.testing.assert_allclose(
         geometry.evaluate_value(nodes[interior], values)[...], values[interior], atol=1e-12
     )

@@ -89,10 +89,10 @@ class LoopEntity(BaseModel):
         filename = Path(filename)
         filetype = filename.suffix.lstrip(".")
         if filetype == "json":
-            with open(filename,'w') as f:
+            with open(filename, 'w') as f:
                 f.write(self.to_json())
         elif filetype == 'yaml':
-            with open(filename,'w') as f:
+            with open(filename, 'w') as f:
                 f.write(self.to_yaml())
         else:
             logger.warning(f"Unknown filetype {filetype}. Not saving.")

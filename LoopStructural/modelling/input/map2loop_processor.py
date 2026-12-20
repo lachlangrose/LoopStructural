@@ -157,5 +157,3 @@ class Map2LoopProcessor(ProcessInputData):
                     fault_orientations["fault_name"] == fname, "DipDirection"
                 ] -= 180
                 fault_properties.loc[fname, "dip_dir"] -= 180
-
-

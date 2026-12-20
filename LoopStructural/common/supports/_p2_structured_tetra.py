@@ -23,7 +23,7 @@ _BARYCENTRIC_TOLERANCE = 1e-10
 
 class P2TetMesh(BaseStructuredSupport):
     """P2 (piecewise quadratic) tetrahedral mesh from a structured cartesian grid.
-    
+
     P2 elements have 10 nodes per tetrahedron (4 vertices + 6 edge midpoints).
     This class builds a mesh with both vertex and edge midpoint nodes.
     """
@@ -38,7 +38,7 @@ class P2TetMesh(BaseStructuredSupport):
 
         BaseStructuredSupport.__init__(self, origin, nsteps, step_vector)
         self.type = SupportType.P2StructuredTetMesh
-        
+
         # P1 tetra masks (same as TetMesh - used for vertex connectivity)
         self.tetra_mask_even = np.array(
             [[7, 1, 2, 4], [6, 2, 4, 7], [5, 1, 4, 7], [0, 1, 2, 4], [3, 1, 2, 7]]
@@ -65,7 +65,7 @@ class P2TetMesh(BaseStructuredSupport):
                 ],
             ]
         )
-        
+
         self.cg = None
         self._elements = None
         self._nodes = None
@@ -136,10 +136,10 @@ class P2TetMesh(BaseStructuredSupport):
         zz, yy, xx = np.meshgrid(z, y, x, indexing="ij")
         vertex_indexes = np.array([xx.flatten(), yy.flatten(), zz.flatten()]).T
         vertex_nodes = self.node_indexes_to_position(vertex_indexes)
-        
+
         # Compute edge midpoint nodes
         edge_nodes = self._compute_edge_nodes()
-        
+
         # Concatenate vertices and edge nodes
         all_nodes = np.vstack([vertex_nodes, edge_nodes])
         return all_nodes
@@ -167,11 +167,12 @@ class P2TetMesh(BaseStructuredSupport):
         """Build a mapping from vertex pairs to edge node indices."""
         if self._edge_node_indices is not None:
             return self._edge_node_indices
-        
+
         edge_map = {}
         n_vertices = self.n_vertices
 
         from ._3d_structured_tetra import TetMesh
+
         dummy_mesh = TetMesh(self.origin, self.nsteps - 1, self.step_vector)
         p1_tetras = dummy_mesh.get_elements()
 
@@ -190,7 +191,7 @@ class P2TetMesh(BaseStructuredSupport):
                 key = tuple(sorted((int(edge[0]), int(edge[1]))))
                 if key not in edge_map:
                     edge_map[key] = n_vertices + len(edge_map)
-        
+
         self._edge_node_indices = edge_map
         return edge_map
 
@@ -203,7 +204,7 @@ class P2TetMesh(BaseStructuredSupport):
 
     def get_elements(self):
         """Get all P2 tetrahedra with 10 nodes each.
-        
+
         Returns
         -------
         np.ndarray
@@ -211,9 +212,10 @@ class P2TetMesh(BaseStructuredSupport):
         """
         edge_map = self._build_edge_node_map()
         tetras_list = []
-        
+
         # Get P1 tetrahedra (vertex connectivity)
         from ._3d_structured_tetra import TetMesh
+
         # TetMesh.__init__ adds 1 to nsteps, so pass nsteps - 1 here.
         dummy_mesh = TetMesh(self.origin, self.nsteps - 1, self.step_vector)
         p1_tetras = dummy_mesh.get_elements()
@@ -221,7 +223,7 @@ class P2TetMesh(BaseStructuredSupport):
         for p1_tetra_vertices in p1_tetras:
             # p1_tetra_vertices is a list of 4 vertex indices
             p2_tetra = list(p1_tetra_vertices)
-            
+
             # Add the 6 edge midpoint nodes
             edges = [
                 (p1_tetra_vertices[2], p1_tetra_vertices[3]),
@@ -231,7 +233,7 @@ class P2TetMesh(BaseStructuredSupport):
                 (p1_tetra_vertices[1], p1_tetra_vertices[3]),
                 (p1_tetra_vertices[0], p1_tetra_vertices[2]),
             ]
-            
+
             for v1, v2 in edges:
                 edge_key = tuple(sorted([v1, v2]))
                 if edge_key in edge_map:
@@ -239,9 +241,9 @@ class P2TetMesh(BaseStructuredSupport):
                 else:
                     # This shouldn't happen in a well-formed mesh
                     raise ValueError(f"Edge {edge_key} not found in edge map")
-            
+
             tetras_list.append(p2_tetra)
-        
+
         return np.array(tetras_list, dtype=np.int64)
 
     def evaluate_shape(self, locations: np.ndarray):
@@ -475,10 +477,7 @@ class P2TetMesh(BaseStructuredSupport):
     @property
     def element_size(self):
         """Calculate the volume of tetrahedra using the 4 corner vertices."""
-        vecs = (
-            self.nodes[self.elements[:, 1:4], :]
-            - self.nodes[self.elements[:, 0, None], :]
-        )
+        vecs = self.nodes[self.elements[:, 1:4], :] - self.nodes[self.elements[:, 0, None], :]
         return np.abs(np.linalg.det(vecs)) / 6
 
     @property
@@ -501,7 +500,7 @@ class P2TetMesh(BaseStructuredSupport):
 
     def evaluate_gradient(self, pos: np.ndarray, property_array: np.ndarray) -> np.ndarray:
         """Evaluate the gradient of an interpolant at the locations.
-        
+
         This uses the quadratic tetrahedral basis on the 10 P2 nodes.
         """
         values = np.zeros(pos.shape)
@@ -518,26 +517,26 @@ class P2TetMesh(BaseStructuredSupport):
 
     def get_element_for_location(self, pos: np.ndarray):
         """Determine the tetrahedron from a numpy array of points.
-        
+
         This uses only the vertex nodes for locating points.
         """
         pos = np.array(pos)
         pos = pos[:, : self.dimension]
         inside = self.inside(pos)
-        
+
         # Create vertex-only elements for point location (P1 mesh)
         vertices = np.zeros((pos.shape[0], 5, 4, 3))
         vertices[:] = np.nan
-        
+
         cell_indexes, inside = self.position_to_cell_index(pos)
         even_mask = np.sum(cell_indexes, axis=1) % 2 == 0
-        
+
         corner_indexes = self.cell_corner_indexes(cell_indexes)
         vert_positions = self.node_indexes_to_position(corner_indexes)
-        
+
         vertices[even_mask, :, :, :] = vert_positions[even_mask, :, :][:, self.tetra_mask_even, :]
         vertices[~even_mask, :, :, :] = vert_positions[~even_mask, :, :][:, self.tetra_mask, :]
-        
+
         vap = pos[:, None, :] - vertices[:, :, 0, :]
         vbp = pos[:, None, :] - vertices[:, :, 1, :]
         vab = vertices[:, :, 1, :] - vertices[:, :, 0, :]
@@ -545,19 +544,19 @@ class P2TetMesh(BaseStructuredSupport):
         vad = vertices[:, :, 3, :] - vertices[:, :, 0, :]
         vbc = vertices[:, :, 2, :] - vertices[:, :, 1, :]
         vbd = vertices[:, :, 3, :] - vertices[:, :, 1, :]
-        
+
         va = np.einsum("ikj, ikj->ik", vbp, np.cross(vbd, vbc, axisa=2, axisb=2)) / 6.0
         vb = np.einsum("ikj, ikj->ik", vap, np.cross(vac, vad, axisa=2, axisb=2)) / 6.0
         vc = np.einsum("ikj, ikj->ik", vap, np.cross(vad, vab, axisa=2, axisb=2)) / 6.0
         vd = np.einsum("ikj, ikj->ik", vap, np.cross(vab, vac, axisa=2, axisb=2)) / 6.0
         v = np.einsum("ikj, ikj->ik", vab, np.cross(vac, vad, axisa=2, axisb=2)) / 6.0
-        
+
         c = np.zeros((va.shape[0], va.shape[1], 4))
         c[:, :, 0] = va / v
         c[:, :, 1] = vb / v
         c[:, :, 2] = vc / v
         c[:, :, 3] = vd / v
-        
+
         # A point on a face has a barycentric coordinate of exactly 0 in the tetra
         # that holds it. Rounding can give -1e-17, and the point would be lost
         # (only the tetra of its own cell are tested). The tolerance keeps it.
@@ -566,73 +565,75 @@ class P2TetMesh(BaseStructuredSupport):
         pairs = dict(zip(i, j))
         mask[:] = False
         mask[list(pairs.keys()), list(pairs.values())] = True
-        
+
         inside = np.logical_and(inside, np.any(mask, axis=1))
-        
+
         even_mask = np.sum(cell_indexes, axis=1) % 2 == 0
         gi = self.global_node_indices(corner_indexes)
-        
+
         tetras = np.zeros((corner_indexes.shape[0], 5, 4)).astype(int)
         tetras[even_mask, :, :] = gi[even_mask, :][:, self.tetra_mask_even]
         tetras[~even_mask, :, :] = gi[~even_mask, :][:, self.tetra_mask]
-        
+
         inside = np.logical_and(inside, self.inside(pos))
-        
+
         vertices_return = np.zeros((pos.shape[0], 4, 3))
         vertices_return[:] = np.nan
         mask[~inside, :] = False
         vertices_return[inside, :, :] = vertices[mask, :, :]
-        
+
         c_return = np.zeros((pos.shape[0], 4))
         c_return[:] = np.nan
         c_return[inside] = c[mask]
-        
+
         tetra_return = np.zeros(pos.shape[0]).astype(int)
         tetra_return[:] = -1
-        
+
         local_tetra_index = np.tile(np.arange(0, 5)[None, :], (mask.shape[0], 1))
         local_tetra_index = local_tetra_index[mask]
-        
+
         tetra_global_index = self.tetra_global_index(cell_indexes[inside, :], local_tetra_index)
         tetra_return[inside] = tetra_global_index
-        
+
         return vertices_return, c_return, tetra_return, inside
 
     def get_element_gradient_for_location(self, pos: np.ndarray):
         """Get the gradient of the tetra for a location.
-        
+
         Uses vertex-only evaluation (P1 gradients).
         """
         vertices, _bc, tetras, inside = self.get_element_for_location(pos)
         ps = vertices
-        
-        m = np.array([
+
+        m = np.array(
             [
-                (ps[:, 1, 0] - ps[:, 0, 0]),
-                (ps[:, 1, 1] - ps[:, 0, 1]),
-                (ps[:, 1, 2] - ps[:, 0, 2]),
-            ],
-            [
-                (ps[:, 2, 0] - ps[:, 0, 0]),
-                (ps[:, 2, 1] - ps[:, 0, 1]),
-                (ps[:, 2, 2] - ps[:, 0, 2]),
-            ],
-            [
-                (ps[:, 3, 0] - ps[:, 0, 0]),
-                (ps[:, 3, 1] - ps[:, 0, 1]),
-                (ps[:, 3, 2] - ps[:, 0, 2]),
-            ],
-        ])
-        
+                [
+                    (ps[:, 1, 0] - ps[:, 0, 0]),
+                    (ps[:, 1, 1] - ps[:, 0, 1]),
+                    (ps[:, 1, 2] - ps[:, 0, 2]),
+                ],
+                [
+                    (ps[:, 2, 0] - ps[:, 0, 0]),
+                    (ps[:, 2, 1] - ps[:, 0, 1]),
+                    (ps[:, 2, 2] - ps[:, 0, 2]),
+                ],
+                [
+                    (ps[:, 3, 0] - ps[:, 0, 0]),
+                    (ps[:, 3, 1] - ps[:, 0, 1]),
+                    (ps[:, 3, 2] - ps[:, 0, 2]),
+                ],
+            ]
+        )
+
         I = np.array([[-1.0, 1.0, 0.0, 0.0], [-1.0, 0.0, 1.0, 0.0], [-1.0, 0.0, 0.0, 1.0]])
         m = np.swapaxes(m, 0, 2)
         element_gradients = np.zeros_like(m)
         element_gradients[:] = np.nan
         element_gradients[inside, :, :] = np.linalg.inv(m[inside, :, :])
-        
+
         element_gradients = element_gradients.swapaxes(1, 2)
         element_gradients = element_gradients @ I
-        
+
         return vertices, element_gradients, tetras, inside
 
     def tetra_global_index(self, indices, tetra_index):

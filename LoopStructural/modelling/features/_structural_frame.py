@@ -1,6 +1,7 @@
 """
 Structural frames
 """
+
 from __future__ import annotations
 
 import numpy as np
@@ -139,7 +140,7 @@ class StructuralFrame(BaseFeature):
         v[:, 0] = self.features[0].evaluate_value(pos, ignore_regions=ignore_regions)
         v[:, 1] = self.features[1].evaluate_value(pos, ignore_regions=ignore_regions)
         v[:, 2] = self.features[2].evaluate_value(pos, ignore_regions=ignore_regions)
-        return v[:,0]
+        return v[:, 0]
 
     def evaluate_gradient(self, pos, i=None, ignore_regions=False):
         """
@@ -157,7 +158,7 @@ class StructuralFrame(BaseFeature):
         """
         if i is not None:
             return self.features[i].interpolator.evaluate_gradient(pos)
-        return self.features[0].interpolator.evaluate_gradient(pos)            
+        return self.features[0].interpolator.evaluate_gradient(pos)
 
     def get_data(self, value_map: dict | None = None) -> list[ValuePoints | VectorPoints]:
         """Return the data associated with the features in the

@@ -44,7 +44,9 @@ view.display()
 
 model = GeologicalModel(bb[0, :], bb[1, :])
 model.data = data
-model.create_and_add_foliation("strati", interpolatortype="FDI", cpw=10.0, npw=1.0, regularisation=1.0)
+model.create_and_add_foliation(
+    "strati", interpolatortype="FDI", cpw=10.0, npw=1.0, regularisation=1.0
+)
 view = Loop3DView(model)
 view.plot_surface(model["strati"], value=data["val"].dropna().unique())
 view.display()

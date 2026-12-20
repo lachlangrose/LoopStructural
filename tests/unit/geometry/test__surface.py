@@ -61,27 +61,18 @@ def test_surface_to_dict():
     assert surface_dict["name"] == name
     assert np.array_equal(surface_dict["values"], values)
 
+
 def test_surface_remove_nan_vertices():
     # Vertices 1 and 3 are NaN, should be removed
-    vertices = np.array([
-        [0, 0, 0],
-        [np.nan, np.nan, np.nan],
-        [1, 0, 0],
-        [np.nan, 1, 0],
-        [0, 1, 0]
-    ])
-    triangles = np.array([
-        [0, 2, 4],  # valid
-        [1, 2, 4],  # contains NaN vertex 1, should be removed
-        [0, 3, 4]   # contains NaN vertex 3, should be removed
-    ])
-    normals = np.array([
-        [0, 0, 1],
-        [0, 0, 1],
-        [0, 0, 1],
-        [0, 0, 1],
-        [0, 0, 1]
-    ])
+    vertices = np.array([[0, 0, 0], [np.nan, np.nan, np.nan], [1, 0, 0], [np.nan, 1, 0], [0, 1, 0]])
+    triangles = np.array(
+        [
+            [0, 2, 4],  # valid
+            [1, 2, 4],  # contains NaN vertex 1, should be removed
+            [0, 3, 4],  # contains NaN vertex 3, should be removed
+        ]
+    )
+    normals = np.array([[0, 0, 1], [0, 0, 1], [0, 0, 1], [0, 0, 1], [0, 0, 1]])
     values = np.array([10, 20, 30, 40, 50])
     properties = {"prop": np.array([1, 2, 3, 4, 5])}
     cell_properties = {"cell_prop": np.array([100, 200, 300])}
@@ -92,7 +83,7 @@ def test_surface_remove_nan_vertices():
         normals=normals,
         values=values,
         properties=properties,
-        cell_properties=cell_properties
+        cell_properties=cell_properties,
     )
 
     # Only valid vertices and triangles should remain

@@ -1267,12 +1267,12 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     statuses = {key: optional_status(key) for key in OPTIONAL_DEPENDENCIES}
     outcomes = {c.cell_id: cell_outcome(c, cases) for c in MATRIX}
     print(render_table(MATRIX, statuses, outcomes))
-    print("Stub cells test the Python side of the boundary only. They are not a native or "
-          "Surfe pass.")
+    print(
+        "Stub cells test the Python side of the boundary only. They are not a native or "
+        "Surfe pass."
+    )
     violation = any(
-        classify_cell(c, outcomes[c.cell_id], _cell_statuses(c, statuses)).startswith(
-            "VIOLATION"
-        )
+        classify_cell(c, outcomes[c.cell_id], _cell_statuses(c, statuses)).startswith("VIOLATION")
         for c in MATRIX
     )
     return 1 if violation else 0

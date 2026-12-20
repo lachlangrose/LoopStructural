@@ -43,8 +43,21 @@ def plane_points(center, dip, dip_azimuth, n=11, half=0.9):
     return pts, normal, down_dip
 
 
-def add_fault(model, name, center, dip, dip_azimuth, displacement, *, points=None,
-               profile=None, axes=(4.0, 4.0, 4.0), faults=None, steps=1, nelements=4000):
+def add_fault(
+    model,
+    name,
+    center,
+    dip,
+    dip_azimuth,
+    displacement,
+    *,
+    points=None,
+    profile=None,
+    axes=(4.0, 4.0, 4.0),
+    faults=None,
+    steps=1,
+    nelements=4000,
+):
     plane, normal, down_dip = plane_points(center, dip, dip_azimuth)
     if points is None:
         points = plane
@@ -52,8 +65,14 @@ def add_fault(model, name, center, dip, dip_azimuth, displacement, *, points=Non
     points = points[inside]
     df = pd.DataFrame(
         {
-            "X": points[:, 0], "Y": points[:, 1], "Z": points[:, 2], "val": 0.0,
-            "nx": normal[0], "ny": normal[1], "nz": normal[2], "coord": 0,
+            "X": points[:, 0],
+            "Y": points[:, 1],
+            "Z": points[:, 2],
+            "val": 0.0,
+            "nx": normal[0],
+            "ny": normal[1],
+            "nz": normal[2],
+            "coord": 0,
             "feature_name": name,
         }
     )[COLUMNS]
@@ -84,8 +103,15 @@ def add_layers(model, faults_oldest_first, n=800, seed=7, nelements=8000):
         restored = f.apply_to_points(restored)
     df = pd.DataFrame(
         {
-            "X": pts[:, 0], "Y": pts[:, 1], "Z": pts[:, 2], "val": restored[:, 2],
-            "nx": np.nan, "ny": np.nan, "nz": np.nan, "coord": np.nan, "feature_name": "strat",
+            "X": pts[:, 0],
+            "Y": pts[:, 1],
+            "Z": pts[:, 2],
+            "val": restored[:, 2],
+            "nx": np.nan,
+            "ny": np.nan,
+            "nz": np.nan,
+            "coord": np.nan,
+            "feature_name": "strat",
         }
     )[COLUMNS]
     return model.create_and_add_foliation(

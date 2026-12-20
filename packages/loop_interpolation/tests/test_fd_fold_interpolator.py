@@ -160,9 +160,9 @@ class TestMinimiseDirectionalGradientChange:
                 # If present, all rows must have come from the full operator
                 # but the component weight should have been zero so no rows
                 # are expected.
-                assert fdi.constraints[key]["matrix"].shape[0] == 0, (
-                    f"Expected no rows for {key} with z-only vector"
-                )
+                assert (
+                    fdi.constraints[key]["matrix"].shape[0] == 0
+                ), f"Expected no rows for {key} with z-only vector"
 
     # 3b. Diagonal vector adds all six operator types.
     def test_diagonal_vector_adds_all_six_operators(self, fdi):
@@ -240,9 +240,9 @@ class TestAddFoldConstraints:
             fold_regularisation=None,
             fold_normalisation=None,
         )
-        assert any("fold orientation" in k for k in interp.constraints), (
-            "Expected 'fold orientation' constraints"
-        )
+        assert any(
+            "fold orientation" in k for k in interp.constraints
+        ), "Expected 'fold orientation' constraints"
 
     def test_axis_constraints_added(self, setup_interp):
         interp, _ = setup_interp
@@ -382,9 +382,9 @@ class TestAddFoldConstraints:
 
         masked_rows = _row_count(interp_masked, "fold orientation")
         full_rows = _row_count(interp_full, "fold orientation")
-        assert masked_rows < full_rows, (
-            f"Masked rows ({masked_rows}) should be less than full rows ({full_rows})"
-        )
+        assert (
+            masked_rows < full_rows
+        ), f"Masked rows ({masked_rows}) should be less than full rows ({full_rows})"
 
 
 # ---------------------------------------------------------------------------

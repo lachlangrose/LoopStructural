@@ -255,7 +255,10 @@ class BaseFeature(metaclass=ABCMeta):
             return (value - self.min()) / (self.max() - self.min())
 
     def _calculate_mask(
-        self, evaluation_points: np.ndarray, ignore_regions=False, block=None,
+        self,
+        evaluation_points: np.ndarray,
+        ignore_regions=False,
+        block=None,
         restored_through=(),
     ) -> np.ndarray:
         """Calculate the mask for which evaluation points need to be calculated
@@ -291,7 +294,10 @@ class BaseFeature(metaclass=ABCMeta):
         return mask
 
     def _apply_faults(
-        self, evaluation_points: np.ndarray, reverse: bool = False, block=None,
+        self,
+        evaluation_points: np.ndarray,
+        reverse: bool = False,
+        block=None,
         restored_through=(),
     ) -> np.ndarray:
         """Calculate the restored location of the points given any faults if faults are enabled

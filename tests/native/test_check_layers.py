@@ -1,4 +1,5 @@
 """Tests for ``packages/loop_common_core/tools/check_layers.py`` (spec 013, D11)."""
+
 import os
 import stat
 import subprocess
@@ -131,6 +132,8 @@ def test_violation(tmp_path: Path, name: str, files: Dict[str, str], trees, word
 def test_lifetime_and_comment_are_not_static(tmp_path: Path) -> None:
     root = _tree(
         tmp_path,
-        files={"packages/loop_model_core/src/g.rs": "// static state\nfn f() -> &'static str { \"\" }\n"},
+        files={
+            "packages/loop_model_core/src/g.rs": "// static state\nfn f() -> &'static str { \"\" }\n"
+        },
     )
     assert _run(tmp_path, root).returncode == 0

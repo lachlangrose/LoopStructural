@@ -89,7 +89,7 @@ def write_property_to_gocad_voxet(propertyfilename, propertyvalues):
     """Write a numpy array to a GOCAD voxet property file format.
 
     This function writes a numpy array into the right format for a GOCAD
-    voxet property file. This assumes there is a property already added to 
+    voxet property file. This assumes there is a property already added to
     the .vo file, and is just updating the file.
 
     Parameters

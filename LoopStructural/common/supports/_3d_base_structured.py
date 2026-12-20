@@ -1,4 +1,3 @@
-
 import loop_common_core
 import numpy as np
 
@@ -76,7 +75,10 @@ class BaseStructuredSupport(StructuredGrid3DGeometry, BaseSupport):
         )
         cache = self.__dict__.get("_native_cache")
         if cache is None or cache[0] != key:
-            cache = (key, loop_common_core.StructuredGrid3D(list(key[0]), list(key[1]), list(key[2])))
+            cache = (
+                key,
+                loop_common_core.StructuredGrid3D(list(key[0]), list(key[1]), list(key[2])),
+            )
             self.__dict__["_native_cache"] = cache
         return cache[1]
 

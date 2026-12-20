@@ -37,6 +37,7 @@ class TestP2InterpolatorBasics:
         assert interpolator.support is not None
         assert interpolator.interpolator_type == "P2"
         from loop_interpolation import InterpolatorType
+
         assert interpolator.type == InterpolatorType.PIECEWISE_QUADRATIC
 
     def test_degrees_of_freedom(self, interpolator, mesh):
@@ -166,27 +167,35 @@ class TestP2Evaluation:
         interpolator.solve_system()
         return interpolator
 
-    @pytest.mark.skip(reason="TetMesh in LoopStructural.common does not have evaluate_d2 method - mesh infrastructure limitation")
+    @pytest.mark.skip(
+        reason="TetMesh in LoopStructural.common does not have evaluate_d2 method - mesh infrastructure limitation"
+    )
     def test_evaluate_d2_output_shape(self, interpolator_with_data):
         """Test that evaluate_d2 returns correct shape."""
-        test_points = np.array([
-            [1.0, 1.0, 1.0],
-            [2.0, 2.0, 2.0],
-            [0.5, 0.5, 0.5],
-        ])
+        test_points = np.array(
+            [
+                [1.0, 1.0, 1.0],
+                [2.0, 2.0, 2.0],
+                [0.5, 0.5, 0.5],
+            ]
+        )
         result = interpolator_with_data.evaluate_d2(test_points)
 
         # Should be (n_points, 6) for second derivatives [d2x, dxdy, d2y, dxdz, dydz, d2z]
         assert result.shape == (3, 6), f"Expected shape (3, 6), got {result.shape}"
 
-    @pytest.mark.skip(reason="TetMesh in LoopStructural.common does not have evaluate_d2 method - mesh infrastructure limitation")
+    @pytest.mark.skip(
+        reason="TetMesh in LoopStructural.common does not have evaluate_d2 method - mesh infrastructure limitation"
+    )
     def test_evaluate_d2_with_nan_points(self, interpolator_with_data):
         """Test that evaluate_d2 handles NaN points correctly."""
-        test_points = np.array([
-            [1.0, 1.0, 1.0],
-            [np.nan, np.nan, np.nan],
-            [2.0, 2.0, 2.0],
-        ])
+        test_points = np.array(
+            [
+                [1.0, 1.0, 1.0],
+                [np.nan, np.nan, np.nan],
+                [2.0, 2.0, 2.0],
+            ]
+        )
         result = interpolator_with_data.evaluate_d2(test_points)
 
         # Valid points should have NaN for points outside mesh
@@ -196,7 +205,9 @@ class TestP2Evaluation:
         # Result shape should be correct
         assert result.shape == (3, 6)
 
-    @pytest.mark.skip(reason="TetMesh in LoopStructural.common does not have evaluate_d2 method - mesh infrastructure limitation")
+    @pytest.mark.skip(
+        reason="TetMesh in LoopStructural.common does not have evaluate_d2 method - mesh infrastructure limitation"
+    )
     def test_evaluate_d2_single_point(self, interpolator_with_data):
         """Test evaluate_d2 with a single point."""
         test_point = np.array([[1.5, 1.5, 1.5]])
@@ -232,6 +243,7 @@ class TestP2ComparisionWithP1:
         p2 = P2Interpolator(mesh)
 
         from loop_interpolation import InterpolatorType
+
         assert p1.type == InterpolatorType.PIECEWISE_LINEAR
         assert p2.type == InterpolatorType.PIECEWISE_QUADRATIC
         assert p1.type != p2.type
@@ -295,10 +307,12 @@ class TestP2MathematicalCorrectness:
     def test_gradient_constraint_consistency(self, interpolator):
         """Test that gradient constraints produce consistent results."""
         # Set up with gradient constraint
-        grad_points = np.array([
-            [1.5, 1.5, 1.5, 1.0, 0.0, 0.0],  # gradient = (1,0,0)
-            [2.5, 2.5, 2.5, 0.0, 1.0, 0.0],  # gradient = (0,1,0)
-        ])
+        grad_points = np.array(
+            [
+                [1.5, 1.5, 1.5, 1.0, 0.0, 0.0],  # gradient = (1,0,0)
+                [2.5, 2.5, 2.5, 0.0, 1.0, 0.0],  # gradient = (0,1,0)
+            ]
+        )
         interpolator.set_gradient_constraints(grad_points)
         assert interpolator.n_g == 2
 
@@ -330,9 +344,7 @@ class TestP2EdgeCases:
 
     def test_empty_constraints(self, interpolator):
         """Test behavior with no constraints added."""
-        diagnostics = interpolator.setup_interpolator(
-            cgw=0.0, gpw=0.0, npw=0.0, tpw=0.0, cpw=0.0
-        )
+        diagnostics = interpolator.setup_interpolator(cgw=0.0, gpw=0.0, npw=0.0, tpw=0.0, cpw=0.0)
         assert diagnostics is not None
 
     def test_single_constraint(self, interpolator):
@@ -345,7 +357,9 @@ class TestP2EdgeCases:
         ok = interpolator.solve_system()
         assert ok is True
 
-    @pytest.mark.skip(reason="TetMesh in LoopStructural.common does not have evaluate_d2 method - mesh infrastructure limitation")
+    @pytest.mark.skip(
+        reason="TetMesh in LoopStructural.common does not have evaluate_d2 method - mesh infrastructure limitation"
+    )
     def test_points_at_mesh_boundaries(self, interpolator):
         """Test evaluation at mesh boundaries."""
         # Add constraint at origin (corner of mesh)
@@ -356,11 +370,13 @@ class TestP2EdgeCases:
         interpolator.solve_system()
 
         # Evaluate at boundary and near-boundary points
-        eval_points = np.array([
-            [0.0, 0.0, 0.0],  # corner
-            [0.1, 0.1, 0.1],  # near corner
-            [1.0, 1.0, 1.0],  # center
-        ])
+        eval_points = np.array(
+            [
+                [0.0, 0.0, 0.0],  # corner
+                [0.1, 0.1, 0.1],  # near corner
+                [1.0, 1.0, 1.0],  # center
+            ]
+        )
         result = interpolator.evaluate_d2(eval_points)
         assert result.shape == (3, 6)
 

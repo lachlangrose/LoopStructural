@@ -37,9 +37,7 @@ def _build_inequality_problem(seed=42):
 
     Q = sparse.random(10, n, density=0.4, format="csr", random_state=rng)
     qx_true = np.asarray(Q @ x_true).ravel()
-    bounds = np.column_stack(
-        [qx_true - 0.05, qx_true + 0.05, np.ones_like(qx_true)]
-    )
+    bounds = np.column_stack([qx_true - 0.05, qx_true + 0.05, np.ones_like(qx_true)])
 
     x0 = np.zeros(n)
     return A, b, Q, bounds, x0
@@ -62,9 +60,7 @@ def test_matrix_free_matches_dense_cg_solution():
     sol_matrix_free = admm_solve(A, b, Q, bounds, x0.copy(), matrix_free=True, **COMMON_KWARGS)
 
     max_abs_diff = float(np.max(np.abs(sol_dense - sol_matrix_free)))
-    max_rel_diff = float(
-        max_abs_diff / max(np.max(np.abs(sol_dense)), 1e-12)
-    )
+    max_rel_diff = float(max_abs_diff / max(np.max(np.abs(sol_dense)), 1e-12))
 
     assert np.allclose(sol_dense, sol_matrix_free, atol=1e-5, rtol=1e-5), (
         f"matrix_free solution diverged from dense solution: "
@@ -104,9 +100,9 @@ def test_matrix_free_uses_linear_operator_not_materialized_gram(monkeypatch):
     small_kwargs["nmajor"] = 3
 
     admm_solve(A, b, Q, bounds, x0.copy(), matrix_free=True, **small_kwargs)
-    assert isinstance(captured["lhs"], LinearOperator), (
-        f"expected LinearOperator with matrix_free=True, got {captured['lhs_type']}"
-    )
+    assert isinstance(
+        captured["lhs"], LinearOperator
+    ), f"expected LinearOperator with matrix_free=True, got {captured['lhs_type']}"
 
     captured.clear()
     admm_solve(A, b, Q, bounds, x0.copy(), matrix_free=False, **small_kwargs)
@@ -114,9 +110,9 @@ def test_matrix_free_uses_linear_operator_not_materialized_gram(monkeypatch):
         "matrix_free=False unexpectedly produced a LinearOperator "
         "(materialized Gram matrix expected)"
     )
-    assert sparse.issparse(captured["lhs"]), (
-        f"expected a materialized sparse Gram matrix, got {captured['lhs_type']}"
-    )
+    assert sparse.issparse(
+        captured["lhs"]
+    ), f"expected a materialized sparse Gram matrix, got {captured['lhs_type']}"
 
 
 def test_normal_equations_operator_matches_explicit_product():

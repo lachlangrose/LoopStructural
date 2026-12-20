@@ -150,7 +150,9 @@ def test_matches_golden_field(case, engine, request):
         from . import render  # needs matplotlib
 
         fig = render.render_diff(case, engine, r["points"], golden, r)
-        pytest.fail(f"field changed, max |dv| = {dv:.3g}, max |dgrad| = {dg:.3g}. Diff figure: {fig}")
+        pytest.fail(
+            f"field changed, max |dv| = {dv:.3g}, max |dgrad| = {dg:.3g}. Diff figure: {fig}"
+        )
 
 
 def _compare_family(name, now, ref):

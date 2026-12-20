@@ -40,8 +40,15 @@ def finite():
     """Finite fault (BaseFault3D) with a tip loop inside the model."""
     model = GeologicalModel(np.zeros(3), np.ones(3))
     fault = add_fault(
-        model, "f1", (0.5, 0.5, 0.5), 70, 90, 0.2,
-        profile="BaseFault3D", axes=(0.35, 0.3, 0.5), steps=10,
+        model,
+        "f1",
+        (0.5, 0.5, 0.5),
+        70,
+        90,
+        0.2,
+        profile="BaseFault3D",
+        axes=(0.35, 0.3, 0.5),
+        steps=10,
     )
     add_layers(model, [fault])
     return model
@@ -51,14 +58,23 @@ def finite():
 def displaced():
     """An old fault displaced by a young fault (both constant slip)."""
     model = GeologicalModel(np.zeros(3), np.ones(3))
-    young = add_fault(model, "young", YOUNG["center"], YOUNG["dip"], YOUNG["dip_azimuth"],
-                       YOUNG["displacement"])
+    young = add_fault(
+        model, "young", YOUNG["center"], YOUNG["dip"], YOUNG["dip_azimuth"], YOUNG["displacement"]
+    )
     plane, _, _ = plane_points(OLD["center"], OLD["dip"], OLD["dip_azimuth"], n=15)
     present = young_forward(plane)
     keep = np.abs(young_side(plane)) > 0.04
     center = young_forward(np.asarray([OLD["center"]]))[0]
-    add_fault(model, "old", center, OLD["dip"], OLD["dip_azimuth"], OLD["displacement"],
-               points=present[keep], faults=[young])
+    add_fault(
+        model,
+        "old",
+        center,
+        OLD["dip"],
+        OLD["dip_azimuth"],
+        OLD["displacement"],
+        points=present[keep],
+        faults=[young],
+    )
     return model
 
 
@@ -253,4 +269,3 @@ def test_displaced_fault_block_frame_equals_the_frame_on_its_side(displaced):
         inside = side * young_gx > 1e-6
         block_gx = old.evaluate_frame_value(pts, block={"young": side})
         np.testing.assert_array_equal(block_gx[inside], gx[inside])
-

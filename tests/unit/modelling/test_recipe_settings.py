@@ -45,7 +45,9 @@ def _values(model):
     xyz = XYZ if model.bounding_box.maximum[0] == BOX else _fold_points(model)
     result = []
     for feature in model.features:
-        parts = [feature[i] for i in range(3)] if isinstance(feature, StructuralFrame) else [feature]
+        parts = (
+            [feature[i] for i in range(3)] if isinstance(feature, StructuralFrame) else [feature]
+        )
         result += [(feature.name, p.evaluate_value(xyz)) for p in parts]
     result.append(("units", model.evaluate_model(xyz).astype(float)))
     return result
@@ -84,8 +86,10 @@ def _check(build, base, new, edit):
         expected.update(progressbar=False)
         base_model.update(progressbar=False)
     # the same change must reach the loaded model ...
-    tolerance = TOLERANCE if loaded.bounding_box.maximum[0] == BOX else 1e-8 * float(
-        np.max(loaded.bounding_box.maximum - loaded.bounding_box.origin)
+    tolerance = (
+        TOLERANCE
+        if loaded.bounding_box.maximum[0] == BOX
+        else 1e-8 * float(np.max(loaded.bounding_box.maximum - loaded.bounding_box.origin))
     )
     assert _difference(loaded, expected) <= tolerance
     # ... and the change must have an effect, so the test can fail
@@ -163,7 +167,9 @@ def test_fault_cubic_profile_point():
 def test_foliation_faults_list():
     def build(names):
         model = _model(2, 0)
-        faults = [model.create_and_add_fault(f"fault_{i}", 40.0, nelements=NELEMENTS) for i in (0, 1)]
+        faults = [
+            model.create_and_add_fault(f"fault_{i}", 40.0, nelements=NELEMENTS) for i in (0, 1)
+        ]
         chosen = [f for f in faults if f.name in names]
         model.create_and_add_foliation("group_0", nelements=NELEMENTS, faults=chosen)
         return model
@@ -179,7 +185,9 @@ def test_foliation_faults_list():
 # FR-004: the value of an erosional and of an onlap unconformity
 
 
-@pytest.mark.parametrize("kind, method", [("erosional", "add_unconformity"), ("onlap", "add_onlap_unconformity")])
+@pytest.mark.parametrize(
+    "kind, method", [("erosional", "add_unconformity"), ("onlap", "add_onlap_unconformity")]
+)
 def test_unconformity_value(kind, method):
     def build(value):
         model = _model(0, 1)
@@ -213,8 +221,13 @@ def _folded_foliation(limb_wl):
     model = _fold_model()
     frame = model.create_and_add_fold_frame("fold_frame", nelements=1000)
     model.create_and_add_folded_foliation(
-        "folded_unit", fold_frame=frame, nelements=1000,
-        fold_axis=FOLD_AXIS, axis_wl=4000.0, **FIT, limb_wl=limb_wl,
+        "folded_unit",
+        fold_frame=frame,
+        nelements=1000,
+        fold_axis=FOLD_AXIS,
+        axis_wl=4000.0,
+        **FIT,
+        limb_wl=limb_wl,
     )
     return model
 
@@ -223,7 +236,9 @@ def _fold_block(limb_wl):
     model = _fold_model()
     frame = model.create_and_add_fold_frame("fold_frame", nelements=1000)
     model.create_and_add_foliation("folded_unit", nelements=1000)
-    model.add_fold_to_feature("folded_unit", frame, fold_axis=FOLD_AXIS, axis_wl=4000.0, **FIT, limb_wl=limb_wl)
+    model.add_fold_to_feature(
+        "folded_unit", frame, fold_axis=FOLD_AXIS, axis_wl=4000.0, **FIT, limb_wl=limb_wl
+    )
     return model
 
 

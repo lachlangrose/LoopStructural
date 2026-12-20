@@ -1,6 +1,7 @@
 """
 Wrapper for using surfepy
 """
+
 from __future__ import annotations
 
 import numpy as np

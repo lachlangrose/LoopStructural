@@ -77,9 +77,7 @@ bounding_box = BoundingBox(
     origin=np.array([-0.05, -0.05]), maximum=np.array([1.05, 1.05]), dimensions=2
 )
 
-value_constraints = np.hstack(
-    [sample_xy, sample_val[:, None], np.ones((n_samples, 1))]
-)
+value_constraints = np.hstack([sample_xy, sample_val[:, None], np.ones((n_samples, 1))])
 
 p1_interpolator = InterpolatorFactory.create_interpolator("P1", bounding_box, nelements=2000)
 p1_interpolator.set_value_constraints(value_constraints)

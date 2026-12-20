@@ -1,4 +1,5 @@
 """Fold rotation-angle profile implementations."""
+
 from __future__ import annotations
 
 from enum import Enum

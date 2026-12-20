@@ -44,9 +44,13 @@ def _cell(mandatory=True, dependency=None, refs=None, min_cases=1, stub=False, r
 
 def _status(key, available):
     module = MODULES[key]
-    reason = "" if available else (
-        "optional dependency '%s' is not installed (%s)"
-        % (module, OPTIONAL_DEPENDENCIES[key].distribution)
+    reason = (
+        ""
+        if available
+        else (
+            "optional dependency '%s' is not installed (%s)"
+            % (module, OPTIONAL_DEPENDENCIES[key].distribution)
+        )
     )
     return OptionalStatus(key=key, module=module, available=available, reason=reason)
 
@@ -199,9 +203,7 @@ def test_outcomes_from_junit_four_outcomes(tmp_path):
     cases = bm.outcomes_from_junit([path])
 
     def one(file, func):
-        return bm.cell_outcome(
-            _cell(refs=((file, func, None),)), cases
-        )
+        return bm.cell_outcome(_cell(refs=((file, func, None),)), cases)
 
     assert one("a/b/test_p.py", "test_ok") == "passed"
     assert one("a/b/test_f.py", "test_bad") == "failed"
@@ -279,17 +281,25 @@ def test_rows_without_real_cell():
 
 def test_render_table_and_main(tmp_path, capsys, monkeypatch):
     cell = Cell(
-        "demo", "Optional Surfe integration", False, False,
-        (("a/b/test_x.py", "test_f", None),), 1, "surfe",
+        "demo",
+        "Optional Surfe integration",
+        False,
+        False,
+        (("a/b/test_x.py", "test_f", None),),
+        1,
+        "surfe",
     )
     stub = Cell(
-        "demo-stub", "Optional Surfe integration", True, True,
-        (("a/b/test_x.py", "test_s", None),), 1, None,
+        "demo-stub",
+        "Optional Surfe integration",
+        True,
+        True,
+        (("a/b/test_x.py", "test_s", None),),
+        1,
+        None,
     )
     statuses = {"surfe": _status("surfe", False)}
-    table = bm.render_table(
-        (cell, stub), statuses, {"demo": "skipped", "demo-stub": "passed"}
-    )
+    table = bm.render_table((cell, stub), statuses, {"demo": "skipped", "demo-stub": "passed"})
     assert "demo" in table and "excluded" in table and "surfepy" in table
     assert "Python side" in table
     monkeypatch.setattr(bm, "MATRIX", ())
@@ -344,9 +354,7 @@ def test_every_spec_row_has_a_cell():
     for cell in bm.MATRIX:
         assert cell.spec_row in SPEC_ROWS or cell.spec_row == "extra"
     # A stub cell alone does not satisfy a row: remove the real cells of rows 6 and 7.
-    kept = tuple(
-        c for c in bm.MATRIX if c.stub or c.spec_row not in (SPEC_ROWS[5], SPEC_ROWS[6])
-    )
+    kept = tuple(c for c in bm.MATRIX if c.stub or c.spec_row not in (SPEC_ROWS[5], SPEC_ROWS[6]))
     assert len(kept) == len(bm.MATRIX) - 2
     assert bm.rows_without_real_cell(kept) == [SPEC_ROWS[5], SPEC_ROWS[6]]
 
@@ -427,9 +435,7 @@ def _parse(root, rel):
 
 
 def _top_functions(tree):
-    return {
-        n.name: n for n in tree.body if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef))
-    }
+    return {n.name: n for n in tree.body if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef))}
 
 
 def _skip_uses(node, allow=None):

@@ -79,7 +79,7 @@ def test_stops_on_the_position_estimate():
 def test_the_stop_holds_on_a_stagnating_system(ridge, tolerance):
     """Where the change of the solution alone is 10 to 500 times too small."""
     N, rhs, exact = _spd(ridge=ridge)
-    fn = lambda x, dx: float(np.max(np.abs(dx)))  # noqa: E731
+    fn = lambda x, dx: float(np.max(np.abs(dx)))
     x, info, report = cg_to_position_tolerance(N, rhs, tolerance, fn, maxiter=40 * len(rhs))
     assert info == 0 and report["stop"] == "position"
     assert np.max(np.abs(x - exact)) <= tolerance
@@ -109,7 +109,7 @@ def test_stops_at_the_residual_floor_without_an_estimate():
 
 def test_repeatable():
     N, rhs, _ = _spd()
-    fn = lambda x, dx: float(np.max(np.abs(dx)))  # noqa: E731
+    fn = lambda x, dx: float(np.max(np.abs(dx)))
     a, _, _ = cg_to_position_tolerance(N, rhs, 1e-5, fn)
     b, _, _ = cg_to_position_tolerance(N, rhs, 1e-5, fn)
     np.testing.assert_array_equal(a, b)

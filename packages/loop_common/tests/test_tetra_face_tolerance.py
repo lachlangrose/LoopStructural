@@ -16,10 +16,14 @@ def _meshes():
     origin = np.array([0.1, 0.2, 0.3])
     step = np.array([0.7, 0.9, 1.1])
     nsteps = np.array([6, 6, 6])
-    return {
-        "TetMesh": TetMesh(origin=origin, nsteps_cells=nsteps, step_vector=step),
-        "P2TetMesh": P2TetMesh(origin=origin, nsteps=nsteps + 1, step_vector=step),
-    }, origin, step * nsteps
+    return (
+        {
+            "TetMesh": TetMesh(origin=origin, nsteps_cells=nsteps, step_vector=step),
+            "P2TetMesh": P2TetMesh(origin=origin, nsteps=nsteps + 1, step_vector=step),
+        },
+        origin,
+        step * nsteps,
+    )
 
 
 def _interior_face_centres(mesh, origin, extent):

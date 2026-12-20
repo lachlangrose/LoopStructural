@@ -1,4 +1,5 @@
 """Fourier-series fold rotation-angle profile (Laurent et al., 2016)."""
+
 from __future__ import annotations
 
 import numpy as np
@@ -126,7 +127,5 @@ class FourierSeriesFoldRotationAngleProfile(BaseFoldRotationAngleProfile):
             self.w = wavelength
         return np.array([self.c0, self.c1, self.c2, self.w])
 
-    def calculate_misfit(
-        self, s: np.ndarray, rotation_angle: np.ndarray
-    ) -> np.ndarray:
+    def calculate_misfit(self, s: np.ndarray, rotation_angle: np.ndarray) -> np.ndarray:
         return np.tan(np.deg2rad(rotation_angle)) - np.tan(np.deg2rad(self.__call__(s)))

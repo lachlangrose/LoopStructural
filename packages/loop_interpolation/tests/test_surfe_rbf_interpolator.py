@@ -1,12 +1,12 @@
 """Comprehensive tests for SurfeRBFInterpolator."""
 
-
 import numpy as np
 import pytest
 
 try:
     import surfepy  # noqa: F401
     from loop_interpolation import SurfeRBFInterpolator
+
     HAS_SURFE = True
 except ImportError:
     HAS_SURFE = False
@@ -58,11 +58,13 @@ class TestSurfeRBFEvaluateValue:
 
         interpolator.surfe.EvaluateInterpolantAtPoints = mock_evaluate
 
-        points = np.array([
-            [0.0, 0.0, 0.0],
-            [np.nan, 1.0, 1.0],
-            [2.0, 2.0, 2.0],
-        ])
+        points = np.array(
+            [
+                [0.0, 0.0, 0.0],
+                [np.nan, 1.0, 1.0],
+                [2.0, 2.0, 2.0],
+            ]
+        )
 
         result = interpolator.evaluate_value(points)
 
@@ -166,11 +168,13 @@ class TestSurfeRBFEvaluateGradient:
 
         interpolator.surfe.EvaluateVectorInterpolantAtPoints = mock_evaluate_vector
 
-        points = np.array([
-            [0.0, 0.0, 0.0],
-            [np.nan, 1.0, 1.0],
-            [np.nan, np.nan, np.nan],
-        ])
+        points = np.array(
+            [
+                [0.0, 0.0, 0.0],
+                [np.nan, 1.0, 1.0],
+                [np.nan, np.nan, np.nan],
+            ]
+        )
 
         result = interpolator.evaluate_gradient(points)
 
@@ -229,9 +233,7 @@ class TestSurfeRBFSetup:
         """Test that SurfeRBFInterpolator is recognized as RBF type."""
         interpolator = SurfeRBFInterpolator()
         # The type should indicate it's a surfe/RBF interpolator
-        assert "Surfe" in str(type(interpolator).__name__) or "RBF" in str(
-            interpolator.type
-        )
+        assert "Surfe" in str(type(interpolator).__name__) or "RBF" in str(interpolator.type)
 
 
 @pytest.mark.skipif(not HAS_SURFE, reason="surfe not installed")
@@ -251,14 +253,16 @@ class TestSurfeRBFNaNMaskingCorrectness:
         interpolator.surfe.EvaluateInterpolantAtPoints = mock_evaluate
 
         # Points with various NaN patterns
-        points = np.array([
-            [0.0, 0.0, 0.0],
-            [np.nan, 0.0, 0.0],
-            [0.0, np.nan, 0.0],
-            [0.0, 0.0, np.nan],
-            [np.nan, np.nan, 0.0],
-            [np.nan, np.nan, np.nan],
-        ])
+        points = np.array(
+            [
+                [0.0, 0.0, 0.0],
+                [np.nan, 0.0, 0.0],
+                [0.0, np.nan, 0.0],
+                [0.0, 0.0, np.nan],
+                [np.nan, np.nan, 0.0],
+                [np.nan, np.nan, np.nan],
+            ]
+        )
 
         interpolator.evaluate_value(points)
 
@@ -280,10 +284,12 @@ class TestSurfeRBFNaNMaskingCorrectness:
 
         interpolator.surfe.EvaluateVectorInterpolantAtPoints = mock_evaluate_vector
 
-        points = np.array([
-            [0.0, 0.0, 0.0],
-            [np.nan, 0.0, 0.0],
-        ])
+        points = np.array(
+            [
+                [0.0, 0.0, 0.0],
+                [np.nan, 0.0, 0.0],
+            ]
+        )
 
         result = interpolator.evaluate_gradient(points)
 
@@ -322,11 +328,13 @@ class TestSurfeRBFEdgeCases:
 
         interpolator.surfe.EvaluateInterpolantAtPoints = mock_evaluate
 
-        points = np.array([
-            [0.0, 0.0, 0.0],
-            [np.inf, 1.0, 1.0],
-            [1.0, 1.0, 1.0],
-        ])
+        points = np.array(
+            [
+                [0.0, 0.0, 0.0],
+                [np.inf, 1.0, 1.0],
+                [1.0, 1.0, 1.0],
+            ]
+        )
 
         result = interpolator.evaluate_value(points)
 
@@ -342,11 +350,13 @@ class TestSurfeRBFEdgeCases:
 
         interpolator.surfe.EvaluateInterpolantAtPoints = mock_evaluate
 
-        points = np.array([
-            [0.0, 0.0, 0.0],
-            [1.0, np.nan, 2.0],  # One NaN in the row
-            [3.0, 4.0, 5.0],
-        ])
+        points = np.array(
+            [
+                [0.0, 0.0, 0.0],
+                [1.0, np.nan, 2.0],  # One NaN in the row
+                [3.0, 4.0, 5.0],
+            ]
+        )
 
         result = interpolator.evaluate_value(points)
 
@@ -373,11 +383,13 @@ class TestSurfeRBFGradientConsistency:
         interpolator.surfe.EvaluateInterpolantAtPoints = mock_evaluate
         interpolator.surfe.EvaluateVectorInterpolantAtPoints = mock_evaluate_vector
 
-        points = np.array([
-            [0.0, 0.0, 0.0],
-            [np.nan, 1.0, 1.0],
-            [2.0, 2.0, 2.0],
-        ])
+        points = np.array(
+            [
+                [0.0, 0.0, 0.0],
+                [np.nan, 1.0, 1.0],
+                [2.0, 2.0, 2.0],
+            ]
+        )
 
         value_result = interpolator.evaluate_value(points)
         gradient_result = interpolator.evaluate_gradient(points)

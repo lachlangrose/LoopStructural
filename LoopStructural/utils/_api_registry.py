@@ -53,7 +53,5 @@ def get_registry() -> dict[str, dict[str, str]]:
 
 def get_stable_surface() -> dict[str, str]:
     return {
-        name: entry["signature"]
-        for name, entry in _REGISTRY.items()
-        if entry["tier"] == "stable"
+        name: entry["signature"] for name, entry in _REGISTRY.items() if entry["tier"] == "stable"
     }

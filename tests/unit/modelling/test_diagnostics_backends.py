@@ -49,8 +49,7 @@ FAULTED_IDS = [
     for anchor, rotation, engine in FAULTED_CELLS
 ]
 P2_CELLS = [
-    (ANCHORS[i], rotation)
-    for i, rotation in itertools.product(range(len(ANCHORS)), ROTATIONS_DEG)
+    (ANCHORS[i], rotation) for i, rotation in itertools.product(range(len(ANCHORS)), ROTATIONS_DEG)
 ]
 P2_IDS = [f"a{_anchor_index(anchor)}-r{int(rotation)}" for anchor, rotation in P2_CELLS]
 
@@ -152,8 +151,10 @@ def test_faulted_gradient_cosines_use_restored_positions(faulted_model, monkeypa
     independent = _independent_cosines(strati)
     spy = _Spy(strati, monkeypatch)
     cosines = strati.evaluate_gradient_cosines()
-    print(f"max(1 - cos): independent {(1 - independent).max():.3e}, "
-          f"method {(1 - cosines).max():.3e}")
+    print(
+        f"max(1 - cos): independent {(1 - independent).max():.3e}, "
+        f"method {(1 - cosines).max():.3e}"
+    )
     assert cosines.shape == independent.shape
     assert (1 - independent).max() <= TOL_FAULTED_COS[engine]
     np.testing.assert_allclose(cosines, independent, rtol=0, atol=_tolerance(10, anchor))

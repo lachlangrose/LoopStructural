@@ -1,7 +1,6 @@
 """The CG stopping tolerances that solve_with_cg fills in."""
 
 import pytest
-
 from loop_interpolation import _solver_strategy
 from loop_interpolation._solver_strategy import DEFAULT_CG_RTOL, _set_cg_tolerances
 

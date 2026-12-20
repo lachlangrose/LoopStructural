@@ -14,7 +14,9 @@ class UnstructuredMeshGeometry:
 
     dimension = 3
 
-    def __init__(self, nodes: np.ndarray, elements: np.ndarray, neighbours: np.ndarray, aabb_nsteps=None):
+    def __init__(
+        self, nodes: np.ndarray, elements: np.ndarray, neighbours: np.ndarray, aabb_nsteps=None
+    ):
         self._nodes = np.array(nodes)
         if self._nodes.shape[1] != 3:
             raise ValueError("Nodes must be 3D")
@@ -31,7 +33,9 @@ class UnstructuredMeshGeometry:
         self.minimum -= length * 0.1
         self.maximum += length * 0.1
         if self.elements.shape[0] < 2000:
-            self.aabb_grid = StructuredGrid3DGeometry(self.minimum, nsteps=[2, 2, 2], step_vector=[1, 1, 1])
+            self.aabb_grid = StructuredGrid3DGeometry(
+                self.minimum, nsteps=[2, 2, 2], step_vector=[1, 1, 1]
+            )
         else:
             if aabb_nsteps is None:
                 box_vol = np.prod(self.maximum - self.minimum)
@@ -42,10 +46,18 @@ class UnstructuredMeshGeometry:
                 aabb_nsteps[aabb_nsteps < 2] = 2
             aabb_nsteps = np.array(aabb_nsteps, dtype=int)
             step_vector = (self.maximum - self.minimum) / (aabb_nsteps - 1)
-            self.aabb_grid = StructuredGrid3DGeometry(self.minimum, nsteps=aabb_nsteps, step_vector=step_vector)
-        self._aabb_table = sparse.csr_matrix((self.aabb_grid.n_elements, len(self.elements)), dtype=bool)
-        self._shared_element_relationships = np.zeros((self.neighbours[self.neighbours >= 0].flatten().shape[0], 2), dtype=int)
-        self._shared_elements = np.zeros((self.neighbours[self.neighbours >= 0].flatten().shape[0], 3), dtype=int)
+            self.aabb_grid = StructuredGrid3DGeometry(
+                self.minimum, nsteps=aabb_nsteps, step_vector=step_vector
+            )
+        self._aabb_table = sparse.csr_matrix(
+            (self.aabb_grid.n_elements, len(self.elements)), dtype=bool
+        )
+        self._shared_element_relationships = np.zeros(
+            (self.neighbours[self.neighbours >= 0].flatten().shape[0], 2), dtype=int
+        )
+        self._shared_elements = np.zeros(
+            (self.neighbours[self.neighbours >= 0].flatten().shape[0], 3), dtype=int
+        )
 
     @property
     def nodes(self):
@@ -148,10 +160,18 @@ class UnstructuredMesh2DGeometry:
             aabb_nsteps = np.ceil((self.maximum - self.minimum) / step_vector).astype(int)
             aabb_nsteps[aabb_nsteps < 2] = 2
         step_vector = (self.maximum - self.minimum) / (aabb_nsteps - 1)
-        self.aabb_grid = StructuredGrid2DGeometry(self.minimum, nsteps=aabb_nsteps, step_vector=step_vector)
-        self._aabb_table = sparse.csr_matrix((self.aabb_grid.n_elements, len(self.elements)), dtype=bool)
-        self._shared_element_relationships = np.zeros((self.neighbours[self.neighbours >= 0].flatten().shape[0], 2), dtype=int)
-        self._shared_elements = np.zeros((self.neighbours[self.neighbours >= 0].flatten().shape[0], self.dimension), dtype=int)
+        self.aabb_grid = StructuredGrid2DGeometry(
+            self.minimum, nsteps=aabb_nsteps, step_vector=step_vector
+        )
+        self._aabb_table = sparse.csr_matrix(
+            (self.aabb_grid.n_elements, len(self.elements)), dtype=bool
+        )
+        self._shared_element_relationships = np.zeros(
+            (self.neighbours[self.neighbours >= 0].flatten().shape[0], 2), dtype=int
+        )
+        self._shared_elements = np.zeros(
+            (self.neighbours[self.neighbours >= 0].flatten().shape[0], self.dimension), dtype=int
+        )
 
     @property
     def aabb_table(self):

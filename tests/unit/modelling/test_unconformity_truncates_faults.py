@@ -45,8 +45,15 @@ def series(model, name, field, faults=None, n=500, seed=5):
         restored = f.apply_to_points(restored)
     df = pd.DataFrame(
         {
-            "X": pts[:, 0], "Y": pts[:, 1], "Z": pts[:, 2], "val": field(restored),
-            "nx": np.nan, "ny": np.nan, "nz": np.nan, "coord": np.nan, "feature_name": name,
+            "X": pts[:, 0],
+            "Y": pts[:, 1],
+            "Z": pts[:, 2],
+            "val": field(restored),
+            "nx": np.nan,
+            "ny": np.nan,
+            "nz": np.nan,
+            "coord": np.nan,
+            "feature_name": name,
         }
     )[COLUMNS]
     kwargs = {} if faults is None else {"faults": faults}
@@ -54,8 +61,15 @@ def series(model, name, field, faults=None, n=500, seed=5):
 
 
 def fault(model, name, spec, **kwargs):
-    return add_fault(model, name, spec["center"], spec["dip"], spec["dip_azimuth"],
-                     spec["displacement"], **kwargs)
+    return add_fault(
+        model,
+        name,
+        spec["center"],
+        spec["dip"],
+        spec["dip_azimuth"],
+        spec["displacement"],
+        **kwargs,
+    )
 
 
 def new_model():
@@ -96,8 +110,7 @@ def assert_truncated_by_cover(model, name):
     np.testing.assert_allclose(moved, f.displacement, rtol=0.05)
     relation = model.get_feature_relations()["faults"][name]["truncated_by"]
     assert relation == [
-        {"unconformity": "__cover_unconformity", "feature": "cover", "value": 0.0,
-         "keep": "below"}
+        {"unconformity": "__cover_unconformity", "feature": "cover", "value": 0.0, "keep": "below"}
     ]
 
 
@@ -272,18 +285,34 @@ def test_truncated_fault_that_a_younger_fault_displaces():
     plane, _, _ = plane_points(OLD["center"], OLD["dip"], OLD["dip_azimuth"], n=15)
     keep = np.abs(young_side(plane)) > 0.04
     center = young_forward(np.asarray([OLD["center"]]))[0]
-    old = add_fault(model, "old", center, OLD["dip"], OLD["dip_azimuth"], OLD["displacement"],
-                    points=young_forward(plane)[keep], faults=[young])
+    old = add_fault(
+        model,
+        "old",
+        center,
+        OLD["dip"],
+        OLD["dip_azimuth"],
+        OLD["displacement"],
+        points=young_forward(plane)[keep],
+        faults=[young],
+    )
 
     def add_series(name, values, pts, faults):
         df = pd.DataFrame(
             {
-                "X": pts[:, 0], "Y": pts[:, 1], "Z": pts[:, 2], "val": values,
-                "nx": np.nan, "ny": np.nan, "nz": np.nan, "coord": np.nan, "feature_name": name,
+                "X": pts[:, 0],
+                "Y": pts[:, 1],
+                "Z": pts[:, 2],
+                "val": values,
+                "nx": np.nan,
+                "ny": np.nan,
+                "nz": np.nan,
+                "coord": np.nan,
+                "feature_name": name,
             }
         )[COLUMNS]
-        return model.create_and_add_foliation(name, data=df, faults=faults, nelements=8000,
-                                              buffer=0.3)
+        return model.create_and_add_foliation(
+            name, data=df, faults=faults, nelements=8000, buffer=0.3
+        )
 
     pts = np.random.default_rng(4).uniform(0.0, 1.0, size=(1500, 3))
     restored, once, _ = _restore_once(pts)
@@ -298,9 +327,7 @@ def test_truncated_fault_that_a_younger_fault_displaces():
     value = model.evaluate_feature_value("basement", probe)
     # below the unconformity, away from it and from both faults
     far = (
-        (cover_field(once) < -0.03)
-        & (np.abs(young_side(probe)) > 0.03)
-        & (np.abs(old_side) > 0.03)
+        (cover_field(once) < -0.03) & (np.abs(young_side(probe)) > 0.03) & (np.abs(old_side) > 0.03)
     )
     assert far.sum() > 500
     np.testing.assert_allclose(value[far], basement_field(exact[far]), atol=5e-3)

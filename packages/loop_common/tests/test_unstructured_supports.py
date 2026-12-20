@@ -111,9 +111,7 @@ def test_get_elements_small_mesh_real_world_scale():
     remap = -np.ones(nodes.shape[0], dtype=np.int64)
     remap[keep] = np.arange(keep.shape[0])
     small_elements = remap[elements[:500]]
-    small_neighbours = np.where(
-        np.isin(neighbours[:500], np.arange(500)), neighbours[:500], -1
-    )
+    small_neighbours = np.where(np.isin(neighbours[:500], np.arange(500)), neighbours[:500], -1)
     small_nodes = nodes[keep] * 1000.0  # push coordinates to a "real world" scale
 
     mesh = UnStructuredTetMesh(small_nodes, small_elements, small_neighbours)

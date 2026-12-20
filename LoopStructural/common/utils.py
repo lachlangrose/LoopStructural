@@ -29,7 +29,12 @@ class LoopValueError(LoopException):
 
 
 def get_levels():
-    return {"info": logging.INFO, "warning": logging.WARNING, "error": logging.ERROR, "debug": logging.DEBUG}
+    return {
+        "info": logging.INFO,
+        "warning": logging.WARNING,
+        "error": logging.ERROR,
+        "debug": logging.DEBUG,
+    }
 
 
 def getLogger(name: str):

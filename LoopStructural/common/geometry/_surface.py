@@ -27,10 +27,13 @@ class Surface:
             raise ValueError("vertices must be a Nx3 numpy array")
         if self.triangles.ndim != 2 or self.triangles.shape[1] != 3:
             raise ValueError("triangles must be a Mx3 numpy array")
-        if self.normals is not None and (self.normals.shape[1] != 3 or (
-            self.normals.shape[0] != self.vertices.shape[0]
-            and self.normals.shape[0] != self.triangles.shape[0]
-        )):
+        if self.normals is not None and (
+            self.normals.shape[1] != 3
+            or (
+                self.normals.shape[0] != self.vertices.shape[0]
+                and self.normals.shape[0] != self.triangles.shape[0]
+            )
+        ):
             raise ValueError(
                 "normals must be a Nx3 numpy array where N is the number of vertices or triangles"
             )
@@ -218,7 +221,9 @@ class Surface:
         normals = vtk_surface.point_normals if "point_normals" in vtk_surface.point_data else None
         properties = {k: vtk_surface.point_data[k] for k in vtk_surface.point_data}
         cell_properties = {k: vtk_surface.cell_data[k] for k in vtk_surface.cell_data}
-        return cls(vertices, triangles, normals, properties=properties, cell_properties=cell_properties)
+        return cls(
+            vertices, triangles, normals, properties=properties, cell_properties=cell_properties
+        )
 
     @classmethod
     def from_obj(cls, obj_file: str):
@@ -230,8 +235,10 @@ class Surface:
         normals = mesh.point_data.get("normals", None)
         properties = {k: v for k, v in mesh.point_data.items() if k != "normals"}
         cell_properties = {k: v for k, v in mesh.cell_data_dict.items() if k != "triangle"}
-        return cls(vertices, triangles, normals, properties=properties, cell_properties=cell_properties)
-    
+        return cls(
+            vertices, triangles, normals, properties=properties, cell_properties=cell_properties
+        )
+
     def save(self, filename, *, group="Loop", replace_spaces=True, ext=None):
         filename = filename.replace(" ", "_") if replace_spaces else filename
         if isinstance(filename, (io.StringIO, io.BytesIO)):

@@ -17,9 +17,9 @@ from loop_interpolation._solver_pipeline import extract_ridge_options
 from loop_interpolation._solver_strategy import resolve_solver_choice
 
 from ...utils import getLogger
-from ._change_tracking import fault_objects, revision_of
 from ..features._native_faults import _Build, _fault_spec, _region, _Unsupported, native_threads
 from . import _native_model
+from ._change_tracking import fault_objects, revision_of
 from ._native_model import _ERRORS, _State, native_model_enabled
 
 logger = getLogger(__name__)

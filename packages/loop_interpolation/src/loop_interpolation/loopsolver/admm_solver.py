@@ -424,9 +424,11 @@ def admm_solve(
                         "eps_pri": eps_pri,
                         "eps_dual": eps_dual,
                         "rho": float(rho),
-                        "active_count": int(np.sum(active_rows_prev))
-                        if active_set and active_rows_prev is not None
-                        else int(n_ie),
+                        "active_count": (
+                            int(np.sum(active_rows_prev))
+                            if active_set and active_rows_prev is not None
+                            else int(n_ie)
+                        ),
                     }
                 )
 

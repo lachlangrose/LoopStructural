@@ -159,9 +159,7 @@ def stub_surfe():
     old_wrapper = sys.modules.get(wrapper_name, _ABSENT)
     old_attribute = package.__dict__.get("_surfe_wrapper", _ABSENT)
 
-    api_class = type(
-        "Surfe_API", (_RecordingSurfeApi,), {"instances": [], "value_function": None}
-    )
+    api_class = type("Surfe_API", (_RecordingSurfeApi,), {"instances": [], "value_function": None})
     module = types.ModuleType("surfepy")
     module.Surfe_API = api_class
     sys.modules["surfepy"] = module
@@ -219,9 +217,7 @@ def test_native_adapter_sends_local_rows_and_grid(stub_core, anchor_index, rotat
     assert grad_vectors.shape == (4, 3)
     expected_vectors = interp.world_to_local_vectors(np.tile(UNIT_GRADIENT, (4, 1)))
     assert np.max(np.abs(grad_vectors - expected_vectors)) <= 1e-12
-    by_hand = _local_vectors_by_hand(
-        interp.bounding_box, anchor, np.tile(UNIT_GRADIENT, (4, 1))
-    )
+    by_hand = _local_vectors_by_hand(interp.bounding_box, anchor, np.tile(UNIT_GRADIENT, (4, 1)))
     assert np.max(np.abs(grad_vectors - by_hand)) <= limit
     expected_grad_points = interp.bounding_box.project(anchor + GRADIENT_OFFSETS)
     assert np.max(np.abs(grad_points - expected_grad_points)) <= limit

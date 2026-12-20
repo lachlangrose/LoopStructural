@@ -34,7 +34,6 @@ def test_structured_grid_maximum():
     expected_maximum = np.array([9, 9, 9])
     nsteps = np.array([10, 10, 10])
     step_vector = np.array([1, 1, 1])
-    
 
     grid = StructuredGrid(
         origin=origin,

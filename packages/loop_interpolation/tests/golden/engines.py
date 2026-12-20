@@ -1,4 +1,5 @@
 """Build, set up and solve one interpolator for one case. Deterministic."""
+
 # Import LoopStructural first: loop_interpolation and LoopStructural import each other.
 from __future__ import annotations  # noqa: I001
 
@@ -50,7 +51,9 @@ class _Frame:
 def make_fold_event(case) -> FoldEvent:
     f = case.fold
     if f.axis_angle_deg is not None:
-        return FoldEvent(_Frame(), fold_limb_rotation=f.limb_angle_deg, fold_axis_rotation=f.axis_angle_deg)
+        return FoldEvent(
+            _Frame(), fold_limb_rotation=f.limb_angle_deg, fold_axis_rotation=f.axis_angle_deg
+        )
     return FoldEvent(_Frame(), fold_limb_rotation=f.limb_angle_deg, fold_axis=f.axis)
 
 
@@ -73,7 +76,9 @@ def make_interpolator(engine: str, case):
             return P1Interpolator(mesh)
         return DiscreteFoldInterpolator(mesh, fold=make_fold_event(case))
     if engine in ("P2", "P2Fold"):
-        mesh = P2UnstructuredTetMesh(origin=origin, step_vector=np.full(3, 1.0 / P2_CELLS), nsteps_cells=np.full(3, P2_CELLS))
+        mesh = P2UnstructuredTetMesh(
+            origin=origin, step_vector=np.full(3, 1.0 / P2_CELLS), nsteps_cells=np.full(3, P2_CELLS)
+        )
         if engine == "P2Fold":
             return P2FoldInterpolator(mesh, fold=make_fold_event(case))
         return P2Interpolator(mesh)
@@ -107,7 +112,12 @@ def run(engine: str, case, solver_kwargs: dict | None = None):
     t1 = time.perf_counter()
     ok = interp.solve_system(SOLVER, solver_kwargs=dict(solver_kwargs))
     t2 = time.perf_counter()
-    return interp, {"solved": bool(ok), "t_setup": t1 - t0, "t_solve": t2 - t1, "dof": int(interp.dof)}
+    return interp, {
+        "solved": bool(ok),
+        "t_setup": t1 - t0,
+        "t_solve": t2 - t1,
+        "dof": int(interp.dof),
+    }
 
 
 def constraint_fingerprint(interp) -> dict:

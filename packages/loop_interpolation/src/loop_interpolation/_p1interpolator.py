@@ -220,7 +220,9 @@ class P1Interpolator(DiscreteInterpolator):
             #     wtfunc=self.interpolation_weights.get("steepness_wtfunc", None),
             # )
             logger.info(
-                "Using constant gradient regularisation w = {:f}".format(self.interpolation_weights["cgw"])
+                "Using constant gradient regularisation w = {:f}".format(
+                    self.interpolation_weights["cgw"]
+                )
             )
         self.add_directional_regularisation(regularisation_config.directional)
 
@@ -291,10 +293,8 @@ class P1Interpolator(DiscreteInterpolator):
             B = np.zeros(points[inside, :].shape[0]) + b
             self.add_constraints_to_least_squares(A, B, elements, w=wt, name=name)
             if np.sum(inside) <= 0:
-                logger.warning(
-                    f"{np.sum(~inside)} \
-                        gradient constraints not added: outside of model bounding box"
-                )
+                logger.warning(f"{np.sum(~inside)} \
+                        gradient constraints not added: outside of model bounding box")
             self.up_to_date = False
 
     def add_interface_constraints(self, w: float = 1):

@@ -56,21 +56,40 @@ def displaced_series():
     once through each fault, the kinematics that the fault frames describe.
     """
     model = GeologicalModel(np.zeros(3), np.ones(3))
-    young = add_fault(model, "young", YOUNG["center"], YOUNG["dip"], YOUNG["dip_azimuth"],
-                      YOUNG["displacement"])
+    young = add_fault(
+        model, "young", YOUNG["center"], YOUNG["dip"], YOUNG["dip_azimuth"], YOUNG["displacement"]
+    )
     plane, _, _ = plane_points(OLD["center"], OLD["dip"], OLD["dip_azimuth"], n=15)
     keep = np.abs(young_side(plane)) > 0.04
     center = young_forward(np.asarray([OLD["center"]]))[0]
-    old = add_fault(model, "old", center, OLD["dip"], OLD["dip_azimuth"], OLD["displacement"],
-                    points=young_forward(plane)[keep], faults=[young])
+    old = add_fault(
+        model,
+        "old",
+        center,
+        OLD["dip"],
+        OLD["dip_azimuth"],
+        OLD["displacement"],
+        points=young_forward(plane)[keep],
+        faults=[young],
+    )
     pts = np.random.default_rng(4).uniform(0.0, 1.0, size=(1500, 3))
     restored, _ = _restore_exactly(pts)
     df = pd.DataFrame(
-        {"X": pts[:, 0], "Y": pts[:, 1], "Z": pts[:, 2], "val": restored[:, 2],
-         "nx": np.nan, "ny": np.nan, "nz": np.nan, "coord": np.nan, "feature_name": "strat"}
+        {
+            "X": pts[:, 0],
+            "Y": pts[:, 1],
+            "Z": pts[:, 2],
+            "val": restored[:, 2],
+            "nx": np.nan,
+            "ny": np.nan,
+            "nz": np.nan,
+            "coord": np.nan,
+            "feature_name": "strat",
+        }
     )[COLUMNS]
-    model.create_and_add_foliation("strat", data=df, faults=[old, young], nelements=8000,
-                                   buffer=0.3)
+    model.create_and_add_foliation(
+        "strat", data=df, faults=[old, young], nelements=8000, buffer=0.3
+    )
     return model
 
 

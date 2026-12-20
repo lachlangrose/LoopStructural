@@ -1,4 +1,5 @@
 """Semi-variogram for estimating fold wavelengths from orientation data."""
+
 from __future__ import annotations
 
 import numpy as np
@@ -74,16 +75,12 @@ class SVariogram:
             self.lags = lags
         self.initialise_lags(step, nsteps)
         if self.lags is None:
-            raise ValueError(
-                "Cannot determine variogram step size; specify step or nsteps."
-            )
+            raise ValueError("Cannot determine variogram step size; specify step or nsteps.")
         tol = self.lags[1] - self.lags[0]
         self.variogram = np.full(self.lags.shape, np.nan)
         npairs = np.zeros(self.lags.shape)
         for i in range(len(self.lags)):
-            logic = (self.dist > self.lags[i] - tol / 2.0) & (
-                self.dist < self.lags[i] + tol / 2.0
-            )
+            logic = (self.dist > self.lags[i] - tol / 2.0) & (self.dist < self.lags[i] + tol / 2.0)
             npairs[i] = np.sum(logic)
             if npairs[i] > 0:
                 self.variogram[i] = np.mean(self.variance_matrix[logic])
@@ -110,7 +107,12 @@ class SVariogram:
         wl1 = 0.0
         wl1py = 0.0
         for i in range(len(px)):
-            if 0 < i < len(px) - 1 and py[i] > 10 and py[i - 1] < py[i] * 0.7 and py[i + 1] < py[i] * 0.7:
+            if (
+                0 < i < len(px) - 1
+                and py[i] > 10
+                and py[i - 1] < py[i] * 0.7
+                and py[i + 1] < py[i] * 0.7
+            ):
                 wl1 = px[i]
                 if wl1 > 0.0:
                     wl1py = py[i]

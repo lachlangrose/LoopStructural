@@ -7,4 +7,3 @@ class IntrusionFrame(StructuralFrame):
     type distinguishable from a generic StructuralFrame (mirroring how
     FaultBuilder produces a FaultSegment).
     """
-

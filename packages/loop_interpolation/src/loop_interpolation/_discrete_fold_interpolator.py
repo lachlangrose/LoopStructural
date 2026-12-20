@@ -1,6 +1,7 @@
 """
 Piecewise linear interpolator using folds
 """
+
 from __future__ import annotations
 
 from typing import Callable

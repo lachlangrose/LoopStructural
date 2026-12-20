@@ -49,8 +49,10 @@ def _public(module) -> set:
 
 def _is_common(name: str) -> bool:
     """Return True if ``name`` is an old or new common module name."""
-    return name.split(".")[0] == "loop_common" or name == "LoopStructural.common" or name.startswith(
-        "LoopStructural.common."
+    return (
+        name.split(".")[0] == "loop_common"
+        or name == "LoopStructural.common"
+        or name.startswith("LoopStructural.common.")
     )
 
 

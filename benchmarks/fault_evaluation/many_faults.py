@@ -146,7 +146,15 @@ def _strat_data():
                 for (x, y), zz in zip(xy, z)
             ]
         rows.append(
-            {"X": 5000.0, "Y": 5000.0, "Z": base, "gx": -tilt, "gy": 0.0, "gz": 1.0, "feature_name": name}
+            {
+                "X": 5000.0,
+                "Y": 5000.0,
+                "Z": base,
+                "gx": -tilt,
+                "gy": 0.0,
+                "gz": 1.0,
+                "feature_name": name,
+            }
         )
     return pd.DataFrame(rows)
 
@@ -160,7 +168,9 @@ def _fault_data(specs):
             rows.append({"X": x, "Y": y, "Z": z, "val": 0.0, "feature_name": s["name"]})
         x, y, z = s["centre"]
         gx, gy, gz = s["normal"]
-        rows.append({"X": x, "Y": y, "Z": z, "gx": gx, "gy": gy, "gz": gz, "feature_name": s["name"]})
+        rows.append(
+            {"X": x, "Y": y, "Z": z, "gx": gx, "gy": gy, "gz": gz, "feature_name": s["name"]}
+        )
     return pd.DataFrame(rows)
 
 

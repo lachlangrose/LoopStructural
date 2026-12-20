@@ -104,7 +104,9 @@ def report(name: str, feature: GeologicalFeature, seconds: float) -> None:
 def main() -> None:
     """Parse the arguments, build the models and print the results."""
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("--nelements", type=int, default=200_000, help="grid cells (default 200000)")
+    parser.add_argument(
+        "--nelements", type=int, default=200_000, help="grid cells (default 200000)"
+    )
     parser.add_argument(
         "--solver",
         choices=["native", "cg", "both"],
@@ -112,7 +114,9 @@ def main() -> None:
         help="solver to use; 'both' also compares the fields (default both)",
     )
     parser.add_argument("--tol", type=float, default=1e-8, help="relative residual (default 1e-8)")
-    parser.add_argument("--maxiter", type=int, default=20_000, help="CG iteration limit (default 20000)")
+    parser.add_argument(
+        "--maxiter", type=int, default=20_000, help="CG iteration limit (default 20000)"
+    )
     parser.add_argument("--plot", action="store_true", help="show the native model surfaces")
     parser.add_argument(
         "--screenshot", metavar="PATH", help="save the native model surfaces to a PNG file"

@@ -21,6 +21,7 @@ from ..modelling.input import (
 try:
     from ..modelling.input.project_file import LoopProjectfileProcessor
 except (LoopImportError, ImportError):
+
     class LoopProjectfileProcessor(ProcessInputData):
         """
         Dummy class to handle the case where LoopProjectFile is not installed.
@@ -31,4 +32,3 @@ except (LoopImportError, ImportError):
             raise LoopImportError(
                 "LoopProjectFile cannot be imported. Please install LoopProjectFile."
             )
-    

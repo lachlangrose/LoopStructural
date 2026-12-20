@@ -3,6 +3,7 @@
 This module centralises backend-specific solve behavior (CG, LSMR, ADMM)
 so interpolator classes can focus on orchestration and state management.
 """
+
 from __future__ import annotations
 
 import inspect

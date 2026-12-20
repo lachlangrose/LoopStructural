@@ -89,7 +89,9 @@ def test_extract_initial_guess_priority_and_validation():
     assert kwargs == {}
 
     nan_previous = np.array([np.nan, 1.0])
-    assert pipeline.extract_initial_guess({"warm_start": True}, nan_previous, None, 2, logger) is None
+    assert (
+        pipeline.extract_initial_guess({"warm_start": True}, nan_previous, None, 2, logger) is None
+    )
     assert pipeline.extract_initial_guess({"x0": np.zeros(3)}, previous, None, 2, logger) is None
 
 

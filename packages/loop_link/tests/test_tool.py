@@ -11,7 +11,6 @@ from typing import Any
 
 import numpy as np
 import pytest
-from loop_link.tool import ToolConnection, raise_for_request_error
 
 from loop_link import encode, protocol
 from loop_link.errors import (
@@ -30,6 +29,7 @@ from loop_link.objects import BlockModel
 from loop_link.protocol import Frame
 from loop_link.testing import FakeViewer
 from loop_link.testing.fake_viewer import StoredObject, _send
+from loop_link.tool import ToolConnection, raise_for_request_error
 
 TIMEOUT = 5.0
 

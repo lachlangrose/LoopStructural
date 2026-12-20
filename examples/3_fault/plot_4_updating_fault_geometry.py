@@ -56,8 +56,10 @@ model.create_and_add_foliation(
 model.update()
 
 point = np.array([[6.5, 5, 5]])
-print(f"minor_axis={model['fault'].builder.fault_minor_axis}, "
-      f"strati value at {point[0]}: {model['strati'].evaluate_value(point)[0]:.3f}")
+print(
+    f"minor_axis={model['fault'].builder.fault_minor_axis}, "
+    f"strati value at {point[0]}: {model['strati'].evaluate_value(point)[0]:.3f}"
+)
 
 view = vis.Loop3DView(model)
 view.plot_surface(model['fault'], value=[0])
@@ -75,8 +77,10 @@ view.display()
 model['fault'].builder.fault_minor_axis = 6.0
 model.update()
 
-print(f"minor_axis={model['fault'].builder.fault_minor_axis}, "
-      f"strati value at {point[0]}: {model['strati'].evaluate_value(point)[0]:.3f}")
+print(
+    f"minor_axis={model['fault'].builder.fault_minor_axis}, "
+    f"strati value at {point[0]}: {model['strati'].evaluate_value(point)[0]:.3f}"
+)
 
 view = vis.Loop3DView(model)
 view.plot_surface(model['fault'], value=[0])

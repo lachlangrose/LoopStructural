@@ -96,9 +96,6 @@ def get_data_bounding_box(xyz, buffer):
     return bb, region
 
 
-
-
-
 def create_surface(bounding_box, nstep):
     x = np.linspace(bounding_box[0, 0], bounding_box[1, 0], nstep[0])
     y = np.linspace(bounding_box[0, 1], bounding_box[1, 1], nstep[1])

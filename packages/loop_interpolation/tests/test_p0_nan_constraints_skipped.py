@@ -16,15 +16,14 @@ def test_add_constraints_to_least_squares_drops_nan_rows():
 
     # Get the real method (not mocked)
     from loop_interpolation._discrete_interpolator import DiscreteInterpolator as RealDI
+
     add_method = RealDI.add_constraints_to_least_squares.__get__(interpolator, type(interpolator))
 
     # Test case 1: constraint with NaN in the data points.
     # idc must match A's shape - it gives the global dof index of every
     # entry of A (e.g. one column per local node of an element), not a
     # single index per row.
-    idc = np.array(
-        [[0, 1, 2], [3, 4, 5], [6, 7, np.nan], [9, 10, 11]], dtype=float
-    )
+    idc = np.array([[0, 1, 2], [3, 4, 5], [6, 7, np.nan], [9, 10, 11]], dtype=float)
     A = np.ones((4, 3))
     B = np.array([1.0, 2.0, 3.0, 4.0])
 
@@ -60,6 +59,7 @@ def test_add_constraints_to_least_squares_drops_nan_row_in_matrix():
     interpolator.n_nodes = 10
 
     from loop_interpolation._discrete_interpolator import DiscreteInterpolator as RealDI
+
     add_method = RealDI.add_constraints_to_least_squares.__get__(interpolator, type(interpolator))
 
     # idc must match A's shape (see comment in the previous test)
@@ -83,6 +83,7 @@ def test_add_constraints_to_least_squares_drops_nan_row_in_b():
     interpolator.n_nodes = 10
 
     from loop_interpolation._discrete_interpolator import DiscreteInterpolator as RealDI
+
     add_method = RealDI.add_constraints_to_least_squares.__get__(interpolator, type(interpolator))
 
     # idc must match A's shape (see comment in the first test)

@@ -134,7 +134,9 @@ def test_region_raises_when_no_point_below_zero_found():
 
 def test_region_falls_back_to_distance_for_nan_values():
     feature = PartiallyUndefinedPlaneFeature()
-    region = PositiveRegion(feature, vector=np.array([1.0, 0.0, 0.0]), point=np.array([0.0, 0.0, 0.0]))
+    region = PositiveRegion(
+        feature, vector=np.array([1.0, 0.0, 0.0]), point=np.array([0.0, 0.0, 0.0])
+    )
     # x = 10 and x = -10 are outside of the feature's support (NaN), so the
     # region must fall back to using signed distance from the cached point
     # along the cached vector to decide in/out. NOTE: the distance is
@@ -152,7 +154,9 @@ def test_region_falls_back_to_distance_for_nan_values():
 
 def test_negative_region_falls_back_to_distance_for_nan_values():
     feature = PartiallyUndefinedPlaneFeature()
-    region = NegativeRegion(feature, vector=np.array([1.0, 0.0, 0.0]), point=np.array([0.0, 0.0, 0.0]))
+    region = NegativeRegion(
+        feature, vector=np.array([1.0, 0.0, 0.0]), point=np.array([0.0, 0.0, 0.0])
+    )
     xyz = np.array([[10.0, 0, 0], [-10.0, 0, 0], [1.0, 0, 0], [-1.0, 0, 0]])
 
     result = region(xyz)

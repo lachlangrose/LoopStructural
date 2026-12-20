@@ -1,4 +1,5 @@
 """Registration of the "P2Fold" interpolator type."""
+
 # Import LoopStructural first: loop_interpolation and LoopStructural import each other.
 import numpy as np  # noqa: I001
 import pytest

@@ -192,8 +192,16 @@ def test_the_blend_is_c2(name):
 def sloped_model():
     """Planar normal fault (dip 60) whose profile has a slope at the fault."""
     model = GeologicalModel(np.zeros(3), np.ones(3))
-    fault = add_fault(model, "f1", (0.5, 0.5, 0.5), 60, 90, 0.15,
-                      profile=sloped_cubic_profile(), axes=(4.0, 4.0, 1.0))
+    fault = add_fault(
+        model,
+        "f1",
+        (0.5, 0.5, 0.5),
+        60,
+        90,
+        0.15,
+        profile=sloped_cubic_profile(),
+        axes=(4.0, 4.0, 1.0),
+    )
     add_layers(model, [fault])
     model.update()
     return model

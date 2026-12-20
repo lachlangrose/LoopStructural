@@ -201,9 +201,7 @@ def _region(model: GeologicalModel, target: object, region: object) -> None:
     target.add_region(cls(model[region.feature], region.vector, region.point))
 
 
-def _create(
-    model: GeologicalModel, entry: object, base_path: str | pathlib.Path | None
-) -> object:
+def _create(model: GeologicalModel, entry: object, base_path: str | pathlib.Path | None) -> object:
     """Make one feature and its extra parts."""
     params = _settings(entry.settings)
     params["faults"] = [model[n] for n in reversed(entry.faults)]
@@ -313,7 +311,11 @@ def model_from_recipe(
 
     def position(f: object) -> tuple:
         parent = getattr(f, "parent", None)
-        return (place[parent.name], 1) if parent is not None and f.name not in place else (place[f.name], 0)
+        return (
+            (place[parent.name], 1)
+            if parent is not None and f.name not in place
+            else (place[f.name], 0)
+        )
 
     model.features.sort(key=position)
     model.feature_name_index = {f.name: i for i, f in enumerate(model.features)}

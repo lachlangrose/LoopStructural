@@ -2,6 +2,7 @@
 
 Ported from LoopStructural/modelling/features/fold/_fold.py (Laurent et al., 2016).
 """
+
 from __future__ import annotations
 
 from typing import Callable
@@ -142,6 +143,7 @@ class FoldEvent:
 
     def vtk(self):
         import pyvista as pv
+
         points = self.foldframe.vtk().points
 
         fold_direction, fold_axis, dgz = self.get_deformed_orientation(points)
@@ -152,6 +154,7 @@ class FoldEvent:
         points['dgz'] = dgz
         points['folded_normal'] = np.cross(fold_direction, fold_axis, axisa=1, axisb=1)
         return points
+
     # ------------------------------------------------------------------
     # Helpers
     # ------------------------------------------------------------------

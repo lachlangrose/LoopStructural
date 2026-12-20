@@ -13,9 +13,7 @@ REPO = Path(__file__).resolve().parents[2]
 EXAMPLES = sorted((REPO / "examples").glob("*/plot_*.py"))
 
 
-def run_example(
-    path: Path, cwd: Path, timeout: float = 3600.0
-) -> subprocess.CompletedProcess:
+def run_example(path: Path, cwd: Path, timeout: float = 3600.0) -> subprocess.CompletedProcess:
     """Run one example script in a separate process.
 
     Parameters

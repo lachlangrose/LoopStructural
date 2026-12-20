@@ -283,6 +283,8 @@ def test_get_stratigraphic_surfaces_returns_only_the_requested_units():
     model.stratigraphic_column.group_mapping["Group_0"] = "strati"
     surfaces = model.get_stratigraphic_surfaces(units=["b"])
     assert [s.name for s in surfaces] == ["b"]
+
+
 def test_set_stratigraphic_column_keeps_group_names():
     """Regression test: with two groups, each unit got the name of the other group."""
     model = GeologicalModel([0, 0, 0], [1, 1, 1])

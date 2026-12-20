@@ -21,7 +21,6 @@ logger = getLogger(__name__)
 _SHARE_CUT_FRAME_RESTORATION = True
 
 
-
 class FaultSegment(StructuralFrame):
     """
     Class for representing a slip event of a fault
@@ -116,7 +115,7 @@ class FaultSegment(StructuralFrame):
         if self.builder is None:
             raise ValueError("Fault builder not set")
         return self.builder.fault_major_axis
-    
+
     @property
     def fault_intermediate_axis(self):
         if self.builder is None:
@@ -366,8 +365,15 @@ class FaultSegment(StructuralFrame):
         return members
 
     def _evaluate_frame(
-        self, points, block=None, precomputed_gx=None, restored_through=(), *,
-        need_gradient=False, need_values=True, need_gx=True,
+        self,
+        points,
+        block=None,
+        precomputed_gx=None,
+        restored_through=(),
+        *,
+        need_gradient=False,
+        need_values=True,
+        need_gx=True,
     ):
         """Evaluate the three fault frame coordinates at the points.
 
@@ -455,7 +461,6 @@ class FaultSegment(StructuralFrame):
         gradient = interpolators[1]._reproject_vectors(gradient)
         return (*values, gradient)
 
-
     def _evaluate_frame_legacy(
         self, points, block, restored_through, need_gradient, need_values, need_gx
     ):
@@ -465,12 +470,15 @@ class FaultSegment(StructuralFrame):
             kwargs["restored_through"] = tuple(restored_through)
         member0, member1, member2 = (self.__getitem__(i) for i in range(3))
         gx = gy = gz = g = None
-        if _SHARE_CUT_FRAME_RESTORATION and self._share_restoration(
-            (member0, member1, member2)
-        ):
+        if _SHARE_CUT_FRAME_RESTORATION and self._share_restoration((member0, member1, member2)):
             return self._evaluate_frame_shared(
                 (member0, member1, member2),
-                points, block, restored_through, need_gradient, need_values, need_gx,
+                points,
+                block,
+                restored_through,
+                need_gradient,
+                need_values,
+                need_gx,
             )
         if need_values:
             if need_gx:
@@ -575,7 +583,11 @@ class FaultSegment(StructuralFrame):
         mask = np.logical_and(~np.isnan(forced), ~np.isnan(gy))
         mask = np.logical_and(mask, ~np.isnan(gz))
         d[mask] = block_displacement(
-            self.faultfunction, gx[mask] + offset, forced[mask] + offset, gy[mask], gz[mask],
+            self.faultfunction,
+            gx[mask] + offset,
+            forced[mask] + offset,
+            gy[mask],
+            gz[mask],
             side,
         )
         return d
@@ -791,8 +803,11 @@ class FaultSegment(StructuralFrame):
                 gy_m = gy[mask]
                 gz_m = gz[mask]
                 g = self._evaluate_frame(
-                    newp[mask, :], block, restored_through=restored_through,
-                    need_gradient=True, need_values=False,
+                    newp[mask, :],
+                    block,
+                    restored_through=restored_through,
+                    need_gradient=True,
+                    need_values=False,
                 )[3]
             else:
                 gx_m, gy_m, gz_m, g = self._evaluate_frame(
@@ -891,6 +906,7 @@ class FaultSegment(StructuralFrame):
         self.abut[abutting_fault_feature.name] = abutting_region
         self.__getitem__(0).add_region(abutting_region)
         return abutting_region
+
     def save(self, filename, scalar_field=True, slip_vector=True, surface=True):
         """
         Save the fault to a file

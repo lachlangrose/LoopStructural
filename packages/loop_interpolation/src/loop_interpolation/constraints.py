@@ -176,7 +176,9 @@ class ValueConstraint(BaseConstraint):
         if pts.ndim != 2:
             raise ShapeError("Value constraint array must be 2D")
         if pts.shape[1] == dimensions + 1:
-            return _construct(cls, points=pts[:, :dimensions], values=pts[:, dimensions], weights=1.0)
+            return _construct(
+                cls, points=pts[:, :dimensions], values=pts[:, dimensions], weights=1.0
+            )
         if pts.shape[1] == dimensions + 2:
             return _construct(
                 cls,
@@ -196,6 +198,7 @@ class GradientConstraint(BaseConstraint):
     weights: float | NumpyArray = 1.0
     is_normal: bool = False
     drop_invalid_rows: bool = True
+
     @model_validator(mode="after")
     def check_shapes(self):
         label = "Normal" if self.is_normal else "Gradient"

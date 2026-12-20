@@ -2,7 +2,6 @@
 Tetmesh based on cartesian grid for piecewise linear interpolation
 """
 
-
 import numpy as np
 from scipy.sparse import coo_matrix, csr_matrix, tril
 

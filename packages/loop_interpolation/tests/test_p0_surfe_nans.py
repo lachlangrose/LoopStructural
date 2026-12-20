@@ -24,11 +24,13 @@ def test_surfe_evaluate_value_masks_nan_coordinates():
     interpolator.surfe.EvaluateInterpolantAtPoints = mock_evaluate
 
     # Evaluate with some NaN coordinates
-    eval_points = np.array([
-        [0.0, 0.0, 0.0],  # valid
-        [1.0, 1.0, 1.0],  # valid
-        [np.nan, np.nan, np.nan],  # invalid
-    ])
+    eval_points = np.array(
+        [
+            [0.0, 0.0, 0.0],  # valid
+            [1.0, 1.0, 1.0],  # valid
+            [np.nan, np.nan, np.nan],  # invalid
+        ]
+    )
 
     result = interpolator.evaluate_value(eval_points)
 
@@ -51,10 +53,12 @@ def test_surfe_evaluate_gradient_returns_array_not_none():
 
     interpolator.surfe.EvaluateVectorInterpolantAtPoints = mock_evaluate_vector
 
-    eval_points = np.array([
-        [0.0, 0.0, 0.0],
-        [1.0, 1.0, 1.0],
-    ])
+    eval_points = np.array(
+        [
+            [0.0, 0.0, 0.0],
+            [1.0, 1.0, 1.0],
+        ]
+    )
 
     result = interpolator.evaluate_gradient(eval_points)
 
@@ -77,11 +81,13 @@ def test_surfe_evaluate_gradient_nan_coordinates_become_nan_output():
 
     interpolator.surfe.EvaluateVectorInterpolantAtPoints = mock_evaluate_vector
 
-    eval_points = np.array([
-        [0.0, 0.0, 0.0],  # valid
-        [np.nan, 1.0, 1.0],  # invalid (one NaN)
-        [np.nan, np.nan, np.nan],  # invalid (all NaN)
-    ])
+    eval_points = np.array(
+        [
+            [0.0, 0.0, 0.0],  # valid
+            [np.nan, 1.0, 1.0],  # invalid (one NaN)
+            [np.nan, np.nan, np.nan],  # invalid (all NaN)
+        ]
+    )
 
     result = interpolator.evaluate_gradient(eval_points)
 

@@ -12,6 +12,7 @@ Regenerate after an intended change, and review the diff:
 
     python packages/loop_common/tests/test_structured_support_reference.py --update
 """
+
 import sys
 import warnings
 from pathlib import Path
@@ -124,18 +125,32 @@ def _probe(out, prefix, grid, origin, cells, step, rng, calls):
     interior = rng.uniform(np.array(origin) + 1e-3, grid.maximum - 1e-3, (80, 3))
     _record(out, f"{prefix}/inside", lambda: grid.inside(anywhere))
     _record(out, f"{prefix}/position_to_cell_index", lambda: grid.position_to_cell_index(anywhere))
-    _record(out, f"{prefix}/position_to_cell_corners", lambda: grid.position_to_cell_corners(interior))
-    _record(out, f"{prefix}/position_to_cell_vertices", lambda: grid.position_to_cell_vertices(interior))
-    _record(out, f"{prefix}/check_position_1d", lambda: grid.check_position(np.array([1.0, 2.0, 3.0])))
+    _record(
+        out, f"{prefix}/position_to_cell_corners", lambda: grid.position_to_cell_corners(interior)
+    )
+    _record(
+        out, f"{prefix}/position_to_cell_vertices", lambda: grid.position_to_cell_vertices(interior)
+    )
+    _record(
+        out, f"{prefix}/check_position_1d", lambda: grid.check_position(np.array([1.0, 2.0, 3.0]))
+    )
     _record(out, f"{prefix}/check_position_list", lambda: grid.check_position([[1.0, 2.0, 3.0]]))
     _record(out, f"{prefix}/rotate", lambda: grid.rotate(anywhere))
 
     cell_index = np.arange(grid.n_elements)
     node_index = np.arange(grid.n_nodes)
-    _record(out, f"{prefix}/global_index_to_cell_index", lambda: grid.global_index_to_cell_index(cell_index))
+    _record(
+        out,
+        f"{prefix}/global_index_to_cell_index",
+        lambda: grid.global_index_to_cell_index(cell_index),
+    )
     node_ijk = grid.global_index_to_node_index(node_index)
     _record(out, f"{prefix}/global_index_to_node_index", lambda: node_ijk)
-    _record(out, f"{prefix}/node_indexes_to_position", lambda: grid.node_indexes_to_position(node_ijk[:20]))
+    _record(
+        out,
+        f"{prefix}/node_indexes_to_position",
+        lambda: grid.node_indexes_to_position(node_ijk[:20]),
+    )
     if cls_has_ijk(node_ijk):
         _record(out, f"{prefix}/global_node_indices", lambda: grid.global_node_indices(node_ijk))
         _record(
@@ -147,7 +162,9 @@ def _probe(out, prefix, grid, origin, cells, step, rng, calls):
     values = rng.normal(size=grid.n_nodes)
     _record(out, f"{prefix}/evaluate_value", lambda: grid.evaluate_value(interior, values))
     _record(out, f"{prefix}/evaluate_gradient", lambda: grid.evaluate_gradient(interior, values))
-    _record(out, f"{prefix}/get_element_for_location", lambda: grid.get_element_for_location(interior))
+    _record(
+        out, f"{prefix}/get_element_for_location", lambda: grid.get_element_for_location(interior)
+    )
     _record(
         out,
         f"{prefix}/get_element_gradient_for_location",
@@ -169,7 +186,9 @@ def _probe(out, prefix, grid, origin, cells, step, rng, calls):
         return {"nsteps": grid.nsteps, "step_vector": grid.step_vector, "origin": grid.origin}
 
     grid.set_nelements(200)
-    _record(out, f"{prefix}/after_set_nelements", lambda: {**state(), "n_elements": grid.n_elements})
+    _record(
+        out, f"{prefix}/after_set_nelements", lambda: {**state(), "n_elements": grid.n_elements}
+    )
     grid.nsteps = np.array(grid.nsteps) + 1
     _record(out, f"{prefix}/after_nsteps", state)
     grid.step_vector = np.array(grid.step_vector) * 2

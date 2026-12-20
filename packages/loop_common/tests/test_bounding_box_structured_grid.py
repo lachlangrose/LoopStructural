@@ -1,11 +1,14 @@
 """BoundingBox.structured_grid returns a PropertyGrid whose nodes are the regular_grid points."""
+
 import numpy as np
 import pytest
 from loop_common.geometry import BoundingBox, PropertyGrid
 
 BOXES = {
     "unit": dict(origin=[0.0, 0.0, 0.0], maximum=[1.0, 1.0, 1.0], nsteps=[10, 10, 10]),
-    "offset_anisotropic": dict(origin=[100.0, -20.0, 5.0], maximum=[112.0, 4.0, 35.0], nsteps=[7, 5, 4]),
+    "offset_anisotropic": dict(
+        origin=[100.0, -20.0, 5.0], maximum=[112.0, 4.0, 35.0], nsteps=[7, 5, 4]
+    ),
 }
 
 

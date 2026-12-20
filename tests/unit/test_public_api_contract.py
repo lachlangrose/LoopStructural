@@ -29,16 +29,10 @@ def test_stable_surface_matches_snapshot_or_is_logged_in_compat():
     added = sorted(set(current) - set(snapshot))
     removed = sorted(set(snapshot) - set(current))
     changed = sorted(
-        name
-        for name in set(current) & set(snapshot)
-        if current[name] != snapshot[name]
+        name for name in set(current) & set(snapshot) if current[name] != snapshot[name]
     )
 
-    undocumented = [
-        name
-        for name in removed + changed
-        if name.split(".")[-1] not in compat_text
-    ]
+    undocumented = [name for name in removed + changed if name.split(".")[-1] not in compat_text]
 
     assert not undocumented, (
         "Stable API surface changed without a COMPAT.md entry for: "

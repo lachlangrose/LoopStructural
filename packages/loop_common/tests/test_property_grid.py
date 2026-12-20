@@ -1,16 +1,21 @@
 """PropertyGrid: geometry comes from StructuredGrid3DGeometry, and cell lookups index cell data."""
+
 import numpy as np
 import pytest
 from loop_common.geometry import PropertyGrid, StructuredGrid3DGeometry
 
 GRIDS = {
-    "unit_int": dict(origin=np.array([0, 0, 0]), step_vector=np.array([1, 1, 1]), nsteps=np.array([4, 4, 4])),
+    "unit_int": dict(
+        origin=np.array([0, 0, 0]), step_vector=np.array([1, 1, 1]), nsteps=np.array([4, 4, 4])
+    ),
     "offset_anisotropic": dict(
         origin=np.array([10.0, -3.0, 2.0]),
         step_vector=np.array([0.5, 2.0, 1.5]),
         nsteps=np.array([7, 5, 4]),
     ),
-    "minimal": dict(origin=np.zeros(3), step_vector=np.array([3.0, 2.0, 1.0]), nsteps=np.array([2, 2, 2])),
+    "minimal": dict(
+        origin=np.zeros(3), step_vector=np.array([3.0, 2.0, 1.0]), nsteps=np.array([2, 2, 2])
+    ),
 }
 
 
@@ -86,7 +91,9 @@ def test_boundary_points_belong_to_the_last_cell(grid):
 
 
 def test_vector_valued_cell_data(grid):
-    grid.cell_properties["v"] = np.column_stack([np.arange(grid.n_cells), -np.arange(grid.n_cells)]).astype(float)
+    grid.cell_properties["v"] = np.column_stack(
+        [np.arange(grid.n_cells), -np.arange(grid.n_cells)]
+    ).astype(float)
     values = grid.cell_value_at("v", grid.cell_centres[[0, -1]])
     np.testing.assert_allclose(values, [[0, 0], [grid.n_cells - 1, -(grid.n_cells - 1)]])
 
@@ -143,7 +150,9 @@ def test_trilinear_agrees_with_the_interpolation_support(grid):
     )
     values = np.random.default_rng(5).normal(size=grid.n_nodes)
     grid.properties["f"] = values
-    points = np.random.default_rng(6).uniform(grid.origin - grid.step_vector, grid.maximum + grid.step_vector, (200, 3))
+    points = np.random.default_rng(6).uniform(
+        grid.origin - grid.step_vector, grid.maximum + grid.step_vector, (200, 3)
+    )
     np.testing.assert_allclose(
         grid.evaluate_value("f", points), support.evaluate_value(points, values), equal_nan=True
     )

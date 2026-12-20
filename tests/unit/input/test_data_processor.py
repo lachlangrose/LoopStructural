@@ -48,6 +48,8 @@ def test_map2loop_processor_gives_each_supergroup_its_own_name(tmp_path, monkeyp
     monkeypatch.setattr(ProcessInputData, "__init__", fake_init)
     m2lp.Map2LoopProcessor(str(tmp_path))
     assert captured["order"] == [("supergroup_0", ["u1"]), ("supergroup_1", ["u2"])]
+
+
 def test_from_processor_unit_ranges_match_processor_values():
     """
     Regression test: the basal unit (min=-inf, max=0) gave an infinite

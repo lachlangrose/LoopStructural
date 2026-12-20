@@ -442,9 +442,9 @@ def test_tetrahedron_refinement_restores_only_the_final_corners(caplog, record_p
     feature = _group(model, 3)
     start = _default_scale(model)
     final = _final_corners(model, feature, points)
-    assert not np.array_equal(final, _corners(model, points, start)), (
-        "these points must need a refinement"
-    )
+    assert not np.array_equal(
+        final, _corners(model, points, start)
+    ), "these points must need a refinement"
     with caplog.at_level(logging.WARNING), _Recorder() as recorder:
         gradient = feature.evaluate_gradient(points)
     diagnostics = _record("f4_u3_refinement", recorder, record_property)

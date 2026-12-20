@@ -42,9 +42,10 @@ def test_evaluate_value(support):
         == 0
     )
 
-@pytest.mark.parametrize('steps',[10,20,100])
-def test_evaluate_gradient(support_class,steps):
-    support = support_class(nsteps_cells=[steps]*3)
+
+@pytest.mark.parametrize('steps', [10, 20, 100])
+def test_evaluate_gradient(support_class, steps):
+    support = support_class(nsteps_cells=[steps] * 3)
     # test by setting the scalar field to the y coordinate
     vector = support.evaluate_gradient(support.barycentre, support.nodes[:, 1])
     assert np.sum(vector - np.array([0, 1, 0])) == 0

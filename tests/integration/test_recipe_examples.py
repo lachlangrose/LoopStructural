@@ -34,9 +34,10 @@ def test_example_round_trip(name, tmp_path):
         script_model.save_recipe(path, solved_fields=True)
 
         # Scenario 1: load with the solved fields, no solve, same values.
-        with patch.object(DiscreteInterpolator, "solve_system", autospec=True) as solve, patch.object(
-            BaseFoldRotationAngleProfile, "fit", autospec=True
-        ) as fit:
+        with (
+            patch.object(DiscreteInterpolator, "solve_system", autospec=True) as solve,
+            patch.object(BaseFoldRotationAngleProfile, "fit", autospec=True) as fit,
+        ):
             loaded = GeologicalModel.load_recipe(path, solved_fields=True)
             compare_models(script_model, loaded)
         assert solve.call_count == 0

@@ -43,7 +43,6 @@ def _in_evaluation_scope(method):
     return wrapper
 
 
-
 class GeologicalFeature(BaseFeature):
     """A geological feature representing a geometrical element in a geological model.
 
@@ -152,7 +151,12 @@ class GeologicalFeature(BaseFeature):
 
     @_in_evaluation_scope
     def evaluate_value(
-        self, pos: np.ndarray, ignore_regions=False, fillnan=None, *, block=None,
+        self,
+        pos: np.ndarray,
+        ignore_regions=False,
+        fillnan=None,
+        *,
+        block=None,
         restored_through=(),
     ) -> np.ndarray:
         """
@@ -232,7 +236,12 @@ class GeologicalFeature(BaseFeature):
 
     @_in_evaluation_scope
     def evaluate_gradient(
-        self, pos: np.ndarray, ignore_regions=False, element_scale_parameter=None, *, block=None,
+        self,
+        pos: np.ndarray,
+        ignore_regions=False,
+        element_scale_parameter=None,
+        *,
+        block=None,
         restored_through=(),
     ) -> np.ndarray:
         """

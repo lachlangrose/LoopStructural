@@ -40,6 +40,7 @@ class RegionFunction(BaseRegion):
     def __call__(self, xyz, *, block=None):
         return self.function(xyz)
 
+
 class BaseSignRegion(BaseRegion):
     """Helper class for evaluating whether you are in the positive  region of a scalar field.
     If its outside of the support it will interpolate the average gradient at a point on the 0 isovalue

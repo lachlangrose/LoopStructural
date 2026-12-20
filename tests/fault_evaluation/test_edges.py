@@ -137,7 +137,9 @@ def test_points_of_dtype_object_evaluate_as_float_points():
 
     model = build_model("f2_u0")
     xyz = sample_points("f2_u0", 50)
-    np.testing.assert_array_equal(model.evaluate_model(xyz.astype(object)), model.evaluate_model(xyz))
+    np.testing.assert_array_equal(
+        model.evaluate_model(xyz.astype(object)), model.evaluate_model(xyz)
+    )
 
 
 def test_array_displacement_evaluates_as_a_float_displacement():

@@ -79,11 +79,12 @@ class LoopStructuralConfig:
     >>> config.nelements
     50000
     """
-   
+
     nelements: int = 10_000
     native_faults: bool | None = None
     native_model: bool | None = None
     native_threads: int | None = None
+
 
 from .geometry import BoundingBox
 from .utils import (

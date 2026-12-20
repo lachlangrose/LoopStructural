@@ -41,7 +41,9 @@ class StructuredGrid2D(StructuredGrid2DGeometry, BaseSupport):
         nsteps - 2d list or numpy array of ints
         step_vector - 2d list or numpy array of int
         """
-        StructuredGrid2DGeometry.__init__(self, origin=origin, nsteps=nsteps, step_vector=step_vector)
+        StructuredGrid2DGeometry.__init__(
+            self, origin=origin, nsteps=nsteps, step_vector=step_vector
+        )
         self.type = SupportType.StructuredGrid2D
         self.properties = {}
         self.regions = {}

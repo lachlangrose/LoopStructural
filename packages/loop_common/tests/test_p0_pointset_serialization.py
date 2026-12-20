@@ -8,11 +8,13 @@ from loop_common.observations import PointSet
 
 def test_pointset_to_json_roundtrip():
     """Test that PointSet can be serialized to JSON and back without losing data."""
-    points = np.array([
-        [0.0, 1.0, 2.0],
-        [3.0, 4.0, 5.0],
-        [6.0, 7.0, 8.0],
-    ])
+    points = np.array(
+        [
+            [0.0, 1.0, 2.0],
+            [3.0, 4.0, 5.0],
+            [6.0, 7.0, 8.0],
+        ]
+    )
     original = PointSet(name="test_points", coords=points)
 
     # Serialize to JSON string
@@ -37,10 +39,12 @@ def test_pointset_to_json_roundtrip():
 
 def test_pointset_model_dump_json():
     """Test that PointSet.model_dump(mode='json') properly serializes numpy arrays."""
-    points = np.array([
-        [1.0, 2.0, 3.0],
-        [4.0, 5.0, 6.0],
-    ])
+    points = np.array(
+        [
+            [1.0, 2.0, 3.0],
+            [4.0, 5.0, 6.0],
+        ]
+    )
     pointset = PointSet(name="test", coords=points)
 
     # This should not raise an error about unserializable numpy arrays
@@ -63,10 +67,12 @@ def test_pointset_list_input_coerced_to_array():
 
 def test_pointset_yaml_serialization():
     """Test that PointSet can be serialized to YAML (if yaml support is available)."""
-    points = np.array([
-        [1.0, 2.0, 3.0],
-        [4.0, 5.0, 6.0],
-    ])
+    points = np.array(
+        [
+            [1.0, 2.0, 3.0],
+            [4.0, 5.0, 6.0],
+        ]
+    )
     pointset = PointSet(name="yaml_test", coords=points)
 
     # This should not raise (to_yaml calls model_dump(mode='json') internally)

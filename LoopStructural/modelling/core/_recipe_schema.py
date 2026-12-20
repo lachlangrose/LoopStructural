@@ -109,7 +109,9 @@ class FoldWeights(_Closed):
 class _CommonSettings(_Closed):
     """Keys shared by the scalar and frame settings."""
 
-    interpolatortype: Optional[Literal["FDI", "PLI", "P1", "P2", "P2Fold", "DFI", "FDI_CN", "P1_CN"]] = None
+    interpolatortype: Optional[
+        Literal["FDI", "PLI", "P1", "P2", "P2Fold", "DFI", "FDI_CN", "P1_CN"]
+    ] = None
     nelements: Optional[Number] = None
     buffer: Optional[Number] = None
     cpw: Optional[Number] = None
@@ -539,4 +541,3 @@ def format_validation_error(error: pydantic.ValidationError, data: dict) -> str:
         )
         lines.append(f"{_place(item['loc'], data) or 'recipe'}: {problem}")
     return "\n".join(lines)
-

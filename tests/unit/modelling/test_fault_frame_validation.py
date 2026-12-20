@@ -201,9 +201,9 @@ def test_displacement_populations_are_counted_separately(solved_r2):
     # sampled value is 9 + 1.5 f(0.025) = 10.4972, because the points are 0.5 apart.
     analytic = r2_analytic_fault(anchor).apply_to_points(section)
     largest_z = np.max(np.abs((analytic - anchor)[:, 2]))
-    assert largest_z == pytest.approx(10.5, abs=0.01), (
-        f"The largest abs(z') of the path is {largest_z}, not 10.5. The support check is not valid."
-    )
+    assert largest_z == pytest.approx(
+        10.5, abs=0.01
+    ), f"The largest abs(z') of the path is {largest_z}, not 10.5. The support check is not valid."
     interpolator = solved_r2.fault[0].interpolator
     lower, upper = _support_box(solved_r2.fault)
     path = np.vstack([section, analytic])

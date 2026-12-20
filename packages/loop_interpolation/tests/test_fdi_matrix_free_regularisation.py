@@ -635,7 +635,9 @@ def test_lsmr_still_uses_combined_rectangular_linear_operator():
     A, b = interp.build_matrix()
     assert isinstance(A, LinearOperator)
     n_data = sum(len(c["w"]) for c in interp.constraints.values())
-    n_reg = sum(block["idc"].shape[0] for block in interp.matrix_free_regularisation_blocks.values())
+    n_reg = sum(
+        block["idc"].shape[0] for block in interp.matrix_free_regularisation_blocks.values()
+    )
     assert A.shape == (n_data + n_reg, interp.dof)
     assert b.shape[0] == n_data + n_reg
 

@@ -4,6 +4,7 @@
 Prints one line for each problem and exits 1 if there is any, else 0.
 Standard library only.
 """
+
 from __future__ import annotations
 
 import argparse
@@ -13,9 +14,17 @@ import sys
 from pathlib import Path
 
 SHARED = [
-    "StructuredGrid3D", "BoundingBox", "RigidTransform", "TetraSupport",
-    "Observation", "CoreError", "SolveReport", "Interpolator",
-    "ScalarEvaluator", "VectorEvaluator", "RegionEvaluator",
+    "StructuredGrid3D",
+    "BoundingBox",
+    "RigidTransform",
+    "TetraSupport",
+    "Observation",
+    "CoreError",
+    "SolveReport",
+    "Interpolator",
+    "ScalarEvaluator",
+    "VectorEvaluator",
+    "RegionEvaluator",
 ]
 ENGINE_CRATES = ["loop-common-core", "loop-interpolation-core", "loop-model-core"]
 FORBIDDEN_DEPS = ["pyo3", "numpy", "wasm-bindgen"]
@@ -43,7 +52,9 @@ def check_shared_definitions(root: Path) -> list[str]:
             for n, line in enumerate(f.read_text(errors="replace").splitlines(), 1):
                 m = DEF_RE.search(_code(line))
                 if m:
-                    out.append(f"rule 1: {f.relative_to(root)}:{n} defines shared name {m.group(1)}")
+                    out.append(
+                        f"rule 1: {f.relative_to(root)}:{n} defines shared name {m.group(1)}"
+                    )
     return out
 
 
@@ -51,7 +62,10 @@ def _cargo_tree(root: Path, crate: str) -> tuple[list[str] | None, str]:
     try:
         r = subprocess.run(
             ["cargo", "tree", "-p", crate, "-e", "normal", "--prefix", "none"],
-            cwd=str(root), capture_output=True, text=True, check=False,
+            cwd=str(root),
+            capture_output=True,
+            text=True,
+            check=False,
         )
     except OSError as exc:
         return None, str(exc)

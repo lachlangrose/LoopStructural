@@ -5,6 +5,7 @@
 behaviour so the two cannot drift apart again; they compare the geometry class against the
 support on the same inputs, and spell out the boundary rules.
 """
+
 import numpy as np
 import pytest
 from loop_common.geometry import StructuredGrid3DGeometry

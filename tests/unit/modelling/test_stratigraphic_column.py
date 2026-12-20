@@ -149,7 +149,9 @@ class TestStratigraphicUnconformity:
         assert unconformity.element_type == StratigraphicColumnElementType.UNCONFORMITY
 
     def test_onlap_type_accepted(self):
-        unconformity = StratigraphicUnconformity(name="unc", unconformity_type=UnconformityType.ONLAP)
+        unconformity = StratigraphicUnconformity(
+            name="unc", unconformity_type=UnconformityType.ONLAP
+        )
         assert unconformity.unconformity_type == UnconformityType.ONLAP
 
     def test_invalid_type_raises_value_error(self):
@@ -178,7 +180,9 @@ class TestStratigraphicUnconformity:
         assert restored.unconformity_type == UnconformityType.ERODE
 
     def test_str_contains_name_and_type(self):
-        unconformity = StratigraphicUnconformity(name="unc", unconformity_type=UnconformityType.ONLAP)
+        unconformity = StratigraphicUnconformity(
+            name="unc", unconformity_type=UnconformityType.ONLAP
+        )
         s = str(unconformity)
         assert "unc" in s
         assert "onlap" in s

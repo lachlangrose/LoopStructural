@@ -19,8 +19,17 @@ from tests.fixtures.fault_models import (
 def _series(model, name, faults, value_of_z, seed):
     pts = np.random.default_rng(seed).uniform(0.0, 1.0, size=(400, 3))
     df = pd.DataFrame(
-        {"X": pts[:, 0], "Y": pts[:, 1], "Z": pts[:, 2], "val": value_of_z(pts[:, 2]),
-         "nx": np.nan, "ny": np.nan, "nz": np.nan, "coord": np.nan, "feature_name": name}
+        {
+            "X": pts[:, 0],
+            "Y": pts[:, 1],
+            "Z": pts[:, 2],
+            "val": value_of_z(pts[:, 2]),
+            "nx": np.nan,
+            "ny": np.nan,
+            "nz": np.nan,
+            "coord": np.nan,
+            "feature_name": name,
+        }
     )[COLUMNS]
     return model.create_and_add_foliation(name, data=df, faults=faults, nelements=3000)
 
@@ -29,13 +38,29 @@ def _series(model, name, faults, value_of_z, seed):
 def model():
     """young displaces old; splay abuts young on its footwall; cover above an unconformity."""
     model = GeologicalModel(np.zeros(3), np.ones(3))
-    young = add_fault(model, "young", YOUNG["center"], YOUNG["dip"], YOUNG["dip_azimuth"],
-                      YOUNG["displacement"], nelements=2000)
+    young = add_fault(
+        model,
+        "young",
+        YOUNG["center"],
+        YOUNG["dip"],
+        YOUNG["dip_azimuth"],
+        YOUNG["displacement"],
+        nelements=2000,
+    )
     plane, _, _ = plane_points(OLD["center"], OLD["dip"], OLD["dip_azimuth"], n=11)
     keep = np.abs(young_side(plane)) > 0.04
     center = young_forward(np.asarray([OLD["center"]]))[0]
-    old = add_fault(model, "old", center, OLD["dip"], OLD["dip_azimuth"], OLD["displacement"],
-                    points=young_forward(plane)[keep], faults=[young], nelements=2000)
+    old = add_fault(
+        model,
+        "old",
+        center,
+        OLD["dip"],
+        OLD["dip_azimuth"],
+        OLD["displacement"],
+        points=young_forward(plane)[keep],
+        faults=[young],
+        nelements=2000,
+    )
     splay = add_fault(model, "splay", (0.85, 0.5, 0.3), 70, 90, 0.05, nelements=2000)
     splay.add_abutting_fault(young, positive=False)
     cover = _series(model, "cover", [young], lambda z: z - 0.6, seed=1)

@@ -84,16 +84,13 @@ def main(src_dir: str, out_stem: str) -> None:
 
     with open(f"{out_stem}.node", "w") as f:
         f.write(f"{len(nodes)} 3 0 0\n")
-        for i, p in enumerate(nodes):
-            f.write(f"{i} {p[0]:.17g} {p[1]:.17g} {p[2]:.17g}\n")
+        f.writelines(f"{i} {p[0]:.17g} {p[1]:.17g} {p[2]:.17g}\n" for i, p in enumerate(nodes))
     with open(f"{out_stem}.ele", "w") as f:
         f.write(f"{len(elements)} 4 0\n")
-        for i, row in enumerate(elements):
-            f.write(f"{i} {row[0]} {row[1]} {row[2]} {row[3]}\n")
+        f.writelines(f"{i} {row[0]} {row[1]} {row[2]} {row[3]}\n" for i, row in enumerate(elements))
     with open(f"{out_stem}.neigh", "w") as f:
         f.write(f"{len(neighbours)} 4\n")
-        for i, row in enumerate(neighbours):
-            f.write(f"{i} {row[0]} {row[1]} {row[2]} {row[3]}\n")
+        f.writelines(f"{i} {row[0]} {row[1]} {row[2]} {row[3]}\n" for i, row in enumerate(neighbours))
 
 
 if __name__ == "__main__":

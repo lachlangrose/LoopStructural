@@ -203,4 +203,6 @@ def test_same_field_recipe_error_is_not_supported(flat_case, tmp_path, monkeypat
 
 def test_unknown_case_id_raises(flat_case, tmp_path):
     with pytest.raises(ValueError, match="Unknown case"):
-        compare.compare_engines("python", "python", tier="same-field", cases=["nope"], workdir=tmp_path / "w")
+        compare.compare_engines(
+            "python", "python", tier="same-field", cases=["nope"], workdir=tmp_path / "w"
+        )

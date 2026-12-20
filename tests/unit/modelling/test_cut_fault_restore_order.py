@@ -44,9 +44,19 @@ def _model_with_cut_pair():
     old = add_fault(model, "old", **OLD, steps=3, faults=[young])
     rng = np.random.default_rng(1)
     pts = rng.uniform(0, 1, (200, 3))
-    data = pd.DataFrame({"X": pts[:, 0], "Y": pts[:, 1], "Z": pts[:, 2], "val": pts[:, 2],
-                         "nx": np.nan, "ny": np.nan, "nz": np.nan, "coord": np.nan,
-                         "feature_name": "strat"})[COLUMNS]
+    data = pd.DataFrame(
+        {
+            "X": pts[:, 0],
+            "Y": pts[:, 1],
+            "Z": pts[:, 2],
+            "val": pts[:, 2],
+            "nx": np.nan,
+            "ny": np.nan,
+            "nz": np.nan,
+            "coord": np.nan,
+            "feature_name": "strat",
+        }
+    )[COLUMNS]
     strat = model.create_and_add_foliation("strat", data=data, nelements=2000, buffer=0.3)
     model.update()
     return strat, young, old
@@ -93,8 +103,16 @@ def test_a_chain_of_cuts_is_restored_in_one_pass(monkeypatch):
     model = GeologicalModel(np.zeros(3), np.ones(3))
     young = add_fault(model, "young", **YOUNG, steps=3)
     old = add_fault(model, "old", **OLD, steps=3, faults=[young])
-    oldest = add_fault(model, "oldest", center=(0.5, 0.5, 0.7), dip=70, dip_azimuth=0,
-                       displacement=0.08, steps=3, faults=[old])
+    oldest = add_fault(
+        model,
+        "oldest",
+        center=(0.5, 0.5, 0.7),
+        dip=70,
+        dip_azimuth=0,
+        displacement=0.08,
+        steps=3,
+        faults=[old],
+    )
     model.update()
 
     depth, deepest = [0], [0]

@@ -1,4 +1,3 @@
-
 import numpy as np
 
 from LoopStructural.common.base import LoopEntity, NumpyArray

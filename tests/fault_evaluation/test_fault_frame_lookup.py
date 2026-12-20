@@ -170,7 +170,9 @@ def test_frame_values_and_coordinate_one_gradient_match_feature_calls(need_gradi
     points = _points(model)
     expected = _reference_frame(fault, points, need_gradient)
 
-    gx, gy, gz, gradient = _unpack(fault._evaluate_frame(points, need_gradient=need_gradient), need_gradient)
+    gx, gy, gz, gradient = _unpack(
+        fault._evaluate_frame(points, need_gradient=need_gradient), need_gradient
+    )
 
     for actual, wanted in zip((gx, gy, gz), expected[:3]):
         assert actual.shape == (len(points),)
@@ -193,7 +195,9 @@ def test_frame_default_does_not_return_a_gradient():
 def test_frame_accepts_empty_points():
     """No points give empty arrays."""
     _, fault = _build()
-    gx, gy, gz, gradient = _unpack(fault._evaluate_frame(np.empty((0, 3)), need_gradient=True), True)
+    gx, gy, gz, gradient = _unpack(
+        fault._evaluate_frame(np.empty((0, 3)), need_gradient=True), True
+    )
     assert gx.shape == gy.shape == gz.shape == (0,)
     assert gradient.shape == (0, 3)
 
@@ -451,7 +455,9 @@ def test_fallback_frame_equals_legacy_with_legacy_lookup_count(
     legacy_count = lookups.count
 
     lookups.reset()
-    gx, gy, gz, gradient = _unpack(fault._evaluate_frame(points, need_gradient=need_gradient), need_gradient)
+    gx, gy, gz, gradient = _unpack(
+        fault._evaluate_frame(points, need_gradient=need_gradient), need_gradient
+    )
 
     for actual, wanted in zip((gx, gy, gz), expected[:3]):
         _assert_close(actual, wanted, atol=1e-12)

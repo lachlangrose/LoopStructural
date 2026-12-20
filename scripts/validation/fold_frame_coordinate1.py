@@ -228,7 +228,9 @@ def solve_coordinate1(fold, method, data, constraints="orthogonal", cells=(24, 3
         _add_direction(interpolator, points, tets, axis, w_axis * sq, 0.0, "orthogonal to axis")
     if w_norm > 0:
         target = fold.norm_target(points) if curved else 1.0
-        _add_direction(interpolator, points, tets, tangent, w_norm * sq, target, "norm along tangent")
+        _add_direction(
+            interpolator, points, tets, tangent, w_norm * sq, target, "norm along tangent"
+        )
     interpolator.solve_system("cg", solver_kwargs=dict(SOLVER))
     return interpolator
 
@@ -449,7 +451,9 @@ def main():
     rows = []
     started = time.perf_counter()
     ramp = evaluate(fold, Ramp())
-    print_row({"method": "ramp c1=x", "n_data": 0, "worst_stretch_bad": ramp["stretch_bad"], **ramp}, "")
+    print_row(
+        {"method": "ramp c1=x", "n_data": 0, "worst_stretch_bad": ramp["stretch_bad"], **ramp}, ""
+    )
     if args.builder:
         print_header()
         for n_data in (4, 12, 40):
@@ -498,8 +502,14 @@ def make_figures(fold, out):
     for column, (title, value, along) in enumerate(panels):
         ax = axes[0, column]
         image = ax.contourf(xx, zz, value.reshape(xx.shape), levels=24, cmap="viridis")
-        ax.contour(xx, zz, np.where(valid, c0, np.nan).reshape(xx.shape), levels=12,
-                   colors="white", linewidths=0.4)
+        ax.contour(
+            xx,
+            zz,
+            np.where(valid, c0, np.nan).reshape(xx.shape),
+            levels=12,
+            colors="white",
+            linewidths=0.4,
+        )
         ax.set_title(title)
         fig.colorbar(image, ax=ax, shrink=0.7)
         ax = axes[1, column]
@@ -507,8 +517,9 @@ def make_figures(fold, out):
             ax.axis("off")
             continue
         limit = np.nanpercentile(np.abs(along), 98)
-        image = ax.pcolormesh(xx, zz, along.reshape(xx.shape), cmap="RdBu", vmin=-limit, vmax=limit,
-                              shading="auto")
+        image = ax.pcolormesh(
+            xx, zz, along.reshape(xx.shape), cmap="RdBu", vmin=-limit, vmax=limit, shading="auto"
+        )
         ax.contour(xx, zz, along.reshape(xx.shape), levels=[0.0], colors="k", linewidths=0.8)
         ax.set_title("derivative of c1 along surface (red < 0)")
         fig.colorbar(image, ax=ax, shrink=0.7)

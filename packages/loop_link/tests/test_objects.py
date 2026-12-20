@@ -6,6 +6,8 @@ import dataclasses
 
 import numpy as np
 import pytest
+
+from loop_link.errors import InvalidInputError
 from loop_link.objects import (
     DEFAULT_CATEGORY_COLOURS,
     BlockModel,
@@ -17,8 +19,6 @@ from loop_link.objects import (
     TetraMesh,
     Vectors,
 )
-
-from loop_link.errors import InvalidInputError
 
 VERTS = [[0, 0, 0], [1, 0, 0], [0, 1, 0], [0, 0, 1]]
 

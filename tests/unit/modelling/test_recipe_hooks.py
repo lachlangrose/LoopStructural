@@ -25,9 +25,7 @@ def _model(faults=0, unconformities=0):
 def _fold_model(with_fault=False):
     """Noddy fold data, with an optional fault trace, as in the faulted_fold model."""
     data, bounds = load_noddy_single_fold()
-    data["feature_name"] = data["feature_name"].replace(
-        {"s1": "fold_frame", "s0": "folded_unit"}
-    )
+    data["feature_name"] = data["feature_name"].replace({"s1": "fold_frame", "s0": "folded_unit"})
     if with_fault:
         x = float(_RECIPES["special"]["faulted_fold"]["fault_x"])
         rows = [
@@ -35,8 +33,16 @@ def _fold_model(with_fault=False):
             for y in (1000.0, 3500.0, 6000.0)
         ]
         rows.append(
-            {"X": x, "Y": 3500.0, "Z": 7500.0, "gx": 1.0, "gy": 0.0, "gz": 0.0,
-             "coord": 0, "feature_name": "fault_0"}
+            {
+                "X": x,
+                "Y": 3500.0,
+                "Z": 7500.0,
+                "gx": 1.0,
+                "gy": 0.0,
+                "gz": 0.0,
+                "coord": 0,
+                "feature_name": "fault_0",
+            }
         )
         data = pd.concat((data, pd.DataFrame(rows)), ignore_index=True, sort=False)
     model = GeologicalModel(bounds[0], bounds[1])

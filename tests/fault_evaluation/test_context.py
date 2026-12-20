@@ -232,7 +232,9 @@ def test_stopped_fault_applies_each_distinct_set_once():
     """
     model, golden = build_model("stopped_fault"), _golden("stopped_fault")
     ids, counts = _counted(lambda: model.evaluate_model(golden["points"]))
-    _assert_golden("stopped_fault", {"points": golden["points"], "model_ids": legacy_model_ids(model, ids)})
+    _assert_golden(
+        "stopped_fault", {"points": golden["points"], "model_ids": legacy_model_ids(model, ids)}
+    )
     assert counts["fault_calls_total"] == 1
     assert counts["fault_calls_top_level"] == 1
 
@@ -244,7 +246,9 @@ def test_onlap_domain_restores_the_shared_set_once():
     """
     model, golden = build_model("onlap_domain"), _golden("onlap_domain")
     ids, counts = _counted(lambda: model.evaluate_model(golden["points"]))
-    _assert_golden("onlap_domain", {"points": golden["points"], "model_ids": legacy_model_ids(model, ids)})
+    _assert_golden(
+        "onlap_domain", {"points": golden["points"], "model_ids": legacy_model_ids(model, ids)}
+    )
     assert counts["fault_calls_total"] == 1
 
 

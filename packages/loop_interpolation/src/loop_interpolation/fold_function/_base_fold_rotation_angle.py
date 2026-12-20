@@ -1,4 +1,5 @@
 """Abstract base class for fold rotation-angle profiles."""
+
 from __future__ import annotations
 
 from abc import ABCMeta, abstractmethod
@@ -102,7 +103,9 @@ class BaseFoldRotationAngleProfile(metaclass=ABCMeta):
                 & (np.abs(self.rotation_angle) < 89.0)
             )
             n_nan = np.sum(np.isnan(self.fold_frame_coordinate) | np.isnan(self.rotation_angle))
-            n_extreme = np.sum(np.abs(self.rotation_angle) >= 89.0) - np.sum(np.isnan(self.rotation_angle))
+            n_extreme = np.sum(np.abs(self.rotation_angle) >= 89.0) - np.sum(
+                np.isnan(self.rotation_angle)
+            )
             logger.info(
                 f"Fitting fold rotation angle; excluded {n_nan} NaN, {n_extreme} extreme (>=89 deg)"
             )
@@ -210,6 +213,7 @@ class BaseFoldRotationAngleProfile(metaclass=ABCMeta):
     def plot(self, ax=None, show_data: bool = True, **kwargs):
         if ax is None:
             import matplotlib.pyplot as plt
+
             _fig, ax = plt.subplots()
         if show_data and self.fold_frame_coordinate is not None:
             ax.scatter(self.fold_frame_coordinate, self.rotation_angle, c="r")

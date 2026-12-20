@@ -41,8 +41,10 @@ output_dir = pathlib.Path(tempfile.mkdtemp())
 # with ``.save()``.
 
 surfaces = model['strati'].surfaces(value=0.0)
-print(f"{len(surfaces)} surface(s), {len(surfaces[0].vertices)} vertices, "
-      f"{len(surfaces[0].triangles)} triangles")
+print(
+    f"{len(surfaces)} surface(s), {len(surfaces[0].vertices)} vertices, "
+    f"{len(surfaces[0].triangles)} triangles"
+)
 
 surfaces[0].save(str(output_dir / 'strati_surface.vtk'))
 

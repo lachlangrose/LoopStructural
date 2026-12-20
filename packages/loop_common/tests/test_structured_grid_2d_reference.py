@@ -10,6 +10,7 @@ The reference was generated from the code *before* ``StructuredGrid2D`` was chan
 
     python packages/loop_common/tests/test_structured_grid_2d_reference.py --update
 """
+
 import sys
 import warnings
 from pathlib import Path
@@ -100,29 +101,47 @@ def _probe(out, prefix, grid, origin, nodes, step, rng):
     _record(out, f"{prefix}/position_to_cell_index", lambda: grid.position_to_cell_index(anywhere))
     _record(out, f"{prefix}/check_position_1d", lambda: grid.check_position(np.array([1.0, 2.0])))
     _record(out, f"{prefix}/check_position_3d", lambda: grid.check_position(np.zeros((2, 2, 2))))
-    _record(out, f"{prefix}/position_to_cell_corners", lambda: grid.position_to_cell_corners(anywhere))
-    _record(out, f"{prefix}/position_to_cell_vertices", lambda: grid.position_to_cell_vertices(interior))
-    _record(out, f"{prefix}/position_to_local_coordinates", lambda: grid.position_to_local_coordinates(interior))
+    _record(
+        out, f"{prefix}/position_to_cell_corners", lambda: grid.position_to_cell_corners(anywhere)
+    )
+    _record(
+        out, f"{prefix}/position_to_cell_vertices", lambda: grid.position_to_cell_vertices(interior)
+    )
+    _record(
+        out,
+        f"{prefix}/position_to_local_coordinates",
+        lambda: grid.position_to_local_coordinates(interior),
+    )
     _record(out, f"{prefix}/position_to_dof_coefs", lambda: grid.position_to_dof_coefs(interior))
     _record(out, f"{prefix}/bilinear", lambda: grid.bilinear(rng.uniform(0, 1, (10, 2))))
 
     cell_index = np.arange(grid.n_elements)
     node_index = np.arange(grid.n_nodes)
     _record(out, f"{prefix}/cell_centres", lambda: grid.cell_centres(cell_index))
-    _record(out, f"{prefix}/global_index_to_cell_index", lambda: grid.global_index_to_cell_index(cell_index))
+    _record(
+        out,
+        f"{prefix}/global_index_to_cell_index",
+        lambda: grid.global_index_to_cell_index(cell_index),
+    )
     node_ijk = grid.global_index_to_node_index(node_index)
     _record(out, f"{prefix}/global_index_to_node_index", lambda: node_ijk)
     cell_ijk = grid.global_index_to_cell_index(cell_index)
     _record(out, f"{prefix}/cell_corner_indexes", lambda: grid.cell_corner_indexes(cell_ijk))
     _record(out, f"{prefix}/global_node_indices", lambda: grid.global_node_indices(node_ijk))
     _record(out, f"{prefix}/global_cell_indices", lambda: grid.global_cell_indices(cell_ijk))
-    _record(out, f"{prefix}/node_indexes_to_position", lambda: grid.node_indexes_to_position(node_ijk[:10]))
+    _record(
+        out,
+        f"{prefix}/node_indexes_to_position",
+        lambda: grid.node_indexes_to_position(node_ijk[:10]),
+    )
     _record(out, f"{prefix}/neighbour_global_indexes", lambda: grid.neighbour_global_indexes())
 
     values = rng.normal(size=grid.n_nodes)
     _record(out, f"{prefix}/evaluate_value", lambda: grid.evaluate_value(anywhere, values))
     _record(out, f"{prefix}/evaluate_gradient", lambda: grid.evaluate_gradient(interior, values))
-    _record(out, f"{prefix}/get_element_for_location", lambda: grid.get_element_for_location(interior))
+    _record(
+        out, f"{prefix}/get_element_for_location", lambda: grid.get_element_for_location(interior)
+    )
     _record(
         out,
         f"{prefix}/get_element_gradient_for_location",

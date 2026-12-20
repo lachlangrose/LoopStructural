@@ -36,8 +36,16 @@ def main():
         for name, info in metadata["fields"].items():
             c = archive[name]
             print(name, json.dumps(info))
-            print("  len", c.shape[0], "first3", [repr(float(v)) for v in c[:3]],
-                  "last", repr(float(c[-1])), "sum", repr(float(c.sum())))
+            print(
+                "  len",
+                c.shape[0],
+                "first3",
+                [repr(float(v)) for v in c[:3]],
+                "last",
+                repr(float(c[-1])),
+                "sum",
+                repr(float(c.sum())),
+            )
     print("bytes", out.stat().st_size, npz.stat().st_size)
     from LoopStructural.modelling.core._recipe_io import read_recipe_file
 

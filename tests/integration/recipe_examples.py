@@ -129,7 +129,11 @@ _UNCONFORMITY_DATA = pd.DataFrame(
 
 
 def basic_6_unconformities_and_faults(
-    displacement=50, minor_axis=300, major_axis=500, intermediate_axis=300, tight=False,
+    displacement=50,
+    minor_axis=300,
+    major_axis=500,
+    intermediate_axis=300,
+    tight=False,
     series1=2.0,
 ):
     kw = _TIGHT if tight else {}

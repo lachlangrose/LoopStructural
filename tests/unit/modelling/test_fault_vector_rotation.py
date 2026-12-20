@@ -34,8 +34,16 @@ def test_building_a_frame_in_a_chain_of_cuts_does_not_nest(monkeypatch):
     model = GeologicalModel(np.zeros(3), np.ones(3))
     young = add_fault(model, "young", **YOUNG, steps=3)
     old = add_fault(model, "old", **OLD, steps=3, faults=[young])
-    oldest = add_fault(model, "oldest", center=(0.5, 0.5, 0.7), dip=70, dip_azimuth=0,
-                       displacement=0.08, steps=3, faults=[old])
+    oldest = add_fault(
+        model,
+        "oldest",
+        center=(0.5, 0.5, 0.7),
+        dip=70,
+        dip_azimuth=0,
+        displacement=0.08,
+        steps=3,
+        faults=[old],
+    )
     young.builder.up_to_date()
     old.builder.up_to_date()
     deepest = _track_depth(monkeypatch)
@@ -52,11 +60,22 @@ def test_one_fault_rotates_vectors_at_their_present_position(monkeypatch):
     fault.builder.up_to_date()
     rng = np.random.default_rng(4)
     xyz = rng.uniform(0.1, 0.9, (40, 3))
-    data = pd.DataFrame({"X": xyz[:, 0], "Y": xyz[:, 1], "Z": xyz[:, 2], "val": np.nan,
-                         "nx": 0.0, "ny": 0.0, "nz": 1.0, "coord": np.nan,
-                         "feature_name": "strat"})[COLUMNS]
-    strat = model.create_and_add_foliation("strat", data=data, nelements=2000, buffer=0.3,
-                                           faults=[fault])
+    data = pd.DataFrame(
+        {
+            "X": xyz[:, 0],
+            "Y": xyz[:, 1],
+            "Z": xyz[:, 2],
+            "val": np.nan,
+            "nx": 0.0,
+            "ny": 0.0,
+            "nz": 1.0,
+            "coord": np.nan,
+            "feature_name": "strat",
+        }
+    )[COLUMNS]
+    strat = model.create_and_add_foliation(
+        "strat", data=data, nelements=2000, buffer=0.3, faults=[fault]
+    )
     seen = []
     from LoopStructural.modelling.core import _native_model
 

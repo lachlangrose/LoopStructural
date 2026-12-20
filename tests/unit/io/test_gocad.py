@@ -219,9 +219,7 @@ def test_write_feat_surfs_gocad_skips_nan_vertices_and_touching_triangles(tmp_pa
     # vertices/triangles to test the file writer's own NaN handling logic in
     # isolation by constructing the vertices array by hand after the fact.
     surf = Surface(
-        vertices=np.array(
-            [[0.0, 0.0, 0.0], [1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [1.0, 1.0, 1.0]]
-        ),
+        vertices=np.array([[0.0, 0.0, 0.0], [1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [1.0, 1.0, 1.0]]),
         triangles=np.array([[0, 1, 2], [1, 2, 3]]),
         name="PartialSurf",
     )

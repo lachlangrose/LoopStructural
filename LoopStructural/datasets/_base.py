@@ -68,8 +68,9 @@ def load_horizontal_v(v=0.5) -> tuple[pd.DataFrame, np.ndarray]:
                     [
                         xy,
                         np.zeros(xy.shape[0])[:, None]
-                        + 3 + v +
-                        + np.sin(np.pi / 6 * xy[:, [0]] + np.pi / 2) * v,
+                        + 3
+                        + v
+                        + +np.sin(np.pi / 6 * xy[:, [0]] + np.pi / 2) * v,
                         np.zeros(xy.shape[0])[:, None] + 3,
                     ]
                 ),

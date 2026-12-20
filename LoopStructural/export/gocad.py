@@ -73,7 +73,9 @@ def _write_structured_grid_gocad(grid, file_name):
     elif grid.cell_properties:
         axis_n = np.asarray(grid.nsteps, dtype=int) - 1
         if np.any(axis_n <= 0):
-            raise ValueError("StructuredGrid cell_properties require at least two grid nodes per axis")
+            raise ValueError(
+                "StructuredGrid cell_properties require at least two grid nodes per axis"
+            )
         property_source = grid.cell_properties
         axis_min = np.min(grid.cell_centres, axis=0)
         axis_max = np.max(grid.cell_centres, axis=0)
@@ -95,8 +97,7 @@ def _write_structured_grid_gocad(grid, file_name):
         )
 
     with open(vo_path, "w") as fp:
-        fp.write(
-            f"""GOCAD Voxet 1
+        fp.write(f"""GOCAD Voxet 1
 HEADER {{
 name: {grid.name}
 }}
@@ -116,30 +117,25 @@ AXIS_N {axis_n[0]} {axis_n[1]} {axis_n[2]}
 AXIS_NAME \"X\" \"Y\" \"Z\"
 AXIS_UNIT \"m\" \"m\" \"m\"
 AXIS_TYPE even even even
-"""
-        )
+""")
         for export_property in export_properties:
-            fp.write(
-                f"""PROPERTY {export_property['index']} {export_property['name']}
+            fp.write(f"""PROPERTY {export_property['index']} {export_property['name']}
 PROPERTY_CLASS {export_property['index']} {export_property['name']}
 PROP_UNIT {export_property['index']} {export_property['name']}
 PROPERTY_CLASS_HEADER {export_property['index']} {export_property['name']} {{
 }}
 PROPERTY_SUBCLASS {export_property['index']} QUANTITY {export_property['storage_type']}
-"""
-            )
+""")
             if export_property["no_data_value"] is not None:
                 fp.write(
                     f"PROP_NO_DATA_VALUE {export_property['index']} {export_property['no_data_value']}\n"
                 )
-            fp.write(
-                f"""PROP_ETYPE {export_property['index']} IEEE
+            fp.write(f"""PROP_ETYPE {export_property['index']} IEEE
 PROP_FORMAT {export_property['index']} RAW
 PROP_ESIZE {export_property['index']} {export_property['element_size']}
 PROP_OFFSET {export_property['index']} 0
 PROP_FILE {export_property['index']} {export_property['data_path'].name}
-"""
-            )
+""")
         fp.write("END\n")
 
     for export_property in export_properties:
@@ -181,8 +177,7 @@ PROPERTY_CLASSES {' '.join(list(surf.properties.keys()))}
 
     file_name = Path(file_name).with_suffix(".ts")
     with open(f"{file_name}", "w") as fd:
-        fd.write(
-            f"""GOCAD TSurf 1 
+        fd.write(f"""GOCAD TSurf 1 
 HEADER {{
 *solid*color: #ffa500
 ivolmap: false
@@ -218,8 +213,7 @@ kind: Length
 unit: m
 }}
 TFACE
-"""
-        )
+""")
         v_idx = 1
         v_map = {}
         for idx, vert in enumerate(surf.vertices):

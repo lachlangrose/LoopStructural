@@ -1,4 +1,5 @@
 """Version 1 recipe files must load as before (FR-012, SC-002)."""
+
 import json
 import pathlib
 import warnings

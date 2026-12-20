@@ -359,9 +359,7 @@ def check_acceptance(base: dict[str, Any], new: dict[str, Any]) -> dict[str, Any
         "SC-009": _sc009(base_cases, new_cases),
     }
     passed = (
-        cases["passed"]
-        and provenance["passed"]
-        and all(row["passed"] for row in criteria.values())
+        cases["passed"] and provenance["passed"] and all(row["passed"] for row in criteria.values())
     )
     return {
         "passed": passed,

@@ -359,10 +359,8 @@ class ProcessInputData:
                     ] = np.mean(pts, axis=0)
         if "displacement" not in fault_properties.columns:
             fault_properties["displacement"] = 0
-            logger.warning(
-                "Fault displacement not provided, setting to 0. \n\
-                This will result in only a fault surface, no displacement on older features"
-            )
+            logger.warning("Fault displacement not provided, setting to 0. \n\
+                This will result in only a fault surface, no displacement on older features")
             # faults need a displacement, if we don't know it set as 0 so that the surface is built
 
         self._fault_properties = fault_properties

@@ -90,7 +90,9 @@ class Report:
 
     def write(self, path: Path) -> None:
         """Write the report as JSON."""
-        Path(path).write_text(json.dumps(self.to_dict(), indent=2, allow_nan=False), encoding="utf-8")
+        Path(path).write_text(
+            json.dumps(self.to_dict(), indent=2, allow_nan=False), encoding="utf-8"
+        )
 
 
 def _unsupported(exc: BaseException) -> bool:
@@ -143,7 +145,11 @@ def compare_case(
 
     def build_record(status: str, who: str, exc: BaseException) -> List[Record]:
         reason = f"{who}: {exc}"
-        return [Record(case.case_id, tier, "build", None, None, None, None, None, status, reason, required)]
+        return [
+            Record(
+                case.case_id, tier, "build", None, None, None, None, None, status, reason, required
+            )
+        ]
 
     who = engine_a
     try:
@@ -163,18 +169,34 @@ def compare_case(
         who = engine_b
         model_b = get_engine(engine_b).build(recipe, same)
         result_b = capture(model_b, levels=result_a.levels)
-        records = compare_results(case.case_id, tier, result_a, result_b, model_a, model_b, required)
+        records = compare_results(
+            case.case_id, tier, result_a, result_b, model_a, model_b, required
+        )
         if case.source == "analytic":
             who = "analytic"
-            name = case.case_id[len("an_"):]
+            name = case.case_id[len("an_") :]
             errors_b = {c.name: c for c in analytic.check(name, model_b)}
-            errors_a = {c.name: c for c in analytic.check(name, model_a)} if model_a is not None else {}
+            errors_a = (
+                {c.name: c for c in analytic.check(name, model_a)} if model_a is not None else {}
+            )
             for key, c in errors_b.items():
                 ea = errors_a[key].error if key in errors_a else None
                 diff = c.error if ea is None else max(ea, c.error)
                 status = "pass" if diff <= c.tolerance else "fail"
                 records.append(
-                    Record(case.case_id, tier, "analytic", key, ea, c.error, diff, c.tolerance, status, None, required)
+                    Record(
+                        case.case_id,
+                        tier,
+                        "analytic",
+                        key,
+                        ea,
+                        c.error,
+                        diff,
+                        c.tolerance,
+                        status,
+                        None,
+                        required,
+                    )
                 )
         return records
     except Exception as exc:  # the run goes on with the next case

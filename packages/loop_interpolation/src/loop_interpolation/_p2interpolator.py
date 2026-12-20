@@ -1,6 +1,7 @@
 """
 Piecewise quadratic interpolator
 """
+
 from __future__ import annotations
 
 import logging
@@ -86,7 +87,9 @@ class P2Interpolator(DiscreteInterpolator):
                 wtfunc=self.interpolation_weights.get("steepness_wtfunc", None),
             )
             logger.info(
-                "Using constant gradient regularisation w = {:f}".format(self.interpolation_weights["cgw"])
+                "Using constant gradient regularisation w = {:f}".format(
+                    self.interpolation_weights["cgw"]
+                )
             )
         self.add_directional_regularisation(regularisation_config.directional)
 
@@ -214,9 +217,10 @@ class P2Interpolator(DiscreteInterpolator):
         wt *= w  # * self.support.element_size[mask]
         if callable(wtfunc):
             logger.info("Using function to weight gradient steepness")
-            wt = wtfunc(
-                self.local_to_world_points(self.support.barycentre[elements[mask]])
-            ) * self.support.element_size[elements[mask]]
+            wt = (
+                wtfunc(self.local_to_world_points(self.support.barycentre[elements[mask]]))
+                * self.support.element_size[elements[mask]]
+            )
         idc = self.support.elements[elements[mask]]
         for i in range(d2.shape[1]):
             self.add_constraints_to_least_squares(

@@ -9,6 +9,7 @@ cell size used for interpolation supports and must not be used to describe that 
 The feature is the analytical plane ``f(x, y, z) = x``, so the right value at any location is
 its x coordinate and no interpolation is involved.
 """
+
 import numpy as np
 import pytest
 

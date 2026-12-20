@@ -1,4 +1,5 @@
 """Tests of the `loop_common_core` Python binding."""
+
 import math
 
 import numpy as np

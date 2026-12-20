@@ -60,9 +60,10 @@ def test_save_writes_a_field_file_with_metadata(built, tmp_path):
 def test_load_runs_no_solve_and_gives_the_same_values(built, points, tmp_path):
     expected = built.evaluate_model(points)
     built.save_recipe(tmp_path / "m.yaml", solved_fields=True)
-    with patch.object(DiscreteInterpolator, "solve_system", autospec=True) as solve, patch.object(
-        BaseFoldRotationAngleProfile, "fit", autospec=True
-    ) as fit:
+    with (
+        patch.object(DiscreteInterpolator, "solve_system", autospec=True) as solve,
+        patch.object(BaseFoldRotationAngleProfile, "fit", autospec=True) as fit,
+    ):
         loaded = GeologicalModel.load_recipe(tmp_path / "m.yaml")
         values = loaded.evaluate_model(points)
     assert solve.call_count == 0

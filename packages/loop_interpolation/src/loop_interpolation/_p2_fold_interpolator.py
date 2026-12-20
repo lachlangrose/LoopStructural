@@ -20,6 +20,7 @@ Added (Phase 1):
   rows for outside points.
 - This class. ``copy()`` is overridden because the base returns P2Interpolator.
 """
+
 from __future__ import annotations
 
 from typing import Callable

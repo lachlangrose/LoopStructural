@@ -34,8 +34,17 @@ def build(n_faults, n_unconformities, seed=0):
         name = f'fault_{i}'
         for y in (100.0, 500.0, 900.0):
             rows.append({'X': x, 'Y': y, 'Z': -500.0, 'val': 0.0, 'feature_name': name})
-        rows.append({'X': x, 'Y': 500.0, 'Z': -500.0, 'gx': 1.0, 'gy': 0.2 * i, 'gz': 0.0,
-                     'feature_name': name})
+        rows.append(
+            {
+                'X': x,
+                'Y': 500.0,
+                'Z': -500.0,
+                'gx': 1.0,
+                'gy': 0.2 * i,
+                'gz': 0.0,
+                'feature_name': name,
+            }
+        )
     groups = [f'group_{k}' for k in range(n_unconformities + 1)]
     for k, name in enumerate(groups):
         tilt = 0.05 * k
@@ -44,8 +53,17 @@ def build(n_faults, n_unconformities, seed=0):
             z = -900 + 150 * k + value + tilt * xy[:, 0]
             for (x, y), zz in zip(xy, z):
                 rows.append({'X': x, 'Y': y, 'Z': zz, 'val': value, 'feature_name': name})
-        rows.append({'X': 500.0, 'Y': 500.0, 'Z': -900 + 150 * k, 'gx': -tilt, 'gy': 0.0, 'gz': 1.0,
-                     'feature_name': name})
+        rows.append(
+            {
+                'X': 500.0,
+                'Y': 500.0,
+                'Z': -900 + 150 * k,
+                'gx': -tilt,
+                'gy': 0.0,
+                'gz': 1.0,
+                'feature_name': name,
+            }
+        )
     model = GeologicalModel(ORIGIN, MAXIMUM)
     model.data = pd.DataFrame(rows)
     for i in range(n_faults):
@@ -67,7 +85,10 @@ def measure(n_faults, n_unconformities, n_points=5000):
     result = {}
     for label, call in (
         ('oldest group', lambda: oldest.evaluate_value(points)),
-        ('all groups', lambda: [model.get_feature_by_name(g).evaluate_value(points) for g in groups]),
+        (
+            'all groups',
+            lambda: [model.get_feature_by_name(g).evaluate_value(points) for g in groups],
+        ),
     ):
         COUNTS['apply_to_points'] = COUNTS['points'] = 0
         start = time.perf_counter()
@@ -82,4 +103,7 @@ for n_faults in (0, 1, 2, 4):
     for n_unconformities in (0, 1, 2, 3):
         r = measure(n_faults, n_unconformities)
         a, b = r['oldest group'], r['all groups']
-        print(f'{n_faults}  {n_unconformities} | {a[0]:6.2f} s {a[1]:4d} | {b[0]:6.2f} s {b[1]:4d}', flush=True)
+        print(
+            f'{n_faults}  {n_unconformities} | {a[0]:6.2f} s {a[1]:4d} | {b[0]:6.2f} s {b[1]:4d}',
+            flush=True,
+        )
