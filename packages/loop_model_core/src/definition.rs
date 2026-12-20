@@ -5,8 +5,8 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use crate::data::{
-    CellValue, DataTarget, InlineFrame, PreparedData, RawColumn, RawTable, from_inline,
-    prepare_data, read_csv,
+    CellValue, DataTarget, InlineFrame, PreparedData, RawColumn, RawTable, check_vector_table,
+    from_inline, prepare_data, read_csv,
 };
 use crate::error::ModelError;
 use crate::history::resolve::{CutPlace, CutSlot, resolve_history};
@@ -447,14 +447,34 @@ fn check_tables(
     tables: &BTreeMap<DataTarget, Arc<RawTable>>,
     folder: Option<&Path>,
 ) -> Result<(), ModelError> {
-    let Some(table) = tables.get(&DataTarget::Model) else {
-        return Ok(());
-    };
-    let file = match &source.model.data_source {
-        Some(DataSource::Reference(r)) => resolve(&r.path, folder)?.display().to_string(),
-        _ => "inline data".to_string(),
-    };
-    check_model_table(table, &file)
+    let section = &source.model;
+    for (target, table) in tables {
+        let data_source = match target {
+            DataTarget::Model => section.data_source.as_ref(),
+            DataTarget::Unit(name) => section.history.iter().find_map(|event| match event {
+                HistoryEvent::Unit(u) if &u.name == name => u.data_source.as_ref(),
+                HistoryEvent::Basement(b) if b.name.as_deref().unwrap_or("basement") == name => {
+                    b.data_source.as_ref()
+                }
+                _ => None,
+            }),
+            DataTarget::Feature(name) => section
+                .features
+                .iter()
+                .flatten()
+                .find(|f| f.name() == name)
+                .and_then(source_of),
+        };
+        let file = match data_source {
+            Some(DataSource::Reference(r)) => resolve(&r.path, folder)?.display().to_string(),
+            _ => "inline data".to_string(),
+        };
+        check_vector_table(table, &file)?;
+        if *target == DataTarget::Model {
+            check_model_table(table, &file)?;
+        }
+    }
+    Ok(())
 }
 
 #[cfg(test)]
@@ -472,7 +492,7 @@ mod tests {
                 "bounding_box": {
                     "origin": [0, 0, 0], "maximum": [1000, 1000, 1000], "nsteps": [5, 5, 5]},
                 "data_source": {"kind": "inline", "dataframe": {
-                    "columns": ["unit", "kind", "X", "Y", "Z", "nx", "ny", "nz", "thickness"],
+                    "columns": ["unit", "kind", "X", "Y", "Z", "vx", "vy", "vz", "thickness"],
                     "data": [["u0", "inside", 100.0, 100.0, 100.0, null, null, null, null]]}},
                 "history": [
                     {"kind": "unit", "name": "u0", "thickness": 10.0,

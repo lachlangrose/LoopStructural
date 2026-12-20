@@ -110,7 +110,7 @@ fn fault_at(name: &str, center: [f64; 3], normal: [f64; 3], slip: [f64; 3]) -> S
         "data_source": {
             "kind": "inline",
             "dataframe": {
-                "columns": ["X", "Y", "Z", "val", "nx", "ny", "nz", "coord"],
+                "columns": ["X", "Y", "Z", "val", "vx", "vy", "vz", "coord"],
                 "data": rows,
             },
         },
@@ -147,7 +147,7 @@ fn layered(name: &str, method: &str, faults: &[&str], value: impl Fn([f64; 3]) -
         "data_source": {
             "kind": "inline",
             "dataframe": {
-                "columns": ["X", "Y", "Z", "val", "nx", "ny", "nz"],
+                "columns": ["X", "Y", "Z", "val", "vx", "vy", "vz"],
                 "data": rows,
             },
         },
@@ -742,7 +742,7 @@ fn bare_fault(method: &str) -> String {
         "data_source": {
             "kind": "inline",
             "dataframe": {
-                "columns": ["X", "Y", "Z", "val", "nx", "ny", "nz", "coord"],
+                "columns": ["X", "Y", "Z", "val", "vx", "vy", "vz", "coord"],
                 "data": [
                     [500.0, 500.0, 500.0, 0.0, null, null, null, 0],
                     [500.0, 500.0, 500.0, null, 1.0, 0.0, 0.0, 0],
@@ -1173,7 +1173,7 @@ fn cut_text(features: &[String]) -> String {
             "settings": {"nelements": 1000, "interpolatortype": "FDI"}}},
     ]);
     root["model"]["data_source"] = json!({"kind": "inline", "dataframe": {
-        "columns": ["unit", "kind", "X", "Y", "Z", "val", "nx", "ny", "nz"],
+        "columns": ["unit", "kind", "X", "Y", "Z", "val", "vx", "vy", "vz"],
         "data": source_rows(),
     }});
     root.to_string()

@@ -1066,7 +1066,8 @@ mod tests {
             .join(case);
         let text = std::fs::read_to_string(folder.join("recipe.yaml")).expect("recipe");
         let source = crate::test_v3::fault_source(&text);
-        let def = Definition::load(source, Some(&folder)).expect("definition");
+        let imported = crate::test_v3::imported_folder(&folder);
+        let def = Definition::load(source, Some(imported.path())).expect("definition");
         let path = Path::new(env!("CARGO_MANIFEST_DIR"))
             .join("tests/data/instructions")
             .join(format!("{case}__{fault}.json"));
@@ -1114,12 +1115,36 @@ mod tests {
         inline("ex_fault_4_minor_axis_3__updates");
     }
 
+    /// Split the rows `[X, Y, Z, val, nx, ny, nz, gx, gy, gz, coord]` into table rows
+    /// `[X, Y, Z, val, vx, vy, vz, vector_type, coord]`. A row with two sets gives two rows.
+    fn split_rows(r: &[Option<f64>; 11]) -> Vec<Vec<Value>> {
+        let make = |val: Option<f64>, v: &[Option<f64>], kind: Value| {
+            let mut row: Vec<Value> = r[..3].iter().map(|c| json!(c)).collect();
+            row.push(json!(val));
+            row.extend(v.iter().map(|c| json!(c)));
+            row.push(kind);
+            row.push(json!(r[10]));
+            row
+        };
+        let mut rows = Vec::new();
+        let mut val = r[3];
+        for (range, kind) in [(4..7, "normal"), (7..10, "gradient")] {
+            if r[range.clone()].iter().any(Option::is_some) {
+                rows.push(make(val.take(), &r[range], json!(kind)));
+            }
+        }
+        if rows.is_empty() {
+            rows.push(make(val, &[None; 3], Value::Null));
+        }
+        rows
+    }
+
     /// A recipe with 1 fault. `rows` are `[X, Y, Z, val, nx, ny, nz, gx, gy, gz, coord]`.
     fn recipe_of(rows: &[[Option<f64>; 11]], settings: Value, updates: Value) -> Value {
         let data: Vec<Value> = rows
             .iter()
-            .map(|r| {
-                let mut row: Vec<Value> = r.iter().map(|v| json!(v)).collect();
+            .flat_map(split_rows)
+            .map(|mut row| {
                 row.push(json!("f"));
                 json!(row)
             })
@@ -1129,8 +1154,8 @@ mod tests {
             "bounding_box": {"maximum": [10.0, 10.0, 10.0], "nsteps": [5, 5, 5],
                 "origin": [0.0, 0.0, 0.0]},
             "data_source": {"kind": "inline", "dataframe": {
-                "columns": ["X", "Y", "Z", "val", "nx", "ny", "nz", "gx", "gy", "gz", "coord",
-                    "feature_name"],
+                "columns": ["X", "Y", "Z", "val", "vx", "vy", "vz", "vector_type",
+                    "coord", "feature_name"],
                 "data": data}},
             "features": [{"kind": "fault", "name": "f", "displacement": 1.0,
                 "settings": settings, "geometry_updates": updates}],

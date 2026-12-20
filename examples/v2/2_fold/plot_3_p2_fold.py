@@ -28,6 +28,11 @@ golden_models: dict[str, Model] = {}
 
 # This bundled synthetic dataset makes the example independent of Bermagui data.
 data, bounds = load_noddy_single_fold()
+# The table has the v1 columns (``strike``, ``dip``). v1 reads them as the
+# normal of the plane, so the vector type is ``normal``.
+# ``import_orientations`` changes the table to the columns
+# ``vx vy vz vector_type`` and keeps the vector values and the row order.
+data = pd.DataFrame(RecipeBuilder.import_orientations(data, vector_type="normal"))
 
 # v1 -> v2: the builder takes the box and the data in its constructor.
 # The fold frame comes first, then the folded foliation. Fold settings

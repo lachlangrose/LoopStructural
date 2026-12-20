@@ -32,7 +32,7 @@ const INF: &str = "@inf";
 const FOLIATION_COLUMNS: [&str; 4] = ["X", "Y", "Z", "val"];
 
 /// The columns of the inline data of the fault.
-const FAULT_COLUMNS: [&str; 8] = ["X", "Y", "Z", "val", "nx", "ny", "nz", "coord"];
+const FAULT_COLUMNS: [&str; 8] = ["X", "Y", "Z", "val", "vx", "vy", "vz", "coord"];
 
 /// Make the JSON value of a recipe with the foliation "a" and the fault "f". Both have the
 /// same `settings`. The model has `position_tolerance` only if `model_tolerance` is true.

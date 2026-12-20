@@ -33,6 +33,7 @@ seismic data. It does these steps:
 # LoopStructural. Use ``pyvista`` for the 3D figures.
 
 import numpy as np
+import pandas as pd
 import pyvista as pv
 from loop_model_core import Model, RecipeBuilder
 
@@ -48,6 +49,7 @@ golden_models: dict[str, Model] = {}
 # gives the data and the bounding box (bb) of the model.
 
 data, bb = load_claudius()
+data = pd.DataFrame(RecipeBuilder.import_orientations(data))
 
 # Show the unique scalar field values in the data
 print(data["val"].unique())
@@ -59,15 +61,19 @@ print(data["val"].unique())
 # * `X`, `Y`, `Z`: coordinates of the observation
 # * `feature_name`: the name that links the data to a feature
 # * `val`: scalar field value (distance from a reference horizon)
-# * `nx`, `ny`, `nz`: components of the normal vector to the surface
-# * `strike`, `dip`: strike and dip angles
+# * `vx`, `vy`, `vz`: components of the orientation vector
+# * `vector_type`: what the vector is (here `normal`, the normal to the surface)
+#
+# The v1 table has `nx`, `ny` and `nz`. ``RecipeBuilder.import_orientations``
+# changes them to these columns. A version 3 table stores `vx`, `vy`, `vz`
+# and `vector_type`. Strike and dip are an import.
 
 # Show the unique feature names in the data
 print(data["feature_name"].unique())
 
 # Draw the data points and the orientation vectors in 3D
 value_rows = data[~np.isnan(data["val"])]
-normal_rows = data[~np.isnan(data["nx"])]
+normal_rows = data[~np.isnan(data["vx"])]
 plotter = pv.Plotter()
 plotter.set_background("white")
 plotter.add_points(
@@ -76,7 +82,7 @@ plotter.add_points(
 )
 plotter.add_arrows(
     normal_rows[["X", "Y", "Z"]].to_numpy(dtype=float),
-    normal_rows[["nx", "ny", "nz"]].to_numpy(dtype=float),
+    normal_rows[["vx", "vy", "vz"]].to_numpy(dtype=float),
     mag=100,
 )
 plotter.show()

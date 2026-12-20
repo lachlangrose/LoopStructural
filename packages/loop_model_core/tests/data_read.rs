@@ -13,29 +13,26 @@ use loop_model_core::data::{CellValue, DataTarget, RawColumn, RawTable};
 use loop_model_core::error::ModelError;
 
 /// The columns that the engine reads as numbers.
-const KNOWN: [&str; 22] = [
+const KNOWN: [&str; 14] = [
     "X",
     "Y",
     "Z",
-    "nx",
-    "ny",
-    "nz",
-    "tx",
-    "ty",
-    "tz",
-    "gx",
-    "gy",
-    "gz",
+    "vx",
+    "vy",
+    "vz",
     "w",
     "val",
     "coord",
     "interface",
-    "polarity",
     "l",
     "u",
     "pair_id",
-    "strike",
-    "dip",
+    "thickness",
+];
+
+/// The columns that a version 3 table does not store.
+const OLD: [&str; 12] = [
+    "nx", "ny", "nz", "gx", "gy", "gz", "tx", "ty", "tz", "strike", "dip", "polarity",
 ];
 
 /// Return a new empty folder for one test.
@@ -177,6 +174,16 @@ fn every_known_column_is_numeric() {
             &RawColumn::Number(vec![1.5]),
             "column {name}"
         );
+    }
+}
+
+#[test]
+fn old_vector_columns_are_not_accepted() {
+    for name in OLD {
+        let csv = format!("X,{name},feature_name\n1,1.5,a\n");
+        let (file, line, column) = data_error(load_csv(&format!("old_{name}"), &csv));
+        assert!(file.ends_with("data.csv"), "file {file}");
+        assert_eq!((line, column.as_str()), (1, name));
     }
 }
 

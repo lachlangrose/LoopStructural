@@ -177,6 +177,36 @@ pub fn to_raw_table(py: Python<'_>, obj: &Bound<'_, PyAny>) -> PyResult<RawTable
     Ok(RawTable { names, columns })
 }
 
+/// Make a Python dictionary of a raw table: each column name gives a list. A `Number` column
+/// gives floats (a NaN stays `float('nan')`). A `Value` column gives `None`, `bool`, `int`,
+/// `float` or `str`.
+pub fn from_raw_table<'py>(py: Python<'py>, table: &RawTable) -> PyResult<Bound<'py, PyDict>> {
+    let out = PyDict::new(py);
+    for (name, column) in table.names.iter().zip(&table.columns) {
+        let list = PyList::empty(py);
+        match column {
+            RawColumn::Number(values) => {
+                for value in values {
+                    list.append(*value)?;
+                }
+            }
+            RawColumn::Value(values) => {
+                for value in values {
+                    match value {
+                        CellValue::Null => list.append(py.None())?,
+                        CellValue::Bool(b) => list.append(*b)?,
+                        CellValue::Int(i) => list.append(*i)?,
+                        CellValue::Float(x) => list.append(*x)?,
+                        CellValue::Text(t) => list.append(t)?,
+                    }
+                }
+            }
+        }
+        out.set_item(name, list)?;
+    }
+    Ok(out)
+}
+
 /// Read points as a flat list of `N * 3` numbers (x, y, z for each point).
 pub fn points(py: Python<'_>, obj: &Bound<'_, PyAny>) -> PyResult<Vec<f64>> {
     let numpy = py.import("numpy")?;

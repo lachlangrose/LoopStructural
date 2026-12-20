@@ -60,7 +60,7 @@ fn cell(v: Option<f64>) -> Value {
 
 /// The inline data source of the rows. A table of a unit has no `unit` column.
 fn source(rows: &[Obs], with_unit: bool) -> Value {
-    let mut columns = vec!["kind", "X", "Y", "Z", "nx", "ny", "nz", "thickness"];
+    let mut columns = vec!["kind", "X", "Y", "Z", "vx", "vy", "vz", "thickness"];
     if with_unit {
         columns.insert(0, "unit");
     }
@@ -662,7 +662,7 @@ fn sc006_constraints_of_a_million_observations() {
 
     let units = ["a", "b", "c1", "d1"];
     let kinds = ["top", "base", "inside"];
-    let mut csv = String::from("unit,kind,X,Y,Z,nx,ny,nz,thickness\n");
+    let mut csv = String::from("unit,kind,X,Y,Z,vx,vy,vz,thickness\n");
     csv.reserve(ROWS * 40);
     for i in 0..ROWS {
         let x = 1.0 + (i % 997) as f64;

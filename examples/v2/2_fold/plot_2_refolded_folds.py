@@ -72,6 +72,10 @@ def section(model: Model, filled: str, lines: str, title: str) -> None:
 
 
 data, bb = load_laurent2016()
+# The table has the v1 columns (``gx``, ``gy``, ``gz``).
+# ``import_orientations`` changes the table to the columns
+# ``vx vy vz vector_type`` and keeps the vector values and the row order.
+data = pd.DataFrame(RecipeBuilder.import_orientations(data))
 data.head()
 
 # add an extra value constraint for "s2" so that its scalar field has at
