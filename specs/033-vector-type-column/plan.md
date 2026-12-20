@@ -72,6 +72,13 @@ Answered 2026-12-20 by the managing session with the recommended defaults
 - Run decision (orchestrator, 2026-12-20): T018 also changes `tests/golden_fold.rs`.
   `sc012_history_fold_event_equals_the_explicit_fold` rewrites the copied `an_fold/data.csv`
   by fixed column positions of the old layout; T016 changed that file's columns.
+- Run decision (orchestrator, managing session agreed, 2026-12-20): SC-003 failed first
+  (9.147 s, ratio 1.181). Cause: the `#[serde(untagged)]` reader of `CellValue` builds a serde
+  error for each failed variant of each text cell, and the new `vector_type` column is text.
+  A visitor with the same mapping replaces it in `data.rs` (the CSV reader does not change).
+  The test `cell_equivalence` compares it with a copy of the old reader on all JSON/YAML
+  fixtures and edge cases. After the fix: 1.736 s (ratio 0.224). The old layout shares the
+  reader, so it also gets faster; the ratio uses the recorded base baseline.
 
 ## Summary
 

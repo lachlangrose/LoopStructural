@@ -491,7 +491,7 @@
     strike dip polarity`, listing each file and name. Files with no `version` key or
     version 2 are skipped.
 
-- [ ] T025 [Finish] [M] Measure the SC-003 load time after the change (D10; SC-003, OP9).
+- [x] T025 [Finish] [M] Measure the SC-003 load time after the change (D10; SC-003, OP9).
   - Files: `specs/033-vector-type-column/measurements.md`
   - Needs: T017, T018, T019, T020, T021, T022, T023, T024, T027
   - Wave: 8

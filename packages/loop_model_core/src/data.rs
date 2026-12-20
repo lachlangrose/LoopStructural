@@ -9,7 +9,7 @@ use serde::{Deserialize, Serialize};
 use crate::error::ModelError;
 
 /// One cell of a table.
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize)]
 #[serde(untagged)]
 pub enum CellValue {
     /// No value.
@@ -22,6 +22,57 @@ pub enum CellValue {
     Float(f64),
     /// A text.
     Text(String),
+}
+
+/// The reader of a cell. An untagged enum makes a serde error for each variant that fails,
+/// which is slow for a column of texts. This visitor makes no error.
+struct CellVisitor;
+
+impl serde::de::Visitor<'_> for CellVisitor {
+    type Value = CellValue;
+
+    fn expecting(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("a null, a boolean, a number or a text")
+    }
+
+    fn visit_unit<E>(self) -> Result<CellValue, E> {
+        Ok(CellValue::Null)
+    }
+
+    fn visit_none<E>(self) -> Result<CellValue, E> {
+        Ok(CellValue::Null)
+    }
+
+    fn visit_bool<E>(self, v: bool) -> Result<CellValue, E> {
+        Ok(CellValue::Bool(v))
+    }
+
+    fn visit_i64<E>(self, v: i64) -> Result<CellValue, E> {
+        Ok(CellValue::Int(v))
+    }
+
+    fn visit_u64<E>(self, v: u64) -> Result<CellValue, E> {
+        // A number above the range of `i64` is a float, as the untagged enum had it.
+        Ok(i64::try_from(v).map_or(CellValue::Float(v as f64), CellValue::Int))
+    }
+
+    fn visit_f64<E>(self, v: f64) -> Result<CellValue, E> {
+        Ok(CellValue::Float(v))
+    }
+
+    fn visit_str<E>(self, v: &str) -> Result<CellValue, E> {
+        Ok(CellValue::Text(v.to_owned()))
+    }
+
+    fn visit_string<E>(self, v: String) -> Result<CellValue, E> {
+        Ok(CellValue::Text(v))
+    }
+}
+
+impl<'de> Deserialize<'de> for CellValue {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        deserializer.deserialize_any(CellVisitor)
+    }
 }
 
 /// NaN is equal to NaN.
@@ -128,11 +179,15 @@ impl VectorType {
     /// The type of a text, in any letter case: `normal`, `gradient` or `tangent`.
     /// Other text gives `None`. No trim of spaces.
     pub fn parse(text: &str) -> Option<Self> {
-        match text.to_lowercase().as_str() {
-            "normal" => Some(Self::Normal),
-            "gradient" => Some(Self::Gradient),
-            "tangent" => Some(Self::Tangent),
-            _ => None,
+        // `eq_ignore_ascii_case` makes no allocation. The names have only ASCII letters.
+        if text.eq_ignore_ascii_case("normal") {
+            Some(Self::Normal)
+        } else if text.eq_ignore_ascii_case("gradient") {
+            Some(Self::Gradient)
+        } else if text.eq_ignore_ascii_case("tangent") {
+            Some(Self::Tangent)
+        } else {
+            None
         }
     }
 
@@ -176,21 +231,14 @@ fn row_count(table: &RawTable) -> usize {
     })
 }
 
-/// The cell of the `vector_type` column at `row`. `None` if the table has no such column.
-fn type_cell(table: &RawTable, row: usize) -> Option<CellValue> {
-    let (_, column) = table
+/// The `vector_type` column of a table. `None` if the table has no such column.
+fn type_column(table: &RawTable) -> Option<&RawColumn> {
+    table
         .names
         .iter()
         .zip(&table.columns)
-        .find(|(n, _)| *n == VECTOR_TYPE)?;
-    Some(match column {
-        RawColumn::Number(values) => match values.get(row) {
-            Some(v) if v.is_nan() => CellValue::Null,
-            Some(v) => CellValue::Float(*v),
-            None => CellValue::Null,
-        },
-        RawColumn::Value(values) => values.get(row).cloned().unwrap_or(CellValue::Null),
-    })
+        .find(|(n, _)| *n == VECTOR_TYPE)
+        .map(|(_, column)| column)
 }
 
 /// The text of a cell as a CSV file has it.
@@ -204,16 +252,25 @@ fn cell_text(cell: &CellValue) -> String {
     }
 }
 
-/// The type that the cell of a row gives. `Ok(None)` if the cell has no type: no column,
-/// a `Null` cell or an empty text. `Err` has the text of an unknown value.
-fn cell_type(cell: Option<&CellValue>) -> Result<Option<VectorType>, String> {
-    match cell {
-        None | Some(CellValue::Null) => Ok(None),
-        Some(CellValue::Text(text)) if text.is_empty() => Ok(None),
-        Some(cell) => {
-            let text = cell_text(cell);
-            VectorType::parse(&text).map(Some).ok_or(text)
-        }
+/// The type that the cell of `column` at `row` gives. `Ok(None)` if the cell has no type:
+/// no column, no such row, a `Null` cell, a NaN number or an empty text. `Err` has the text
+/// of an unknown value. The function borrows the cell: it makes no copy on the Ok path.
+fn row_type(column: Option<&RawColumn>, row: usize) -> Result<Option<VectorType>, String> {
+    match column {
+        None => Ok(None),
+        // A number is never a type name.
+        Some(RawColumn::Number(values)) => match values.get(row) {
+            Some(v) if !v.is_nan() => Err(v.to_string()),
+            _ => Ok(None),
+        },
+        Some(RawColumn::Value(values)) => match values.get(row) {
+            None | Some(CellValue::Null) => Ok(None),
+            Some(CellValue::Text(text)) if text.is_empty() => Ok(None),
+            Some(CellValue::Text(text)) => VectorType::parse(text)
+                .map(Some)
+                .ok_or_else(|| text.clone()),
+            Some(other) => Err(cell_text(other)),
+        },
     }
 }
 
@@ -235,9 +292,10 @@ fn unknown_type_error(file: &str, row: usize, value: &str) -> ModelError {
 /// An unknown value is an error. The file of the error is "inline data", as in `from_inline`:
 /// the load checks run before this function, so a checked table has no unknown value.
 pub(crate) fn vector_types(raw: &RawTable, rows: &[usize]) -> Result<Vec<VectorType>, ModelError> {
+    let column = type_column(raw);
     rows.iter()
         .map(|&row| {
-            cell_type(type_cell(raw, row).as_ref())
+            row_type(column, row)
                 .map(|t| t.unwrap_or(VectorType::Normal))
                 .map_err(|value| unknown_type_error("inline data", row, &value))
         })
@@ -313,24 +371,28 @@ pub fn check_vector_table(table: &RawTable, file: &str) -> Result<(), ModelError
                 })
         })
         .collect();
+    let types = type_column(table);
     for row in 0..row_count(table) {
-        let cell = type_cell(table, row);
         let vector_type =
-            cell_type(cell.as_ref()).map_err(|value| unknown_type_error(file, row, &value))?;
-        let empty: Vec<bool> = components
-            .iter()
-            .map(|c| {
-                c.and_then(|values| values.get(row))
-                    .is_none_or(|v| v.is_nan())
-            })
-            .collect();
+            row_type(types, row).map_err(|value| unknown_type_error(file, row, &value))?;
+        let empty: [bool; 3] = std::array::from_fn(|i| {
+            components[i]
+                .and_then(|values| values.get(row))
+                .is_none_or(|v| v.is_nan())
+        });
+        let any_empty = empty.contains(&true);
+        let any_full = empty.contains(&false);
+        // A full vector has no more check.
+        if !any_empty {
+            continue;
+        }
         let error = |column: &str, reason: String| ModelError::Data {
             file: file.into(),
             line: row as u64 + 2,
             column: column.into(),
             reason,
         };
-        if empty.contains(&true) && empty.contains(&false) {
+        if any_empty && any_full {
             let join = |want: bool| {
                 VECTOR_COLUMNS
                     .iter()
@@ -349,14 +411,17 @@ pub fn check_vector_table(table: &RawTable, file: &str) -> Result<(), ModelError
             return Err(error(first, reason));
         }
         if let Some(vector_type) = vector_type
-            && !empty.contains(&false)
+            && !any_full
         {
-            let reason = format!(
-                "the row has the vector type \"{}\" but no vx, vy, vz",
-                cell.as_ref()
-                    .map(cell_text)
-                    .unwrap_or_else(|| vector_type.name().into())
-            );
+            // The text of the cell is the original text of the type.
+            let text = match types {
+                Some(RawColumn::Value(values)) => match values.get(row) {
+                    Some(CellValue::Text(text)) => text.clone(),
+                    _ => vector_type.name().into(),
+                },
+                _ => vector_type.name().into(),
+            };
+            let reason = format!("the row has the vector type \"{text}\" but no vx, vy, vz");
             return Err(error(VECTOR_TYPE, reason));
         }
     }
@@ -1061,4 +1126,302 @@ mod tests {
         let data = prepare_data(&t, &[0, 1]).expect("prepare");
         assert_eq!(prepared(&data, "polarity"), [1.0, 1.0]);
     }
+}
+
+/// Tests that the reader of a cell gives the same result as the old untagged enum.
+#[cfg(test)]
+mod cell_equivalence {
+    use super::*;
+    use std::path::{Path, PathBuf};
+
+    /// A copy of the old `CellValue`, with the same variants in the same order.
+    #[derive(Debug, Deserialize)]
+    #[serde(untagged)]
+    enum OldCell {
+        Null,
+        Bool(bool),
+        Int(i64),
+        Float(f64),
+        Text(String),
+    }
+
+    /// True if the old cell and the new cell are equal. Floats are equal by their bits.
+    fn same(old: &OldCell, new: &CellValue) -> bool {
+        match (old, new) {
+            (OldCell::Null, CellValue::Null) => true,
+            (OldCell::Bool(a), CellValue::Bool(b)) => a == b,
+            (OldCell::Int(a), CellValue::Int(b)) => a == b,
+            (OldCell::Float(a), CellValue::Float(b)) => a.to_bits() == b.to_bits(),
+            (OldCell::Text(a), CellValue::Text(b)) => a == b,
+            _ => false,
+        }
+    }
+
+    /// Compares two results: both Ok and equal, or both Err.
+    fn check<T, U>(what: &str, old: Result<OldCell, T>, new: Result<CellValue, U>)
+    where
+        T: std::fmt::Display,
+        U: std::fmt::Display,
+    {
+        match (old, new) {
+            (Ok(o), Ok(n)) => assert!(same(&o, &n), "{what}: old {o:?}, new {n:?}"),
+            (Err(_), Err(_)) => {}
+            (Ok(o), Err(e)) => panic!("{what}: old {o:?}, new error {e}"),
+            (Err(e), Ok(n)) => panic!("{what}: old error {e}, new {n:?}"),
+        }
+    }
+
+    fn json_text(text: &str) {
+        check(
+            &format!("json {text}"),
+            serde_json::from_str::<OldCell>(text),
+            serde_json::from_str::<CellValue>(text),
+        );
+    }
+
+    fn yaml_text(text: &str) {
+        check(
+            &format!("yaml {text}"),
+            serde_yaml_ng::from_str::<OldCell>(text),
+            serde_yaml_ng::from_str::<CellValue>(text),
+        );
+    }
+
+    #[test]
+    fn edge_cases_from_json_and_yaml_text() {
+        let both = [
+            "null",
+            "true",
+            "false",
+            "0",
+            "-0",
+            "-0.0",
+            "1",
+            "+1",
+            "1e5",
+            "1E5",
+            "1.5e-3",
+            "9223372036854775807",
+            "9223372036854775808",
+            "18446744073709551616",
+            "-9223372036854775808",
+            "-9223372036854775809",
+            "1.0",
+            "\"\"",
+            "\"gradient\"",
+            "\"NaN\"",
+            "\"1.5\"",
+            "\"a,b\"",
+            "\"say \\\"x\\\"\"",
+            "\"\u{feff}text\"",
+            "\"\\r\\n\"",
+            "[1]",
+            "{\"a\":1}",
+            "[]",
+            "{}",
+            "",
+        ];
+        for text in both {
+            json_text(text);
+            yaml_text(text);
+        }
+        let yaml_only = [
+            ".nan",
+            ".NaN",
+            ".inf",
+            "-.inf",
+            "+.inf",
+            "~",
+            "yes",
+            "no",
+            "0x1F",
+            "0o17",
+            "1_000",
+            "'1.5'",
+            "'a,b'",
+            "\"\\r\\n\"",
+            "[1]",
+            "{a: 1}",
+            "!!str 1",
+            "!!int \"1\"",
+        ];
+        for text in yaml_only {
+            yaml_text(text);
+        }
+        // The cases of the list must also hold in a sequence, as a row of a frame.
+        json_text("[1]");
+        let row = "[null, true, 1, 1.5, \"x\", 9223372036854775808]";
+        let old: Vec<OldCell> = serde_json::from_str(row).expect("old row");
+        let new: Vec<CellValue> = serde_json::from_str(row).expect("new row");
+        assert_eq!(old.len(), new.len());
+        assert!(old.iter().zip(&new).all(|(o, n)| same(o, n)));
+    }
+
+    /// The files with the extension `json`, `yaml` or `yml` below `dir`.
+    fn collect(dir: &Path, out: &mut Vec<PathBuf>) {
+        let Ok(entries) = std::fs::read_dir(dir) else {
+            return;
+        };
+        let mut entries: Vec<_> = entries.flatten().map(|e| e.path()).collect();
+        entries.sort();
+        for path in entries {
+            if path.is_dir() {
+                collect(&path, out);
+            } else if matches!(
+                path.extension().and_then(|e| e.to_str()),
+                Some("json" | "yaml" | "yml")
+            ) {
+                out.push(path);
+            }
+        }
+    }
+
+    /// Counts of what the walk found.
+    #[derive(Default)]
+    struct Counts {
+        leaves: usize,
+        frames: usize,
+        frame_cells: usize,
+    }
+
+    fn check_json_leaf(file: &Path, leaf: &serde_json::Value, counts: &mut Counts) {
+        counts.leaves += 1;
+        let what = format!("{} json leaf {leaf}", file.display());
+        check(
+            &what,
+            serde_json::from_value::<OldCell>(leaf.clone()),
+            serde_json::from_value::<CellValue>(leaf.clone()),
+        );
+        if leaf.is_number() {
+            let text = leaf.to_string();
+            check(
+                &format!("{what} as text"),
+                serde_json::from_str::<OldCell>(&text),
+                serde_json::from_str::<CellValue>(&text),
+            );
+        }
+    }
+
+    fn walk_json(file: &Path, value: &serde_json::Value, counts: &mut Counts) {
+        match value {
+            serde_json::Value::Array(items) => {
+                for item in items {
+                    walk_json(file, item, counts);
+                }
+            }
+            serde_json::Value::Object(map) => {
+                if let Some(data) = map
+                    .get("dataframe")
+                    .and_then(|d| d.get("data"))
+                    .filter(|d| d.is_array())
+                {
+                    let text = data.to_string();
+                    let old: Vec<Vec<OldCell>> = serde_json::from_str(&text).expect("old frame");
+                    let new: Vec<Vec<CellValue>> = serde_json::from_str(&text).expect("new frame");
+                    assert_eq!(old.len(), new.len());
+                    for (o, n) in old.iter().zip(&new) {
+                        assert_eq!(o.len(), n.len());
+                        assert!(
+                            o.iter().zip(n).all(|(a, b)| same(a, b)),
+                            "{}",
+                            file.display()
+                        );
+                        counts.frame_cells += n.len();
+                    }
+                    counts.frames += 1;
+                }
+                for item in map.values() {
+                    walk_json(file, item, counts);
+                }
+            }
+            leaf => check_json_leaf(file, leaf, counts),
+        }
+    }
+
+    fn walk_yaml(file: &Path, value: &serde_yaml_ng::Value, counts: &mut Counts) {
+        use serde_yaml_ng::Value;
+        match value {
+            Value::Sequence(items) => {
+                for item in items {
+                    walk_yaml(file, item, counts);
+                }
+            }
+            Value::Mapping(map) => {
+                if let Some(data) = map
+                    .get("dataframe")
+                    .and_then(|d| d.get("data"))
+                    .filter(|d| d.is_sequence())
+                {
+                    let text = serde_yaml_ng::to_string(data).expect("yaml text");
+                    let old: Vec<Vec<OldCell>> = serde_yaml_ng::from_str(&text).expect("old frame");
+                    let new: Vec<Vec<CellValue>> =
+                        serde_yaml_ng::from_str(&text).expect("new frame");
+                    assert_eq!(old.len(), new.len());
+                    for (o, n) in old.iter().zip(&new) {
+                        assert_eq!(o.len(), n.len());
+                        assert!(
+                            o.iter().zip(n).all(|(a, b)| same(a, b)),
+                            "{}",
+                            file.display()
+                        );
+                        counts.frame_cells += n.len();
+                    }
+                    counts.frames += 1;
+                }
+                for item in map.values() {
+                    walk_yaml(file, item, counts);
+                }
+            }
+            Value::Tagged(tagged) => walk_yaml(file, &tagged.value, counts),
+            leaf => {
+                counts.leaves += 1;
+                check(
+                    &format!("{} yaml leaf {leaf:?}", file.display()),
+                    serde_yaml_ng::from_value::<OldCell>(leaf.clone()),
+                    serde_yaml_ng::from_value::<CellValue>(leaf.clone()),
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn fixture_files_give_the_same_cells() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR"));
+        let mut files = Vec::new();
+        collect(&root.join("tests/data"), &mut files);
+        collect(&root.join("../../tests/model_golden"), &mut files);
+        let mut counts = Counts::default();
+        let mut parsed = 0;
+        for file in &files {
+            let text = std::fs::read_to_string(file).expect("read fixture");
+            if file.extension().is_some_and(|e| e == "json") {
+                // A file that is not one JSON value (for example, a line file) is skipped.
+                if let Ok(value) = serde_json::from_str::<serde_json::Value>(&text) {
+                    walk_json(file, &value, &mut counts);
+                    parsed += 1;
+                }
+            } else if let Ok(value) = serde_yaml_ng::from_str::<serde_yaml_ng::Value>(&text) {
+                walk_yaml(file, &value, &mut counts);
+                parsed += 1;
+            }
+        }
+        println!(
+            "files {} parsed {parsed} leaves {} frames {} frame cells {}",
+            files.len(),
+            counts.leaves,
+            counts.frames,
+            counts.frame_cells
+        );
+        assert!(parsed >= MIN_FILES, "files parsed: {parsed}");
+        assert!(counts.leaves >= MIN_LEAVES, "leaves: {}", counts.leaves);
+        assert!(
+            counts.frame_cells >= MIN_FRAME_CELLS,
+            "cells: {}",
+            counts.frame_cells
+        );
+    }
+
+    const MIN_FILES: usize = 213;
+    const MIN_LEAVES: usize = 6_156_939;
+    const MIN_FRAME_CELLS: usize = 4_635;
 }

@@ -67,6 +67,15 @@
         "T023",
         "T024",
         "T027"
+      ],
+      "commit": "96c3b40b",
+      "review": "pass"
+    },
+    {
+      "wave": 8,
+      "base": "96c3b40b",
+      "tasks": [
+        "T025"
       ]
     }
   ],
@@ -240,10 +249,32 @@
         "model": "sonnet",
         "result": "pass"
       }
+    ],
+    "T025": [
+      {
+        "model": "sonnet",
+        "result": "fail"
+      },
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T003-perf-fix": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T003-equivalence-test": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
     ]
   },
   "findings": {
-    "found": 12,
+    "found": 14,
     "rejected": 0,
     "dropped": 2,
     "fixed": 2,
@@ -256,7 +287,9 @@
       "W4: strike_dip_from_vector can give strike -0.0 (writes \"-0.0\")",
       "W4: orientation.rs keeps a private copy of the MISSING token list of data.rs",
       "W5: split_rows test helper is copied in fault.rs and fold.rs tests",
-      "W5: test_v3 imported_folder copies only top-level *.csv files"
+      "W5: test_v3 imported_folder copies only top-level *.csv files",
+      "W7: test_recipe_builder_build.py _data() drops a polarity column that the analytic tables do not have; docstring gives a false reason",
+      "W7: edit.rs feature_data_with_the_version_2_columns_is_rejected checks only the column, not the reason"
     ]
   }
 }
