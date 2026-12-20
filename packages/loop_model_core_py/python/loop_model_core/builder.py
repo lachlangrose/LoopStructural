@@ -45,6 +45,9 @@ _FOLIATION_SETTINGS = frozenset(
         "tpw",
     }
 )
+# The engine intrusion reads the scalar settings of a foliation. It accepts only
+# the interpolator FDI, and the loader checks that value.
+_INTRUSION_SETTINGS = _FOLIATION_SETTINGS
 _FAULT_SETTINGS = frozenset(
     {
         "buffer",
@@ -251,6 +254,16 @@ _UNSUPPORTED: dict[str, tuple[tuple[str, ...] | None, str]] = {
     "fault_extent": (("add_fault",), "use major_axis, minor_axis, intermediate_axis"),
     "fault_influence": (("add_fault",), "use major_axis, minor_axis, intermediate_axis"),
     "fault_vectical_radius": (("add_fault",), "use major_axis, minor_axis, intermediate_axis"),
+    **dict.fromkeys(
+        (
+            "intrusion_frame_name",
+            "intrusion_frame_parameters",
+            "intrusion_lateral_extent_model",
+            "intrusion_vertical_extent_model",
+            "geometric_scaling_parameters",
+        ),
+        (("add_intrusion",), "the engine intrusion has no frame or extent models (spec 032)"),
+    ),
 }
 
 Table = Union[Mapping[str, Sequence[object]], object]
@@ -265,8 +278,8 @@ class FeatureHandle:
         The name of the feature or event.
     kind : str
         One of ``"foliation"``, ``"fault"``, ``"fold_frame"``,
-        ``"folded_foliation"``, ``"folded_fold_frame"``, ``"domain_fault"``
-        or ``"unconformity"``.
+        ``"folded_foliation"``, ``"folded_fold_frame"``, ``"domain_fault"``,
+        ``"unconformity"`` or ``"intrusion"``.
     """
 
     __slots__ = ("kind", "name")
@@ -622,6 +635,8 @@ class RecipeBuilder:
         self._names: dict[str, str] = {}
         self._groups: dict[str, _Group] = {}
         self._unit_names: dict[str, str] = {}
+        # The event name (the intrusion unit) of each intrusion feature.
+        self._intrusions: dict[str, str] = {}
         self._added = 0
 
     # --- the box and the basement -------------------------------------------
@@ -1527,6 +1542,143 @@ class RecipeBuilder:
                 return
         raise ValueError(f"{method}: the argument 'fault' '{name}' is not a fault of this builder")
 
+    # --- story 3: intrusions ------------------------------------------------
+
+    def add_intrusion(
+        self,
+        name: str,
+        host: Ref,
+        direction: ArrayLike,
+        shape: Mapping[str, object],
+        *,
+        feature_name: str | None = None,
+        colour: str | None = None,
+        id: int | None = None,
+        data: Table | None = None,
+        faults: Sequence[Ref] | None = None,
+        truncates: Sequence[Ref] | None = None,
+        screening: float | None = None,
+        anisotropy: ArrayLike = None,
+        **settings: object,
+    ) -> FeatureHandle:
+        """Add an intrusion: an intrusion feature and an intrusion event.
+
+        Parameters
+        ----------
+        name : str
+            The name of the event. It is also the name of the intrusion unit.
+            It must be new.
+        host : str or FeatureHandle
+            The older feature that the intrusion cuts: a feature with a
+            gradient, a group or a fault.
+        direction : array_like
+            The world direction of frame coordinate 1, 3 numbers.
+        shape : mapping
+            The shape in the recipe form: ``{"type": "tabular", "centre",
+            "length", "width", "thickness"}`` or ``{"type": "ellipsoid",
+            "centre", "radii"}``.
+        feature_name : str, optional
+            The feature name. Default: `name` and ``_feature``.
+        colour : str, optional
+            The colour of the unit.
+        id : int, optional
+            The unit id.
+        data : mapping or data frame, optional
+            The rows of the intrusion unit. They need X, Y and Z. The column
+            ``kind`` gives the row kind: ``contact``, ``inside``, ``outside``
+            or ``orientation``. They replace the rows of the model table that
+            have the feature name `name`.
+        faults : sequence of str or FeatureHandle, optional
+            The faults that displace the intrusion. Default: the faults that
+            are added after the intrusion, youngest first.
+        truncates : sequence of str or FeatureHandle, optional
+            The faults that the intrusion cuts. Default: each older fault.
+        screening : float, optional
+            The screening weight of the residual.
+        anisotropy : array_like, optional
+            The directional regularisation weights along the coordinates 0,
+            1 and 2, 3 numbers.
+        **settings
+            Other settings keys of an intrusion, for example ``nelements``.
+
+        Returns
+        -------
+        FeatureHandle
+            The handle of the intrusion feature.
+
+        Raises
+        ------
+        TypeError
+            When an argument has the wrong type or is unknown.
+        ValueError
+            When a name is used, or an argument is not supported.
+        """
+        method = "add_intrusion"
+        collected = _collect_settings(
+            method,
+            _INTRUSION_SETTINGS,
+            {},
+            settings,
+            ("feature_name", "colour", "id", "data", "faults", "truncates", "screening"),
+        )
+        host_name = _name_of(host, method, "host")
+        if not isinstance(shape, Mapping):
+            raise TypeError(f"{method}: the argument 'shape' must be a mapping")
+        fields: dict[str, Any] = {
+            "host": host_name,
+            "direction": _vector3(direction, method, "direction"),
+            "shape": _plain(shape),
+        }
+        if screening is not None:
+            fields["screening"] = float(_number(screening, method, "screening"))
+        if anisotropy is not None:
+            fields["anisotropy"] = _vector3(anisotropy, method, "anisotropy")
+        user_faults = None if faults is None else _names_of(faults, method, "faults")
+        event: dict[str, Any] = {"kind": "intrusion", "name": name}
+        if id is not None:
+            if not isinstance(id, (int, np.integer)) or isinstance(id, bool):
+                raise TypeError(f"{method}: the argument 'id' must be an int")
+            event["id"] = int(id)
+        if colour is not None:
+            if not isinstance(colour, str):
+                raise TypeError(f"{method}: the argument 'colour' must be a str")
+            event["colour"] = colour
+        if truncates is not None:
+            event["truncates"] = _names_of(truncates, method, "truncates")
+        feature = f"{name}_feature" if feature_name is None else feature_name
+        self._check_name(method, name)
+        self._check_name(method, feature)
+        if feature == name:
+            raise ValueError(f"{method}: the argument 'feature_name' must not be the name")
+        own = self._read_own(method, name, data)
+        self._claim_units(method, feature, [{"name": name}])
+        self._claim(method, feature, "intrusion")
+        event["feature"] = feature
+        # Order of the keys: kind, name, feature, then the optional keys.
+        event = {
+            k: event[k]
+            for k in ("kind", "name", "feature", "id", "colour", "truncates")
+            if k in event
+        }
+        if own is not None:
+            # An intrusion row has the column ``unit`` and no ``feature_name``.
+            own.names.remove("feature_name")
+            del own.data["feature_name"]
+            own.data["unit"] = np.full(len(own), name, dtype=object)
+            if "unit" not in own.names:
+                own.names.append("unit")
+            self._own[name] = own
+        self._intrusions[feature] = name
+        entry: dict[str, Any] = {"kind": "intrusion", "name": feature}
+        entry.update(fields)
+        if collected:
+            entry["settings"] = collected
+        if user_faults:
+            entry["faults"] = user_faults
+        self._features.append(_Feature(feature, "intrusion", entry, auto_faults=faults is None))
+        self._history.append(event)
+        return FeatureHandle(feature, "intrusion")
+
     # --- output -------------------------------------------------------------
 
     def to_dict(self) -> dict[str, Any]:
@@ -1656,6 +1808,8 @@ class RecipeBuilder:
             if name in self._groups:
                 units = {u["name"] for u in self._groups[name].units}
                 rows = sum(1 for u in unit_names if u in units)
+            elif name in self._intrusions:
+                rows = sum(1 for u in unit_names if u == self._intrusions[name])
             else:
                 rows = sum(1 for n in feature_names if n == name)
             method = str(settings.get("interpolatortype", "engine default"))

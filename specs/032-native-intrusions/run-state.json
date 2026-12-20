@@ -82,6 +82,13 @@
         "T015"
       ],
       "review": "orchestrator read the test; reviewed with wave 8b"
+    },
+    {
+      "wave": "8b",
+      "base": "48f98ece",
+      "tasks": [
+        "T016"
+      ]
     }
   ],
   "runs": {
@@ -216,6 +223,12 @@
       }
     ],
     "T015": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T016": [
       {
         "model": "sonnet",
         "result": "pass"
