@@ -219,14 +219,37 @@ fn cells_for_length(length: [f64; 3], step: [f64; 3]) -> Result<[f64; 3], ModelE
 /// in this order. A set can be empty. The box is the box of these points, grown and cut to the
 /// model box with `fault_bounding_box_buffer`. The steps are the steps of the Python fault
 /// builder and of the Python grid.
+///
+/// `order` is the order of the mesh of the fault. `None` is the finite difference grid. The
+/// Python mesh fault has these supports:
+/// - `Some(Order::P1)`: the box of the finite difference fault. The target cell count is 5
+///   times the cell count of the model grid.
+/// - `Some(Order::P2)`: the model box with its buffer and the model grid cells. Python makes
+///   no fault box for this method.
 pub(crate) fn fault_support(
     bbox: &BoundingBoxEntry,
     frame: Option<&RigidTransform>,
     geometry_points: &[Vec<[f64; 3]>],
     opts: &FaultSupportSettings,
+    order: Option<Order>,
 ) -> Result<StructuredGrid3D, ModelError> {
     let (_, g0_low, g0_cells, g0_step) = base_grid(bbox, opts.buffer, opts.nelements)?;
-    let n0: f64 = g0_cells.iter().product();
+    if order == Some(Order::P2) {
+        let nodes = g0_cells.map(|c| c + 1.0);
+        let total = nodes[0] * nodes[1] * nodes[2];
+        if total.is_nan() || total > f64::from(u32::MAX) {
+            return Err(ModelError::Core(CoreError::GridTooLarge {
+                nodes: total as u64,
+                max_nodes: u64::from(u32::MAX),
+            }));
+        }
+        return Ok(StructuredGrid3D::new(
+            g0_low,
+            nodes.map(|n| n as usize),
+            g0_step,
+        ));
+    }
+    let n0: f64 = g0_cells.iter().product::<f64>() * if order.is_some() { 5.0 } else { 1.0 };
     let g0_high: [f64; 3] = std::array::from_fn(|k| g0_low[k] + g0_cells[k] * g0_step[k]);
 
     // The box of the points. A NaN is no value, as in `nanmin` and `nanmax`.
@@ -346,11 +369,49 @@ pub(crate) fn mesh_job(
     frame: Option<RigidTransform>,
     weights: MeshWeights,
 ) -> Result<MeshJob, ModelError> {
-    let support =
-        TetraSupport::from_grid(grid, order, frame).map_err(|e| CoreError::InvalidInput {
-            constraint: "mesh".into(),
-            reason: e.to_string(),
-        })?;
+    mesh_job_numbered(grid, order, frame, weights, false)
+}
+
+/// Return the mesh part of a fault job. A P2 fault mesh numbers its edge nodes by the sorted
+/// node pair, as the Python fault support does. A P1 mesh is the same as `mesh_job`.
+pub(crate) fn fault_mesh_job(
+    grid: &StructuredGrid3D,
+    order: Order,
+    frame: Option<RigidTransform>,
+    weights: MeshWeights,
+) -> Result<MeshJob, ModelError> {
+    mesh_job_numbered(grid, order, frame, weights, true)
+}
+
+/// Make a mesh job. `sorted` selects the sorted numbering of the P2 edge nodes.
+fn mesh_job_numbered(
+    grid: &StructuredGrid3D,
+    order: Order,
+    frame: Option<RigidTransform>,
+    weights: MeshWeights,
+    sorted: bool,
+) -> Result<MeshJob, ModelError> {
+    let mesh_error = |e: loop_common_core::mesh::MeshError| CoreError::InvalidInput {
+        constraint: "mesh".into(),
+        reason: e.to_string(),
+    };
+    let support = match order {
+        Order::P2 if sorted => {
+            let p1 = TetraSupport::from_grid(grid, Order::P1, frame).map_err(mesh_error)?;
+            let elements: Vec<u32> = (0..p1.n_elements())
+                .flat_map(|e| p1.element(e).to_vec())
+                .collect();
+            TetraSupport::new_p2_from_p1(
+                p1.nodes().to_vec(),
+                elements,
+                None,
+                loop_common_core::mesh::Orientation::Any,
+                frame,
+            )
+            .map_err(mesh_error)?
+        }
+        _ => TetraSupport::from_grid(grid, order, frame).map_err(mesh_error)?,
+    };
     let faces = support.faces();
     let faces = RecipeFaces {
         pairs: faces.pairs.clone(),
@@ -514,7 +575,7 @@ mod tests {
         let (bbox, sets, opts) = fault_inputs(&fixture, recipe, fault);
         let frame =
             RigidTransform::from_optional(bbox.local_origin, bbox.local_rotation).expect("frame");
-        let grid = fault_support(&bbox, frame.as_ref(), &sets, &opts).expect("grid");
+        let grid = fault_support(&bbox, frame.as_ref(), &sets, &opts, None).expect("grid");
         check(&grid, &fixture["jobs"][0]);
     }
 

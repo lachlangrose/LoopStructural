@@ -1,15 +1,19 @@
 //! The geometry, the data rows and the jobs of a fault.
 
+use super::frame::{FrameOrthogonality, MeshFrame, element_samples, frame_pairs, mesh_frame};
 use super::profile::profile_of;
-use super::rows::{DataWeights, data_tables_with, grid_inputs};
-use super::support::{FaultSupportSettings, fault_support};
+use super::rows::{data_tables_with, grid_inputs, mesh_inputs};
+use super::settings::{SharedSettings, check_shared, mesh_order, solve_settings};
+use super::support::{FaultSupportSettings, fault_mesh_job, fault_support};
 use crate::data::PreparedData;
 use crate::definition::Definition;
 use crate::error::ModelError;
-use crate::model::build::{FaultShell, Job, Orthogonal, Reference, Table, Target};
+use crate::model::build::{
+    FaultShell, Job, MeshJob, MeshWeights, Orthogonal, Reference, Table, Target,
+};
 use crate::recipe::{FaultEntry, FaultSettings, Feature, InterpolatorType, ScalarOrVec3};
 use loop_common_core::grid::StructuredGrid3D;
-use loop_common_core::interpolator::SettingValue;
+use loop_common_core::mesh::Order;
 use loop_common_core::transform::RigidTransform;
 
 /// The geometry of a fault: the center, the directions and the axis lengths.
@@ -665,64 +669,61 @@ pub(crate) fn fault_instructions(
     };
     let error = |reason: String| invalid_setting(fault, reason);
     let settings = entry.settings.as_ref().unwrap_or(&NO_FAULT_SETTINGS);
-    if let Some(method) = settings.interpolatortype
-        && method != InterpolatorType::FDI
-    {
+    // A method with no mesh or grid gives an error that names the fault.
+    let method = settings.interpolatortype.unwrap_or(InterpolatorType::FDI);
+    if let Err(name) = mesh_order(method) {
         return Err(error(format!(
-            "the setting interpolatortype = {method:?} is not supported for fault {fault}"
+            "the method {name} is not supported for fault {fault}"
         )));
     }
-    let unsupported = [
-        (settings.position_tolerance.is_some(), "position_tolerance"),
-        (
-            model.position_tolerance.is_some(),
-            "position_tolerance of the model",
-        ),
-        (
-            settings.orthogonal_sample_rule.is_some(),
-            "orthogonal_sample_rule",
-        ),
-    ];
-    if let Some((_, name)) = unsupported.iter().find(|(given, _)| *given) {
-        return Err(error(format!("the setting {name} is not supported")));
-    }
-    if let Some(solver) = &settings.solver
-        && solver != "cg"
-        && solver != "native"
-    {
-        return Err(error(format!("the setting solver = {solver} is not valid")));
-    }
     let regularisation = match &settings.regularisation {
-        None => [1.0; 3],
-        Some(ScalarOrVec3::Scalar(v)) => [*v; 3],
-        Some(ScalarOrVec3::Vector(v)) => *v,
+        None => Vec::new(),
+        Some(ScalarOrVec3::Scalar(v)) => vec![*v; 3],
+        Some(ScalarOrVec3::Vector(v)) => v.to_vec(),
+    };
+    let checked = check_shared(
+        fault,
+        &SharedSettings {
+            method,
+            cgw: None,
+            cpw: settings.cpw,
+            npw: settings.npw,
+            gpw: settings.gpw,
+            tpw: settings.tpw,
+            ipw: settings.ipw,
+            regularisation: &regularisation,
+            tol: settings.tol,
+            nelements: settings.nelements,
+            buffer: settings.buffer,
+            solver: settings.solver.as_deref(),
+            solver_kwargs: settings.solver_kwargs.as_ref(),
+            position_tolerance: settings.position_tolerance.is_some(),
+            model_position_tolerance: model.position_tolerance.is_some(),
+        },
+    )?;
+    let order = checked.order;
+    if order.is_none() && settings.orthogonal_sample_rule.is_some() {
+        return Err(error(
+            "the setting orthogonal_sample_rule is not supported".to_string(),
+        ));
+    }
+    let weights = checked.weights;
+    let regularisation = match checked.regularisation[..] {
+        [v] => [v; 3],
+        [a, b, c] => [a, b, c],
+        _ => [1.0; 3],
     };
     let [w1, w2, w3] = [settings.w1, settings.w2, settings.w3].map(|w| w.unwrap_or(1.0));
-    let [cpw, npw, gpw, tpw, ipw] = [
-        settings.cpw,
-        settings.npw,
-        settings.gpw,
-        settings.tpw,
-        settings.ipw,
-    ]
-    .map(|w| w.unwrap_or(1.0));
     let trace_weight = settings.fault_trace_anisotropy.unwrap_or(0.0);
     let dip_weight = settings.fault_dip_anisotropy.unwrap_or(0.0);
-    let checked = [
-        ("cpw", cpw),
-        ("npw", npw),
-        ("gpw", gpw),
-        ("tpw", tpw),
-        ("ipw", ipw),
+    let fault_only = [
         ("w1", w1),
         ("w2", w2),
         ("w3", w3),
-        ("regularisation", regularisation.iter().sum()),
-        ("tol", settings.tol.unwrap_or(0.0)),
         ("fault_trace_anisotropy", trace_weight),
         ("fault_dip_anisotropy", dip_weight),
     ];
-    if let Some((name, v)) = checked.iter().find(|(_, v)| !v.is_finite()) {
+    if let Some((name, v)) = fault_only.iter().find(|(_, v)| !v.is_finite()) {
         return Err(error(format!("the setting {name} = {v} is not valid")));
     }
     let step = settings.step.unwrap_or(10);
@@ -765,12 +766,14 @@ pub(crate) fn fault_instructions(
         fault_bounding_box_buffer: settings.fault_bounding_box_buffer.unwrap_or(0.2),
         force_mesh_geometry: fallback || settings.force_mesh_geometry.unwrap_or(false),
     };
-    let grid = fault_support(bbox, frame.as_ref(), &sets, &support_settings).map_err(|e| {
+    let support_error = |e: ModelError| {
         error(format!(
             "the support (nelements = {}, buffer = {}): {e}",
             support_settings.nelements, support_settings.buffer
         ))
-    })?;
+    };
+    let grid = fault_support(bbox, frame.as_ref(), &sets, &support_settings, order)
+        .map_err(support_error)?;
 
     // The tables of the 3 coordinates.
     let mut excluded = 0;
@@ -811,59 +814,93 @@ pub(crate) fn fault_instructions(
     }
 
     // The settings of the solver, as for a foliation.
-    let side = (0..3).fold(0.0, |s: f64, k| s.max(bbox.maximum[k] - bbox.origin[k]));
-    let tol = SettingValue::Float(settings.tol.unwrap_or(1e-10 * side));
-    let kwargs = settings.solver_kwargs.as_ref();
-    let nodes: usize = grid.nsteps.iter().product();
-    let max_iter = kwargs.and_then(|k| k.maxiter).unwrap_or(10 * nodes as i64);
-    let solver_settings: Vec<(String, SettingValue)> =
-        [("max_iter".to_string(), SettingValue::Int(max_iter))]
-            .into_iter()
-            .chain([("tol".to_string(), tol)])
-            .chain(
-                kwargs
-                    .and_then(|k| k.rtol)
-                    .map(|v| ("rtol".to_string(), SettingValue::Float(v))),
-            )
-            .chain(
-                kwargs
-                    .and_then(|k| k.atol)
-                    .map(|v| ("atol".to_string(), SettingValue::Float(v))),
-            )
-            .collect();
-
-    // The orthogonality and the anisotropy rows.
+    let step = step as usize;
     let scale = (0..3)
         .map(|k| (bbox.maximum[k] - bbox.origin[k]) / bbox.nsteps[k] as f64)
         .fold(f64::INFINITY, f64::min)
         / 10.0;
-    let sampled = cell_centres(&grid, step as usize);
-    let against = |c: usize, weight: f64| Orthogonal {
-        reference: Reference::FaultMember {
-            fault: index,
-            coordinate: c,
-        },
-        points: sampled.clone(),
-        weight,
-        scale,
+    let reference = |c: usize| Reference::FaultMember {
+        fault: index,
+        coordinate: c,
     };
-    let mut orthogonal: [Vec<Orthogonal>; 3] = Default::default();
-    if has_data[2] && w2 != 0.0 {
-        orthogonal[2].push(against(0, w2));
-    }
-    if has_data[1] {
-        if w1 != 0.0 {
-            orthogonal[1].push(against(0, w1));
+    // The mesh of a mesh fault. The 3 coordinates share it.
+    let mesh: Option<MeshFrame> = match order {
+        None => None,
+        Some(order) => {
+            let has_data: [bool; 3] = std::array::from_fn(|c| has_data[c]);
+            let orthogonality = FrameOrthogonality {
+                w1,
+                w2,
+                w3,
+                step,
+                sample_rule: settings.orthogonal_sample_rule,
+                scale,
+            };
+            let mut made = mesh_frame(&grid, order, frame, has_data, &orthogonality, reference)
+                .map_err(support_error)?;
+            if order == Order::P2 {
+                // The edge nodes of a fault mesh use the sorted numbering of Python. The
+                // elements and their corners do not change, so the sample points stay valid.
+                let weights = MeshWeights {
+                    cgw: 0.0,
+                    cpw: 0.0,
+                    npw: 0.0,
+                    gpw: 0.0,
+                    tpw: 0.0,
+                    steepness: 0.0,
+                    quadrature_points: None,
+                };
+                let job = fault_mesh_job(&grid, order, frame, weights).map_err(support_error)?;
+                made.support = job.support;
+                made.extra = job.extra;
+            }
+            Some(made)
         }
-        if has_data[2] && w3 != 0.0 {
-            orthogonal[1].push(against(2, w3));
+    };
+    let nodes = mesh
+        .as_ref()
+        .map_or_else(|| grid.nsteps.iter().product(), |m| m.support.nodes().len());
+    let solver_settings = solve_settings(
+        settings.solver_kwargs.as_ref(),
+        settings.tol,
+        bbox,
+        order,
+        nodes,
+    );
+
+    // The orthogonality and the anisotropy rows. A mesh fault has its rows from the mesh frame.
+    let mut orthogonal: [Vec<Orthogonal>; 3] = match &mesh {
+        Some(m) => m.orthogonal.clone(),
+        None => {
+            let sampled = cell_centres(&grid, step);
+            let against = |c: usize, weight: f64| Orthogonal {
+                reference: reference(c),
+                points: sampled.clone(),
+                weight,
+                scale,
+            };
+            frame_pairs(
+                std::array::from_fn(|c| has_data[c]),
+                &FrameOrthogonality {
+                    w1,
+                    w2,
+                    w3,
+                    step,
+                    sample_rule: None,
+                    scale,
+                },
+            )
+            .map(|pairs| pairs.into_iter().map(|(r, w)| against(r, w)).collect())
         }
-    }
+    };
     if !fallback {
         let plane = unit([geometry.normal[0], geometry.normal[1], 0.0]);
         let trace = [plane[1], -plane[0], 0.0];
         let dip = unit(cross(trace, geometry.normal));
-        let centres = cell_centres(&grid, 1);
+        let centres = match &mesh {
+            Some(m) => element_samples(&m.support, 1, None).0,
+            None => cell_centres(&grid, 1),
+        };
         for (direction, weight) in [(trace, trace_weight), (dip, dip_weight)] {
             if weight > 0.0 && direction.iter().all(|c| c.is_finite()) {
                 orthogonal[0].push(Orthogonal {
@@ -876,16 +913,35 @@ pub(crate) fn fault_instructions(
         }
     }
 
-    let weights = DataWeights {
-        cpw,
-        npw,
-        gpw,
-        tpw,
-        ipw,
-    };
     let mut jobs = Vec::with_capacity(3);
     for (c, (table, orthogonal)) in tables.into_iter().zip(orthogonal).enumerate() {
-        let mut inputs = grid_inputs(fault, &table, &grid, &weights, regularisation[c])?;
+        let (mut inputs, mesh, grid) = match (&mesh, order) {
+            (Some(m), Some(_)) => {
+                let inputs = mesh_inputs(fault, &table)?;
+                let job = MeshJob {
+                    support: m.support.clone(),
+                    extra: m.extra.clone(),
+                    weights: MeshWeights {
+                        cgw: regularisation[c],
+                        cpw: weights.cpw,
+                        npw: weights.npw,
+                        gpw: weights.gpw,
+                        tpw: weights.tpw,
+                        steepness: 0.01,
+                        quadrature_points: None,
+                    },
+                    fold: None,
+                };
+                // Python gives this grid to each mesh job. The mesh is the support.
+                let placeholder = StructuredGrid3D::new([0.0; 3], [2; 3], [1.0; 3]);
+                (inputs, Some(job), placeholder)
+            }
+            _ => (
+                grid_inputs(fault, &table, &grid, &weights, regularisation[c])?,
+                None,
+                grid,
+            ),
+        };
         inputs.ridge_factor = Some(1e-8);
         inputs.settings = solver_settings.clone();
         jobs.push(Job {
@@ -904,7 +960,7 @@ pub(crate) fn fault_instructions(
             equality: Vec::new(),
             warm_start: false,
             feature: None,
-            mesh: None,
+            mesh,
             data_restored: false,
         });
     }

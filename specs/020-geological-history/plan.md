@@ -511,6 +511,9 @@ is no basement event (FR-020).
 - **Checks** (FR-015): a cycle gives the 016 error that names the features. A
   fault that abuts or splays from a fault of a later level gives an error that
   names the two faults. Two faults of one level give no error.
+  [Amended by spec 022 (cascade), 2026-12-10: a fault that displaces a fault
+  of an earlier level also gives an error that names the two faults, at load
+  and at each edit. Spec 022 has the task.]
 - **Fault truncation** (FR-026, OP14): an erode at `p` truncates each fault
   with `pos < p`. `truncates` replaces this set. An onlap truncates no fault.
   The cut on the fault: `CutEntry { feature: function of the group above the

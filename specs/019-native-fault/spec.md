@@ -199,8 +199,8 @@ A user saves a built faulted model and loads it again without a solve.
   from the recipe and its data, with no part from the caller. This includes the
   geometry that the recipe does not give, the support, the data rows, the
   orthogonality rows and the solve order.
-- **FR-002** (story 1): The instructions MUST agree with Python, except for
-  these differences:
+- **FR-002** (story 1): The instructions and the evaluation MUST agree with
+  Python, except for these differences:
   1. The trace and dip anisotropy default is 0.0 in all cases, also after a
      geometry update. Python uses 1.0 after a geometry change.
   2. The fallback normal row of the fault surface coordinate has the length
@@ -219,10 +219,19 @@ A user saves a built faulted model and loads it again without a solve.
   6. A frame coordinate that Python makes a cross product is a zero field. The
      values agree. The gradient of this coordinate is not given.
 
+  7. Outside the support of an abutted fault, the side of the abut plane
+     agrees with the sign of the field of the abutted fault. Python uses the
+     opposite sign. This item applies only if the Python run of spec 023
+     confirms the defect (spec 023 FR-004).
+
   A further difference MUST be accepted by the maintainer and added to this
-  list.
+  list. [Amended by spec 023 (cascade), 2026-12-10: the list covers the
+  evaluation, and item 7.]
 - **FR-003** (story 1): Fault frames MUST support the method FDI. PLI and P2
-  fault frames MUST give an error.
+  fault frames MUST give an error. [Amended by spec 021 (cascade),
+  2026-12-10: spec 021 builds PLI and P2 fault frames. The error and the test
+  of story 1 scenario 5 change when spec 021 is built. Spec 021 has the
+  tasks.]
 - **FR-004** (story 1): The engine MUST restore the data of a faulted foliation
   and build it, for FDI, PLI and P2.
 - **FR-005** (story 1): A setting that the engine cannot build MUST give an
@@ -318,7 +327,7 @@ A user saves a built faulted model and loads it again without a solve.
 
 ## Out of scope
 
-- PLI and P2 fault frames. The next spec.
+- PLI and P2 fault frames. Spec 021.
 - Faulted faults, abutting faults, splays and domain faults. Later specs.
 - Folds.
 - A change of the recipe format or of the Python `GeologicalModel`.
@@ -390,3 +399,12 @@ foliation, applied here by the author: such a fault is blocked.
   version 3. The faults of each feature come from the history.
 - The Python load part of SC-005 is removed: the engine saves version 3 only.
 - The restore order follows the stated relations, then the history.
+
+2026-12-10, cascade from specs 021 and 023:
+
+- Spec 021 builds PLI and P2 fault frames. FR-003 and story 1 scenario 5
+  change when spec 021 is built. Spec 021 has the tasks.
+- The list of FR-002 gives the differences from Python in the instructions and in the
+  evaluation. Item 7 (the side of the abut plane) comes from spec 023 and
+  applies only if a Python run confirms the defect. Spec 023 has the tasks.
+- This spec is built. It gets no new task.

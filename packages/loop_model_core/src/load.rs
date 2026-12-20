@@ -493,7 +493,7 @@ fn none<T>(list: &Option<Vec<T>>) -> bool {
 ///
 /// The load makes a fault that has no cutter, region, fault, abut or splay, with a profile
 /// that it can make, and a foliation that is not blocked (see `blocked_features`). A fault
-/// needs structured grids. A foliation can have a structured grid or a tetrahedral mesh.
+/// needs 3 members on structured grids, or 3 on one mesh. A foliation can have a structured grid or a tetrahedral mesh.
 ///
 /// The load then applies the cuts and base restrictions of the unconformities to the
 /// foliations. A foliation whose cut source has no field is not loaded. Any feature that is
@@ -544,26 +544,58 @@ pub(crate) fn model_from_fields(
                 if blocked.contains(name) || !simple || !sources_loaded {
                     continue;
                 }
-                let grid =
-                    |k: usize| field(&format!("{name}__{k}")).and_then(|f| grid_field(f, frame));
-                let (Some(a), Some(b)) = (grid(0), grid(1)) else {
+                // A member that is not on a support, or a bad mesh, is an error or stale.
+                let Some(a) = field(&format!("{name}__0"))
+                    .map(|f| support_field(f, frame))
+                    .transpose()?
+                    .flatten()
+                else {
                     continue;
                 };
-                // A missing third field is a zero field on the grid of the first.
+                let Some(b) = field(&format!("{name}__1"))
+                    .map(|f| support_field(f, frame))
+                    .transpose()?
+                    .flatten()
+                else {
+                    continue;
+                };
+                // A missing third field is a zero field on the support of the first.
                 let c = match field(&format!("{name}__2")) {
-                    None => GridField {
-                        values: vec![0.0; a.values.len()],
-                        ..a.clone()
+                    None => match &a {
+                        SupportField::Grid(g) => SupportField::Grid(GridField {
+                            values: vec![0.0; g.values.len()],
+                            ..g.clone()
+                        }),
+                        SupportField::Tetra(t) => SupportField::Tetra(TetraField {
+                            values: vec![0.0; t.values.len()],
+                            ..t.clone()
+                        }),
                     },
-                    Some(f) => match grid_field(f, frame) {
+                    Some(f) => match support_field(f, frame)? {
                         Some(c) => c,
                         None => continue,
                     },
                 };
+                // The 3 members must be all grids or all meshes, else the fault stays stale.
+                let same = matches!(
+                    (&a, &b, &c),
+                    (
+                        SupportField::Grid(_),
+                        SupportField::Grid(_),
+                        SupportField::Grid(_)
+                    ) | (
+                        SupportField::Tetra(_),
+                        SupportField::Tetra(_),
+                        SupportField::Tetra(_)
+                    )
+                );
+                if !same {
+                    continue;
+                }
                 let profile = profile_of(e)?;
                 let feature = Feature {
                     name: name.clone(),
-                    field: SupportField::Grid(a.clone()),
+                    field: a.clone(),
                     order: Vec::new(),
                     regions: Vec::new(),
                 };
@@ -786,7 +818,10 @@ model:
         assert_eq!(loaded.fault_indices, HashMap::from([("f".to_string(), 0)]));
         assert_eq!(loaded.indices.len(), 2);
         let fault = &loaded.model.chain.faults[0];
-        assert!((fault.frame[2].values[0] - 1.0).abs() < 1e-12);
+        let SupportField::Grid(c) = &fault.frame[2] else {
+            panic!("a grid field")
+        };
+        assert!((c.values[0] - 1.0).abs() < 1e-12);
         assert_eq!(fault.displacement, 2.0);
         assert_eq!(fault.steps, 10);
         let a = loaded.model.features[1].as_ref().expect("a");
@@ -797,7 +832,10 @@ model:
     fn a_fault_with_no_third_field_gets_a_zero_field() {
         let loaded = load_fault(&["f__0", "f__1", "a"]);
         let fault = &loaded.model.chain.faults[0];
-        assert_eq!(fault.frame[2].values, vec![0.0; 27]);
+        let SupportField::Grid(c) = &fault.frame[2] else {
+            panic!("a grid field")
+        };
+        assert_eq!(c.values, vec![0.0; 27]);
         assert!(loaded.indices.contains_key("f"));
     }
 

@@ -430,7 +430,7 @@ model:
             values: vec![0.0; 8],
         };
         Arc::new(crate::fault::Fault {
-            frame: [grid(), grid(), grid()],
+            frame: [grid().into(), grid().into(), grid().into()],
             cutters: Vec::new(),
             regions: Default::default(),
             profile: crate::instructions::profile_of(

@@ -212,9 +212,14 @@ Python.
   |---|---|
   | Fault acts on a feature or a fault | New solve |
   | Fold frame folds a feature | New solve |
-  | Abut, splay | New solve |
+  | Splay | New solve |
+  | Abut added, removed or side changed, or a new solve of the abutted fault: the abutting fault | Only the place where it has a value changes (the abut mask) |
+  | Abut: each feature that the abutting fault acts on | New solve |
   | Cut, region: the feature that has it | Only the place where it has a value changes |
   | Cut, region on a fault, fold frame or splay host: each feature that uses that fault, frame or host | New solve |
+
+  [Amended by spec 023 (cascade), 2026-12-10: the abut rows. Spec 023 has the
+  tasks.]
 
 - **FR-008** (story 3): For an edit, the engine MUST report the features that
   it affects and the effect on each one, without a build.
@@ -304,3 +309,12 @@ Python.
   load criterion and the edit rule. Spec 020 changes
   the relation rule, the recipe version (3, read and saved) and the column.
   The code changes are in the plan of spec 020. This spec gets no new task.
+
+2026-12-10, cascade from spec 023 (abutting fault):
+
+- The FR-007 table changes for an abut. An edit of an abut, or a new solve
+  of the abutted fault, gives the abutting fault only a new abut mask, not a
+  new solve. Each feature that the abutting fault acts on gets a new solve.
+  The reason: the abut does not change the solve of the frame (FR-005 of
+  spec 023). This spec is built. Spec 023 has the tasks. This spec gets no new
+  task.

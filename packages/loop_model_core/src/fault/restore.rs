@@ -1,6 +1,7 @@
 //! Apply and restore fault displacement.
 
 use super::{FaultChain, Side};
+use crate::mesh::field::FieldEval;
 
 /// Put the frame value `v` on the side `side` of the fault. NaN stays NaN.
 /// A side other than the hanging wall or the foot wall gives `v` unchanged.
@@ -270,9 +271,9 @@ mod tests {
     fn chain() -> FaultChain {
         let fault = Fault {
             frame: [
-                field(|p| p[0] - 2.0),
-                field(|p| (p[1] - 2.0) / 2.0),
-                field(|p| p[2]),
+                field(|p| p[0] - 2.0).into(),
+                field(|p| (p[1] - 2.0) / 2.0).into(),
+                field(|p| p[2]).into(),
             ],
             cutters: Vec::new(),
             regions: [

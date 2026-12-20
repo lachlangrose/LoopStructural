@@ -286,9 +286,26 @@ fn check_header(schema: Option<&str>, version: Option<u64>) -> Result<(), ModelE
     }
 }
 
-/// Make a recipe error from the error of a typed read.
-fn path_error<E: std::fmt::Display>(e: &serde_path_to_error::Error<E>) -> ModelError {
-    recipe_error(&e.path().to_string(), e.inner().to_string())
+/// Make a recipe error from the error of a typed read. `entry` gives the
+/// `name` and the `kind` of the feature entry with a given index in the raw
+/// document. The names go in the text only. They do not change what is read.
+fn path_error<E: std::fmt::Display>(
+    e: &serde_path_to_error::Error<E>,
+    entry: impl Fn(usize) -> (Option<String>, Option<String>),
+) -> ModelError {
+    let mut path = e.path().to_string();
+    if let Some(rest) = path.strip_prefix("model.features[")
+        && let Some((digits, tail)) = rest.split_once(']')
+        && let Ok(index) = digits.parse::<usize>()
+        && let (Some(name), kind) = entry(index)
+    {
+        let label = match kind {
+            Some(kind) => format!(" ({kind} '{name}')"),
+            None => format!(" ('{name}')"),
+        };
+        path = format!("model.features[{index}]{label}{tail}");
+    }
+    recipe_error(&path, e.inner().to_string())
 }
 
 /// Read version 3 text. `json` is true for JSON and false for YAML.
@@ -302,7 +319,17 @@ pub fn parse_history(text: &str, json: bool) -> Result<HistoryRecipe, ModelError
             value.get("version").and_then(serde_json::Value::as_u64),
         )?;
         let mut de = serde_json::Deserializer::from_str(text);
-        serde_path_to_error::deserialize(&mut de).map_err(|e| path_error(&e))
+        serde_path_to_error::deserialize(&mut de).map_err(|e| {
+            path_error(&e, |i| {
+                let f = value.pointer(&format!("/model/features/{i}"));
+                let text = |k: &str| {
+                    f.and_then(|f| f.get(k))
+                        .and_then(serde_json::Value::as_str)
+                        .map(str::to_string)
+                };
+                (text("name"), text("kind"))
+            })
+        })
     } else {
         let value: serde_yaml_ng::Value =
             serde_yaml_ng::from_str(text).map_err(|e| yaml_error(&e))?;
@@ -311,6 +338,19 @@ pub fn parse_history(text: &str, json: bool) -> Result<HistoryRecipe, ModelError
             value.get("version").and_then(serde_yaml_ng::Value::as_u64),
         )?;
         let de = serde_yaml_ng::Deserializer::from_str(text);
-        serde_path_to_error::deserialize(de).map_err(|e| path_error(&e))
+        serde_path_to_error::deserialize(de).map_err(|e| {
+            path_error(&e, |i| {
+                let f = value
+                    .get("model")
+                    .and_then(|m| m.get("features"))
+                    .and_then(|f| f.get(i));
+                let text = |k: &str| {
+                    f.and_then(|f| f.get(k))
+                        .and_then(serde_yaml_ng::Value::as_str)
+                        .map(str::to_string)
+                };
+                (text("name"), text("kind"))
+            })
+        })
     }
 }

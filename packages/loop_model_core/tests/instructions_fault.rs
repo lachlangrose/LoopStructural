@@ -729,13 +729,31 @@ fn anisotropy_recipe() -> Value {
 // ---- errors that name the setting ----
 
 #[test]
-fn rules_fault_method_pli_and_p2_give_an_error_with_the_fault_and_the_method() {
+fn rules_fault_method_p2fold_gives_an_error_with_the_fault_and_the_method() {
+    let mut recipe = base_recipe();
+    set_setting(&mut recipe, "interpolatortype", json!("P2Fold"));
+    let text = failure(&recipe, "fault");
+    for part in ["fault", "P2Fold"] {
+        assert!(text.contains(part), "P2Fold: {part} is not in {text}");
+    }
+}
+
+/// A fault with the method PLI or P2 gives 3 mesh jobs. The P2 jobs have P2 supports.
+#[test]
+fn rules_fault_method_pli_and_p2_give_mesh_jobs() {
     for method in ["PLI", "P2"] {
         let mut recipe = base_recipe();
         set_setting(&mut recipe, "interpolatortype", json!(method));
-        let text = failure(&recipe, "fault");
-        for part in ["interpolatortype", "fault", method] {
-            assert!(text.contains(part), "{method}: {part} is not in {text}");
+        let instructions = built(&recipe);
+        assert_eq!(instructions.jobs.len(), 3, "{method}: number of jobs");
+        for (i, job) in instructions.jobs.iter().enumerate() {
+            let mesh = job
+                .mesh
+                .as_ref()
+                .unwrap_or_else(|| panic!("{method}: job {i}"));
+            if method == "P2" {
+                assert_eq!(mesh.support.order(), Order::P2, "{method}: job {i}");
+            }
         }
     }
 }

@@ -308,6 +308,11 @@ pub struct Impact { pub features: Vec<(String, Effect)> } // in build order
 
 `edit` returns the report. It runs no build. Direct effects:
 
+[Amended by spec 023 (cascade), 2026-12-10: an `Abut` edit, or a new solve
+of the abutted fault, gives the abutting fault an extent change only (its
+abut mask), and each feature that the abutting fault acts on gets
+`NewSolve`. Spec 023 has the tasks.]
+
 | Edit | Feature | Effect |
 |---|---|---|
 | Data rows, settings, add of a feature | the owner(s) of the data or setting | NewSolve |

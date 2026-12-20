@@ -86,6 +86,12 @@ pub enum SupportField {
     Tetra(TetraField),
 }
 
+impl From<GridField> for SupportField {
+    fn from(f: GridField) -> Self {
+        Self::Grid(f)
+    }
+}
+
 impl FieldEval for SupportField {
     fn value(&self, p: [f64; 3]) -> f64 {
         match self {

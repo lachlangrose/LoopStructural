@@ -15,7 +15,7 @@ const MIN_NORM: f64 = 1e-14;
 const MAX_PAIR_ROWS: u128 = 100_000;
 
 /// The weights of the data families (the recipe settings).
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone, Copy, PartialEq)]
 pub(crate) struct DataWeights {
     pub cpw: f64,
     pub npw: f64,

@@ -428,13 +428,15 @@ fn unused_by_mesh(name: &str, value: &SettingValue) -> bool {
     }
 }
 
-/// Solve one mesh job. Return the node values and the report.
+/// Solve one mesh job. `extra` are more observations (the rows of the orthogonal entries),
+/// added after the data. Return the node values and the report.
 fn solve_mesh(
     factory: &dyn MethodFactory,
     job: &Job,
     mesh: &MeshJob,
     data: &Data,
     constraints: Vec<SupportConstraint>,
+    extra: Vec<Observation>,
     x0: Option<&[f64]>,
 ) -> Result<(Vec<f64>, SolveReport), CoreError> {
     let order = mesh.support.order();
@@ -463,12 +465,36 @@ fn solve_mesh(
     if let Some(r) = job.inputs.ridge_factor {
         method.set_setting(setting::RIDGE_FACTOR, SettingValue::Float(r))?;
     }
+    // A fault member uses the stop rule of Python: the Jacobi-scaled residual, `atol = tol`,
+    // `rtol = 1e-8` and (P1) `max_iter = 10 * nodes`. The settings of the job can replace them.
+    if matches!(job.target, Target::FaultMember { .. }) {
+        method.set_setting("scaled_stop", SettingValue::Bool(true))?;
+        method.set_setting(setting::RTOL, SettingValue::Float(1e-8))?;
+        let tol = job
+            .inputs
+            .settings
+            .iter()
+            .find_map(|(name, value)| match value {
+                SettingValue::Float(v) if name == setting::TOL => Some(*v),
+                _ => None,
+            });
+        if let Some(tol) = tol {
+            method.set_setting(setting::ATOL, SettingValue::Float(tol))?;
+        }
+        if order == Order::P1 {
+            let n = 10 * mesh.support.nodes().len() as i64;
+            method.set_setting(setting::MAX_ITER, SettingValue::Int(n))?;
+        }
+    }
     for (name, value) in &job.inputs.settings {
         if !unused_by_mesh(name, value) {
             method.set_setting(name, value.clone())?;
         }
     }
     for o in mesh_observations(data, w) {
+        method.add_observation(o)?;
+    }
+    for o in extra {
         method.add_observation(o)?;
     }
     for c in constraints {
@@ -532,6 +558,50 @@ fn dependencies(jobs: &[Job], j: usize) -> BTreeSet<usize> {
         .collect()
 }
 
+/// Put one solved member in `frames`. When the 3 members exist, install the fault in
+/// `work.chain` with its shell.
+fn install_member(
+    work: &mut ModelSnapshot,
+    frames: &mut HashMap<usize, [Option<SupportField>; 3]>,
+    faults: &[FaultShell],
+    fault: usize,
+    coordinate: usize,
+    field: SupportField,
+) -> Result<(), NativeBuildError> {
+    let invalid = |reason: &str| NativeBuildError::Invalid {
+        job: String::new(),
+        reason: reason.into(),
+    };
+    let slot = frames.entry(fault).or_default();
+    slot[coordinate] = Some(field);
+    if !slot.iter().all(Option::is_some) {
+        return Ok(());
+    }
+    let [a, b, c] = frames.remove(&fault).unwrap_or_default();
+    let s = faults
+        .iter()
+        .find(|s| s.index == fault)
+        .ok_or_else(|| invalid("no fault shell"))?;
+    let (Some(a), Some(b), Some(c)) = (a, b, c) else {
+        return Err(invalid("a frame member is missing"));
+    };
+    let new = Arc::new(Fault {
+        frame: [a, b, c],
+        cutters: s.cutters.clone(),
+        regions: s.regions.clone(),
+        profile: s.profile.clone(),
+        displacement: s.displacement,
+        steps: s.steps,
+    });
+    // A fault with a higher index may be done first: fill the gap with this fault; the
+    // later fault replaces it.
+    while work.chain.faults.len() <= fault {
+        work.chain.faults.push(new.clone());
+    }
+    work.chain.faults[fault] = new;
+    Ok(())
+}
+
 impl ModelSnapshot {
     /// Check the jobs and the fault shells against this model (D6 step 1).
     fn check_jobs(&self, jobs: &[Job], faults: &[FaultShell]) -> Result<(), NativeBuildError> {
@@ -588,9 +658,6 @@ impl ModelSnapshot {
                 _ => {}
             }
             if let Some(m) = &job.mesh {
-                if !matches!(job.target, Target::Feature(_)) {
-                    return Err(invalid(&job.name, "a mesh job builds a feature".into()));
-                }
                 m.check().map_err(|e| invalid(&job.name, e))?;
                 self.check_fold_frame(m, |i| jobs.iter().any(|o| o.target == Target::Feature(i)))
                     .map_err(|e| invalid(&job.name, e))?;
@@ -618,16 +685,30 @@ impl ModelSnapshot {
             }
         }
         for s in faults {
-            let n = jobs
+            let members: Vec<&Job> = jobs
                 .iter()
                 .filter(
                     |j| matches!(j.target, Target::FaultMember { fault, .. } if fault == s.index),
                 )
-                .count();
+                .collect();
+            let n = members.len();
             if n != 3 {
                 return Err(invalid(
                     "",
                     format!("fault {} needs 3 jobs, has {n}", s.index),
+                ));
+            }
+            // The 3 jobs are all grid jobs or all mesh jobs, and the mesh jobs share one support.
+            let first = members[0].mesh.as_ref();
+            let same = members.iter().all(|j| match (first, j.mesh.as_ref()) {
+                (None, None) => true,
+                (Some(a), Some(b)) => Arc::ptr_eq(&a.support, &b.support),
+                _ => false,
+            });
+            if !same {
+                return Err(invalid(
+                    "",
+                    format!("the 3 coordinates of fault {} need one support", s.index),
                 ));
             }
         }
@@ -652,6 +733,10 @@ impl ModelSnapshot {
     }
 
     /// Build one mesh job on the work copy with the method "pli" or "p2" of `factory`.
+    ///
+    /// `own` holds the members of the fault in progress and its cutters. `cache` holds the
+    /// restored points of the orthogonal entries.
+    #[allow(clippy::too_many_arguments)]
     fn build_mesh_job(
         &self,
         work: &mut ModelSnapshot,
@@ -659,16 +744,22 @@ impl ModelSnapshot {
         mesh: &MeshJob,
         threads: usize,
         factory: &dyn MethodFactory,
+        own: Option<(&[Option<SupportField>; 3], &[usize])>,
+        cache: &mut GradientCache,
     ) -> Result<BuildReport, NativeBuildError> {
         let invalid = |reason: &str| NativeBuildError::Invalid {
             job: job.name.clone(),
             reason: reason.into(),
         };
         let start = Instant::now();
-        let Target::Feature(i) = job.target else {
-            return Err(invalid("a mesh job builds a feature"));
+        // A feature job needs its shell. A fault member is installed by the caller.
+        let feature = match job.target {
+            Target::Feature(i) => Some((
+                i,
+                job.feature.as_ref().ok_or_else(|| invalid("no feature"))?,
+            )),
+            Target::FaultMember { .. } => None,
         };
-        let shell = job.feature.as_ref().ok_or_else(|| invalid("no feature"))?;
         let data = if job.data_restored {
             job.data.clone()
         } else {
@@ -694,9 +785,8 @@ impl ModelSnapshot {
         };
         // The previous field of the target, from the snapshot before this call.
         let n = mesh.support.nodes().len();
-        let previous: Option<&TetraField> = self
-            .features
-            .get(i)
+        let previous: Option<&TetraField> = feature
+            .and_then(|(i, _)| self.features.get(i))
             .and_then(|f| f.as_ref())
             .and_then(|f| match &f.field {
                 SupportField::Tetra(t) => Some(t),
@@ -709,12 +799,45 @@ impl ModelSnapshot {
         let finite = previous.filter(|t| t.values.iter().all(|v| v.is_finite()));
         let warm = job.warm_start && finite.is_some();
         let x0 = finite.filter(|_| warm).map(|t| t.values.as_slice());
-        let (mut values, rep) =
-            solve_mesh(factory, job, mesh, &data, constraints, x0).map_err(|e| {
-                NativeBuildError::Solve {
-                    job: job.name.clone(),
-                    reason: e.to_string(),
-                }
+        // The orthogonal entries give one tangent observation each. A reference to a member
+        // of the own fault reads the member from `own`.
+        let mut excluded = Vec::new();
+        let mut extra = Vec::new();
+        for o in &job.orthogonal {
+            let own_member = match (job.target.clone(), o.reference, own) {
+                (
+                    Target::FaultMember { fault: f, .. },
+                    Reference::FaultMember { fault, coordinate },
+                    Some((frames, cutters)),
+                ) if f == fault => frames
+                    .get(coordinate)
+                    .and_then(|m| m.as_ref())
+                    .map(|m| (m as &(dyn FieldEval + Sync), cutters)),
+                _ => None,
+            };
+            let r = orthogonal_rows_cached(work, &job.frame, o, own_member, cache);
+            if r.excluded > 0 {
+                excluded.push(("orthogonal".to_string(), r.excluded));
+            }
+            if r.rows.is_empty() {
+                continue;
+            }
+            let column = |a: usize, n: usize| -> Vec<f64> {
+                r.rows
+                    .chunks(7)
+                    .flat_map(|row| row[a..a + n].to_vec())
+                    .collect()
+            };
+            extra.push(Observation::Tangent {
+                points: column(0, 3),
+                vectors: column(3, 3),
+                weights: column(6, 1),
+            });
+        }
+        let (mut values, rep) = solve_mesh(factory, job, mesh, &data, constraints, extra, x0)
+            .map_err(|e| NativeBuildError::Solve {
+                job: job.name.clone(),
+                reason: e.to_string(),
             })?;
         // The support constraints of a mesh job are the fold constraints.
         for d in &rep.dropped {
@@ -738,16 +861,18 @@ impl ModelSnapshot {
                 values = t.values.clone();
             }
         }
-        work.features[i] = Some(Arc::new(Feature {
-            name: job.name.clone(),
-            field: SupportField::Tetra(TetraField {
-                support: mesh.support.clone(),
-                search: mesh.extra.search.clone(),
-                values: values.clone(),
-            }),
-            order: shell.order.clone(),
-            regions: shell.regions.clone(),
-        }));
+        if let Some((i, shell)) = feature {
+            work.features[i] = Some(Arc::new(Feature {
+                name: job.name.clone(),
+                field: SupportField::Tetra(TetraField {
+                    support: mesh.support.clone(),
+                    search: mesh.extra.search.clone(),
+                    values: values.clone(),
+                }),
+                order: shell.order.clone(),
+                regions: shell.regions.clone(),
+            }));
+        }
         Ok(BuildReport {
             target: job.target.clone(),
             name: job.name.clone(),
@@ -757,7 +882,7 @@ impl ModelSnapshot {
             warm_start: warm,
             seconds: start.elapsed().as_secs_f64(),
             warnings,
-            excluded: vec![],
+            excluded,
             data,
             values,
         })
@@ -810,7 +935,7 @@ impl ModelSnapshot {
         }
         let mut reports = Vec::with_capacity(jobs.len());
         // The frame members of the faults that are in progress.
-        let mut frames: HashMap<usize, [Option<GridField>; 3]> = HashMap::new();
+        let mut frames: HashMap<usize, [Option<SupportField>; 3]> = HashMap::new();
         let mut gradient_cache = GradientCache::default();
         for j in Self::job_order(&jobs)? {
             let job = &jobs[j];
@@ -824,7 +949,38 @@ impl ModelSnapshot {
             };
             if let Some(m) = &job.mesh {
                 let factory = factory.as_ref();
-                reports.push(self.build_mesh_job(&mut work, job, m, threads, factory)?);
+                let shell = match job.target {
+                    Target::FaultMember { fault, .. } => faults.iter().find(|s| s.index == fault),
+                    Target::Feature(_) => None,
+                };
+                let own = match (&job.target, shell) {
+                    (Target::FaultMember { fault, .. }, Some(s)) => frames
+                        .get(fault)
+                        .map(|members| (members, s.cutters.as_slice())),
+                    _ => None,
+                };
+                let report = self.build_mesh_job(
+                    &mut work,
+                    job,
+                    m,
+                    threads,
+                    factory,
+                    own,
+                    &mut gradient_cache,
+                )?;
+                if let Target::FaultMember { fault, coordinate } = job.target {
+                    let field = SupportField::Tetra(TetraField {
+                        support: m.support.clone(),
+                        search: m.extra.search.clone(),
+                        values: report.values.clone(),
+                    });
+                    install_member(&mut work, &mut frames, &faults, fault, coordinate, field)
+                        .map_err(|e| match e {
+                            NativeBuildError::Invalid { reason, .. } => invalid(reason),
+                            other => other,
+                        })?;
+                }
+                reports.push(report);
                 continue;
             }
             let start = Instant::now();
@@ -1014,7 +1170,13 @@ impl ModelSnapshot {
                         })
                 }
                 Target::FaultMember { fault, coordinate } => {
-                    self.chain.faults.get(fault).map(|f| &f.frame[coordinate])
+                    self.chain
+                        .faults
+                        .get(fault)
+                        .and_then(|f| match &f.frame[coordinate] {
+                            SupportField::Grid(g) => Some(g),
+                            SupportField::Tetra(_) => None,
+                        })
                 }
             }
             .filter(|f| same_grid(f, g, &job.frame));
@@ -1074,32 +1236,12 @@ impl ModelSnapshot {
                     }));
                 }
                 Target::FaultMember { fault, coordinate } => {
-                    let slot = frames.entry(fault).or_default();
-                    slot[coordinate] = Some(grid_field);
-                    if slot.iter().all(Option::is_some) {
-                        let [a, b, c] = frames.remove(&fault).unwrap_or_default();
-                        let s = faults
-                            .iter()
-                            .find(|s| s.index == fault)
-                            .ok_or_else(|| invalid("no fault shell".into()))?;
-                        let (Some(a), Some(b), Some(c)) = (a, b, c) else {
-                            return Err(invalid("a frame member is missing".into()));
-                        };
-                        let new = Arc::new(Fault {
-                            frame: [a, b, c],
-                            cutters: s.cutters.clone(),
-                            regions: s.regions.clone(),
-                            profile: s.profile.clone(),
-                            displacement: s.displacement,
-                            steps: s.steps,
-                        });
-                        // A fault with a higher index may be done first: fill the gap
-                        // with this fault; the later fault replaces it.
-                        while work.chain.faults.len() <= fault {
-                            work.chain.faults.push(new.clone());
-                        }
-                        work.chain.faults[fault] = new;
-                    }
+                    let field = SupportField::Grid(grid_field);
+                    install_member(&mut work, &mut frames, &faults, fault, coordinate, field)
+                        .map_err(|e| match e {
+                            NativeBuildError::Invalid { reason, .. } => invalid(reason),
+                            other => other,
+                        })?;
                 }
             }
             reports.push(BuildReport {

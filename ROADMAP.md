@@ -320,11 +320,12 @@ One spec for each step:
 1. Recipe model and relationships (`specs/016-rust-recipe-model`). Built on branch `feat/016-rust-recipe-model`. Recipe, data, events, relationships, edits, impact report and save are in `loop-model-core`. No solve.
 2. Foliation (`specs/017-native-foliation-build`). Built on branch `feat/017-native-foliation-build`. Foliation instructions (FDI, PLI, P2), build, unit ids, partial update, undo and solved fields are in `loop-model-core`. Faults, folds and unconformities are later specs.
 3. Unconformity: erode and onlap (`specs/018-native-unconformity`). Built on branch `feat/018-native-unconformity`. `loop-model-core` applies the cuts and base restrictions of unconformities for FDI, PLI and P2 foliations after the solves. An edit of extents solves nothing. The update report names column disagreements. The solved fields keep the cuts. Faults and cuts of faults are step 4 (spec 019). `regions` entries are a later spec.
-4. Fault (`specs/019-native-fault`). Built on branch `feat/019-native-fault`, after spec 020 (recipe version 3: the history gives the faults and the cuts of a fault). FDI fault frames, independent and cut faults, faulted FDI, PLI and P2 foliations, displacement query, fault edits and solved fields are in `loop-model-core`. Not built: PLI and P2 fault frames (next spec), linked faults, splays, domain faults and `regions` entries.
-5. Faulted fault: a younger fault displaces an older one.
-6. Abutting fault.
-7. Splay.
-8. Fold: fold frames and folded features. The rotation profile is supplied or
+4. Fault (`specs/019-native-fault`). Built on branch `feat/019-native-fault`, after spec 020 (recipe version 3: the history gives the faults and the cuts of a fault). FDI fault frames, independent and cut faults, faulted FDI, PLI and P2 foliations, displacement query, fault edits and solved fields are in `loop-model-core`. Not built: linked faults, splays, domain faults and `regions` entries.
+   - Mesh fault frames (`specs/021-native-mesh-fault-frames`). Built on branch `feat/021-native-mesh-fault-frames`. PLI and P2 fault frames, mixed methods, one settings check for faults and foliations, the save and load of mesh frames, and the frame build times (`specs/021-native-mesh-fault-frames/measurements.md`) are in `loop-model-core`.
+5. Faulted fault: a younger fault displaces an older one (`specs/022-native-faulted-fault`, draft).
+6. Abutting fault (`specs/023-native-abutting-fault`, draft).
+7. Splay (`specs/024-native-splay-fault`, draft).
+8. Fold: fold frames and folded features (`specs/025-native-fold`, draft). The rotation profile is supplied or
    fitted in Rust. This changes spec 011 C-004, which keeps the fit in Python.
 
 Step 3 is `specs/018-native-unconformity` (built) and step 4 is `specs/019-native-fault`.
@@ -332,11 +333,40 @@ Decision of 2026-12-09 (maintainer): step 4 solves FDI
 fault frames only. PLI and P2 fault frames are the next spec, before step 5.
 `regions` entries get a later spec.
 
-Steps 5 to 8 have no spec yet. Each one gets a number when it is written. The
-fold step does not depend on steps 5 to 7. Domain faults get their own small
-spec. Surfaces and block model export, then a Python object and a command line
-on the engine, come after these steps. `GeologicalModel` does not change in
-specs 016 and 017.
+Draft specs for the remaining steps were written on 2026-12-10. Specs 021 to
+023 were reviewed on 2026-12-10. Specs 024 to 028 are not reviewed yet:
+
+- PLI and P2 fault frames: `specs/021-native-mesh-fault-frames` (before step 5).
+- Steps 5 to 8: specs 022 to 025. The fold step does not depend on steps 5 to 7.
+- Domain faults and `regions` entries: `specs/026-native-domain-faults-regions`.
+- Surfaces and block model export: `specs/027-native-surfaces-block-model`.
+- A Python object and a command line on the engine:
+  `specs/028-engine-python-object-cli`. These come after the steps above.
+
+`GeologicalModel` does not change in specs 016 and 017.
+
+Decisions of 2026-12-10 (maintainer, review of specs 021 to 023):
+
+- The mesh frame instructions of spec 021 are generic. Spec 025 uses them
+  for PLI and P2 fold frames.
+- When the settings checks of faults and foliations are merged, the rule of
+  the foliation wins. A fault result that changes is listed and checked
+  again against Python.
+- An older fault that displaces a younger fault is an error at load and at
+  each edit. Spec 022 builds the check, because spec 020 is built. Spec 020
+  FR-015 has a note.
+- A foliation is restored through each fault of the closure of its list,
+  with a warning for a fault that its explicit list does not name. The list
+  of a faulted fault gives no warning.
+- Spec 019 FR-002 lists the differences from Python in the instructions and
+  in the evaluation. Spec 023 adds the side of the abut plane outside the
+  support of the abutted fault, if a Python run confirms the defect. If not,
+  the engine copies Python.
+- A new solve of an abutted fault, or an edit of an abut, gives the abutting
+  frame only a new abut mask, not a new solve. This changes the impact table
+  of spec 016 FR-007 (cascade into spec 016).
+- PLI and P2 fault frames are not an error after spec 021. This changes spec
+  019 FR-003 (cascade into spec 019).
 
 ## Stage sequence
 

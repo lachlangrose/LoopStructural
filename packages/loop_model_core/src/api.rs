@@ -42,6 +42,8 @@ pub struct UpdateReport {
     pub built: Vec<String>,
     /// The solve reports of the built features.
     pub reports: Vec<SolveReport>,
+    /// For each solved job, its name and its build time in seconds, in build order.
+    pub build_seconds: Vec<(String, f64)>,
     /// The events of the recipe that the update cannot build.
     pub not_built_events: Vec<String>,
     /// The features that the update did not build because a relationship blocks them.
@@ -673,8 +675,7 @@ mod engine {
                     .and_then(|&i| self.snapshot.chain.faults.get(i))
                     .ok_or_else(|| not_built(name))?;
                 for (k, frame) in fault.frame.iter().enumerate() {
-                    let field = SupportField::Grid(frame.clone());
-                    out.push(solved_field(&format!("{name}__{k}"), &field)?);
+                    out.push(solved_field(&format!("{name}__{k}"), frame)?);
                 }
             }
             Ok(out)
@@ -1008,6 +1009,7 @@ mod engine {
             let mut report = UpdateReport {
                 built: Vec::new(),
                 reports: Vec::new(),
+                build_seconds: Vec::new(),
                 not_built_events: Vec::new(),
                 blocked: Vec::new(),
                 excluded_rows: Vec::new(),
@@ -1209,6 +1211,9 @@ mod engine {
                 });
             }
             report
+                .build_seconds
+                .extend(build.iter().map(|r| (r.name.clone(), r.seconds)));
+            report
                 .reports
                 .extend(build.into_iter().map(|r| SolveReport {
                     converged: r.converged,
@@ -1286,7 +1291,7 @@ mod engine {
                     model = self.solve(model, jobs, vec![instructions.shell], report)?;
                     let feature = ModelFeature {
                         name: name.clone(),
-                        field: SupportField::Grid(model.chain.faults[index].frame[0].clone()),
+                        field: model.chain.faults[index].frame[0].clone(),
                         order: Vec::new(),
                         regions: Vec::new(),
                     };
@@ -1563,6 +1568,46 @@ mod engine {
             let pts = to_points(points, fault)?;
             let chain = &self.snapshot.chain;
             Ok(self.run(|| chain.displacement(index, &pts)))
+        }
+
+        /// Return one frame coordinate of one fault at 3n world values.
+        ///
+        /// `coordinate` is 0, 1 or 2. The checks and the errors are the same as for
+        /// `evaluate_fault_displacement`. A coordinate above 2 gives `UnknownFeature` with
+        /// the name `<fault>__<coordinate>`. A point outside the support gives NaN.
+        pub fn evaluate_fault_frame(
+            &self,
+            fault: &str,
+            coordinate: usize,
+            points: &[f64],
+        ) -> Result<Vec<f64>, ModelError> {
+            if !self.order.iter().any(|n| n == fault) || !self.is_fault(fault) {
+                return Err(ModelError::UnknownFeature {
+                    name: fault.to_string(),
+                });
+            }
+            if self.is_blocked_fault(fault) {
+                return Err(ModelError::UnsupportedEvents {
+                    events: vec![fault.to_string()],
+                });
+            }
+            let index = *self
+                .fault_indices
+                .get(fault)
+                .ok_or_else(|| not_built(fault))?;
+            if coordinate > 2 {
+                return Err(ModelError::UnknownFeature {
+                    name: format!("{fault}__{coordinate}"),
+                });
+            }
+            let pts = to_points(points, fault)?;
+            let chain = &self.snapshot.chain;
+            let n = chain.faults.len();
+            let sides = vec![crate::fault::Side::Free; n];
+            let restored = vec![false; n];
+            Ok(self.run(|| {
+                chain.frame_value_batch(index, coordinate, &pts, &sides, &restored, self.threads)
+            }))
         }
 
         /// Return the unit id for each of 3n world values.
