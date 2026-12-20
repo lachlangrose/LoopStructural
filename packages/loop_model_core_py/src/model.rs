@@ -4,10 +4,12 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
+use ::loop_model_core::data::VectorType;
+use ::loop_model_core::orientation;
 use ::loop_model_core::report_json;
 use ::loop_model_core::{
-    BlockModelRequest, Isovalues, LoadOptions, Model, ModelError, ProgressEvent, RawTable,
-    SkipReason, Skipped, Stage, SurfaceResult, UpdateControl, edit_json,
+    BlockModelRequest, DataTarget, Isovalues, LoadOptions, Model, ModelError, ProgressEvent,
+    RawTable, SkipReason, Skipped, Stage, SurfaceResult, UpdateControl, edit_json,
 };
 use loop_io_core::{Association, DataArray, Values};
 use numpy::{Element, PyArray1, PyArrayMethods};
@@ -546,6 +548,73 @@ impl PyModel {
                 m.save(path)
             }
         })
+    }
+
+    /// Import strike, dip, polarity and old vector columns of a table (FR-017).
+    #[staticmethod]
+    #[pyo3(signature = (table, *, vector_type="gradient"))]
+    fn import_orientations<'py>(
+        py: Python<'py>,
+        table: &Bound<'py, PyAny>,
+        vector_type: &str,
+    ) -> PyResult<Bound<'py, PyDict>> {
+        let raw = values::to_raw_table(py, table)?;
+        let kind = VectorType::parse(vector_type).ok_or_else(|| {
+            PyValueError::new_err(format!(
+                "vector_type must be normal, gradient or tangent, not '{vector_type}'"
+            ))
+        })?;
+        let report = orientation::import_orientations(&raw, kind, "imported table")
+            .map_err(|e| to_py(&e))?;
+        values::from_raw_table(py, &report.table)
+    }
+
+    /// Export a table of the model with strike and dip (FR-020).
+    #[pyo3(signature = (*, feature=None, unit=None))]
+    fn export_orientations<'py>(
+        &self,
+        py: Python<'py>,
+        feature: Option<String>,
+        unit: Option<String>,
+    ) -> PyResult<Bound<'py, PyDict>> {
+        let (target, text) = match (feature, unit) {
+            (Some(_), Some(_)) => {
+                return Err(PyValueError::new_err("give feature or unit, not both"));
+            }
+            (Some(name), None) => {
+                let text = format!("the feature {name}");
+                (DataTarget::Feature(name), text)
+            }
+            (None, Some(name)) => {
+                let text = format!("the unit {name}");
+                (DataTarget::Unit(name), text)
+            }
+            (None, None) => (DataTarget::Model, "the model".to_string()),
+        };
+        let exported = self.call(py, |m| {
+            let table = m
+                .definition()
+                .raw_data(&target)
+                .ok_or_else(|| ModelError::Recipe {
+                    path: "export_orientations".into(),
+                    reason: format!("the model has no data table for {text}"),
+                })?;
+            orientation::export_orientations(table, &format!("{text} table"))
+        })?;
+        if exported.tangent_rows > 0 {
+            let warnings = py.import("warnings")?;
+            warnings.call_method1(
+                "warn",
+                (
+                    format!(
+                        "{} tangent rows have no strike and dip",
+                        exported.tangent_rows
+                    ),
+                    py.get_type::<pyo3::exceptions::PyUserWarning>(),
+                ),
+            )?;
+        }
+        values::from_raw_table(py, &exported.table)
     }
 
     /// The recipe of the model. Each read gives a new copy.

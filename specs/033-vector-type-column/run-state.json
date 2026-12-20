@@ -25,7 +25,16 @@
     },
     {
       "wave": 4,
-      "base": "3a47b0eb"
+      "base": "3a47b0eb",
+      "commit": "2af5a3ae",
+      "review": "pass",
+      "tasks": [
+        "T007"
+      ]
+    },
+    {
+      "wave": 5,
+      "base": "2af5a3ae"
     }
   ],
   "runs": {
@@ -93,11 +102,39 @@
       {
         "model": "sonnet",
         "result": "blocked: test_v3.rs not in Files (moved to wave 5)"
+      },
+      {
+        "model": "sonnet",
+        "result": "pass (with src/test_v3.rs added)"
+      }
+    ],
+    "T009": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T013": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T011": [
+      {
+        "model": "sonnet",
+        "result": "pass (blocked on the SC-001 polarity column; measure changed by managing-session decision)"
+      }
+    ],
+    "T012-fix": [
+      {
+        "model": "sonnet",
+        "result": "pass (blocked_recipe rows by header)"
       }
     ]
   },
   "findings": {
-    "found": 7,
+    "found": 9,
     "rejected": 0,
     "dropped": 2,
     "fixed": 1,
@@ -106,7 +143,9 @@
       "W2: test_sc005 _equal treats NaN and None as different (risk for text columns outside the setter columns)",
       "W2: data.rs prepare_data_polarity_is_all_one passes on the base code (regression guard only)",
       "W3: no Rust test of an old column in a unit or feature table (check_tables loop); T019 adds the edit test",
-      "W3: orientation test export_gives_angles_only_for_a_long_normal checks only the dips"
+      "W3: orientation test export_gives_angles_only_for_a_long_normal checks only the dips",
+      "W4: strike_dip_from_vector can give strike -0.0 (writes \"-0.0\")",
+      "W4: orientation.rs keeps a private copy of the MISSING token list of data.rs"
     ]
   }
 }

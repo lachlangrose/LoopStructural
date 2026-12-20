@@ -28,6 +28,7 @@ from .loop_model_core import (
     RecipeVersionError,
     UnknownFeatureError,
     UnsupportedEventsError,
+    _check_table_columns,
     _cli_main,
     _engine_error_for_test,
     _panic_for_test,

@@ -172,7 +172,7 @@
     columns. `import_file`/`export_file`: `data::read_csv`, `save::write_csv` to
     `<output>.tmp-<pid>`, then rename. Note texts in plan D3 (only when n > 0).
 
-- [ ] T008 [P] [Found] [M] Change the test tables in engine source modules to the new columns (D9; FR-015).
+- [x] T008 [P] [Found] [M] Change the test tables in engine source modules to the new columns (D9; FR-015).
   - Files: `packages/loop_model_core/src/history/resolve.rs`, `packages/loop_model_core/src/instructions/fold.rs`, `packages/loop_model_core/src/instructions/fault.rs`, `packages/loop_model_core/src/observations.rs`, `packages/loop_model_core/src/test_v3.rs`
   - Needs: T004, T007
   - Wave: 5
@@ -191,7 +191,7 @@
     imports their tables with `orientation::import_orientations` (inline) and
     `orientation::import_file` (CSV, written to a temporary folder).
 
-- [ ] T009 [P] [Found] [M] Add the Python bindings `Model.import_orientations`, `Model.export_orientations` and `_check_table_columns` (D6; FR-012, FR-013, FR-017, FR-020; OP5).
+- [x] T009 [P] [Found] [M] Add the Python bindings `Model.import_orientations`, `Model.export_orientations` and `_check_table_columns` (D6; FR-012, FR-013, FR-017, FR-020; OP5).
   - Files: `packages/loop_model_core_py/src/model.rs`, `packages/loop_model_core_py/src/values.rs`, `packages/loop_model_core_py/src/lib.rs`, `packages/loop_model_core_py/python/loop_model_core/loop_model_core.pyi`, `packages/loop_model_core_py/python/loop_model_core/__init__.py`
   - Needs: T007
   - Wave: 5
@@ -233,7 +233,7 @@
     inline source gives `<feature name>_data.csv`; a group (R8) row with only a tangent is
     kept as an orientation row; the output has no `nx..tz`, `strike`, `dip`, `polarity`.
 
-- [ ] T011 [US3] [M] Convert the vector columns in the version 2 converter (D4; FR-008 to FR-010).
+- [x] T011 [US3] [M] Convert the vector columns in the version 2 converter (D4; FR-008 to FR-010).
   - Files: `packages/loop_model_core/src/convert.rs`
   - Needs: T007, T010
   - Wave: 5
@@ -272,7 +272,7 @@
     export --vector-type normal`, `--orientations import --accept-differences`. A bad
     polarity value -> exit 2 with `error:`.
 
-- [ ] T013 [US5] [M] Add `--orientations` and `--vector-type` to `loop-model convert` (D5; FR-017, FR-020; OP6).
+- [x] T013 [US5] [M] Add `--orientations` and `--vector-type` to `loop-model convert` (D5; FR-017, FR-020; OP6).
   - Files: `packages/loop_model_cli/src/args.rs`, `packages/loop_model_cli/src/convert.rs`, `packages/loop_model_cli/src/lib.rs`, `packages/loop_model_cli/README.md`
   - Needs: T007, T012
   - Wave: 5
