@@ -67,6 +67,25 @@ impl serde::de::Visitor<'_> for CellVisitor {
     fn visit_string<E>(self, v: String) -> Result<CellValue, E> {
         Ok(CellValue::Text(v))
     }
+
+    // Bytes that are valid UTF-8 are a text. Other bytes are an error.
+    // The old untagged enum did the same through the String visitor.
+    fn visit_bytes<E: serde::de::Error>(self, v: &[u8]) -> Result<CellValue, E> {
+        match std::str::from_utf8(v) {
+            Ok(text) => Ok(CellValue::Text(text.to_owned())),
+            Err(_) => Err(E::invalid_value(serde::de::Unexpected::Bytes(v), &self)),
+        }
+    }
+
+    fn visit_byte_buf<E: serde::de::Error>(self, v: Vec<u8>) -> Result<CellValue, E> {
+        match String::from_utf8(v) {
+            Ok(text) => Ok(CellValue::Text(text)),
+            Err(e) => Err(E::invalid_value(
+                serde::de::Unexpected::Bytes(e.as_bytes()),
+                &self,
+            )),
+        }
+    }
 }
 
 impl<'de> Deserialize<'de> for CellValue {
@@ -1248,6 +1267,15 @@ mod cell_equivalence {
         for text in yaml_only {
             yaml_text(text);
         }
+        // A deserializer that calls `visit_bytes`: UTF-8 bytes are a text, other bytes are an error.
+        for bytes in [&b"abc"[..], b"", b"\xff", b"a\xc3"] {
+            use serde::de::value::{BytesDeserializer, Error};
+            check(
+                &format!("bytes {bytes:?}"),
+                OldCell::deserialize(BytesDeserializer::<Error>::new(bytes)),
+                CellValue::deserialize(BytesDeserializer::<Error>::new(bytes)),
+            );
+        }
         // The cases of the list must also hold in a sequence, as a row of a frame.
         json_text("[1]");
         let row = "[null, true, 1, 1.5, \"x\", 9223372036854775808]";
@@ -1279,13 +1307,16 @@ mod cell_equivalence {
     /// Counts of what the walk found.
     #[derive(Default)]
     struct Counts {
-        leaves: usize,
+        /// The canonical texts of the leaves that were compared. Each distinct leaf is compared once.
+        seen: std::collections::HashSet<String>,
         frames: usize,
         frame_cells: usize,
     }
 
     fn check_json_leaf(file: &Path, leaf: &serde_json::Value, counts: &mut Counts) {
-        counts.leaves += 1;
+        if !counts.seen.insert(format!("json {leaf}")) {
+            return;
+        }
         let what = format!("{} json leaf {leaf}", file.display());
         check(
             &what,
@@ -1374,7 +1405,10 @@ mod cell_equivalence {
             }
             Value::Tagged(tagged) => walk_yaml(file, &tagged.value, counts),
             leaf => {
-                counts.leaves += 1;
+                let key = serde_yaml_ng::to_string(leaf).expect("yaml text");
+                if !counts.seen.insert(format!("yaml {key}")) {
+                    return;
+                }
                 check(
                     &format!("{} yaml leaf {leaf:?}", file.display()),
                     serde_yaml_ng::from_value::<OldCell>(leaf.clone()),
@@ -1406,14 +1440,18 @@ mod cell_equivalence {
             }
         }
         println!(
-            "files {} parsed {parsed} leaves {} frames {} frame cells {}",
+            "files {} parsed {parsed} distinct leaves {} frames {} frame cells {}",
             files.len(),
-            counts.leaves,
+            counts.seen.len(),
             counts.frames,
             counts.frame_cells
         );
         assert!(parsed >= MIN_FILES, "files parsed: {parsed}");
-        assert!(counts.leaves >= MIN_LEAVES, "leaves: {}", counts.leaves);
+        assert!(
+            counts.seen.len() >= MIN_LEAVES,
+            "leaves: {}",
+            counts.seen.len()
+        );
         assert!(
             counts.frame_cells >= MIN_FRAME_CELLS,
             "cells: {}",
@@ -1421,7 +1459,9 @@ mod cell_equivalence {
         );
     }
 
-    const MIN_FILES: usize = 213;
-    const MIN_LEAVES: usize = 6_156_939;
-    const MIN_FRAME_CELLS: usize = 4_635;
+    // These minimums are about half of the counts now (213 files, 79,404 distinct leaves,
+    // 4,635 frame cells). They only guard against an empty walk. A fixture can be added or removed.
+    const MIN_FILES: usize = 100;
+    const MIN_LEAVES: usize = 39_000;
+    const MIN_FRAME_CELLS: usize = 2_300;
 }

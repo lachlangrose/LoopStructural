@@ -7,7 +7,7 @@
 | Baseline median (old layout) | 7.742539084 s |
 | Baseline commit | 38964e80bd769c68d06acacb5323434dc4bd953a |
 | New median (new layout) | 1.735719625 s |
-| New commit | 96c3b40b + data.rs reader fix (commit follows) |
+| New commit | b4c36104 (the run used the uncommitted tree of this commit; its non-test code is the same) |
 | Ratio new/baseline | 0.224 |
 | Limit | 1.10 at most |
 | Result | **PASS** |
@@ -24,6 +24,7 @@ Notes:
 - No other cargo, rustc or pytest process ran before the run or just after it.
 - The old layout was not timed again by this task. The baseline comes from `benchmarks/vector_columns/baseline.json`.
 - The reader fix (`packages/loop_model_core/src/data.rs`) also makes the old layout faster, because the old and new layouts share the reader. The ratio is against the recorded base baseline (7.742539084 s), as SC-003 defines it. A back-to-back run of the base code today gave 7.84 s for the old layout.
+- The like-for-like ratio (the old layout with the new reader) is not measured: the engine now rejects the old columns. So the ratio 0.224 shows the speed-up of the shared reader. It does not show the cost of the new layout alone.
 
 ## First run (before the reader fix)
 

@@ -76,7 +76,13 @@
       "base": "96c3b40b",
       "tasks": [
         "T025"
-      ]
+      ],
+      "commit": "b4c36104",
+      "review": "pass"
+    },
+    {
+      "wave": 9,
+      "base": null
     }
   ],
   "runs": {
@@ -271,13 +277,19 @@
         "model": "sonnet",
         "result": "pass"
       }
+    ],
+    "W8-fix": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
     ]
   },
   "findings": {
-    "found": 14,
+    "found": 18,
     "rejected": 0,
     "dropped": 2,
-    "fixed": 2,
+    "fixed": 6,
     "open_minor": [
       "W1: vector_columns.rs does not assert that it found 36 cases (compare mode still reports missing keys)",
       "W2: test_sc005 _equal treats NaN and None as different (risk for text columns outside the setter columns)",
