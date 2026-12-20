@@ -10,7 +10,7 @@ from pathlib import Path
 import pytest
 
 REPO = Path(__file__).resolve().parents[2]
-EXAMPLES = sorted((REPO / "examples").glob("*/plot_*.py"))
+EXAMPLES = sorted((REPO / "examples").glob("v[12]/*/plot_*.py"))
 
 
 def run_example(

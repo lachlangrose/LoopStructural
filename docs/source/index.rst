@@ -133,6 +133,7 @@ constraints.
 
    getting_started/index
    _auto_examples/index
+   _auto_examples_v2/index
    user_guide/index
    API
 

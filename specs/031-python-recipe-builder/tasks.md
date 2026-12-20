@@ -97,7 +97,7 @@
 
 ## Phase 2: Foundation
 
-- [ ] T004 [P] [Found] [M] Write the table module `_builder_table.py` (D7, FR-001, FR-005, FR-006).
+- [x] T004 [P] [Found] [M] Write the table module `_builder_table.py` (D7, FR-001, FR-005, FR-006).
   - Files: `packages/loop_model_core_py/python/loop_model_core/_builder_table.py`
   - Needs: T001
   - Wave: 2
@@ -120,7 +120,7 @@
     column; `feature_name` cell empty; add `unit`, `kind` columns only when a group exists).
     `inline`: NaN or None -> None; numpy numbers -> Python numbers; no rounding (SC-004).
 
-- [ ] T005 [P] [Found] [M] Write the golden compare helper `builder_golden.py` (D14, SC-001).
+- [x] T005 [P] [Found] [M] Write the golden compare helper `builder_golden.py` (D14, SC-001).
   - Files: `tests/native/builder_golden.py`
   - Needs: T001
   - Wave: 2
@@ -141,7 +141,7 @@
     (`UnknownFeatureError`) is skipped and named in a note. Return the failed measures as
     text. Numpy docstring and type hints.
 
-- [ ] T006 [P] [Found] [S] Point the golden example paths to `examples/v1/` (D10).
+- [x] T006 [P] [Found] [S] Point the golden example paths to `examples/v1/` (D10).
   - Files: `tests/model_golden/cases.py`, `tests/model_golden/test_cases.py`
   - Needs: T002
   - Wave: 2
@@ -151,7 +151,7 @@
     (`"examples/1_basic/plot_2_surface_modelling.py"` and the others) becomes
     `"examples/v1/..."`. Do not change any `reference.json` (its `source` is history).
 
-- [ ] T007 [P] [Found] [S] Make the example gallery test find `examples/v1` and `examples/v2` (SC-002, D10).
+- [x] T007 [P] [Found] [S] Make the example gallery test find `examples/v1` and `examples/v2` (SC-002, D10).
   - Files: `tests/examples/test_example_gallery.py`
   - Needs: T002
   - Wave: 2
@@ -162,7 +162,7 @@
     `EXAMPLES = sorted((REPO / "examples").glob("v[12]/*/plot_*.py"))`. The ids stay
     `str(p.relative_to(REPO / "examples"))` (for example `v1/1_basic/plot_2_surface_modelling.py`).
 
-- [ ] T008 [P] [Found] [S] Point the benchmark text to `examples/v1/` (D10).
+- [x] T008 [P] [Found] [S] Point the benchmark text to `examples/v1/` (D10).
   - Files: `benchmarks/native_build/timing.py`, `benchmarks/native_folds/timing.py`
   - Needs: T002
   - Wave: 2
@@ -176,7 +176,7 @@
 
 ## Phase 3: User story 1, build a faulted model with method calls (priority P1)
 
-- [ ] T009 [P] [US1] [M] Tests with no solve for story 1 (FR-001, FR-002, FR-004 to FR-008, FR-011, FR-012, FR-018, FR-020, edge cases, D15).
+- [x] T009 [P] [US1] [M] Tests with no solve for story 1 (FR-001, FR-002, FR-004 to FR-008, FR-011, FR-012, FR-018, FR-020, edge cases, D15).
   - Files: `tests/native/test_recipe_builder.py`
   - Needs: T001
   - Wave: 2
@@ -382,7 +382,7 @@
 
 ## Phase 6: User story 3, compare v1 and v2 examples (priority P1)
 
-- [ ] T020 [P] [US3] [S] Keep the v1 gallery folder and add the v2 gallery (FR-019, SC-007, D12).
+- [x] T020 [P] [US3] [S] Keep the v1 gallery folder and add the v2 gallery (FR-019, SC-007, D12).
   - Files: `docs/source/conf.py`, `docs/source/index.rst`
   - Needs: T002
   - Wave: 2
@@ -395,7 +395,7 @@
     The page `_auto_examples/1_basic/plot_2_surface_modelling.html` and the label
     `sphx_glr__auto_examples_2_fold_plot_3_p2_fold.py` must not change.
 
-- [ ] T021 [P] [US3] [M] Write the v2 gallery READMEs with the list of examples with no twin (FR-016, FR-017, D11).
+- [x] T021 [P] [US3] [M] Write the v2 gallery READMEs with the list of examples with no twin (FR-016, FR-017, D11).
   - Files: `examples/v2/README.rst`, `examples/v2/1_basic/README.rst`, `examples/v2/2_fold/README.rst`, `examples/v2/3_fault/README.rst`, `examples/v2/4_advanced/README.rst`
   - Needs: T002
   - Wave: 2

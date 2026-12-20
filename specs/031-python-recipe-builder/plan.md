@@ -42,8 +42,17 @@ All open points take their default (managing session, 2026-12-20, on the
 user's standing instruction to take the recommended answer). OP4 and OP6
 are also written into spec.md (scenario 7 and SC-001).
 
+Build notes (orchestrator, 2026-12-20):
 
-(empty)
+- D6: `FaultSettings` in `recipe.rs` also has `w1`, `w2` and `w3` (31 keys). The
+  `_FAULT_SETTINGS` set copies all serde names of `recipe.rs`, so it has these keys too.
+- D14: the reference ids use -1 for "no unit". `compare_to_reference` follows the Rust
+  golden tests (`golden_fold.rs` `reference_ids`, `golden_surfaces.rs`): a reference -1
+  agrees with the engine basement id or with the id of the top unit of the youngest group.
+  A reference id that is not -1 and not a unit id of the history is not compared.
+- D13: `model-golden.yml` already had a shard 5 (basic_7 round trips), so the builder
+  shard is shard 6. The documentation job installs `pytest` before the `docs_built` step,
+  because the `docs` extra has no `pytest`.
 
 ## Summary
 

@@ -75,7 +75,7 @@ class StageList:
     cases: Tuple[str, ...]
 
 
-_EXAMPLES = "examples/"
+_EXAMPLES = "examples/v1/"
 # Function name prefix -> example that the function copies.
 _SOURCES: Dict[str, str] = {
     "basic_2_": "1_basic/plot_2_surface_modelling.py",

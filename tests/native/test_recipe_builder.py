@@ -2,6 +2,10 @@
 
 from __future__ import annotations
 
+import copy
+import math
+import warnings
+
 import pytest
 
 # The tests need the engine package; without it they skip (SC-010).
@@ -46,3 +50,928 @@ def test_package_exports() -> None:
     for name in ("RecipeBuilder", "FeatureHandle"):
         assert name in lm.__all__, name
         assert hasattr(lm, name), name
+
+
+# The key lists below are copied from the serde names of `ScalarSettings` and
+# `FaultSettings` in `packages/loop_model_core/src/recipe.rs`.
+SCALAR_KEYS = {
+    "buffer",
+    "cgw",
+    "cpw",
+    "gpw",
+    "interpolatortype",
+    "ipw",
+    "nelements",
+    "npw",
+    "position_tolerance",
+    "regularisation",
+    "solver",
+    "solver_kwargs",
+    "tol",
+    "tpw",
+}
+FAULT_KEYS = {
+    "buffer",
+    "cpw",
+    "fault_bounding_box_buffer",
+    "fault_buffer",
+    "fault_center",
+    "fault_dip",
+    "fault_dip_anisotropy",
+    "fault_normal_vector",
+    "fault_pitch",
+    "fault_slip_vector",
+    "fault_trace_anisotropy",
+    "force_mesh_geometry",
+    "gpw",
+    "intermediate_axis",
+    "interpolatortype",
+    "ipw",
+    "major_axis",
+    "minor_axis",
+    "nelements",
+    "npw",
+    "orthogonal_sample_rule",
+    "points",
+    "position_tolerance",
+    "regularisation",
+    "solver",
+    "solver_kwargs",
+    "step",
+    "tol",
+    "tpw",
+    "w1",
+    "w2",
+    "w3",
+}
+SCHEMA = "LoopStructural.GeologicalModelRecipe"
+ORIGIN = (0.0, 0.0, 0.0)
+MAXIMUM = (1000.0, 1000.0, 500.0)
+NAN = float("nan")
+
+
+def _table() -> dict[str, list[object]]:
+    """Make a small model table with a fresh copy of each list.
+
+    Returns
+    -------
+    dict[str, list[object]]
+        The columns X, Y, Z, feature_name, val, nx, ny and nz. The feature
+        ``strati`` has three value rows and one orientation row. The feature
+        ``fault`` has two value rows and one orientation row.
+    """
+    nan = NAN
+    rows = [
+        (100.0, 100.0, 100.0, "strati", 0.0, nan, nan, nan),
+        (500.0, 500.0, 100.0, "strati", 0.0, nan, nan, nan),
+        (900.0, 900.0, 100.0, "strati", 0.0, nan, nan, nan),
+        (500.0, 500.0, 150.0, "strati", nan, 0.0, 0.0, 1.0),
+        (500.0, 100.0, 200.0, "fault", 0.0, nan, nan, nan),
+        (500.0, 900.0, 300.0, "fault", 0.0, nan, nan, nan),
+        (500.0, 500.0, 250.0, "fault", nan, 1.0, 0.0, 0.0),
+    ]
+    names = ["X", "Y", "Z", "feature_name", "val", "nx", "ny", "nz"]
+    return {name: [row[i] for row in rows] for i, name in enumerate(names)}
+
+
+def _own(count: int = 2) -> dict[str, list[object]]:
+    """Make a table of own rows (no ``feature_name`` column)."""
+    return {
+        "X": [float(100 * i) for i in range(count)],
+        "Y": [10.0] * count,
+        "Z": [20.0] * count,
+        "val": [0.0] * count,
+    }
+
+
+def _builder(**kwargs: object) -> lm.RecipeBuilder:
+    """Make a builder of the standard box."""
+    return lm.RecipeBuilder(ORIGIN, MAXIMUM, **kwargs)
+
+
+def _feature(recipe: dict, name: str) -> dict:
+    """Return the feature entry of a recipe with a name."""
+    found = [f for f in recipe["model"].get("features", []) if f["name"] == name]
+    assert len(found) == 1, name
+    return found[0]
+
+
+def _rows(recipe: dict) -> list[dict]:
+    """Return the rows of the inline table of a recipe as dictionaries."""
+    frame = recipe["model"]["data_source"]["dataframe"]
+    return [dict(zip(frame["columns"], row)) for row in frame["data"]]
+
+
+def _events(recipe: dict) -> list[tuple[str, str]]:
+    """Return (kind, name) of each history event."""
+    return [(e["kind"], e.get("name") or e.get("feature")) for e in recipe["model"]["history"]]
+
+
+def _is_empty(value: object) -> bool:
+    """Check that a cell is empty (None or NaN)."""
+    return value is None or (isinstance(value, float) and math.isnan(value))
+
+
+# --- FR-001: box and table ----------------------------------------------------
+
+
+def test_box_only_gives_a_recipe_with_no_data_and_no_feature() -> None:
+    """Check the recipe of a builder with a box only."""
+    recipe = _builder().to_dict()
+    assert recipe["schema"] == SCHEMA
+    assert recipe["version"] == 3
+    model = recipe["model"]
+    assert model["bounding_box"]["origin"] == [0.0, 0.0, 0.0]
+    assert model["bounding_box"]["maximum"] == [1000.0, 1000.0, 500.0]
+    assert model["history"] == []
+    assert "data_source" not in model
+    assert "features" not in model
+    assert set(model["bounding_box"]) == {"origin", "maximum", "nsteps"}
+
+
+def test_box_with_table_gives_an_inline_data_source() -> None:
+    """Check that the model table goes into an inline data source."""
+    recipe = _builder(data=_table()).to_dict()
+    source = recipe["model"]["data_source"]
+    assert source["kind"] == "inline"
+    frame = source["dataframe"]
+    assert {"X", "Y", "Z", "feature_name", "val", "nx", "ny", "nz"} <= set(frame["columns"])
+    assert len(frame["data"]) == 7
+    assert _rows(recipe)[0]["X"] == 100.0
+
+
+def test_nsteps_default_follows_the_v1_rule() -> None:
+    """Check the default nsteps of the box (0, 0, 0)-(1000, 1000, 500)."""
+    recipe = _builder().to_dict()
+    assert recipe["model"]["bounding_box"]["nsteps"] == [28, 28, 14]
+
+
+def test_nsteps_argument_is_kept_and_local_keys_only_when_given() -> None:
+    """Check nsteps, local_origin and local_rotation (FR-018)."""
+    plain = _builder(nsteps=(10, 11, 12)).to_dict()["model"]["bounding_box"]
+    assert plain["nsteps"] == [10, 11, 12]
+    assert "local_origin" not in plain
+    assert "local_rotation" not in plain
+    rotation = [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]]
+    local = _builder(local_origin=(1.0, 2.0, 3.0), local_rotation=rotation)
+    box = local.to_dict()["model"]["bounding_box"]
+    assert box["local_origin"] == [1.0, 2.0, 3.0]
+    assert box["local_rotation"] == rotation
+
+
+@pytest.mark.parametrize("nsteps", [(1, 10, 10), (10, 10, 0)])
+def test_nsteps_item_below_two_gives_value_error(nsteps: tuple) -> None:
+    """Check that an nsteps item below 2 is refused."""
+    with pytest.raises(ValueError, match="nsteps"):
+        _builder(nsteps=nsteps)
+
+
+@pytest.mark.parametrize("origin", [(0.0, 0.0), "abc", 5])
+def test_box_origin_of_wrong_shape_is_refused(origin: object) -> None:
+    """Check that an origin that is not 3 numbers is refused."""
+    with pytest.raises((TypeError, ValueError), match="origin"):
+        lm.RecipeBuilder(origin, MAXIMUM)
+
+
+# --- FR-002, FR-003, FR-018: arguments and keys ------------------------------
+
+
+def test_required_arguments_only_give_entries_with_no_settings_key() -> None:
+    """Check that a call with the required arguments adds no settings key."""
+    b = _builder()
+    b.add_foliation("strati")
+    b.add_fault("fault", 25.0)
+    recipe = b.to_dict()
+    strati = _feature(recipe, "strati")
+    assert strati["kind"] == "foliation"
+    assert "settings" not in strati
+    fault = _feature(recipe, "fault")
+    assert fault["kind"] == "fault"
+    assert fault["displacement"] == 25.0
+    assert "settings" not in fault
+    assert "profile" not in fault
+    assert "faults" not in fault
+
+
+def test_foliation_named_arguments_go_to_their_keys() -> None:
+    """Check the keys of the named arguments of add_foliation."""
+    b = _builder()
+    b.add_foliation("fault0", data=_own())
+    b.add_foliation(
+        "strati",
+        data=_own(),
+        interpolatortype="PLI",
+        nelements=5000.0,
+        tol=1e-3,
+        faults=["fault0"],
+        regularisation=2.0,
+        cpw=0.5,
+    )
+    entry = _feature(b.to_dict(), "strati")
+    assert entry["settings"] == {
+        "interpolatortype": "PLI",
+        "nelements": 5000.0,
+        "tol": 1e-3,
+        "regularisation": 2.0,
+        "cpw": 0.5,
+    }
+    assert entry["faults"] == ["fault0"]
+
+
+def test_fault_named_arguments_go_to_their_keys() -> None:
+    """Check the keys of the named arguments of add_fault (table D6)."""
+    b = _builder()
+    other = b.add_fault("other", 1.0)
+    b.add_fault("splay_parent", 1.0)
+    b.add_fault(
+        "fault",
+        30.0,
+        interpolatortype="FDI",
+        nelements=2000.0,
+        tol=1e-4,
+        fault_slip_vector=[1.0, 0.0, 0.0],
+        fault_normal_vector=[0.0, 1.0, 0.0],
+        fault_center=[500.0, 500.0, 250.0],
+        major_axis=800.0,
+        minor_axis=400.0,
+        intermediate_axis=300.0,
+        faults=[other],
+        force_mesh_geometry=True,
+        points=False,
+        fault_buffer=0.3,
+        fault_trace_anisotropy=2.0,
+        fault_dip=60.0,
+        fault_dip_anisotropy=1.5,
+        fault_pitch=90.0,
+        splay="splay_parent",
+        steps=4,
+        regularisation=1.5,
+    )
+    entry = _feature(b.to_dict(), "fault")
+    assert entry["displacement"] == 30.0
+    assert entry["settings"] == {
+        "interpolatortype": "FDI",
+        "nelements": 2000.0,
+        "tol": 1e-4,
+        "fault_slip_vector": [1.0, 0.0, 0.0],
+        "fault_normal_vector": [0.0, 1.0, 0.0],
+        "fault_center": [500.0, 500.0, 250.0],
+        "major_axis": 800.0,
+        "minor_axis": 400.0,
+        "intermediate_axis": 300.0,
+        "force_mesh_geometry": True,
+        "points": False,
+        "fault_buffer": 0.3,
+        "fault_trace_anisotropy": 2.0,
+        "fault_dip": 60.0,
+        "fault_dip_anisotropy": 1.5,
+        "fault_pitch": 90.0,
+        "regularisation": 1.5,
+    }
+    assert entry["faults"] == ["other"]
+    assert entry["splays"] == ["splay_parent"]
+    assert entry["steps"] == 4
+
+
+@pytest.mark.parametrize(
+    ("faultfunction", "profile"),
+    [
+        ("BaseFault", {"type": "BaseFault"}),
+        ("BaseFault3D", {"type": "BaseFault3D"}),
+        (
+            {
+                "type": "displacement",
+                "gx": [0.0, 1.0],
+                "gy": [0.0, 1.0],
+                "gz": [0.0, 1.0],
+                "scale": 2.0,
+            },
+            {
+                "type": "displacement",
+                "gx": [0.0, 1.0],
+                "gy": [0.0, 1.0],
+                "gz": [0.0, 1.0],
+                "scale": 2.0,
+            },
+        ),
+    ],
+)
+def test_faultfunction_goes_to_the_profile_key(faultfunction: object, profile: dict) -> None:
+    """Check that faultfunction gives the profile key."""
+    b = _builder()
+    b.add_fault("fault", 10.0, faultfunction=faultfunction)
+    assert _feature(b.to_dict(), "fault")["profile"] == profile
+
+
+def test_unknown_settings_key_for_the_kind_gives_type_error() -> None:
+    """Check that a key outside the settings set of the kind is refused."""
+    with pytest.raises(TypeError, match="add_foliation.*fault_dip"):
+        _builder().add_foliation("strati", fault_dip=3.0)
+
+
+def test_interpolatortype_outside_the_eight_types_gives_value_error() -> None:
+    """Check that a bad interpolator type is refused."""
+    with pytest.raises(ValueError, match="interpolatortype"):
+        _builder().add_foliation("strati", interpolatortype="XYZ")
+
+
+def test_automatic_faults_are_the_later_faults_youngest_first() -> None:
+    """Check the faults of a foliation that has no faults argument (OP2)."""
+    b = _builder()
+    b.add_foliation("early")
+    b.add_fault("f1", 1.0)
+    b.add_fault("f2", 1.0)
+    b.add_foliation("late")
+    recipe = b.to_dict()
+    assert _feature(recipe, "early")["faults"] == ["f2", "f1"]
+    assert "faults" not in _feature(recipe, "late")
+
+
+# --- FR-020: handles ---------------------------------------------------------
+
+
+def test_methods_return_handles_with_name_and_kind() -> None:
+    """Check the handle of each method of story 1."""
+    b = _builder()
+    s = b.add_foliation("strati")
+    f = b.add_fault("fault", 1.0)
+    assert isinstance(s, lm.FeatureHandle)
+    assert (s.name, s.kind) == ("strati", "foliation")
+    assert (f.name, f.kind) == ("fault", "fault")
+    assert str(s) == "strati"
+    assert repr(s) == "FeatureHandle('strati', kind='foliation')"
+    assert s == lm.FeatureHandle("strati", "foliation")
+    assert s != f
+    assert hash(s) == hash(lm.FeatureHandle("strati", "foliation"))
+
+
+def test_name_and_handle_give_equal_recipes() -> None:
+    """Check scenario 8: a name and a handle give the same recipe."""
+
+    def make(use_handle: bool) -> dict:
+        b = _builder(data=_table())
+        f = b.add_fault("fault", 5.0)
+        b.add_foliation("strati", faults=[f if use_handle else "fault"])
+        return b.to_dict()
+
+    assert make(True) == make(False)
+
+
+def test_wrong_type_for_a_feature_reference_gives_type_error() -> None:
+    """Check that a reference that is no str or handle is refused."""
+    with pytest.raises(TypeError, match="faults"):
+        _builder().add_foliation("strati", faults=[1])
+
+
+# --- FR-004: history order ---------------------------------------------------
+
+
+def test_history_follows_the_call_order_of_faults_and_foliations() -> None:
+    """Check that faults add events and plain foliations add none."""
+    b = _builder(data=_table())
+    b.add_foliation("strati")
+    b.add_fault("f1", 1.0)
+    b.add_fault("f2", 1.0)
+    assert _events(b.to_dict()) == [("fault", "f1"), ("fault", "f2")]
+
+
+def test_units_history_order_and_unconformity_positions() -> None:
+    """Check the order of a mixed call list and the erode and onlap events (D5)."""
+    b = _builder()
+    lower = b.add_foliation(
+        "lower",
+        units=[{"name": "L1", "thickness": 10.0}, {"name": "L2", "thickness": 10.0}],
+    )
+    b.add_fault("f", 20.0)
+    upper = b.add_foliation("upper", units=[{"name": "U1", "thickness": 10.0}, "U2"])
+    erode = b.add_unconformity(lower, 5.0)
+    onlap = b.add_onlap_unconformity(upper, 15.0)
+    assert erode.kind == "unconformity"
+    assert onlap.kind == "unconformity"
+    recipe = b.to_dict()
+    assert _events(recipe) == [
+        ("unconformity", "lower_unconformity"),
+        ("unit", "L1"),
+        ("unit", "L2"),
+        ("fault", "f"),
+        ("unit", "U1"),
+        ("unit", "U2"),
+        ("unconformity", "upper_onlap"),
+    ]
+    history = recipe["model"]["history"]
+    assert history[0]["type"] == "erode"
+    assert history[-1]["type"] == "onlap"
+    assert history[1]["group"]["name"] == "lower"
+    assert history[4]["group"]["name"] == "upper"
+    assert "group" not in history[2]
+    # The erode cuts L1 at the value 5: the group base is 5 and L1 is 5 thick.
+    assert history[1]["group"]["base_value"] == 5.0
+    assert history[1]["thickness"] == 5.0
+    # The onlap at 15 cuts U2 at 5 above its base 10.
+    assert history[5]["thickness"] == 5.0
+
+
+def test_units_group_gives_no_feature_entry_and_keeps_settings_in_the_group() -> None:
+    """Check that a foliation with units has its settings in the group block."""
+    b = _builder()
+    b.add_foliation("strati", units=["A", "B"], interpolatortype="PLI", base_value=2.0)
+    recipe = b.to_dict()
+    assert "features" not in recipe["model"]
+    group = recipe["model"]["history"][0]["group"]
+    assert group["name"] == "strati"
+    assert group["base_value"] == 2.0
+    assert group["settings"] == {"interpolatortype": "PLI"}
+
+
+def test_units_unit_keys_go_into_the_unit_events() -> None:
+    """Check name, id, colour and thickness of a unit event."""
+    b = _builder()
+    b.add_foliation(
+        "strati",
+        units=[{"name": "A", "thickness": 4.0, "id": 7, "colour": "#ff0000"}, "B"],
+    )
+    first, second = b.to_dict()["model"]["history"]
+    assert first["name"] == "A"
+    assert first["id"] == 7
+    assert first["colour"] == "#ff0000"
+    assert first["thickness"] == 4.0
+    assert second == {"kind": "unit", "name": "B"}
+
+
+def test_units_with_faults_argument_gives_value_error() -> None:
+    """Check that faults and units together are refused."""
+    with pytest.raises(ValueError, match="add_foliation.*faults"):
+        _builder().add_foliation("strati", units=["A"], faults=["f"])
+
+
+@pytest.mark.parametrize("units", [[5], [{"thickness": 1.0}], "A"])
+def test_units_item_of_wrong_type_gives_type_error(units: object) -> None:
+    """Check that a bad units argument is refused."""
+    with pytest.raises(TypeError, match="units"):
+        _builder().add_foliation("strati", units=units)
+
+
+# --- OP3, D5: unconformities --------------------------------------------------
+
+
+def test_unconformity_on_a_foliation_with_no_units_gives_value_error() -> None:
+    """Check that an unconformity needs a group (OP3)."""
+    b = _builder()
+    b.add_foliation("strati")
+    with pytest.raises(ValueError, match="strati"):
+        b.add_unconformity("strati", 5.0)
+    with pytest.raises(ValueError, match="strati"):
+        b.add_onlap_unconformity("strati", 5.0)
+
+
+def test_unconformity_on_a_missing_feature_gives_value_error() -> None:
+    """Check that an unconformity on an unknown name is refused."""
+    with pytest.raises(ValueError, match="ghost"):
+        _builder().add_unconformity("ghost", 5.0)
+
+
+def test_unconformity_second_of_the_same_kind_gives_value_error() -> None:
+    """Check that a group has one unconformity of each kind."""
+    b = _builder()
+    b.add_foliation("strati", units=[{"name": "A", "thickness": 10.0}, "B"])
+    b.add_unconformity("strati", 2.0)
+    with pytest.raises(ValueError, match="strati"):
+        b.add_unconformity("strati", 3.0)
+
+
+def test_unconformity_base_value_that_differs_from_the_value_gives_value_error() -> None:
+    """Check rule 2 of D5: base_value and value must agree."""
+    b = _builder()
+    b.add_foliation("strati", units=[{"name": "A", "thickness": 10.0}, "B"], base_value=1.0)
+    with pytest.raises(ValueError, match="value"):
+        b.add_unconformity("strati", 5.0)
+
+
+def test_unconformity_erode_drops_units_below_the_value_with_a_warning() -> None:
+    """Check the D5 drop of an erode unconformity: units, warning and thickness."""
+    b = _builder()
+    b.add_foliation(
+        "strati",
+        units=[{"name": "A", "thickness": 10.0}, {"name": "B", "thickness": 10.0}, "C"],
+    )
+    with pytest.warns(UserWarning, match="A"):
+        b.add_unconformity("strati", 14.0)
+    history = b.to_dict()["model"]["history"]
+    assert [e.get("name") for e in history] == ["strati_unconformity", "B", "C"]
+    assert history[1]["thickness"] == 6.0
+    assert history[1]["group"]["base_value"] == 14.0
+
+
+def test_unconformity_erode_with_no_unit_left_gives_value_error() -> None:
+    """Check that an erode above all units is refused."""
+    b = _builder()
+    b.add_foliation("strati", units=[{"name": "A", "thickness": 10.0}])
+    with pytest.raises(ValueError, match="30"), warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        b.add_unconformity("strati", 30.0)
+
+
+def test_unconformity_onlap_drops_units_above_the_value_with_a_warning() -> None:
+    """Check the D5 drop of an onlap unconformity: units, warning and thickness."""
+    b = _builder()
+    b.add_foliation(
+        "strati",
+        units=[{"name": "A", "thickness": 10.0}, {"name": "B", "thickness": 10.0}, "C"],
+    )
+    with pytest.warns(UserWarning, match="C"):
+        b.add_onlap_unconformity("strati", 15.0)
+    history = b.to_dict()["model"]["history"]
+    assert [e.get("name") for e in history] == ["A", "B", "strati_onlap"]
+    assert history[1]["thickness"] == 5.0
+
+
+def test_unconformity_name_already_used_gives_value_error() -> None:
+    """Check that a feature named like an unconformity event is refused."""
+    b = _builder()
+    b.add_foliation("strati", units=[{"name": "A", "thickness": 10.0}, "B"])
+    b.add_unconformity("strati", 2.0)
+    with pytest.raises(ValueError, match="strati_unconformity"):
+        b.add_fault("strati_unconformity", 1.0)
+
+
+# --- basement ----------------------------------------------------------------
+
+
+def test_basement_none_adds_no_event_and_false_disables_it() -> None:
+    """Check the basement rules (D3)."""
+    assert _events(_builder().to_dict()) == []
+    recipe = _builder(basement=False).to_dict()
+    assert recipe["model"]["history"][0] == {"kind": "basement", "enabled": False}
+
+
+def test_basement_mapping_gives_a_basement_event_and_other_keys_fail() -> None:
+    """Check a basement mapping and a mapping with a wrong key."""
+    recipe = _builder(basement={"name": "bedrock", "colour": "#808080"}).to_dict()
+    event = recipe["model"]["history"][0]
+    assert event["kind"] == "basement"
+    assert event["name"] == "bedrock"
+    assert event["colour"] == "#808080"
+    with pytest.raises(TypeError, match="basement"):
+        _builder(basement={"thickness": 3.0})
+
+
+# --- FR-005, FR-006: tables ---------------------------------------------------
+
+
+def test_own_rows_replace_model_rows_with_a_warning() -> None:
+    """Check that own rows replace the model rows of the same feature."""
+    b = _builder(data=_table())
+    with pytest.warns(UserWarning, match="strati") as record:
+        b.add_foliation("strati", data=_own(2))
+    text = str(record[0].message)
+    assert "add_foliation" in text
+    assert "4" in text
+    rows = _rows(b.to_dict())
+    strati = [r for r in rows if r["feature_name"] == "strati"]
+    assert len(strati) == 2
+    assert [r["X"] for r in strati] == [0.0, 100.0]
+    assert len([r for r in rows if r["feature_name"] == "fault"]) == 3
+
+
+def test_own_rows_with_no_clash_give_no_warning_and_are_added() -> None:
+    """Check that own rows of a new feature are added to the model rows."""
+    b = _builder(data=_table())
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        b.add_foliation("other", data=_own(3))
+    rows = _rows(b.to_dict())
+    assert len(rows) == 10
+    assert len([r for r in rows if r["feature_name"] == "other"]) == 3
+
+
+def test_table_without_the_needed_columns_gives_value_error() -> None:
+    """Check that a table without X, Y, Z or feature_name is refused."""
+    with pytest.raises(ValueError, match="feature_name"):
+        _builder(data={"X": [1.0], "Y": [1.0], "Z": [1.0]})
+    with pytest.raises(ValueError, match="Z"):
+        _builder().add_foliation("strati", data={"X": [1.0], "Y": [1.0], "val": [0.0]})
+
+
+def test_table_values_pass_with_no_rounding() -> None:
+    """Check that a float goes through to the recipe with no change."""
+    table = {"X": [0.1 + 0.2], "Y": [1e-17], "Z": [123456789.123456789], "val": [0.0]}
+    b = _builder()
+    b.add_foliation("strati", data=table)
+    row = _rows(b.to_dict())[0]
+    assert row["X"] == 0.1 + 0.2
+    assert row["Y"] == 1e-17
+    assert row["Z"] == 123456789.123456789
+
+
+def test_table_is_copied_at_the_call() -> None:
+    """Check that a change of the table after the call has no effect (FR-012)."""
+    table = _table()
+    b = _builder(data=table)
+    first = b.to_dict()
+    table["X"][0] = -5.0
+    table["X"].append(1.0)
+    assert b.to_dict() == first
+
+
+# --- FR-007: refusals ---------------------------------------------------------
+
+
+@pytest.mark.parametrize("method", ["add_foliation", "add_fault"])
+@pytest.mark.parametrize("argument", ["index", "damp"])
+def test_unsupported_argument_for_all_methods_gives_value_error(method: str, argument: str) -> None:
+    """Check the rows `index` and `damp` of the unsupported table."""
+    b = _builder()
+    args = ("strati",) if method == "add_foliation" else ("fault", 1.0)
+    with pytest.raises(ValueError, match=f"{method}: the argument '{argument}' is not supported"):
+        getattr(b, method)(*args, **{argument: 1})
+
+
+@pytest.mark.parametrize(
+    "argument",
+    [
+        "splayregion",
+        "data_region",
+        "fault_extent",
+        "fault_influence",
+        "fault_vectical_radius",
+    ],
+)
+def test_unsupported_argument_of_add_fault_gives_value_error(argument: str) -> None:
+    """Check the fault rows of the unsupported table."""
+    with pytest.raises(
+        ValueError, match=f"add_fault: the argument '{argument}' is not supported by the engine"
+    ):
+        _builder().add_fault("fault", 1.0, **{argument: 1.0})
+
+
+def test_faultfunction_object_gives_type_error() -> None:
+    """Check that a faultfunction that is no str or mapping is refused."""
+    with pytest.raises(TypeError, match="faultfunction"):
+        _builder().add_fault("fault", 1.0, faultfunction=object())
+
+
+def test_unknown_keyword_gives_type_error_with_a_suggestion() -> None:
+    """Check the text of an unknown keyword that is close to a key."""
+    with pytest.raises(TypeError, match="did you mean 'interpolatortype'"):
+        _builder().add_foliation("strati", interpolator_type="PLI")
+    with pytest.raises(TypeError, match="add_fault: unknown argument 'zzzqqq'"):
+        _builder().add_fault("fault", 1.0, zzzqqq=1)
+
+
+def test_duplicate_name_gives_value_error_that_names_both() -> None:
+    """Check that the second use of a name names both features."""
+    b = _builder()
+    b.add_foliation("same")
+    with pytest.raises(
+        ValueError, match="add_fault: the name 'same' is already used by the foliation 'same'"
+    ):
+        b.add_fault("same", 1.0)
+    with pytest.raises(ValueError, match="already used by the foliation"):
+        b.add_foliation("same")
+
+
+@pytest.mark.parametrize(
+    ("kwargs", "argument"),
+    [
+        ({"displacement": "x"}, "displacement"),
+        ({"displacement": 1.0, "fault_slip_vector": [1.0, 2.0]}, "fault_slip_vector"),
+        ({"displacement": 1.0, "fault_center": "abc"}, "fault_center"),
+        ({"displacement": 1.0, "nelements": "many"}, "nelements"),
+        ({"displacement": 1.0, "faults": "fault0"}, "faults"),
+    ],
+)
+def test_wrong_types_give_type_error_that_names_the_argument(kwargs: dict, argument: str) -> None:
+    """Check that a wrong argument type is refused with the argument name."""
+    with pytest.raises(TypeError, match=argument):
+        _builder().add_fault("fault", **kwargs)
+
+
+def test_name_that_is_not_a_string_gives_type_error() -> None:
+    """Check that a name must be a str."""
+    with pytest.raises(TypeError, match="name"):
+        _builder().add_foliation(5)
+
+
+# --- FR-008, FR-010: loader --------------------------------------------------
+
+
+def test_mapping_loads_in_the_engine_with_no_solve() -> None:
+    """Check that Model.from_dict loads the mapping of a builder of all methods."""
+    b = _builder(data=_table())
+    fault = b.add_fault("fault", 25.0, fault_slip_vector=[0.0, 0.0, 1.0])
+    b.add_foliation("strati", interpolatortype="FDI", nelements=5000.0, faults=[fault])
+    recipe = b.to_dict()
+    model = lm.Model.from_dict(recipe)
+    assert isinstance(model, lm.Model)
+    b.check()
+
+
+def test_units_mapping_loads_in_the_engine_with_unconformities() -> None:
+    """Check that a builder with units and both unconformities loads."""
+    table = _table()
+    cols = ("X", "Y", "Z", "feature_name", "val", "nx", "ny", "nz")
+    rows = [
+        (200.0, 200.0, 50.0, "lower", 7.0, NAN, NAN, NAN),
+        (400.0, 400.0, 60.0, "lower", NAN, 0.0, 0.0, 1.0),
+        (200.0, 500.0, 300.0, "upper", 3.0, NAN, NAN, NAN),
+        (300.0, 500.0, 320.0, "upper", NAN, 0.0, 0.0, 1.0),
+    ]
+    for i, name in enumerate(cols):
+        table[name].extend(row[i] for row in rows)
+    b = _builder(data=table)
+    lower = b.add_foliation(
+        "lower", units=[{"name": "L1", "thickness": 10.0}, {"name": "L2", "thickness": 10.0}]
+    )
+    b.add_foliation("upper", units=[{"name": "U1", "thickness": 10.0}, "U2"])
+    b.add_unconformity(lower, 5.0)
+    b.add_onlap_unconformity("upper", 15.0)
+    b.check()
+    lm.Model.from_dict(b.to_dict())
+
+
+def test_check_with_a_feature_with_no_rows_names_the_feature() -> None:
+    """Check that the loader error of a feature with no rows names it."""
+    b = _builder(data={"X": [1.0], "Y": [1.0], "Z": [1.0], "feature_name": ["other"], "val": [0.0]})
+    b.add_foliation("strati")
+    with pytest.raises(lm.EngineError, match="strati"):
+        b.check()
+
+
+def test_check_with_a_missing_feature_names_both() -> None:
+    """Check that the loader error of a missing feature names both features."""
+    b = _builder(data=_table())
+    b.add_fault("fault", 5.0, faults=["ghost"])
+    with pytest.raises(lm.EngineError, match="ghost"):
+        b.check()
+
+
+def test_build_with_no_feature_gives_value_error() -> None:
+    """Check that build of an empty builder is refused."""
+    with pytest.raises(ValueError, match="no feature"):
+        _builder().build()
+
+
+def _settings_recipe(kind: str, settings: dict) -> dict:
+    """Make a version 3 recipe with one feature that has settings."""
+    columns = ["X", "Y", "Z", "feature_name", "val", "nx", "ny", "nz"]
+    table = _table()
+    data = [
+        [table[c][i] if table[c][i] == table[c][i] else None for c in columns] for i in range(7)
+    ]
+    feature: dict = {
+        "kind": kind,
+        "name": "fault" if kind == "fault" else "strati",
+        "settings": settings,
+    }
+    if kind == "fault":
+        feature["displacement"] = 10.0
+    return {
+        "schema": SCHEMA,
+        "version": 3,
+        "model": {
+            "bounding_box": {
+                "origin": [0, 0, 0],
+                "maximum": [1000, 1000, 500],
+                "nsteps": [28, 28, 14],
+            },
+            "data_source": {"kind": "inline", "dataframe": {"columns": columns, "data": data}},
+            "history": [{"kind": "fault", "feature": "fault"}] if kind == "fault" else [],
+            "features": [feature],
+        },
+    }
+
+
+_VALUES = {
+    "interpolatortype": "FDI",
+    "solver": "cg",
+    "solver_kwargs": {"atol": 1e-8, "maxiter": 100, "rtol": 1e-6},
+    "fault_center": [500.0, 500.0, 250.0],
+    "fault_normal_vector": [1.0, 0.0, 0.0],
+    "fault_slip_vector": [0.0, 0.0, 1.0],
+    "force_mesh_geometry": True,
+    "points": False,
+    "orthogonal_sample_rule": "centroid",
+    "step": 2,
+    "regularisation": 1.0,
+}
+
+
+def test_settings_key_sets_equal_the_serde_names_of_recipe_rs() -> None:
+    """Check the key sets of the builder module against recipe.rs."""
+    from loop_model_core.builder import _FAULT_SETTINGS, _FOLIATION_SETTINGS
+
+    assert set(_FOLIATION_SETTINGS) == SCALAR_KEYS
+    assert set(_FAULT_SETTINGS) == FAULT_KEYS
+
+
+@pytest.mark.parametrize(("kind", "keys"), [("foliation", SCALAR_KEYS), ("fault", FAULT_KEYS)])
+def test_recipe_with_each_settings_key_loads(kind: str, keys: set) -> None:
+    """Check that the engine loads a recipe with each settings key of a kind."""
+    settings = {key: _VALUES.get(key, 0.5) for key in sorted(keys)}
+    model = lm.Model.from_dict(_settings_recipe(kind, settings))
+    assert isinstance(model, lm.Model)
+    # The builder takes each key as a `**settings` argument and writes it as given.
+    b = _builder(data=_table())
+    if kind == "fault":
+        b.add_fault("fault", 10.0, **settings)
+    else:
+        b.add_foliation("strati", **settings)
+    entry = _feature(b.to_dict(), "fault" if kind == "fault" else "strati")
+    assert entry["settings"] == settings
+    b.check()
+
+
+# --- FR-011, FR-012: save and copies -----------------------------------------
+
+
+@pytest.mark.parametrize("suffix", [".yaml", ".json"])
+def test_save_writes_a_file_that_the_engine_loads(tmp_path, suffix: str) -> None:
+    """Check that save writes a file that Model.from_file loads."""
+    b = _builder(data=_table())
+    b.add_fault("fault", 25.0)
+    b.add_foliation("strati")
+    path = tmp_path / f"model{suffix}"
+    b.save(path)
+    assert path.exists()
+    loaded = lm.Model.from_file(path)
+    assert loaded.recipe == lm.Model.from_dict(b.to_dict()).recipe
+
+
+def test_change_after_to_dict_does_not_change_the_first_mapping() -> None:
+    """Check that to_dict gives a copy and that later calls leave it alone."""
+    b = _builder(data=_table())
+    b.add_foliation("strati")
+    first = b.to_dict()
+    snapshot = copy.deepcopy(first)
+    b.add_fault("fault", 1.0)
+    assert first == snapshot
+    assert b.to_dict() != first
+    first["model"]["history"].append({"kind": "junk"})
+    first["model"]["data_source"]["dataframe"]["data"].clear()
+    assert b.to_dict() != first
+    assert len(_rows(b.to_dict())) == 7
+
+
+# --- D5, rule R8: rows of a group ---------------------------------------------
+
+
+def _group_builder(rows: list[tuple]) -> lm.RecipeBuilder:
+    """Make a builder with the group ``strati`` (A 0-10, B 10-20, C above)."""
+    names = ["X", "Y", "Z", "feature_name", "val", "nx", "ny", "nz"]
+    table = {name: [row[i] for row in rows] for i, name in enumerate(names)}
+    b = _builder(data=table)
+    b.add_foliation(
+        "strati",
+        units=[{"name": "A", "thickness": 10.0}, {"name": "B", "thickness": 10.0}, "C"],
+    )
+    return b
+
+
+def test_units_group_rows_follow_rule_r8() -> None:
+    """Check val rows, vector rows, rows with both, and the other-feature rows."""
+    rows = [
+        (1.0, 1.0, 1.0, "strati", 5.0, NAN, NAN, NAN),
+        (2.0, 2.0, 2.0, "strati", 15.0, NAN, NAN, NAN),
+        (3.0, 3.0, 3.0, "strati", NAN, 0.0, 0.0, 1.0),
+        (4.0, 4.0, 4.0, "strati", 25.0, 0.0, 1.0, 0.0),
+        (5.0, 5.0, 5.0, "other", 0.0, NAN, NAN, NAN),
+    ]
+    got = _rows(_group_builder(rows).to_dict())
+    group = [r for r in got if _is_empty(r["feature_name"]) and not _is_empty(r.get("unit"))]
+    pairs = sorted((r["X"], r["kind"], r["unit"]) for r in group)
+    assert pairs == [
+        (1.0, "value", "A"),
+        (2.0, "value", "B"),
+        (3.0, "orientation", "A"),
+        (4.0, "orientation", "A"),
+        (4.0, "value", "C"),
+    ]
+    other = [r for r in got if r["feature_name"] == "other"]
+    assert len(other) == 1
+    assert _is_empty(other[0].get("unit"))
+
+
+def test_units_group_row_with_neither_value_nor_vector_is_dropped_with_a_warning() -> None:
+    """Check that a row with no val and no vector is dropped and named."""
+    rows = [
+        (1.0, 1.0, 1.0, "strati", 5.0, NAN, NAN, NAN),
+        (2.0, 2.0, 2.0, "strati", NAN, NAN, NAN, NAN),
+        (3.0, 3.0, 3.0, "strati", NAN, NAN, NAN, NAN),
+    ]
+    b = _group_builder(rows)
+    with pytest.warns(UserWarning, match="strati") as record:
+        got = _rows(b.to_dict())
+    assert any("2" in str(w.message) for w in record)
+    assert len(got) == 1
+
+
+def test_units_group_row_with_a_tangent_value_gives_value_error() -> None:
+    """Check that a tangent value in a group row is refused."""
+    rows = [(1.0, 1.0, 1.0, "strati", 5.0, NAN, NAN, NAN)]
+    names = ["X", "Y", "Z", "feature_name", "val", "nx", "ny", "nz"]
+    table = {name: [row[i] for row in rows] for i, name in enumerate(names)}
+    table["tangent"] = [1.0]
+    with pytest.raises(ValueError, match="tangent"):
+        b = _builder(data=table)
+        b.add_foliation("strati", units=["A", "B"])
+        b.to_dict()
