@@ -65,22 +65,62 @@ fn blocked_recipe() -> (TempDir, PathBuf) {
     let new = format!("{}{second}{source}{}", &text[..end], &text[end..]);
     std::fs::write(&recipe, new).unwrap();
     // Data rows for `S` (on the fault plane) and for the foliation `SRC` (x increases).
+    // Each row has one field for each column of the header of the converted table.
+    let data = recipe.with_file_name("data.csv");
+    let mut text = std::fs::read_to_string(&data).unwrap();
+    let header: Vec<String> = text
+        .lines()
+        .next()
+        .unwrap()
+        .split(',')
+        .map(|name| name.trim().to_lowercase())
+        .collect();
+    let row = |fields: &[(&str, String)]| -> String {
+        let cells: Vec<String> = header
+            .iter()
+            .map(|name| {
+                fields
+                    .iter()
+                    .find(|(key, _)| key == name)
+                    .map(|(_, value)| value.clone())
+                    .unwrap_or_default()
+            })
+            .collect();
+        format!("{}\n", cells.join(","))
+    };
     let mut rows = String::new();
     for y in [450.0, 550.0] {
         for (x, z) in [(586.6, 100.0), (500.0, 250.0), (413.4, 400.0)] {
-            rows += &format!("{x},{y},{z},0.0,S,,,,,\n");
+            rows += &row(&[
+                ("x", x.to_string()),
+                ("y", y.to_string()),
+                ("z", z.to_string()),
+                ("val", "0.0".to_string()),
+                ("feature_name", "S".to_string()),
+            ]);
         }
     }
     for x in [100.0, 300.0, 500.0, 700.0, 900.0] {
         for (y, z) in [(100.0, 100.0), (500.0, 300.0), (900.0, 100.0)] {
-            rows += &format!(
-                "{x},{y},{z},{},SRC,,,,,\n{x},{y},{z},,SRC,1,0,0,,\n",
-                x - 500.0
-            );
+            let at = [
+                ("x", x.to_string()),
+                ("y", y.to_string()),
+                ("z", z.to_string()),
+                ("feature_name", "SRC".to_string()),
+            ];
+            let mut value = at.to_vec();
+            value.push(("val", (x - 500.0).to_string()));
+            rows += &row(&value);
+            let mut vector = at.to_vec();
+            vector.extend([
+                ("vx", "1".to_string()),
+                ("vy", "0".to_string()),
+                ("vz", "0".to_string()),
+                ("vector_type", "normal".to_string()),
+            ]);
+            rows += &row(&vector);
         }
     }
-    let data = recipe.with_file_name("data.csv");
-    let mut text = std::fs::read_to_string(&data).unwrap();
     text += &rows;
     std::fs::write(&data, text).unwrap();
     (dir, recipe)

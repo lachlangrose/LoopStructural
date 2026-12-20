@@ -943,16 +943,18 @@ fn fixture_number(value: &serde_json::Value) -> f64 {
 
 /// The families of rows of the prepared data. Each family has the columns that it compares
 /// and the columns that select its rows (a row is in the family if one of them is a number).
+/// The prepared `polarity` column is not compared: since spec 033 it is always 1, because the
+/// import puts the sign into the vector, and no engine code reads it as a value.
 const FAMILIES: [(&str, &[&str], &[&str]); 7] = [
     ("value", &["X", "Y", "Z", "val", "w"], &["val"]),
     (
         "gradient",
-        &["X", "Y", "Z", "gx", "gy", "gz", "w", "polarity"],
+        &["X", "Y", "Z", "gx", "gy", "gz", "w"],
         &["gx", "gy", "gz"],
     ),
     (
         "normal",
-        &["X", "Y", "Z", "nx", "ny", "nz", "w", "polarity"],
+        &["X", "Y", "Z", "nx", "ny", "nz", "w"],
         &["nx", "ny", "nz"],
     ),
     (

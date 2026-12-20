@@ -628,8 +628,17 @@ def test_export_gives_strike_and_dip_of_normal_and_gradient_rows() -> None:
 
 
 def test_export_of_a_feature_and_of_both_targets() -> None:
-    """Check the ``feature`` argument and the error of two targets."""
-    model = _model_of(lm.Model.import_orientations(_angles_table()))
+    """Check the ``feature`` argument and the error of two targets.
+
+    The ``feature`` argument exports the own table of the feature (plan OP5),
+    so the table goes into the ``data_source`` of the feature ``strati``.
+    """
+    recipe = _recipe(lm.Model.import_orientations(_angles_table()))
+    source = recipe["model"].pop("data_source")
+    for feature in recipe["model"]["features"]:
+        if feature["name"] == "strati":
+            feature["data_source"] = source
+    model = lm.Model.from_dict(recipe)
     assert len(model.export_orientations(feature="strati")["strike"]) == 3
     with pytest.raises(ValueError):
         model.export_orientations(feature="strati", unit="a")

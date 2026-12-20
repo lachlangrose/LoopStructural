@@ -46,6 +46,20 @@ Answered 2026-12-20 by the managing session with the recommended defaults
   `src/test_v3.rs`. It imports the old columns of the version 2 golden cases and the
   inline fixtures of `tests/data/instructions` with the `orientation` module, because
   these files do not change (FR-016).
+- Run decision (managing session, 2026-12-20): the SC-001 digest and the FAMILIES
+  comparison of `convert_v2.rs` (`sc001_converted_golden_cases_have_the_prepared_data_of_python`)
+  leave out the prepared `polarity` column. Reason: since this spec the import puts the sign
+  into the vector and the prepared `polarity` is always 1.0 (D1); no engine code reads the
+  prepared `polarity` as a value; the 6 golden rows with `polarity` 0 (`ex_advanced_1_map_*`)
+  have zero vectors. The base digests are recomputed on 38964e80 with this rule. The sign is
+  still checked by the import tests (`orientation` polarity tests, `convert_v2`
+  `vectors_gx_row_with_polarity_minus_one_is_flipped_and_noted`).
+  The digest also leaves out the prepared rows with no observation (no number in
+  `nx..gz`, `val`, `interface`, `l`, `u`, `pair_id`). Reason: the converter before this spec
+  counted the `polarity` cell of a value row of a group as a vector cell (rule R8) and wrote
+  an empty row next to the value row (75 rows in each of `an_domain_fault/older` and
+  `/younger`). The new converter does not write them; with them left out, the base
+  constraint rows of these two groups equal the new rows exactly.
 
 ## Summary
 

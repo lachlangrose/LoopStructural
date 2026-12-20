@@ -52,13 +52,46 @@ fn bits(value: f64) -> u64 {
 }
 
 /// The digest of the prepared data of one feature, as 16 lower-case hex digits.
+/// The prepared columns that hold an observation. A row with no number in all of them gives
+/// no constraint.
+const OBSERVATIONS: [&str; 14] = [
+    "nx",
+    "ny",
+    "nz",
+    "tx",
+    "ty",
+    "tz",
+    "gx",
+    "gy",
+    "gz",
+    "val",
+    "interface",
+    "l",
+    "u",
+    "pair_id",
+];
+
 fn digest(rows: usize, columns: &[(&str, Vec<f64>)]) -> String {
+    // Rows with no observation are left out. The version 2 converter before spec 033 counted
+    // the `polarity` cell of a value row of a group as a vector cell, so it split the row and
+    // wrote an empty row (no value, no vector) next to it. The converter of spec 033 does not
+    // write these rows, and they give no constraint.
+    let kept: Vec<usize> = (0..rows)
+        .filter(|&row| {
+            columns
+                .iter()
+                .filter(|(name, _)| OBSERVATIONS.contains(name))
+                .any(|(_, values)| !values[row].is_nan())
+        })
+        .collect();
     let mut hash: u64 = 0xcbf2_9ce4_8422_2325;
-    fnv(&mut hash, &(rows as u64).to_le_bytes());
-    for (name, values) in columns {
+    fnv(&mut hash, &(kept.len() as u64).to_le_bytes());
+    // The prepared `polarity` column is left out: since spec 033 it is always 1, because the
+    // import puts the sign into the vector, and no engine code reads it as a value.
+    for (name, values) in columns.iter().filter(|(name, _)| *name != "polarity") {
         fnv(&mut hash, name.as_bytes());
-        for value in values {
-            fnv(&mut hash, &bits(*value).to_le_bytes());
+        for &row in &kept {
+            fnv(&mut hash, &bits(values[row]).to_le_bytes());
         }
     }
     format!("{hash:016x}")
