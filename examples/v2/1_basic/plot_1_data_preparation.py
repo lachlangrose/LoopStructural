@@ -86,10 +86,9 @@ surface_2 = np.array([xx.flatten(), yy.flatten(), zz.flatten(), val.flatten()]).
 #
 # * :code:`X,Y,Z` represent the location of the observation
 # * :code:`val` represents the value constraints
-# * :code:`tx,ty,tz` represent the components of a vector which should be orthogonal to the interpolated function
-# * :code:`gx,gy,gz` represent a constraint where the interpolated scalar field is parallel to this vector
 # * :code:`vx,vy,vz` represent the components of an orientation vector, and :code:`vector_type`
 #   says what the vector is (``normal``, ``gradient`` or ``tangent``). A row with no ``vector_type`` is a normal.
+#   A ``tangent`` is orthogonal to the interpolated function; a ``gradient`` is parallel to it.
 #   A version 3 table stores :code:`vx,vy,vz` and :code:`vector_type`. Strike and dip are an import:
 #   ``RecipeBuilder.import_orientations`` makes these columns from a table with strike and dip, or with :code:`nx,ny,nz`.
 # * :code:`feature_name` assigns which geologicalfeature the observations control

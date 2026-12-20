@@ -82,7 +82,10 @@
     },
     {
       "wave": 9,
-      "base": null
+      "base": "4ed52857",
+      "tasks": [
+        "T026"
+      ]
     }
   ],
   "runs": {
@@ -279,6 +282,12 @@
       }
     ],
     "W8-fix": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T026": [
       {
         "model": "sonnet",
         "result": "pass"

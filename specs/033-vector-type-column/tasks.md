@@ -506,7 +506,7 @@
     (`uname -sm` equal to `machine` of `baseline.json`); if it differs, record it and do not
     give pass or fail. Do not time the old layout again. Change no code.
 
-- [ ] T026 [Finish] [M] Run the final checks and record the ROADMAP decision, the index and the verification (FR-016, FR-021; SC-001 to SC-006; OP8).
+- [x] T026 [Finish] [M] Run the final checks and record the ROADMAP decision, the index and the verification (FR-016, FR-021; SC-001 to SC-006; OP8).
   - Files: `ROADMAP.md`, `specs/README.md`, `specs/033-vector-type-column/verification.md`
   - Needs: T001, T002, T003, T004, T005, T006, T007, T008, T009, T010, T011, T012, T013, T014, T015, T016, T017, T018, T019, T020, T021, T022, T023, T024, T025, T027
   - Wave: 9

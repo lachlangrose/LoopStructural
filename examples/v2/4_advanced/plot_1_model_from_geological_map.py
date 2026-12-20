@@ -81,8 +81,8 @@ plt.show()
 ##############################
 # Stratigraphic orientations
 # ~~~~~~~~~~~~~~~~~~~~~~~~~~
-# Stratigraphic orientations needs to have X, Y, Z and either azimuth and dip, dipdirection and dip, strike
-# and dip (RH thumb rule) or the vector components of the normal vector (nx, ny, nz)
+# The map processor (v1 input) needs X, Y, Z and either azimuth and dip, dipdirection and dip, strike
+# and dip (RH thumb rule) or the normal vector. The import below converts its output to vx, vy, vz.
 
 # Stratigraphic orientations are inspected here before being passed into the processor.
 

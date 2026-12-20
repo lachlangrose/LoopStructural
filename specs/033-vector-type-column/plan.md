@@ -79,6 +79,7 @@ Answered 2026-12-20 by the managing session with the recommended defaults
   The test `cell_equivalence` compares it with a copy of the old reader on all JSON/YAML
   fixtures and edge cases. After the fix: 1.736 s (ratio 0.224). The old layout shares the
   reader, so it also gets faster; the ratio uses the recorded base baseline.
+- Run decision (wave 9, SC-004): T026 flagged 4 comment lines in `examples/v2` that named the old columns. The orchestrator removed the `tx ty tz` and `gx gy gz` bullets of `1_basic/plot_1_data_preparation.py` and reworded the map processor comment of `4_advanced/plot_1_model_from_geological_map.py` as version 1 input text. The change is comment-only and is outside the Files of T026.
 
 ## Summary
 

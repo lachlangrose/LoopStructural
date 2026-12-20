@@ -438,6 +438,14 @@ Decision date: 2026-12-20 (spec 031).
 - Release note: a new feature, so a minor version of the engine package. No public `GeologicalModel` API changes.
 - Known gap (OP12, follow-up): a change only in the engine Python package (`packages/loop_model_core_py/python`) does not start a release of the engine package. The release-please configuration does not change in this spec.
 
+### One vector column set in version 3 tables (spec 033)
+Decision date: 2026-12-20 (spec 033).
+
+- A version 3 table stores each orientation only as `vx vy vz` and `vector_type` (`normal`, `gradient`, `tangent`, any letter case; empty is `normal`). The model never stores `strike`, `dip` or `polarity`, so two forms of one orientation cannot disagree.
+- The engine load rejects `nx ny nz gx gy gz tx ty tz`, `strike`, `dip` and `polarity`. Only the explicit import (`Model.import_orientations`, `RecipeBuilder.import_orientations`, `loop-model convert --orientations import`) and the version 2 converter read them. The import applies `polarity` to every orientation. The export adds strike and dip.
+- The internal prepared columns of the solve keep their names; `prepare_data` is the one translation point.
+- Release: minor release of the engine package (version 3 is not released).
+
 ## Stage sequence
 
 - [x] **Stage 0 — Planning infra.** This file, release/versioning/compat
@@ -1247,3 +1255,4 @@ Decision date: 2026-12-20 (spec 031).
 - **2026-12-17:** Spec 029 (`specs/029-pli-orthogonal-weight`) on branch `feat/029-pli-orthogonal-weight`. Decision: see "Measure weight of PLI and P2 mesh terms (spec 029)".
 - **2026-12-17:** Spec 025 (`specs/025-native-fold`) on branch `feat/025-native-fold`. Decision: see "Measure weight of the fold rows (spec 025)".
 - **2026-12-20:** Spec 031 (`specs/031-python-recipe-builder`) on branch `feat/031-python-recipe-builder`. Decision: see "Python recipe builder and gallery v1 and v2 (spec 031)".
+- **2026-12-20:** Spec 033 (`specs/033-vector-type-column`) on branch `feat/033-vector-type-column`. Decision: see "One vector column set in version 3 tables (spec 033)".
