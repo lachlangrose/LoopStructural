@@ -1,0 +1,231 @@
+{
+ "spec": "012-complete-model-recipe",
+ "worktree": "/home/lgrose/dev/LoopStructural-012",
+ "branch": "feat/012-complete-model-recipe",
+ "review_mode": "wave",
+ "start_commit": "ab0d1ecf53d2f419d112ec0ad603c75fbadab3f4",
+ "waves": [
+  {
+   "wave": 1,
+   "base": "ab0d1ecf",
+   "commit": "cd58061d",
+   "review": "pass"
+  },
+  {
+   "wave": 2,
+   "base": "cd58061d",
+   "commit": "7a50dbe2",
+   "review": "pass"
+  },
+  {
+   "wave": 3,
+   "base": "7a50dbe2",
+   "commit": "1780613a",
+   "review": "pass (after fix)"
+  },
+  {
+   "wave": 4,
+   "base": "076efe34",
+   "commit": "a9ad65e4",
+   "review": "pass"
+  },
+  {
+   "wave": 5,
+   "base": "a9ad65e4",
+   "commit": "5882856f",
+   "review": "pass"
+  },
+  {
+   "wave": 6,
+   "base": "5882856f",
+   "commit": "c717ec3e",
+   "review": "pass"
+  },
+  {
+   "wave": 7,
+   "base": "c717ec3e",
+   "commit": "f3fb18f2",
+   "review": "folded into end review (docs only)"
+  },
+  {
+   "wave": 8,
+   "base": "f3fb18f2",
+   "commit": "0bfbcbe5",
+   "review": "pass (spec review, opus)"
+  }
+ ],
+ "runs": {
+  "T001": [
+   {
+    "model": "sonnet",
+    "result": "pass"
+   }
+  ],
+  "T002": [
+   {
+    "model": "sonnet",
+    "result": "pass"
+   }
+  ],
+  "T008": [
+   {
+    "model": "sonnet",
+    "result": "pass"
+   }
+  ],
+  "T003": [
+   {
+    "model": "sonnet",
+    "result": "pass"
+   }
+  ],
+  "T009": [
+   {
+    "model": "sonnet",
+    "result": "blocked"
+   },
+   {
+    "model": "sonnet",
+    "result": "pass"
+   }
+  ],
+  "T004": [
+   {
+    "model": "sonnet",
+    "result": "pass"
+   }
+  ],
+  "T006": [
+   {
+    "model": "haiku",
+    "result": "pass"
+   }
+  ],
+  "T010": [
+   {
+    "model": "sonnet",
+    "result": "pass"
+   }
+  ],
+  "T012": [
+   {
+    "model": "sonnet",
+    "result": "pass"
+   }
+  ],
+  "T014": [
+   {
+    "model": "sonnet",
+    "result": "pass"
+   },
+   {
+    "model": "sonnet",
+    "result": "pass (fix)"
+   }
+  ],
+  "T016": [
+   {
+    "model": "sonnet",
+    "result": "pass"
+   },
+   {
+    "model": "sonnet",
+    "result": "pass (review fix)"
+   }
+  ],
+  "T018": [
+   {
+    "model": "sonnet",
+    "result": "pass"
+   }
+  ],
+  "T020": [
+   {
+    "model": "sonnet",
+    "result": "pass"
+   }
+  ],
+  "T005": [
+   {
+    "model": "sonnet",
+    "result": "pass"
+   }
+  ],
+  "T007": [
+   {
+    "model": "sonnet",
+    "result": "pass"
+   }
+  ],
+  "T019": [
+   {
+    "model": "sonnet",
+    "result": "pass"
+   }
+  ],
+  "T011": [
+   {
+    "model": "sonnet",
+    "result": "pass"
+   }
+  ],
+  "T013": [
+   {
+    "model": "sonnet",
+    "result": "blocked (test bug), then pass"
+   }
+  ],
+  "T017": [
+   {
+    "model": "sonnet",
+    "result": "pass"
+   }
+  ],
+  "T015": [
+   {
+    "model": "sonnet",
+    "result": "blocked (loader/writer unit min/max bug)"
+   },
+   {
+    "model": "sonnet",
+    "result": "pass (fix)"
+   }
+  ],
+  "T021": [
+   {
+    "model": "haiku",
+    "result": "pass"
+   }
+  ],
+  "T022": [
+   {
+    "model": "sonnet",
+    "result": "pass"
+   }
+  ]
+ },
+ "findings": {
+  "found": 14,
+  "rejected": 0,
+  "dropped": 0,
+  "fixed": 1,
+  "open_minor": [
+   "T001 text says kind fault; v1 file has structural_frame",
+   "T020 full-resolution example round trip may take over 1 hour (OP7); decide CI split",
+   "T004 fold+frame test has no message match",
+   "T020 fault_4_minor_axis_6 builds with axis 6 instead of changing after build",
+   "T013: fault abuts/splays/geometry_updates/fold/frame/cut_by paths not covered until T018/T015 tests run",
+   "writer _pick: alias keys warn as unknown",
+   "writer _pick: _plain before known-key check",
+   "load_solved_fields: geometry set before dof check; version unchecked",
+   "save_recipe writes recipe file before save_solved_fields can fail",
+   "v1 UserWarning stacklevel points into loader",
+   "OP7: examples round trip about 9 min in 3 parallel jobs, about 33 min serial; decide CI split in spec 008",
+   "no committed test loads geometry_updates or abuts (scratch tests pass)",
+   "loader does not check D4 unconformity kind and uniqueness",
+   "writer drops unknown keys of fold/frame blocks without warning",
+   "save_recipe writes data_reference relative to cwd, loader reads relative to recipe folder",
+   "solved-field digest does not cover the referenced CSV"
+  ]
+ }
+}

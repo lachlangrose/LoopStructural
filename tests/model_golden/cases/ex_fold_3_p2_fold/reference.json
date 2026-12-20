@@ -1,0 +1,36 @@
+{
+  "box_size": 10000.0,
+  "case": "ex_fold_3_p2_fold",
+  "data_sha256": "936abd791eb3f05efae1866d0c07b5dac35801c47a86a58124ca5e178d326ba7",
+  "engine": "python",
+  "provenance": {
+    "LoopStructural": "1.12.0",
+    "commit": "8209e4adca4dc9b9708a2103664185d46efbb365",
+    "computer": {
+      "cpu": "12th Gen Intel(R) Core(TM) i7-12700H",
+      "machine": "x86_64"
+    },
+    "dirty": true,
+    "numpy": "2.5.5",
+    "os": "Linux-7.0.0-44-generic-x86_64-with-glibc2.43",
+    "python": "3.13.13",
+    "scipy": "1.18.1",
+    "threads": {
+      "MKL_NUM_THREADS": null,
+      "OMP_NUM_THREADS": null,
+      "OPENBLAS_NUM_THREADS": null,
+      "RAYON_NUM_THREADS": null,
+      "cpu_count": 20
+    }
+  },
+  "reason": "regenerate: project vertices onto surface (spec 008 review)",
+  "recipe_sha256": "31e4b153a4b6ae1f64d3caf4bb7316234bfa7faa7482ad9ac4864251915d6121",
+  "reference_sha256": "c1918d83b9fefe0d592992aec1c1e7873fdff23e0c23f2a1bcd6cce8e961d198",
+  "schema": "LoopStructural.ModelGoldenReference",
+  "source": "examples/2_fold/plot_3_p2_fold.py",
+  "tags": [
+    "fold",
+    "p2"
+  ],
+  "version": 1
+}

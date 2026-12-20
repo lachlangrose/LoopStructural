@@ -1,0 +1,65 @@
+model:
+  bounding_box:
+    local_origin: [0.0, 0.0, 0.0]
+    local_rotation:
+    - [1.0, 0.0, 0.0]
+    - [0.0, 1.0, 0.0]
+    - [0.0, 0.0, 1.0]
+    maximum: [1000.0, 1000.0, 500.0]
+    nsteps: [28, 28, 14]
+    origin: [0.0, 0.0, 0.0]
+  data_source: {kind: reference, path: data.csv}
+  features:
+  - cut_by: []
+    faults: []
+    kind: foliation
+    name: upper
+    regions: []
+    settings: {cpw: 1.0, interpolatortype: FDI, nelements: 10000, npw: 1.0, 
+        regularisation: 1.0, tol: 1.0000000000000001e-07}
+  - cut_by:
+    - {feature: upper, keep: below, value: 300.0}
+    faults: []
+    kind: foliation
+    name: lower
+    regions: []
+    settings: {cpw: 1.0, interpolatortype: FDI, nelements: 10000, npw: 1.0, 
+        regularisation: 1.0, tol: 1.0000000000000001e-07}
+  position_tolerance: null
+  stratigraphic_column:
+    elements:
+    - colour: [0.39739063680207, 0.23497295240461535, 0.009484991339498539]
+      id: 0
+      max_value: 1000.0
+      min_value: 0
+      name: lower_0
+      thickness: 1000.0
+      uuid: 51e87b30-389a-4009-a79b-b67f92fe9dea
+    - colour: [0.9782951559800038, 0.5065126080730422, 0.33883802983782896]
+      id: 1
+      max_value: .inf
+      min_value: 1000.0
+      name: lower_1
+      thickness: .inf
+      uuid: e76f795c-cb6b-4deb-85b9-17f605b3afed
+    - {name: upper_unconformity, unconformity_type: erode, uuid: 
+        209abb56-ad51-484b-994c-50071c4f5eac}
+    - colour: [0.12690488660913768, 0.19165319923462043, 0.2658277366409413]
+      id: 2
+      max_value: 100.0
+      min_value: 0
+      name: upper_0
+      thickness: 100.0
+      uuid: 2222f391-134d-48ab-9b29-fb9b736e821a
+    - colour: [0.5425567344207413, 0.9612341708485311, 0.46578290177011816]
+      id: 3
+      max_value: .inf
+      min_value: 100.0
+      name: upper_1
+      thickness: .inf
+      uuid: 16329ff8-8240-43c7-96b9-e6fdc577d09a
+    group_mapping: {Group_0: upper, Group_1: lower}
+  unconformities:
+  - {feature: upper, type: erosional, value: 300.0}
+schema: LoopStructural.GeologicalModelRecipe
+version: 2

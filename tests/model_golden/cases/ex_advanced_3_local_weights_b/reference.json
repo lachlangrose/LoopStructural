@@ -1,0 +1,33 @@
+{
+  "box_size": 5400.0,
+  "case": "ex_advanced_3_local_weights_b",
+  "data_sha256": "c9471cd62a7a710c9153a079608ad67e2e5d7f85b5ba20a4dd998a79339a0dcb",
+  "engine": "python",
+  "provenance": {
+    "LoopStructural": "1.12.0",
+    "commit": "d28b7ba1f67c395bdc8ae12f3e010e419ee54847",
+    "computer": {
+      "cpu": "12th Gen Intel(R) Core(TM) i7-12700H",
+      "machine": "x86_64"
+    },
+    "dirty": true,
+    "numpy": "2.5.5",
+    "os": "Linux-7.0.0-44-generic-x86_64-with-glibc2.43",
+    "python": "3.13.13",
+    "scipy": "1.18.1",
+    "threads": {
+      "MKL_NUM_THREADS": null,
+      "OMP_NUM_THREADS": "4",
+      "OPENBLAS_NUM_THREADS": null,
+      "RAYON_NUM_THREADS": null,
+      "cpu_count": 20
+    }
+  },
+  "reason": "tight tol 1e-10 / rtol 1e-12 on all builders (spec 010 T019 diagnosis: solver convergence)",
+  "recipe_sha256": "dc56f7644aad4c06ce219af95da02efe0f2db3bff2510ef64f130d6e9a79f229",
+  "reference_sha256": "afc1c53ce9374347c39317affaaae9dec5b48d02a77d38c2093863856713c21b",
+  "schema": "LoopStructural.ModelGoldenReference",
+  "source": "examples/4_advanced/plot_3_local_weights.py",
+  "tags": [],
+  "version": 1
+}
