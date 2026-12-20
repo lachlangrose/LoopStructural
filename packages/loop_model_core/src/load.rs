@@ -16,7 +16,7 @@ use std::fmt::Write;
 use std::sync::Arc;
 
 /// A recipe value. It can hold the values that JSON text cannot (NaN and infinity).
-enum Value {
+pub(crate) enum Value {
     Null,
     Bool(bool),
     Int(String),
@@ -94,7 +94,7 @@ fn write_text(out: &mut String, s: &str) {
 }
 
 /// Write a value as Python `json.dumps(sort_keys=True, separators=(",", ":"))` does.
-fn write_value(out: &mut String, v: &Value) {
+pub(crate) fn write_value(out: &mut String, v: &Value) {
     match v {
         Value::Null => out.push_str("null"),
         Value::Bool(b) => out.push_str(if *b { "true" } else { "false" }),
@@ -144,7 +144,7 @@ fn from_json(v: &serde_json::Value) -> Value {
 }
 
 /// Make a recipe value from a YAML value. A scalar key becomes its text, as in JSON.
-fn from_yaml(v: &serde_yaml_ng::Value) -> Result<Value, ModelError> {
+pub(crate) fn from_yaml(v: &serde_yaml_ng::Value) -> Result<Value, ModelError> {
     use serde_yaml_ng::Value as Y;
     Ok(match v {
         Y::Null => Value::Null,

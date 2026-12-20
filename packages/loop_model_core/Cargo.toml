@@ -12,15 +12,16 @@ loop-common-core.workspace = true
 loop-interpolation-core = { workspace = true, optional = true }
 rayon = { workspace = true, optional = true }
 serde = { version = "1", features = ["derive"], optional = true }
-serde_json = { version = "1", optional = true }
+serde_json = { version = "1", features = ["float_roundtrip"], optional = true }
 serde_yaml_ng = { version = "0.10", optional = true }
 zip = { version = "2", default-features = false, features = ["deflate"], optional = true }
 npyz = { version = "0.8", optional = true }
 sha2 = { version = "0.10", optional = true }
+csv = { version = "1", optional = true }
 
 [features]
 default = ["recipe"]
-recipe = ["dep:serde", "dep:serde_json", "dep:serde_yaml_ng", "dep:zip", "dep:npyz", "dep:sha2"]
+recipe = ["dep:serde", "dep:serde_json", "dep:serde_yaml_ng", "dep:zip", "dep:npyz", "dep:sha2", "dep:csv"]
 parallel = ["dep:rayon", "loop-interpolation-core?/parallel", "loop-common-core/parallel"]
 
 [dev-dependencies]
@@ -30,4 +31,8 @@ loop-model-core = { workspace = true, features = ["loop-interpolation-core"] }
 
 [[example]]
 name = "evaluate_recipe"
+required-features = ["recipe"]
+
+[[example]]
+name = "resave_recipe"
 required-features = ["recipe"]

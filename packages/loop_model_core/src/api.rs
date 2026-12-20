@@ -50,7 +50,10 @@ pub use engine::Engine;
 #[cfg(feature = "recipe")]
 mod engine {
     use super::{FeatureCallback, JobSource, LoadOptions, UpdateReport};
+    use crate::definition::Definition;
+    use crate::edit::Edit;
     use crate::error::ModelError;
+    use crate::impact::Impact;
     use crate::load::{empty_model, model_from_fields, recipe_digest};
     use crate::model::Model;
     use crate::model::build::{Job, Target};
@@ -62,8 +65,8 @@ mod engine {
 
     /// A model with its recipe. It owns all its data and shares nothing with other engines.
     pub struct Engine {
-        /// The recipe.
-        recipe: Recipe,
+        /// The recipe and its data.
+        definition: Definition,
         /// The last good snapshot.
         model: Arc<Model>,
         /// The revision of each feature. `mark_changed` increases it.
@@ -89,45 +92,29 @@ mod engine {
 
     /// Return the names that a feature needs: cut, region, fault, fold frame, abut and splay.
     fn needs_of(feature: &Feature) -> Vec<String> {
-        fn list(names: &Option<Vec<String>>) -> impl Iterator<Item = &String> {
-            names.iter().flatten()
-        }
-        let mut out: Vec<String> = Vec::new();
-        macro_rules! common {
-            ($e:expr) => {{
-                out.extend($e.cut_by.iter().flatten().map(|c| c.feature.clone()));
-                out.extend(
-                    $e.regions
-                        .iter()
-                        .flatten()
-                        .filter_map(|r| r.feature.clone()),
-                );
-                out.extend(list(&$e.faults).cloned());
-            }};
-        }
-        match feature {
-            Feature::Foliation(e) => {
-                common!(e);
-                out.extend(e.fold.iter().map(|f| f.fold_frame.clone()));
-            }
-            Feature::Fault(e) => {
-                common!(e);
-                out.extend(e.abuts.iter().flatten().map(|a| a.fault.clone()));
-                out.extend(list(&e.splays).cloned());
-            }
-            Feature::DomainFault(e) => common!(e),
-            Feature::FoldFrame(e) => common!(e),
-            Feature::FoldedFoliation(e) => {
-                common!(e);
-                out.push(e.fold_frame.clone());
-            }
-            Feature::FoldedFoldFrame(e) => {
-                common!(e);
-                out.push(e.fold_frame.clone());
-            }
+        let (cuts, regions) = feature.cuts_and_regions();
+        let (faults, frame) = feature.faults_and_frame();
+        let mut out: Vec<String> = cuts.iter().map(|c| c.feature.clone()).collect();
+        out.extend(regions.iter().filter_map(|r| r.feature.clone()));
+        out.extend(faults.iter().cloned());
+        out.extend(frame.map(str::to_string));
+        if let Feature::Fault(e) = feature {
+            out.extend(e.abuts.iter().flatten().map(|a| a.fault.clone()));
+            out.extend(e.splays.iter().flatten().cloned());
         }
         out.dedup();
         out
+    }
+
+    /// Return the needs of each feature of the recipe.
+    fn recipe_needs(recipe: &Recipe) -> HashMap<String, Vec<String>> {
+        recipe
+            .model
+            .features
+            .iter()
+            .flatten()
+            .map(|f| (f.name().to_string(), needs_of(f)))
+            .collect()
     }
 
     /// Make the error for a feature that has no field in the snapshot.
@@ -162,7 +149,7 @@ mod engine {
             if opts.solved_fields && fields_path.exists() {
                 let digest = recipe_digest(&text, json)?;
                 let fields = crate::fields_file::load_solved_fields(&fields_path, &digest)?;
-                let loaded = model_from_fields(&engine.recipe, &engine.order, &fields)?;
+                let loaded = model_from_fields(engine.recipe(), &engine.order, &fields)?;
                 engine.stale.retain(|n| !loaded.indices.contains_key(n));
                 engine.model = Arc::new(loaded.model);
                 engine.indices = loaded.indices;
@@ -171,6 +158,8 @@ mod engine {
         }
 
         /// Make an engine from recipe text. `base` is the folder for relative paths.
+        ///
+        /// The engine reads all data. An absent or bad data file is an error.
         pub fn from_recipe_str(
             text: &str,
             json: bool,
@@ -178,18 +167,15 @@ mod engine {
             factory: Arc<dyn MethodFactory>,
             opts: LoadOptions,
         ) -> Result<Engine, ModelError> {
-            let _ = base;
             let recipe = recipe::parse(text, json)?;
             let order = recipe.build_order()?;
-            let mut needs = HashMap::new();
-            for f in recipe.model.features.iter().flatten() {
-                needs.insert(f.name().to_string(), needs_of(f));
-            }
+            let needs = recipe_needs(&recipe);
             let model = Arc::new(empty_model(&recipe)?);
+            let definition = Definition::load(recipe, base)?;
             Ok(Engine {
                 stale: order.iter().cloned().collect(),
                 revisions: order.iter().map(|n| (n.clone(), 0)).collect(),
-                recipe,
+                definition,
                 model,
                 factory,
                 callback: None,
@@ -247,7 +233,86 @@ mod engine {
 
         /// Return the recipe of the engine.
         pub fn recipe(&self) -> &Recipe {
-            &self.recipe
+            self.definition.recipe()
+        }
+
+        /// Return the definition of the model.
+        pub fn definition(&self) -> &Definition {
+            &self.definition
+        }
+
+        /// Apply an edit and report the features that it affects. It builds nothing.
+        ///
+        /// The features of the report, and the external features that depend on them, become
+        /// stale. The snapshot does not change. A removed feature keeps its slot in the
+        /// snapshot. On an error, the engine does not change.
+        ///
+        /// The edited definition must pass the checks of the load. The removal of a feature
+        /// that an external feature depends on gives `InUse`. A new feature with the name of
+        /// an external feature gives `Edit`.
+        pub fn edit(&mut self, edit: Edit) -> Result<Impact, ModelError> {
+            let mut next = self.definition.clone();
+            let direct = crate::edit::apply(&mut next, edit)?;
+            let mut order = next.build_order()?;
+            next.check_data()?;
+            // Only for its check of the bounding box.
+            empty_model(next.recipe())?;
+            if let Some((name, _)) = self.externals.iter().find(|(n, _)| order.contains(n)) {
+                return Err(ModelError::Edit {
+                    reason: format!("the feature name {name} is already in use"),
+                });
+            }
+            let removed: Vec<String> = self
+                .order
+                .iter()
+                .filter(|n| !self.is_external(n) && !order.contains(n))
+                .cloned()
+                .collect();
+            for name in &removed {
+                let users: Vec<String> = self
+                    .externals
+                    .iter()
+                    .filter(|(_, deps)| deps.contains(name))
+                    .map(|(user, _)| user.clone())
+                    .collect();
+                if !users.is_empty() {
+                    return Err(ModelError::InUse {
+                        name: name.clone(),
+                        users,
+                    });
+                }
+            }
+            let impact = crate::impact::propagate(&next, direct)?;
+
+            // No step after this line can fail.
+            for name in &removed {
+                self.stale.remove(name);
+                self.indices.remove(name);
+                self.revisions.remove(name);
+            }
+            for name in &order {
+                self.revisions.entry(name.clone()).or_insert(0);
+            }
+            self.needs = recipe_needs(next.recipe());
+            self.needs.extend(self.externals.iter().cloned());
+            order.extend(self.externals.iter().map(|(n, _)| n.clone()));
+            self.order = order;
+            let mut changed: HashSet<&str> =
+                impact.features.iter().map(|(n, _)| n.as_str()).collect();
+            // An external feature depends only on earlier names, so one pass is sufficient.
+            for (name, deps) in &self.externals {
+                if deps.iter().any(|d| changed.contains(d.as_str())) {
+                    changed.insert(name);
+                }
+            }
+            self.stale.extend(changed.into_iter().map(str::to_string));
+            self.definition = next;
+            Ok(impact)
+        }
+
+        /// Save the recipe and its data. `path` is the new recipe file.
+        pub fn save(&self, path: &std::path::Path) -> Result<(), ModelError> {
+            crate::save::save(&self.definition, path)
         }
 
         /// Return the revision of a feature. It grows with each `mark_changed` of the feature.

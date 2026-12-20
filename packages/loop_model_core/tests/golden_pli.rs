@@ -257,6 +257,12 @@ fn golden_case_builds_with_fdi_and_with_pli() {
         text.replace("interpolatortype: FDI", "interpolatortype: PLI"),
     )
     .expect("PLI recipe");
+    // The recipe refers to the data file of the case.
+    std::fs::copy(
+        case_dir().join("data.csv"),
+        pli_recipe.with_file_name("data.csv"),
+    )
+    .expect("data.csv");
 
     let points = random_points();
     let fdi_factory = Arc::new(Recording::default());
