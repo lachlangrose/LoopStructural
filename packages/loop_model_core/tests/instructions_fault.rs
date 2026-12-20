@@ -301,8 +301,23 @@ fn engine_of(case: &str) -> Model {
 }
 
 /// Return the instructions of the fault `fault` of the golden case `case`.
+/// A fault with splays needs its main fault built. Such a fault loads the solved fields.
 fn instructions_of(case: &str, fault: &str) -> FaultInstructions {
-    engine_of(case)
+    let plain = engine_of(case);
+    let features = plain.recipe().model.features.clone().unwrap_or_default();
+    let has_splays = features.iter().any(|f| match f {
+        Feature::Fault(e) => f.name() == fault && e.splays.iter().flatten().next().is_some(),
+        _ => false,
+    });
+    if !has_splays {
+        return plain
+            .fault_instructions(fault)
+            .unwrap_or_else(|e| panic!("{case}__{fault}: {e}"));
+    }
+    drop(plain);
+    let folder = CaseFolder::new(case, fault);
+    let engine = faulted_engine(&folder);
+    engine
         .fault_instructions(fault)
         .unwrap_or_else(|e| panic!("{case}__{fault}: {e}"))
 }
@@ -511,6 +526,8 @@ golden_faults! {
     golden_support_ex_fault_4_minor_axis_6, golden_ex_fault_4_minor_axis_6: "ex_fault_4_minor_axis_6", "fault";
     golden_support_ex_fault_2_fault_1, golden_ex_fault_2_fault_1: "ex_fault_2_fault_network", "fault_1";
     golden_support_ex_fault_2_fault_2, golden_ex_fault_2_fault_2: "ex_fault_2_fault_network", "fault_2";
+    golden_support_an_fault_splay_fault_a, golden_an_fault_splay_fault_a: "an_fault_splay", "fault_a";
+    golden_support_an_fault_splay_fault_b, golden_an_fault_splay_fault_b: "an_fault_splay", "fault_b";
     golden_support_ex_advanced_1_fault_2997, golden_ex_advanced_1_fault_2997: "ex_advanced_1_map_with_faults", "Fault_2997";
     golden_support_ex_advanced_1_fault_3496, golden_ex_advanced_1_fault_3496: "ex_advanced_1_map_with_faults", "Fault_3496";
     golden_support_ex_advanced_1_fault_3498, golden_ex_advanced_1_fault_3498: "ex_advanced_1_map_with_faults", "Fault_3498";

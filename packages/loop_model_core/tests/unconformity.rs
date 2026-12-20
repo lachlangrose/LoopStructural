@@ -554,7 +554,7 @@ fn us1_a_blocked_base_blocks_a_chain_of_2_cuts() {
     let on_m = cut_by(&[("m", "below", 500.0)]);
     let on_free = cut_by(&[("free", "below", 500.0)]);
     let features = [
-        fault_with("f", r#","splays":["g"]"#),
+        fault_with("f", r#","regions":[{"kind":"positive","feature":"g"}]"#),
         fault("g"),
         // The sources come last. Thus one pass of the blocked rule is not sufficient.
         flat("n", 0.0, &on_m),
@@ -610,7 +610,10 @@ fn us1_a_cut_of_a_fault_stays_an_unsupported_event() {
         {"kind": "unconformity", "name": "unc", "type": "erode", "truncates": ["f"]},
         unit_event("c1", 2, 100.0, Some(("cover", 500.0))),
     ]);
-    let features = [fault_with("f", r#","splays":["g"]"#), fault("g")];
+    let features = [
+        fault_with("f", r#","regions":[{"kind":"positive","feature":"g"}]"#),
+        fault("g"),
+    ];
     let text = with_table(&recipe_text_raw(&features), rows);
     let (engine, report) = built(&with_history(&text, events));
     assert_eq!(sorted(report.built), names(&["base", "cover"]));

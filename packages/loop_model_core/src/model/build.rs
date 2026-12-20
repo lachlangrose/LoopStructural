@@ -127,6 +127,8 @@ pub struct Orthogonal {
 #[derive(Debug, Clone)]
 pub struct Equality {
     pub host: usize,
+    /// The name of the main fault, for the warning of a splay with no region.
+    pub host_name: String,
     pub scale: f64,
     pub weight: f64,
     /// World points of the value-0 rows of coordinate 0 of the splay fault.
@@ -300,6 +302,17 @@ fn gather(t: &Table, rows: &[usize], start: usize, n: usize) -> Result<Vec<f64>,
         }
     }
     Ok(out)
+}
+
+/// The warning for a splay with no overlap region.
+///
+/// The name of the splay is the name of the job without the suffix `__0`.
+fn no_splay_region(job: &Job, e: &Equality) -> String {
+    let splay = job.name.strip_suffix("__0").unwrap_or(&job.name);
+    format!(
+        "Not adding splay, cannot identify splay overlap region for {splay} and {}",
+        e.host_name
+    )
 }
 
 /// Compare the grid and the local frame of a field with the grid and the frame of a job.
@@ -821,20 +834,35 @@ impl ModelSnapshot {
                 element_weighted: true,
             });
         }
+        let mut constraints = constraints;
+        for e in &job.equality {
+            match splay_constraint(work, e) {
+                Some(c) => constraints.push(c),
+                None => warnings.push(no_splay_region(job, e)),
+            }
+        }
         let (mut values, rep) = solve_mesh(factory, job, mesh, &data, constraints, extra, x0)
             .map_err(|e| NativeBuildError::Solve {
                 job: job.name.clone(),
                 reason: e.to_string(),
             })?;
         // The support constraints of a mesh job are the fold constraints.
+        let mut fixed = 0;
         for d in &rep.dropped {
             let family = match d.constraint.as_str() {
+                "fixed_values" => {
+                    fixed += d.count;
+                    continue;
+                }
                 "gradient_orthogonal" => "fold orientation and axis",
                 "gradient_norm" => "fold normalisation",
                 "directional_regularisation" => "fold regularisation",
                 _ => continue,
             };
             warnings.push(format!("Dropped {} non-finite rows from {family}", d.count));
+        }
+        if fixed != 0 {
+            excluded.push(("equality".to_string(), fixed));
         }
         // The message below replaces the message of the method for no convergence.
         let kept = rep.warnings.into_iter();
@@ -1141,10 +1169,7 @@ impl ModelSnapshot {
                     Some(c) => method
                         .add_support_constraint(c)
                         .map_err(|e| solve_err(e.to_string()))?,
-                    None => warnings.push(format!(
-                        "Not adding splay, cannot identify splay overlap region for {}",
-                        job.name
-                    )),
+                    None => warnings.push(no_splay_region(job, e)),
                 }
             }
             // The previous field of the target, from the snapshot before this call.
@@ -1178,8 +1203,14 @@ impl ModelSnapshot {
             }
             let rep = method.solve().map_err(|e| solve_err(e.to_string()))?;
             // The splay nodes with a reference value that is not finite.
-            if let Some(d) = rep.dropped.iter().find(|d| d.constraint == "fixed_values") {
-                excluded.push(("equality".to_string(), d.count));
+            let fixed: usize = rep
+                .dropped
+                .iter()
+                .filter(|d| d.constraint == "fixed_values")
+                .map(|d| d.count)
+                .sum();
+            if fixed != 0 {
+                excluded.push(("equality".to_string(), fixed));
             }
             let mut values = method.values().to_vec();
             if !rep.converged {

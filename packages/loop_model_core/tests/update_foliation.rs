@@ -236,7 +236,7 @@ fn us1_the_report_counts_each_excluded_row_of_a_feature() {
 fn us1_a_fault_blocks_its_foliation_and_the_report_names_both() {
     // A fault is blocked only if it has a link (spec 019). "f" has a link to "g". So "f" and
     // "g" are blocked, and the foliation that lists "f" is blocked.
-    let linked = fault_with("f", r#","splays":["g"]"#);
+    let linked = fault_with("f", r#","regions":[{"kind":"positive","feature":"g"}]"#);
     let features = [
         linked,
         fault("g"),

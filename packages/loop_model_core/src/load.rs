@@ -493,8 +493,8 @@ fn none<T>(list: &Option<Vec<T>>) -> bool {
 
 /// Make the model of the solved fields. `order` is the build order of the recipe.
 ///
-/// The load makes a fault that has no cutter, region, fault, abut or splay, with a profile
-/// that it can make, and a foliation that is not blocked (see `blocked_features`). A fault
+/// The load makes a fault that has no cutter, region or fault, and whose abutted faults and
+/// splay faults are all loaded, with a profile that it can make, and a foliation that is not blocked (see `blocked_features`). A fault
 /// needs 3 members on structured grids, or 3 on one mesh. A foliation can have a structured grid or a tetrahedral mesh.
 ///
 /// The load then applies the cuts and base restrictions of the unconformities to the
@@ -537,13 +537,19 @@ pub(crate) fn model_from_fields(
             }
             let entry = entries.get(name.as_str()).copied();
             if let Some(recipe::Feature::Fault(e)) = entry {
-                let simple = none(&e.regions) && none(&e.splays);
+                let simple = none(&e.regions);
                 // Each abutted fault must be loaded, else the fault stays stale.
                 let abuts_loaded = e
                     .abuts
                     .iter()
                     .flatten()
                     .all(|a| fault_indices.contains_key(&a.fault));
+                // Each splay fault must be loaded, else the fault stays stale.
+                let splays_loaded = e
+                    .splays
+                    .iter()
+                    .flatten()
+                    .all(|s| fault_indices.contains_key(s));
                 // Each fault of the closure that displaces must be loaded. A closure error
                 // stays an error.
                 let list: Vec<String> = e.faults.iter().flatten().cloned().collect();
@@ -561,6 +567,7 @@ pub(crate) fn model_from_fields(
                 if blocked.contains(name)
                     || !simple
                     || !abuts_loaded
+                    || !splays_loaded
                     || !closure_loaded
                     || !sources_loaded
                 {

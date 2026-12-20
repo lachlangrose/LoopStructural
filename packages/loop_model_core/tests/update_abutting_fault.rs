@@ -299,7 +299,7 @@ fn s3_instructions_do_not_change_with_an_abut() {
 fn s3_an_abut_on_a_blocked_fault_blocks_the_abutting_fault() {
     let text = recipe_with(
         json!({"abuts": [{"fault": "B", "side": 1}]}),
-        json!({"splays": ["E"]}),
+        json!({"regions": [{"kind": "positive", "feature": "E"}]}),
         &[fault_e()],
     );
     let mut engine = engine(&text);
@@ -324,22 +324,6 @@ fn s3_an_abut_on_a_blocked_fault_blocks_the_abutting_fault() {
         "warnings: {:?}",
         report.warnings
     );
-}
-
-#[test]
-fn s3_a_splay_stays_blocked() {
-    let text = recipe_with(json!({"splays": ["B"]}), json!({}), &[]);
-    let mut engine = engine(&text);
-    let report = engine.update().expect("the update");
-    assert!(
-        report.not_built_events.contains(&"A".to_string()),
-        "not built: {:?}",
-        report.not_built_events
-    );
-    assert!(matches!(
-        engine.fault_instructions("A"),
-        Err(ModelError::Blocked { .. })
-    ));
 }
 
 #[test]
