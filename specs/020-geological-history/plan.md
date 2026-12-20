@@ -52,6 +52,100 @@ add the observation kind `value`. OP3: the top unit of a group needs no
 thickness, except under an onlap. OP5 and OP6: free features are permitted,
 and the converter makes them and reports each change.
 
+2026-12-09, orchestrator (build of T008): in `HistoryGroup::below` and
+`HistoryGroup::above`, the `String` is the name of the unconformity event (not
+the name of the neighbour group). The history order gives the neighbour group.
+
+2026-12-09, orchestrator (build of T015; for maintainer review): R1 addition.
+A column group whose mapped feature is not a foliation or folded foliation of
+the recipe (for example `an_dipping_plane`: only a Basement unit and an
+unmapped `Group_0`) is skipped: its units are dropped and a note names them.
+Version 2 gives no unit to such a group (`src/groups.rs`), so the result does
+not change. Without this, 24 golden cases do not convert.
+
+2026-12-09, maintainer (build of T021): T021 also owns the test modules of
+`src/instructions/mod.rs` and `src/save.rs` (their helpers load a version 3
+source) and the derives `Debug, Clone` of `CutSlot` and `CutPlace` in
+`src/history/resolve.rs`.
+
+2026-12-09, orchestrator (default answer, build of T028): the lib test
+`json_save_writes_null_for_a_missing_number_after_an_edit` fails from T028
+until T027 moves the data edits to the version 3 source. T027 must make it pass.
+
+2026-12-09, orchestrator (default answer, build of T024): T024 also owns the
+`ModelSnapshot` literal in the tests of `src/model/fold.rs` (new field
+`basement`).
+
+2026-12-09, orchestrator (default answer, build of T026): T026 also owns the
+`blocked_foliations` call in `src/load.rs` (new `seeds` argument). The T025
+test `us1_the_rows_of_the_model_table_and_of_a_unit_table_are_both_used` used
+the `top` row of the top unit of the model, which D9 step 2 excludes; the test
+is corrected to keep D9.
+
+2026-12-09, orchestrator (default answer, build of T029): the converter used
+the version 2 column types of `recipe.rs` (`UnitEntry`,
+`ModelSection::stratigraphic_column`). T029 also owns
+`examples/convert_recipe/convert.rs`, where it adds private copies of the
+version 2 column types that the converter reads (plan D6: the converter reads
+version 2 as a serde value).
+
+2026-12-09, orchestrator (build of T046): `unit_of` gave -1 above the base of
+a top unit with no thickness (NaN top boundary). D7 step 2, OP3 and FR-011:
+the top unit is open above. T024 got the fix and the regression test
+`lookup_top_unit_with_no_top_boundary_is_open_above`.
+
+2026-12-09, orchestrator (default answer, build of T036): R4 addition. A
+column group with an `Erosional` list entry and no group below gets an erode
+event directly below its units (after the basement); its `base_value` is the
+list value (R5). A group with an `Onlap` list entry and no group above gets an
+onlap event directly above its units. Case: `ex_advanced_1_map_processor`
+(`supergroup_0`, erosional at 0.0). T032 (owner of `convert.rs`) makes it.
+
+2026-12-09, orchestrator (default answer, Checkpoint S4): `tests/fold_build.rs`
+and `tests/test_interpolator.rs` build a `ModelSnapshot` literal and no task
+owned them. T039 owns them now, for `basement: None` only.
+
+2026-12-10, orchestrator (default answer, build of T048): on this branch
+`blocked_foliations` blocks each foliation with a `faults` list (spec 019
+adds the fault conditions). So the T047 test model must build with no
+faulted group: its fault is the oldest event (it acts on no group).
+Scenario 3 starts with the fault directly after the units of `base` (it acts
+on `base`, so `base` is blocked) and moves it to index 0: `base` is then the
+old user, gets `NewSolve`, and builds.
+
+2026-12-10, orchestrator (default answer, wave 18 review): `update` keeps a
+fault stale ("Other recipe features stay stale", earlier spec). The history
+edit tests compare the stale list with the stale list before the edit, not
+with an empty list. Scenario 3 also moves the fault from first to after the
+erode: the impact names the new users with `NewSolve` (no update after it).
+
+2026-12-10, orchestrator (default answers, spec end review):
+- FR-006: after each resolve (load and history edit) the assigned ids are
+  written into the `id` of each unit and basement event of the source, so a
+  later edit keeps them. A basement with no event keeps a stable id.
+- The lowest group uses the basement `top` rows (D9), so an edit of basement
+  rows or of the basement event is an effect on the lowest group function.
+- The counts of D3 step 4 (block decisions, thickness median) use the same
+  row rules as `group_data` (D9 step 2: filter, finite position, basement
+  only `top`, `top` of the top unit of a group with no top boundary in both
+  modes).
+- A basement with no event gets the smallest id that no event has (0 when
+  free), in place of `max(all ids) + 1`; the old rule changed after the ids
+  were written back (T056; `load.rs` test `check_z` expects 0).
+- Recheck (opus): a `Replace` whose event has no `id` keeps the old id; only
+  an explicit different id is an error. The definition keeps the id of a
+  basement with no event and gives it to `assign_ids`, so a remove or insert
+  cannot change it in the session (no event is added to the saved text).
+- Open limit (second recheck, maintainer decision): the kept id of a basement
+  with no event is not saved. After a remove of the unit with the highest id,
+  then a save and a load, that basement id can change. An insert of a basement
+  event with no `id` also does not take the old basement id. Work-around: declare
+  a basement event with an `id`. A fix changes the saved text (a written
+  basement event) or the format (a model field). The resolve counts
+  also apply the values-mode open top (top unit with no thickness and no onlap
+  above) and the mesh `inside` rule, as `select` does.
+- Open (maintainer): a `truncates` list on an onlap is accepted and ignored.
+
 ## Summary
 
 A version 3 recipe has one ordered history (`model.history`, oldest first)
@@ -934,7 +1028,7 @@ Ids change where the version 2 rule gave -1 or where R5 changed the units:
 |---|---|
 | `update_foliation.rs`, ids of `an_flat_layers` (017 SC-002) | points with reference -1 below `unit_0` expect the basement id |
 | `update_foliation.rs`, hand cases near lines 188 to 274 that expect -1 | top unit open above, basement below, `Blocked` for a group with no function field |
-| `unconformity.rs`, ids of `an_erosional_unconformity` (018 SC-002) | -1 below 0 expects the basement; `upper_0` is dropped (it is under the erosion) |
+| `unconformity.rs`, ids of `an_erosional_unconformity` (018 SC-002) | no change: the group `lower` starts at value 0 and the converted model has no basement, so no reference id changes (wave 16 review) |
 | `unconformity.rs`, ids of `ex_advanced_1_map_processor` (018 SC-006) | `Pyradie_Formation` is the basement: -1 below 0 expects id 0; above 3200.5 expects `Turee_Creek_Group` |
 | `unconformity.rs`, disagreement tests (018 SC-004) | removed |
 | `unconformity.rs`, edits of the list and `SetUnconformity` | replaced by history edits of the unconformity type and position |

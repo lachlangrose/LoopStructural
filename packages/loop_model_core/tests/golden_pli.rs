@@ -17,6 +17,8 @@
 
 #![cfg(feature = "recipe")]
 
+pub mod common;
+
 use loop_common_core::error::CoreError;
 use loop_common_core::factory::{MethodFactory, SupportSpec};
 use loop_common_core::grid::StructuredGrid3D;
@@ -248,21 +250,25 @@ fn unit_ids(recipe: &Path, factory: Arc<Recording>, points: &[f64]) -> Vec<usize
 
 #[test]
 fn golden_case_builds_with_fdi_and_with_pli() {
-    let fdi_recipe = case_dir().join("recipe.yaml");
-    let text = std::fs::read_to_string(&fdi_recipe).expect("recipe.yaml");
+    // The case recipe has version 2 text. The test uses the version 3 recipe of the converter.
+    let fdi_recipe = common::v3::v3_recipe(&case_dir().join("recipe.yaml"));
+    let text = std::fs::read_to_string(&fdi_recipe).expect("version 3 recipe");
     assert!(text.contains("interpolatortype: FDI"));
-    let pli_recipe = Path::new(env!("CARGO_TARGET_TMPDIR")).join("golden_pli_recipe.yaml");
+    let pli_folder = Path::new(env!("CARGO_TARGET_TMPDIR")).join("golden_pli");
+    std::fs::create_dir_all(&pli_folder).expect("PLI folder");
+    let pli_recipe = pli_folder.join("recipe.yaml");
     std::fs::write(
         &pli_recipe,
         text.replace("interpolatortype: FDI", "interpolatortype: PLI"),
     )
     .expect("PLI recipe");
-    // The recipe refers to the data file of the case.
-    std::fs::copy(
-        case_dir().join("data.csv"),
-        pli_recipe.with_file_name("data.csv"),
-    )
-    .expect("data.csv");
+    // The recipe can refer to files in the folder of the converted recipe.
+    for entry in std::fs::read_dir(fdi_recipe.parent().expect("folder")).expect("folder") {
+        let path = entry.expect("entry").path();
+        if path != fdi_recipe {
+            std::fs::copy(&path, pli_folder.join(path.file_name().expect("name"))).expect("copy");
+        }
+    }
 
     let points = random_points();
     let fdi_factory = Arc::new(Recording::default());

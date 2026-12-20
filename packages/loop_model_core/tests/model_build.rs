@@ -84,6 +84,7 @@ fn model(chain: FaultChain, features: Vec<Option<Arc<Feature>>>) -> ModelSnapsho
             origin: [-5.0; 3],
             maximum: [5.0; 3],
         },
+        basement: None,
     }
 }
 

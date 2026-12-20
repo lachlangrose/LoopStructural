@@ -35,17 +35,6 @@ impl Default for LoadOptions {
     }
 }
 
-/// A column marker that does not agree with the unconformities of the group above it.
-#[derive(Debug, Clone, PartialEq)]
-pub struct Disagreement {
-    /// The name of the column marker.
-    pub marker: String,
-    /// True for an onlap marker, false for an erode marker.
-    pub onlap: bool,
-    /// The foliation of the group immediately above the marker.
-    pub feature: String,
-}
-
 /// The result of an update.
 #[derive(Debug, Clone)]
 pub struct UpdateReport {
@@ -59,8 +48,9 @@ pub struct UpdateReport {
     pub blocked: Vec<String>,
     /// For each feature with excluded data rows, its name and the number of these rows.
     pub excluded_rows: Vec<(String, usize)>,
-    /// The column markers that do not agree with the unconformities of the model.
-    pub disagreements: Vec<Disagreement>,
+    /// The reports of the groups that the update built, oldest group first.
+    #[cfg(feature = "recipe")]
+    pub groups: Vec<crate::observations::GroupReport>,
 }
 
 #[cfg(feature = "recipe")]
@@ -69,20 +59,26 @@ pub use engine::Model;
 #[cfg(feature = "recipe")]
 mod engine {
     use super::{FeatureCallback, JobSource, LoadOptions, UpdateReport};
-    use crate::definition::Definition;
+    use crate::data::PreparedData;
+    use crate::definition::{BoundaryValues, Definition};
     use crate::edit::Edit;
     use crate::error::ModelError;
     use crate::extents::{Extent, apply_extents, extents_of};
     use crate::fields_file::{FieldGrid, FieldSupport, SolvedField, write_solved_fields};
-    use crate::groups::{column_disagreements, column_groups};
+    use crate::groups::snapshot_groups;
+    use crate::history::resolve::write_ids;
+    use crate::history::{GroupMode, History, HistoryRecipe, parse_history};
     use crate::impact::{Effect, Impact};
-    use crate::instructions::{blocked_foliations, buildable_foliation, make_job};
+    use crate::instructions::{
+        blocked_foliations, buildable_foliation, group_seeds, make_job, method_class,
+    };
     use crate::load::{empty_model, model_from_fields, recipe_digest};
-    use crate::mesh::field::SupportField;
+    use crate::mesh::field::{FieldEval, SupportField};
     use crate::mesh::search::Search;
     use crate::model::ModelSnapshot;
     use crate::model::build::{Job, Target};
-    use crate::recipe::{self, Feature, Recipe};
+    use crate::observations::{GroupReport, group_rows, interface_boundaries};
+    use crate::recipe::{Feature, Recipe};
     use crate::relations::EventKind;
     use loop_common_core::bbox::BoundingBox;
     use loop_common_core::factory::MethodFactory;
@@ -100,6 +96,8 @@ mod engine {
         indices: HashMap<String, usize>,
         /// `mark_changed` and `add_external_feature` also write here, so an undo keeps them.
         revisions: HashMap<String, u64>,
+        /// The boundary values of the groups of the last successful update.
+        boundaries: BoundaryValues,
     }
 
     /// A model with its recipe. It owns all its data and shares nothing with other models.
@@ -125,6 +123,8 @@ mod engine {
         indices: HashMap<String, usize>,
         /// The state of the last successful update. At load, the loaded state.
         committed: Committed,
+        /// The boundary values of the groups. The cut entries of the recipe take them.
+        boundaries: BoundaryValues,
         /// The names that pending edits newly put into `stale`.
         edited: BTreeSet<String>,
         /// The stale marks of the features that pending edits removed.
@@ -167,9 +167,10 @@ mod engine {
     /// Return the names of the events that the model cannot build.
     ///
     /// A foliation event is not in the result. An unconformity event is not in the result if
-    /// its base is a foliation that is not blocked.
-    fn unsupported_events(def: &Definition) -> Vec<String> {
-        let blocked = blocked_foliations(def.recipe());
+    /// its base is a foliation that is not blocked. A fold or intrusion placeholder is in the
+    /// result only with `placeholders`.
+    fn unsupported_events(def: &Definition, placeholders: bool) -> Vec<String> {
+        let blocked = blocked_foliations(def.recipe(), &group_seeds(def));
         let mut built = foliations(def);
         built.retain(|n| !blocked.contains(n));
         let mut names: Vec<String> = Vec::new();
@@ -177,6 +178,7 @@ mod engine {
             let supported = match event.kind {
                 EventKind::Foliation => true,
                 EventKind::Unconformity => built.contains(&event.name),
+                EventKind::Fold | EventKind::Intrusion => !placeholders,
                 _ => false,
             };
             if !supported && !names.contains(&event.name) {
@@ -295,6 +297,21 @@ mod engine {
         }
     }
 
+    /// Return the group of the history with this name. Another name gives `Recipe`.
+    fn unknown_group<'a>(
+        def: &'a Definition,
+        group: &str,
+    ) -> Result<&'a crate::history::HistoryGroup, ModelError> {
+        def.history()
+            .groups
+            .iter()
+            .find(|g| g.name == group)
+            .ok_or_else(|| ModelError::Recipe {
+                path: format!("group '{group}'"),
+                reason: "the model has no group with this name".to_string(),
+            })
+    }
+
     /// Make the error for a feature that has no field in the snapshot.
     fn not_built(name: &str) -> ModelError {
         ModelError::Recipe {
@@ -329,8 +346,13 @@ mod engine {
             if opts.solved_fields && fields_path.exists() {
                 let digest = recipe_digest(&text, json)?;
                 let fields = crate::fields_file::load_solved_fields(&fields_path, &digest)?;
-                let loaded = model_from_fields(engine.recipe(), &engine.order, &fields)?;
+                let loaded = model_from_fields(&engine.definition, &engine.order, &fields)?;
                 engine.stale.retain(|n| !loaded.indices.contains_key(n));
+                let groups = loaded.model.groups.iter();
+                engine.boundaries = groups
+                    .map(|g| (g.name.clone(), g.boundaries.clone()))
+                    .collect();
+                engine.committed.boundaries = engine.boundaries.clone();
                 engine.snapshot = Arc::new(loaded.model);
                 engine.committed.indices = loaded.indices.clone();
                 engine.indices = loaded.indices;
@@ -348,11 +370,12 @@ mod engine {
             factory: Arc<dyn MethodFactory>,
             opts: LoadOptions,
         ) -> Result<Model, ModelError> {
-            let recipe = recipe::parse(text, json)?;
-            let order = recipe.build_order()?;
-            let needs = recipe_needs(&recipe);
-            let model = Arc::new(empty_model(&recipe)?);
-            let definition = Definition::load(recipe, base)?;
+            let source = parse_history(text, json)?;
+            let mut definition = Definition::load(source, base)?;
+            write_ids(&mut definition.source, &definition.history);
+            let order = definition.recipe().build_order()?;
+            let needs = recipe_needs(definition.recipe());
+            let model = Arc::new(empty_model(definition.recipe())?);
             let revisions: HashMap<String, u64> = order.iter().map(|n| (n.clone(), 0)).collect();
             Ok(Model {
                 stale: order.iter().cloned().collect(),
@@ -361,7 +384,9 @@ mod engine {
                     order: order.clone(),
                     indices: HashMap::new(),
                     revisions: revisions.clone(),
+                    boundaries: BoundaryValues::new(),
                 },
+                boundaries: BoundaryValues::new(),
                 edited: BTreeSet::new(),
                 removed_marks: BTreeSet::new(),
                 marked: BTreeSet::new(),
@@ -432,6 +457,16 @@ mod engine {
         /// Return the recipe of the model.
         pub fn recipe(&self) -> &Recipe {
             self.definition.recipe()
+        }
+
+        /// Return the version 3 source of the model.
+        pub fn source(&self) -> &HistoryRecipe {
+            self.definition.source()
+        }
+
+        /// Return the history that the resolve derives from the source.
+        pub fn history(&self) -> &History {
+            self.definition.history()
         }
 
         /// Return the definition of the model.
@@ -578,7 +613,7 @@ mod engine {
         /// refusals of `save_with_fields`.
         fn solved_fields(&self) -> Result<Vec<SolvedField>, ModelError> {
             let foliations = foliations(&self.definition);
-            let blocked = blocked_foliations(self.recipe());
+            let blocked = blocked_foliations(self.recipe(), &group_seeds(&self.definition));
             let stale = |n: &String| self.stale.contains(n) && !blocked.contains(n);
             if self.has_pending_edits() || foliations.iter().any(stale) {
                 return Err(ModelError::PendingEdits);
@@ -589,7 +624,7 @@ mod engine {
                     features: features.cloned().collect(),
                 });
             }
-            let events = unsupported_events(&self.definition);
+            let events = unsupported_events(&self.definition, true);
             if !events.is_empty() {
                 return Err(ModelError::UnsupportedEvents { events });
             }
@@ -621,11 +656,35 @@ mod engine {
 
         /// The cuts and base restrictions of a foliation. It solves nothing.
         ///
+        /// A boundary value that the last update found fills each entry that takes one.
+        ///
         /// A name that the recipe does not have gives `UnknownFeature`. A feature that is not
         /// a foliation gives `UnsupportedEvents`. A blocked foliation gives `Blocked`.
         pub fn extents(&self, feature: &str) -> Result<Vec<Extent>, ModelError> {
-            buildable_foliation(self.recipe(), feature)?;
-            Ok(extents_of(self.recipe(), feature))
+            buildable_foliation(&self.definition, feature)?;
+            let recipe = self.definition.recipe_with(&self.boundaries);
+            Ok(extents_of(&recipe, feature))
+        }
+
+        /// Return the data rows and the report of a group. It solves nothing.
+        ///
+        /// A name that is not a group of the history gives `Recipe`.
+        pub fn constraints(&self, group: &str) -> Result<(PreparedData, GroupReport), ModelError> {
+            let def = &self.definition;
+            let function = unknown_group(def, group)?;
+            let method = method_class(def.recipe(), &function.function);
+            group_rows(&def.source, def.history(), &def.tables, group, method)
+        }
+
+        /// Return the boundary values of a group from the snapshot. It solves nothing.
+        ///
+        /// The list has one value for each unit and one for the top. NaN: the boundary has no
+        /// value. Before the first update, these are the values that the history gives. A name
+        /// that is not a group of the history gives `Recipe`.
+        pub fn boundary_values(&self, group: &str) -> Result<Vec<f64>, ModelError> {
+            let known = unknown_group(&self.definition, group)?;
+            let built = self.snapshot.groups.iter().find(|g| g.name == group);
+            Ok(built.map_or_else(|| known.boundaries.clone(), |g| g.boundaries.clone()))
         }
 
         /// Return the gradient of a feature at each world point. The result is NaN outside
@@ -748,6 +807,7 @@ mod engine {
                 order: self.order[..recipe_features].to_vec(),
                 indices: self.indices.clone(),
                 revisions: self.revisions.clone(),
+                boundaries: self.boundaries.clone(),
             };
             self.edited.clear();
             self.removed_marks.clear();
@@ -761,6 +821,7 @@ mod engine {
             self.definition = self.committed.definition.clone();
             self.indices = self.committed.indices.clone();
             self.revisions = self.committed.revisions.clone();
+            self.boundaries = self.committed.boundaries.clone();
             self.order = self.committed.order.clone();
             self.order
                 .extend(self.externals.iter().map(|(n, _)| n.clone()));
@@ -831,12 +892,14 @@ mod engine {
                 not_built_events: Vec::new(),
                 blocked: Vec::new(),
                 excluded_rows: Vec::new(),
-                disagreements: column_disagreements(self.recipe()),
+                groups: Vec::new(),
             };
             let mut jobs: Vec<Job> = Vec::new();
             let mut indices = self.indices.clone();
             // The blocked foliations. With a job source, the model does not use this rule.
             let mut blocked = BTreeSet::new();
+            // The functions of the blocked groups, and the targets of a boundary with no value.
+            let mut seeds = BTreeSet::new();
             if let Some(js) = &self.job_source {
                 for name in stale.iter().filter(|n| !self.is_external(n)) {
                     let job = js
@@ -849,8 +912,9 @@ mod engine {
                     report.built.push(name.clone());
                 }
             } else {
-                report.not_built_events = unsupported_events(&self.definition);
-                blocked = blocked_foliations(self.recipe());
+                report.not_built_events = unsupported_events(&self.definition, true);
+                seeds = group_seeds(&self.definition);
+                blocked = blocked_foliations(self.recipe(), &seeds);
                 let foliations = foliations(&self.definition);
                 // The build accepts new slots only in sequence from the end of the list.
                 let mut next = self.snapshot.features.len();
@@ -908,7 +972,74 @@ mod engine {
                     .collect();
                 model
             };
+            let mut boundaries = self.boundaries.clone();
             if self.job_source.is_none() {
+                let bbox = &self.recipe().model.bounding_box;
+                model.bounds = BoundingBox::new(bbox.origin, bbox.maximum)?;
+                let def = &self.definition;
+                let history = def.history();
+                // The boundary values and the reports of the groups. The fields are raw here.
+                boundaries = BoundaryValues::new();
+                for group in &history.groups {
+                    let built = report.built.contains(&group.function)
+                        && !blocked.contains(&group.function);
+                    let feature = indices
+                        .get(&group.function)
+                        .and_then(|&i| model.features.get(i))
+                        .and_then(Option::as_ref)
+                        .filter(|_| built);
+                    let method = method_class(def.recipe(), &group.function);
+                    let mut group_report = None;
+                    if built {
+                        let rows =
+                            group_rows(&def.source, history, &def.tables, &group.name, method);
+                        group_report = Some(rows?.1);
+                    }
+                    let list = match (group.mode, feature) {
+                        (GroupMode::Values, _) => Some(group.boundaries.clone()),
+                        (GroupMode::Interfaces, Some(feature)) => {
+                            let field = |points: &[[f64; 3]]| -> Vec<f64> {
+                                points.iter().map(|&p| feature.field.value(p)).collect()
+                            };
+                            let found = interface_boundaries(def, &group.name, &field)?;
+                            let list = found.iter().map(|b| b.value).collect();
+                            if let Some(r) = &mut group_report {
+                                r.boundaries = found;
+                            }
+                            Some(list)
+                        }
+                        // A group that the update did not build keeps its last values.
+                        (GroupMode::Interfaces, None) => self.boundaries.get(&group.name).cloned(),
+                    };
+                    if let Some(list) = list {
+                        boundaries.insert(group.name.clone(), list);
+                    }
+                    report.groups.extend(group_report);
+                }
+                // A cut that takes a boundary with no value blocks its foliation.
+                let has_value = |group: &str, boundary: usize| {
+                    boundaries
+                        .get(group)
+                        .and_then(|b| b.get(boundary))
+                        .is_some_and(|v| !v.is_nan())
+                };
+                let no_value: Vec<String> = def
+                    .slots
+                    .iter()
+                    .filter(|s| !has_value(&s.group, s.boundary))
+                    .map(|s| s.target.clone())
+                    .collect();
+                if !no_value.is_empty() {
+                    seeds.extend(no_value);
+                    let all = blocked_foliations(self.recipe(), &seeds);
+                    let foliations = foliations(&self.definition);
+                    let names = self.order.iter().filter(|n| foliations.contains(*n));
+                    for name in names.filter(|n| all.contains(*n) && !blocked.contains(*n)) {
+                        // The reason: the boundary has no value.
+                        report.blocked.push(name.clone());
+                    }
+                    blocked = all;
+                }
                 // A blocked or removed feature has no field.
                 let used: HashSet<usize> = indices
                     .iter()
@@ -920,19 +1051,20 @@ mod engine {
                         *slot = None;
                     }
                 }
-                let bbox = &self.recipe().model.bounding_box;
-                model.bounds = BoundingBox::new(bbox.origin, bbox.maximum)?;
-                apply_extents(self.recipe(), &blocked, &indices, &mut model);
+                let recipe = def.recipe_with(&boundaries);
+                apply_extents(&recipe, &blocked, &indices, &mut model);
                 // A group takes only a feature that has a field.
                 let mut fields = indices.clone();
                 fields.retain(|_, i| has_field(&model, *i));
-                model.groups = Arc::new(column_groups(self.recipe(), &fields)?);
+                model.groups = Arc::new(snapshot_groups(history, &boundaries, &fields));
+                model.basement = history.basement.as_ref().map(|u| u.id);
             }
             // No step after this line can fail.
             if self.job_source.is_some() {
                 self.stale.clear();
             } else {
-                for name in &report.built {
+                // A built foliation that a boundary with no value blocks stays stale.
+                for name in report.built.iter().filter(|n| !blocked.contains(*n)) {
                     self.stale.remove(name);
                 }
                 // The callback evaluates an external feature. It needs no build.
@@ -942,6 +1074,7 @@ mod engine {
             }
             self.snapshot = Arc::new(model);
             self.indices = indices;
+            self.boundaries = boundaries;
             Ok(report)
         }
 
@@ -993,18 +1126,35 @@ mod engine {
         /// Return the unit id for each of 3n world values.
         ///
         /// With no job source, a definition that has events that the engine cannot build
-        /// gives `UnsupportedEvents`.
+        /// gives `UnsupportedEvents`. A fold or intrusion placeholder is not such an event. A
+        /// blocked group function, or a group function with no field, gives `Blocked`.
         pub fn evaluate_ids(&self, points: &[f64]) -> Result<Vec<i64>, ModelError> {
             if self.job_source.is_none() {
-                let events = unsupported_events(&self.definition);
+                let events = unsupported_events(&self.definition, false);
                 if !events.is_empty() {
                     return Err(ModelError::UnsupportedEvents { events });
+                }
+                let seeds = group_seeds(&self.definition);
+                let blocked = blocked_foliations(self.recipe(), &seeds);
+                let mut features: Vec<String> = Vec::new();
+                for group in &self.definition.history().groups {
+                    let name = &group.function;
+                    let field = self
+                        .indices
+                        .get(name)
+                        .is_some_and(|&i| has_field(&self.snapshot, i));
+                    if (blocked.contains(name) || !field) && !features.contains(name) {
+                        features.push(name.clone());
+                    }
+                }
+                if !features.is_empty() {
+                    return Err(ModelError::Blocked { features });
                 }
             }
             let pts = to_points(points, "points")?;
             let model = &self.snapshot;
             let threads = self.threads;
-            self.run(|| model.model_ids(&pts, threads))
+            self.run(|| model.lookup_units(&pts, threads))
                 .map_err(|reason| ModelError::Recipe {
                     path: "points".to_string(),
                     reason,

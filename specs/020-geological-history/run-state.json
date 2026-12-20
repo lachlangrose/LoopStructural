@@ -1,0 +1,650 @@
+{
+  "spec": "020-geological-history",
+  "worktree": "C:/Users/lachl/dev/LoopStructural.rs-020",
+  "branch": "feat/020-geological-history",
+  "review_mode": "wave",
+  "start_commit": "4a3ecc4717ab09c70fb79ff8162436a274f75198",
+  "waves": [
+    {
+      "wave": 1,
+      "base": "4a3ecc4717ab09c70fb79ff8162436a274f75198",
+      "commit": "5f54ad6389cb8a773bb727a65d41ca9c9c6eb3b1",
+      "review": "skipped (document only)"
+    },
+    {
+      "wave": 2,
+      "base": "5f54ad6389cb8a773bb727a65d41ca9c9c6eb3b1",
+      "commit": "ea943b8525ec8e2e1db7f78505b119e40f9db067",
+      "review": "pass"
+    },
+    {
+      "wave": 3,
+      "base": "ea943b8525ec8e2e1db7f78505b119e40f9db067",
+      "commit": "ed722f25eefdcd21a4a642335ceb76a7b1b84b7a",
+      "review": "pass"
+    },
+    {
+      "wave": 4,
+      "base": "ed722f25eefdcd21a4a642335ceb76a7b1b84b7a",
+      "commit": "f89f4d62684d4357e17a47c2fdc3a730b064da74",
+      "review": "pass after fix",
+      "fix_commit": "5b3c4bc2ec33e8a3ebaa7be72da5176bbdaee927"
+    },
+    {
+      "wave": 5,
+      "base": "5b3c4bc2ec33e8a3ebaa7be72da5176bbdaee927",
+      "commit": "e0e8d31358e1423ca2172363c503161f403e92e0",
+      "review": "pass"
+    },
+    {
+      "wave": 6,
+      "base": "e0e8d31358e1423ca2172363c503161f403e92e0",
+      "commit": "89e15922b473d5fec19f190d33e3cadd87e52f3f",
+      "review": "pass"
+    },
+    {
+      "wave": 7,
+      "base": "89e15922b473d5fec19f190d33e3cadd87e52f3f",
+      "commit": "b36bafd854ffff3b581cde7a9c2e718d3cad3326",
+      "review": "pass"
+    },
+    {
+      "wave": 8,
+      "base": "b36bafd854ffff3b581cde7a9c2e718d3cad3326",
+      "commit": "99dda6c7c71eee7c0d4ec4daa8e0b612c5775733",
+      "review": "pass"
+    },
+    {
+      "wave": 9,
+      "base": "99dda6c7c71eee7c0d4ec4daa8e0b612c5775733",
+      "commit": "09f329184dc3747b3011980f4733bf2f9c49f1e3",
+      "review": "pass"
+    },
+    {
+      "wave": 10,
+      "base": "09f329184dc3747b3011980f4733bf2f9c49f1e3",
+      "commit": "0db07a87862673fef85d1cbb85d159fc04915f87",
+      "review": "pass"
+    },
+    {
+      "wave": 11,
+      "base": "0db07a87862673fef85d1cbb85d159fc04915f87",
+      "commit": "97237122e30349ea23464d1172fea7bf2e1067a8",
+      "review": "pass"
+    },
+    {
+      "wave": 12,
+      "base": "97237122e30349ea23464d1172fea7bf2e1067a8",
+      "commit": "dc21ccd1b4b591faae0c7236fb3c6a8046502c3f",
+      "review": "pass"
+    },
+    {
+      "wave": 13,
+      "base": "dc21ccd1b4b591faae0c7236fb3c6a8046502c3f",
+      "commit": "9ed68ff4365c25f683e121226fed7b24b6ed16f7",
+      "review": "pass"
+    },
+    {
+      "wave": 14,
+      "base": "9ed68ff4365c25f683e121226fed7b24b6ed16f7",
+      "commit": "cab5a4b07d377c7142926ea8c475295997e10fd4",
+      "review": "pass"
+    },
+    {
+      "wave": 15,
+      "base": "cab5a4b07d377c7142926ea8c475295997e10fd4",
+      "commit": "f06c3e42edc2ec566c80f53513b06929e45fbdbe",
+      "review": "pass"
+    },
+    {
+      "wave": 16,
+      "base": "f06c3e42edc2ec566c80f53513b06929e45fbdbe",
+      "commit": "4f8dacb2713acd0d89725d245f6c4f7a44824821",
+      "review": "pass"
+    },
+    {
+      "wave": 17,
+      "base": "4f8dacb2713acd0d89725d245f6c4f7a44824821",
+      "commit": "405852b314f882c6b30aa595fdfa53d800cbd798",
+      "review": "pass"
+    },
+    {
+      "wave": 18,
+      "base": "405852b314f882c6b30aa595fdfa53d800cbd798",
+      "commit": "ae95f1d4946810fedd5e9c4fa513bd1237aaa0c6",
+      "review": "changes needed, fixed, recheck by orchestrator pass"
+    },
+    {
+      "wave": 19,
+      "base": "734678dcd08f918a8b1aef539158607f86df4c24",
+      "commit": "4893a56b1bd32de9176193bb760b5beda3d1bbf0",
+      "review": "pass"
+    },
+    {
+      "wave": 20,
+      "base": "4893a56b1bd32de9176193bb760b5beda3d1bbf0",
+      "commit": "c582c335d6fac6d49b1a9324682de3e684783d03",
+      "review": "pass (orchestrator read, docs only)"
+    },
+    {
+      "wave": 21,
+      "base": "c582c335d6fac6d49b1a9324682de3e684783d03"
+    },
+    {
+      "wave": 22,
+      "base": "dddac9d83a43113dbdbf6ecb866d96aa21ee8824",
+      "commit": "f0b3e769d820bb02f35cbeb0beb54ed62905863a"
+    },
+    {
+      "wave": 23,
+      "base": "f0b3e769d820bb02f35cbeb0beb54ed62905863a",
+      "commit": "1f3ee7b60fee22ffbf5633efe2fe08060fff1d82"
+    }
+  ],
+  "runs": {
+    "T001": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T002": [
+      {
+        "model": "haiku",
+        "result": "pass"
+      }
+    ],
+    "T003": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T004": [
+      {
+        "model": "haiku",
+        "result": "pass"
+      }
+    ],
+    "T019": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T005": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T020": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T006": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      },
+      {
+        "model": "sonnet",
+        "result": "pass (fixture indent fix)"
+      }
+    ],
+    "T008": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      },
+      {
+        "model": "sonnet",
+        "result": "pass (review fix)"
+      }
+    ],
+    "T012": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      },
+      {
+        "model": "sonnet",
+        "result": "pass (fix: v3_recipe race and converter hash in cache path)"
+      }
+    ],
+    "T016": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T007": [
+      {
+        "model": "sonnet",
+        "result": "pass (test fixture of T006 fixed)"
+      }
+    ],
+    "T009": [
+      {
+        "model": "sonnet",
+        "result": "pass (one wrong T008 test input fixed with orchestrator consent)"
+      }
+    ],
+    "T013": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      },
+      {
+        "model": "sonnet",
+        "result": "pass (fixture indent fix)"
+      }
+    ],
+    "T010": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T017": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T014": [
+      {
+        "model": "sonnet",
+        "result": "pass (blocked on T013 fixture fault, then passed)"
+      }
+    ],
+    "T011": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T015": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T018": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T021": [
+      {
+        "model": "sonnet",
+        "result": "blocked (files outside Files; user added them)"
+      },
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T022": [
+      {
+        "model": "haiku",
+        "result": "pass"
+      }
+    ],
+    "T023": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T025": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      },
+      {
+        "model": "sonnet",
+        "result": "pass (test input fix)"
+      }
+    ],
+    "T028": [
+      {
+        "model": "sonnet",
+        "result": "pass (one lib test waits for T027; default answer)"
+      }
+    ],
+    "T024": [
+      {
+        "model": "sonnet",
+        "result": "pass (fold.rs test literal added, default answer)"
+      },
+      {
+        "model": "sonnet",
+        "result": "pass (fix: top unit open above with NaN top boundary)"
+      }
+    ],
+    "T043": [
+      {
+        "model": "haiku",
+        "result": "pass"
+      }
+    ],
+    "T026": [
+      {
+        "model": "sonnet",
+        "result": "pass (T025 test input fixed; load.rs line added, default answer)"
+      }
+    ],
+    "T027": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T029": [
+      {
+        "model": "sonnet",
+        "result": "pass (convert.rs added, default answer)"
+      }
+    ],
+    "T030": [
+      {
+        "model": "haiku",
+        "result": "pass"
+      }
+    ],
+    "T031": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T042": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T045": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T046": [
+      {
+        "model": "sonnet",
+        "result": "blocked (found SC-003 fault in T024 unit_of), then pass"
+      }
+    ],
+    "T032": [
+      {
+        "model": "sonnet",
+        "result": "pass (plus R4 addition for the lowest group)"
+      },
+      {
+        "model": "sonnet",
+        "result": "pass (fix: check reports dropped features)"
+      }
+    ],
+    "T036": [
+      {
+        "model": "sonnet",
+        "result": "blocked (converter R4 gap), pass after T032 fix"
+      }
+    ],
+    "T040": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T033": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T037": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T038": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T041": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T034": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T035": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      },
+      {
+        "model": "sonnet",
+        "result": "pass (fix: build order check kept the order, not only the set)"
+      },
+      {
+        "model": "haiku",
+        "result": "pass (fix: build order comment)"
+      }
+    ],
+    "T039": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      },
+      {
+        "model": "haiku",
+        "result": "pass (fix: basement in fold_build and test_interpolator, Checkpoint S4)"
+      }
+    ],
+    "T051": [
+      {
+        "model": "sonnet",
+        "result": "pass (plus pub mod common answer)"
+      }
+    ],
+    "T044": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T047": [
+      {
+        "model": "sonnet",
+        "result": "pass (fails to compile as expected before T048)"
+      },
+      {
+        "model": "sonnet",
+        "result": "pass (fix: review assertions)"
+      },
+      {
+        "model": "sonnet",
+        "result": "pass (fix: fault first, groups unfaulted on this branch)"
+      },
+      {
+        "model": "sonnet",
+        "result": "pass (fix: wave 18 review A, B)"
+      },
+      {
+        "model": "haiku",
+        "result": "pass (fix: scenario_3b moves the fault to the end)"
+      }
+    ],
+    "T050": [
+      {
+        "model": "sonnet",
+        "result": "pass (allow removed after orchestrator answer: pub mod convert)"
+      }
+    ],
+    "T048": [
+      {
+        "model": "sonnet",
+        "result": "blocked (test model faulted groups), pass after T047 fix"
+      },
+      {
+        "model": "sonnet",
+        "result": "pass (fix: wave 18 review C, D)"
+      }
+    ],
+    "T052": [
+      {
+        "model": "haiku",
+        "result": "pass"
+      }
+    ],
+    "T049": [
+      {
+        "model": "sonnet",
+        "result": "blocked (scenario_3b test index wrong), pass after T047 fix"
+      }
+    ],
+    "T053": [
+      {
+        "model": "haiku",
+        "result": "pass"
+      }
+    ],
+    "T054": [
+      {
+        "model": "haiku",
+        "result": "pass"
+      }
+    ],
+    "T055": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      },
+      {
+        "model": "sonnet",
+        "result": "pass (verification.md after the spec review)"
+      }
+    ],
+    "T056": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      },
+      {
+        "model": "sonnet",
+        "result": "pass (recheck: replace keeps id, kept basement id)"
+      }
+    ],
+    "T057": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      },
+      {
+        "model": "haiku",
+        "result": "pass (recheck minors 4, 5)"
+      }
+    ],
+    "T058": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      },
+      {
+        "model": "sonnet",
+        "result": "pass (recheck: values open top and mesh inside in RowRules)"
+      }
+    ]
+  },
+  "findings": {
+    "found": 62,
+    "rejected": 1,
+    "dropped": 2,
+    "fixed": 31,
+    "open_minor": [
+      "T005: #[allow(clippy::large_enum_variant)] on HistoryEvent (history/mod.rs) keeps the plan D2 types; a Box would change them. User decision.",
+      "T012: examples/convert_recipe/main.rs duplicates convert::is_json",
+      "T007: history/mod.rs at/recipe_error/yaml_error repeat recipe.rs helpers (T029 removes old reader)",
+      "T009: a trailing onlap with no group above sets group.above and makes the top unit need a thickness (resolve.rs split_groups/derive_group)",
+      "T009: names of unconformities/placeholders are not checked against unit and fault names; positions can be overwritten (resolve.rs check_events)",
+      "T013: groups_lowest_open_unit_becomes_the_basement depends on base_value 0 for a -inf lowest unit (fragile)",
+      "T013: no test for R1 folded foliation -> block feature, or settings",
+      "T014: convert.rs:347 note text has 26 spaces in 'free feature' (string joined without continuation)",
+      "T014: convert.rs cut_by_mut None branch is dead code",
+      "T017: no observation test with polarity, strike/dip, or non-default w/coord",
+      "T010: relations_abuts_an_earlier_level_is_accepted expects the default order, so it does not prove the abuts edge is used",
+      "T015: convert_table duplicates a unit/kind column that exists, and truncates rows longer than the header without a note",
+      "T021: no unit tests for check_model_table, recipe_with, group branch of prepared_data (definition.rs)",
+      "T021: nameless basement table key Unit(\"basement\") can clash with a unit named basement (definition.rs)",
+      "T024: stale #[allow(dead_code)] and comment on interface_boundaries (observations.rs:730); load.rs now calls it",
+      "T026: a target blocked by a NaN CutSlot stays in report.built and blocked has no reason (api.rs:1033)",
+      "T026: report.groups has no GroupReport for a blocked group (design note, matches D8)",
+      "T027: two use lines for crate::recipe in edit.rs",
+      "T027: no direct test of the new edit paths (group Setting, Unit data edit, fault Add/Remove errors) - check T030-T041 cover them",
+      "T046: sc003 helper uses StandardFactory, not the FDI factory that the Context names",
+      "T036, T035: Mutex workarounds around v3_recipe in instructions.rs and recipe_read.rs are no longer needed after the T012 fix",
+      "wave 16 review 1 (rejected): build_order has no cut_by edges, so recipe_read cannot assert cut sources first; comment fixed by T035",
+      "wave 17 review 3: T047 undo test needs a failing solve (solver_kwargs maxiter 1); check at T049",
+      "wave 17 review 4: T047 scenario_4 relies on group defaults of a group with no block; check at T049",
+      "T048: #[allow(clippy::large_enum_variant)] on Edit (same reason as T005: a Box changes the D12 types); maintainer decision",
+      "T048: a history edit resolves the source twice (apply_history, then apply)",
+      "T047: scenario_3 has no new user, and the unconformity history_move test keeps base blocked, because faulted foliations are blocked until spec 019",
+      "wave 18 review 5: Edit::History could hold a Box<HistoryEdit> in place of the allow; HistoryEdit is re-exported from edit and lib",
+      "wave 19 review 1: Edit::Data keeps the edit_data effect rules, not history_effects (T049 Context sentence); results agree",
+      "wave 19 review 2: impact.rs split compares cut_by/regions through Debug strings",
+      "spec review 6: a truncates list on an onlap is accepted and ignored (maintainer)",
+      "spec review recheck 2 (major, open limit): basement id with no event not saved; can change after remove + save + load",
+      "spec review recheck 2 (minor): insert of a basement event with no id does not take the old basement id"
+    ]
+  },
+  "checkpoints": {
+    "S1": "pass",
+    "S2": "pass",
+    "S3": "pass",
+    "S4": {
+      "result": "pass",
+      "note": "35 test targets ok (587 passed, 5 ignored); --features parallel ok; clippy --all-targets ok; fmt ok"
+    },
+    "S5": {
+      "result": "pass",
+      "note": "36 test targets ok; parallel ok; clippy ok; fmt ok"
+    }
+  },
+  "spec_review": {
+    "first": {
+      "model": "opus",
+      "verdict": "changes needed",
+      "blocker": 1,
+      "major": 2,
+      "minor": 5
+    },
+    "recheck1": {
+      "model": "opus",
+      "verdict": "changes needed",
+      "major": 3,
+      "minor": 2
+    },
+    "recheck2": {
+      "model": "opus",
+      "verdict": "changes needed",
+      "major": 1,
+      "minor": 1,
+      "decision": "recorded as open limit (T056 at its run limit; fix changes saved text or format)"
+    }
+  }
+}

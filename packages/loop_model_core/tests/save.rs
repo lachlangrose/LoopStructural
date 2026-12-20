@@ -4,11 +4,12 @@
 pub mod common;
 
 use common::TestFactory;
+use common::v3::v3_recipe;
 use loop_model_core::api::{LoadOptions, Model};
-use loop_model_core::recipe::{ColumnElement, CutEntry, DataSource, Feature, Keep};
+use loop_model_core::history::{HistoryEvent, parse_history};
+use loop_model_core::recipe::{CutEntry, DataSource, Feature, Keep};
 use loop_model_core::{
-    CellValue, ColumnEdit, DataTarget, Edit, RawColumn, RawTable, Relationship, RowEdit,
-    SettingsBlock,
+    CellValue, DataTarget, Edit, RawColumn, RawTable, Relationship, RowEdit, SettingsBlock,
 };
 use serde_json::json;
 use std::collections::BTreeMap;
@@ -90,16 +91,16 @@ fn snapshot(dir: &Path) -> BTreeMap<PathBuf, Vec<u8>> {
     out
 }
 
-/// Make the JSON text of a recipe with two foliations. `source` is the model data source.
+/// Make the JSON text of a version 3 recipe with two foliations and one unit.
+/// `source` is the model data source.
 fn recipe_json(source: &str) -> String {
     format!(
         concat!(
-            r#"{{"schema":"LoopStructural.GeologicalModelRecipe","version":2,"model":{{"#,
+            r#"{{"schema":"LoopStructural.GeologicalModelRecipe","version":3,"model":{{"#,
             r#""bounding_box":{{"origin":[0,0,0],"maximum":[1000,1000,1000],"nsteps":[5,5,5]}},"#,
             r#""data_source":{{"kind":"reference","path":{}}},"#,
-            r#""stratigraphic_column":{{"elements":["#,
-            r#"{{"name":"unit_a","uuid":"a","thickness":10.0,"min_value":0.0,"max_value":10.0}}"#,
-            r#"],"group_mapping":{{"Group_0":"older"}}}},"#,
+            r#""history":[{{"kind":"unit","name":"unit_a","thickness":10.0,"#,
+            r#""group":{{"name":"strata"}}}}],"#,
             r#""features":[{{"kind":"foliation","name":"older"}},"#,
             r#"{{"kind":"foliation","name":"younger"}}]}}}}"#
         ),
@@ -146,17 +147,18 @@ fn read_cells(path: &Path) -> (Vec<String>, Vec<Vec<String>>) {
     (header, rows)
 }
 
-/// Return the folders of the golden cases.
+/// Return the version 3 recipe of each golden case. The converter makes it from version 2.
 fn golden_cases() -> Vec<PathBuf> {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/model_golden/cases");
     let mut cases: Vec<PathBuf> = fs::read_dir(root)
         .expect("cases")
         .map(|e| e.expect("entry").path())
-        .filter(|p| p.join("recipe.yaml").exists())
+        .map(|p| p.join("recipe.yaml"))
+        .filter(|p| p.exists())
         .collect();
     cases.sort();
     assert!(!cases.is_empty(), "no golden case");
-    cases
+    cases.iter().map(|case| v3_recipe(case)).collect()
 }
 
 /// Return true if each number of a YAML value is finite.
@@ -171,19 +173,28 @@ fn all_finite(value: &serde_yaml_ng::Value) -> bool {
     }
 }
 
+/// Return the name of the folder of a version 3 golden recipe.
+fn case_name(recipe: &Path) -> &std::ffi::OsStr {
+    recipe.parent().and_then(Path::file_name).expect("name")
+}
+
 #[test]
 fn golden_cases_round_trip() {
     let out = folder("golden_yaml");
     for case in golden_cases() {
-        let engine = load(&case.join("recipe.yaml"));
+        let engine = load(&case);
         assert!(
             engine.definition().raw_data(&DataTarget::Model).is_some(),
             "{}: no model table",
             case.display()
         );
-        let dir = out.join(case.file_name().expect("name"));
+        let dir = out.join(case_name(&case));
         round_trip(&engine, &dir.join("recipe.yaml"));
-        assert!(dir.join("data.csv").exists(), "{}", dir.display());
+        // The saved file is a version 3 recipe.
+        let text = fs::read_to_string(dir.join("recipe.yaml")).expect("saved recipe");
+        let saved = parse_history(&text, false).expect("version 3 text");
+        assert_eq!(saved.version, 3);
+        assert_eq!(saved, *engine.definition().source());
     }
 }
 
@@ -192,12 +203,12 @@ fn finite_golden_cases_round_trip_as_json() {
     let out = folder("golden_json");
     let mut saved = 0;
     for case in golden_cases() {
-        let text = fs::read_to_string(case.join("recipe.yaml")).expect("recipe");
+        let text = fs::read_to_string(&case).expect("recipe");
         if !all_finite(&serde_yaml_ng::from_str(&text).expect("yaml")) {
             continue;
         }
-        let engine = load(&case.join("recipe.yaml"));
-        let dir = out.join(case.file_name().expect("name"));
+        let engine = load(&case);
+        let dir = out.join(case_name(&case));
         round_trip(&engine, &dir.join("recipe.json"));
         saved += 1;
     }
@@ -277,17 +288,101 @@ fn feature_edit_round_trips() {
     assert_eq!(loaded.definition().raw_data(&target), Some(&data));
 }
 
+/// A unit table of one `inside` row.
+const UNIT_CSV: &str = "X,Y,Z
+1.0,2.0,3.0
+";
+
 #[test]
-fn column_edit_round_trips() {
-    let element: ColumnElement =
-        serde_json::from_value(json!({"name": "unit_b", "uuid": "b", "thickness": 20.0}))
-            .expect("element");
-    let loaded = edit_round_trip(
-        "edit_column",
-        Edit::Column(ColumnEdit::Insert { index: 1, element }),
+fn unit_tables_are_written_and_round_trip() {
+    let dir = folder("unit_tables");
+    write(&dir.join("in/data.csv"), CSV);
+    write(&dir.join("in/units/unit_b.csv"), UNIT_CSV);
+    let recipe = dir.join("in/recipe.yaml");
+    write(
+        &recipe,
+        concat!(
+            "schema: LoopStructural.GeologicalModelRecipe
+",
+            "version: 3
+",
+            "model:
+",
+            "  bounding_box: {origin: [0, 0, 0], maximum: [1000, 1000, 1000], nsteps: [5, 5, 5]}
+",
+            "  data_source: {kind: reference, path: data.csv}
+",
+            "  history:
+",
+            "  - kind: unit
+",
+            "    name: unit_a
+",
+            "    thickness: 10.0
+",
+            "    group: {name: strata}
+",
+            "    data_source:
+",
+            "      kind: inline
+",
+            "      dataframe: {columns: [X, Y, Z], data: [[4.0, 5.0, 6.0]]}
+",
+            "  - kind: unit
+",
+            "    name: unit_b
+",
+            "    thickness: 20.0
+",
+            "    data_source: {kind: reference, path: units/unit_b.csv}
+",
+            "  features:
+",
+            "  - kind: foliation
+",
+            "    name: older
+",
+            "  - kind: foliation
+",
+            "    name: younger
+",
+        ),
     );
-    let column = &loaded.definition().recipe().model.stratigraphic_column;
-    assert_eq!(column.elements.len(), 2);
+    let engine = load(&recipe);
+    for name in ["unit_a", "unit_b"] {
+        let target = DataTarget::Unit(name.into());
+        assert!(engine.definition().raw_data(&target).is_some(), "{name}");
+    }
+    let loaded = round_trip(&engine, &dir.join("out/recipe.yaml"));
+
+    // The reference of a unit is a reference again, and its file is written.
+    let (header, rows) = read_cells(&dir.join("out/units/unit_b.csv"));
+    assert_eq!(header, ["X", "Y", "Z"]);
+    assert_eq!(
+        rows,
+        [["1.0", "2.0", "3.0"]].map(|r| r.map(String::from).to_vec())
+    );
+    // The inline table stays in the recipe, and its file does not exist.
+    let source = loaded.definition().source();
+    let kinds: Vec<bool> = source
+        .model
+        .history
+        .iter()
+        .filter_map(|event| match event {
+            HistoryEvent::Unit(u) => Some(matches!(u.data_source, Some(DataSource::Inline(_)))),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(kinds, [true, false]);
+    let files: Vec<PathBuf> = snapshot(&dir.join("out")).into_keys().collect();
+    assert_eq!(
+        files,
+        vec![
+            dir.join("out/data.csv"),
+            dir.join("out/recipe.yaml"),
+            dir.join("out/units/unit_b.csv"),
+        ]
+    );
 }
 
 #[test]
@@ -332,10 +427,10 @@ fn inline_data_stays_inline() {
         &recipe,
         concat!(
             "schema: LoopStructural.GeologicalModelRecipe\n",
-            "version: 2\n",
+            "version: 3\n",
             "model:\n",
             "  bounding_box: {origin: [0, 0, 0], maximum: [1, 1, 1], nsteps: [5, 5, 5]}\n",
-            "  stratigraphic_column: {elements: [], group_mapping: {}}\n",
+            "  history: []\n",
             "  features:\n",
             "  - kind: foliation\n",
             "    name: strati\n",
@@ -372,10 +467,10 @@ fn json_save_keeps_the_bits_of_each_float() {
         &recipe,
         concat!(
             "schema: LoopStructural.GeologicalModelRecipe\n",
-            "version: 2\n",
+            "version: 3\n",
             "model:\n",
             "  bounding_box: {origin: [0, 0, 0], maximum: [1, 1, 1], nsteps: [5, 5, 5]}\n",
-            "  stratigraphic_column: {elements: [], group_mapping: {}}\n",
+            "  history: []\n",
             "  data_source:\n",
             "    kind: inline\n",
             "    dataframe:\n",
@@ -394,10 +489,10 @@ fn yaml_save_quotes_text_that_python_reads_as_another_type() {
     let recipe = dir.join("in/recipe.json");
     let text = json!({
         "schema": "LoopStructural.GeologicalModelRecipe",
-        "version": 2,
+        "version": 3,
         "model": {
             "bounding_box": {"origin": [0, 0, 0], "maximum": [1, 1, 1], "nsteps": [5, 5, 5]},
-            "stratigraphic_column": {"elements": [], "group_mapping": {}},
+            "history": [],
             "features": [
                 {
                     "kind": "foliation",
@@ -515,7 +610,10 @@ fn json_save_of_a_value_that_is_not_finite_changes_no_file() {
     let recipe = dir.join("bad/recipe.yaml");
     write(
         &recipe,
-        &recipe_json("data.csv").replace(r#""thickness":10.0"#, r#""thickness": .inf"#),
+        &recipe_json("data.csv").replace(
+            r#""name":"older""#,
+            r#""name":"older","settings":{"buffer": .inf}"#,
+        ),
     );
     let engine = load(&recipe);
     assert!(engine.save(&target).is_err(), "infinity in the recipe");
@@ -527,10 +625,10 @@ fn json_save_of_a_value_that_is_not_finite_changes_no_file() {
         &recipe,
         concat!(
             "schema: LoopStructural.GeologicalModelRecipe\n",
-            "version: 2\n",
+            "version: 3\n",
             "model:\n",
             "  bounding_box: {origin: [0, 0, 0], maximum: [1, 1, 1], nsteps: [5, 5, 5]}\n",
-            "  stratigraphic_column: {elements: [], group_mapping: {}}\n",
+            "  history: []\n",
             "  data_source:\n",
             "    kind: inline\n",
             "    dataframe: {columns: [X, feature_name], data: [[.nan, a]]}\n",
@@ -615,9 +713,9 @@ fn json_to_yaml_to_json_keeps_null() {
     let first = dir.join("in/r.json");
     write(
         &first,
-        &json!({"schema": "LoopStructural.GeologicalModelRecipe", "version": 2,
+        &json!({"schema": "LoopStructural.GeologicalModelRecipe", "version": 3,
         "model": {"bounding_box": {"origin": [0,0,0], "maximum": [1,1,1], "nsteps": [5,5,5]},
-        "stratigraphic_column": {"elements": [], "group_mapping": {}},
+        "history": [],
         "data_source": {"kind": "inline", "dataframe": {
             "columns": ["X", "feature_name"], "data": [[null, "a"]]}}}})
         .to_string(),
@@ -661,10 +759,10 @@ fn removed_feature_does_not_keep_its_written_nan() {
         &recipe,
         concat!(
             "schema: LoopStructural.GeologicalModelRecipe\n",
-            "version: 2\n",
+            "version: 3\n",
             "model:\n",
             "  bounding_box: {origin: [0, 0, 0], maximum: [1, 1, 1], nsteps: [5, 5, 5]}\n",
-            "  stratigraphic_column: {elements: [], group_mapping: {}}\n",
+            "  history: []\n",
             "  features:\n",
             "  - kind: foliation\n",
             "    name: extra\n",

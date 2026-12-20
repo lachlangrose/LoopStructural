@@ -19,10 +19,12 @@ pub struct ModelSnapshot {
     pub chain: FaultChain,
     /// One entry for each model feature index; None: not supported (Python evaluates it).
     pub features: Vec<Option<Arc<Feature>>>,
-    /// Stratigraphic groups in the order of evaluation (`reversed(get_groups())`).
+    /// Stratigraphic groups, oldest first.
     pub groups: Arc<Vec<Group>>,
     /// The bounding box of the model, world coordinates.
     pub bounds: BoundingBox,
+    /// The id of the basement unit. None: the basement is off.
+    pub basement: Option<i64>,
 }
 
 /// A feature with a field on a structured grid or a tetrahedral mesh.
@@ -41,21 +43,15 @@ pub struct Feature {
 /// A stratigraphic group: the units that one feature defines.
 #[derive(Debug, Clone)]
 pub struct Group {
-    /// Feature index, or None if the model has no feature with the group name.
+    /// The name of the group.
+    pub name: String,
+    /// Feature index, or None if the model has no feature for the group function.
     pub feature: Option<usize>,
-    /// The units of the group.
-    pub units: Vec<Unit>,
-}
-
-/// A unit: the interval of the feature value that has the unit id.
-#[derive(Debug, Clone, Copy)]
-pub struct Unit {
-    /// The lower limit of the feature value.
-    pub min: f64,
-    /// The upper limit of the feature value.
-    pub max: f64,
-    /// The unit id.
-    pub id: i64,
+    /// The unit ids of the group, oldest first.
+    pub ids: Vec<i64>,
+    /// The boundaries of the units. The length is the unit count plus 1. The last one is the
+    /// top boundary. NaN: the boundary has no value.
+    pub boundaries: Vec<f64>,
 }
 
 /// Below this count of points the batch functions do not use the thread pool.

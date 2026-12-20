@@ -88,6 +88,7 @@ pub(crate) fn data_tables(
         [["gx", "gy", "gz"], ["nx", "ny", "nz"], ["tx", "ty", "tz"]].map(|names| names.map(column));
     let [val, interface, l, u, pair_id, w] =
         ["val", "interface", "l", "u", "pair_id", "w"].map(column);
+    let chain = column("chain");
 
     let point = |i: usize| xyz.map(|c| at(c, i));
     let local = |p| frame.map_or(p, |f| f.to_local(p));
@@ -173,7 +174,9 @@ pub(crate) fn data_tables(
             let reason = format!("inequality pair data row {i}: the pair id is not finite");
             return Err(error(feature, reason));
         }
-        Ok(Some([x, y, z, id]))
+        // A chain flag that is absent or not 1 is 0.
+        let chain = f64::from(u8::from(at(chain, i) == 1.0));
+        Ok(Some([x, y, z, id, chain]))
     })?;
 
     let tables = Data {
@@ -263,18 +266,33 @@ fn select_interface(t: &Table, ipw: f64) -> Result<Option<(Vec<usize>, f64)>, Mo
     Ok((!rows.is_empty()).then(|| (rows, ipw.abs())))
 }
 
-/// Make the pair bounds: for each two ids `a < b`, each row of `a` with each row of `b`.
+/// Make the pair bounds. A row with the chain flag 0 follows the rule of all pairs: for each
+/// two ids `a < b`, each row of `a` with each row of `b`. The rows with the chain flag 1 follow
+/// the chain rule: for each id and the next id, each row of the id with the first row of the
+/// next id, and the first row of the id with each row of the next id. The first row of a
+/// pair has the lower id.
 fn select_pairs(feature: &str, t: &Table) -> Result<Pairs, ModelError> {
     let id = |i: usize| t.values[i * t.cols + 3] + 0.0; // -0 and 0 are one id
+    let chained = |i: usize| t.cols > 4 && t.values[i * t.cols + 4] == 1.0;
     let same = |&i: &usize, &j: &usize| id(i) == id(j);
     let count = rows_of(t).len();
     let mut order = reserve(count)?;
     order.extend(0..count);
     order.sort_unstable_by(|&i, &j| id(i).total_cmp(&id(j)).then(i.cmp(&j)));
+    // Each list keeps the order of the ids.
+    let mut all_pairs: Vec<usize> = reserve(count)?;
+    let mut chain: Vec<usize> = reserve(count)?;
+    for i in order {
+        if chained(i) {
+            chain.push(i);
+        } else {
+            all_pairs.push(i);
+        }
+    }
 
     // Count the pair rows before the allocation.
     let (mut total, mut before) = (0_u128, 0_u128);
-    for group in order.chunk_by(same) {
+    for group in all_pairs.chunk_by(same) {
         total += before * group.len() as u128;
         before += group.len() as u128;
     }
@@ -283,7 +301,15 @@ fn select_pairs(feature: &str, t: &Table) -> Result<Pairs, ModelError> {
             format!("inequality pair data gives {total} rows, the limit is {MAX_PAIR_ROWS}");
         return Err(error(feature, reason));
     }
-    let n = total as usize;
+    let mut chain_total = 0_usize;
+    let mut last = None;
+    for group in chain.chunk_by(same) {
+        if let Some(previous) = last {
+            chain_total += previous + group.len() - 1;
+        }
+        last = Some(group.len());
+    }
+    let n = total as usize + chain_total;
     let mut out = Pairs {
         a: reserve(n)?,
         b: reserve(n)?,
@@ -291,8 +317,8 @@ fn select_pairs(feature: &str, t: &Table) -> Result<Pairs, ModelError> {
         upper: reserve(n)?,
         weights: reserve(n)?,
     };
-    let mut rest = order.as_slice();
-    for group_a in order.chunk_by(same) {
+    let mut rest = all_pairs.as_slice();
+    for group_a in all_pairs.chunk_by(same) {
         rest = &rest[group_a.len()..];
         for group_b in rest.chunk_by(same) {
             for &a in group_a {
@@ -301,6 +327,20 @@ fn select_pairs(feature: &str, t: &Table) -> Result<Pairs, ModelError> {
                     out.b.push(b);
                 }
             }
+        }
+    }
+    let mut groups = chain.chunk_by(same);
+    if let Some(mut group_a) = groups.next() {
+        for group_b in groups {
+            for &a in group_a {
+                out.a.push(a);
+                out.b.push(group_b[0]);
+            }
+            for &b in &group_b[1..] {
+                out.a.push(group_a[0]);
+                out.b.push(b);
+            }
+            group_a = group_b;
         }
     }
     out.lower.resize(n, f64::NEG_INFINITY);
@@ -405,7 +445,7 @@ mod tests {
 
     /// Make prepared data. A column that a row does not name is NaN.
     fn prepared(rows: &[Row]) -> PreparedData {
-        let names = "X Y Z val gx gy gz nx ny nz tx ty tz interface l u pair_id w";
+        let names = "X Y Z val gx gy gz nx ny nz tx ty tz interface l u pair_id chain w";
         let columns = names
             .split(' ')
             .map(|name| {
@@ -628,5 +668,46 @@ mod tests {
         assert!(reason(inputs(&outside)).contains("no data"));
         let (border, _) = tables(&[at(10.0, &[("val", 1.0)])]).expect("tables");
         assert!(inputs(&border).is_ok());
+    }
+
+    /// The pair rows as sorted `(a, b)` pairs.
+    fn pair_list(p: &Pairs) -> Vec<(usize, usize)> {
+        let mut list: Vec<(usize, usize)> = p.a.iter().copied().zip(p.b.iter().copied()).collect();
+        list.sort_unstable();
+        list
+    }
+
+    #[test]
+    fn chain_pairs_each_id_with_the_next_id_only() {
+        let rows =
+            [0.0, 0.0, 1.0, 1.0, 2.0, 2.0].map(|id| at(1.0, &[("pair_id", id), ("chain", 1.0)]));
+        let (data, _) = tables(&rows).expect("tables");
+        let p = inputs(&data).expect("inputs").pair_bound;
+        assert_eq!(
+            pair_list(&p),
+            [(0, 2), (0, 3), (1, 2), (2, 4), (2, 5), (3, 4)]
+        );
+        assert_eq!(p.lower, [-INF; 6]);
+        assert_eq!(p.upper, [f64::EPSILON; 6]);
+        assert_eq!(p.weights, [1.0; 6]);
+    }
+
+    #[test]
+    fn chain_zero_keeps_the_rule_of_all_pairs() {
+        let rows = [1.0, 2.0, 1.0, 3.0].map(|id| at(1.0, &[("pair_id", id), ("chain", 0.0)]));
+        let (data, _) = tables(&rows).expect("tables");
+        let p = inputs(&data).expect("inputs").pair_bound;
+        assert_eq!(pair_list(&p), [(0, 1), (0, 3), (1, 3), (2, 1), (2, 3)]);
+    }
+
+    #[test]
+    fn chain_count_is_linear_in_the_rows() {
+        let rows: Vec<Row> = (0..15_000)
+            .map(|i| at(1.0, &[("pair_id", (i / 5_000) as f64), ("chain", 1.0)]))
+            .collect();
+        let (data, _) = tables(&rows).expect("tables");
+        let p = inputs(&data).expect("no limit error").pair_bound;
+        assert!(p.a.len() < 30_000);
+        assert!(!p.a.is_empty());
     }
 }

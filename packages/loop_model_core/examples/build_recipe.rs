@@ -1,6 +1,8 @@
 //! Build the foliations of a recipe and save the model with its solved fields, to check that
 //! Python loads the output.
 //! Use: build_recipe INPUT OUTPUT
+//! The INPUT argument is a version 3 recipe. `convert_recipe` converts a version 2 recipe:
+//! `cargo run -p loop-model-core --example convert_recipe -- IN OUT`.
 //! The load does not read the solved fields of the input.
 //! The file `OUTPUT.values.json` holds the value of each built feature at fixed
 //! points: the cell centres of the model box.

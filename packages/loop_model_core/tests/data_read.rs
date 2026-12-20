@@ -205,10 +205,10 @@ fn missing_tokens_give_nan() {
 fn inline_data_with_nan_and_infinity() {
     let text = r#"
 schema: LoopStructural.GeologicalModelRecipe
-version: 2
+version: 3
 model:
   bounding_box: {origin: [0, 0, 0], maximum: [1, 1, 1], nsteps: [2, 2, 2]}
-  stratigraphic_column: {elements: [], group_mapping: {}}
+  history: []
   data_source:
     kind: inline
     dataframe:
@@ -272,6 +272,17 @@ fn wrong_cell_count_names_the_line() {
 fn model_table_needs_feature_name_or_type() {
     let (file, _, _) = data_error(load_csv("no_owner", "X,Y,Z,val\n1,2,3,4\n"));
     assert!(file.ends_with("data.csv"), "file {file}");
+}
+
+#[test]
+fn row_with_unit_and_feature_name_is_a_data_error() {
+    let csv = "X,unit,kind,feature_name
+1,,value,a
+2,u,value,a
+";
+    let (file, line, column) = data_error(load_csv("unit_and_owner", csv));
+    assert!(file.ends_with("data.csv"), "file {file}");
+    assert_eq!((line, column.as_str()), (3, "unit"));
 }
 
 #[test]

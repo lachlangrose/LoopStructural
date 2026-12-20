@@ -402,6 +402,7 @@ fn test_method_builds_an_flat_layers_with_no_model_change() {
             origin: [0.0; 3],
             maximum: BOX_MAX,
         },
+        basement: None,
     };
     let started = Instant::now();
     let (built, reports) = model

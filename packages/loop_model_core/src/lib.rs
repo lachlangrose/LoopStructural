@@ -16,6 +16,10 @@ pub mod fields_file;
 #[cfg(feature = "recipe")]
 mod groups;
 #[cfg(feature = "recipe")]
+pub mod history;
+#[cfg(feature = "recipe")]
+mod history_edit;
+#[cfg(feature = "recipe")]
 pub mod impact;
 #[cfg(feature = "recipe")]
 mod instructions;
@@ -23,6 +27,8 @@ mod instructions;
 pub mod load;
 pub mod mesh;
 pub mod model;
+#[cfg(feature = "recipe")]
+pub mod observations;
 #[cfg(feature = "recipe")]
 pub mod recipe;
 #[cfg(feature = "recipe")]
@@ -32,13 +38,13 @@ mod save;
 
 #[cfg(feature = "recipe")]
 pub use api::Model;
-pub use api::{Disagreement, FeatureCallback, JobSource, LoadOptions, UpdateReport};
+pub use api::{FeatureCallback, JobSource, LoadOptions, UpdateReport};
 #[cfg(feature = "recipe")]
 pub use data::{CellValue, DataTarget, InlineFrame, PreparedData, RawColumn, RawTable};
 #[cfg(feature = "recipe")]
 pub use definition::Definition;
 #[cfg(feature = "recipe")]
-pub use edit::{ColumnEdit, Edit, RowEdit, SettingsBlock};
+pub use edit::{Edit, RowEdit, SettingsBlock};
 pub use error::ModelError;
 #[cfg(feature = "recipe")]
 pub use extents::Extent;
@@ -47,9 +53,20 @@ pub use fields_file::{
     FieldGrid, FieldSupport, SolvedField, SolvedFields, load_solved_fields, write_solved_fields,
 };
 #[cfg(feature = "recipe")]
+pub use history::{
+    ContactType, GroupMode, History, HistoryEvent, HistoryGroup, HistoryRecipe, HistoryUnit,
+    UnitDataKind,
+};
+#[cfg(feature = "recipe")]
+pub use history_edit::HistoryEdit;
+#[cfg(feature = "recipe")]
 pub use impact::{Effect, Impact};
 #[cfg(feature = "recipe")]
 pub use load::recipe_digest;
+#[cfg(feature = "recipe")]
+pub use observations::{
+    BoundaryReport, ExcludedObservation, GroupReport, OPEN_BOUND, ThicknessReport,
+};
 #[cfg(feature = "recipe")]
 pub use recipe::Recipe;
 #[cfg(feature = "recipe")]

@@ -1,5 +1,7 @@
 //! Load a recipe into a `Model` and save it again, to check that Python loads the output.
 //! Use: resave_recipe INPUT OUTPUT
+//! The INPUT argument is a version 3 recipe. `convert_recipe` converts a version 2 recipe:
+//! `cargo run -p loop-model-core --example convert_recipe -- IN OUT`.
 //! The load does not read the solved fields.
 //! Exit code: 0 done, 2 usage, load or save error.
 use loop_model_core::api::{LoadOptions, Model};

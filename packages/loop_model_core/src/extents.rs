@@ -20,6 +20,9 @@ pub struct Extent {
 
 /// Return the extents of a feature of any kind.
 ///
+/// `recipe` is the resolved recipe of the definition, with the values of the boundaries in
+/// the cut entries (`Definition::recipe_with`). An entry with a NaN value is not valid.
+///
 /// First come the entries of the unconformity list that name the feature (the feature
 /// is its own source), then its `cut_by` entries. The order and the age of the features
 /// make no extent.
@@ -111,27 +114,39 @@ pub(crate) fn apply_extents(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::definition::Definition;
     use crate::fault::GridField;
     use crate::mesh::field::SupportField;
     use loop_common_core::grid::StructuredGrid3D;
 
-    /// Return a recipe: `base` has two list entries and one cut by `top`.
+    /// Make the definition of a version 3 text.
+    fn definition(text: &str) -> Definition {
+        let source = crate::history::parse_history(text, false).expect("history");
+        Definition::load(source, None).expect("definition")
+    }
+
+    /// Return a recipe with three groups. The group function `B` has two list entries
+    /// (an erosional one of 10 and an onlap one of 12) and one cut by `A`.
     fn recipe() -> Recipe {
-        let text = r#"
+        let def = definition(
+            r#"
 schema: LoopStructural.GeologicalModelRecipe
-version: 2
+version: 3
 model:
   bounding_box: {origin: [0, 0, 0], maximum: [1, 1, 1], nsteps: [2, 2, 2]}
-  stratigraphic_column: {elements: [], group_mapping: {}}
+  history:
+    - {kind: unit, name: a1, thickness: 1, group: {name: gA, feature: A, base_value: 0}}
+    - {kind: unconformity, name: E, type: erode}
+    - {kind: unit, name: b1, thickness: 2, group: {name: gB, feature: B, base_value: 10}}
+    - {kind: unconformity, name: O, type: erode}
+    - {kind: unit, name: c1, thickness: 3, group: {name: gC, feature: C, base_value: 20}}
   features:
-    - {kind: foliation, name: top}
-    - {kind: foliation, name: base, cut_by: [{feature: top, keep: below, value: 3}]}
-  unconformities:
-    - {feature: base, type: onlap, value: 1}
-    - {feature: top, type: erosional, value: 9}
-    - {feature: base, type: erosional, value: 2}
-"#;
-        crate::recipe::parse(text, false).expect("a valid recipe")
+    - {kind: foliation, name: A}
+    - {kind: foliation, name: B}
+    - {kind: foliation, name: C}
+"#,
+        );
+        def.recipe().clone()
     }
 
     /// Return a model feature with one old region.
@@ -168,20 +183,20 @@ model:
     }
 
     fn indices() -> HashMap<String, usize> {
-        HashMap::from([("top".to_string(), 0), ("base".to_string(), 1)])
+        HashMap::from([
+            ("A".to_string(), 0),
+            ("B".to_string(), 1),
+            ("C".to_string(), 2),
+        ])
     }
 
     #[test]
     fn list_entries_come_before_cuts() {
-        let got: Vec<_> = extents_of(&recipe(), "base")
+        let got: Vec<_> = extents_of(&recipe(), "B")
             .into_iter()
             .map(|e| (e.source, e.value, e.keep))
             .collect();
-        let want = [
-            ("base", 1.0, Keep::Below),
-            ("base", 2.0, Keep::Above),
-            ("top", 3.0, Keep::Below),
-        ];
+        let want = [("B", 10.0, Keep::Above), ("C", 20.0, Keep::Below)];
         assert_eq!(got, want.map(|(s, v, k)| (s.to_string(), v, k)));
     }
 
@@ -189,24 +204,81 @@ model:
     fn old_regions_are_removed() {
         let mut recipe = recipe();
         let mut model = crate::load::empty_model(&recipe).expect("a model");
-        model.features = vec![feature("top"), feature("base")];
+        model.features = vec![feature("A"), feature("B"), feature("C")];
         let blocked = BTreeSet::new();
         assert!(apply_extents(&recipe, &blocked, &indices(), &mut model).is_empty());
-        assert_eq!(limits(&model, 0), [(9.0, false)]);
-        assert_eq!(limits(&model, 1), [(1.0, true), (2.0, false), (3.0, true)]);
+        assert_eq!(limits(&model, 0), [(10.0, true), (20.0, true)]);
+        assert_eq!(limits(&model, 1), [(10.0, false), (20.0, true)]);
+        assert_eq!(limits(&model, 2), [(20.0, false)]);
         recipe.model.unconformities = None;
         assert!(apply_extents(&recipe, &blocked, &indices(), &mut model).is_empty());
-        assert_eq!(limits(&model, 0), []);
-        assert_eq!(limits(&model, 1), [(3.0, true)]);
+        assert_eq!(limits(&model, 1), [(20.0, true)]);
+        assert_eq!(limits(&model, 2), []);
     }
 
     #[test]
     fn a_source_with_no_field_removes_the_field_of_the_target() {
         let recipe = recipe();
         let mut model = crate::load::empty_model(&recipe).expect("a model");
-        model.features = vec![None, feature("base")];
+        model.features = vec![feature("A"), None, feature("C")];
         let lost = apply_extents(&recipe, &BTreeSet::new(), &indices(), &mut model);
-        assert_eq!(lost, ["base"]);
-        assert!(model.features[1].is_none());
+        assert_eq!(lost, ["A"]);
+        assert!(model.features[0].is_none());
+    }
+
+    /// Return the recipe of one foliation `name` that has a cut by itself.
+    fn self_cut(name: &str, keep: &str, value: f64) -> Recipe {
+        let def = definition(&format!(
+            r#"
+schema: LoopStructural.GeologicalModelRecipe
+version: 3
+model:
+  bounding_box: {{origin: [0, 0, 0], maximum: [1, 1, 1], nsteps: [2, 2, 2]}}
+  history: []
+  features:
+    - {{kind: foliation, name: {name}, cut_by: [{{feature: {name}, keep: {keep}, value: {value}}}]}}
+"#
+        ));
+        def.recipe().clone()
+    }
+
+    /// Return the recipe of two groups with one unconformity between them.
+    fn contact(kind: &str) -> Recipe {
+        let def = definition(&format!(
+            r#"
+schema: LoopStructural.GeologicalModelRecipe
+version: 3
+model:
+  bounding_box: {{origin: [0, 0, 0], maximum: [1, 1, 1], nsteps: [2, 2, 2]}}
+  history:
+    - {{kind: unit, name: a1, thickness: 1, group: {{name: gA, feature: A, base_value: 0}}}}
+    - {{kind: unconformity, name: U, type: {kind}}}
+    - {{kind: unit, name: b1, thickness: 2, group: {{name: gB, feature: B, base_value: 10}}}}
+  features:
+    - {{kind: foliation, name: A}}
+    - {{kind: foliation, name: B}}
+"#
+        ));
+        def.recipe().clone()
+    }
+
+    #[test]
+    fn a_self_cut_gives_the_extent_of_the_list_entry() {
+        // Erosional: the feature keeps the side above the value.
+        let erode = extents_of(&contact("erode"), "B");
+        assert_eq!(erode.len(), 1);
+        assert_eq!(erode[0].keep, Keep::Above);
+        assert_eq!(
+            extents_of(&self_cut("B", "above", erode[0].value), "B"),
+            erode
+        );
+        // Onlap: the feature keeps the side below the value.
+        let onlap = extents_of(&contact("onlap"), "A");
+        assert_eq!(onlap.len(), 1);
+        assert_eq!(onlap[0].keep, Keep::Below);
+        assert_eq!(
+            extents_of(&self_cut("A", "below", onlap[0].value), "A"),
+            onlap
+        );
     }
 }

@@ -1,87 +1,35 @@
-//! The stratigraphic groups of a model, from the recipe column.
+//! The stratigraphic groups of a model snapshot, from the history.
 
-use crate::api::Disagreement;
-use crate::edit::column_group_units;
-use crate::error::ModelError;
-use crate::model::{Group, Unit};
-use crate::recipe::{ColumnElement, ColumnUnconformityType, Feature, Recipe, UnconformityType};
+use crate::definition::BoundaryValues;
+use crate::history::History;
+use crate::model::Group;
 use std::collections::HashMap;
 
-/// Return the groups of the column, in the order of evaluation: from the bottom. `indices`
-/// gives the model index of each built feature.
+/// Return the groups of the history, oldest first. `indices` gives the model index of each
+/// feature that has a field.
 ///
-/// The feature of the group `Group_<i>` is the one that `group_mapping` gives, else the
-/// feature with the name `Group_<i>`. A group with no built feature has no units. A unit
-/// of a group with a feature must have an `id`.
-pub(crate) fn column_groups(
-    recipe: &Recipe,
+/// The feature of a group is the one that has the name of the group function. The boundaries
+/// of a group are `values[group]`, if it has the right length. Else they are the boundaries
+/// of the history.
+pub(crate) fn snapshot_groups(
+    history: &History,
+    values: &BoundaryValues,
     indices: &HashMap<String, usize>,
-) -> Result<Vec<Group>, ModelError> {
-    let column = &recipe.model.stratigraphic_column;
-    column_group_units(column)
-        .into_iter()
-        .rev()
-        .map(|(key, entries)| {
-            let name = column.group_mapping.get(&key).unwrap_or(&key);
-            let feature = indices.get(name).copied();
-            let mut units = Vec::new();
-            if feature.is_some() {
-                for entry in entries {
-                    let id = entry.id.ok_or_else(|| ModelError::Recipe {
-                        path: "model.stratigraphic_column.elements".to_string(),
-                        reason: format!("the unit {} has no id", entry.name),
-                    })?;
-                    units.push(Unit {
-                        min: entry.min_value.unwrap_or(0.0),
-                        max: entry.max_value.unwrap_or(f64::INFINITY),
-                        id,
-                    });
-                }
-            }
-            Ok(Group { feature, units })
-        })
-        .collect()
-}
-
-/// Return the column markers that do not agree with the unconformities of the model, in
-/// the order of the groups: from the top.
-///
-/// A group is compared with the marker immediately below its lowest unit. It has a
-/// disagreement when its foliation has entries in `model.unconformities` and no entry has
-/// the type of the marker. A cut is not an entry.
-pub(crate) fn column_disagreements(recipe: &Recipe) -> Vec<Disagreement> {
-    let column = &recipe.model.stratigraphic_column;
-    column_group_units(column)
-        .into_iter()
-        .filter_map(|(key, units)| {
-            // Unit names can repeat. Thus find the lowest unit by its address.
-            let lowest = *units.last()?;
-            let index = column.elements.iter().position(
-                |e| matches!(e, ColumnElement::Unit(unit) if std::ptr::eq(unit, lowest)),
-            )?;
-            let below = column.elements.get(index.checked_sub(1)?)?;
-            let ColumnElement::Unconformity(marker) = below else {
-                return None;
+) -> Vec<Group> {
+    history
+        .groups
+        .iter()
+        .map(|g| {
+            let boundaries = match values.get(&g.name) {
+                Some(b) if b.len() == g.units.len() + 1 => b.clone(),
+                _ => g.boundaries.clone(),
             };
-            let name = column.group_mapping.get(&key).unwrap_or(&key);
-            let mut features = recipe.model.features.iter().flatten();
-            if !features.any(|f| matches!(f, Feature::Foliation(e) if e.name == *name)) {
-                return None;
+            Group {
+                name: g.name.clone(),
+                feature: indices.get(&g.function).copied(),
+                ids: g.units.iter().map(|u| u.id).collect(),
+                boundaries,
             }
-            let onlap = marker.unconformity_type == ColumnUnconformityType::Onlap;
-            let kind = if onlap {
-                UnconformityType::Onlap
-            } else {
-                UnconformityType::Erosional
-            };
-            let list = recipe.model.unconformities.iter().flatten();
-            let mut entries = list.filter(|u| u.feature == *name).peekable();
-            let differs = entries.peek().is_some() && entries.all(|u| u.kind != kind);
-            differs.then(|| Disagreement {
-                marker: marker.name.clone(),
-                onlap,
-                feature: name.clone(),
-            })
         })
         .collect()
 }
@@ -89,63 +37,82 @@ pub(crate) fn column_disagreements(recipe: &Recipe) -> Vec<Disagreement> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::history::{GroupMode, HistoryGroup, HistoryUnit};
+    use std::collections::BTreeMap;
 
-    /// Return a recipe with two groups. The column is from the bottom: `a`, a marker,
-    /// `b`, `c`. Thus `Group_0` has `c` and `b`, and `Group_1` has `a`.
-    fn recipe(id_of_a: &str) -> Recipe {
-        let text = format!(
-            r#"
-schema: LoopStructural.GeologicalModelRecipe
-version: 2
-model:
-  bounding_box: {{origin: [0, 0, 0], maximum: [1, 1, 1], nsteps: [2, 2, 2]}}
-  stratigraphic_column:
-    elements:
-      - {{name: a{id_of_a}}}
-      - {{name: u, unconformity_type: erode}}
-      - {{name: b, id: 2, min_value: 0, max_value: 5}}
-      - {{name: c, id: 3, min_value: 5}}
-    group_mapping: {{Group_0: young}}
-"#
-        );
-        crate::recipe::parse(&text, false).expect("a valid recipe")
+    /// A group of the history with the units `ids` and the boundaries `boundaries`.
+    fn group(name: &str, function: &str, ids: &[i64], boundaries: Vec<f64>) -> HistoryGroup {
+        HistoryGroup {
+            name: name.to_string(),
+            function: function.to_string(),
+            declared: false,
+            units: ids
+                .iter()
+                .map(|&id| HistoryUnit {
+                    name: format!("u{id}"),
+                    id,
+                    colour: None,
+                    thickness: None,
+                })
+                .collect(),
+            mode: GroupMode::Values,
+            forced: false,
+            thicknesses: vec![None; ids.len()],
+            base_value: 0.0,
+            boundaries,
+            below: None,
+            above: None,
+            blocked: None,
+        }
     }
 
-    fn limits(group: &Group) -> Vec<(f64, f64, i64)> {
-        group.units.iter().map(|u| (u.min, u.max, u.id)).collect()
-    }
-
-    #[test]
-    fn two_groups_are_from_the_bottom() {
-        let indices = HashMap::from([("young".to_string(), 0), ("Group_1".to_string(), 1)]);
-        let groups = column_groups(&recipe(", id: 1"), &indices).expect("the groups");
-        assert_eq!(groups.len(), 2);
-        assert_eq!(groups[0].feature, Some(1));
-        assert_eq!(limits(&groups[0]), [(0.0, f64::INFINITY, 1)]);
-        assert_eq!(groups[1].feature, Some(0));
-        assert_eq!(limits(&groups[1]), [(5.0, f64::INFINITY, 3), (0.0, 5.0, 2)]);
-    }
-
-    #[test]
-    fn a_missing_feature_gives_no_units() {
-        // `Group_0` has a mapping, thus the feature with the name `Group_0` is not its
-        // feature. The unit with no id is in a group with no feature: no error.
-        let indices = HashMap::from([("Group_0".to_string(), 0)]);
-        let groups = column_groups(&recipe(""), &indices).expect("the groups");
-        assert_eq!(groups.len(), 2);
-        for group in &groups {
-            assert_eq!(group.feature, None);
-            assert!(group.units.is_empty());
+    /// A history with two groups: `old` (units 1 and 2) and `young` (unit 3).
+    fn history() -> History {
+        History {
+            groups: vec![
+                group("old", "f_old", &[1, 2], vec![0.0, 1.0, 2.0]),
+                group("young", "f_young", &[3], vec![5.0, 6.0]),
+            ],
+            basement: None,
+            levels: Vec::new(),
+            positions: BTreeMap::new(),
         }
     }
 
     #[test]
-    fn a_unit_with_no_id_is_an_error() {
-        let indices = HashMap::from([("Group_1".to_string(), 0)]);
-        let error = column_groups(&recipe(""), &indices).expect_err("a unit with no id");
-        assert!(
-            matches!(&error, ModelError::Recipe { reason, .. } if reason.contains("unit a ")),
-            "{error}"
-        );
+    fn the_groups_are_oldest_first_with_the_features_of_the_functions() {
+        let indices = HashMap::from([("f_young".to_string(), 4), ("f_old".to_string(), 7)]);
+        let groups = snapshot_groups(&history(), &BTreeMap::new(), &indices);
+        assert_eq!(groups.len(), 2);
+        assert_eq!(groups[0].name, "old");
+        assert_eq!(groups[0].feature, Some(7));
+        assert_eq!(groups[0].ids, [1, 2]);
+        assert_eq!(groups[1].name, "young");
+        assert_eq!(groups[1].feature, Some(4));
+        assert_eq!(groups[1].ids, [3]);
+    }
+
+    #[test]
+    fn a_group_with_no_field_has_no_feature() {
+        let indices = HashMap::from([("f_young".to_string(), 0)]);
+        let groups = snapshot_groups(&history(), &BTreeMap::new(), &indices);
+        assert_eq!(groups[0].feature, None);
+        assert_eq!(groups[0].ids, [1, 2]);
+        assert_eq!(groups[1].feature, Some(0));
+    }
+
+    #[test]
+    fn the_boundaries_are_the_values_else_those_of_the_history() {
+        let values = BTreeMap::from([("old".to_string(), vec![-1.0, 0.5, 3.0])]);
+        let groups = snapshot_groups(&history(), &values, &HashMap::new());
+        assert_eq!(groups[0].boundaries, [-1.0, 0.5, 3.0]);
+        assert_eq!(groups[1].boundaries, [5.0, 6.0]);
+    }
+
+    #[test]
+    fn values_of_the_wrong_length_are_not_used() {
+        let values = BTreeMap::from([("old".to_string(), vec![-1.0, 3.0])]);
+        let groups = snapshot_groups(&history(), &values, &HashMap::new());
+        assert_eq!(groups[0].boundaries, [0.0, 1.0, 2.0]);
     }
 }

@@ -1,5 +1,5 @@
 #![cfg(feature = "recipe")]
-//! Tests of the unconformities that the engine builds (spec 018).
+//! Tests of the unconformities that the model builds (specs 018 and 020).
 //!
 //! The `probe_` tests check that the Rust solve of the base `strati2` converges. The `us1_`
 //! tests use flat foliations, where the value is `z - level`, and these rules:
@@ -9,65 +9,53 @@
 //!
 //! Thus the surface of a source at the value `v` is at `z = level + v`.
 //!
-//! The `us2_` tests edit a built model and check the update.
+//! A version 3 recipe has no `unconformities` list. A test with hand-written features gives
+//! the restriction of a base as a cut of the feature by itself (`own`). A test with unit ids
+//! writes a version 2 text and converts it (`converted`).
 //!
-//! The `dis_` tests check the column disagreements of the update report.
+//! The `us2_` tests edit a built model and check the update. The tests of the edits of the
+//! history are in `history_edit.rs` and in this file (spec 020, T047).
 //!
 //! The `save_` tests save a built model with its solved fields and load it again.
 
 pub mod common;
 
-use common::{FlatJobs, make_engine, recipe_text_raw};
+use common::recipe_text_raw;
+use common::v3::v3_recipe;
 use loop_common_core::error::CoreError;
 use loop_common_core::factory::{MethodFactory, SupportSpec};
 use loop_common_core::interpolator::Interpolator;
 use loop_interpolation_core::StandardFactory;
 use loop_model_core::data::{CellValue, DataTarget};
+use loop_model_core::edit::HistoryEdit;
 use loop_model_core::error::ModelError;
 use loop_model_core::fault::Region;
+use loop_model_core::history::HistoryEvent;
 use loop_model_core::mesh::field::{FieldEval, SupportField};
-use loop_model_core::recipe::{CutEntry, Feature, Keep, UnconformityType};
+use loop_model_core::recipe::{CutEntry, Feature, Keep};
 use loop_model_core::{
-    Disagreement, Edit, LoadOptions, Model, Relationship, RowEdit, SettingsBlock, UpdateReport,
+    Edit, Effect, LoadOptions, Model, Relationship, RowEdit, SettingsBlock, UpdateReport,
 };
 use std::io::Read;
 use std::path::Path;
 use std::sync::Arc;
 
-/// Remove the relations that block `strati2`, update, and check each solve.
-fn probe(case: &str) {
+/// Load the golden case `case` as a version 3 model with the real methods.
+fn load_case(case: &str) -> Model {
     let path = Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("../../tests/model_golden/cases")
         .join(case)
         .join("recipe.yaml");
-    let mut engine = Model::from_recipe_file(
-        &path,
-        Arc::new(loop_interpolation_core::StandardFactory),
-        LoadOptions {
-            solved_fields: false,
-            threads: 1,
-        },
-    )
-    .unwrap();
-    // The job of a feature holds no region. Thus the solve is the same as with the cut.
-    let relations = [
-        Relationship::Cut {
-            target: "strati".to_string(),
-            entry: CutEntry {
-                feature: "strati2".to_string(),
-                keep: Keep::Below,
-                value: 1.0,
-            },
-        },
-        Relationship::UnconformityBase {
-            feature: "strati2".to_string(),
-            value: 1.0,
-            kind: UnconformityType::Erosional,
-        },
-    ];
-    for relation in relations {
-        engine.edit(Edit::RemoveRelationship(relation)).unwrap();
-    }
+    let options = LoadOptions {
+        solved_fields: false,
+        threads: 1,
+    };
+    Model::from_recipe_file(&v3_recipe(&path), Arc::new(StandardFactory), options).unwrap()
+}
+
+/// Update the converted golden case and check the solve of each foliation.
+fn probe(case: &str) {
+    let mut engine = load_case(case);
 
     let report = engine.update().unwrap();
 
@@ -94,9 +82,6 @@ fn probe_ex_basic_5() {
 }
 
 // ---------------------------------------------------------------- user story 1
-
-/// The empty column of `recipe_text_raw`.
-const NO_COLUMN: &str = r#""stratigraphic_column":{"elements":[],"group_mapping":{}}"#;
 
 /// The JSON text of a foliation with flat layers: the value is `z - level` and the normal
 /// points up. The method is FDI. `extra` is the JSON text of more keys, each with a leading
@@ -148,35 +133,121 @@ fn cut_by(cuts: &[(&str, &str, f64)]) -> String {
     format!(r#","cut_by":[{}]"#, entries.join(","))
 }
 
-/// The recipe text with a list of unconformities. Each entry is (base, type, value).
+/// Add the restriction of each base of `list` to the version 3 recipe text. Each entry is
+/// (base, type, value). A version 3 recipe has no list of unconformities. The base gets a cut
+/// by itself: an erosional base keeps values >= its value and an onlap base keeps values <=
+/// its value.
 fn with_unconformities(text: &str, list: &[(&str, &str, f64)]) -> String {
-    let entries: Vec<String> = list
+    let mut recipe: serde_json::Value = serde_json::from_str(text).expect("recipe text");
+    let features = recipe["model"]["features"]
+        .as_array_mut()
+        .expect("features");
+    for (base, kind, value) in list {
+        let keep = match *kind {
+            "erosional" => "above",
+            "onlap" => "below",
+            other => panic!("unknown type {other}"),
+        };
+        let feature = features
+            .iter_mut()
+            .find(|f| f["name"] == *base)
+            .expect("the base is a feature");
+        let cuts = feature
+            .as_object_mut()
+            .expect("a feature entry")
+            .entry("cut_by")
+            .or_insert_with(|| serde_json::json!([]));
+        cuts.as_array_mut()
+            .expect("cut_by")
+            .push(serde_json::json!({"feature": base, "keep": keep, "value": value}));
+    }
+    recipe.to_string()
+}
+
+/// Set the history of the version 3 recipe text. `events` is the JSON text of the events.
+fn with_history(text: &str, events: serde_json::Value) -> String {
+    let mut recipe: serde_json::Value = serde_json::from_str(text).expect("recipe text");
+    recipe["model"]["history"] = events;
+    recipe.to_string()
+}
+
+/// The history event of a unit with a thickness and an id. `group` is the group block that
+/// starts a group: the name of the group and its base value. The function of the group is a
+/// feature with the name of the group.
+fn unit_event(
+    name: &str,
+    id: i64,
+    thickness: f64,
+    group: Option<(&str, f64)>,
+) -> serde_json::Value {
+    let mut event = serde_json::json!({
+        "kind": "unit", "name": name, "id": id, "thickness": thickness
+    });
+    if let Some((group, base_value)) = group {
+        event["group"] = serde_json::json!({
+            "name": group,
+            "settings": {"nelements": 1000},
+            "mode": "values",
+            "base_value": base_value
+        });
+    }
+    event
+}
+
+/// The rows of the table of the model for the unit `unit`, with flat layers: the value is
+/// `z - level` and the normal points up. These are the data of `flat`, as `value` and
+/// `orientation` rows.
+fn flat_rows(unit: &str, level: f64) -> Vec<serde_json::Value> {
+    let mut rows = Vec::new();
+    for x in [100.0, 500.0, 900.0] {
+        for y in [100.0, 500.0, 900.0] {
+            for z in [200.0, 500.0, 800.0] {
+                let value = z - level;
+                rows.push(serde_json::json!([
+                    unit, "value", x, y, z, value, null, null, null
+                ]));
+                rows.push(serde_json::json!([
+                    unit,
+                    "orientation",
+                    x,
+                    y,
+                    z,
+                    null,
+                    0,
+                    0,
+                    1
+                ]));
+            }
+        }
+    }
+    rows
+}
+
+/// Set the table of the model of the version 3 recipe text. `rows` has the rows of
+/// `flat_rows`.
+fn with_table(text: &str, rows: Vec<serde_json::Value>) -> String {
+    let mut recipe: serde_json::Value = serde_json::from_str(text).expect("recipe text");
+    recipe["model"]["data_source"] = serde_json::json!({
+        "kind": "inline",
+        "dataframe": {
+            "columns": ["unit", "kind", "X", "Y", "Z", "val", "nx", "ny", "nz"],
+            "data": rows
+        }
+    });
+    recipe.to_string()
+}
+
+/// The history event of an unconformity.
+fn unconformity_event(name: &str, kind: &str) -> serde_json::Value {
+    serde_json::json!({"kind": "unconformity", "name": name, "type": kind})
+}
+
+/// The history that makes a fault event for each fault of `names`.
+fn fault_events(names: &[&str]) -> serde_json::Value {
+    names
         .iter()
-        .map(|(base, kind, value)| {
-            format!(r#"{{"feature":"{base}","type":"{kind}","value":{value:?}}}"#)
-        })
-        .collect();
-    let key = format!(r#""model":{{"unconformities":[{}],"#, entries.join(","));
-    text.replacen(r#""model":{"#, &key, 1)
-}
-
-/// The JSON text of a column unit. `keys` is the JSON text of more keys, each with a comma.
-fn unit(name: &str, keys: &str) -> String {
-    format!(r#"{{"name":"{name}"{keys}}}"#)
-}
-
-/// A column marker that separates two groups.
-fn marker(kind: &str) -> String {
-    format!(r#"{{"name":"unc","unconformity_type":"{kind}"}}"#)
-}
-
-/// The recipe text with a column. `elements` is in the order from the bottom.
-fn with_column(text: &str, elements: &[String], mapping: &str) -> String {
-    let column = format!(
-        r#""stratigraphic_column":{{"elements":[{}],"group_mapping":{{{mapping}}}}}"#,
-        elements.join(",")
-    );
-    text.replacen(NO_COLUMN, &column, 1)
+        .map(|n| serde_json::json!({"kind": "fault", "feature": n}))
+        .collect()
 }
 
 /// Make an engine with the real methods and no job source.
@@ -241,64 +312,63 @@ fn assert_extent(engine: &Model, feature: &str, level: f64, keep: impl Fn(f64) -
 
 #[test]
 fn us1_an_onlap_base_keeps_below_and_its_cut_keeps_above_with_unit_ids() {
-    // The value of each foliation is z. The surface is at z = 500.
-    let features = [
-        flat("base", 0.0, ""),
-        flat("cover", 0.0, &cut_by(&[("base", "above", 500.0)])),
-    ];
-    let text = with_unconformities(&recipe_text_raw(&features), &[("base", "onlap", 500.0)]);
-    let elements = [
-        unit("b1", r#","id":1,"max_value":300"#),
-        unit("b2", r#","id":2,"min_value":300"#),
-        marker("onlap"),
-        unit("c0", r#","id":5,"min_value":100,"max_value":200"#),
-        unit("c1", r#","id":3,"min_value":600,"max_value":700"#),
-        unit("c2", r#","id":4,"min_value":700"#),
-    ];
-    let mapping = r#""Group_0":"cover","Group_1":"base""#;
-    let (engine, report) = built(&with_column(&text, &elements, mapping));
+    // The value of each foliation is z. The surface is at z = 500: the top of the group of
+    // "base" (300 + 200) and the base value of the group of "cover". The relations come from
+    // the history.
+    let rows = [flat_rows("b1", 0.0), flat_rows("c1", 0.0)].concat();
+    let history = with_history(
+        &with_table(&recipe_text_raw(&[]), rows),
+        serde_json::json!([
+            unit_event("b1", 1, 300.0, Some(("base", 0.0))),
+            unit_event("b2", 2, 200.0, None),
+            unconformity_event("unc", "onlap"),
+            unit_event("c1", 3, 100.0, Some(("cover", 500.0))),
+            unit_event("c2", 4, 100.0, None),
+        ]),
+    );
+    let (engine, report) = built(&history);
     assert_eq!(sorted(report.built), names(&["base", "cover"]));
     assert!(report.not_built_events.is_empty());
 
     assert_extent(&engine, "base", 0.0, |z| z <= 500.0);
     assert_extent(&engine, "cover", 0.0, |z| z >= 500.0);
-    // z = 150 and 400: "cover" has no value, so the base gives 1 and 2. With no cut, z = 150
-    // gives 5. z = 550: the base has no value and "cover" (550) is in no unit. z = 650 and
-    // 850: "cover" gives 3 and 4.
+    // z = 150 and 400: "cover" has no value, so the base gives 1 and 2. z = 550 and 650:
+    // the base has no value and "cover" gives 3 and 4. z = 850: the top unit is open above.
+    // Spec 020: the version 2 column had gaps between its units. The units of a history have
+    // none. Thus z = 550 gives 3 (it was -1) and z = 850 gives 4 (open above).
     let points = column_points(&[150.0, 400.0, 550.0, 650.0, 850.0]);
     let ids = engine.evaluate_ids(&points).expect("ids");
-    assert_eq!(ids, vec![1, 2, -1, 3, 4]);
+    assert_eq!(ids, vec![1, 2, 3, 4, 4]);
 }
 
 #[test]
 fn us1_an_erosional_base_keeps_above_and_its_cut_keeps_below_with_unit_ids() {
-    // The value of each foliation is z. The surface is at z = 500.
-    let features = [
-        flat("old", 0.0, &cut_by(&[("base", "below", 500.0)])),
-        flat("base", 0.0, ""),
-    ];
-    let text = with_unconformities(&recipe_text_raw(&features), &[("base", "erosional", 500.0)]);
-    let elements = [
-        unit("o1", r#","id":1,"max_value":300"#),
-        unit("o2", r#","id":2,"min_value":300"#),
-        marker("erode"),
-        unit("b0", r#","id":5,"min_value":100,"max_value":200"#),
-        unit("b1", r#","id":3,"min_value":600,"max_value":700"#),
-        unit("b2", r#","id":4,"min_value":700"#),
-    ];
-    let mapping = r#""Group_0":"base","Group_1":"old""#;
-    let (engine, report) = built(&with_column(&text, &elements, mapping));
+    // The value of each foliation is z. The surface is at z = 500. The relations come from
+    // the history.
+    let rows = [flat_rows("o1", 0.0), flat_rows("b1", 0.0)].concat();
+    let history = with_history(
+        &with_table(&recipe_text_raw(&[]), rows),
+        serde_json::json!([
+            unit_event("o1", 1, 300.0, Some(("old", 0.0))),
+            unit_event("o2", 2, 200.0, None),
+            unconformity_event("unc", "erode"),
+            unit_event("b1", 3, 100.0, Some(("base", 500.0))),
+            unit_event("b2", 4, 100.0, None),
+        ]),
+    );
+    let (engine, report) = built(&history);
     assert_eq!(sorted(report.built), names(&["base", "old"]));
     assert!(report.not_built_events.is_empty());
 
     assert_extent(&engine, "base", 0.0, |z| z >= 500.0);
     assert_extent(&engine, "old", 0.0, |z| z <= 500.0);
-    // z = 150 and 400: the base has no value, so "old" gives 1 and 2. With no restriction,
-    // z = 150 gives 5. z = 550: "old" has no value and the base (550) is in no unit.
-    // z = 650 and 850: the base gives 3 and 4.
+    // z = 150 and 400: the base has no value, so "old" gives 1 and 2. z = 550 and 650: "old"
+    // has no value and the base gives 3 and 4. z = 850: the top unit is open above.
+    // Spec 020: the units of a history have no gaps. Thus z = 550 gives 3 (it was -1) and
+    // z = 850 gives 4 (open above).
     let points = column_points(&[150.0, 400.0, 550.0, 650.0, 850.0]);
     let ids = engine.evaluate_ids(&points).expect("ids");
-    assert_eq!(ids, vec![1, 2, -1, 3, 4]);
+    assert_eq!(ids, vec![1, 2, 3, 4, 4]);
 }
 
 #[test]
@@ -470,7 +540,7 @@ fn us1_a_blocked_base_blocks_a_chain_of_2_cuts() {
         flat("ok", 0.0, &on_free),
     ];
     let text = with_unconformities(&recipe_text_raw(&features), &[("base", "erosional", 500.0)]);
-    let mut engine = engine(&text);
+    let mut engine = engine(&with_history(&text, fault_events(&["f"])));
 
     let report = engine.update().expect("update");
     assert_eq!(sorted(report.blocked), names(&["base", "m", "n"]));
@@ -487,7 +557,8 @@ fn us1_a_cut_from_a_fault_blocks_the_foliation() {
         flat("source", 0.0, ""),
         flat("ok", 0.0, &cut_by(&[("source", "below", 500.0)])),
     ];
-    let mut engine = engine(&recipe_text_raw(&features));
+    let text = with_history(&recipe_text_raw(&features), fault_events(&["f"]));
+    let mut engine = engine(&text);
 
     let report = engine.update().expect("update");
     assert_eq!(report.blocked, names(&["a"]));
@@ -503,10 +574,18 @@ fn us1_a_cut_from_a_fault_blocks_the_foliation() {
 
 #[test]
 fn us1_a_cut_of_a_fault_stays_an_unsupported_event() {
-    let cuts = cut_by(&[("base", "below", 500.0)]) + "}";
-    let features = [flat("base", 0.0, ""), fault("f").replacen('}', &cuts, 1)];
-    let (engine, report) = built(&recipe_text_raw(&features));
-    assert_eq!(report.built, names(&["base"]));
+    // The unconformity truncates the fault "f". Thus the history gives the fault a cut by
+    // "cover". The fault has no event with a solve.
+    let rows = [flat_rows("b1", 0.0), flat_rows("c1", 0.0)].concat();
+    let events = serde_json::json!([
+        unit_event("b1", 1, 500.0, Some(("base", 0.0))),
+        {"kind": "fault", "feature": "f", "acts_on": []},
+        {"kind": "unconformity", "name": "unc", "type": "erode", "truncates": ["f"]},
+        unit_event("c1", 2, 100.0, Some(("cover", 500.0))),
+    ]);
+    let text = with_table(&recipe_text_raw(&[fault("f")]), rows);
+    let (engine, report) = built(&with_history(&text, events));
+    assert_eq!(sorted(report.built), names(&["base", "cover"]));
     // The unconformity of "base" is supported. The fault is not.
     assert_eq!(report.not_built_events, names(&["f"]));
 
@@ -567,9 +646,10 @@ fn us1_flat_data_gives_a_flat_field_with_each_method() {
 
 // ---------------------------------------------------------------- user story 2
 
-/// The model of the edit tests. The value of "old" and of "base" is `z`. With `listed`, the
-/// list has an erosional entry of "base" at 500. With `cut`, "base" cuts "old" (keep below
-/// 500). The group of "old" is below the marker and the group of "base" is above it.
+/// The model of the edit tests. The value of "old" and of "base" is `z`. With `listed`, "base"
+/// has an erosional restriction at 500: a cut of "base" by itself (keep above 500). With
+/// `cut`, "base" cuts "old" (keep below 500). The unit ids are not checked here: a version 3
+/// recipe has no column in a text with no history.
 fn edit_model(listed: bool, cut: bool) -> String {
     let cuts = if cut {
         cut_by(&[("base", "below", 500.0)])
@@ -577,23 +657,13 @@ fn edit_model(listed: bool, cut: bool) -> String {
         String::new()
     };
     let features = [flat("old", 0.0, &cuts), flat("base", 0.0, "")];
-    let mut text = recipe_text_raw(&features);
+    let text = recipe_text_raw(&features);
     if listed {
-        text = with_unconformities(&text, &[("base", "erosional", 500.0)]);
+        with_unconformities(&text, &[("base", "erosional", 500.0)])
+    } else {
+        text
     }
-    let elements = [
-        unit("o1", r#","id":1,"max_value":300"#),
-        unit("o2", r#","id":2,"min_value":300"#),
-        marker("erode"),
-        unit("b0", r#","id":5,"min_value":100,"max_value":200"#),
-        unit("b1", r#","id":3,"min_value":600,"max_value":700"#),
-        unit("b2", r#","id":4,"min_value":700"#),
-    ];
-    with_column(&text, &elements, r#""Group_0":"base","Group_1":"old""#)
 }
-
-/// The levels of the unit id checks.
-const ID_LEVELS: [f64; 6] = [150.0, 250.0, 400.0, 550.0, 650.0, 850.0];
 
 /// The expected state of the model of `edit_model`.
 struct State {
@@ -603,8 +673,6 @@ struct State {
     base: fn(f64) -> bool,
     /// True at each `z` where "old" has a value.
     old: fn(f64) -> bool,
-    /// The unit ids at `ID_LEVELS`. The group of "base" has priority.
-    ids: [i64; 6],
 }
 
 /// "base" keeps z >= 500 and "old" keeps z <= 500.
@@ -612,15 +680,6 @@ const LISTED_AND_CUT: State = State {
     base_level: 0.0,
     base: |z| z >= 500.0,
     old: |z| z <= 500.0,
-    ids: [1, 1, 2, -1, 3, 4],
-};
-
-/// No list entry: "base" keeps each point. "old" keeps z <= 500.
-const CUT_ONLY: State = State {
-    base_level: 0.0,
-    base: |_| true,
-    old: |z| z <= 500.0,
-    ids: [5, 1, 2, -1, 3, 4],
 };
 
 /// No cut: "old" keeps each point. "base" keeps z >= 500.
@@ -628,16 +687,11 @@ const LISTED_ONLY: State = State {
     base_level: 0.0,
     base: |z| z >= 500.0,
     old: |_| true,
-    ids: [1, 1, 2, 2, 3, 4],
 };
 
 fn assert_state(engine: &Model, state: &State) {
     assert_extent(engine, "base", state.base_level, state.base);
     assert_extent(engine, "old", 0.0, state.old);
-    let ids = engine
-        .evaluate_ids(&column_points(&ID_LEVELS))
-        .expect("ids");
-    assert_eq!(ids, state.ids);
 }
 
 /// The values of a feature at the lattice of `LEVELS`.
@@ -698,15 +752,6 @@ fn check_extent_edit(text: &str, before: &State, edit: Edit, after: &State) {
     assert_eq!(raw(&engine), before_raw, "a raw field changed");
 }
 
-/// The list entry of `edit_model`.
-fn base_entry() -> Relationship {
-    Relationship::UnconformityBase {
-        feature: "base".to_string(),
-        value: 500.0,
-        kind: UnconformityType::Erosional,
-    }
-}
-
 /// The cut of `edit_model`.
 fn base_cut() -> Relationship {
     Relationship::Cut {
@@ -719,52 +764,16 @@ fn base_cut() -> Relationship {
     }
 }
 
-/// Change the list entry of `edit_model`.
-fn set_base(new_value: f64, kind: UnconformityType) -> Edit {
-    Edit::SetUnconformity {
-        feature: "base".to_string(),
-        value: 500.0,
-        new_value,
-        kind,
+/// The restriction of "base" in `edit_model(true, _)`, as the cut of "base" by itself.
+fn base_restriction(keep: Keep, value: f64) -> Relationship {
+    Relationship::Cut {
+        target: "base".to_string(),
+        entry: CutEntry {
+            feature: "base".to_string(),
+            keep,
+            value,
+        },
     }
-}
-
-#[test]
-fn us2_a_new_unconformity_value_solves_nothing() {
-    // The list entry and the cut get the value 700.
-    let after = State {
-        base_level: 0.0,
-        base: |z| z >= 700.0,
-        old: |z| z <= 700.0,
-        ids: [1, 1, 2, 2, 2, 4],
-    };
-    let edit = set_base(700.0, UnconformityType::Erosional);
-    check_extent_edit(&edit_model(true, true), &LISTED_AND_CUT, edit, &after);
-}
-
-#[test]
-fn us2_a_new_unconformity_type_moves_only_the_restriction_of_the_base() {
-    // An onlap base keeps z <= 500. The cut keeps its side.
-    let after = State {
-        base_level: 0.0,
-        base: |z| z <= 500.0,
-        old: |z| z <= 500.0,
-        ids: [5, 1, 2, -1, -1, -1],
-    };
-    let edit = set_base(500.0, UnconformityType::Onlap);
-    check_extent_edit(&edit_model(true, true), &LISTED_AND_CUT, edit, &after);
-}
-
-#[test]
-fn us2_an_added_unconformity_solves_nothing() {
-    let edit = Edit::AddRelationship(base_entry());
-    check_extent_edit(&edit_model(false, true), &CUT_ONLY, edit, &LISTED_AND_CUT);
-}
-
-#[test]
-fn us2_a_removed_unconformity_solves_nothing() {
-    let edit = Edit::RemoveRelationship(base_entry());
-    check_extent_edit(&edit_model(true, true), &LISTED_AND_CUT, edit, &CUT_ONLY);
 }
 
 #[test]
@@ -808,12 +817,10 @@ fn us2_a_data_edit_of_a_base_builds_the_base_and_moves_the_cut() {
 
     assert_eq!(report.built, names(&["base"]));
     assert_eq!(report.reports.len(), 1);
-    // z = 850: the value of "base" is 650, in the unit 3.
     let after = State {
         base_level: 200.0,
         base: |z| z >= 700.0,
         old: |z| z <= 700.0,
-        ids: [1, 1, 2, 2, 2, 3],
     };
     assert_state(&engine, &after);
     assert_stays(&old, &values(&engine, "old"));
@@ -832,7 +839,13 @@ fn us2_a_failed_update_keeps_the_extents_from_before() {
 
     // The first edit moves the extents. The second one makes the solve of "base" fail.
     engine
-        .edit(set_base(700.0, UnconformityType::Onlap))
+        .edit(Edit::RemoveRelationship(base_restriction(
+            Keep::Above,
+            500.0,
+        )))
+        .expect("a valid edit");
+    engine
+        .edit(Edit::AddRelationship(base_restriction(Keep::Below, 700.0)))
         .expect("a valid edit");
     let setting = Edit::Setting {
         feature: "base".to_string(),
@@ -861,287 +874,117 @@ fn us2_a_failed_update_keeps_the_extents_from_before() {
     assert_eq!(bits(&engine), before_bits);
 }
 
-// ---------------------------------------------------------------- column disagreements
+// ---------------------------------------------------------------- history edits (spec 020)
 
-/// A column marker with a name.
-fn named_marker(name: &str, kind: &str) -> String {
-    format!(r#"{{"name":"{name}","unconformity_type":"{kind}"}}"#)
+/// The text of a recipe with two groups: "base" with the unit b1 (thickness 300) and "cover" with the unit
+/// c1. The group "cover" has the base value 500, thus the cover starts at `z = 500`. The two
+/// groups are in values mode and the contact `unc` has the type `kind`.
+fn history_model(events: Vec<serde_json::Value>, features: &[String]) -> String {
+    let rows = [flat_rows("b1", 0.0), flat_rows("c1", 0.0)].concat();
+    let text = with_table(&recipe_text_raw(features), rows);
+    with_history(&text, serde_json::Value::Array(events))
 }
 
-/// A column unit with the id `id`.
-fn dis_unit(id: u32) -> String {
-    unit(&format!("u{id}"), &format!(r#","id":{id}"#))
+/// The events of `history_model` with no fault.
+fn history_events(kind: &str) -> Vec<serde_json::Value> {
+    vec![
+        unit_event("b1", 1, 300.0, Some(("base", 0.0))),
+        unconformity_event("unc", kind),
+        unit_event("c1", 2, 100.0, Some(("cover", 500.0))),
+    ]
 }
 
-fn disagreement(marker: &str, onlap: bool, feature: &str) -> Disagreement {
-    Disagreement {
-        marker: marker.to_string(),
-        onlap,
-        feature: feature.to_string(),
-    }
+/// The edit `Replace` of the contact `unc`, with the type `kind`.
+fn history_contact(kind: &str) -> Edit {
+    let event = serde_json::json!({"kind": "unconformity", "name": "unc", "type": kind});
+    Edit::History(HistoryEdit::Replace {
+        name: "unc".to_string(),
+        event: serde_json::from_value::<HistoryEvent>(event).expect("an event"),
+    })
 }
 
-/// The recipe text of a model with a column. `elements` is in the order from the bottom.
-fn dis_text(
-    features: &[String],
-    list: &[(&str, &str, f64)],
-    elements: &[String],
-    mapping: &str,
-) -> String {
-    let text = with_unconformities(&recipe_text_raw(features), list);
-    with_column(&text, elements, mapping)
-}
-
-/// Build the model. No foliation is blocked. Return the disagreements of the report.
-fn disagreements(
-    features: &[String],
-    list: &[(&str, &str, f64)],
-    elements: &[String],
-    mapping: &str,
-) -> Vec<Disagreement> {
-    built(&dis_text(features, list, elements, mapping))
-        .1
-        .disagreements
+/// Check "base" and "cover" at the lattice of `LEVELS`. Both fields are `z`.
+fn assert_history_extents(engine: &Model, base: fn(f64) -> bool, cover: fn(f64) -> bool) {
+    assert_extent(engine, "base", 0.0, base);
+    assert_extent(engine, "cover", 0.0, cover);
 }
 
 #[test]
-fn dis_an_erode_marker_over_an_onlap_entry_is_reported() {
-    let features = [flat("old", 0.0, ""), flat("cover", 0.0, "")];
-    let elements = [dis_unit(1), marker("erode"), dis_unit(2)];
-    let mapping = r#""Group_0":"cover","Group_1":"old""#;
-    let list = [("cover", "onlap", 500.0)];
-    let (engine, report) = built(&dis_text(&features, &list, &elements, mapping));
+fn history_replace_of_a_contact_type_changes_the_extents_and_solves_nothing() {
+    // An erosional contact is at the base of the cover: z = 500.
+    let text = history_model(history_events("erode"), &[]);
+    let (mut engine, _) = built(&text);
+    assert_history_extents(&engine, |z| z <= 500.0, |z| z >= 500.0);
+    let raw = |engine: &Model| ["base", "cover"].map(|n| raw_bits(engine, n));
+    let before = raw(&engine);
 
-    assert_eq!(report.disagreements, [disagreement("unc", false, "cover")]);
-    // A disagreement does not stop the build. The list entry applies, not the marker.
-    assert_eq!(sorted(report.built), names(&["cover", "old"]));
-    assert_extent(&engine, "cover", 0.0, |z| z <= 500.0);
-}
-
-#[test]
-fn dis_an_onlap_marker_over_erosional_entries_is_reported_once() {
-    let features = [flat("old", 0.0, ""), flat("cover", 0.0, "")];
-    let elements = [dis_unit(1), marker("onlap"), dis_unit(2)];
-    let mapping = r#""Group_0":"cover","Group_1":"old""#;
-    let list = [("cover", "erosional", 300.0), ("cover", "erosional", 500.0)];
-    let found = disagreements(&features, &list, &elements, mapping);
-    assert_eq!(found, [disagreement("unc", true, "cover")]);
-}
-
-/// The order of the list is the order of the groups: from the top. The bottom group has no
-/// marker below it. Thus its entry is not compared.
-#[test]
-fn dis_2_disagreements_are_in_the_order_of_the_groups() {
-    let features = [
-        flat("bottom", 0.0, ""),
-        flat("middle", 0.0, ""),
-        flat("top", 0.0, ""),
-    ];
-    let elements = [
-        dis_unit(1),
-        named_marker("low", "erode"),
-        dis_unit(2),
-        named_marker("high", "onlap"),
-        dis_unit(3),
-    ];
-    let mapping = r#""Group_0":"top","Group_1":"middle","Group_2":"bottom""#;
-    let list = [
-        ("bottom", "onlap", 500.0),
-        ("middle", "onlap", 500.0),
-        ("top", "erosional", 500.0),
-    ];
-    let found = disagreements(&features, &list, &elements, mapping);
-    let expected = [
-        disagreement("high", true, "top"),
-        disagreement("low", false, "middle"),
-    ];
-    assert_eq!(found, expected);
-}
-
-/// Only "bad" does not agree with its marker.
-#[test]
-fn dis_matching_types_are_not_reported() {
-    let features = [
-        flat("base", 0.0, ""),
-        flat("eroding", 0.0, ""),
-        flat("onlapping", 0.0, ""),
-        flat("bad", 0.0, ""),
-    ];
-    let elements = [
-        dis_unit(1),
-        named_marker("m1", "erode"),
-        dis_unit(2),
-        named_marker("m2", "onlap"),
-        dis_unit(3),
-        named_marker("m3", "erode"),
-        dis_unit(4),
-    ];
-    let mapping = r#""Group_0":"bad","Group_1":"onlapping","Group_2":"eroding","Group_3":"base""#;
-    let list = [
-        ("eroding", "erosional", 500.0),
-        ("onlapping", "onlap", 500.0),
-        ("bad", "onlap", 500.0),
-    ];
-    let found = disagreements(&features, &list, &elements, mapping);
-    assert_eq!(found, [disagreement("m3", false, "bad")]);
-}
-
-/// A cut is not an entry. "target" has a cut and no entry. "source" is the source of the
-/// cut and has no entry. A marker is below each of these 2 groups.
-#[test]
-fn dis_a_feature_with_no_entry_is_not_reported() {
-    let features = [
-        flat("base", 0.0, ""),
-        flat("source", 0.0, ""),
-        flat("bad", 0.0, ""),
-        flat("target", 0.0, &cut_by(&[("source", "above", 500.0)])),
-    ];
-    let elements = [
-        dis_unit(1),
-        named_marker("m1", "erode"),
-        dis_unit(2),
-        named_marker("m2", "onlap"),
-        dis_unit(3),
-        named_marker("m3", "erode"),
-        dis_unit(4),
-    ];
-    let mapping = r#""Group_0":"target","Group_1":"bad","Group_2":"source","Group_3":"base""#;
-    let list = [("bad", "erosional", 500.0)];
-    let found = disagreements(&features, &list, &elements, mapping);
-    assert_eq!(found, [disagreement("m2", true, "bad")]);
-}
-
-/// The entries of "mixed_a" and "mixed_b" have the 2 types, in the 2 orders.
-#[test]
-fn dis_one_entry_of_each_type_is_not_reported() {
-    let features = [
-        flat("base", 0.0, ""),
-        flat("mixed_a", 0.0, ""),
-        flat("mixed_b", 0.0, ""),
-        flat("bad", 0.0, ""),
-    ];
-    let elements = [
-        dis_unit(1),
-        named_marker("m1", "erode"),
-        dis_unit(2),
-        named_marker("m2", "onlap"),
-        dis_unit(3),
-        named_marker("m3", "erode"),
-        dis_unit(4),
-    ];
-    let mapping = r#""Group_0":"bad","Group_1":"mixed_b","Group_2":"mixed_a","Group_3":"base""#;
-    let list = [
-        ("mixed_a", "onlap", 700.0),
-        ("mixed_a", "erosional", 300.0),
-        ("mixed_b", "erosional", 300.0),
-        ("mixed_b", "onlap", 700.0),
-        ("bad", "onlap", 500.0),
-    ];
-    let found = disagreements(&features, &list, &elements, mapping);
-    assert_eq!(found, [disagreement("m3", false, "bad")]);
-}
-
-/// The marker "top" has no unit above it. It does not agree with the entry of the group
-/// below it. Thus an engine that compares it with that group fails.
-#[test]
-fn dis_a_marker_with_no_unit_above_is_not_reported() {
-    let features = [flat("old", 0.0, ""), flat("bad", 0.0, "")];
-    let elements = [
-        dis_unit(1),
-        named_marker("low", "erode"),
-        dis_unit(2),
-        named_marker("top", "erode"),
-    ];
-    let mapping = r#""Group_0":"bad","Group_1":"old""#;
-    let list = [("bad", "onlap", 500.0)];
-    let found = disagreements(&features, &list, &elements, mapping);
-    assert_eq!(found, [disagreement("low", false, "bad")]);
-}
-
-/// The top group has no mapping and no feature has the name `Group_0`. The group below it
-/// maps to a fault, which has an entry. A fault is not a foliation.
-#[test]
-fn dis_a_group_with_no_foliation_is_not_reported() {
-    let features = [fault("f"), flat("old", 0.0, ""), flat("bad", 0.0, "")];
-    let elements = [
-        dis_unit(1),
-        named_marker("m1", "erode"),
-        dis_unit(2),
-        named_marker("m2", "erode"),
-        dis_unit(3),
-        named_marker("m3", "erode"),
-        dis_unit(4),
-    ];
-    let mapping = r#""Group_1":"f","Group_2":"bad","Group_3":"old""#;
-    let list = [("f", "onlap", 500.0), ("bad", "onlap", 500.0)];
-    let found = disagreements(&features, &list, &elements, mapping);
-    assert_eq!(found, [disagreement("m1", false, "bad")]);
-}
-
-#[test]
-fn dis_a_group_with_no_mapping_uses_the_feature_with_its_name() {
-    let features = [flat("old", 0.0, ""), flat("Group_0", 0.0, "")];
-    let elements = [dis_unit(1), marker("erode"), dis_unit(2)];
-    let list = [("Group_0", "onlap", 500.0)];
-    let found = disagreements(&features, &list, &elements, r#""Group_1":"old""#);
-    assert_eq!(found, [disagreement("unc", false, "Group_0")]);
-}
-
-/// Only the marker immediately below the lowest unit of a group is compared. Each group
-/// above the bottom group has 2 markers below it, and the group of "bad" has 2 units.
-#[test]
-fn dis_of_2_adjacent_markers_only_the_upper_one_is_compared() {
-    let features = [
-        flat("base", 0.0, ""),
-        flat("bad", 0.0, ""),
-        flat("good", 0.0, ""),
-    ];
-    let elements = [
-        dis_unit(1),
-        named_marker("bad_low", "onlap"),
-        named_marker("bad_high", "erode"),
-        dis_unit(2),
-        dis_unit(3),
-        named_marker("good_low", "erode"),
-        named_marker("good_high", "onlap"),
-        dis_unit(4),
-    ];
-    let mapping = r#""Group_0":"good","Group_1":"bad","Group_2":"base""#;
-    let list = [("bad", "onlap", 500.0), ("good", "onlap", 500.0)];
-    let found = disagreements(&features, &list, &elements, mapping);
-    assert_eq!(found, [disagreement("bad_high", false, "bad")]);
-}
-
-#[test]
-fn dis_a_second_update_with_no_edit_reports_the_same_list() {
-    let features = [flat("old", 0.0, ""), flat("cover", 0.0, "")];
-    let elements = [dis_unit(1), marker("erode"), dis_unit(2)];
-    let mapping = r#""Group_0":"cover","Group_1":"old""#;
-    let list = [("cover", "onlap", 500.0)];
-    let (mut engine, first) = built(&dis_text(&features, &list, &elements, mapping));
-
-    let second = engine.update().expect("second update");
-
-    assert!(second.built.is_empty(), "built: {:?}", second.built);
-    let expected = [disagreement("unc", false, "cover")];
-    assert_eq!(first.disagreements, expected);
-    assert_eq!(second.disagreements, expected);
-}
-
-#[test]
-fn dis_an_update_with_a_job_source_reports_the_list() {
-    // `FlatJobs` makes the data of each feature. Thus the recipe has none.
-    let features = ["old", "cover"].map(|n| format!(r#"{{"kind":"foliation","name":"{n}"}}"#));
-    let elements = [dis_unit(1), marker("erode"), dis_unit(2)];
-    let mapping = r#""Group_0":"cover","Group_1":"old""#;
-    let list = [("cover", "onlap", 500.0)];
-    let mut engine = make_engine(&dis_text(&features, &list, &elements, mapping), 1);
-    engine.set_job_source(FlatJobs::new(&["old", "cover"], 0.0));
-
+    // An onlap contact is at the top of the group below: z = 300.
+    let impact = engine.edit(history_contact("onlap")).expect("a valid edit");
+    assert!(
+        impact
+            .features
+            .iter()
+            .all(|(_, effect)| *effect == Effect::ExtentOnly),
+        "impact: {impact:?}"
+    );
     let report = engine.update().expect("update");
 
-    assert_eq!(report.built, names(&["old", "cover"]));
-    assert_eq!(report.disagreements, [disagreement("unc", false, "cover")]);
+    assert!(report.built.is_empty(), "built: {:?}", report.built);
+    assert!(report.reports.is_empty());
+    assert!(report.blocked.is_empty(), "blocked: {:?}", report.blocked);
+    assert_history_extents(&engine, |z| z <= 300.0, |z| z >= 300.0);
+    assert_eq!(raw(&engine), before, "a raw field changed");
+
+    // The edit back to erode gives the first extents again.
+    engine.edit(history_contact("erode")).expect("a valid edit");
+    let report = engine.update().expect("update");
+    assert!(report.built.is_empty(), "built: {:?}", report.built);
+    assert_history_extents(&engine, |z| z <= 500.0, |z| z >= 500.0);
+    assert_eq!(raw(&engine), before, "a raw field changed");
+}
+
+#[test]
+fn history_move_of_a_contact_changes_the_cut_of_a_fault_and_solves_nothing() {
+    // The erosional contact truncates each fault that is older than it. The fault f is
+    // younger than `unc`, thus the contact does not cut it. The fault f acts on "base". On
+    // this branch a group with a list of faults is blocked: "base" builds nothing, so the
+    // test checks the cuts and the extent of "cover" only.
+    let mut events = history_events("erode");
+    events.insert(2, serde_json::json!({"kind": "fault", "feature": "f"}));
+    let text = history_model(events, &[fault("f")]);
+    let mut engine = engine(&text);
+    let report = engine.update().expect("update");
+    assert_eq!(report.blocked, names(&["base"]), "blocked");
+    let cuts_fault = |engine: &Model| {
+        engine.definition().relationships().iter().any(|r| {
+            matches!(r, Relationship::Cut { target, entry }
+                if target == "f" && entry.feature == "cover")
+        })
+    };
+    assert!(!cuts_fault(&engine));
+    assert_extent(&engine, "cover", 0.0, |z| z >= 500.0);
+    let raw = |engine: &Model| raw_bits(engine, "cover");
+    let before = raw(&engine);
+
+    // The contact moves after the fault. The list after the removal of `unc` is [b1, f, c1].
+    let edit = Edit::History(HistoryEdit::Move {
+        name: "unc".to_string(),
+        index: 2,
+    });
+    let impact = engine.edit(edit).expect("a valid edit");
+    assert!(
+        impact
+            .features
+            .contains(&("f".to_string(), Effect::ExtentOnly)),
+        "impact: {impact:?}"
+    );
+    let report = engine.update().expect("update");
+
+    assert!(cuts_fault(&engine), "the contact does not cut the fault");
+    assert!(report.built.is_empty(), "built: {:?}", report.built);
+    assert!(report.reports.is_empty());
+    assert_extent(&engine, "cover", 0.0, |z| z >= 500.0);
+    assert_eq!(raw(&engine), before, "a raw field changed");
 }
 
 // ---------------------------------------------------------------- golden cases
@@ -1194,9 +1037,22 @@ fn check_left_out(what: &str, left_out: &[bool]) {
     );
 }
 
+/// A change of the reference unit ids of a golden case (spec 020). Where the reference has the
+/// id -1, the version 3 model gives the id of the basement below the value 0 and the id of the
+/// top unit above the top boundary of the group.
+struct IdChange {
+    /// The group function that gives the value.
+    feature: &'static str,
+    /// The id below the value 0.
+    below: i64,
+    /// The top boundary of the group and the id above it.
+    above: (f64, i64),
+}
+
 /// SC-001 and SC-002: build a golden case. The points with no value of each foliation must be
-/// those of the reference. With `ids`, the unit ids must also agree.
-fn golden(case: &str, ids: bool) {
+/// those of the reference. With `ids`, the unit ids must also agree, except where `change`
+/// gives another id.
+fn golden(case: &str, ids: bool, change: Option<IdChange>) {
     let dir = Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("../../tests/model_golden/cases")
         .join(case);
@@ -1204,9 +1060,12 @@ fn golden(case: &str, ids: bool) {
         solved_fields: false,
         threads: 1,
     };
-    let mut engine =
-        Model::from_recipe_file(&dir.join("recipe.yaml"), Arc::new(StandardFactory), options)
-            .expect("engine");
+    let mut engine = Model::from_recipe_file(
+        &v3_recipe(&dir.join("recipe.yaml")),
+        Arc::new(StandardFactory),
+        options,
+    )
+    .expect("engine");
     let report = engine.update().expect("update");
     assert!(report.blocked.is_empty(), "blocked: {:?}", report.blocked);
 
@@ -1282,7 +1141,7 @@ fn golden(case: &str, ids: bool) {
         let Some(index) = group.feature else { continue };
         let feature = snapshot.features[index].as_ref().expect("a group field");
         assert!(feature.order.is_empty(), "{case}: a group has faults");
-        for value in group.units.iter().flat_map(|u| [u.min, u.max]) {
+        for &value in &group.boundaries {
             if value.is_finite() {
                 leave_out_near(&mut left_out, &points, &feature.field, value, margin);
             }
@@ -1291,38 +1150,79 @@ fn golden(case: &str, ids: bool) {
     check_left_out(&format!("{case} ids"), &left_out);
 
     let found = engine.evaluate_ids(&points).expect("ids");
-    let expected = reference::<i32>(&npz, "ids");
+    let mut expected: Vec<i64> = reference::<i32>(&npz, "ids")
+        .into_iter()
+        .map(i64::from)
+        .collect();
     assert_eq!(found.len(), n);
     assert_eq!(expected.len(), n);
+    if let Some(change) = change {
+        let index = snapshot
+            .groups
+            .iter()
+            .find(|g| g.name == change.feature)
+            .and_then(|g| g.feature)
+            .expect("the group of the change");
+        let field = &snapshot.features[index]
+            .as_ref()
+            .expect("a group field")
+            .field;
+        let (mut below, mut above) = (0, 0);
+        for (id, &p) in expected.iter_mut().zip(points.as_chunks::<3>().0) {
+            if *id != -1 {
+                continue;
+            }
+            let value = field.value(p);
+            if value < 0.0 {
+                *id = change.below;
+                below += 1;
+            } else if value > change.above.0 {
+                *id = change.above.1;
+                above += 1;
+            }
+        }
+        println!("{case}: changed ids below={below} above={above}");
+        assert!(below > 0 && above > 0, "{case}: the change has no point");
+    }
     let different = found
         .iter()
         .zip(&expected)
         .zip(&left_out)
-        .filter(|((id, reference), out)| !**out && **id != i64::from(**reference))
+        .filter(|((id, reference), out)| !**out && id != reference)
         .count();
     assert_eq!(different, 0, "{case}: {different} unit ids differ");
 }
 
 #[test]
 fn golden_an_erosional_unconformity() {
-    golden("an_erosional_unconformity", true);
+    // Spec 020: the converted model has no basement unit: the group "lower" starts at the value
+    // 0. Thus the ids of the reference stay.
+    golden("an_erosional_unconformity", true, None);
 }
 
 /// The reference ids of this case are all -1. Thus the test does not compare them.
 #[test]
 fn golden_ex_basic_4_multiple_groups() {
-    golden("ex_basic_4_multiple_groups", false);
+    golden("ex_basic_4_multiple_groups", false, None);
 }
 
 /// The reference ids of this case are all -1. Thus the test does not compare them.
 #[test]
 fn golden_ex_basic_5_using_stratigraphic_column() {
-    golden("ex_basic_5_using_stratigraphic_column", false);
+    golden("ex_basic_5_using_stratigraphic_column", false, None);
 }
 
 #[test]
 fn golden_ex_advanced_1_map_processor() {
-    golden("ex_advanced_1_map_processor", true);
+    // Spec 020: "Pyradie_Formation" is the basement. Thus the reference id -1 below 0 is now
+    // the id 0. The top unit "Turee_Creek_Group" is open above: the reference id -1 above
+    // 3200.5 is now the id 11.
+    let change = IdChange {
+        feature: "supergroup_0",
+        below: 0,
+        above: (3200.5, 11),
+    };
+    golden("ex_advanced_1_map_processor", true, Some(change));
 }
 
 // ---------------------------------------------------------------- user story 3
@@ -1394,24 +1294,13 @@ fn check_save_and_load(method: &str, nelements: u32, test: &str) {
     assert_eq!(text.matches(&settings).count(), 2);
     let (engine, _) = built(&text);
     assert_state(&engine, &LISTED_AND_CUT);
-    let points = lattice(&ID_LEVELS);
-    let ids = engine.evaluate_ids(&points).expect("ids");
-    // The ids are not all -1: each unit of the column that has a point is in the list.
-    for id in [-1, 1, 2, 3, 4] {
-        assert!(ids.contains(&id), "no point with the id {id}");
-    }
-
     let mut loaded = save_and_load(&engine, test);
 
     assert!(loaded.stale().is_empty(), "stale: {:?}", loaded.stale());
     let features = [("base", true, true), ("old", true, true)];
-    let check = |loaded: &Model| {
-        assert_same_features(&engine, loaded, &features);
-        assert_eq!(loaded.evaluate_ids(&points).expect("ids"), ids);
-    };
-    check(&loaded);
+    assert_same_features(&engine, &loaded, &features);
     assert_no_solve(&mut loaded);
-    check(&loaded);
+    assert_same_features(&engine, &loaded, &features);
 }
 
 #[test]
@@ -1429,8 +1318,8 @@ fn save_and_load_of_a_p2_model_with_an_unconformity() {
     check_save_and_load("P2", 50, "p2");
 }
 
-/// The base has no `cut_by`. Its restriction comes only from the list. The check is before
-/// the first update of the loaded model.
+/// The base has no cut by another feature. Its restriction is only the cut by itself. The
+/// check is before the first update of the loaded model.
 #[test]
 fn save_a_loaded_base_keeps_its_restriction_with_no_update() {
     // The surfaces: "eroding" at z = 300 and "onlapping" at z = 700.
