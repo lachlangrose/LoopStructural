@@ -74,6 +74,12 @@ Build notes (orchestrator, 2026-12-20):
   `test_real_stage_files_list_the_cases_without_excluded_tags` needs it).
 - D10: `tests/native_folds/test_examples_011.py` filters the example cases by their
   source folder; its folders get `v1/` (else the golden_slow test selects no case).
+- OP7: the engine needs each history event that is older than a domain fault event in one
+  of its two lists (units too), each list holds consecutive events, and two related
+  faults (splay, abut) must be on one side. The builder passes the lists as given; the
+  loader error names the problem. The T015 load test follows these rules.
+- OP11: `add_abutting_fault` raises `ValueError` when `fault` is not a fault of the
+  builder (the `abuts` list is stored on that fault entry).
 
 ## Summary
 

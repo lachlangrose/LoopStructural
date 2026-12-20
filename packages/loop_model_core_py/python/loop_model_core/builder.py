@@ -1150,6 +1150,376 @@ class RecipeBuilder:
             )
         return FeatureHandle(event, "unconformity")
 
+    # --- story 2: folds, domain faults and abutting faults ------------------
+
+    def _last_fold_frame(self, method: str, fold_frame: Ref | None) -> str:
+        """Return the fold frame name, or the last fold frame that was added."""
+        if fold_frame is not None:
+            return _name_of(fold_frame, method, "fold_frame")
+        for feature in reversed(self._features):
+            if feature.kind in ("fold_frame", "folded_fold_frame"):
+                return feature.name
+        raise ValueError(
+            f"{method}: the argument 'fold_frame' is needed, because no fold frame was added"
+        )
+
+    def _add_entry(
+        self,
+        method: str,
+        name: str,
+        kind: str,
+        data: Table | None,
+        fields: Mapping[str, object],
+        collected: dict[str, Any],
+        user_faults: list[str] | None,
+        *,
+        auto_faults: bool = False,
+    ) -> FeatureHandle:
+        """Add one feature entry of a story 2 kind and return its handle."""
+        self._check_name(method, name)
+        own = self._read_own(method, name, data)
+        self._claim(method, name, kind)
+        if own is not None:
+            self._own[name] = own
+        entry: dict[str, Any] = {"kind": kind, "name": name}
+        entry.update(fields)
+        if collected:
+            entry["settings"] = collected
+        if user_faults:
+            entry["faults"] = user_faults
+        self._features.append(_Feature(name, kind, entry, auto_faults=auto_faults))
+        return FeatureHandle(name, kind)
+
+    def add_fold_frame(
+        self,
+        name: str,
+        *,
+        data: Table | None = None,
+        interpolatortype: str | None = None,
+        nelements: float | None = None,
+        tol: float | None = None,
+        buffer: float | None = None,
+        faults: Sequence[Ref] | None = None,
+        **settings: object,
+    ) -> FeatureHandle:
+        """Add a fold frame. It adds no history event.
+
+        Parameters
+        ----------
+        name : str
+            The feature name. It must be new.
+        data : mapping or data frame, optional
+            The rows of the feature. They need X, Y and Z.
+        interpolatortype : str, optional
+            One of FDI, PLI, P1, P2, P2Fold, DFI, FDI_CN, P1_CN.
+        nelements : float, optional
+            The number of elements.
+        tol : float, optional
+            The solver tolerance.
+        buffer : float, optional
+            The buffer of the box.
+        faults : sequence of str or FeatureHandle, optional
+            The faults that cut the fold frame.
+        **settings
+            Other settings keys of a fold frame, for example ``regularisation``.
+
+        Returns
+        -------
+        FeatureHandle
+            The handle of the fold frame.
+
+        Raises
+        ------
+        TypeError
+            When an argument has the wrong type or is unknown.
+        ValueError
+            When the name is used, or an argument is not supported.
+        """
+        method = "add_fold_frame"
+        collected = _collect_settings(
+            method,
+            _FRAME_SETTINGS,
+            {
+                "interpolatortype": interpolatortype,
+                "nelements": nelements,
+                "tol": tol,
+                "buffer": buffer,
+            },
+            settings,
+            ("data", "faults"),
+        )
+        user_faults = None if faults is None else _names_of(faults, method, "faults")
+        return self._add_entry(method, name, "fold_frame", data, {}, collected, user_faults)
+
+    def add_folded_foliation(
+        self,
+        name: str,
+        *,
+        fold_frame: Ref | None = None,
+        data: Table | None = None,
+        interpolatortype: str | None = None,
+        nelements: float | None = None,
+        buffer: float | None = None,
+        svario: bool | None = None,
+        tol: float | None = None,
+        invert_fold_norm: bool | None = None,
+        faults: Sequence[Ref] | None = None,
+        units: Sequence[Any] | None = None,
+        base_value: float | None = None,
+        **settings: object,
+    ) -> FeatureHandle:
+        """Add a foliation that a fold frame folds.
+
+        Parameters
+        ----------
+        name : str
+            The feature name. It must be new.
+        fold_frame : str or FeatureHandle, optional
+            The fold frame. Default: the last fold frame or folded fold frame
+            that was added.
+        data : mapping or data frame, optional
+            The rows of the feature. They need X, Y and Z.
+        interpolatortype : str, optional
+            One of FDI, PLI, P1, P2, P2Fold, DFI, FDI_CN, P1_CN.
+        nelements : float, optional
+            The number of elements.
+        buffer : float, optional
+            The buffer of the box.
+        svario : bool, optional
+            Use the fold variogram.
+        tol : float, optional
+            The solver tolerance.
+        invert_fold_norm : bool, optional
+            Invert the fold normal.
+        faults : sequence of str or FeatureHandle, optional
+            The faults that cut the foliation. Default: the faults that are
+            added after it, youngest first. Not with ``units``.
+        units : sequence of str or mapping, optional
+            The units of a group, from the base up. See `add_foliation`. The
+            group block names this feature.
+        base_value : float, optional
+            The base value of a group. It needs ``units``. Default: 0.0.
+        **settings
+            Other settings keys of a folded foliation, for example
+            ``fold_axis`` or ``limb_wl``.
+
+        Returns
+        -------
+        FeatureHandle
+            The handle of the folded foliation.
+
+        Raises
+        ------
+        TypeError
+            When an argument has the wrong type or is unknown.
+        ValueError
+            When there is no fold frame, the name is used, or an argument is
+            not supported.
+        """
+        method = "add_folded_foliation"
+        collected = _collect_settings(
+            method,
+            _FOLDED_FOLIATION_SETTINGS,
+            {
+                "interpolatortype": interpolatortype,
+                "nelements": nelements,
+                "buffer": buffer,
+                "svario": svario,
+                "tol": tol,
+                "invert_fold_norm": invert_fold_norm,
+            },
+            settings,
+            ("fold_frame", "data", "faults", "units", "base_value"),
+        )
+        frame = self._last_fold_frame(method, fold_frame)
+        user_faults = None if faults is None else _names_of(faults, method, "faults")
+        group_units = None
+        if units is not None:
+            if faults is not None:
+                raise ValueError(
+                    f"{method}: the argument 'faults' is not supported by the engine: "
+                    "the history gives the faults of a group"
+                )
+            group_units = self._parse_units(method, units)
+        elif base_value is not None:
+            raise ValueError(f"{method}: the argument 'base_value' needs 'units'")
+        base = 0.0 if base_value is None else float(_number(base_value, method, "base_value"))
+        self._check_name(method, name)
+        if group_units is not None:
+            self._claim_units(method, name, group_units)
+        handle = self._add_entry(
+            method,
+            name,
+            "folded_foliation",
+            data,
+            {"fold_frame": frame},
+            collected,
+            user_faults,
+            auto_faults=group_units is None and faults is None,
+        )
+        if group_units is not None:
+            self._groups[name] = _Group(
+                name, group_units, base, base_value is not None, {}, feature=name
+            )
+            self._history.append({"kind": "_group", "name": name})
+        return handle
+
+    def add_folded_fold_frame(
+        self,
+        name: str,
+        *,
+        fold_frame: Ref | None = None,
+        data: Table | None = None,
+        interpolatortype: str | None = None,
+        nelements: float | None = None,
+        tol: float | None = None,
+        faults: Sequence[Ref] | None = None,
+        **settings: object,
+    ) -> FeatureHandle:
+        """Add a fold frame that another fold frame folds. It adds no history event.
+
+        Parameters
+        ----------
+        name : str
+            The feature name. It must be new.
+        fold_frame : str or FeatureHandle, optional
+            The fold frame. Default: the last fold frame or folded fold frame
+            that was added.
+        data : mapping or data frame, optional
+            The rows of the feature. They need X, Y and Z.
+        interpolatortype : str, optional
+            One of FDI, PLI, P1, P2, P2Fold, DFI, FDI_CN, P1_CN.
+        nelements : float, optional
+            The number of elements.
+        tol : float, optional
+            The solver tolerance.
+        faults : sequence of str or FeatureHandle, optional
+            The faults that cut the feature.
+        **settings
+            Other settings keys of a folded fold frame, for example
+            ``fold_axis`` or ``limb_wl``.
+
+        Returns
+        -------
+        FeatureHandle
+            The handle of the folded fold frame.
+
+        Raises
+        ------
+        TypeError
+            When an argument has the wrong type or is unknown.
+        ValueError
+            When there is no fold frame, the name is used, or an argument is
+            not supported.
+        """
+        method = "add_folded_fold_frame"
+        collected = _collect_settings(
+            method,
+            _FOLDED_FRAME_SETTINGS,
+            {"interpolatortype": interpolatortype, "nelements": nelements, "tol": tol},
+            settings,
+            ("fold_frame", "data", "faults"),
+        )
+        frame = self._last_fold_frame(method, fold_frame)
+        user_faults = None if faults is None else _names_of(faults, method, "faults")
+        return self._add_entry(
+            method, name, "folded_fold_frame", data, {"fold_frame": frame}, collected, user_faults
+        )
+
+    def add_domain_fault(
+        self,
+        name: str,
+        *,
+        positive: Sequence[Ref] = (),
+        negative: Sequence[Ref] = (),
+        data: Table | None = None,
+        interpolatortype: str | None = None,
+        nelements: float | None = None,
+        faults: Sequence[Ref] | None = None,
+        **settings: object,
+    ) -> FeatureHandle:
+        """Add a domain fault at this place of the history.
+
+        Both sides name features that were added before this call.
+
+        Parameters
+        ----------
+        name : str
+            The feature name. It must be new.
+        positive : sequence of str or FeatureHandle
+            The features on the positive side.
+        negative : sequence of str or FeatureHandle
+            The features on the negative side.
+        data : mapping or data frame, optional
+            The rows of the feature. They need X, Y and Z.
+        interpolatortype : str, optional
+            One of FDI, PLI, P1, P2, P2Fold, DFI, FDI_CN, P1_CN.
+        nelements : float, optional
+            The number of elements.
+        faults : sequence of str or FeatureHandle, optional
+            The faults that cut the domain fault.
+        **settings
+            Other settings keys of a foliation, for example ``regularisation``.
+
+        Returns
+        -------
+        FeatureHandle
+            The handle of the domain fault.
+
+        Raises
+        ------
+        TypeError
+            When an argument has the wrong type or is unknown.
+        ValueError
+            When the name is used, or an argument is not supported.
+        """
+        method = "add_domain_fault"
+        collected = _collect_settings(
+            method,
+            _FOLIATION_SETTINGS,
+            {"interpolatortype": interpolatortype, "nelements": nelements},
+            settings,
+            ("positive", "negative", "data", "faults"),
+        )
+        plus = _names_of(positive, method, "positive")
+        minus = _names_of(negative, method, "negative")
+        user_faults = None if faults is None else _names_of(faults, method, "faults")
+        handle = self._add_entry(method, name, "domain_fault", data, {}, collected, user_faults)
+        self._history.append(
+            {"kind": "domain_fault", "feature": name, "positive": plus, "negative": minus}
+        )
+        return handle
+
+    def add_abutting_fault(self, fault: Ref, abutting_fault: Ref, *, positive: bool = True) -> None:
+        """Let a fault abut another fault. It adds no history event.
+
+        Parameters
+        ----------
+        fault : str or FeatureHandle
+            A fault of this builder.
+        abutting_fault : str or FeatureHandle
+            The fault that `fault` abuts.
+        positive : bool
+            True for the positive side of `abutting_fault`, False for the negative side.
+
+        Raises
+        ------
+        TypeError
+            When an argument has the wrong type.
+        ValueError
+            When `fault` is not a fault of this builder.
+        """
+        method = "add_abutting_fault"
+        name = _name_of(fault, method, "fault")
+        other = _name_of(abutting_fault, method, "abutting_fault")
+        for feature in self._features:
+            if feature.name == name and feature.kind == "fault":
+                feature.entry.setdefault("abuts", []).append(
+                    {"fault": other, "side": 1 if positive else -1}
+                )
+                return
+        raise ValueError(f"{method}: the argument 'fault' '{name}' is not a fault of this builder")
+
     # --- output -------------------------------------------------------------
 
     def to_dict(self) -> dict[str, Any]:

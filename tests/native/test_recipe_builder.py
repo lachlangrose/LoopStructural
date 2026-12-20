@@ -1673,11 +1673,18 @@ def test_fold_domain_and_abutting_mapping_loads_in_the_engine_with_no_solve() ->
     b.add_folded_foliation("folded_group", fold_frame=frame, units=["G1", "G2"])
     branch = b.add_fault("branch", 5.0, splay=fault)
     b.add_abutting_fault(branch, fault, positive=False)
-    b.add_domain_fault("dfault", positive=[fault], negative=[branch])
+    # Each history event older than the domain fault is in one list (the units
+    # of the folded group too). Related faults (splay, abut) are on one side,
+    # and a list holds consecutive events.
+    b.add_domain_fault("dfault", positive=[fault, "G1", "G2", branch])
     b.add_foliation("strati", interpolatortype="FDI", nelements=5000.0, faults=[fault])
     lower = b.add_foliation("lower", units=[{"name": "L1", "thickness": 10.0}, "L2"])
     b.add_foliation("upper", units=[{"name": "U1", "thickness": 10.0}, "U2"])
+    assert lower.name == "lower"
+    # Two adjacent groups need a contact between them (plan, build notes D5):
+    # an erode on each of the two younger groups.
     b.add_unconformity(lower, 5.0)
+    b.add_unconformity("upper", 5.0)
     b.add_onlap_unconformity("upper", 15.0)
     recipe = b.to_dict()
     kinds = {f["kind"] for f in recipe["model"]["features"]}

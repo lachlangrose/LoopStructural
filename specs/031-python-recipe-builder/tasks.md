@@ -276,7 +276,7 @@
     `reference-reason` CI job reads the `Golden-reference-reason:` prefix
     (`tests/model_golden/reference_reason.py`) from the pull request body.
 
-- [ ] T014 [US1] [M] Tests with a solve for story 1 (scenarios 1, 3 to 7; FR-009, FR-010, FR-012, FR-018; SC-001, SC-004; D15).
+- [x] T014 [US1] [M] Tests with a solve for story 1 (scenarios 1, 3 to 7; FR-009, FR-010, FR-012, FR-018; SC-001, SC-004; D15).
   - Files: `tests/native/test_recipe_builder_build.py`
   - Needs: T005, T011, T013
   - Wave: 5
@@ -317,7 +317,7 @@
     each key of `_FRAME_SETTINGS`, `_FOLDED_FOLIATION_SETTINGS`, `_FOLDED_FRAME_SETTINGS`
     loads through `Model.from_dict`; a builder that uses every method loads.
 
-- [ ] T016 [US2] [M] Write the story 2 methods (D3, D6; FR-003; OP7, OP11).
+- [x] T016 [US2] [M] Write the story 2 methods (D3, D6; FR-003; OP7, OP11).
   - Files: `packages/loop_model_core_py/python/loop_model_core/builder.py`
   - Needs: T011, T015
   - Wave: 5
@@ -577,7 +577,7 @@
 
 ## Phase 7: Finish
 
-- [ ] T032 [P] [Finish] [S] Add "Build a recipe in Python" to the engine package README (D16).
+- [x] T032 [P] [Finish] [S] Add "Build a recipe in Python" to the engine package README (D16).
   - Files: `packages/loop_model_core_py/README.md`
   - Needs: T011
   - Wave: 5

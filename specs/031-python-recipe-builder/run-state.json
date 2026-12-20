@@ -25,7 +25,13 @@
     },
     {
       "wave": 4,
-      "base": "a4b17979"
+      "base": "a4b17979",
+      "commit": "9dbfc0c0",
+      "review": "pass (3 minor)"
+    },
+    {
+      "wave": 5,
+      "base": "d5293b0b"
     }
   ],
   "runs": {
@@ -136,10 +142,28 @@
         "model": "haiku",
         "result": "pass"
       }
+    ],
+    "T014": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T016": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T032": [
+      {
+        "model": "haiku",
+        "result": "pass"
+      }
     ]
   },
   "findings": {
-    "found": 6,
+    "found": 9,
     "rejected": 0,
     "dropped": 0,
     "fixed": 0,
@@ -149,7 +173,10 @@
       "model-golden.yml shard 6 names files that exist only after T014/T031 (T003; resolved at end of spec)",
       "builder.py _nsteps int() before finiteness check: nan/inf give bare ValueError/OverflowError (T010)",
       "builder.py _vector3 and box accept NaN/inf; loader refuses later (T010)",
-      "builder.py _claim duplicates _check_name checks (T010)"
+      "builder.py _claim duplicates _check_name checks (T010)",
+      "builder.py _add_unconformity: onlap above the top of a finite last unit (or erode below base) extends that unit; no test (T011)",
+      "no test covers an erode on the older of two groups after the T009 test change (T011)",
+      "builder.py: a unit name equal to a feature or event name is not checked; the loader reports it (T011)"
     ]
   }
 }
