@@ -1,26 +1,27 @@
 //! Convert a version 2 recipe to a version 3 recipe.
 //!
-//! The module has no state. The tests include this file with `#[path]`.
+//! The module has no state.
 #![allow(dead_code)]
 
-use loop_common_core::error::CoreError;
-use loop_common_core::factory::{MethodFactory, SupportSpec};
-use loop_common_core::interpolator::Interpolator;
-use loop_model_core::ContactType;
-use loop_model_core::HistoryRecipe;
-use loop_model_core::api::{LoadOptions, Model};
-use loop_model_core::data::CellValue;
-use loop_model_core::history::{
+use crate::ContactType;
+use crate::HistoryRecipe;
+use crate::api::{LoadOptions, Model};
+use crate::data::CellValue;
+use crate::history::{
     BasementEvent, FaultEvent, GroupBlock, HistoryEvent, HistorySection, UnconformityEvent,
     UnitEvent,
 };
-use loop_model_core::recipe::{
+use crate::recipe::{
     BoundingBoxEntry, Colour, CutEntry, DataSource, Feature, Keep, ReferenceDataSource,
     UnconformityEntry, UnconformityType,
 };
+use crate::{load_solved_fields, recipe_digest, write_solved_fields};
+use loop_common_core::error::CoreError;
+use loop_common_core::factory::{MethodFactory, SupportSpec};
+use loop_common_core::interpolator::Interpolator;
 use serde::Deserialize;
 use std::collections::{BTreeMap, BTreeSet};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 /// The schema name of a recipe file.
@@ -719,10 +720,7 @@ fn block_keys(
     model: &ModelSection,
     name: &str,
     domains: &BTreeSet<String>,
-) -> (
-    Option<String>,
-    Option<loop_model_core::recipe::ScalarSettings>,
-) {
+) -> (Option<String>, Option<crate::recipe::ScalarSettings>) {
     for feature in model.features.iter().flatten() {
         match feature {
             Feature::Foliation(e) if e.name == name => {
@@ -1231,4 +1229,40 @@ pub fn check(v2_text: &str, json: bool, v3_path: &Path) -> Result<Vec<String>, S
         ));
     }
     Ok(differences)
+}
+
+/// The path of the fields file of a recipe: `<stem>.fields.npz` next to the recipe.
+fn fields_path(recipe: &Path) -> PathBuf {
+    let stem = recipe.file_stem().unwrap_or_default().to_string_lossy();
+    recipe.with_file_name(format!("{stem}.fields.npz"))
+}
+
+/// Convert a version 2 recipe file to a version 3 recipe file.
+///
+/// If `<stem>.fields.npz` is next to `input`, the function copies the solved fields to the
+/// fields file of `output`. Returns the notes of the conversion and the differences that
+/// the check of the result finds.
+pub fn convert_file(input: &Path, output: &Path) -> Result<(Vec<String>, Vec<String>), String> {
+    let v2_text = std::fs::read_to_string(input)
+        .map_err(|e| format!("cannot read {}: {e}", input.display()))?;
+    let (in_json, out_json) = (is_json(input), is_json(output));
+    let converted = convert(&v2_text, in_json, input.parent())?;
+    write(&converted, output)?;
+    let differences = check(&v2_text, in_json, output)?;
+    let in_fields = fields_path(input);
+    if in_fields.exists() {
+        let v3_text = std::fs::read_to_string(output)
+            .map_err(|e| format!("cannot read {}: {e}", output.display()))?;
+        let old_digest = recipe_digest(&v2_text, in_json).map_err(|e| e.to_string())?;
+        let new_digest = recipe_digest(&v3_text, out_json).map_err(|e| e.to_string())?;
+        let fields = load_solved_fields(&in_fields, &old_digest).map_err(|e| e.to_string())?;
+        write_solved_fields(
+            &fields_path(output),
+            &new_digest,
+            &fields.fields,
+            &fields.folds,
+        )
+        .map_err(|e| e.to_string())?;
+    }
+    Ok((converted.notes, differences))
 }

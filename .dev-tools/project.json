@@ -44,6 +44,14 @@
           "lint": "cargo clippy --all-targets -- -D warnings"
         }
       },
+      "packages/loop_model_cli": {
+        "commands": {
+          "check": "cargo check --all-targets",
+          "test": "cargo test --release",
+          "format": "cargo fmt --check",
+          "lint": "cargo clippy --all-targets -- -D warnings"
+        }
+      },
       "packages/loop_interpolation_core_py": {
         "commands": {
           "check": "cargo check --all-targets"
@@ -62,6 +70,14 @@
       "packages/loop_common_core_py": {
         "commands": {
           "check": "cargo check --all-targets"
+        }
+      },
+      "packages/loop_io_core": {
+        "commands": {
+          "check": "cargo check --all-targets",
+          "test": "cargo test --release",
+          "format": "cargo fmt --check",
+          "lint": "cargo clippy --all-targets -- -D warnings"
         }
       }
     }

@@ -220,7 +220,7 @@ fn version_2_is_an_error_that_names_the_converter() {
                 }
             ));
             assert!(
-                error.to_string().contains("convert_recipe"),
+                error.to_string().contains("loop-model convert"),
                 "the text does not name the converter: {error}"
             );
         }

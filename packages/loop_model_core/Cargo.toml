@@ -9,6 +9,7 @@ crate-type = ["rlib"]
 
 [dependencies]
 loop-common-core.workspace = true
+loop-io-core.workspace = true
 loop-interpolation-core = { workspace = true, optional = true }
 rayon = { workspace = true, optional = true }
 serde = { version = "1", features = ["derive"], optional = true }
@@ -45,4 +46,8 @@ required-features = ["recipe"]
 [[example]]
 name = "convert_recipe"
 path = "examples/convert_recipe/main.rs"
+required-features = ["recipe"]
+
+[[example]]
+name = "export_surfaces"
 required-features = ["recipe"]

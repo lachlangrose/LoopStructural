@@ -85,39 +85,8 @@ impl Region {
                 let (Some(v), Some(c)) = (vector, point) else {
                     return false;
                 };
-                // A sign region does not take `restored`: the parent is read with no fault restored.
-                let heap;
-                let none: &[bool] = if restored.len() <= 64 {
-                    &[false; 64][..restored.len()]
-                } else {
-                    heap = vec![false; restored.len()];
-                    &heap
-                };
-                // Coordinate 0 of the fault is read with its own cutters restored, and
-                // extended outside the support. The regions of the fault give NaN.
-                let f = &chain.faults[*fault];
-                let raw = if f.regions[0]
-                    .iter()
-                    .all(|r| r.contains(chain, p, sides, none))
-                {
-                    let q = if f.cutters.iter().all(|&c| none[c]) {
-                        p
-                    } else {
-                        chain.restore(&f.cutters, p, false, sides, none)
-                    };
-                    f.frame[0].value_extended(q)
-                } else {
-                    f64::NAN
-                };
-                let val = force_side(raw, sides[*fault], chain.block.side_epsilon);
-                let distance = (0..3).map(|i| (c[i] - p[i]) * v[i]).sum::<f64>();
-                let distance = force_side(distance, sides[*fault], chain.block.side_epsilon);
-                let (val_ok, dist_ok) = if *positive {
-                    (val > 0.0, distance > 0.0)
-                } else {
-                    (val < 0.0, distance < 0.0)
-                };
-                if val.is_nan() { dist_ok } else { val_ok }
+                let m = sign_value(chain, *fault, c, v, p, sides, restored.len());
+                if *positive { m > 0.0 } else { m < 0.0 }
             }
             Region::Unconformity {
                 field,
@@ -129,25 +98,9 @@ impl Region {
                 let v = field.value(q);
                 if *sign { v <= *value } else { v >= *value }
             }
-            Region::FeatureSign {
-                positive,
-                field,
-                faults,
-                extents,
-                point,
-                vector,
-            } => {
-                if extents
-                    .iter()
-                    .all(|r| r.contains(chain, p, sides, restored))
-                {
-                    let q = chain.restore(faults, p, false, sides, restored);
-                    let v = field.value_extended(q);
-                    if *positive { v > 0.0 } else { v < 0.0 }
-                } else {
-                    let d = (0..3).map(|i| (point[i] - p[i]) * vector[i]).sum::<f64>();
-                    if *positive { d > 0.0 } else { d < 0.0 }
-                }
+            Region::FeatureSign { positive, .. } => {
+                let v = feature_sign_value(self, chain, p, sides, restored);
+                if *positive { v > 0.0 } else { v < 0.0 }
             }
             Region::Abut {
                 positive,
@@ -177,6 +130,153 @@ impl Region {
                 if *positive { val > 0.0 } else { val < 0.0 }
             }
         }
+    }
+
+    /// Return a signed value that is >= 0 (Unconformity) or > 0 (Sign, Abut, FeatureSign) exactly where
+    /// `contains` is true.
+    ///
+    /// Sign and Abut: the forced frame value (or the plane value), times +1 for the positive
+    /// side and -1 else. Unconformity: `value - v` (sign) or `v - value`. The value is NaN where
+    /// the field value is NaN.
+    pub fn margin(
+        &self,
+        chain: &FaultChain,
+        p: [f64; 3],
+        sides: &[Side],
+        restored: &[bool],
+    ) -> f64 {
+        match self {
+            Region::Sign {
+                positive,
+                fault,
+                vector,
+                point,
+            } => {
+                let (Some(v), Some(c)) = (vector, point) else {
+                    return f64::NAN;
+                };
+                let m = sign_value(chain, *fault, c, v, p, sides, restored.len());
+                if *positive { m } else { -m }
+            }
+            Region::Abut {
+                positive,
+                fault,
+                normal,
+                centre,
+            } => {
+                let none = vec![false; restored.len()];
+                let eps = chain.block.side_epsilon;
+                let mut m = force_side(
+                    chain.frame_value(*fault, 0, p, sides, &none),
+                    sides[*fault],
+                    eps,
+                );
+                if m.is_nan() {
+                    let d = (0..3).map(|i| (p[i] - centre[i]) * normal[i]).sum::<f64>();
+                    m = force_side(d, sides[*fault], eps);
+                }
+                if *positive { m } else { -m }
+            }
+            Region::FeatureSign { positive, .. } => {
+                // `contains` uses the same value. The margin is not continuous at an extent edge.
+                let m = feature_sign_value(self, chain, p, sides, restored);
+                if *positive { m } else { -m }
+            }
+            Region::Unconformity {
+                field,
+                faults,
+                value,
+                sign,
+            } => {
+                let q = chain.restore(faults, p, false, sides, restored);
+                let v = field.value(q);
+                if *sign { *value - v } else { v - *value }
+            }
+        }
+    }
+}
+
+/// The signed value of a `FeatureSign` region at `p` (spec 026 FR-007 and OP6). Where all
+/// `extents` contain the point, the value is the field at the restored point, with the point
+/// clamped into the support of the field (`SupportField::value_extended`). Where an extent
+/// does not contain the point (a crop removes the source value), the value is the distance
+/// (point - p) . vector. `Region::contains` and `Region::margin` both use this value, so the
+/// region and the surface clip agree.
+/// `region` must be a `Region::FeatureSign`.
+fn feature_sign_value(
+    region: &Region,
+    chain: &FaultChain,
+    p: [f64; 3],
+    sides: &[Side],
+    restored: &[bool],
+) -> f64 {
+    let Region::FeatureSign {
+        field,
+        faults,
+        extents,
+        point,
+        vector,
+        ..
+    } = region
+    else {
+        unreachable!("feature_sign_value reads only a FeatureSign region")
+    };
+    if extents
+        .iter()
+        .all(|r| r.contains(chain, p, sides, restored))
+    {
+        let q = chain.restore(faults, p, false, sides, restored);
+        field.value_extended(q)
+    } else {
+        (0..3).map(|i| (point[i] - p[i]) * vector[i]).sum::<f64>()
+    }
+}
+
+/// The signed value of a sign region at `p`, before the choice of the side: coordinate 0 of
+/// `fault`, forced to its side. Where that value is NaN, the forced distance to the plane
+/// through `c` with the direction `v`. The region contains `p` where the value is > 0
+/// (positive side) or < 0 (negative side).
+///
+/// A sign region does not take `restored`: the parent is read with no fault restored.
+/// Coordinate 0 of the fault is read with its own cutters restored, and extended outside the
+/// support. The regions of the fault give NaN.
+fn sign_value(
+    chain: &FaultChain,
+    fault: usize,
+    c: &[f64; 3],
+    v: &[f64; 3],
+    p: [f64; 3],
+    sides: &[Side],
+    n: usize,
+) -> f64 {
+    let heap;
+    let none: &[bool] = if n <= 64 {
+        &[false; 64][..n]
+    } else {
+        heap = vec![false; n];
+        &heap
+    };
+    let f = &chain.faults[fault];
+    let raw = if f.regions[0]
+        .iter()
+        .all(|r| r.contains(chain, p, sides, none))
+    {
+        let q = if f.cutters.iter().all(|&c| none[c]) {
+            p
+        } else {
+            chain.restore(&f.cutters, p, false, sides, none)
+        };
+        f.frame[0].value_extended(q)
+    } else {
+        f64::NAN
+    };
+    let eps = chain.block.side_epsilon;
+    let val = force_side(raw, sides[fault], eps);
+    if val.is_nan() {
+        let distance = (0..3).map(|i| (c[i] - p[i]) * v[i]).sum::<f64>();
+        force_side(distance, sides[fault], eps)
+    } else {
+        val
     }
 }
 
@@ -395,6 +495,33 @@ mod tests {
         assert!(!feature_sign(false, vec![extent]).contains(&chain, p, &free, &none));
     }
 
+    /// 026 FR-007 difference 2: outside the support, the side is the sign of the clamped field
+    /// value, also where the plane gives the other side. `margin` (the surface clip) and
+    /// `contains` (the region) must agree there.
+    #[test]
+    fn feature_sign_outside_the_support_uses_the_clamped_value_in_contains_and_margin() {
+        let chain = chain(true);
+        let free = [Side::Free; 2];
+        let none = [false; 2];
+        let region = |positive: bool| Region::FeatureSign {
+            positive,
+            field: Arc::new(field([0.0; 3], [11; 3], |p| p[2] - 5.0)),
+            faults: Vec::new(),
+            extents: Vec::new(),
+            point: [5.0, 0.0, 0.0],
+            vector: [1.0, 0.0, 0.0],
+        };
+        // z = 20 is outside the support [0, 10]. The clamped value is 10 - 5 = 5 > 0. The
+        // plane value is (5 - 8) * 1 = -3 < 0.
+        let p = [8.0, 4.0, 20.0];
+        assert!(region(true).contains(&chain, p, &free, &none));
+        assert!(!region(false).contains(&chain, p, &free, &none));
+        // The clamp keeps the point a small distance inside the support.
+        let m = region(true).margin(&chain, p, &free, &none);
+        assert!((m - 5.0).abs() < 1e-6, "margin {m}");
+        assert_eq!(region(false).margin(&chain, p, &free, &none), -m);
+    }
+
     #[test]
     fn abut_region_masks_the_frame_of_the_fault() {
         let chain = chain(true);
@@ -405,5 +532,68 @@ mod tests {
         assert!(chain.frame_value(1, 1, p, &free, &none).is_finite());
         assert!(chain.frame_value(1, 2, p, &free, &none).is_finite());
         assert_eq!(chain.displacement(1, &[p]), vec![0.0]);
+    }
+
+    #[test]
+    fn margin_agrees_with_contains() {
+        let free = [Side::Free; 2];
+        let none = [false; 2];
+        // A 10 x 10 x 10 lattice of points in [0, 10]^3, at the centres of the cells.
+        let mut lattice = Vec::new();
+        for i in 0..10 {
+            for j in 0..10 {
+                for k in 0..10 {
+                    lattice.push([i as f64 + 0.5, j as f64 + 0.5, k as f64 + 0.5]);
+                }
+            }
+        }
+        assert_eq!(lattice.len(), 1000);
+        // A `strict` region has the margin > 0 where it contains a point. Else the margin >= 0.
+        let check = |region: &Region, chain: &FaultChain, points: &[[f64; 3]], strict: bool| {
+            for &p in points {
+                let inside = region.contains(chain, p, &free, &none);
+                let m = region.margin(chain, p, &free, &none);
+                let agrees = if strict {
+                    inside == (m > 0.0)
+                } else {
+                    inside == (m >= 0.0)
+                };
+                assert!(agrees, "point {p:?}: contains {inside}, margin {m}");
+                if m.is_nan() {
+                    assert!(!inside, "point {p:?}: NaN margin but contains");
+                }
+            }
+        };
+        let nan_points = [
+            [f64::NAN, 8.0, 5.0],
+            [5.0, f64::NAN, 5.0],
+            [5.0, 5.0, f64::NAN],
+        ];
+
+        // The abut region of A.
+        let abut = chain(true);
+        let abut_region = &abut.faults[1].regions[0][0];
+        check(abut_region, &abut, &lattice, true);
+        check(abut_region, &abut, &nan_points, true);
+
+        // The sign region of B.
+        let sign = Region::Sign {
+            positive: true,
+            fault: 0,
+            vector: Some([1.0, 0.0, 0.0]),
+            point: Some([5.0, 0.0, 0.0]),
+        };
+        check(&sign, &abut, &lattice, true);
+        check(&sign, &abut, &nan_points, true);
+
+        // The unconformity at the value 5.0 of the field z.
+        let unconformity = Region::Unconformity {
+            field: Arc::new(field([0.0; 3], [11; 3], |p| p[2])),
+            faults: vec![],
+            value: 5.0,
+            sign: true,
+        };
+        check(&unconformity, &abut, &lattice, false);
+        check(&unconformity, &abut, &nan_points, false);
     }
 }
