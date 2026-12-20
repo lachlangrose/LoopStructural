@@ -1,0 +1,288 @@
+{
+  "spec": "014-native-tetmesh",
+  "worktree": "/Users/lgrose/dev/LoopStructural-rs-014",
+  "branch": "feat/014-native-tetmesh",
+  "base_branch": "feat/013-native-common-core",
+  "review_mode": "wave",
+  "start_commit": "b671450262dbdd3c1e3280d200bbafcdd8693d2f",
+  "waves": [
+    {
+      "wave": 1,
+      "base": "b671450262dbdd3c1e3280d200bbafcdd8693d2f",
+      "commit": "ff3200164d07ff8bc01365add2bc457ca1112bfb",
+      "review": "pass"
+    },
+    {
+      "wave": 2,
+      "base": "ff3200164d07ff8bc01365add2bc457ca1112bfb",
+      "commit": "2dcfb085f5d2576a6683417f85668d56f045bfc4",
+      "review": "pass"
+    },
+    {
+      "wave": 3,
+      "base": "2dcfb085f5d2576a6683417f85668d56f045bfc4",
+      "commit": "19ad7253e13776f11edf7a9bcaf0a69075ff70ed",
+      "review": "pass"
+    },
+    {
+      "wave": 4,
+      "base": "19ad7253e13776f11edf7a9bcaf0a69075ff70ed",
+      "commit": "5271c56c8dc4feba68fe2172ac4e3a1a1f057e3a",
+      "review": "pass"
+    },
+    {
+      "wave": 5,
+      "base": "5271c56c8dc4feba68fe2172ac4e3a1a1f057e3a",
+      "commit": "1e179a35f96f68200666bde652e7aa8dd0045ac5",
+      "review": "pass"
+    },
+    {
+      "wave": 6,
+      "base": "1e179a35f96f68200666bde652e7aa8dd0045ac5",
+      "commit": "9b9b9d186340143553acd515665b73329cc8d0f4",
+      "review": "pass"
+    },
+    {
+      "wave": 7,
+      "base": "9b9b9d186340143553acd515665b73329cc8d0f4",
+      "commit": "4c2ea9fc6fffd29889f2b721c4417da538bd5331",
+      "review": "pass (after 1 fix round, recheck pass)",
+      "fix_commit": "b6824fa6"
+    },
+    {
+      "wave": 8,
+      "base": "b6824fa65f274b0fae1fd549d9ac5fd2741a65d3",
+      "commit": "089463a58d9b42be2b5394abc9465ffedceb349d",
+      "review": "pass"
+    },
+    {
+      "wave": 9,
+      "base": "089463a58d9b42be2b5394abc9465ffedceb349d",
+      "commit": "2a72a05cad511ae08ad2b465a3f117519fe5358b",
+      "review": "pass"
+    },
+    {
+      "wave": 10,
+      "base": "2a72a05cad511ae08ad2b465a3f117519fe5358b",
+      "commit": "1b9a3c50fe21cacd0524306727c9c7e36577302c",
+      "review": "orchestrator read the document (doc-only wave); no code reviewer"
+    },
+    {
+      "wave": 11,
+      "base": "1b9a3c50fe21cacd0524306727c9c7e36577302c",
+      "commit": "6e31a954fdf3126f50f2875e9b24b49507a1eefb",
+      "review": "orchestrator read the diff ([S] task, doc only)"
+    },
+    {
+      "wave": 12,
+      "base": "6e31a954fdf3126f50f2875e9b24b49507a1eefb",
+      "commit": "745e7f2fd2d8651a0b45185027610cf58373e0fd",
+      "review": "pass (end review, 1 fix round, recheck pass)",
+      "fix_commit": "794c919a"
+    }
+  ],
+  "runs": {
+    "T001": [
+      {
+        "model": "sonnet",
+        "result": "blocked, resolved by user: T005 widened"
+      }
+    ],
+    "T002": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T003": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T004": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T005": [
+      {
+        "model": "sonnet",
+        "result": "blocked: model-core src (user chose local module)"
+      },
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T006": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T008": [
+      {
+        "model": "sonnet",
+        "result": "pass (orchestrator replaced 4 clippy allows with code)"
+      }
+    ],
+    "T010": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      },
+      {
+        "model": "sonnet",
+        "result": "fix: face nodes as sets, normals up to sign (user option 1)"
+      }
+    ],
+    "T012": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T007": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T009": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T011": [
+      {
+        "model": "sonnet",
+        "result": "pass for mesh_split except T019 quality test; mesh_shape deferred to T017 (needs locate)"
+      }
+    ],
+    "T013": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T014": [
+      {
+        "model": "sonnet",
+        "result": "pass (fails on todo stub)"
+      },
+      {
+        "model": "sonnet",
+        "result": "fix: tiny element test geometry (corner, not slanted face)"
+      }
+    ],
+    "T015": [
+      {
+        "model": "sonnet",
+        "result": "pass (fails on todo stub)"
+      }
+    ],
+    "T016": [
+      {
+        "model": "sonnet",
+        "result": "pass (fails on todo stub)"
+      }
+    ],
+    "T018": [
+      {
+        "model": "sonnet",
+        "result": "pass (fails on todo stub)"
+      }
+    ],
+    "T017": [
+      {
+        "model": "sonnet",
+        "result": "pass (1 test geometry bug fixed in T014 test by orchestrator-sent worker)"
+      }
+    ],
+    "T019": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T020": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T021": [
+      {
+        "model": "sonnet",
+        "result": "pass (orchestrator ran tools on idle machine; worker wrote the document)"
+      }
+    ],
+    "T022": [
+      {
+        "model": "haiku",
+        "result": "pass (diff read by orchestrator)"
+      }
+    ],
+    "T023": [
+      {
+        "model": "orchestrator",
+        "result": "ran the gate commands myself; Rust all pass; pytest and ruff not installed (not run)"
+      },
+      {
+        "model": "sonnet",
+        "result": "model-core mesh_eval tie-point expectations updated to lowest index (C-006)"
+      }
+    ]
+  },
+  "findings": {
+    "found": 31,
+    "rejected": 0,
+    "dropped": 0,
+    "fixed": 7,
+    "open_minor": [
+      "W2: recipe faces.pairs no longer checked against support.faces().pairs (model_core_py lib.rs ~1235; quadrature order assumption)",
+      "W2: mesh_extra locate_local does to_world then to_local round trip (~1e-16); recheck after T007",
+      "W2: serde_json dev-dep literal; check workspace.dependencies",
+      "W3: mesh_core to_string check covers 6 of the error variants (add BadElementLength, NonManifoldFace; use distinct element number)",
+      "W3: mesh_tetgen cut .ele line check is `line >= 1` (weak)",
+      "W3: mesh_split quality test builds own 5x5x5 grid",
+      "W4: e as u32 truncation above u32::MAX elements (unrealistic)",
+      "W4: new accepts empty mesh; T017 Lookup::build must handle 0 elements",
+      "W4: duplicate elements give 4 duplicate face pairs",
+      "W6: tetgen.rs index arithmetic can overflow on bad data (debug panic); base not limited to 0/1 (use checked ops or reject)",
+      "W6: split.rs Vec::with_capacity for huge valid grid (1600^3) may abort",
+      "W7: mesh_lookup compares brute force on a stride sample (budget 3e8 element tests per mesh), not every point; locate vs locate_batch compared for all points",
+      "W7: mesh_lookup check_special runs only on P1 meshes",
+      "W7: mesh_lookup tiny-element mesh is 2 elements, no table-cell effects",
+      "W7: mesh_frame tests only one far-outside point",
+      "W7: thin grid thickness is 2.5e-4 of length, task said 1e-3",
+      "W8: lookup.rs starts/items are u32; pair total can pass 2^32 on pathological slivers (sum in u64, check)",
+      "W8: lookup.rs nc product in usize overflows on 32-bit targets before the cap loop (use u64/checked_mul)",
+      "W8: zero-extent best box gives one cell (linear scan); only coplanar meshes",
+      "W8: quality.rs degenerate threshold underflows below ~1e-100 edges (non-finite check still catches)",
+      "W9: lookup_timing does not count found points (a miss could look fast); optional stderr count",
+      "END: TETGEN_SIGN=1.0 verified only on stand-in fixture (not real TetGen output); confirm with the real set and SC-003",
+      "END: tetgen NodeIndexOutOfRange has no file/line (plan D8 chose this; spec edge case says it names file and line); element is 0-based position, value below base shows as 4294967295",
+      "END: recipe faces.pairs accepted but not compared with support.faces().pairs (only count checked); future mesh sources could misalign quadrature rows",
+      "END: new_p2_from_p1 builds the P1 mesh (lookup table too) only to validate, so P2 TetGen read builds the table twice (cost only)",
+      "END: SC-001 baseline compares 2582 vs 992250 elements (conservative); FR-011 and SC-006 have no automated test (wasm build and cargo tree checked by hand)",
+      "END recheck: the .neigh checked_sub overflow path in tetgen.rs has no test"
+    ]
+  },
+  "notes": [
+    "ruff and black not installed: python tool lint not run",
+    "TETGEN_SIGN stays 1.0 (all 2582 fixture elements V>0)",
+    "T005 widened by user to edit loop_model_core tests and loop_model_core_py",
+    "T005 also moved loop_model_core src to new API; FaceQuadrature and shape_d2 in model/mesh_extra.rs (move to loop_interpolation_core in spec 015). TetraSupport fields are private, not pub(super). shape_d2 re-derived, check against old once T007 done.",
+    "T009 Files widened by orchestrator: tetra.rs added (T005 had no p2::shape stubs). Report to user.",
+    "User decision: split-grid face nodes compared as sets, normals up to sign (Python tie-break is unstable)",
+    "W7 incident: a T016 fix worker ran cargo fmt and git apply -R, which wiped the T014 and T018 fixes; both redone. Rule: workers format their own file only.",
+    "T017 Files widened by orchestrator: tetra.rs added (T005 left locate/obb stubs there). Report to user.",
+    "Quality numbers (min dihedral/mean min dihedral/min ratio/mean ratio): unit 54.7356/57.8942/0.73205/0.78564; aniso 22.6199/23.4328/0.44126/0.46163; fixture 6.4916/41.5403/0.13923/0.71419",
+    "T023: model-core test p1_locate_matches_python changed for 2 tie points (element 8->0, 39->0) because C-006 lowest index differs from Python last-match. Needs maintainer awareness: gradients at shared-face points can differ from Python goldens (spec 008).",
+    "After PR 12: 10 native_folds parity tests failed (C-006 element choice, face node order). Fixed per user decision: model-core keeps the Python search and recipe faces. spec.md/plan.md need an update (spec-cascade or spec-planner); branch 015 is built on ab61c266 and needs this commit."
+  ]
+}
