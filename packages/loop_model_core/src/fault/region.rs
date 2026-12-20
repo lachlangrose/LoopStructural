@@ -31,6 +31,21 @@ pub enum Region {
         /// A NaN field value is outside the region in the two cases.
         sign: bool,
     },
+    /// The kept side of an abutted fault (spec 023). The region contains a point where
+    /// coordinate 0 of `fault` has the sign of the side. Where that value is not a number,
+    /// the plane through `centre` with the unit `normal` gives the side, with the sign of
+    /// the field: (point - centre) . normal. Python uses the opposite sign there (spec 019
+    /// FR-002, item 7).
+    Abut {
+        /// True for side 1 (the positive side of the abutted fault).
+        positive: bool,
+        /// The index of the abutted fault in the chain.
+        fault: usize,
+        /// The unit normal of the abutted fault.
+        normal: [f64; 3],
+        /// The centre of the abutted fault.
+        centre: [f64; 3],
+    },
 }
 
 impl Region {
@@ -85,6 +100,185 @@ impl Region {
                 let v = field.value(q);
                 if *sign { v <= *value } else { v >= *value }
             }
+            Region::Abut {
+                positive,
+                fault,
+                normal,
+                centre,
+            } => {
+                // An abut region does not take `restored`: the abutted fault is read with no fault restored.
+                let heap;
+                let none: &[bool] = if restored.len() <= 64 {
+                    &[false; 64][..restored.len()]
+                } else {
+                    heap = vec![false; restored.len()];
+                    &heap
+                };
+                let eps = chain.block.side_epsilon;
+                let mut val = force_side(
+                    chain.frame_value(*fault, 0, p, sides, none),
+                    sides[*fault],
+                    eps,
+                );
+                // Outside the support of the abutted fault, the plane gives the side.
+                if val.is_nan() {
+                    let d = (0..3).map(|i| (p[i] - centre[i]) * normal[i]).sum::<f64>();
+                    val = force_side(d, sides[*fault], eps);
+                }
+                if *positive { val > 0.0 } else { val < 0.0 }
+            }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::fault::{BlockSettings, Extension, Fault, GridField, Profile, Profile1};
+    use loop_common_core::grid::StructuredGrid3D;
+
+    /// A field on a grid with the value `f` at each node. The grid has the spacing 1.
+    fn field(origin: [f64; 3], n: [usize; 3], f: impl Fn([f64; 3]) -> f64) -> SupportField {
+        let grid = StructuredGrid3D::new(origin, n, [1.0; 3]);
+        let mut values = vec![0.0; grid.n_nodes()];
+        for (m, v) in values.iter_mut().enumerate() {
+            let (i, j, k) = grid.node_ijk(m);
+            *v = f([
+                origin[0] + i as f64,
+                origin[1] + j as f64,
+                origin[2] + k as f64,
+            ]);
+        }
+        SupportField::Grid(GridField {
+            grid,
+            frame: None,
+            values,
+        })
+    }
+
+    fn profile() -> Profile {
+        Profile {
+            scale: 1.0,
+            gx: Profile1::Ones,
+            gy: Profile1::Ones,
+            gz: Profile1::Ones,
+        }
+    }
+
+    /// Fault 0 (B) has the support x in 3 to 7. Fault 1 (A) has the support 0 to 10.
+    /// The region of coordinate 0 of A is the side `positive` of B.
+    fn chain(positive: bool) -> FaultChain {
+        let b = Fault {
+            frame: [
+                field([3.0, 0.0, 0.0], [5, 11, 11], |p| p[0] - 5.0),
+                field([3.0, 0.0, 0.0], [5, 11, 11], |p| p[1]),
+                field([3.0, 0.0, 0.0], [5, 11, 11], |p| p[2]),
+            ],
+            cutters: Vec::new(),
+            regions: [Vec::new(), Vec::new(), Vec::new()],
+            profile: profile(),
+            displacement: 1.0,
+            steps: 1,
+        };
+        let a = Fault {
+            frame: [
+                field([0.0; 3], [11; 3], |p| p[1] - 8.0),
+                field([0.0; 3], [11; 3], |p| p[1]),
+                field([0.0; 3], [11; 3], |p| p[2]),
+            ],
+            cutters: Vec::new(),
+            regions: [
+                vec![Region::Abut {
+                    positive,
+                    fault: 0,
+                    normal: [1.0, 0.0, 0.0],
+                    centre: [5.0, 0.0, 0.0],
+                }],
+                Vec::new(),
+                Vec::new(),
+            ],
+            profile: profile(),
+            displacement: 1.0,
+            steps: 1,
+        };
+        FaultChain {
+            faults: vec![Arc::new(b), Arc::new(a)],
+            block: BlockSettings {
+                side_epsilon: 1e-6,
+                extension: Extension::Mirror,
+                exact: 1.0,
+                limit: 1.0,
+                step: 0.1,
+            },
+        }
+    }
+
+    /// Return true if the abut region of the side `positive` contains `p`.
+    fn contains(positive: bool, p: [f64; 3], sides: &[Side]) -> bool {
+        let chain = chain(positive);
+        let region = &chain.faults[1].regions[0][0];
+        region.contains(&chain, p, sides, &[false; 2])
+    }
+
+    #[test]
+    fn abut_region_takes_the_side_inside_the_support() {
+        let free = [Side::Free; 2];
+        // Inside the support of B, the sign of its coordinate 0 decides.
+        assert!(contains(true, [6.0, 4.0, 5.0], &free));
+        assert!(!contains(false, [6.0, 4.0, 5.0], &free));
+        assert!(contains(false, [4.0, 4.0, 5.0], &free));
+        // On the surface of B there is no side.
+        assert!(!contains(true, [5.0, 4.0, 5.0], &free));
+        assert!(!contains(false, [5.0, 4.0, 5.0], &free));
+    }
+
+    #[test]
+    fn abut_region_takes_the_side_outside_the_support() {
+        let free = [Side::Free; 2];
+        // Outside the support of B, the normal and the centre decide.
+        assert!(contains(true, [8.0, 8.0, 5.0], &free));
+        assert!(!contains(false, [8.0, 8.0, 5.0], &free));
+        assert!(!contains(true, [2.0, 8.0, 5.0], &free));
+        assert!(contains(false, [2.0, 8.0, 5.0], &free));
+    }
+
+    #[test]
+    fn abut_region_has_no_side_at_a_nan_point() {
+        let free = [Side::Free; 2];
+        let p = [f64::NAN, 8.0, 5.0];
+        assert!(!contains(true, p, &free));
+        assert!(!contains(false, p, &free));
+    }
+
+    #[test]
+    fn abut_region_forces_the_side() {
+        let sides = [Side::Hanging, Side::Free];
+        assert!(contains(true, [4.0, 8.0, 5.0], &sides));
+        assert!(!contains(false, [4.0, 8.0, 5.0], &sides));
+    }
+
+    #[test]
+    fn sign_region_does_not_take_the_side_outside_the_support() {
+        let chain = chain(true);
+        let sign = Region::Sign {
+            positive: true,
+            fault: 0,
+            vector: Some([1.0, 0.0, 0.0]),
+            point: Some([5.0, 0.0, 0.0]),
+        };
+        let p = [8.0, 8.0, 5.0];
+        assert!(!sign.contains(&chain, p, &[Side::Free; 2], &[false; 2]));
+    }
+
+    #[test]
+    fn abut_region_masks_the_frame_of_the_fault() {
+        let chain = chain(true);
+        let free = [Side::Free; 2];
+        let none = [false; 2];
+        let p = [2.0, 8.0, 5.0];
+        assert!(chain.frame_value(1, 0, p, &free, &none).is_nan());
+        assert!(chain.frame_value(1, 1, p, &free, &none).is_finite());
+        assert!(chain.frame_value(1, 2, p, &free, &none).is_finite());
+        assert_eq!(chain.displacement(1, &[p]), vec![0.0]);
     }
 }

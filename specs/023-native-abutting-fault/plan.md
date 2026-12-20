@@ -55,6 +55,42 @@ The spec has no open `[NEEDS CLARIFICATION]` item. The decisions of the spec
 
 <!-- The maintainer writes the answers to OP1 to OP4 here. -->
 
+Answers of the maintainer (managing session, 2026-12-16):
+
+- OP1, OP2, OP3, OP4: use the recommended defaults of the table above.
+- OP3, addition: the median is only a warning. For each spec 023 fixture with an
+  abut, check that the warning of the engine (given or not given) agrees with the
+  side that the Python median rule decides, with Python `fault[0].builder.data`.
+  If a fixture does not agree, do not change its rows. Record the case in "Gaps and
+  limits" and in `verification.md`.
+- D10 geometry (T017 run 1 found the plan false): with the D10 axes the Python
+  support of `fault_b` covers the whole model box (0 cells with `nan::fault_b__0`).
+  Answer: change only `fault_b` (its axes and data rows); `fault_a`, `strati` and
+  the side stay. The case must have, from Python: (a) cells outside the support of
+  `fault_b`; (b) cells where `fault_a` has a value on one side of `fault_b` and none
+  on the other (the abut has a visible effect); (c) no constraint row of a fault,
+  centre rows included, within a few units of the surface of the other fault; (d)
+  check points on both sides of x = 500. T017 records the final axes and counts
+  below. If this fails after a few tries: stop and report the closest axes.
+- Sign of the throw: the plan value 190 was made by hand and has the wrong sign.
+  Python gives the horizon 250 at (550, 800) at z = 310 (the positive side of
+  `fault_a`, y > 600, moves up by +60, with slip (0, 0, -1)). This agrees with the
+  engine rule (the positive side moves by +displacement). All stated depths of
+  190 in D10 and in the test strategy (T009, T017) are 310. If Rust gives another
+  value than Python, stop and report.
+- T017 result (2026-12-16): `fault_b` axes major 400, minor 100, intermediate 300
+  (centre, normal, slip as D10). `fault_b` value rows at x = 500, y in {100, 300,
+  500, 700, 900}, z in {100, 175, 250, 325, 400}, with 5 normal rows; `fault_a`
+  value rows at y = 600, x in {600, 750, 900}, z in {100, 175, 250, 325, 400}
+  (T017 run 1 made these rows; the distances below hold). Python support of
+  `fault_b`: (97.49, -173.6, -376.2) to (937.49, 1226.4, 894.39). Of 500000 cells,
+  80000 have `nan::fault_b__0` (x < 97.5 and x > 937.5); `fault_a` has a value in
+  50000 of them (x < 97.5: Python keeps the other side there, the defect of
+  FR-004). Where `fault_b` has a value, `fault_a` has a value in all 220000 cells
+  of the positive side and in none of the 200000 cells of the negative side.
+  Minimum distance of a constraint row to the other fault surface: 100. Depths of
+  the horizon 250: (550, 800) 310, (550, 400) 250, (300, 800) 250.
+
 ## Before the plan
 
 Done on 2026-12-10 (spec "Before the plan", Result). Python keeps the other
@@ -533,7 +569,7 @@ analytic box (0 to 1000, 0 to 1000, 0 to 500).
   of `fault_b` (no value of `fault_a` there in both) or on the foot wall of
   `fault_a`. So the solved `strati` is the same in both.
 - `_check_abut`: with `horizon_depth`, the depth of the value 250 at (550, 800)
-  is 190 and at (550, 400) and (300, 800) is 250, each within `_THROW_TOL`.
+  is 310 (corrected, see "Answers") and at (550, 400) and (300, 800) is 250, each within `_THROW_TOL`.
 - Register `an_abutting_fault` in `ANALYTIC_CASES`, `NAMES`, `ANALYTIC_IDS` and
   in the 2 stage files (sorted). Write the case with `python -m
   tests.model_golden.regenerate --write --reason "spec 023: abutting fault with a
@@ -628,7 +664,7 @@ Variants: `abut_b40(side)` with B displacement 40 and F with `faults: ["A",
     range (FR-002).
   - FR-013: `evaluate_feature("A", ..)` is NaN at the point of the other side
     (the slot feature has the region).
-  - SC-004 (stated): the depth of the horizon 250 of F at (700, 800) is 190 ± 3
+  - SC-004 (stated): the depth of the horizon 250 of F at (700, 800) is 310 ± 3 (corrected from 190, see "Answers")
     and at (300, 800) is 250 ± 3 (side 1); with side -1 the depth at (300, 800)
     is 250 (A has no data there, so no offset) and at (700, 800) is 250 ± 3. The
     unit ids at (700, 800, 220) and (300, 800, 220) differ for side 1 and are equal
@@ -656,7 +692,7 @@ Variants: `abut_b40(side)` with B displacement 40 and F with `faults: ["A",
     point restored through C (`snapshot().chain.displacement`).
   - SC-007 (FR-006, FR-007): A with `interpolatortype: PLI` and B FDI; then A FDI
     and B `P2`: the mask at the 2 stated points of US1 scenario 1. F with PLI, then
-    with P2: the depth of the horizon 250 at (700, 800) is 190 ± 5.
+    with P2: the depth of the horizon 250 at (700, 800) is 310 ± 5.
   - An abutting fault with displacement 0: no foliation moves; the mask applies.
 - S5 (SC-005, SC-009): for each row of the D7 table, `edit(..)` returns the stated
   `Impact` (names and effects in build order) and `update()` gives the stated

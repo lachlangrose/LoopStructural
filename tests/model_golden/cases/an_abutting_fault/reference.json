@@ -1,0 +1,35 @@
+{
+  "box_size": 1000.0,
+  "case": "an_abutting_fault",
+  "data_sha256": "7a5200a9432c68cbe279f95536c77dce4dbfc73a9fb593967eaf99659524961c",
+  "engine": "python",
+  "provenance": {
+    "LoopStructural": "1.12.0",
+    "commit": "163dfce1a4023b3dfa9490f2af5088a3cb0f13bc",
+    "computer": {
+      "cpu": "arm",
+      "machine": "arm64"
+    },
+    "dirty": true,
+    "numpy": "2.4.6",
+    "os": "macOS-15.6.1-arm64-arm-64bit-Mach-O",
+    "python": "3.13.2",
+    "scipy": "1.18.0",
+    "threads": {
+      "MKL_NUM_THREADS": null,
+      "OMP_NUM_THREADS": null,
+      "OPENBLAS_NUM_THREADS": null,
+      "RAYON_NUM_THREADS": null,
+      "cpu_count": 10
+    }
+  },
+  "reason": "spec 023: abutting fault with a displacement",
+  "recipe_sha256": "305acf5d2fcc5a001553f2f5b27c62c07a670be466b0a87c09ee22f18b654864",
+  "reference_sha256": "db2b5ec4526d8b1a8a08b8662576f5bfdf5e0936eade6c8d3fe88a06e4c42dfa",
+  "schema": "LoopStructural.ModelGoldenReference",
+  "source": "analytic",
+  "tags": [
+    "fault"
+  ],
+  "version": 1
+}

@@ -891,8 +891,17 @@ fn add_relationship(
             let Feature::Fault(e) = feature_mut(section, &target)? else {
                 return Err(wrong_kind());
             };
-            push(&mut e.abuts, entry);
-            new_solve(target)
+            // An entry with the same fault and the other side changes its side.
+            match e
+                .abuts
+                .iter_mut()
+                .flatten()
+                .find(|other| other.fault == entry.fault)
+            {
+                Some(other) => other.side = entry.side,
+                None => push(&mut e.abuts, entry),
+            }
+            extent(target)
         }
         Relationship::Splay { target, host } => {
             let Feature::Fault(e) = feature_mut(section, &target)? else {
@@ -960,7 +969,7 @@ fn remove_relationship(
             if let Feature::Fault(e) = feature_mut(section, &target)? {
                 remove_item(&mut e.abuts, &entry);
             }
-            new_solve(target)
+            extent(target)
         }
         Relationship::Splay { target, host } => {
             if let Feature::Fault(e) = feature_mut(section, &target)? {

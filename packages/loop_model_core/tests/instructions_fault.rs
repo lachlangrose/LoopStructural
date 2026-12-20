@@ -470,7 +470,12 @@ fn same_fault(instructions: &FaultInstructions, expected: &Value, only_support: 
 fn golden(case: &str, fault: &str, only_support: bool) {
     let expected = reference(&format!("{case}__{fault}"));
     assert_eq!(expected["feature"].as_str(), Some(fault));
-    let wanted_fallback = case == "ex_advanced_1_map_with_faults";
+    // The faults of these cases have no normal rows, so the Python builder adds the
+    // fallback normal row (spec 019 FR-002 difference 2).
+    let wanted_fallback = matches!(
+        case,
+        "ex_advanced_1_map_with_faults" | "ex_fault_2_fault_network"
+    );
     assert_eq!(
         expected["scaled_fallback_row"].as_bool(),
         Some(wanted_fallback),
@@ -504,6 +509,8 @@ golden_faults! {
     golden_support_ex_fault_3_drag_displacement, golden_ex_fault_3_drag_displacement: "ex_fault_3_drag_displacement", "fault";
     golden_support_ex_fault_4_minor_axis_3, golden_ex_fault_4_minor_axis_3: "ex_fault_4_minor_axis_3", "fault";
     golden_support_ex_fault_4_minor_axis_6, golden_ex_fault_4_minor_axis_6: "ex_fault_4_minor_axis_6", "fault";
+    golden_support_ex_fault_2_fault_1, golden_ex_fault_2_fault_1: "ex_fault_2_fault_network", "fault_1";
+    golden_support_ex_fault_2_fault_2, golden_ex_fault_2_fault_2: "ex_fault_2_fault_network", "fault_2";
     golden_support_ex_advanced_1_fault_2997, golden_ex_advanced_1_fault_2997: "ex_advanced_1_map_with_faults", "Fault_2997";
     golden_support_ex_advanced_1_fault_3496, golden_ex_advanced_1_fault_3496: "ex_advanced_1_map_with_faults", "Fault_3496";
     golden_support_ex_advanced_1_fault_3498, golden_ex_advanced_1_fault_3498: "ex_advanced_1_map_with_faults", "Fault_3498";

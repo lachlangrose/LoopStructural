@@ -2,6 +2,7 @@ stage: "011"
 # Cases without the tags region, inequality (spec 011, D12).
 exclude_tags: [region, inequality]
 cases:
+  - an_abutting_fault
   - an_dipping_plane
   - an_erosional_unconformity
   - an_fault_splay

@@ -220,14 +220,21 @@ fn impact_fault_acts_gives_the_target_a_new_solve() {
 }
 
 #[test]
-fn impact_abut_gives_the_target_a_new_solve() {
+fn impact_abut_gives_the_abutting_fault_an_extent_only() {
     let features = [
         fault("f", json!({"abuts": [{"fault": "h", "side": 1}]})),
         fault("h", json!({})),
+        foliation("layer", json!({"faults": ["f"]})),
         foliation("other", json!({})),
     ];
-    check_data(&features, "h", &[("h", NewSolve), ("f", NewSolve)]);
-    check_data(&features, "f", &[("f", NewSolve)]);
+    // An effect on the abutted fault gives the abutting fault only a new extent. The feature
+    // that the abutting fault acts on needs a new solve.
+    check_data(
+        &features,
+        "h",
+        &[("h", NewSolve), ("f", ExtentOnly), ("layer", NewSolve)],
+    );
+    check_data(&features, "f", &[("f", NewSolve), ("layer", NewSolve)]);
 
     let link = Relationship::Abut {
         target: "f".into(),
@@ -240,9 +247,13 @@ fn impact_abut_gives_the_target_a_new_solve() {
     check(
         &mut e,
         Edit::RemoveRelationship(link.clone()),
-        &[("f", NewSolve)],
+        &[("f", ExtentOnly), ("layer", NewSolve)],
     );
-    check(&mut e, Edit::AddRelationship(link), &[("f", NewSolve)]);
+    check(
+        &mut e,
+        Edit::AddRelationship(link),
+        &[("f", ExtentOnly), ("layer", NewSolve)],
+    );
 }
 
 #[test]
