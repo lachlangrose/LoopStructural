@@ -4,7 +4,7 @@
 
 - Machine: Darwin MU00155573X 24.6.0 Darwin Kernel Version 24.6.0: Mon Jul 14 11:30:30 PDT 2025; root:xnu-11417.140.69~1/RELEASE_ARM64_T6020 arm64
 - CPU: Apple M2 Pro
-- Commit: a30318947b1c175e8c2a24ee757090a9139db4d5 (the test file `intrusion_weights.rs` was not committed at this time)
+- Commit: a30318947b1c175e8c2a24ee757090a9139db4d5 (the test file `intrusion_weights.rs` was not committed at this time; it is in commit 81b6d0f5)
 - Date: 2026-12-20
 - Command: `cargo test --release --test intrusion_weights -- --ignored --nocapture` (in `packages/loop_model_core`)
 - Total run time: 953 s.
@@ -29,7 +29,6 @@ therefore not exact. Use them only to compare the rows.
 | case | screening | across | mean abs f at contacts | open edges | held-out mean abs f | thickness | build time (s) |
 |---|---|---|---|---|---|---|---|
 | sill | 0.005 | 0.01 | 0.579 | 0 | - | - | 46.0 |
-test scan_the_default_weights has been running for over 60 seconds
 | sill | 0.005 | 0.1 | 0.579 | 0 | - | - | 55.0 |
 | sill | 0.005 | 1 | 0.598 | 0 | - | - | 52.0 |
 | sill | 0.01 | 0.01 | 0.582 | 0 | - | - | 23.1 |
@@ -111,10 +110,13 @@ rule of the task gives (screening 0.005, anisotropy [1.0, 1.0, 1.0]).
   (1.60 m at 0.005, 1.54 m at 0.05, 1.40 m at 0.2). The held-out points are
   on the prior shape, so this check prefers a high screening. Thus it does
   not by itself select the value.
+- Limit: in all scan cases the prior shape is correct. The scan does not
+  show the effect of the screening when the prior shape is wrong.
 - The build time increases strongly at a low screening: about 6 to 7 s at
   0.05, and 35 to 92 s at 0.005 (with a parallel test run).
-- The anisotropy across (0.01, 0.1, 1.0) has no effect above the noise
-  (differences of less than 1 percent).
+- The anisotropy across 0.01 and 0.1 give the same fit. Across 1.0 gives a
+  contact mean that is about 3 to 8 percent larger (for example, sill at
+  screening 0.05: 0.590, 0.591, 0.608 m). All are far below 2.5 m.
 - So the start values of plan OP4 stay as the defaults: screening 0.05 is a
   fast build with the same contact fit, and the anisotropy [0.1, 1.0, 1.0]
   has no measured disadvantage.

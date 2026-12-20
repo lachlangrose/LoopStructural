@@ -62,6 +62,15 @@
       "base": "a3031894",
       "skipped": [
         "T016 blocked by spec 031"
+      ],
+      "commit": "81b6d0f5",
+      "review": "pass (4 document minors fixed by the orchestrator)"
+    },
+    {
+      "wave": 9,
+      "base": "81b6d0f5",
+      "skipped": [
+        "T017 blocked by spec 031"
       ]
     }
   ],
@@ -166,10 +175,10 @@
     ]
   },
   "findings": {
-    "found": 16,
+    "found": 20,
     "rejected": 0,
     "dropped": 0,
-    "fixed": 3,
+    "fixed": 7,
     "open_minor": [
       "W3-3 intrusion_load: no tests for non-finite shape value or centre, or row weight w carried (T004)",
       "W3-4 intrusion.rs: report misfit compared at 1e-6 with evaluate_feature; T008 must compute it from the stored field at the row points (T007)",
