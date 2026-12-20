@@ -158,21 +158,21 @@
 
 ## Phase 7: Finish
 
-- [ ] T018 [Finish] [M] No new failure on the full suite (SC-003, FR-017).
+- [x] T018 [Finish] [M] No new failure on the full suite (SC-003, FR-017).
   - Files: `specs/032-native-intrusions/verification.md`
   - Needs: T014, T012
   - Wave: 10
   - Done when: `verification.md` shows `cargo test --release` and `pytest` with no new failure against `baseline.md`, and the Python intrusion tests in `tests/unit/modelling/intrusions/` pass.
   - Context: one cargo command at a time. Also run `cargo clippy --all-targets -- -D warnings` and `cargo fmt --check` in `packages/loop_model_core`.
 
-- [ ] T019 [P] [Finish] [M] Documents: ROADMAP Stage 6, the spec text of FR-008, the index.
+- [x] T019 [P] [Finish] [M] Documents: ROADMAP Stage 6, the spec text of FR-008, the index.
   - Files: `ROADMAP.md`, `specs/README.md`, `specs/032-native-intrusions/spec.md`
   - Needs: T014
   - Wave: 10
   - Done when: `ROADMAP.md` Stage 6 names spec 032, and `spec.md` FR-008 says "FDI MUST accept a screening weight; the default of the other features does not change".
   - Context: ROADMAP Stage 6 line: engine intrusions (spec 032) replace Phase D of `INTRUSIONS.md` on the engine path; the Python path does not change. FR-008 change follows plan OP1 (the screening weight is the existing FDI `ridge_factor`). Index row: status "built" with the branch.
 
-- [ ] T020 [P] [Finish] [S] Spec 020 note: the intrusion event is built, and two observation kinds.
+- [x] T020 [P] [Finish] [S] Spec 020 note: the intrusion event is built, and two observation kinds.
   - Files: `specs/020-geological-history/spec.md`
   - Needs: T014
   - Wave: 10

@@ -71,7 +71,13 @@
       "base": "81b6d0f5",
       "skipped": [
         "T017 blocked by spec 031"
-      ]
+      ],
+      "commit": "c7071d5b",
+      "review": "orchestrator read the 2-line doc diff; no reviewer"
+    },
+    {
+      "wave": 10,
+      "base": "c7071d5b"
     }
   ],
   "runs": {
@@ -177,6 +183,24 @@
       {
         "model": "haiku",
         "result": "pass (doc comments only; values unchanged)"
+      }
+    ],
+    "T018": [
+      {
+        "model": "sonnet",
+        "result": "pass: no new failure (cargo 1484/1/24, pytest 3850/30/130)"
+      }
+    ],
+    "T019": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T020": [
+      {
+        "model": "haiku",
+        "result": "pass"
       }
     ]
   },

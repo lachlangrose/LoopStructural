@@ -904,6 +904,10 @@ Decision date: 2026-12-18 (spec 026, FR-018).
   mechanical patch. Full detail in `INTRUSIONS.md`'s finding 1 and its
   Phase A-C status notes. Phase D remains the open item for the dedicated
   discussion.
+  **Decision (spec 032):** engine intrusions (spec 032) replace Phase D of
+  `INTRUSIONS.md` on the engine path. The Python path
+  (`GeologicalModel.create_and_add_intrusion`) does not change. The builder
+  method for the engine path waits for spec 031.
 
 - [ ] **Stage 7 — `loop_link`: Python link to geoviewer.** New package
   `packages/loop_link` (spec `specs/006-loop-link`). It gives Python a way to

@@ -270,8 +270,10 @@ The v2 example runs with no error.
 - **FR-007** (story 1): The residual MUST use the FDI regularisation, the
   directional regularisation along the frame directions, and a screening
   weight.
-- **FR-008** (story 1): FDI MUST accept a screening weight setting. Its
-  default MUST be 0.
+- **FR-008** (story 1): FDI MUST accept a screening weight; the default
+  of the other features does not change.
+  (Plan OP1: the screening weight is the existing FDI `ridge_factor`; the
+  other features keep 1e-8.)
 - **FR-009** (story 1): An intrusion that names PLI or P2 MUST give the
   unsupported error of spec 013 FR-015.
 - **FR-010** (story 1): An intrusion MUST cut the older features as an
