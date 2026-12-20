@@ -4,12 +4,7 @@
   "branch": "feat/032-native-intrusions",
   "review_mode": "wave",
   "start_commit": "85d6c8be9b884f3df5e363eaacfe8937facb5469",
-  "skipped": {
-    "T015": "blocked by spec 031",
-    "T016": "blocked by spec 031",
-    "T017": "blocked by spec 031",
-    "T021": "needs T017"
-  },
+  "skipped": {},
   "waves": [
     {
       "wave": 1,
@@ -79,6 +74,14 @@
       "wave": 10,
       "base": "c7071d5b",
       "commit": "0330dc0e"
+    },
+    {
+      "wave": "7b",
+      "base": "37f63fb0",
+      "tasks": [
+        "T015"
+      ],
+      "review": "orchestrator read the test; reviewed with wave 8b"
     }
   ],
   "runs": {
@@ -211,6 +214,12 @@
         "model": "haiku",
         "result": "pass"
       }
+    ],
+    "T015": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
     ]
   },
   "findings": {
@@ -252,5 +261,6 @@
     "clippy": "pass",
     "fmt": "pass",
     "pytest": "at c7071d5b: 3850 passed, 30 failed (baseline set), 130 skipped"
-  }
+  },
+  "merge_031": "4c192d47"
 }

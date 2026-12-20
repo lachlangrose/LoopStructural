@@ -133,7 +133,7 @@
 
 ## Phase 6: User story 3 — the recipe builder (P2)
 
-- [ ] T015 [US3] [M] Test: `add_intrusion` on the spec 031 builder (story 3 scenarios 1 and 2; SC-005).
+- [x] T015 [US3] [M] Test: `add_intrusion` on the spec 031 builder (story 3 scenarios 1 and 2; SC-005).
   - Files: `tests/native/test_builder_intrusion.py`
   - Needs: T010
   - Wave: 7
