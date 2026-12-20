@@ -19,7 +19,13 @@
     },
     {
       "wave": 2,
-      "base": "26e8e0ee"
+      "base": "26e8e0ee",
+      "commit": "ee678849",
+      "review": "pass"
+    },
+    {
+      "wave": 3,
+      "base": "ee678849"
     }
   ],
   "runs": {
@@ -37,6 +43,30 @@
       {
         "model": "sonnet",
         "result": "pass (same agent continued)"
+      }
+    ],
+    "T003": [
+      {
+        "model": "sonnet",
+        "result": "pass (dead code until T008, accepted)"
+      }
+    ],
+    "T004": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T007": [
+      {
+        "model": "sonnet",
+        "result": "pass (1 follow-up: ignored test uses Model::instructions)"
+      }
+    ],
+    "T009": [
+      {
+        "model": "sonnet",
+        "result": "pass"
       }
     ]
   },

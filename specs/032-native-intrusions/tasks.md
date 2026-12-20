@@ -40,7 +40,7 @@
   - Done when: `cargo test --release` in `packages/loop_model_core` gives no new failure against `baseline.md`, and a recipe `{kind: intrusion, name: x}` still loads as a placeholder.
   - Context: rename `IntrusionPlaceholder { name }` (`history/mod.rs:255`) to `IntrusionEvent { name: String, feature: Option<String>, id: Option<i64>, colour: Option<Colour>, data_source: Option<DataSource>, truncates: Option<Vec<String>> }`, serde `deny_unknown_fields`, each `Option` with `skip_serializing_if = "Option::is_none"`. `HistoryEvent::Intrusion(IntrusionEvent)`. Add `UnitDataKind::Contact` and `UnitDataKind::Outside`; `parse_kind` and `kind_name` in `observations.rs` map `"contact"` and `"outside"`. In `recipe.rs` add `Feature::Intrusion(Box<IntrusionEntry>)` with `IntrusionEntry { name, host: String, direction: [f64; 3], shape: IntrusionShape, faults: Option<Vec<String>>, cut_by: Option<Vec<CutEntry>>, screening: Option<f64>, anisotropy: Option<[f64; 3]>, settings: Option<ScalarSettings> }` and `IntrusionShape` (`#[serde(tag = "type", rename_all = "snake_case")]`): `Tabular { centre: [f64; 3], length: f64, width: f64, thickness: f64 }`, `Ellipsoid { centre: [f64; 3], radii: [f64; 3] }`. `Feature::name` returns `name`. In each `match` on `Feature`, an intrusion acts as not buildable for now (treat it as the blocked or unsupported case that exists). Doc comments on each item (`///`).
 
-- [ ] T003 [P] [Found] [M] Write the module `intrusion.rs` (plan D4, D5) with its unit tests.
+- [x] T003 [P] [Found] [M] Write the module `intrusion.rs` (plan D4, D5) with its unit tests.
   - Files: `packages/loop_model_core/src/intrusion.rs`, `packages/loop_model_core/src/lib.rs`
   - Needs: T002
   - Wave: 3
@@ -49,7 +49,7 @@
 
 ## Phase 3: User story 1 — a tabular intrusion from contact points (P1)
 
-- [ ] T004 [P] [US1] [M] Test: load checks and rows of an intrusion (FR-005, FR-009, FR-018, plan D2, D3, edge cases).
+- [x] T004 [P] [US1] [M] Test: load checks and rows of an intrusion (FR-005, FR-009, FR-018, plan D2, D3, edge cases).
   - Files: `packages/loop_model_core/tests/intrusion_load.rs`
   - Needs: T002
   - Wave: 3
@@ -70,7 +70,7 @@
   - Done when: the row cases of `cargo test --release --test intrusion_load` pass.
   - Context: table of plan D3: `contact` → value `x y z 0 w`; `inside` → inequality `x y z -D 0`; `outside` → inequality `x y z 0 D`; `orientation` → normal `x y z nx ny nz w`; other kinds excluded with reason "not a kind of an intrusion unit". `D` = diagonal of the bounding box (no infinite bound: spec 017 D3 rejects it). One warning for the columns `intrusion_contact_type`, `intrusion_side`, `intrusion_anisotropy`. The unit of the rows is the intrusion event `name`.
 
-- [ ] T007 [P] [US1] [M] Test: build of a tabular sill (scenarios 1, 3, 4, 9, 10, 12; SC-001, SC-002, SC-004).
+- [x] T007 [P] [US1] [M] Test: build of a tabular sill (scenarios 1, 3, 4, 9, 10, 12; SC-001, SC-002, SC-004).
   - Files: `packages/loop_model_core/tests/intrusion.rs`
   - Needs: T002
   - Wave: 3
@@ -84,7 +84,7 @@
   - Done when: `cargo test --release --test intrusion` passes, except the cut and unit checks that T010 covers, and no new failure against `baseline.md`.
   - Context: add `pub intrusion: Option<IntrusionJob>` to `Job`, `IntrusionJob { host: usize, direction: [f64; 3], shape: IntrusionShape, anisotropy: [f64; 3] }`. One FDI grid job as a foliation; `inputs.ridge_factor = Some(screening)`; start defaults `screening = 0.05`, `anisotropy = [0.1, 1.0, 1.0]` as `const INTRUSION_SCREENING` and `const INTRUSION_ANISOTROPY` in `instructions/mod.rs`. Before the solve: host value and gradient at grid nodes and centre → `node_frame`, `centre_frame`; for each row `s = shape_value(coords(p))`: value `v -= s`, inequality bounds `-= s`, normal `n := |grad s| n_unit - grad s`; push `(e_k local, anisotropy[k])` to `inputs.directional`, k = 0..2. After the solve: node value `+= shape_value(coords(node))`. Add `contact_misfit: Option<f64>` to `BuildReport` and `"largest_contact_misfit"` to the report JSON; warning with the count when `filled > 0`. An event with `feature` is not in `not_built_events`.
 
-- [ ] T009 [P] [US1] [M] Test: cut, unit, faults, domain list and impact (scenarios 2, 7, 8, 11; FR-010, FR-011, FR-012, FR-021).
+- [x] T009 [P] [US1] [M] Test: cut, unit, faults, domain list and impact (scenarios 2, 7, 8, 11; FR-010, FR-011, FR-012, FR-021).
   - Files: `packages/loop_model_core/tests/intrusion_cut.rs`
   - Needs: T002
   - Wave: 3
