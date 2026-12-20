@@ -234,9 +234,17 @@ def test_scenario_2_gradient_row_is_loaded_and_kept() -> None:
 
 
 def test_scenario_3_tangent_row_is_loaded_and_kept() -> None:
-    """Check that a tangent row loads and keeps its type in the recipe."""
-    table = _plane_table(vector=(1.0, 0.0, 0.5), vector_type="tangent")
-    _assert_used(_solve(table))
+    """Check that a tangent row loads and keeps its type in the recipe.
+
+    The flat value rows give a field with a zero gradient, which meets a tangent
+    constraint exactly. So the check is that the tangent row does not solve as a
+    normal row of the same vector.
+    """
+    vector = (1.0, 0.0, 0.5)
+    table = _plane_table(vector=vector, vector_type="tangent")
+    normal = _solve(_plane_table(vector=vector, vector_type="normal"))
+    _assert_used(normal)
+    assert not np.array_equal(_solve(table), normal)
     model = lm.Model.from_dict(_recipe(table))
     rows = _rows(model.recipe)
     assert [r["vector_type"] for r in rows if not _empty(r["vx"])] == ["tangent"]
