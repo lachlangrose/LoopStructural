@@ -5,6 +5,7 @@ from __future__ import annotations
 import math
 
 import numpy as np
+import pandas as pd
 import pytest
 
 # The tests need the engine package; without it they skip (SC-010).
@@ -26,8 +27,14 @@ def _points(count: int, seed: int = 7) -> np.ndarray:
 
 
 def _data(name: str):
-    """Return the data table of an analytic model."""
-    return MODELS[name]().data
+    """Return the data table of an analytic model with the version 3 vector columns.
+
+    The table of the model has the version 1 columns. The polarity is already
+    applied to its normals, so the column ``polarity`` is dropped before the import.
+    """
+    table = MODELS[name]().data
+    table = table.drop(columns="polarity", errors="ignore")
+    return pd.DataFrame(dict(lm.RecipeBuilder(ORIGIN, MAXIMUM).import_orientations(table)))
 
 
 def _fault_throw_builder() -> lm.RecipeBuilder:
@@ -137,9 +144,10 @@ def test_scenario_3_a_built_model_does_not_change_with_the_builder() -> None:
             "Y": [100.0, 300.0, 500.0, 700.0, 500.0],
             "Z": [50.0, 50.0, 50.0, 50.0, 50.0],
             "val": [0.0, 0.0, 0.0, 0.0, float("nan")],
-            "nx": [float("nan")] * 4 + [0.0],
-            "ny": [float("nan")] * 4 + [0.0],
-            "nz": [float("nan")] * 4 + [1.0],
+            "vx": [float("nan")] * 4 + [0.0],
+            "vy": [float("nan")] * 4 + [0.0],
+            "vz": [float("nan")] * 4 + [1.0],
+            "vector_type": [None] * 4 + ["normal"],
         },
     )
     second = builder.build(threads=1)

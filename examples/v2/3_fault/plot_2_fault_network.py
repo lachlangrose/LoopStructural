@@ -102,7 +102,10 @@ processor = ProcessInputData(
     origin=origin,
     maximum=maximum,
 )
-table = processor.data
+# ``processor.data`` has the v1 columns (``gx``, ``gy``, ``gz``).
+# ``import_orientations`` changes the table to the columns
+# ``vx vy vz vector_type`` and keeps the vector values and the row order.
+table = pd.DataFrame(RecipeBuilder.import_orientations(processor.data))
 displacement = processor.fault_properties["displacement"]
 
 b = RecipeBuilder(origin, maximum, nsteps=[21, 39, 13], data=table)

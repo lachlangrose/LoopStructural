@@ -172,3 +172,130 @@ fn sc001_prepared_data_is_unchanged() {
     }
     assert!(failures.is_empty(), "{}", failures.join("\n"));
 }
+
+/// The names of the old columns. A file of version 3 must not use them.
+const OLD_COLUMNS: [&str; 12] = [
+    "nx", "ny", "nz", "gx", "gy", "gz", "tx", "ty", "tz", "strike", "dip", "polarity",
+];
+
+/// Only the version key of a recipe file.
+#[derive(serde::Deserialize)]
+struct VersionProbe {
+    version: Option<serde_json::Value>,
+}
+
+/// Collect all the recipe files (`*.yaml`, `*.yml`, `*.json`) under a folder.
+fn collect_files(folder: &Path, files: &mut Vec<PathBuf>) {
+    let Ok(entries) = std::fs::read_dir(folder) else {
+        return;
+    };
+    for path in entries.filter_map(Result::ok).map(|e| e.path()) {
+        let name = path.file_name().and_then(|n| n.to_str()).unwrap_or("");
+        if path.is_dir() {
+            if !matches!(name, "target" | ".venv" | "node_modules") {
+                collect_files(&path, files);
+            }
+        } else if matches!(
+            path.extension().and_then(|e| e.to_str()),
+            Some("yaml" | "yml" | "json")
+        ) {
+            files.push(path);
+        }
+    }
+}
+
+/// Read a file as a document if it is a recipe of version 3. Other files give `None`.
+fn read_version_3(path: &Path) -> Option<serde_json::Value> {
+    let text = std::fs::read_to_string(path).ok()?;
+    let is_json = path.extension().and_then(|e| e.to_str()) == Some("json");
+    let probe: VersionProbe = if is_json {
+        serde_json::from_str(&text).ok()?
+    } else {
+        serde_yaml_ng::from_str(&text).ok()?
+    };
+    if probe.version?.as_u64() != Some(3) {
+        return None;
+    }
+    if is_json {
+        serde_json::from_str(&text).ok()
+    } else {
+        serde_yaml_ng::from_str(&text).ok()
+    }
+}
+
+/// Find each `data_source` mapping at any depth of a document.
+fn data_sources<'a>(value: &'a serde_json::Value, found: &mut Vec<&'a serde_json::Value>) {
+    match value {
+        serde_json::Value::Object(map) => {
+            for (key, child) in map {
+                if key == "data_source" {
+                    found.push(child);
+                }
+                data_sources(child, found);
+            }
+        }
+        serde_json::Value::Array(items) => items.iter().for_each(|i| data_sources(i, found)),
+        _ => {}
+    }
+}
+
+/// SC-004: no file of version 3 has an old column, inline or in a CSV file that it references.
+#[test]
+fn sc004_version_3_files_have_no_old_columns() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let mut files = Vec::new();
+    collect_files(&root.join("packages"), &mut files);
+    collect_files(&root.join("tests"), &mut files);
+    files.sort();
+    let (mut recipes, mut csvs) = (0usize, 0usize);
+    let mut failures = Vec::new();
+    for path in &files {
+        let Some(document) = read_version_3(path) else {
+            continue;
+        };
+        recipes += 1;
+        let mut sources = Vec::new();
+        data_sources(&document, &mut sources);
+        for source in sources {
+            let mut names: Vec<String> = Vec::new();
+            let mut origin = path.display().to_string();
+            match source.get("kind").and_then(|k| k.as_str()) {
+                Some("inline") => {
+                    if let Some(columns) = source
+                        .pointer("/dataframe/columns")
+                        .and_then(|c| c.as_array())
+                    {
+                        names.extend(columns.iter().filter_map(|c| c.as_str()).map(String::from));
+                    }
+                }
+                Some("reference") => {
+                    let Some(relative) = source.get("path").and_then(|p| p.as_str()) else {
+                        continue;
+                    };
+                    let csv = path.parent().expect("a folder").join(relative);
+                    let Ok(text) = std::fs::read_to_string(&csv) else {
+                        continue;
+                    };
+                    csvs += 1;
+                    origin = csv.display().to_string();
+                    let header = text.lines().next().unwrap_or("");
+                    names.extend(
+                        header
+                            .split(',')
+                            .map(|n| n.trim().trim_matches('"').to_string()),
+                    );
+                }
+                _ => continue,
+            }
+            for name in names.iter().filter(|n| OLD_COLUMNS.contains(&n.as_str())) {
+                failures.push(format!(
+                    "{origin}: old column `{name}` (from {})",
+                    path.display()
+                ));
+            }
+        }
+    }
+    println!("{recipes} files of version 3 and {csvs} CSV files checked");
+    assert!(recipes > 0, "no file of version 3 found");
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
+}

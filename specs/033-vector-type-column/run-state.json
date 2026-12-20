@@ -46,7 +46,28 @@
     },
     {
       "wave": 6,
-      "base": "b1db9823"
+      "base": "b1db9823",
+      "commit": "15469e2c",
+      "review": "pass",
+      "tasks": [
+        "T015",
+        "T016"
+      ]
+    },
+    {
+      "wave": 7,
+      "base": "15469e2c",
+      "tasks": [
+        "T017",
+        "T018",
+        "T019",
+        "T020",
+        "T021",
+        "T022",
+        "T023",
+        "T024",
+        "T027"
+      ]
     }
   ],
   "runs": {
@@ -151,6 +172,70 @@
       }
     ],
     "T016": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T017": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T019": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T020": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T021": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T022": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T023": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T024": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T027": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T018": [
+      {
+        "model": "sonnet",
+        "result": "blocked"
+      },
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T018-fix": [
       {
         "model": "sonnet",
         "result": "pass"

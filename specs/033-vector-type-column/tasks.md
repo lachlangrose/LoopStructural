@@ -351,7 +351,7 @@
     `packages/loop_model_core/tests/data/recipe_model/*.json` (FR-016, plan D9 "Not
     changed").
 
-- [ ] T017 [P] [US1] [M] Migrate the fault integration tests to the new columns (D9; FR-015).
+- [x] T017 [P] [US1] [M] Migrate the fault integration tests to the new columns (D9; FR-015).
   - Files: `packages/loop_model_core/tests/update_mesh_fault.rs`, `packages/loop_model_core/tests/instructions_fault.rs`, `packages/loop_model_core/tests/update_fault.rs`, `packages/loop_model_core/tests/instructions_faulted_fault.rs`, `packages/loop_model_core/tests/update_faulted_fault.rs`, `packages/loop_model_core/tests/update_splay_fault.rs`, `packages/loop_model_core/tests/update_abutting_fault.rs`, `packages/loop_model_core/tests/update_domain_fault.rs`, `packages/loop_model_core/tests/domain_fault.rs`
   - Needs: T008, T011, T016
   - Wave: 7
@@ -368,8 +368,8 @@
     OP1), the reference values or the tolerances. The fixtures are migrated (T016); version
     2 recipes go through `common::v3::v3_recipe`.
 
-- [ ] T018 [P] [US1] [M] Migrate the data, fold and instruction integration tests to the new columns (D9; FR-015).
-  - Files: `packages/loop_model_core/tests/data_prepare.rs`, `packages/loop_model_core/tests/data_read.rs`, `packages/loop_model_core/tests/observations.rs`, `packages/loop_model_core/tests/fold_build.rs`, `packages/loop_model_core/tests/update_fold.rs`, `packages/loop_model_core/tests/fold_history.rs`, `packages/loop_model_core/tests/golden_pli.rs`, `packages/loop_model_core/tests/instructions.rs`, `packages/loop_model_core/tests/instructions_settings.rs`
+- [x] T018 [P] [US1] [M] Migrate the data, fold and instruction integration tests to the new columns (D9; FR-015).
+  - Files: `packages/loop_model_core/tests/data_prepare.rs`, `packages/loop_model_core/tests/data_read.rs`, `packages/loop_model_core/tests/observations.rs`, `packages/loop_model_core/tests/fold_build.rs`, `packages/loop_model_core/tests/update_fold.rs`, `packages/loop_model_core/tests/fold_history.rs`, `packages/loop_model_core/tests/golden_pli.rs`, `packages/loop_model_core/tests/instructions.rs`, `packages/loop_model_core/tests/instructions_settings.rs`, `packages/loop_model_core/tests/golden_fold.rs`
   - Needs: T008, T011, T016
   - Wave: 7
   - Done when: `cargo test --release --test data_prepare --test data_read --test
@@ -383,7 +383,7 @@
     `strike dip polarity` and the old names are now read as text, not numbers (`NUMERIC`
     of `data.rs`, D1). The fold fixtures are migrated (T016).
 
-- [ ] T019 [P] [US1] [M] Migrate the history, edit and save integration tests to the new columns (D9; FR-015).
+- [x] T019 [P] [US1] [M] Migrate the history, edit and save integration tests to the new columns (D9; FR-015).
   - Files: `packages/loop_model_core/tests/history_displaces.rs`, `packages/loop_model_core/tests/history_edit.rs`, `packages/loop_model_core/tests/history_relations.rs`, `packages/loop_model_core/tests/history_domain.rs`, `packages/loop_model_core/tests/edit.rs`, `packages/loop_model_core/tests/impact.rs`, `packages/loop_model_core/tests/engine_progress.rs`, `packages/loop_model_core/tests/save.rs`
   - Needs: T008, T011, T016
   - Wave: 7
@@ -396,7 +396,7 @@
     `save.rs`: the saved tables have only the new columns, and `NUMERIC` of `save.rs` is
     `["w"]` (D6).
 
-- [ ] T020 [P] [US1] [M] Migrate the region, surface and unconformity integration tests to the new columns (D9; FR-015).
+- [x] T020 [P] [US1] [M] Migrate the region, surface and unconformity integration tests to the new columns (D9; FR-015).
   - Files: `packages/loop_model_core/tests/regions.rs`, `packages/loop_model_core/tests/surfaces_model.rs`, `packages/loop_model_core/tests/unconformity.rs`, `packages/loop_model_core/tests/update_foliation.rs`, `packages/loop_model_core/tests/solved_fields.rs`
   - Needs: T008, T011, T016
   - Wave: 7
@@ -407,7 +407,7 @@
     `tangent`; never the expected prepared data, references or tolerances). Unit tables
     (FR-011) use the same columns.
 
-- [ ] T021 [P] [US1] [M] Change the present Python tests to the new columns (D8; FR-013, FR-015).
+- [x] T021 [P] [US1] [M] Change the present Python tests to the new columns (D8; FR-013, FR-015).
   - Files: `tests/native/test_recipe_builder.py`, `tests/native/test_recipe_builder_build.py`, `tests/native/test_engine_edits.py`, `tests/native/test_engine_errors.py`, `tests/native/test_engine_timing.py`
   - Needs: T011, T015, T016
   - Wave: 7
@@ -423,7 +423,7 @@
     `tests/native/make_*_fixtures.py` (they write prepared data) or `tests/native/data/*`.
     Do not change tolerances or reference values. numpy only, py39.
 
-- [ ] T022 [P] [US1] [M] Change the v2 basic examples to the new columns (D9; FR-015).
+- [x] T022 [P] [US1] [M] Change the v2 basic examples to the new columns (D9; FR-015).
   - Files: `examples/v2/1_basic/plot_1_data_preparation.py`, `examples/v2/1_basic/plot_2_surface_modelling.py`, `examples/v2/1_basic/plot_3_model_visualisation.py`, `examples/v2/1_basic/plot_4_multiple_groups.py`, `examples/v2/1_basic/plot_5_using_stratigraphic_column.py`, `examples/v2/1_basic/plot_6_unconformities_and_faults.py`, `examples/v2/1_basic/plot_7_fault_parameters.py`, `examples/v2/1_basic/plot_9_unconformity_stack_performance.py`
   - Needs: T015
   - Wave: 7
@@ -439,7 +439,7 @@
     import). Keep the vector values and the row order (the spec 031 SC-001 twin comparison
     must still hold). Do not change `examples/v1`.
 
-- [ ] T023 [P] [US1] [M] Change the v2 fault and advanced examples to the new columns (D9; FR-015).
+- [x] T023 [P] [US1] [M] Change the v2 fault and advanced examples to the new columns (D9; FR-015).
   - Files: `examples/v2/3_fault/plot_2_fault_network.py`, `examples/v2/3_fault/plot_3_define_fault_displacement.py`, `examples/v2/4_advanced/plot_1_model_from_geological_map.py`
   - Needs: T015
   - Wave: 7
@@ -455,9 +455,27 @@
     their zero vectors stay zero). Keep the vector values and the row order. Do not change
     `examples/v1`.
 
+- [x] T027 [P] [US1] [M] Change the v2 examples that load a v1 dataset to the new columns (D9; FR-015).
+  - Files: `examples/v2/1_basic/plot_8_exporting.py`, `examples/v2/2_fold/plot_1_adding_folds_to_surfaces.py`, `examples/v2/2_fold/plot_2_refolded_folds.py`, `examples/v2/2_fold/plot_3_p2_fold.py`, `examples/v2/3_fault/plot_1_faulted_intrusion.py`, `examples/v2/4_advanced/plot_3_local_weights.py`
+  - Needs: T015
+  - Wave: 7
+  - Done when: after the `maturin develop --release` rebuild, `.venv/bin/python -m pytest
+    -m example_gallery tests/examples -k v2` passes for these files, and `.venv/bin/python
+    -m pytest -m golden_slow tests/native/test_builder_examples_golden.py -k "fold or
+    fault_1 or advanced_3 or basic_8"` passes (run both in the background; record the
+    known golden xfails `ex_fold_1_folded_foliation`, `ex_fold_3_p2_fold`).
+  - Context: Run decision (managing session, 2026-12-20): these 6 examples load a v1
+    dataset (`LoopStructural.datasets.load_*`), which has the old columns, and were in no
+    task. Same rules as T022: pass the loaded table through
+    `RecipeBuilder.import_orientations(...)` before it goes to the builder. If v1 already
+    applied the polarity to the table (for example `ProcessInputData.data`), drop the
+    `polarity` column before the import. Keep the vector values and the row order (the
+    spec 031 SC-001 twin comparison must still hold). Do not change `examples/v1` or
+    `LoopStructural`.
+
 ## Phase 7: Finish
 
-- [ ] T024 [P] [Finish] [M] Check SC-001 against the baseline and add the SC-004 test (D9, D10; SC-001, SC-004).
+- [x] T024 [P] [Finish] [M] Check SC-001 against the baseline and add the SC-004 test (D9, D10; SC-001, SC-004).
   - Files: `packages/loop_model_core/tests/vector_columns.rs`
   - Needs: T011, T016
   - Wave: 7
@@ -475,7 +493,7 @@
 
 - [ ] T025 [Finish] [M] Measure the SC-003 load time after the change (D10; SC-003, OP9).
   - Files: `specs/033-vector-type-column/measurements.md`
-  - Needs: T017, T018, T019, T020, T021, T022, T023, T024
+  - Needs: T017, T018, T019, T020, T021, T022, T023, T024, T027
   - Wave: 8
   - Done when: `measurements.md` has the baseline median (from
     `benchmarks/vector_columns/baseline.json`), the new median, the ratio new/baseline and
@@ -490,7 +508,7 @@
 
 - [ ] T026 [Finish] [M] Run the final checks and record the ROADMAP decision, the index and the verification (FR-016, FR-021; SC-001 to SC-006; OP8).
   - Files: `ROADMAP.md`, `specs/README.md`, `specs/033-vector-type-column/verification.md`
-  - Needs: T001, T002, T003, T004, T005, T006, T007, T008, T009, T010, T011, T012, T013, T014, T015, T016, T017, T018, T019, T020, T021, T022, T023, T024, T025
+  - Needs: T001, T002, T003, T004, T005, T006, T007, T008, T009, T010, T011, T012, T013, T014, T015, T016, T017, T018, T019, T020, T021, T022, T023, T024, T025, T027
   - Wave: 9
   - Done when: `verification.md` has the SC table (SC-001 to SC-006, value and pass or fail;
     SC-003 from `measurements.md`) and the result of each check: `cargo test --workspace
@@ -522,7 +540,7 @@
 | 4 | T007 | 0 | 1 |
 | 5 | T008, T009, T011, T013 | 0 | 4 |
 | 6 | T015, T016 | 0 | 2 |
-| 7 | T017, T018, T019, T020, T021, T022, T023, T024 | 0 | 8 |
+| 7 | T017, T018, T019, T020, T021, T022, T023, T024, T027 | 0 | 9 |
 | 8 | T025 | 0 | 1 |
 | 9 | T026 | 0 | 1 |
 

@@ -51,9 +51,9 @@ const COLUMNS: [&str; 10] = [
     "Y",
     "Z",
     "val",
-    "nx",
-    "ny",
-    "nz",
+    "vx",
+    "vy",
+    "vz",
 ];
 
 /// The settings of a scalar feature.
@@ -164,7 +164,7 @@ fn foliation_f() -> String {
         "data_source": {
             "kind": "inline",
             "dataframe": {
-                "columns": ["X", "Y", "Z", "val", "nx", "ny", "nz"],
+                "columns": ["X", "Y", "Z", "val", "vx", "vy", "vz"],
                 "data": rows,
             },
         },
@@ -190,7 +190,7 @@ fn foliation_s() -> String {
         "data_source": {
             "kind": "inline",
             "dataframe": {
-                "columns": ["X", "Y", "Z", "val", "nx", "ny", "nz"],
+                "columns": ["X", "Y", "Z", "val", "vx", "vy", "vz"],
                 "data": rows,
             },
         },
@@ -248,7 +248,7 @@ fn fault_x() -> String {
         "data_source": {
             "kind": "inline",
             "dataframe": {
-                "columns": ["X", "Y", "Z", "val", "nx", "ny", "nz", "coord"],
+                "columns": ["X", "Y", "Z", "val", "vx", "vy", "vz", "coord"],
                 "data": rows,
             },
         },

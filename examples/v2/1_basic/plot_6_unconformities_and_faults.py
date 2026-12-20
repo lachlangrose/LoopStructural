@@ -25,7 +25,7 @@ The builder is different from the v1 API in three ways:
 # ~~~~
 # A single data point (with a normal vector) defines each foliation. One
 # more point is on the fault surface. It has the slip direction
-# (nx, ny, nz) and no value (val=nan). This is the same table as in the v1
+# (vx, vy, vz) and no value (val=nan). This is the same table as in the v1
 # example.
 
 import matplotlib.pyplot as plt
@@ -42,8 +42,9 @@ data = pd.DataFrame(
         [100, 100, 50, 0, 0, 1, 0, "strati4"],
         [700, 100, 190, 1, 0, 0, np.nan, "fault"],
     ],
-    columns=["X", "Y", "Z", "nx", "ny", "nz", "val", "feature_name"],
+    columns=["X", "Y", "Z", "vx", "vy", "vz", "val", "feature_name"],
 )
+data["vector_type"] = "normal"
 
 # For the tests (spec 031 SC-001): case id -> built model.
 golden_models: dict[str, Model] = {}

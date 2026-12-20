@@ -60,6 +60,18 @@ Answered 2026-12-20 by the managing session with the recommended defaults
   an empty row next to the value row (75 rows in each of `an_domain_fault/older` and
   `/younger`). The new converter does not write them; with them left out, the base
   constraint rows of these two groups equal the new rows exactly.
+- Run decision (orchestrator, 2026-12-20): `prepared_data_equals_python` (`tests/data_prepare.rs`)
+  also leaves out `polarity` and writes -0.0 as 0.0 before it compares the text of a value.
+  Reason: the import flips the zero vectors of the `polarity` -1/0 rows of
+  `ex_advanced_1_map_*`, which changes only the sign of their zero components; a zero vector
+  has no direction.
+- Run decision (managing session, 2026-12-20): new task T027 (wave 7) changes the 6 v2
+  examples that load a v1 dataset (`1_basic/plot_8`, `2_fold/plot_1..3`, `3_fault/plot_1`,
+  `4_advanced/plot_3`). They were in no task. They import the loaded table with
+  `RecipeBuilder.import_orientations(...)`, and drop `polarity` first when v1 applied it.
+- Run decision (orchestrator, 2026-12-20): T018 also changes `tests/golden_fold.rs`.
+  `sc012_history_fold_event_equals_the_explicit_fold` rewrites the copied `an_fold/data.csv`
+  by fixed column positions of the old layout; T016 changed that file's columns.
 
 ## Summary
 

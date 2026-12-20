@@ -12,7 +12,10 @@ use std::sync::Arc;
 use common::TestFactory;
 use common::v3::v3_recipe;
 use loop_model_core::api::{LoadOptions, Model};
-use loop_model_core::data::{CellValue, PreparedData, RawColumn, RawTable, prepare_data};
+use loop_model_core::data::{
+    CellValue, PreparedData, RawColumn, RawTable, check_vector_table, prepare_data,
+};
+use loop_model_core::error::ModelError;
 use serde_json::Value;
 
 /// The columns of the prepared data, in order.
@@ -85,14 +88,6 @@ fn check(data: &PreparedData, name: &str, expected: &[f64]) {
     );
 }
 
-/// The unit vector of a strike and a dip in degrees.
-fn strike_dip(strike: f64, dip: f64) -> [f64; 3] {
-    let (s, d) = (strike.to_radians(), dip.to_radians());
-    let v = [d.sin() * s.cos(), -d.sin() * s.sin(), d.cos()];
-    let length = v.iter().map(|c| c * c).sum::<f64>().sqrt();
-    v.map(|c| c / length)
-}
-
 #[test]
 fn columns_have_a_fixed_order_and_text_columns_are_not_in_the_result() {
     let mut raw = table(&[
@@ -144,48 +139,41 @@ fn absent_columns_get_their_default() {
 }
 
 #[test]
-fn polarity_zero_and_nan_weight_are_replaced() {
-    let raw = table(&[("polarity", &[0.0, 1.0, -1.0]), ("w", &[NAN, 0.0, 2.5])]);
+fn nan_weight_is_replaced_and_polarity_is_one() {
+    let raw = table(&[("w", &[NAN, 0.0, 2.5])]);
     let data = prepare(&raw, 3);
-    check(&data, "polarity", &[-1.0, 1.0, -1.0]);
+    check(&data, "polarity", &[1.0, 1.0, 1.0]);
     check(&data, "w", &[1.0, 0.0, 2.5]);
 }
 
 #[test]
-fn strike_and_dip_become_a_gradient_vector() {
+fn strike_and_dip_in_an_input_table_are_an_error() {
     let raw = table(&[
-        ("strike", &[30.0, 120.0, 200.0, NAN, 45.0]),
-        ("dip", &[60.0, 10.0, 85.0, 20.0, NAN]),
-        ("polarity", &[1.0, 0.0, -1.0, 1.0, 1.0]),
-        ("gx", &[9.0, 9.0, 9.0, 4.0, NAN]),
-        ("gy", &[9.0, 9.0, 9.0, 5.0, NAN]),
-        ("gz", &[9.0, 9.0, 9.0, 6.0, NAN]),
+        ("X", &[1.0]),
+        ("dip", &[60.0]),
+        ("Y", &[2.0]),
+        ("strike", &[30.0]),
     ]);
-    let before = raw.clone();
-    let data = prepare(&raw, 5);
-
-    let a = strike_dip(30.0, 60.0);
-    let b = strike_dip(120.0, 10.0).map(|c| -c);
-    let c = strike_dip(200.0, 85.0).map(|c| -c);
-    // A row with a NaN strike or dip keeps its gradient.
-    check(&data, "gx", &[a[0], b[0], c[0], 4.0, NAN]);
-    check(&data, "gy", &[a[1], b[1], c[1], 5.0, NAN]);
-    check(&data, "gz", &[a[2], b[2], c[2], 6.0, NAN]);
-    assert!(
-        data.columns
-            .iter()
-            .all(|(n, _)| *n != "strike" && *n != "dip")
+    let error = check_vector_table(&raw, "data.csv").expect_err("an error");
+    let ModelError::Data {
+        file,
+        line,
+        column,
+        reason,
+    } = error
+    else {
+        panic!("not a data error: {error}");
+    };
+    assert_eq!(
+        (file.as_str(), line, column.as_str()),
+        ("data.csv", 1, "dip")
     );
-    assert_eq!(raw, before, "the raw table changed");
-}
-
-#[test]
-fn strike_and_dip_make_the_gradient_columns_if_they_are_absent() {
-    let raw = table(&[("strike", &[90.0]), ("dip", &[90.0])]);
-    let data = prepare(&raw, 1);
-    check(&data, "gx", &[0.0]);
-    check(&data, "gy", &[-1.0]);
-    check(&data, "gz", &[0.0]);
+    assert_eq!(
+        reason,
+        "the columns dip, strike are not stored in a version 3 table: the table stores each \
+         orientation as vx, vy, vz and vector_type; import them with Model.import_orientations, \
+         RecipeBuilder.import_orientations or loop-model convert --orientations import"
+    );
 }
 
 /// Change a number of a fixture into a float.
@@ -198,6 +186,9 @@ fn number(value: &Value) -> f64 {
     }
 }
 
+/// The compared columns do not include `polarity`. Since spec 033 the import puts the sign into
+/// the vector, the prepared `polarity` is always 1 and no engine code reads it as a value.
+///
 /// The families of rows of a group function. Each family has the columns that it compares.
 ///
 /// The preparation of a group makes a value row and an orientation row from one observation,
@@ -207,7 +198,7 @@ const FAMILIES: [(&str, &[&str]); 2] = [
     (
         "orientation",
         &[
-            "X", "Y", "Z", "nx", "ny", "nz", "gx", "gy", "gz", "tx", "ty", "tz", "w", "polarity",
+            "X", "Y", "Z", "nx", "ny", "nz", "gx", "gy", "gz", "tx", "ty", "tz", "w",
         ],
     ),
 ];
@@ -234,7 +225,9 @@ fn family_rows(get: &dyn Fn(&str) -> Vec<f64>, names: &[&str]) -> Vec<Vec<String
                     if c[row].is_nan() {
                         "nan".to_string()
                     } else {
-                        format!("{:.9e}", c[row])
+                        // A zero has no sign: the import flip of a polarity -1 row changes only
+                        // the sign of its zero components. `+ 0.0` changes -0.0 to 0.0.
+                        format!("{:.9e}", c[row] + 0.0)
                     }
                 })
                 .collect()
@@ -306,6 +299,10 @@ fn prepared_data_equals_python() {
             assert_eq!(data.rows as u64, rows, "{case}, {feature}: row count");
             assert_eq!(columns.len(), data.columns.len(), "{case}, {feature}");
             for (name, values) in &data.columns {
+                // The prepared polarity is always 1 (see `FAMILIES`).
+                if *name == "polarity" {
+                    continue;
+                }
                 let wanted = columns[*name].as_array().expect("a column");
                 assert_eq!(values.len(), wanted.len(), "{case}, {feature}, {name}");
                 for (row, (&actual, wanted)) in values.iter().zip(wanted).enumerate() {

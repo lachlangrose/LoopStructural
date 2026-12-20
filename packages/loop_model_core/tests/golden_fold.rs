@@ -990,12 +990,28 @@ fn sc012_history_fold_event_equals_the_explicit_fold() {
         let path = event_folder.path("data.csv");
         let text = std::fs::read_to_string(&path).unwrap();
         let mut out = String::new();
+        // Find each column from its name in the header line.
+        let header: Vec<&str> = text.lines().next().unwrap().split(',').collect();
+        let column = |name: &str| {
+            header
+                .iter()
+                .position(|h| *h == name)
+                .unwrap_or_else(|| panic!("column {name} in the header"))
+        };
+        let (val, feature, vx, unit_at, kind_at) = (
+            column("val"),
+            column("feature_name"),
+            column("vx"),
+            column("unit"),
+            column("kind"),
+        );
         for (i, line) in text.lines().enumerate() {
             let mut f: Vec<String> = line.split(',').map(String::from).collect();
-            if i > 0 && f[4] == "s0" {
-                f[4].clear();
-                let (unit, kind) = if f[6].is_empty() {
-                    match f[3].as_str() {
+            if i > 0 && f[feature] == "s0" {
+                f[feature].clear();
+                // A row with a number in `vx` is an orientation row.
+                let (unit, kind) = if f[vx].is_empty() {
+                    match f[val].as_str() {
                         "-100.0" => ("u0", "base"),
                         "0.0" => ("u0", "top"),
                         _ => ("u2", "base"),
@@ -1003,12 +1019,9 @@ fn sc012_history_fold_event_equals_the_explicit_fold() {
                 } else {
                     ("u0", "orientation")
                 };
-                f[3].clear();
-                if kind != "orientation" {
-                    f[3] = String::new();
-                }
-                f[9] = unit.into();
-                f[10] = kind.into();
+                f[val].clear();
+                f[unit_at] = unit.into();
+                f[kind_at] = kind.into();
             }
             out.push_str(&f.join(","));
             out.push('\n');

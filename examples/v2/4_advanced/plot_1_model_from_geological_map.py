@@ -33,6 +33,7 @@ stratigraphic column. The ``RecipeBuilder`` takes them and builds the model.
 
 import matplotlib.pyplot as plt
 import numpy as np
+import pandas as pd
 import pyvista as pv
 from loop_model_core import Model, RecipeBuilder
 
@@ -142,12 +143,18 @@ processor = ProcessInputData(
 
 ##############################
 # v1 -> v2: ``GeologicalModel.from_processor`` is v1 only. In v2 the builder
-# takes ``processor.data`` as its model table. The units of the group come
+# takes the table of the processor as its model table. The units of the group come
 # from the stratigraphic column of the processor. The oldest unit of the
 # column has no lower limit, so it is the basement of the engine model. The
 # other units are the units of the group, from the base up. Each unit gets a
 # thickness and an id. The settings after ``units`` are the ones of the
 # reference model: they are the v1 settings of the group.
+#
+# The table of the processor has the v1 columns (``nx``, ``polarity``). The
+# polarity is applied to the vectors already, so drop it.
+# ``import_orientations`` changes the table to the columns
+# ``vx vy vz vector_type`` and keeps the vector values and the row order.
+table = pd.DataFrame(RecipeBuilder.import_orientations(processor.data.drop(columns="polarity")))
 column = processor.stratigraphic_column["supergroup_0"]
 basement_name = next(name for name, unit in column.items() if np.isneginf(unit["min"]))
 units = [
@@ -167,7 +174,7 @@ builder = RecipeBuilder(
     origin,
     maximum,
     nsteps=(41, 34, 8),
-    data=processor.data,
+    data=table,
     basement={"name": basement_name, "id": 0},
 )
 builder.add_foliation("supergroup_0", units=units, **group_settings)
@@ -175,12 +182,12 @@ model = builder.build()
 golden_models["ex_advanced_1_map_processor"] = model
 
 ##############################
-# The same result can also be reached by hand, using the ``data`` table of
+# The same result can also be reached by hand, using the table of
 # the processor (already in the X/Y/Z/feature_name/val form) with one
 # foliation and no units. This model has the feature ``supergroup_0`` and
 # no stratigraphic units.
 
-by_hand = RecipeBuilder(origin, maximum, nsteps=(41, 34, 8), data=processor.data)
+by_hand = RecipeBuilder(origin, maximum, nsteps=(41, 34, 8), data=table)
 by_hand.add_foliation("supergroup_0", **group_settings)
 model2 = by_hand.build()
 golden_models["ex_advanced_1_map_foliation"] = model2
@@ -245,13 +252,14 @@ processor = ProcessInputData(
 # fault takes the displacement of ``fault_properties`` and the settings of
 # the reference model: ``tol``, ``solver_kwargs`` and ``steps``. The group
 # also takes the tighter solver settings of the reference model.
+table = pd.DataFrame(RecipeBuilder.import_orientations(processor.data.drop(columns="polarity")))
 fault_settings = {"tol": 1e-10, "solver_kwargs": {"rtol": 1e-12}}
 
 builder = RecipeBuilder(
     origin,
     maximum,
     nsteps=(41, 34, 8),
-    data=processor.data,
+    data=table,
     basement={"name": basement_name, "id": 0},
 )
 builder.add_foliation("supergroup_0", units=units, **{**group_settings, **fault_settings})

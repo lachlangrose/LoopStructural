@@ -100,7 +100,7 @@ fn flat(name: &str, level: f64, extra: &str) -> String {
         concat!(
             r#"{{"kind":"foliation","name":"{}","settings":{{"nelements":1000}},"#,
             r#""data_source":{{"kind":"inline","dataframe":{{"#,
-            r#""columns":["X","Y","Z","val","nx","ny","nz"],"data":[{}]}}}}{}}}"#
+            r#""columns":["X","Y","Z","val","vx","vy","vz"],"data":[{}]}}}}{}}}"#
         ),
         name,
         data.join(","),
@@ -132,7 +132,7 @@ fn fault_with(name: &str, extra: &str) -> String {
         concat!(
             r#"{{"kind":"fault","name":"{}","displacement":50.0,"#,
             r#""data_source":{{"kind":"inline","dataframe":{{"#,
-            r#""columns":["X","Y","Z","val","nx","ny","nz","coord"],"data":[{}]}}}}{}}}"#
+            r#""columns":["X","Y","Z","val","vx","vy","vz","coord"],"data":[{}]}}}}{}}}"#
         ),
         name,
         rows.join(","),
@@ -253,7 +253,7 @@ fn with_table(text: &str, rows: Vec<serde_json::Value>) -> String {
     recipe["model"]["data_source"] = serde_json::json!({
         "kind": "inline",
         "dataframe": {
-            "columns": ["unit", "kind", "X", "Y", "Z", "val", "nx", "ny", "nz"],
+            "columns": ["unit", "kind", "X", "Y", "Z", "val", "vx", "vy", "vz"],
             "data": rows
         }
     });
@@ -593,7 +593,7 @@ fn us1_a_cut_by_a_fold_frame_is_blocked_and_a_folded_base_is_not() {
         concat!(
             r#"{{"kind":"fold_frame","name":"fr","settings":{{"nelements":1000}},"#,
             r#""data_source":{{"kind":"inline","dataframe":{{"#,
-            r#""columns":["X","Y","Z","val","nx","ny","nz","coord"],"data":[{}]}}}}}}"#
+            r#""columns":["X","Y","Z","val","vx","vy","vz","coord"],"data":[{}]}}}}}}"#
         ),
         rows.join(",")
     );

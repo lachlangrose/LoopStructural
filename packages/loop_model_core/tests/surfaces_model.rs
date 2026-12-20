@@ -133,7 +133,7 @@ fn recipe(features: &[String], events: Vec<Value>, rows: Vec<Value>) -> String {
     root["model"]["history"] = Value::Array(events);
     if !rows.is_empty() {
         root["model"]["data_source"] = json!({"kind": "inline", "dataframe": {
-            "columns": ["unit", "kind", "X", "Y", "Z", "val", "nx", "ny", "nz"],
+            "columns": ["unit", "kind", "X", "Y", "Z", "val", "vx", "vy", "vz"],
             "data": rows,
         }});
     }
@@ -156,7 +156,7 @@ fn flat_foliation(name: &str, level: f64) -> String {
         "name": name,
         "settings": {"nelements": 1000, "interpolatortype": "FDI"},
         "data_source": {"kind": "inline", "dataframe": {
-            "columns": ["X", "Y", "Z", "val", "nx", "ny", "nz"],
+            "columns": ["X", "Y", "Z", "val", "vx", "vy", "vz"],
             "data": rows,
         }},
     })
@@ -286,7 +286,7 @@ fn fault_entry(
             "nelements": 1000,
         },
         "data_source": {"kind": "inline", "dataframe": {
-            "columns": ["X", "Y", "Z", "val", "nx", "ny", "nz", "coord"],
+            "columns": ["X", "Y", "Z", "val", "vx", "vy", "vz", "coord"],
             "data": rows,
         }},
     });
