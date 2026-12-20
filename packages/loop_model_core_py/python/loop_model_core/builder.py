@@ -1176,10 +1176,17 @@ class RecipeBuilder:
         user_faults: list[str] | None,
         *,
         auto_faults: bool = False,
+        group_units: list[dict[str, Any]] | None = None,
     ) -> FeatureHandle:
-        """Add one feature entry of a story 2 kind and return its handle."""
+        """Add one feature entry of a story 2 kind and return its handle.
+
+        The check of the own rows comes before the claim of the unit names, so
+        a failed check leaves the unit names free.
+        """
         self._check_name(method, name)
         own = self._read_own(method, name, data)
+        if group_units is not None:
+            self._claim_units(method, name, group_units)
         self._claim(method, name, kind)
         if own is not None:
             self._own[name] = own
@@ -1346,9 +1353,6 @@ class RecipeBuilder:
         elif base_value is not None:
             raise ValueError(f"{method}: the argument 'base_value' needs 'units'")
         base = 0.0 if base_value is None else float(_number(base_value, method, "base_value"))
-        self._check_name(method, name)
-        if group_units is not None:
-            self._claim_units(method, name, group_units)
         handle = self._add_entry(
             method,
             name,
@@ -1358,6 +1362,7 @@ class RecipeBuilder:
             collected,
             user_faults,
             auto_faults=group_units is None and faults is None,
+            group_units=group_units,
         )
         if group_units is not None:
             self._groups[name] = _Group(

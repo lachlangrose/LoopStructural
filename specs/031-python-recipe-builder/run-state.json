@@ -244,13 +244,19 @@
         "model": "sonnet",
         "result": "pass"
       }
+    ],
+    "end-review-fix": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
     ]
   },
   "findings": {
-    "found": 13,
+    "found": 23,
     "rejected": 0,
     "dropped": 0,
-    "fixed": 0,
+    "fixed": 3,
     "open_minor": [
       "_builder_table.py _group_rows overwrites user unit/kind columns of non-group rows (T004)",
       "_builder_table.py pd.NA/pd.NaT not mapped to None; 0-d column gives TypeError without method name (T004)",
@@ -264,7 +270,20 @@
       "test_sc004_one_million_rows compares two models from the same to_dict; does not check the row count (T014)",
       "fold frames, folded fold frames and domain faults get no automatic faults list (OP2 names foliations only) (T016)",
       "T017: domain-fault test last assert {below,above} <= {0..3} cannot fail",
-      "T017: plan.md states the abutting-fault xfail cause as fact; the test reason hedges it"
+      "T017: plan.md states the abutting-fault xfail cause as fact; the test reason hedges it",
+      "end review: builder_golden skips frame component surfaces (fault__0..2, s1__0/1); verification.md now says so",
+      "end review: display features table lists unconformity events as features",
+      "end review: __repr__/_repr_html_ call to_dict(); a tangent group row makes repr raise and repeats drop warnings",
+      "end review: own rows with 0 rows remove model rows with no FR-006 warning",
+      "end review: nsteps NaN/inf gives untyped error; _vector3 accepts NaN",
+      "end review: test_gallery_pairs docstrings swap SC-006 and SC-007 labels",
+      "end review: examples/v2/README.rst Differences list misses the D11 interpolator_type note of 3_fault/plot_3 and the _NO_IDS reason of 1_basic/plot_5"
     ]
+  },
+  "end_review": {
+    "model": "opus",
+    "verdict": "changes needed",
+    "major": 3,
+    "minor": 7
   }
 }

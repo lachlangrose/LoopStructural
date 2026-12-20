@@ -235,6 +235,14 @@ def _blank(arr: np.ndarray, mask: np.ndarray) -> np.ndarray:
     return arr
 
 
+def _keep_old(old: np.ndarray, new: np.ndarray) -> np.ndarray:
+    """Return `new`, but keep each cell of `old` that is not empty."""
+    keep = ~_empty_mask(old)
+    out = np.array(new, dtype=object)
+    out[keep] = old.astype(object)[keep]
+    return out
+
+
 def _group_rows(table: _Columns, groups: Mapping[str, GroupRanges]) -> _Columns:
     """Change the rows of the groups (rule R8) and add ``unit`` and ``kind``."""
     n = len(table)
@@ -266,8 +274,10 @@ def _group_rows(table: _Columns, groups: Mapping[str, GroupRanges]) -> _Columns:
                 UserWarning,
                 stacklevel=2,
             )
-    # Unit of each value row.
+    # Unit of each value row. An existing cell of the table is kept.
     unit = np.full(n, None, dtype=object)
+    old_unit = table.data.get("unit")
+    old_kind = table.data.get("kind")
     val = np.full(n, np.nan)
     if "val" in table.data and has_val.any():
         val = np.asarray(table.data["val"], dtype=float)
@@ -312,6 +322,10 @@ def _group_rows(table: _Columns, groups: Mapping[str, GroupRanges]) -> _Columns:
         out.names.append("feature_name")
         out.data["feature_name"] = np.full(len(out), None, dtype=object)
     out.data["feature_name"] = _blank(out.data["feature_name"], is_value | is_vector)
+    if old_unit is not None:
+        out_unit = _keep_old(old_unit[index], out_unit)
+    if old_kind is not None:
+        kind = _keep_old(old_kind[index], kind)
     for column, values in (("unit", out_unit), ("kind", kind)):
         if column not in out.names:
             out.names.append(column)

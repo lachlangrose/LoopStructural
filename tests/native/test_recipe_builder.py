@@ -1769,3 +1769,32 @@ def test_display_html_escapes_feature_names() -> None:
     html = b._repr_html_()
     assert "a&lt;b" in html
     assert "a<b" not in html
+
+
+def test_unit_rows_of_the_model_table_keep_their_unit_and_kind() -> None:
+    """Check that a model table row keeps its own ``unit`` and ``kind`` cells."""
+    table = {
+        "X": [1.0, 2.0],
+        "Y": [1.0, 2.0],
+        "Z": [1.0, 2.0],
+        "feature_name": [None, "g"],
+        "unit": ["a", None],
+        "kind": ["value", None],
+        "val": [0.0, 1.0],
+    }
+    b = lm.RecipeBuilder((0, 0, 0), (10, 10, 10), nsteps=(5, 5, 5), data=table)
+    b.add_foliation("g", units=["a"])
+    frame = b.to_dict()["model"]["data_source"]["dataframe"]
+    rows = [dict(zip(frame["columns"], r)) for r in frame["data"]]
+    first = next(r for r in rows if r["X"] == 1.0)
+    assert first["unit"] == "a" and first["kind"] == "value", first
+
+
+def test_folded_foliation_retry_after_a_bad_table_works() -> None:
+    """Check that a failed table check does not claim the unit names."""
+    b = lm.RecipeBuilder((0, 0, 0), (10, 10, 10), nsteps=(5, 5, 5))
+    b.add_fold_frame("s1")
+    with pytest.raises(ValueError, match="Z"):
+        b.add_folded_foliation("s0", units=["a"], data={"X": [1.0], "Y": [1.0]})
+    good = {"X": [1.0], "Y": [1.0], "Z": [1.0], "val": [0.0]}
+    b.add_folded_foliation("s0", units=["a"], data=good)

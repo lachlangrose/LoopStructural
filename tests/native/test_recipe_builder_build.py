@@ -436,3 +436,24 @@ def test_story_2_domain_fault_builder_with_swapped_sides_differs() -> None:
     """Check that swapped `positive` and `negative` lists do not match the reference."""
     model = _domain_builder(swap=True).build(threads=1)
     assert compare_to_reference(model, "an_domain_fault") != []
+
+
+@SKIPPED
+def test_scenario_3_new_model_has_the_change() -> None:
+    """Check that the second model has the new feature and the first model has not."""
+    builder = _fault_throw_builder()
+    first = builder.build(threads=1)
+    builder.add_foliation(
+        "second",
+        data={
+            "X": [100.0, 500.0, 900.0, 500.0],
+            "Y": [500.0, 100.0, 500.0, 900.0],
+            "Z": [50.0] * 4,
+            "val": [0.0, 0.0, 0.0, 1.0],
+        },
+    )
+    second = builder.build(threads=1)
+    points = _points(10)
+    assert second.evaluate("second", points).shape == (10,)
+    with pytest.raises(lm.UnknownFeatureError):
+        first.evaluate("second", points)
