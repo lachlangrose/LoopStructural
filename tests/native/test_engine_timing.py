@@ -101,9 +101,10 @@ def test_pandas_rows_measure(v3_recipe):  # noqa: F811
         "val": rng.random(ROWS),
         "feature_name": np.full(ROWS, feature, dtype=object),
         # The other columns of the version 3 table: the rows are value rows of the feature.
-        "nx": np.full(ROWS, np.nan),
-        "ny": np.full(ROWS, np.nan),
-        "nz": np.full(ROWS, np.nan),
+        "vx": np.full(ROWS, np.nan),
+        "vy": np.full(ROWS, np.nan),
+        "vz": np.full(ROWS, np.nan),
+        "vector_type": np.full(ROWS, None, dtype=object),
         "unit": np.full(ROWS, None, dtype=object),
         "kind": np.full(ROWS, None, dtype=object),
     }

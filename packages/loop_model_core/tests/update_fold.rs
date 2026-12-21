@@ -114,7 +114,7 @@ fn flat_rows() -> Vec<Value> {
 
 /// A data source with the rows `rows`. `coord` adds the column of the frame coordinate.
 fn source(rows: Vec<Value>, coord: bool) -> Value {
-    let mut columns = vec!["X", "Y", "Z", "val", "nx", "ny", "nz"];
+    let mut columns = vec!["X", "Y", "Z", "val", "vx", "vy", "vz"];
     if coord {
         columns.push("coord");
     }
@@ -239,7 +239,7 @@ fn fault_a(displacement: f64) -> Value {
         "data_source": {
             "kind": "inline",
             "dataframe": {
-                "columns": ["X", "Y", "Z", "val", "nx", "ny", "nz", "coord"],
+                "columns": ["X", "Y", "Z", "val", "vx", "vy", "vz", "coord"],
                 "data": rows,
             },
         },

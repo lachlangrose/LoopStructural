@@ -13,6 +13,7 @@ weights per-datapoint or uniformly across the whole dataset.
 """
 
 import numpy as np
+import pandas as pd
 import pyvista as pv
 from loop_model_core import Model, RecipeBuilder
 
@@ -41,6 +42,10 @@ def plot_surfaces(model: Model, values: np.ndarray) -> None:
 # Use the Claudius case study
 # ~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 data, bb = load_claudius()
+# The table has the v1 columns (``nx``, ``ny``, ``nz``).
+# ``import_orientations`` changes the table to the columns
+# ``vx vy vz vector_type`` and keeps the vector values and the row order.
+data = pd.DataFrame(RecipeBuilder.import_orientations(data))
 data.head()
 
 # v1 -> v2: the builder takes the box and the table, and it solves in
@@ -102,6 +107,7 @@ plot_surfaces(model, data["val"].dropna().unique())
 # model, so those observations barely constrain the surface at all.
 
 data, bb = load_claudius()
+data = pd.DataFrame(RecipeBuilder.import_orientations(data))
 data["w"] = 1.0
 data.loc[data["Y"] > (bb[1, 1] - bb[0, 1]) * 0.2 + bb[0, 1], "w"] = 0.01
 data.sample(10)

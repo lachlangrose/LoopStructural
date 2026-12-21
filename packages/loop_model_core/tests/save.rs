@@ -20,7 +20,7 @@ use std::sync::Arc;
 /// A model CSV with formats that a writer does not make: `1.50`, `NA` and unnecessary quotes.
 /// The column `comment` is not a known column.
 const CSV: &str = concat!(
-    "X,Y,Z,val,comment,feature_name,nx\n",
+    "X,Y,Z,val,comment,feature_name,w\n",
     "0.1,0.30000000000000004,1e-300,1.50,007,older,NA\n",
     "5e-324,-0.0,123456789.12345678,1.7976931348623157e308,\"a, \"\"b\"\"\",older,\n",
     "\"100.0\",200.0,300.0,0.0,NA,younger,1.0\n",
@@ -403,8 +403,8 @@ fn reference_data_stays_a_reference_with_the_same_values() {
     let col = |name: &str| header.iter().position(|h| h == name).expect("column");
 
     // NaN is an empty cell.
-    assert_eq!(rows[0][col("nx")], "");
-    assert_eq!(rows[1][col("nx")], "");
+    assert_eq!(rows[0][col("w")], "");
+    assert_eq!(rows[1][col("w")], "");
     // An unknown column keeps its text.
     for (new, old) in rows.iter().zip(&old_rows) {
         assert_eq!(new[col("comment")], old[col("comment")]);
@@ -728,7 +728,7 @@ fn json_to_yaml_to_json_keeps_null() {
 fn yaml_save_writes_nan_for_a_column_that_python_needs_as_numbers() {
     let entry: Feature =
         serde_json::from_value(json!({"kind": "foliation", "name": "extra"})).expect("feature");
-    let names = ["X", "Y", "Z", "val", "w", "strike", "dip", "polarity"];
+    let names = ["X", "Y", "Z", "val", "w"];
     let data = RawTable {
         names: names.map(String::from).to_vec(),
         columns: (0..names.len())
@@ -747,7 +747,7 @@ fn yaml_save_writes_nan_for_a_column_that_python_needs_as_numbers() {
     round_trip(&engine, &out);
     let saved = fs::read_to_string(&out).expect("saved recipe");
     assert!(!saved.contains("null"), "{saved}");
-    let row = "[1.0, 1.0, 1.0, 1.0, .nan, .nan, .nan, .nan]";
+    let row = "[1.0, 1.0, 1.0, 1.0, .nan]";
     assert_eq!(saved.matches(row).count(), 2, "{saved}");
 }
 

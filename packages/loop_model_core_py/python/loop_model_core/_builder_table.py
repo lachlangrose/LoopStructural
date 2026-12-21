@@ -14,18 +14,10 @@ from dataclasses import dataclass, field
 
 import numpy as np
 
+from .loop_model_core import _check_table_columns
+
 # Columns that give a vector row for a group.
-_VECTOR_COLUMNS = (
-    "nx",
-    "ny",
-    "nz",
-    "gx",
-    "gy",
-    "gz",
-    "strike",
-    "dip",
-    "polarity",
-)
+_VECTOR_COLUMNS = ("vx", "vy", "vz", "vector_type")
 # Columns that a group row can not have.
 _FORBIDDEN_COLUMNS = ("tangent", "interface", "l", "u", "pair_id")
 
@@ -129,6 +121,8 @@ def read_table(table: object, method: str, argument: str, required: Sequence[str
     ------
     ValueError
         When a required column is missing or the columns differ in length.
+    DataError
+        When the table has a column of the version 2 (FR-013).
     TypeError
         When `table` is not a mapping and has no ``columns``.
     """
@@ -142,6 +136,7 @@ def read_table(table: object, method: str, argument: str, required: Sequence[str
         raise TypeError(
             f"{method}: the argument '{argument}' must be a column mapping " "or a data frame"
         )
+    _check_table_columns(names)
     missing = [c for c in required if c not in raw]
     if missing:
         raise ValueError(
@@ -337,11 +332,13 @@ def merge(
     model: _Columns | None,
     own: Mapping[str, _Columns],
     groups: Mapping[str, GroupRanges],
+    added: Sequence[_Columns] = (),
 ) -> _Columns | None:
     """Merge the model table, the rows of the features and the group rows.
 
     The model rows whose ``feature_name`` has own rows are dropped. The own
-    rows are appended. The columns are the union of all columns, and a missing
+    rows are appended. The vector rows of the setters follow them, in the
+    call order. The own rows never drop them. The columns are the union of all columns, and a missing
     cell is empty. The rows of a group change by rule R8.
 
     Parameters
@@ -352,6 +349,8 @@ def merge(
         Rows given with a feature, by feature name.
     groups : mapping of str to GroupRanges
         The groups, by feature name.
+    added : sequence of _Columns
+        The vector rows of the setters, in the call order.
 
     Returns
     -------
@@ -375,6 +374,7 @@ def merge(
             model = _take(model, np.flatnonzero(keep))
         tables.append(model)
     tables.extend(own.values())
+    tables.extend(added)
     tables = [t for t in tables if t.names]
     if not tables:
         return None

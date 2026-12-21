@@ -2,7 +2,9 @@
 
 use std::path::PathBuf;
 
-use clap::{Args, Parser, Subcommand};
+use loop_model_core::data::VectorType;
+
+use clap::{Args, Parser, Subcommand, ValueEnum};
 
 /// Build, evaluate and convert geological models from a recipe.
 #[derive(Debug, Parser)]
@@ -89,4 +91,41 @@ pub struct ConvertArgs {
     /// Accept a conversion that changes the result.
     #[arg(long)]
     pub accept_differences: bool,
+    /// Convert a CSV table: import strike, dip, polarity and old vector columns, or export
+    /// strike and dip. IN and OUT are then CSV tables.
+    #[arg(long, value_enum)]
+    pub orientations: Option<OrientationMode>,
+    /// The vector type of imported strike and dip rows.
+    #[arg(long, value_enum, default_value_t = VectorTypeArg::Gradient)]
+    pub vector_type: VectorTypeArg,
+}
+
+/// The mode of `loop-model convert --orientations`.
+#[derive(Clone, Copy, Debug, ValueEnum)]
+pub enum OrientationMode {
+    /// Write the columns `vx`, `vy`, `vz` and `vector_type`.
+    Import,
+    /// Write the columns `strike` and `dip`.
+    Export,
+}
+
+/// The value of `--vector-type`.
+#[derive(Clone, Copy, Debug, ValueEnum)]
+pub enum VectorTypeArg {
+    /// The vector is the normal of the surface.
+    Normal,
+    /// The vector is parallel to the gradient.
+    Gradient,
+    /// The vector is in the surface.
+    Tangent,
+}
+
+impl From<VectorTypeArg> for VectorType {
+    fn from(value: VectorTypeArg) -> Self {
+        match value {
+            VectorTypeArg::Normal => VectorType::Normal,
+            VectorTypeArg::Gradient => VectorType::Gradient,
+            VectorTypeArg::Tangent => VectorType::Tangent,
+        }
+    }
 }

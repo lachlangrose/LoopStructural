@@ -1218,7 +1218,8 @@ impl ModelSnapshot {
                     "The native solver did not converge: {} iterations, residual {}.",
                     rep.iterations, rep.residual
                 ));
-                if let Some(f) = previous.filter(|f| f.data.as_f64().iter().any(|v| v.is_finite())) {
+                if let Some(f) = previous.filter(|f| f.data.as_f64().iter().any(|v| v.is_finite()))
+                {
                     values = f.data.to_f64();
                 }
             }

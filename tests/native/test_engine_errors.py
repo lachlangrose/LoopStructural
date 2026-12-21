@@ -83,7 +83,9 @@ def test_sc003_an_unknown_feature_is_named(model):
 def test_sc003_a_bad_data_file_gives_a_data_error(v3_recipe, tmp_path):  # noqa: F811
     source = v3_recipe(THROW)
     shutil.copy(source, tmp_path / "recipe.yaml")
-    (tmp_path / "data.csv").write_text("X,Y,Z,val,feature_name,nx,ny,nz\nabc,1,1,0,fault,,,\n")
+    (tmp_path / "data.csv").write_text(
+        "X,Y,Z,val,feature_name,vx,vy,vz,vector_type\nabc,1,1,0,fault,,,,\n"
+    )
     with pytest.raises(lm.DataError, match="data.csv"):
         lm.Model.from_file(tmp_path / "recipe.yaml")
 

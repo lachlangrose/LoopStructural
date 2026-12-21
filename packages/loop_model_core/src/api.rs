@@ -65,7 +65,6 @@ mod engine {
     mod surfaces;
 
     use super::{FeatureCallback, JobSource, LoadOptions, UpdateReport};
-    use std::borrow::Cow;
     use crate::data::PreparedData;
     use crate::definition::{BoundaryValues, Definition};
     use crate::edit::Edit;
@@ -103,6 +102,7 @@ mod engine {
     use loop_common_core::factory::MethodFactory;
     use loop_common_core::mesh::{NO_NEIGHBOUR, Order, TetraSupport};
     use loop_common_core::report::{DroppedCount, SolveReport};
+    use std::borrow::Cow;
     use std::cell::Cell;
     use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
     use std::hash::{BuildHasher, RandomState};

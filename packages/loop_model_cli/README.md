@@ -12,6 +12,7 @@ loop-model build RECIPE --out DIR [--force] [--threads N] [--no-saved-fields]
                  [--surfaces] [--block-model] [--cells NX NY NZ] [--json] [--progress]
 loop-model evaluate RECIPE --points FILE --out FILE --what WHAT [--threads N]
 loop-model convert IN OUT [--accept-differences]
+loop-model convert IN OUT --orientations import|export [--vector-type TYPE]
 ```
 
 Each command has `--help`. `--version` gives the version.
@@ -74,6 +75,33 @@ The command writes a temporary file and renames it.
 `convert IN OUT` converts a recipe of an earlier version to version 3. It prints
 the notes and the differences. Without `--accept-differences`, differences give
 exit code 1.
+
+#### `--orientations import|export`
+
+With `--orientations`, IN and OUT are CSV tables of orientations. The command does not
+convert a recipe.
+
+- `import` reads `strike`, `dip`, `polarity` and the old vector columns. It writes the
+  columns `vx`, `vy`, `vz` and `vector_type`.
+- `export` reads the columns `vx`, `vy`, `vz` and `vector_type`. It writes `strike` and
+  `dip`. A row of type `tangent` has no strike and dip.
+
+The command prints a `note:` line for each note and a `wrote:` line. `--accept-differences`
+is not used with `--orientations`.
+
+```text
+loop-model convert in.csv out.csv --orientations import
+loop-model convert in.csv out.csv --orientations export
+```
+
+#### `--vector-type normal|gradient|tangent`
+
+`--vector-type` sets the vector type of the rows that `import` makes from strike and dip.
+The default is `gradient`. It is an error with `--orientations export`.
+
+```text
+loop-model convert in.csv out.csv --orientations import --vector-type normal
+```
 
 ## Exit codes
 
