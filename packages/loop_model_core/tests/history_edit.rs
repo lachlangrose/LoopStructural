@@ -100,7 +100,7 @@ fn fault_entry(name: &str) -> Value {
         "name": name,
         "displacement": 50.0,
         "data_source": {"kind": "inline", "dataframe": {
-            "columns": ["X", "Y", "Z", "val", "nx", "ny", "nz", "coord"],
+            "columns": ["X", "Y", "Z", "val", "vx", "vy", "vz", "coord"],
             "data": rows
         }}
     })
@@ -136,7 +136,7 @@ fn text(history: Vec<Value>) -> String {
         "model": {
             "bounding_box": {"origin": [0, 0, 0], "maximum": [1000, 1000, 1000], "nsteps": [5, 5, 5]},
             "data_source": {"kind": "inline", "dataframe": {
-                "columns": ["unit", "kind", "X", "Y", "Z", "val", "nx", "ny", "nz"],
+                "columns": ["unit", "kind", "X", "Y", "Z", "val", "vx", "vy", "vz"],
                 "data": rows
             }},
             "history": history,
@@ -539,7 +539,7 @@ fn scenario_5_a_rename_changes_each_use_of_the_name_and_solves_nothing() {
     // The unit b2 has a table of its own and the group "base" leaves its data out.
     let mut history = events();
     history[2]["data_source"] = json!({"kind": "inline", "dataframe": {
-        "columns": ["kind", "X", "Y", "Z", "val", "nx", "ny", "nz"],
+        "columns": ["kind", "X", "Y", "Z", "val", "vx", "vy", "vz"],
         "data": [
             ["value", 100.0, 100.0, 200.0, 200.0, null, null, null],
             ["value", 500.0, 500.0, 500.0, 500.0, null, null, null],

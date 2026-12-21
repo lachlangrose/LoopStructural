@@ -37,8 +37,9 @@ data = pd.DataFrame(
         [5, 5, 5, 0, -0.70710678, 0.0, 0.70710678, 1, "fault"],
         [8, 5, 5, 0, 0, 0, 1, np.nan, "strati"],
     ],
-    columns=["X", "Y", "Z", "val", "nx", "ny", "nz", "coord", "feature_name"],
+    columns=["X", "Y", "Z", "val", "vx", "vy", "vz", "coord", "feature_name"],
 )
+data["vector_type"] = "normal"
 
 # The prepared dataset is used below to build the example model.
 

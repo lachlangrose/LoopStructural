@@ -668,6 +668,14 @@ impl PyGridField {
     }
 }
 
+/// Check the column names of an inline table. It gives `DataError` for an old or an angle
+/// column. The builder calls it.
+#[pyfunction]
+fn _check_table_columns(names: Vec<String>) -> PyResult<()> {
+    ::loop_model_core::data::check_column_names(&names, "inline data")
+        .map_err(|e| errors::to_py(&e))
+}
+
 #[pymodule]
 fn loop_model_core(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<PyFaultChain>()?;
@@ -680,5 +688,6 @@ fn loop_model_core(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(errors::_engine_error_for_test, m)?)?;
     m.add_function(wrap_pyfunction!(errors::_panic_for_test, m)?)?;
     m.add_function(wrap_pyfunction!(cli::_cli_main, m)?)?;
+    m.add_function(wrap_pyfunction!(_check_table_columns, m)?)?;
     Ok(())
 }

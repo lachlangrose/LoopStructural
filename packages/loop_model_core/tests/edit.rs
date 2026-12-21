@@ -232,6 +232,29 @@ fn data_add_of_a_text_in_a_number_column_is_rejected() {
 }
 
 #[test]
+fn feature_data_with_the_version_2_columns_is_rejected() {
+    let mut engine = data_engine();
+    let mut data = table(&[(1.0, "extra")]);
+    for name in ["gx", "gy", "gz"] {
+        data.names.push(name.to_string());
+        data.columns.push(RawColumn::Number(vec![1.0]));
+    }
+    let entry: Feature =
+        serde_json::from_value(json!({"kind": "foliation", "name": "extra"})).expect("feature");
+    let error = rejected(
+        &mut engine,
+        Edit::AddFeature {
+            entry: Box::new(entry),
+            data: Some(data),
+        },
+    );
+    match error {
+        ModelError::Data { column, .. } => assert_eq!(column, "gx"),
+        other => panic!("got {other:?}"),
+    }
+}
+
+#[test]
 fn data_remove_drops_rows() {
     let mut engine = data_engine();
     applied(

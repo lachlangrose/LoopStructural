@@ -17,12 +17,17 @@ import pathlib
 import tempfile
 
 import numpy as np
+import pandas as pd
 import pyvista as pv
 from loop_model_core import RecipeBuilder
 
 from LoopStructural.datasets import load_claudius
 
 data, bb = load_claudius()
+# The table has the v1 columns (``nx``, ``ny``, ``nz``).
+# ``import_orientations`` changes the table to the columns
+# ``vx vy vz vector_type`` and keeps the vector values and the row order.
+data = pd.DataFrame(RecipeBuilder.import_orientations(data))
 
 b = RecipeBuilder(bb[0, :], bb[1, :], data=data)
 b.add_foliation("strati")

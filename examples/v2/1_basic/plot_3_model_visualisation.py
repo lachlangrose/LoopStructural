@@ -16,6 +16,7 @@ surfaces and the block model of the engine ``Model``.
 # LoopStructural. Use ``pyvista`` for the 3D figures.
 
 import numpy as np
+import pandas as pd
 import pyvista as pv
 from loop_model_core import RecipeBuilder
 
@@ -29,6 +30,7 @@ from LoopStructural.datasets import load_claudius  # demo data
 # (``basement=False``). The "nsteps" keyword is the v1 default for 10,000
 # elements.
 data, bb = load_claudius()
+data = pd.DataFrame(RecipeBuilder.import_orientations(data))
 vals = [0, 60, 250, 330, 600]
 b = RecipeBuilder(
     bb[0, :],
@@ -103,7 +105,7 @@ plotter.show()
 
 # Draw the data: the values and the gradient vectors
 value_rows = data[~np.isnan(data["val"])]
-normal_rows = data[~np.isnan(data["nx"])]
+normal_rows = data[~np.isnan(data["vx"])]
 plotter = pv.Plotter()
 plotter.set_background("white")
 plotter.add_points(
@@ -112,7 +114,7 @@ plotter.add_points(
 )
 plotter.add_arrows(
     normal_rows[["X", "Y", "Z"]].to_numpy(dtype=float),
-    normal_rows[["nx", "ny", "nz"]].to_numpy(dtype=float),
+    normal_rows[["vx", "vy", "vz"]].to_numpy(dtype=float),
     mag=100,
 )
 plotter.show()

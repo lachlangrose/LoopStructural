@@ -5,8 +5,9 @@ use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use loop_model_core::convert::convert_file;
+use loop_model_core::orientation::{export_file, import_file};
 
-use crate::args::ConvertArgs;
+use crate::args::{ConvertArgs, OrientationMode};
 
 /// Why a conversion stopped.
 enum Failure {
@@ -77,14 +78,69 @@ fn convert_atomic(
     result
 }
 
-/// Run `loop-model convert`. Return the exit code.
+/// Run `loop-model convert --orientations`. Return the exit code.
+fn run_orientations(
+    args: &ConvertArgs,
+    mode: OrientationMode,
+    vector_type_given: bool,
+    out: &mut dyn Write,
+    err: &mut dyn Write,
+) -> i32 {
+    let name = match mode {
+        OrientationMode::Import => "import",
+        OrientationMode::Export => "export",
+    };
+    let unused = if args.accept_differences {
+        Some("--accept-differences")
+    } else if vector_type_given && matches!(mode, OrientationMode::Export) {
+        Some("--vector-type")
+    } else {
+        None
+    };
+    if let Some(option) = unused {
+        let _ = writeln!(
+            err,
+            "error: {option} is not used with --orientations {name}"
+        );
+        return 2;
+    }
+    let result = match mode {
+        OrientationMode::Import => import_file(&args.input, &args.output, args.vector_type.into()),
+        OrientationMode::Export => export_file(&args.input, &args.output),
+    };
+    match result {
+        Ok(notes) => {
+            let mut text = String::new();
+            for note in &notes {
+                text += &format!("note: {note}\n");
+            }
+            text += &format!("wrote: {}\n", args.output.display());
+            if let Err(e) = write!(out, "{text}") {
+                let _ = writeln!(err, "error: cannot write the summary: {e}");
+                return 2;
+            }
+            0
+        }
+        Err(e) => {
+            let _ = writeln!(err, "error: {}", e.to_string().replace('\n', " "));
+            2
+        }
+    }
+}
+
+/// Run `loop-model convert`. `vector_type_given` is true when `--vector-type` is on the
+/// command line. Return the exit code.
 pub fn run(
     args: &ConvertArgs,
+    vector_type_given: bool,
     cancel: &AtomicBool,
     poll: Option<&(dyn Fn() -> bool + Sync)>,
     out: &mut dyn Write,
     err: &mut dyn Write,
 ) -> i32 {
+    if let Some(mode) = args.orientations {
+        return run_orientations(args, mode, vector_type_given, out, err);
+    }
     let (notes, differences) = match convert_atomic(&args.input, &args.output, cancel, poll) {
         Ok(result) => result,
         Err(Failure::Cancelled) => {

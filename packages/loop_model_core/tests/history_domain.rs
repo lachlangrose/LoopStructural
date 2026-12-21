@@ -37,7 +37,7 @@ fn model_table(units: &[&str]) -> Value {
         })
         .collect();
     json!({"kind": "inline", "dataframe": {
-        "columns": ["unit", "kind", "X", "Y", "Z", "nx", "ny", "nz", "thickness"],
+        "columns": ["unit", "kind", "X", "Y", "Z", "vx", "vy", "vz", "thickness"],
         "data": data}})
 }
 

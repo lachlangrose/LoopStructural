@@ -98,20 +98,15 @@ fn probe_p2_cells_search() {
 }
 
 /// The columns of the inline data of the `rules_` tests.
-const COLUMNS: [&str; 18] = [
+const COLUMNS: [&str; 13] = [
     "X",
     "Y",
     "Z",
     "val",
-    "gx",
-    "gy",
-    "gz",
-    "nx",
-    "ny",
-    "nz",
-    "tx",
-    "ty",
-    "tz",
+    "vx",
+    "vy",
+    "vz",
+    "vector_type",
     "interface",
     "l",
     "u",
@@ -228,9 +223,11 @@ fn setting<'a>(job: &'a Job, name: &str) -> Option<&'a SettingValue> {
 fn point_rows() -> Vec<Value> {
     vec![
         json!({"X": 100.0, "Y": 200.0, "Z": 300.0, "val": 5.0, "w": 2.0}),
-        json!({"X": 110.0, "Y": 210.0, "Z": 310.0, "nx": 0.0, "ny": 0.0, "nz": 1.0, "w": 3.0}),
-        json!({"X": 120.0, "Y": 220.0, "Z": 320.0, "gx": 0.0, "gy": 2.0, "gz": 0.0, "w": 5.0}),
-        json!({"X": 130.0, "Y": 230.0, "Z": 330.0, "tx": 1.0, "ty": 0.0, "tz": 0.0, "w": 7.0}),
+        json!({"X": 110.0, "Y": 210.0, "Z": 310.0, "vx": 0.0, "vy": 0.0, "vz": 1.0, "w": 3.0}),
+        json!({"X": 120.0, "Y": 220.0, "Z": 320.0, "vx": 0.0, "vy": 2.0, "vz": 0.0, "vector_type": "gradient",
+            "w": 5.0}),
+        json!({"X": 130.0, "Y": 230.0, "Z": 330.0, "vx": 1.0, "vy": 0.0, "vz": 0.0, "vector_type": "tangent",
+            "w": 7.0}),
     ]
 }
 
@@ -442,11 +439,11 @@ fn rules_fdi_point_families_and_their_weights() {
 }
 
 #[test]
-fn rules_a_row_with_a_gradient_and_a_normal_takes_the_gradient() {
+fn rules_a_gradient_row_is_in_the_normal_table() {
     let fdi = job(
         json!({}),
         &[json!({"X": 1.0, "Y": 2.0, "Z": 3.0,
-            "gx": 0.0, "gy": 2.0, "gz": 0.0, "nx": 0.0, "ny": 0.0, "nz": 1.0})],
+            "vx": 0.0, "vy": 2.0, "vz": 0.0, "vector_type": "gradient"})],
     );
     assert_eq!(
         table(&fdi.data.normal, 7),
@@ -648,12 +645,13 @@ fn rules_short_vectors_are_excluded() {
     // The rule is `norm < 1e-14`.
     let lengths = [0.0, 1e-15, 0.999e-14, 1e-14, 1e-13, 1.0];
     let mut rows = vec![];
-    for family in ["g", "n", "t"] {
+    for family in ["gradient", "normal", "tangent"] {
         for length in lengths {
             let mut row = json!({"X": 100.0, "Y": 200.0, "Z": 300.0});
-            row[format!("{family}x")] = json!(0.0);
-            row[format!("{family}y")] = json!(0.0);
-            row[format!("{family}z")] = json!(length);
+            row["vx"] = json!(0.0);
+            row["vy"] = json!(0.0);
+            row["vz"] = json!(length);
+            row["vector_type"] = json!(family);
             rows.push(row);
         }
     }
@@ -700,7 +698,7 @@ fn rules_no_data_gives_an_error() {
         (
             "only excluded rows",
             vec![
-                json!({"X": 1.0, "Y": 2.0, "Z": 3.0, "nx": 0.0, "ny": 0.0, "nz": 0.0}),
+                json!({"X": 1.0, "Y": 2.0, "Z": 3.0, "vx": 0.0, "vy": 0.0, "vz": 0.0}),
                 json!({"Y": 2.0, "Z": 3.0, "val": 1.0}),
             ],
         ),
@@ -1344,7 +1342,7 @@ fn golden_p2_builds() {
             for z in [250.0, 750.0] {
                 rows.push(json!({"X": x, "Y": y, "Z": z, "val": z}));
             }
-            rows.push(json!({"X": x, "Y": y, "Z": 500.0, "nx": 0.0, "ny": 0.0, "nz": 1.0}));
+            rows.push(json!({"X": x, "Y": y, "Z": 500.0, "vx": 0.0, "vy": 0.0, "vz": 1.0}));
         }
     }
     let settings = json!({"interpolatortype": "P2", "nelements": 20, "buffer": 0.3});

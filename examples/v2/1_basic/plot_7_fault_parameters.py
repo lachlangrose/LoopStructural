@@ -37,8 +37,9 @@ data = pd.DataFrame(
         [100, 100, 50, 0, 0, 1, 0, "strati4"],
         [700, 100, 190, 1, 0, 0, np.nan, "fault"],
     ],
-    columns=["X", "Y", "Z", "nx", "ny", "nz", "val", "feature_name"],
+    columns=["X", "Y", "Z", "vx", "vy", "vz", "val", "feature_name"],
 )
+data["vector_type"] = "normal"
 
 # For the tests (spec 031 SC-001): case id -> built model.
 golden_models: dict[str, Model] = {}

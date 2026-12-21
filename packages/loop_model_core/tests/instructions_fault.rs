@@ -577,9 +577,9 @@ const COLUMNS: [&str; 9] = [
     "Y",
     "Z",
     "val",
-    "nx",
-    "ny",
-    "nz",
+    "vx",
+    "vy",
+    "vz",
     "coord",
     "feature_name",
 ];
