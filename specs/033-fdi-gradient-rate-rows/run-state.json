@@ -7,7 +7,13 @@
   "waves": [
     {
       "wave": 1,
-      "base": "6d651623f99e0bee09e53ebccde2a82d75d8c93d"
+      "base": "6d651623f99e0bee09e53ebccde2a82d75d8c93d",
+      "commit": "b9352c82",
+      "review": "pass"
+    },
+    {
+      "wave": 2,
+      "base": "b9352c82"
     }
   ],
   "runs": {
@@ -26,6 +32,12 @@
     "T003": [
       {
         "model": "haiku",
+        "result": "pass"
+      }
+    ],
+    "T004": [
+      {
+        "model": "sonnet",
         "result": "pass"
       }
     ]

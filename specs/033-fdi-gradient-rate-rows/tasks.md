@@ -84,7 +84,7 @@
 
 ## Phase 3: User stories 1 and 2 (FDI rate rows, one meaning on all supports)
 
-- [ ] T004 [US1] [M] Test: write `tests/gradient_rate.rs` with the spec 033 scenarios (plan D5).
+- [x] T004 [US1] [M] Test: write `tests/gradient_rate.rs` with the spec 033 scenarios (plan D5).
   - Files: `packages/loop_interpolation_core/tests/gradient_rate.rs`
   - Needs: T002
   - Wave: 2
