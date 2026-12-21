@@ -339,6 +339,9 @@ fn session_and_memory_estimate_include_the_rows() {
 }
 
 #[test]
+/// The support-constraint vectors are in world coordinates.
+/// The observation, the evaluation points and the gradients use local
+/// grid coordinates.
 fn frame_turns_the_vectors() {
     // Rotation of 30 degrees about z, and a translation.
     let (s, c) = 30.0_f64.to_radians().sin_cos();
@@ -354,7 +357,8 @@ fn frame_turns_the_vectors() {
     m.set_setting(setting::MAX_ITER, SettingValue::Int(100_000))
         .expect("max_iter");
     m.add_observation(Observation::Value {
-        points: frame.to_world([4.0; 3]).to_vec(),
+        // Observations use local coordinates.
+        points: vec![4.0; 3],
         values: vec![0.0],
         weights: vec![1.0],
     })
@@ -364,15 +368,21 @@ fn frame_turns_the_vectors() {
         .expect("the rate rows");
     m.solve().expect("a solve");
 
+    // The method returns local gradients at local points.
     let local = centres([0.0; 3], [CELLS; 3], [1.0; 3]);
-    let world: Vec<f64> = local
-        .chunks_exact(3)
-        .flat_map(|p| frame.to_world([p[0], p[1], p[2]]))
-        .collect();
-    let g = m.evaluate_gradient(&world).expect("gradients");
+    let g = m.evaluate_gradient(&local).expect("gradients");
+    // The local image of the world direction D.
+    let d_local = frame.vector_to_local(D);
     let err = g
+        .chunks_exact(3)
+        .map(|g| (dot(g, &d_local) - 2.0).abs())
+        .fold(0.0, f64::max);
+    // The untransformed D must give a different rate, so that a method
+    // which ignores the frame fails.
+    let gap = g
         .chunks_exact(3)
         .map(|g| (dot(g, &D) - 2.0).abs())
         .fold(0.0, f64::max);
+    assert!(gap > 1e-3, "the frame has no effect: {gap}");
     assert!(err < 1e-6, "rate error {err}");
 }

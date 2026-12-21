@@ -13,7 +13,13 @@
     },
     {
       "wave": 2,
-      "base": "b9352c82"
+      "base": "b9352c82",
+      "commit": "1b4f2f67",
+      "review": "pass (1 major downgraded to minor)"
+    },
+    {
+      "wave": 3,
+      "base": "1b4f2f67"
     }
   ],
   "runs": {
@@ -39,14 +45,28 @@
       {
         "model": "sonnet",
         "result": "pass"
+      },
+      {
+        "model": "sonnet",
+        "result": "pass (fix: frame test uses local evaluation points)"
+      }
+    ],
+    "T005": [
+      {
+        "model": "sonnet",
+        "result": "blocked: frame_turns_the_vectors (T004) used world points for evaluate_gradient"
       }
     ]
   },
   "findings": {
-    "found": 0,
+    "found": 3,
     "rejected": 0,
     "dropped": 0,
     "fixed": 0,
-    "open_minor": []
+    "open_minor": [
+      "T004 gradient_rate.rs caller_vectors_do_not_change cannot fail: the &self signature already guarantees FR-006 (review said major; downgraded, the test has the plan D5 design)",
+      "T004 gradient_rate.rs Held and Constant have the same body",
+      "T004 gradient_rate.rs NanAt assumes the 8x8x8 unit-step grid"
+    ]
   }
 }

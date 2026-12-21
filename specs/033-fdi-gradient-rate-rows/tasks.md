@@ -110,7 +110,7 @@
     `frame_turns_the_vectors`. Constraint:
     `SupportConstraint::GradientNorm { vectors: Arc<dyn VectorEvaluator>, weight: 1.0 }`.
 
-- [ ] T005 [US1] [M] Add `GradientNorm` to the FDI method at the cell centres (plan D3).
+- [x] T005 [US1] [M] Add `GradientNorm` to the FDI method at the cell centres (plan D3).
   - Files: `packages/loop_interpolation_core/src/fdi_method.rs`, `packages/loop_interpolation_core/tests/fdi_method.rs`
   - Needs: T004
   - Wave: 3

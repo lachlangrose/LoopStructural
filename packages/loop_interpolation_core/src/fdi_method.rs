@@ -111,6 +111,7 @@ impl FdiMethod {
             support_constraints: vec![
                 SupportConstraintKind::FixedValues,
                 SupportConstraintKind::GradientOrthogonal,
+                SupportConstraintKind::GradientNorm,
                 SupportConstraintKind::DirectionalRegularisation,
             ],
             settings: vec![
@@ -175,6 +176,27 @@ impl FdiMethod {
             let w = self.frame.map_or(l, |f| f.to_world(l));
             local.extend_from_slice(&l);
             world.extend_from_slice(&w);
+        }
+        (local, world)
+    }
+
+    /// Return the local and the world coordinates of all cell centres, x index fastest.
+    fn cell_centre_points(&self) -> (Vec<f64>, Vec<f64>) {
+        let g = &self.grid;
+        let n: [usize; 3] = std::array::from_fn(|a| g.nsteps[a].saturating_sub(1));
+        let mut local = Vec::with_capacity(3 * n[0] * n[1] * n[2]);
+        let mut world = Vec::with_capacity(3 * n[0] * n[1] * n[2]);
+        for k in 0..n[2] {
+            for j in 0..n[1] {
+                for i in 0..n[0] {
+                    let l: [f64; 3] = std::array::from_fn(|a| {
+                        g.origin[a] + ([i, j, k][a] as f64 + 0.5) * g.step_vector[a]
+                    });
+                    let w = self.frame.map_or(l, |f| f.to_world(l));
+                    local.extend_from_slice(&l);
+                    world.extend_from_slice(&w);
+                }
+            }
         }
         (local, world)
     }
@@ -275,10 +297,36 @@ impl FdiMethod {
                 p.add_directional_regularisation(&d, *weight)?;
                 Ok(("directional_regularisation", dropped))
             }
-            SupportConstraint::GradientNorm { .. } => Err(CoreError::UnsupportedConstraint {
-                kind: support_kind_name(SupportConstraintKind::GradientNorm).to_string(),
-                method: METHOD.to_string(),
-            }),
+            SupportConstraint::GradientNorm { vectors, weight } => {
+                let (local, world) = self.cell_centre_points();
+                let t = vectors.try_vectors(&world)?;
+                // A vector that is not finite or has no length gives NaN: it is dropped.
+                let norms: Vec<f64> = t
+                    .chunks(3)
+                    .map(|g| {
+                        let n = g.iter().map(|x| x * x).sum::<f64>().sqrt();
+                        if n.is_finite() && n != 0.0 {
+                            n
+                        } else {
+                            f64::NAN
+                        }
+                    })
+                    .collect();
+                let (kept, dropped) = finite_locations(&norms);
+                let mut points = Vec::with_capacity(3 * kept.len());
+                let mut v = Vec::with_capacity(3 * kept.len());
+                for &i in &kept {
+                    points.extend_from_slice(&local[3 * i..3 * i + 3]);
+                    // A rigid transform keeps the length, so the rate does not change.
+                    let u: [f64; 3] = std::array::from_fn(|a| t[3 * i + a]);
+                    let u = self.frame.map_or(u, |f| f.vector_to_local(u));
+                    v.extend_from_slice(&u);
+                }
+                if !kept.is_empty() {
+                    p.add_gradient_rate(&points, &v, &vec![*weight; kept.len()])?;
+                }
+                Ok(("gradient_norm", dropped))
+            }
         }
     }
 
