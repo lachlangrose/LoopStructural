@@ -159,4 +159,41 @@ Result: pass.
 
 - Computer: lachlan-pgn
 - Threads: 20 logical CPUs (`nproc`); RAYON_NUM_THREADS not set
-- Commit: 3ade4408
+- Commit: 3ade4408 (the test was then committed in 54444142; the code under test is the same)
+
+## Final
+
+Commit: 54444142 (code of all tasks). Date: 2026-12-21. rustc 1.95.0.
+Commands ran in each package folder, one at a time.
+`cargo test --release --no-fail-fast` gives the results of all binaries.
+
+| Package | Tests: passed / failed / ignored | Base | `cargo fmt --check` | `cargo clippy --all-targets -- -D warnings` |
+| --- | --- | --- | --- | --- |
+| `loop_interpolation_core` | 316 / 0 / 15 | 307 / 0 / 14 | pass | fail: base error only (`src/session.rs:16`, `large_enum_variant`) |
+| `loop_common_core` | 88 / 0 / 0 | not recorded (doc change only) | pass | pass |
+| `loop_model_core` | 1431 / 3 / 24 | 1431 / 3 / 24 | fail: base diffs only (`src/api.rs:65`, `src/api.rs:103`, `src/model/build.rs:1218`) | fail: base error only (stops at `loop_interpolation_core` `src/session.rs:16`) |
+
+- `loop_interpolation_core`: 9 new tests pass (8 in `tests/gradient_rate.rs`,
+  1 unit test `gradient_rate_sets_the_derivative`). The new ignored test is
+  `fdi_rate_rows_time`. `tests/fdi_method.rs` still has 5 tests (one renamed).
+- `loop_model_core`: the same 3 tests fail as on the base:
+  `golden_splay_fault::splay_ids_and_displacements_are_the_reference`,
+  `golden_surfaces::sc004::an_fault_splay`,
+  `golden_surfaces::sc002::ex_advanced_1_map_with_faults`.
+- With only `-A clippy::large_enum_variant` on the command line (a check, no
+  code change), `cargo clippy --all-targets -- -D warnings` in
+  `loop_interpolation_core` gives no warning. Thus spec 033 adds no lint
+  failure.
+
+Result: no new failure against the base (SC-005).
+
+### Success criteria
+
+| SC | Test | Result |
+| --- | --- | --- |
+| SC-001 | `gradient_rate::fdi_rate_equals_vector_length` | pass |
+| SC-002 | `gradient_rate::all_supports_give_the_same_rate` | pass |
+| SC-003 | `gradient_rate::rate_does_not_change_with_the_length_unit` | pass |
+| SC-004 | `gradient_rate::concentric_fold_rate_is_constant` | pass |
+| SC-005 | full `cargo test --release` of the three packages (table above) | pass: no new failure |
+| SC-006 | `gradient_rate::fdi_rate_rows_time` (ignored; section SC-006) | pass: ratio 0.013, limit 0.2 |

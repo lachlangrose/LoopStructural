@@ -150,7 +150,7 @@
     time 1 ≤ 0.2 × time 2. Print both. Record them in `verification.md` with
     the computer name and the thread count.
 
-- [ ] T007 [Finish] [M] Full checks and SC-005 record.
+- [x] T007 [Finish] [M] Full checks and SC-005 record.
   - Files: `specs/033-fdi-gradient-rate-rows/verification.md`
   - Needs: T003, T006
   - Wave: 5
