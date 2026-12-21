@@ -13644,7 +13644,7 @@
         "unit_boundaries": 16
       },
       "point_count": 166,
-      "sha256": "c5c1b3e8410dfd8417f51fafb998f32a1b0f0d43db596109f5d4882671e97095",
+      "sha256": "002623aa19aa63ea77e00c5e62c3bfb4fdcc4a2e3554317ed56f5ceffb8e15b6",
       "summary": {
         "feature::__group_0_unconformity_inverse::gradient": {
           "dtype": "float64",
@@ -14276,7 +14276,7 @@
         "unit_boundaries": 0
       },
       "point_count": 190,
-      "sha256": "62086f0391e0a4f8f773263277e3af30663f8a5252d1542660b9f601bf5fa4aa",
+      "sha256": "0817b6f3d907a996db7a963083e6e8bc802827b1ec891ca9f92b501ac9fe3681",
       "summary": {
         "feature::12647::gradient": {
           "dtype": "float64",
@@ -14973,8 +14973,8 @@
         "surface::Group_0@0::area": {
           "dtype": "float64",
           "finite_count": 1,
-          "finite_max": 388342053.41525114,
-          "finite_min": 388342053.41525114,
+          "finite_max": 388235879.88775516,
+          "finite_min": 388235879.88775516,
           "nan_count": 0,
           "neginf_count": 0,
           "posinf_count": 0,
@@ -14982,7 +14982,7 @@
             1
           ],
           "values": [
-            388342053.41525114
+            388235879.88775516
           ]
         },
         "surface::Group_0@0::bounds": {
@@ -15079,7 +15079,7 @@
         "unit_boundaries": 16
       },
       "point_count": 166,
-      "sha256": "b6d81bfa3893006c64a1b27ea0f6749974d18a1f5a63825f689f757048e83501",
+      "sha256": "7068ea82f8feb174a4b34ca9ab6301481c4e4f2a2974044f24f48cb145221194",
       "summary": {
         "feature::__group_0_unconformity::gradient": {
           "dtype": "float64",
@@ -15235,7 +15235,7 @@
           "dtype": "float64",
           "finite_count": 141,
           "finite_max": 3.8870277789055354,
-          "finite_min": -0.12462327769366865,
+          "finite_min": -0.08743392717175702,
           "nan_count": 357,
           "neginf_count": 0,
           "posinf_count": 0,
@@ -15707,7 +15707,7 @@
       "fields.json": "068af2ee58191a8185bac77500ed2daa6fa9629acd7f7738bffb7232a56c0aba",
       "fields.npz": "eed390ddd5d93e6638b1dc7ec14230df63c6572b878cc4c20ca8d3e872b07968",
       "plugin_model.py": "35e979162daa7d05d89d2c6df6a99e01f4f56b466eefa19817310e38553ed3a2",
-      "qgis_check.npz": "609cb32514c779c0972b033e8b09f54208512c23a4cd39f838fa12824327a171",
+      "qgis_check.npz": "5f128313ac896f565f98903fc0141398a234f27ad53591ad358097b475e75edc",
       "recipe.json": "82cda6ed81a420f876c2ff5b4c173b140739047c09b6bf3cff35d401c088a501"
     },
     "prerequisite_fix_revision": "e9b72293de32344b7fe486bb24338c4efcd37cc8",
@@ -15734,8 +15734,8 @@
         "plugin",
         "stopped_fault"
       ],
-      "parent_revision": "adc83193e927b9d16dc3388c1af8fc7170c31ffa",
-      "reason": "fault slip stepped cell by cell (Heun) instead of fixed-step Euler"
+      "parent_revision": "5f6a5ad9cf275ba72f882a252f32211d4db4c06e",
+      "reason": "fault slip stepped cell by cell (Heun), stopping where a step leaves the mask, instead of fixed-step Euler"
     },
     "reference_updates": [
       {
@@ -15976,7 +15976,7 @@
       "LoopStructural/modelling/features/fault/__init__.py": "da02865677170cd7ce864226c6bffc066eb61f5f1508dfe491d5f72ae8a5b4e4",
       "LoopStructural/modelling/features/fault/_fault_function.py": "b2586f1b896ff30b17fbad2c368139252a69a9daa88e7a60afbdc68b26dd53aa",
       "LoopStructural/modelling/features/fault/_fault_function_feature.py": "d9b15977731d89648d8a0298251ae5c38f47790532cfb26a5fc73ce25d046442",
-      "LoopStructural/modelling/features/fault/_fault_segment.py": "c170e8501a3edd79831f9c19ded275ce50708628e151794231daea8480da43d4",
+      "LoopStructural/modelling/features/fault/_fault_segment.py": "4639db91f803ec70129b2e1c05b0c0b40cedb6e71a05390921b07fc0f18d8230",
       "LoopStructural/modelling/features/fold/__init__.py": "ed2484f521b57a6ab135cc7d52dd51fce32f4e4b2396a2706eee7c7c37ddd6b8",
       "LoopStructural/modelling/features/fold/_fold.py": "6d85eedc984eb7e9008c4c2c11f7e2fb65471713c86bb0edbe56cf15a8b7f04d",
       "LoopStructural/modelling/features/fold/_fold_rotation_angle_feature.py": "b008631d108af782cf63e1b50216ab435eb5159e00382b55c0ae65920f91527c",

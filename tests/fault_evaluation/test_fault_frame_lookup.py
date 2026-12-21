@@ -261,6 +261,18 @@ def test_restoration_matches_fine_legacy_path(steps, reverse, use_precomputed_gx
     np.testing.assert_array_equal(actual[~moved], points[~moved])
 
 
+def test_cell_path_stops_where_the_path_leaves_the_mask():
+    """A path that leaves the domain mask stops on its boundary, as the converged Euler path.
+
+    One forward path of onlap_domain leaves the mask. A plain Heun step stopped 1.3 m
+    from the converged path there; the Euler error at FINE_STEPS is about 0.03.
+    """
+    model, fault = _build("onlap_domain", "fault_0")
+    points = _points(model)
+    expected = _fine_restore(fault, points)
+    _assert_close(fault.apply_to_points(points), expected, atol=0.1)
+
+
 def test_restoration_without_displacement_keeps_points():
     """A fault with zero displacement gives an empty mask and no change."""
     model, fault = _build()
@@ -463,11 +475,12 @@ def test_fallback_restoration_equals_legacy_with_legacy_lookup_count(
     if fallback_name in CELL_PATH_CASES:
         # The shared region gives the fast path, so the points move cell by cell and
         # differ from the 10 Euler steps; the onlap_domain golden freezes their values.
+        # Its lookups follow the cells and the mask stops, not the steps: no count check.
         assert fault._shared_frame_members() is not None
         np.testing.assert_array_equal(np.isnan(actual), np.isnan(expected))
     else:
         _assert_close(actual, expected)
-    _assert_lookup_count(fallback_name, lookups.count, legacy_count)
+        _assert_lookup_count(fallback_name, lookups.count, legacy_count)
     # The lookups must be real: the frame is evaluated for a child fault too.
     assert legacy_count > 0
 

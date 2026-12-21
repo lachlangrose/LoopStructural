@@ -19,6 +19,11 @@ logger = getLogger(__name__)
 
 # Switch for tests: false gives the old calls, one restoration for each member.
 _SHARE_CUT_FRAME_RESTORATION = True
+# Bisections that find where a cell step leaves the mask: 2**-30 of the step length.
+BOUNDARY_BISECTIONS = 30
+# |D| next to the boundary, as a fraction of |D| at the step start, below which D
+# tapers to 0 instead of a jump to 0.
+BOUNDARY_TAPER = 1e-3
 
 
 
@@ -933,6 +938,30 @@ class FaultSegment(StructuralFrame):
             k1 = u * d[:, None]
             trial = local + k1 * dt[:, None]
             d1 = displacement(np.asarray(interpolator._reproject_points(trial)))
+            # The step leaves the mask or the frame, where the slip stops. A Heun step
+            # would stop up to half a cell away. Where the profile tapers to 0 the path
+            # slows and does not reach it: keep the Heun step. Find where on the first
+            # stage by bisection, and tell a jump from a taper by D next to it.
+            ends = np.nonzero((d1 == 0) | np.isnan(d1))[0]
+            if len(ends):
+                a, b, da = np.zeros(len(ends)), dt[ends], d[ends]
+                start, k = local[ends], k1[ends]
+                for _ in range(BOUNDARY_BISECTIONS):
+                    m = 0.5 * (a + b)
+                    dm = displacement(np.asarray(interpolator._reproject_points(start + k * m[:, None])))
+                    out = (dm == 0) | np.isnan(dm)
+                    a, b, da = np.where(out, a, m), np.where(out, m, b), np.where(out, da, dm)
+                jump = np.abs(da) > BOUNDARY_TAPER * np.abs(d[ends])
+                stop = np.zeros(len(active), bool)
+                stop[ends[jump]] = True
+                p[active[stop]] = np.asarray(
+                    interpolator._reproject_points(start[jump] + k[jump] * b[jump, None])
+                )
+                t[active[stop]] = 0.0
+                keep = ~stop
+                active, d, local, cell, u, motion, dt, k1, trial, d1 = (
+                    x[keep] for x in (active, d, local, cell, u, motion, dt, k1, trial, d1)
+                )
             g1 = cell_gradient(cell, trial)
             norm1 = np.linalg.norm(g1, axis=1)
             u1 = np.where(norm1[:, None] > 0, g1 / np.where(norm1 > 0, norm1, 1.0)[:, None], u)
