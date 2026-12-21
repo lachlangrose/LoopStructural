@@ -386,3 +386,44 @@ fn frame_turns_the_vectors() {
     assert!(gap > 1e-3, "the frame has no effect: {gap}");
     assert!(err < 1e-6, "rate error {err}");
 }
+
+#[test]
+#[ignore = "timing test; run in release mode"]
+/// SC-006: the rate rows cost at most 0.2 of the solve time.
+/// Time 1 is only `Problem::add_gradient_rate`; the caller's evaluator
+/// owns the cost of the vectors. Time 2 is only `FdiMethod::solve`
+/// with the default solver settings.
+fn fdi_rate_rows_time() {
+    use std::time::Instant;
+    let n = 57;
+    let cells = [n - 1; 3];
+    let points = centres([0.0; 3], cells, [1.0; 3]);
+    let count = points.len() / 3;
+    let vectors = [1.0, 0.0, 0.0].repeat(count);
+    let weights = vec![1.0; count];
+
+    let mut p = Problem::new([0.0; 3], [n; 3], [1.0; 3]).expect("a problem");
+    p.add_value(&[28.0; 3], &[0.0], &[1.0]).expect("a value");
+    let start = Instant::now();
+    p.add_gradient_rate(&points, &vectors, &weights)
+        .expect("rate rows");
+    let rows = start.elapsed();
+
+    let grid = StructuredGrid3D::new([0.0; 3], [n; 3], [1.0; 3]);
+    let mut m = FdiMethod::new(grid, None).expect("an FDI method");
+    m.add_observation(Observation::Value {
+        points: vec![28.0; 3],
+        values: vec![0.0],
+        weights: vec![1.0],
+    })
+    .expect("a value");
+    m.add_support_constraint(rate_constraint(Arc::new(Constant([1.0, 0.0, 0.0]))))
+        .expect("the rate rows");
+    let start = Instant::now();
+    m.solve().expect("a solve");
+    let solve = start.elapsed();
+
+    println!("rate rows: {rows:?}, solve: {solve:?}");
+    println!("ratio: {:.4}", rows.as_secs_f64() / solve.as_secs_f64());
+    assert!(rows.as_secs_f64() <= 0.2 * solve.as_secs_f64());
+}

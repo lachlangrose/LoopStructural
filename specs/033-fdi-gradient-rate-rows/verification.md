@@ -140,3 +140,23 @@ Run on commit 6d651623 in a temporary detached worktree (rustc 1.95.0).
 | `loop_model_core` | fail: `src/api.rs:65`, `src/api.rs:103` (order of `use std::borrow::Cow`), `src/model/build.rs:1218` (line break) | fail: stops at the `loop_interpolation_core` error above |
 
 These failures are on the base. Spec 033 does not change these files.
+
+## SC-006
+
+Command, in `packages/loop_interpolation_core`:
+`cargo test --release --test gradient_rate -- --ignored fdi_rate_rows_time --nocapture`
+
+Grid 57x57x57 nodes, step 1, `Constant([1, 0, 0])`, 56^3 cell centres.
+The solve uses the default solver settings of the method.
+
+| Measure | Time |
+| --- | --- |
+| Time 1: `Problem::add_gradient_rate` (all cell centres) | 19.4854 ms |
+| Time 2: `FdiMethod::solve` (GradientNorm and one value row) | 1.4515868 s |
+| Ratio (time 1 / time 2) | 0.0134 (limit 0.2) |
+
+Result: pass.
+
+- Computer: lachlan-pgn
+- Threads: 20 logical CPUs (`nproc`); RAYON_NUM_THREADS not set
+- Commit: 3ade4408

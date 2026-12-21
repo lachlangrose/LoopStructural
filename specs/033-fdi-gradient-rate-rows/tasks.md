@@ -136,7 +136,7 @@
 
 ## Phase 4: Finish
 
-- [ ] T006 [Finish] [M] Timing test of the FDI rate rows (SC-006, plan D6).
+- [x] T006 [Finish] [M] Timing test of the FDI rate rows (SC-006, plan D6).
   - Files: `packages/loop_interpolation_core/tests/gradient_rate.rs`, `specs/033-fdi-gradient-rate-rows/verification.md`
   - Needs: T001, T005
   - Wave: 4
