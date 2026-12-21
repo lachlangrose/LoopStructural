@@ -301,7 +301,7 @@ mod tests {
         SupportField::Grid(GridField {
             grid,
             frame: None,
-            values,
+            data: values.into(),
         })
     }
 

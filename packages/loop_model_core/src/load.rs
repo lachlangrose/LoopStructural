@@ -259,7 +259,7 @@ fn grid_field(f: &SolvedField, frame: Option<RigidTransform>) -> Option<GridFiel
     Some(GridField {
         grid: StructuredGrid3D::new(grid.origin, grid.nsteps, grid.step_vector),
         frame,
-        values: f.values.clone(),
+        data: f.values.clone().into(),
     })
 }
 
@@ -563,7 +563,7 @@ fn member_fields(
     let c = match field(2) {
         None => match &a {
             SupportField::Grid(g) => SupportField::Grid(GridField {
-                values: vec![0.0; g.values.len()],
+                data: vec![0.0; g.data.len()].into(),
                 ..g.clone()
             }),
             SupportField::Tetra(t) => SupportField::Tetra(TetraField {
@@ -1273,7 +1273,7 @@ model:
         let SupportField::Grid(c) = &fault.frame[2] else {
             panic!("a grid field")
         };
-        assert!((c.values[0] - 1.0).abs() < 1e-12);
+        assert!((c.data.get(0) - 1.0).abs() < 1e-12);
         assert_eq!(fault.displacement, 2.0);
         assert_eq!(fault.steps, 10);
         let a = loaded.model.features[1].as_ref().expect("a");
@@ -1287,7 +1287,7 @@ model:
         let SupportField::Grid(c) = &fault.frame[2] else {
             panic!("a grid field")
         };
-        assert_eq!(c.values, vec![0.0; 27]);
+        assert_eq!(c.data.to_f64(), vec![0.0; 27]);
         assert!(loaded.indices.contains_key("f"));
     }
 

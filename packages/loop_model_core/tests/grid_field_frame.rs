@@ -177,7 +177,7 @@ fn new_field(frame: Option<RigidTransform>) -> GridField {
     GridField {
         grid: StructuredGrid3D::new(ORIGIN, NSTEPS, STEP),
         frame,
-        values: node_values(),
+        data: node_values().into(),
     }
 }
 

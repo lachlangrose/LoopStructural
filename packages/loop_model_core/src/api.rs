@@ -65,6 +65,7 @@ mod engine {
     mod surfaces;
 
     use super::{FeatureCallback, JobSource, LoadOptions, UpdateReport};
+    use std::borrow::Cow;
     use crate::data::PreparedData;
     use crate::definition::{BoundaryValues, Definition};
     use crate::edit::Edit;
@@ -321,7 +322,7 @@ mod engine {
             SupportField::Grid(f) => {
                 let g = &f.grid;
                 let support = FieldSupport::Grid(grid(g.origin, g.step_vector, g.nsteps));
-                (support, &f.values)
+                (support, f.data.as_f64())
             }
             SupportField::Tetra(f) => {
                 let support = match (f.support.order(), f.search.as_ref()) {
@@ -346,13 +347,13 @@ mod engine {
                         });
                     }
                 };
-                (support, &f.values)
+                (support, Cow::Borrowed(&f.values[..]))
             }
         };
         Ok(SolvedField {
             name: name.to_string(),
             support,
-            values: values.clone(),
+            values: values.into_owned(),
         })
     }
 
@@ -2119,7 +2120,7 @@ mod engine {
                     if self.definition.history().domains.contains_key(name) {
                         let values = model.features[slot]
                             .as_ref()
-                            .map_or(&[][..], |f| f.field.node_values());
+                            .map_or(Cow::Borrowed(&[][..]), |f| f.field.node_values());
                         let crosses =
                             values.iter().any(|&v| v > 0.0) && values.iter().any(|&v| v < 0.0);
                         if !crosses {

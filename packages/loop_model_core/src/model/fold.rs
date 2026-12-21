@@ -354,13 +354,13 @@ mod tests {
     fn feature(f: impl Fn([f64; 3]) -> f64) -> Option<Arc<Feature>> {
         let values = (0..N * N * N)
             .map(|i| f([i % N, i / N % N, i / N / N].map(|k| k as f64 - 5.0)))
-            .collect();
+            .collect::<Vec<f64>>();
         Some(Arc::new(Feature {
             name: "frame".into(),
             field: SupportField::Grid(GridField {
                 grid: StructuredGrid3D::new([-5.0; 3], [N; 3], [1.0; 3]),
                 frame: Some(frame()),
-                values,
+                data: values.into(),
             }),
             order: vec![],
             regions: vec![],

@@ -412,10 +412,7 @@ impl SolveSession {
             Inner::F64(st) => FieldData::F64(copy_vec(st.x())?),
             Inner::F32(st) => FieldData::F32(copy_vec(st.x())?),
         };
-        let field = Field {
-            grid: self.problem.interpolator().grid,
-            data,
-        };
+        let field = Field::new(self.problem.interpolator().grid, data);
         Ok((field, self.report(self.done == Some(true))))
     }
 
@@ -430,7 +427,7 @@ impl SolveSession {
             Inner::F64(st) => FieldData::F64(st.into_x()),
             Inner::F32(st) => FieldData::F32(st.into_x()),
         };
-        Ok((Field { grid, data }, report))
+        Ok((Field::new(grid, data), report))
     }
 }
 

@@ -9,6 +9,7 @@ use loop_model_core::fault::profile::{Profile, Profile1};
 use loop_model_core::fault::{
     BlockSettings, Extension, Fault, FaultChain, GridField, Region, Side,
 };
+use loop_model_core::mesh::field::FieldEval;
 
 const N: usize = 11;
 
@@ -25,7 +26,7 @@ fn grid(f: impl Fn(f64, f64, f64) -> f64) -> GridField {
     GridField {
         grid: StructuredGrid3D::new([-5.0; 3], [N; 3], [1.0; 3]),
         frame: None,
-        values,
+        data: values.into(),
     }
 }
 
@@ -72,6 +73,40 @@ fn constant_displacement_shifts_along_slip() {
     let s = [Side::Free];
     let r = c.restore(&[0], [1.0, 0.5, 0.25], false, &s, &[false]);
     assert!(close(r, [1.0, 1.2, 0.25], 1e-12), "{r:?}");
+}
+
+/// A planar fault with a constant profile and an oblique slip direction that crosses
+/// many cell faces: the restored point is p + D u, the forward point is p - D u.
+#[test]
+fn planar_constant_profile_is_exact() {
+    let mut f = fault(-4.0, Profile1::Ones, 2.5, 10);
+    f.frame[1] = grid(|_, y, z| 0.6 * y + 0.8 * z).into();
+    let c = chain(vec![f]);
+    let s = [Side::Free];
+    let p = [1.0, -2.3, -1.7];
+    let r = c.restore(&[0], p, false, &s, &[false]);
+    assert!(close(r, [1.0, -2.3 + 1.5, -1.7 + 2.0], 1e-12), "{r:?}");
+    let r = c.restore(&[0], p, true, &s, &[false]);
+    assert!(close(r, [1.0, -2.3 - 1.5, -1.7 - 2.0], 1e-12), "{r:?}");
+}
+
+/// Two points 1e-3 either side of a face of the gy grid, in the slip direction, go to
+/// near places. The slip direction of gy = y + 0.6 x y^2 jumps at each y face
+/// (the fixed Euler steps give a gap of 2.2e-2 here).
+#[test]
+fn restore_is_continuous_across_a_cell_face() {
+    let mut f = fault(-4.0, Profile1::Ones, 3.0, 10);
+    f.frame[1] = grid(|x, y, _| y + 0.6 * x * y * y).into();
+    let c = chain(vec![f]);
+    let s = [Side::Free];
+    let face = [1.3, 1.0, 0.4];
+    let g = c.faults[0].frame[1].gradient(face);
+    let n = (g[0] * g[0] + g[1] * g[1] + g[2] * g[2]).sqrt();
+    let at = |e: f64| std::array::from_fn(|a| face[a] + e * g[a] / n);
+    let a = c.restore(&[0], at(-1e-3), false, &s, &[false]);
+    let b = c.restore(&[0], at(1e-3), false, &s, &[false]);
+    let gap = (0..3).map(|i| (a[i] - b[i]).powi(2)).sum::<f64>().sqrt();
+    assert!(gap < 1e-2, "{gap}");
 }
 
 #[test]
