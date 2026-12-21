@@ -183,7 +183,7 @@
     not committed, and record the dot. Say if the anisotropy failure has the same
     cause as the slow solve (plan OP5).
 
-- [ ] T009 [US2] [M] Write the gate report and stop for the maintainer (FR-005).
+- [x] T009 [US2] [M] Write the gate report and stop for the maintainer (FR-005).
   - Files: `specs/030-p2-frame-solve-speed/verification.md`
   - Needs: T005, T008
   - Wave: 5
@@ -201,7 +201,7 @@
 
 ## Phase 4: User story 2, the chosen fix
 
-- [ ] T010 [P] [US2] [M] Rust preconditioner for P2 solves (plan D4, Rust part).
+- [~] T010 [P] [US2] [M] Rust preconditioner for P2 solves (plan D4, Rust part).
   - Files: `packages/loop_interpolation_core/src/sparse.rs`, `packages/loop_interpolation_core/src/sparse/assembled.rs`, `packages/loop_interpolation_core/src/mesh_method/method.rs`
   - Needs: T003, T009
   - Wave: 6
@@ -220,7 +220,7 @@
     is the literal in `test_preconditioner.py`). Only the kinds that the maintainer
     chose ("Answers").
 
-- [ ] T011 [P] [US2] [M] Python P2 solve uses the chosen preconditioner (plan D4, FR-007).
+- [~] T011 [P] [US2] [M] Python P2 solve uses the chosen preconditioner (plan D4, FR-007).
   - Files: `packages/loop_interpolation/src/loop_interpolation/_solver_strategy.py`
   - Needs: T003, T009
   - Wave: 6
@@ -233,7 +233,7 @@
     `M=ic0_operator(N)` to `scipy.sparse.linalg.cg`, `N = A.T @ A`. The column scaling
     stays (SSOR and IC(0) do not change under `S N S`). Other interpolators keep no `M`.
 
-- [ ] T012 [P] [US2] [M] P2 system change in both engines (plan D5, FR-006, FR-007).
+- [~] T012 [P] [US2] [M] P2 system change in both engines (plan D5, FR-006, FR-007).
   - Files: `packages/loop_interpolation/src/loop_interpolation/_p2interpolator.py`, `packages/loop_interpolation_core/src/mesh_method/rows.rs`, `packages/loop_interpolation_core/src/mesh_method/regularise.rs`
   - Needs: T009
   - Wave: 6
@@ -248,7 +248,7 @@
 
 ## Phase 5: User story 2 and 3, references and checks
 
-- [ ] T013 [US2] [M] Make the references again and pass the frame tests (FR-008 to FR-011, SC-003 to SC-006).
+- [~] T013 [US2] [M] Make the references again and pass the frame tests (FR-008 to FR-011, SC-003 to SC-006).
   - Files: `tests/native/data/`, `packages/loop_model_core/tests/data/mesh_faults/`, `fixtures/mesh/`, `packages/loop_interpolation/tests/golden/golden_files/`, `specs/030-p2-frame-solve-speed/verification.md`
   - Needs: T004, T010, T011, T012
   - Wave: 7
@@ -266,19 +266,20 @@
 
 - [ ] T014 [Finish] [M] Time the 4 P2 frames (SC-002).
   - Files: `specs/030-p2-frame-solve-speed/measurements.md`
-  - Needs: T013
-  - Wave: 8
-  - Done when: `measurements.md` has, for the 4 cases, the median of 3 runs of the sum
-    of the 3 coordinates, each 120 s or less (or the miss, with the value).
+  - Needs: T009
+  - Wave: 6
+  - Done when: `measurements.md` has, for the 4 cases, the sum of the 3 coordinates
+    before (spec 029 head, 7fd53bb6) and after (final code commit), with the miss of
+    120 s, if any, and the value.
   - Context: `packages/loop_model_core/examples/fault_frame_times.rs RECIPE.yaml P2`,
-    release, 1 thread, Apple M2 Pro. Run in the background, with no other build or test
+    release, 1 thread, the build machine (plan.md A4; a record only, no fix is built). Run in the background, with no other build or test
     on the machine. If a run takes more than 60 s, run it 1 time and say so. Do not time
     Python. Record machine, commit and date.
 
 - [ ] T015 [Finish] [M] Record the ROADMAP decision and run the final checks (FR-013, SC-004, SC-005).
   - Files: `ROADMAP.md`, `specs/030-p2-frame-solve-speed/verification.md`
-  - Needs: T001, T002, T003, T004, T005, T006, T007, T008, T009, T010, T011, T012, T013, T014
-  - Wave: 9
+  - Needs: T001, T002, T003, T004, T005, T006, T007, T008, T009, T014
+  - Wave: 7
   - Done when: `ROADMAP.md` has the section "P2 solve speed (spec 030)" and a stage line;
     `update_mesh_fault`, `update_faulted_fault`, `update_abutting_fault` and `pytest`
     have no new failure against `baseline.md`; `verification.md` has the SC table.
@@ -296,14 +297,14 @@
 | 3 | T006, T007 | 0 | 2 |
 | 4 | T008 | 0 | 1 |
 | 5 | T009 | 0 | 1 |
-| 6 | T010, T011, T012 | 0 | 3 |
-| 7 | T013 | 0 | 1 |
-| 8 | T014 | 0 | 1 |
-| 9 | T015 | 0 | 1 |
+| 6 | T014 | 0 | 1 |
+| 7 | T015 | 0 | 1 |
 
 ## Critical path
 
-T001 -> T002 -> T006 -> T008 -> T009 -> T010 -> T013 -> T014 -> T015
+T001 -> T002 -> T006 -> T008 -> T009 -> T014 -> T015
+
+T010 to T013 are removed by the gate decision (plan.md A4).
 
 ## Dependencies
 

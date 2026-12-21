@@ -78,6 +78,20 @@ the answers to OP3, OP4 and OP5.
   - `steep_boundary`: steepness rows also on the boundary elements (today only
     on the inner elements).
   Both alone and with IC(0), on the 2 study cases. OP3 waits for these results.
+- **A4. Gate decision (2026-12-21).** After the A3 results the maintainer
+  chose to keep P2 as it is and to make it a non-default option:
+  - OP3: no fix. The P2 system, its weights and its preconditioner do not
+    change. T010 to T013 are removed. The assembled P2 normal matrix of T005
+    stays: it changes no result and cuts the time of one iteration by 3.1x.
+  - OP4: no iteration limit for P2. `check_frame` prints the P2 sum but does
+    not fail on it. The PLI guard (SC-007) stays.
+  - OP5: US3 (trace anisotropy) is not in this spec. The test stays
+    `#[ignore]`.
+  - P2 is already not a default (Python `GeologicalModel` uses FDI, folds use
+    DFI, the Rust recipe path uses P2 only when a recipe asks for it). The
+    user guide gets a note: P2 is opt-in and not for fields with sparse data.
+  - Version effect: none. No result and no API changes.
+  - SC-002 timing: on the build machine (i7-12700H), as a record only.
 - **A2. `ilu_bound` (plan D2, OP2).** Not run. On PLI c2 it did not finish in
   1 h. It was a study-only upper bound and never a shipped option.
 
