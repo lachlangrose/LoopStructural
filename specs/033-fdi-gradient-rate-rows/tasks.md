@@ -29,7 +29,7 @@
 
 ## Phase 1: Setup
 
-- [ ] T001 [Setup] [P] [S] Record the base test results of the two crates in `verification.md`.
+- [x] T001 [Setup] [P] [S] Record the base test results of the two crates in `verification.md`.
   - Files: `specs/033-fdi-gradient-rate-rows/verification.md`
   - Needs: none
   - Wave: 1
@@ -43,7 +43,7 @@
 
 ## Phase 2: Foundation
 
-- [ ] T002 [Found] [P] [M] Add the gradient rate row to the FDI interpolator and to `Problem` (plan D1, D2).
+- [x] T002 [Found] [P] [M] Add the gradient rate row to the FDI interpolator and to `Problem` (plan D1, D2).
   - Files: `packages/loop_interpolation_core/src/interpolator.rs`, `packages/loop_interpolation_core/src/problem.rs`
   - Needs: none
   - Wave: 1
@@ -68,7 +68,7 @@
     `(2,0,0)` at all 64 cell centres; solved `∂f/∂x = 2` within 1e-6 at the
     cell centres.
 
-- [ ] T003 [Found] [P] [S] Correct the doc of `GradientNorm` (plan D4).
+- [x] T003 [Found] [P] [S] Correct the doc of `GradientNorm` (plan D4).
   - Files: `packages/loop_common_core/src/support_constraint.rs`
   - Needs: none
   - Wave: 1
