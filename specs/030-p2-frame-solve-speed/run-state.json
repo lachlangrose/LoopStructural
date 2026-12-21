@@ -117,17 +117,20 @@
     ]
   },
   "findings": {
-    "found": 6,
+    "found": 10,
     "rejected": 0,
     "dropped": 0,
-    "fixed": 0,
+    "fixed": 1,
     "open_minor": [
       "T005 assembled.rs: assembled_and_implicit_p2_give_the_same_iterations asserts exact equal iterations; a summation-order difference on another CPU could change the count by 1",
       "T004 update_mesh_fault.rs: check_frame panics for a PLI case that is not in PLI_FRAME_ITERATIONS_029 (all 4 present cases are in the table)",
       "T007: for system variants ref_error equals frame_change (it mixes solver error and system change); only no_measure has ref_error_own",
       "T007: pcg can raise ZeroDivisionError on a CG breakdown; _run_variant does not catch it (each variant runs in its own process in T008, so the effect is one variant)",
       "T007: variants use the base atol; for equilibrate the stop limit can differ from the base (compare stop_limit in T008)",
-      "T007: load_systems pairs systems with zip and does not check the coordinates (the 2 caches in use save all 3)"
+      "T007: load_systems pairs systems with zip and does not check the coordinates (the 2 caches in use save all 3)",
+      "end review: _preconditioner.py docstring says Rust uses the same algorithms (false after A4); test name test_ssor_matches_rust_hand_value",
+      "end review: _preconditioner.py is study-only code in the shipped loop_interpolation package",
+      "end review: no MeshMethod::solve P2 test shows the assembled path (T005)"
     ]
   },
   "answers": {
@@ -142,5 +145,13 @@
       "steepness_weight_0.1": 0.1134467441912558
     }
   },
-  "gate": "waiting for the maintainer: OP3, OP4, OP5, version effect, SC-002 machine"
+  "gate": "waiting for the maintainer: OP3, OP4, OP5, version effect, SC-002 machine",
+  "end_review": {
+    "range": "7fd53bb6..9862c8cf",
+    "model": "opus",
+    "verdict": "pass",
+    "findings": 4,
+    "minor": 4,
+    "fixed": "P2 docs note moved from the FDI subsection to after the PLI table (docs only)"
+  }
 }

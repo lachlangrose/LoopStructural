@@ -87,6 +87,15 @@ Additional parameters can be specified to the interpolator including:
         
 
 
+.. note::
+
+   The quadratic tetrahedron interpolator (``interpolatortype="P2"``) is an opt-in option. It is
+   not a default. Do not use it for fields with sparse data, for example fault frames or
+   foliations with few observations. For these fields the P2 system is not well constrained: the
+   solve is slow (10 to 17 times the iterations of PLI) and the result depends on where the
+   iterative solver stops. Use ``PLI`` or ``FDI`` for these fields. For folds with dense fold
+   constraints, use ``P2Fold`` (see :doc:`fold_modelling`).
+
 Finite Difference Interpolation
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 Instead of using the P1 finite elements we represent the property using trilinear interpolation within a cubic element.
@@ -133,15 +142,6 @@ Additional parameters can be specified to the interpolator including:
         - weighting of the regularisation constraint default = 1.0
       * - operators
         - a dictionary of numpy arrays that can be used as masks for finite difference approximation
-
-.. note::
-
-   The quadratic tetrahedron interpolator (``interpolatortype="P2"``) is an opt-in option. It is
-   not a default. Do not use it for fields with sparse data, for example fault frames or
-   foliations with few observations. For these fields the P2 system is not well constrained: the
-   solve is slow (10 to 17 times the iterations of PLI) and the result depends on where the
-   iterative solver stops. Use ``PLI`` or ``FDI`` for these fields. For folds with dense fold
-   constraints, use ``P2Fold`` (see :doc:`fold_modelling`).
 
 Solving discrete system
 -----------------------
