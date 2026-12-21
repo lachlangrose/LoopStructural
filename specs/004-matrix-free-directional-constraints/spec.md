@@ -66,7 +66,11 @@ constraints**. They know nothing about folds. The fold builder is in
   of one cell sum to 1.
 - **FR-003** If `b` is not given, `b = 0` (homogeneous: "the gradient is
   orthogonal to `v`"). If `b` is given, the constraint fixes the gradient
-  component along `v`.
+  component along the unit direction `v/|v|` to `b`: the row is
+  `(v/|v|) . grad f = b`, so `b` is the rate and `|v|` has no effect. This is
+  the meaning of the "gradient norm" rows of PLI, P2 and spec 033 (cascade
+  from spec 033, 2026-12-21). The fold rows use a unit `dgz`, so their
+  result does not change.
 - **FR-004** The core MUST NOT store one struct per row. The core MUST store
   only per-node data (`v`: 3 values; `b`: 1 value, only if given) and the
   cell mask. The 8 corner indices, the interpolated vectors and the row
@@ -283,3 +287,12 @@ constraints**. They know nothing about folds. The fold builder is in
   constraints are generic.
 - **OQ5 (answered)** The regularisation MUST be close to Python or justified
   (FR-008, AC-008).
+
+## Cascade from spec 033 (2026-12-21)
+
+- Spec 033 adds the rate row `grad f . t/|t| = |t|` to the FDI method, one
+  row at each cell centre. FR-003 now gives a row with a target the same
+  meaning: the direction is `v/|v|` and the target is the rate. Two meanings
+  of one row are the defect that the frame direction-distance investigation
+  found in Python. For the rate row on FDI, spec 033 is used; this spec keeps
+  the matrix-free design for its other families.

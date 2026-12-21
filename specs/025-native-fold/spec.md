@@ -487,3 +487,13 @@ Session 2026-12-17 (maintainer, gap mode):
 - Review, 2026-12-17: FR-021 corrected. The Python discrete fold rows use the
   raw element volume today, not "no factor". FR-022 (optional keys, recipe
   version 3) and FR-023 (ROADMAP entry) added.
+
+### Cascade from spec 032 (2026-12-21)
+
+- Spec 032 makes separate direction and distance fields the default model of
+  frame coordinates 1 and 2 in the engine. Since then, the Python agreement
+  of the fold frames, the fold axis, the rotation angles and the profile fit
+  (FR-003, FR-008, and SC-001 to SC-003) applies with the old-model setting
+  of spec 032 (its FR-015 and FR-017). With the default, frame coordinates 1 and 2
+  differ from Python by design. This spec is built. It gets no new task.
+  Spec 032 has the tasks.
