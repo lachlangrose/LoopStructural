@@ -1,8 +1,8 @@
 # Feature spec: Gradient rate rows for the FDI method
 
-**Feature**: `033-fdi-gradient-rate-rows` | **Created**: 2026-12-21 | **Status**: Draft
+**Feature**: `036-fdi-gradient-rate-rows` | **Created**: 2026-12-21 | **Status**: Draft
 
-**Input**: Prerequisite of spec 032. Correct the interpolation defects that
+**Input**: Prerequisite of spec 035. Correct the interpolation defects that
 the frame direction-distance investigation found, so that a frame distance
 can be solved with rows `t·∇T = λ` on all supports (FDI, PLI and P2) in the
 Rust engine.
@@ -39,11 +39,11 @@ the P2 `centroid` rule add the "gradient norm" rows at the element centres.
 
 ### User story 1: An FDI field with a given gradient rate (priority: P1)
 
-A caller (the model engine of spec 032) gives a direction field and a rate,
+A caller (the model engine of spec 035) gives a direction field and a rate,
 and the FDI method solves a field whose derivative along the direction is
 equal to the rate.
 
-**Why this priority**: spec 032 cannot solve a frame distance on FDI without
+**Why this priority**: spec 035 cannot solve a frame distance on FDI without
 it. FDI is the default support of fault frames.
 
 **Independent test**: a linear field `f = λ (x·d)` with a constant unit
@@ -166,7 +166,7 @@ engine must not have this defect.
 - A quadrature rule with more than one point in an FDI cell.
 - A change of the FDI sample points of the other support constraints (they
   stay at the nodes).
-- The frame direction and distance model itself (spec 032).
+- The frame direction and distance model itself (spec 035).
 
 ## Dependencies
 
@@ -176,13 +176,13 @@ engine must not have this defect.
   different design of the same row (quadrature points, and the row divided
   by `|row|`). For the rate row on FDI, this spec replaces it. Spec 004
   needs a cascade.
-- Spec 032 depends on this spec. Build this spec first.
+- Spec 035 depends on this spec. Build this spec first.
 
 ## Risks
 
 - FDI rows at cell centres and other FDI rows at nodes can have a different
   balance of weights. Way back: the default weight of the new rows is a
-  setting of the caller (spec 032 uses weight 1, as the report found).
+  setting of the caller (spec 035 uses weight 1, as the report found).
 - A cell-centre gradient does not see a jump of `t` inside a cell. The
   report found that `t` from an FDI `f0` jumps at cell faces, not inside a
   cell, so the risk is small.

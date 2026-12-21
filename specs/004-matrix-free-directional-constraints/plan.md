@@ -103,7 +103,7 @@ no-op, including its target.
 At each active cell and quadrature point, compute the trilinear vector and
 target, the gradient coefficients, and the row norm. A row with a target uses
 the unit direction `v/|v|` and the target as the rate (spec FR-003, cascade
-from spec 033). Apply the normalized row
+from spec 036). Apply the normalized row
 with scale `weight * sqrt(quadrature_weight)`. Use the same row for the normal
 operator, right-hand side and Jacobi diagonal. Accumulate all families in one
 cell traversal so that they share the corner gather and output scatter.

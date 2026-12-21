@@ -409,11 +409,11 @@ foliation, applied here by the author: such a fault is blocked.
   applies only if a Python run confirms the defect. Spec 023 has the tasks.
 - This spec is built. It gets no new task.
 
-### Cascade from spec 032 (2026-12-21)
+### Cascade from spec 035 (2026-12-21)
 
-- Spec 032 makes separate direction and distance fields the default model of
+- Spec 035 makes separate direction and distance fields the default model of
   frame coordinates 1 and 2 in the engine. Since then, the Python agreement
   of the fault frames (FR-002, instructions and evaluation) applies with the
-  old-model setting of spec 032 (its FR-015 and FR-017). With the default, frame coordinates 1 and 2
+  old-model setting of spec 035 (its FR-015 and FR-017). With the default, frame coordinates 1 and 2
   differ from Python by design. This spec is built. It gets no new task.
-  Spec 032 has the tasks.
+  Spec 035 has the tasks.

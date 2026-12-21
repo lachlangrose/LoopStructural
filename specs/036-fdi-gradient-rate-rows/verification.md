@@ -1,4 +1,4 @@
-# Verification: 033-fdi-gradient-rate-rows
+# Verification: 036-fdi-gradient-rate-rows
 
 ## Base
 
@@ -139,7 +139,7 @@ Run on commit 6d651623 in a temporary detached worktree (rustc 1.95.0).
 | `loop_common_core` | pass | pass |
 | `loop_model_core` | fail: `src/api.rs:65`, `src/api.rs:103` (order of `use std::borrow::Cow`), `src/model/build.rs:1218` (line break) | fail: stops at the `loop_interpolation_core` error above |
 
-These failures are on the base. Spec 033 does not change these files.
+These failures are on the base. Spec 036 does not change these files.
 
 ## SC-006
 
@@ -182,7 +182,7 @@ Commands ran in each package folder, one at a time.
   `golden_surfaces::sc002::ex_advanced_1_map_with_faults`.
 - With only `-A clippy::large_enum_variant` on the command line (a check, no
   code change), `cargo clippy --all-targets -- -D warnings` in
-  `loop_interpolation_core` gives no warning. Thus spec 033 adds no lint
+  `loop_interpolation_core` gives no warning. Thus spec 036 adds no lint
   failure.
 
 Result: no new failure against the base (SC-005).

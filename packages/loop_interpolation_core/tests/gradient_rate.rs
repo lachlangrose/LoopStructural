@@ -1,4 +1,4 @@
-//! Tests of the gradient rate rows (spec 033): the support constraint
+//! Tests of the gradient rate rows (spec 036): the support constraint
 //! `GradientNorm` gives `grad f . (v/|v|) = |v|` at the sample points.
 //! FDI has no cell mask, so all cells take a row.
 

@@ -1,6 +1,6 @@
 # Tasks: Gradient rate rows for the FDI method
 
-**Input**: `specs/033-fdi-gradient-rate-rows/` (`spec.md`, `plan.md`)
+**Input**: `specs/036-fdi-gradient-rate-rows/` (`spec.md`, `plan.md`)
 **Prerequisites**: `plan.md` (required), `spec.md`, spec 029 built (branch `loopstructural2`, commit `b48b43be`)
 
 <!-- Written in ASD-STE100 Simplified Technical English. -->
@@ -11,7 +11,7 @@
   worktree, the sub agents, the checks and the commits.
 - Waves: 5. Tiers: [S] = simple model, [M] = standard model.
 - Do not start a task with "Blocked by".
-- Build branch: `feat/033-fdi-gradient-rate-rows`, made from `loopstructural2`
+- Build branch: `feat/036-fdi-gradient-rate-rows`, made from `loopstructural2`
   at `b48b43be`.
 - Build commands (`.dev-tools/project.json`), in the package folder
   (`packages/loop_interpolation_core`, `packages/loop_common_core` or
@@ -24,13 +24,13 @@
 - Open points OP1 and OP2 of `plan.md` have recommended defaults (no cell
   mask; the rate rows join the tangent list). No task waits for them.
 - Hot files: `packages/loop_interpolation_core/tests/gradient_rate.rs` (T004,
-  T006) and `specs/033-fdi-gradient-rate-rows/verification.md` (T001, T006,
+  T006) and `specs/036-fdi-gradient-rate-rows/verification.md` (T001, T006,
   T007) are chains.
 
 ## Phase 1: Setup
 
 - [x] T001 [Setup] [P] [S] Record the base test results of the two crates in `verification.md`.
-  - Files: `specs/033-fdi-gradient-rate-rows/verification.md`
+  - Files: `specs/036-fdi-gradient-rate-rows/verification.md`
   - Needs: none
   - Wave: 1
   - Done when: `verification.md` has a "Base" section with the pass and fail
@@ -38,7 +38,7 @@
     `packages/loop_interpolation_core` and in `packages/loop_model_core`.
   - Context: Run each command in its package folder, one at a time. Copy the
     `test result:` lines and the names of failed tests. Do not change code.
-    The file is new. Title: `# Verification: 033-fdi-gradient-rate-rows`.
+    The file is new. Title: `# Verification: 036-fdi-gradient-rate-rows`.
     Record the commit (`git rev-parse --short HEAD`) and the date.
 
 ## Phase 2: Foundation
@@ -84,7 +84,7 @@
 
 ## Phase 3: User stories 1 and 2 (FDI rate rows, one meaning on all supports)
 
-- [x] T004 [US1] [M] Test: write `tests/gradient_rate.rs` with the spec 033 scenarios (plan D5).
+- [x] T004 [US1] [M] Test: write `tests/gradient_rate.rs` with the spec 036 scenarios (plan D5).
   - Files: `packages/loop_interpolation_core/tests/gradient_rate.rs`
   - Needs: T002
   - Wave: 2
@@ -137,7 +137,7 @@
 ## Phase 4: Finish
 
 - [x] T006 [Finish] [M] Timing test of the FDI rate rows (SC-006, plan D6).
-  - Files: `packages/loop_interpolation_core/tests/gradient_rate.rs`, `specs/033-fdi-gradient-rate-rows/verification.md`
+  - Files: `packages/loop_interpolation_core/tests/gradient_rate.rs`, `specs/036-fdi-gradient-rate-rows/verification.md`
   - Needs: T001, T005
   - Wave: 4
   - Done when: `cargo test --release --test gradient_rate -- --ignored fdi_rate_rows_time --nocapture`
@@ -151,7 +151,7 @@
     the computer name and the thread count.
 
 - [x] T007 [Finish] [M] Full checks and SC-005 record.
-  - Files: `specs/033-fdi-gradient-rate-rows/verification.md`
+  - Files: `specs/036-fdi-gradient-rate-rows/verification.md`
   - Needs: T003, T006
   - Wave: 5
   - Done when: in `packages/loop_interpolation_core`,

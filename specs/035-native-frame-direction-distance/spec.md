@@ -1,6 +1,6 @@
 # Feature spec: Separate direction and distance fields for structural frames
 
-**Feature**: `032-native-frame-direction-distance` | **Created**: 2026-12-21 | **Status**: Draft
+**Feature**: `035-native-frame-direction-distance` | **Created**: 2026-12-21 | **Status**: Draft
 
 **Input**: Implement in `loop_model_core` the separate direction and
 distance model for frame coordinates that the investigation "Separate
@@ -357,7 +357,7 @@ the old-model setting and compare with the stored golden results.
 
 ## Dependencies
 
-- Spec 033 (gradient rate rows for the FDI method). Build it first. In Rust,
+- Spec 036 (gradient rate rows for the FDI method). Build it first. In Rust,
   PLI and P2 already have the rate row ("gradient norm": `∇f·t/|t| = |t|`),
   and FDI refuses it. FR-004 uses this constraint with the vector `λ·t`.
 - Spec 019 (native fault), 021 (mesh fault frames), 025 (native fold), 029
@@ -406,7 +406,7 @@ the old-model setting and compare with the stored golden results.
 - Q: Golden results? A: The golden suite runs with the old-model setting.
 - Q: Recipe? A: Optional keys with derived defaults. No version change.
 - Q: Library defects? A: A separate prerequisite spec corrects them first
-  (spec 033, 2026-12-21).
+  (spec 036, 2026-12-21).
 
 ### Review 2026-12-21
 

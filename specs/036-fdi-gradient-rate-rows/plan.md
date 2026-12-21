@@ -1,10 +1,10 @@
 # Implementation plan: Gradient rate rows for the FDI method
 
-**Spec**: [spec.md](spec.md) | **Created**: 2026-12-21 | **Branch**: `feat/033-fdi-gradient-rate-rows` from `loopstructural2`
+**Spec**: [spec.md](spec.md) | **Created**: 2026-12-21 | **Branch**: `feat/036-fdi-gradient-rate-rows` from `loopstructural2`
 
 ## Start condition
 
-- Spec 033 has no open `[NEEDS CLARIFICATION]` item (review and cascade
+- Spec 036 has no open `[NEEDS CLARIFICATION]` item (review and cascade
   2026-12-21, commit `eec72719`).
 - Spec 029 is built on `loopstructural2`: the mesh rows use
   `MeshView::volume_factor` (measure weight). SC-003 needs it for PLI and P2.
@@ -96,7 +96,7 @@ Read on `loopstructural2` at `eec72719`.
 |---|---|---|
 | GeologicalModel API boundary | Pass | No Python change; no model result changes (FR-008). |
 | Independently testable, reversible stage | Pass | One constraint path. Revert: remove the arm and the capability. |
-| ROADMAP is the architecture reference | Pass | No decision changes. Spec 032 adds the ROADMAP entry. |
+| ROADMAP is the architecture reference | Pass | No decision changes. Spec 035 adds the ROADMAP entry. |
 | Specs under `specs/NNN-name/` | Pass | – |
 | Merge gate (`pytest`, `ruff`) | Not applicable | No Python file changes. The cargo commands apply. |
 | Code conventions (numpy docstrings, type hints) | Not applicable | Rust only. |
@@ -226,7 +226,7 @@ Changed test in `tests/fdi_method.rs`:
 
 Time 1 does not include the evaluation of the vectors, because the caller's
 evaluator owns that cost. Record the numbers in
-`specs/033-fdi-gradient-rate-rows/verification.md`.
+`specs/036-fdi-gradient-rate-rows/verification.md`.
 
 ## Components and files
 
@@ -244,7 +244,7 @@ evaluator owns that cost. Record the numbers in
 
 **specs**
 
-- `specs/033-fdi-gradient-rate-rows/verification.md` (new, D6 and SC-005)
+- `specs/036-fdi-gradient-rate-rows/verification.md` (new, D6 and SC-005)
 
 ## Test strategy
 
@@ -281,14 +281,14 @@ No gap.
 
 ## Handover
 
-For spec 032:
+For spec 035:
 
 - `SupportConstraint::GradientNorm { vectors, weight }` works on FDI, PLI
-  and P2 with one meaning: `(t/|t|)·∇f = |t|`. Spec 032 passes `λ·t` with
-  weight 1 (spec 032 FR-004, FR-005).
+  and P2 with one meaning: `(t/|t|)·∇f = |t|`. Spec 035 passes `λ·t` with
+  weight 1 (spec 035 FR-004, FR-005).
 - FDI sample points are the cell centres; PLI the element centroids; P2
   `centroid` or `gauss4` by the method setting `sample_rule`.
-- A NaN vector gives no row and a `gradient_norm` dropped count; spec 032
-  uses NaN where `t` is not defined (spec 032 FR-019).
+- A NaN vector gives no row and a `gradient_norm` dropped count; spec 035
+  uses NaN where `t` is not defined (spec 035 FR-019).
 - `Problem::add_gradient_rate(points, vectors, weights)` for a direct FDI
   caller.
