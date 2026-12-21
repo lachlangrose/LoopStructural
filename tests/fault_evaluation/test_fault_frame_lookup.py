@@ -13,6 +13,11 @@ of coordinates 0, 1 and 2. When ``need_gradient`` is true, the last item is the
 The reference code in this file only uses public feature calls. It does not
 use ``_evaluate_frame``. The lookups are counted with a wrapper on
 ``StructuredGrid._lookup_points``.
+
+A frame that takes the fast path also moves the points cell by cell
+(``FaultSegment._integrate_cells``), not with the ``steps`` Euler steps of the
+legacy path. Its points are compared with the legacy path at ``FINE_STEPS``
+steps, which converges to the same path.
 """
 
 from __future__ import annotations
@@ -29,6 +34,10 @@ POINT_COUNT = 250
 # The golden tolerance of D1 is 1e-8 times the box size.
 BOX_SIZE = 1000.0
 ATOL = 1e-8 * BOX_SIZE
+# Euler steps of the legacy reference for the cell-by-cell path. At 200 steps the Euler
+# error on f1_u0 is about 2e-5, so CELL_ATOL holds with a margin of 50.
+FINE_STEPS = 200
+CELL_ATOL = 1e-6 * BOX_SIZE
 
 
 # ---------------------------------------------------------------------------
@@ -149,6 +158,16 @@ def _legacy_restore(fault, points, reverse=False, precomputed_gx=None):
     return newp
 
 
+def _fine_restore(fault, points, **kwargs):
+    """Return the legacy restoration with ``FINE_STEPS`` steps, the reference of the cell path."""
+    steps = fault.steps
+    fault.steps = FINE_STEPS
+    try:
+        return _legacy_restore(fault, points, **kwargs)
+    finally:
+        fault.steps = steps
+
+
 def _assert_close(actual, expected, atol=ATOL):
     np.testing.assert_allclose(actual, expected, rtol=0.0, atol=atol, equal_nan=True)
 
@@ -222,18 +241,18 @@ def test_frame_makes_one_lookup_for_all_members(lookups, need_gradient, legacy_l
 @pytest.mark.parametrize("steps", [10, 3])
 @pytest.mark.parametrize("reverse", [False, True])
 @pytest.mark.parametrize("use_precomputed_gx", [False, True])
-def test_restoration_matches_legacy_path(steps, reverse, use_precomputed_gx):
-    """Every step, the mask and the optional gx give the legacy points."""
+def test_restoration_matches_fine_legacy_path(steps, reverse, use_precomputed_gx):
+    """The cell path, the mask and the optional gx give the converged legacy points."""
     model, fault = _build()
-    if steps != fault.steps:
-        fault.steps = steps
     points = _points(model)
     gx = fault[0].evaluate_value(points) if use_precomputed_gx else None
 
-    expected = _legacy_restore(fault, points, reverse=reverse, precomputed_gx=gx)
+    expected = _fine_restore(fault, points, reverse=reverse, precomputed_gx=gx)
+    if steps != fault.steps:
+        fault.steps = steps
     actual = fault.apply_to_points(points, reverse=reverse, precomputed_gx=gx)
 
-    _assert_close(actual, expected)
+    _assert_close(actual, expected, atol=CELL_ATOL)
     moved = np.any(np.abs(expected - points) > 1e-9, axis=1)
     # The test must contain moved points and points that the mask keeps fixed.
     assert moved.any()
@@ -265,28 +284,30 @@ def test_precomputed_gx_gives_the_same_points_as_no_gx():
 # ---------------------------------------------------------------------------
 @pytest.mark.parametrize("steps", [10, 3])
 @pytest.mark.parametrize("use_precomputed_gx", [False, True])
-def test_restoration_shares_one_lookup_for_each_step(lookups, steps, use_precomputed_gx):
-    """Each step makes one lookup for the frame members and the gradient."""
+def test_restoration_makes_fewer_lookups_than_the_legacy_steps(lookups, steps, use_precomputed_gx):
+    """The cell path makes fewer lookups than the legacy steps, and ``steps`` does not change it."""
     model, fault = _build()
-    if steps != fault.steps:
-        fault.steps = steps
     points = _points(model)
     gx = fault[0].evaluate_value(points) if use_precomputed_gx else None
+    lookups.reset()
+    fault.apply_to_points(points, precomputed_gx=gx)
+    default_count = lookups.count
 
+    if steps != fault.steps:
+        fault.steps = steps
     legacy = _count_legacy(fault, points, lookups, precomputed_gx=gx)
     # This checks the counter: the legacy path does about four lookups each step.
     assert legacy >= 3 * steps
 
     lookups.reset()
     fault.apply_to_points(points, precomputed_gx=gx)
-    # One lookup for the initial frame, one for the gradient of step 0 and one
-    # for each of the other steps. No lookup is kept after the points move.
-    assert lookups.count <= steps + 2
+    # One lookup for the initial frame and two for each cell step (one per Heun stage).
+    assert lookups.count == default_count
     assert lookups.count < legacy
 
 
-def test_integration_step_count_is_unchanged(monkeypatch):
-    """The fast path does one displacement call for the start and for every step."""
+def test_cell_path_does_not_use_the_step_count(monkeypatch):
+    """``steps`` changes neither the points nor the displacement calls of the cell path."""
     model, fault = _build()
     points = _points(model)
     calls = []
@@ -300,12 +321,17 @@ def test_integration_step_count_is_unchanged(monkeypatch):
 
     _legacy_restore(fault, points)
     legacy_calls = len(calls)
-    assert legacy_calls == fault.steps + 1
+    assert legacy_calls == fault.steps + 1 == 11
 
     calls.clear()
-    fault.apply_to_points(points)
-    assert len(calls) == legacy_calls == 11
-    assert fault.steps == 10
+    expected = fault.apply_to_points(points)
+    cell_calls = len(calls)
+    assert cell_calls < legacy_calls
+
+    fault.steps = 3
+    calls.clear()
+    np.testing.assert_array_equal(fault.apply_to_points(points), expected)
+    assert len(calls) == cell_calls
 
 
 # ---------------------------------------------------------------------------
@@ -400,6 +426,8 @@ FALLBACK_CASES = {
 # child_faults: spec 007 D1b shares one restoration among the members of a cut frame, so it
 # makes fewer lookups; the values are still asserted.
 EQUIVALENT_REGION_CASES = {"domain_region", "child_faults"}
+# Of these, the restoration of domain_region takes the cell path (one plain grid, no faults).
+CELL_PATH_CASES = {"domain_region"}
 
 
 @pytest.fixture(params=sorted(FALLBACK_CASES))
@@ -432,7 +460,13 @@ def test_fallback_restoration_equals_legacy_with_legacy_lookup_count(
     lookups.reset()
     actual = fault.apply_to_points(points)
 
-    _assert_close(actual, expected)
+    if fallback_name in CELL_PATH_CASES:
+        # The shared region gives the fast path, so the points move cell by cell and
+        # differ from the 10 Euler steps; the onlap_domain golden freezes their values.
+        assert fault._shared_frame_members() is not None
+        np.testing.assert_array_equal(np.isnan(actual), np.isnan(expected))
+    else:
+        _assert_close(actual, expected)
     _assert_lookup_count(fallback_name, lookups.count, legacy_count)
     # The lookups must be real: the frame is evaluated for a child fault too.
     assert legacy_count > 0
@@ -491,10 +525,19 @@ def test_fast_path_mask_uses_the_restored_faults(monkeypatch):
     assert old._shared_frame_members() is not None
     assert [f.name for f in model["group_1"].faults] == ["fault_1", "fault_0"]
     xyz = model.regular_grid(nsteps=(25, 25, 25), shuffle=False, rescale=False)
+    young = next(f for f in model.faults if f.name == "fault_1")
+    # the points as the old fault gets them: already restored by the younger fault
+    restored = young.apply_to_points(xyz)
+    fast_frame = old._evaluate_frame(restored, None, restored_through=(young,))
     fast = model["group_1"].evaluate_value(xyz)
     monkeypatch.setattr(FaultSegment, "_shared_frame_members", lambda self: None)
+    legacy_frame = old._evaluate_frame(restored, None, restored_through=(young,))
     legacy = model["group_1"].evaluate_value(xyz)
-    np.testing.assert_array_equal(fast, legacy)
+    for actual, wanted in zip(fast_frame, legacy_frame):
+        _assert_close(actual, wanted, atol=1e-12)
+    # The values differ only where a path meets the mask (the cell path stops there
+    # within one Heun step, the legacy path within one Euler step); the mask is the same.
+    np.testing.assert_array_equal(np.isnan(fast), np.isnan(legacy))
 
 
 def test_fast_path_keeps_the_stale_frame_check():

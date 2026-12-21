@@ -17,7 +17,7 @@
         "unit_boundaries": 8
       },
       "point_count": 158,
-      "sha256": "8314de6a0f4fd5aa413020a9b11358e705cf0a7f7bf0e594f127058d1da51fe0",
+      "sha256": "325f875e6aeb9d159caffcc3c309352b3bdd811d6ce5e29c2634448bbf15d259",
       "summary": {
         "feature::fault_0::gradient": {
           "dtype": "float64",
@@ -122,8 +122,8 @@
         "feature::fault_1::gradient": {
           "dtype": "float64",
           "finite_count": 474,
-          "finite_max": 19.793339681119324,
-          "finite_min": -19.891769246923246,
+          "finite_max": 19.793339683574345,
+          "finite_min": -19.891769248621245,
           "nan_count": 0,
           "neginf_count": 0,
           "posinf_count": 0,
@@ -135,8 +135,8 @@
         "feature::fault_1::value": {
           "dtype": "float64",
           "finite_count": 158,
-          "finite_max": 0.3003197129950712,
-          "finite_min": -0.6268821059498066,
+          "finite_max": 0.30031971299605,
+          "finite_min": -0.6268821063553279,
           "nan_count": 0,
           "neginf_count": 0,
           "posinf_count": 0,
@@ -147,8 +147,8 @@
         "feature::fault_1__0::gradient": {
           "dtype": "float64",
           "finite_count": 474,
-          "finite_max": 0.0009413972449615667,
-          "finite_min": -1.3751280264174062e-05,
+          "finite_max": 0.000941397245092554,
+          "finite_min": -1.3751280225208704e-05,
           "nan_count": 0,
           "neginf_count": 0,
           "posinf_count": 0,
@@ -160,8 +160,8 @@
         "feature::fault_1__0::value": {
           "dtype": "float64",
           "finite_count": 158,
-          "finite_max": 0.3003197129950712,
-          "finite_min": -0.6268821059498066,
+          "finite_max": 0.30031971299605,
+          "finite_min": -0.6268821063553279,
           "nan_count": 0,
           "neginf_count": 0,
           "posinf_count": 0,
@@ -172,8 +172,8 @@
         "feature::fault_1__1::gradient": {
           "dtype": "float64",
           "finite_count": 474,
-          "finite_max": 3.656005727580014e-05,
-          "finite_min": -0.0012496698712873844,
+          "finite_max": 3.656005450181077e-05,
+          "finite_min": -0.0012496698742907597,
           "nan_count": 0,
           "neginf_count": 0,
           "posinf_count": 0,
@@ -185,8 +185,8 @@
         "feature::fault_1__1::value": {
           "dtype": "float64",
           "finite_count": 158,
-          "finite_max": 1.2489889599722588,
-          "finite_min": -0.007908605942864607,
+          "finite_max": 1.248988959930535,
+          "finite_min": -0.00790859276777095,
           "nan_count": 0,
           "neginf_count": 0,
           "posinf_count": 0,
@@ -197,8 +197,8 @@
         "feature::fault_1__2::gradient": {
           "dtype": "float64",
           "finite_count": 474,
-          "finite_max": 0.0012756543351747363,
-          "finite_min": -4.725992524803185e-05,
+          "finite_max": 0.0012756543352663297,
+          "finite_min": -4.725992518966188e-05,
           "nan_count": 0,
           "neginf_count": 0,
           "posinf_count": 0,
@@ -210,8 +210,8 @@
         "feature::fault_1__2::value": {
           "dtype": "float64",
           "finite_count": 158,
-          "finite_max": 0.6634461264522045,
-          "finite_min": -0.6185600056410021,
+          "finite_max": 0.6634461263507013,
+          "finite_min": -0.6185600056458654,
           "nan_count": 0,
           "neginf_count": 0,
           "posinf_count": 0,
@@ -222,8 +222,8 @@
         "feature::group_0::gradient": {
           "dtype": "float64",
           "finite_count": 474,
-          "finite_max": 26.967488915395734,
-          "finite_min": -73.35450598346608,
+          "finite_max": 26.967488924507734,
+          "finite_min": -73.35450600971149,
           "nan_count": 0,
           "neginf_count": 0,
           "posinf_count": 0,
@@ -235,8 +235,8 @@
         "feature::group_0::value": {
           "dtype": "float64",
           "finite_count": 158,
-          "finite_max": 900.6979267746276,
-          "finite_min": -95.26680567240552,
+          "finite_max": 900.697918838318,
+          "finite_min": -95.2668056345011,
           "nan_count": 0,
           "neginf_count": 0,
           "posinf_count": 0,
@@ -276,8 +276,8 @@
         "restored::fault_0": {
           "dtype": "float64",
           "finite_count": 474,
-          "finite_max": 1000.2496196577006,
-          "finite_min": -1002.409750696631,
+          "finite_max": 1000.2496196149579,
+          "finite_min": -1002.4097506603866,
           "nan_count": 0,
           "neginf_count": 0,
           "posinf_count": 0,
@@ -289,8 +289,8 @@
         "restored::fault_1>fault_0": {
           "dtype": "float64",
           "finite_count": 474,
-          "finite_max": 1000.2458686411725,
-          "finite_min": -999.2187649187291,
+          "finite_max": 1000.245868611704,
+          "finite_min": -999.2187648793694,
           "nan_count": 0,
           "neginf_count": 0,
           "posinf_count": 0,
@@ -412,8 +412,8 @@
         "surface::group_0@50::area": {
           "dtype": "float64",
           "finite_count": 1,
-          "finite_max": 1012628.2020433627,
-          "finite_min": 1012628.2020433627,
+          "finite_max": 1012628.2019877608,
+          "finite_min": 1012628.2019877608,
           "nan_count": 0,
           "neginf_count": 0,
           "posinf_count": 0,
@@ -421,7 +421,7 @@
             1
           ],
           "values": [
-            1012628.2020433627
+            1012628.2019877608
           ]
         },
         "surface::group_0@50::bounds": {
@@ -467,8 +467,8 @@
         "unit_boundary_distances": {
           "dtype": "float64",
           "finite_count": 632,
-          "finite_max": 2400.6979267746274,
-          "finite_min": 0.05663909869614514,
+          "finite_max": 2400.697918838318,
+          "finite_min": 0.05663912676779148,
           "nan_count": 0,
           "neginf_count": 0,
           "posinf_count": 0,
@@ -2933,7 +2933,7 @@
         "unit_boundaries": 8
       },
       "point_count": 150,
-      "sha256": "aa25dc979ead1708d3e1a68529520fa607b899f55937735900ab7656207e4a4d",
+      "sha256": "48985ae86149bf413f18f0d49942fefe2bcaa07677752c5cebfca0e29ff1e356",
       "summary": {
         "feature::fault_0::gradient": {
           "dtype": "float64",
@@ -3038,8 +3038,8 @@
         "feature::group_0::gradient": {
           "dtype": "float64",
           "finite_count": 450,
-          "finite_max": 1.0083882125495407,
-          "finite_min": -0.2899274340210396,
+          "finite_max": 1.0083882678484457,
+          "finite_min": -0.289927421338561,
           "nan_count": 0,
           "neginf_count": 0,
           "posinf_count": 0,
@@ -3051,8 +3051,8 @@
         "feature::group_0::value": {
           "dtype": "float64",
           "finite_count": 150,
-          "finite_max": 872.9699166641984,
-          "finite_min": -91.46937775396385,
+          "finite_max": 872.9699194993301,
+          "finite_min": -91.46937767446096,
           "nan_count": 0,
           "neginf_count": 0,
           "posinf_count": 0,
@@ -3092,8 +3092,8 @@
         "restored::fault_0": {
           "dtype": "float64",
           "finite_count": 450,
-          "finite_max": 999.9000970640133,
-          "finite_min": -1018.6965486123255,
+          "finite_max": 999.9000971862885,
+          "finite_min": -1018.6965483139489,
           "nan_count": 0,
           "neginf_count": 0,
           "posinf_count": 0,
@@ -3215,8 +3215,8 @@
         "surface::group_0@50::area": {
           "dtype": "float64",
           "finite_count": 1,
-          "finite_max": 1006155.7835970041,
-          "finite_min": 1006155.7835970041,
+          "finite_max": 1006155.7840627283,
+          "finite_min": 1006155.7840627283,
           "nan_count": 0,
           "neginf_count": 0,
           "posinf_count": 0,
@@ -3224,7 +3224,7 @@
             1
           ],
           "values": [
-            1006155.7835970041
+            1006155.7840627283
           ]
         },
         "surface::group_0@50::bounds": {
@@ -3270,8 +3270,8 @@
         "unit_boundary_distances": {
           "dtype": "float64",
           "finite_count": 600,
-          "finite_max": 2372.9699166641985,
-          "finite_min": 0.09506923668279654,
+          "finite_max": 2372.96991949933,
+          "finite_min": 0.09506885541731691,
           "nan_count": 0,
           "neginf_count": 0,
           "posinf_count": 0,
@@ -3323,13 +3323,13 @@
         "unit_boundaries": 16
       },
       "point_count": 166,
-      "sha256": "6c7968cdff8eb3f2bd72d7e5f310d5a878594ee318d87237bb2965b7f7418af2",
+      "sha256": "aa195d681febe92c308ab21d8e0b11b7a7e01e6273b4321cd47c9d92d2b87493",
       "summary": {
         "feature::__group_0_unconformity::gradient": {
           "dtype": "float64",
           "finite_count": 498,
-          "finite_max": 1.0083882125495407,
-          "finite_min": -0.2899274340210396,
+          "finite_max": 1.0083882678484457,
+          "finite_min": -0.289927421338561,
           "nan_count": 0,
           "neginf_count": 0,
           "posinf_count": 0,
@@ -3341,8 +3341,8 @@
         "feature::__group_0_unconformity::value": {
           "dtype": "float64",
           "finite_count": 166,
-          "finite_max": 872.9699166641984,
-          "finite_min": -91.46937775396385,
+          "finite_max": 872.9699194993301,
+          "finite_min": -91.46937767446096,
           "nan_count": 0,
           "neginf_count": 0,
           "posinf_count": 0,
@@ -3453,8 +3453,8 @@
         "feature::group_0::gradient": {
           "dtype": "float64",
           "finite_count": 381,
-          "finite_max": 1.0083882125495407,
-          "finite_min": -0.10070306026084097,
+          "finite_max": 1.0083882678484457,
+          "finite_min": -0.10070305571288074,
           "nan_count": 117,
           "neginf_count": 0,
           "posinf_count": 0,
@@ -3466,8 +3466,8 @@
         "feature::group_0::value": {
           "dtype": "float64",
           "finite_count": 127,
-          "finite_max": 872.9699166641984,
-          "finite_min": 100.09721508843674,
+          "finite_max": 872.9699194993301,
+          "finite_min": 100.09721520187986,
           "nan_count": 39,
           "neginf_count": 0,
           "posinf_count": 0,
@@ -3478,8 +3478,8 @@
         "feature::group_1::gradient": {
           "dtype": "float64",
           "finite_count": 117,
-          "finite_max": 0.988062503317785,
-          "finite_min": -0.1689227878013515,
+          "finite_max": 0.9880625049100829,
+          "finite_min": -0.16892278906572855,
           "nan_count": 381,
           "neginf_count": 0,
           "posinf_count": 0,
@@ -3491,8 +3491,8 @@
         "feature::group_1::value": {
           "dtype": "float64",
           "finite_count": 39,
-          "finite_max": -48.13650838039626,
-          "finite_min": -255.71260891588832,
+          "finite_max": -48.13650825920724,
+          "finite_min": -255.71260889249388,
           "nan_count": 127,
           "neginf_count": 0,
           "posinf_count": 0,
@@ -3534,8 +3534,8 @@
         "restored::fault_0": {
           "dtype": "float64",
           "finite_count": 498,
-          "finite_max": 999.9000970640133,
-          "finite_min": -1018.6965486123255,
+          "finite_max": 999.9000971862885,
+          "finite_min": -1018.6965483139489,
           "nan_count": 0,
           "neginf_count": 0,
           "posinf_count": 0,
@@ -3547,8 +3547,8 @@
         "surface::group_0@100::area": {
           "dtype": "float64",
           "finite_count": 1,
-          "finite_max": 1006384.5642593999,
-          "finite_min": 1006384.5642593999,
+          "finite_max": 1006384.5642086018,
+          "finite_min": 1006384.5642086018,
           "nan_count": 0,
           "neginf_count": 0,
           "posinf_count": 0,
@@ -3556,7 +3556,7 @@
             1
           ],
           "values": [
-            1006384.5642593999
+            1006384.5642086018
           ]
         },
         "surface::group_0@100::bounds": {
@@ -3657,8 +3657,8 @@
         "surface::group_0@500::area": {
           "dtype": "float64",
           "finite_count": 1,
-          "finite_max": 1008733.9514826046,
-          "finite_min": 1008733.9514826046,
+          "finite_max": 1008733.9521534853,
+          "finite_min": 1008733.9521534853,
           "nan_count": 0,
           "neginf_count": 0,
           "posinf_count": 0,
@@ -3666,7 +3666,7 @@
             1
           ],
           "values": [
-            1008733.9514826046
+            1008733.9521534853
           ]
         },
         "surface::group_0@500::bounds": {
@@ -3767,8 +3767,8 @@
         "surface::group_1@-175::area": {
           "dtype": "float64",
           "finite_count": 1,
-          "finite_max": 1010366.3722852953,
-          "finite_min": 1010366.3722852953,
+          "finite_max": 1010366.3723047673,
+          "finite_min": 1010366.3723047673,
           "nan_count": 0,
           "neginf_count": 0,
           "posinf_count": 0,
@@ -3776,7 +3776,7 @@
             1
           ],
           "values": [
-            1010366.3722852953
+            1010366.3723047673
           ]
         },
         "surface::group_1@-175::bounds": {
@@ -3877,8 +3877,8 @@
         "unit_boundary_distances": {
           "dtype": "float64",
           "finite_count": 664,
-          "finite_max": 1755.7126089158883,
-          "finite_min": 0.09152739186555436,
+          "finite_max": 1755.7126088924938,
+          "finite_min": 0.09152751748740684,
           "nan_count": 0,
           "neginf_count": 0,
           "posinf_count": 664,
@@ -3932,13 +3932,13 @@
         "unit_boundaries": 16
       },
       "point_count": 174,
-      "sha256": "aab7cfbbd68d0681033215972c9f169cdcf85fb4e5f239ab9536fb91a223decc",
+      "sha256": "fc1caba9e1868bda5dbf638e2b4f03ae083aaaaea36cd0f325b1fcdd078524f8",
       "summary": {
         "feature::__group_0_unconformity::gradient": {
           "dtype": "float64",
           "finite_count": 522,
-          "finite_max": 1.0117971614591679,
-          "finite_min": -0.2899274340210396,
+          "finite_max": 1.0117971559350258,
+          "finite_min": -0.289927421338561,
           "nan_count": 0,
           "neginf_count": 0,
           "posinf_count": 0,
@@ -3950,8 +3950,8 @@
         "feature::__group_0_unconformity::value": {
           "dtype": "float64",
           "finite_count": 174,
-          "finite_max": 872.9699166641984,
-          "finite_min": -91.46937775396385,
+          "finite_max": 872.9699194993301,
+          "finite_min": -91.46937767446096,
           "nan_count": 0,
           "neginf_count": 0,
           "posinf_count": 0,
@@ -3962,8 +3962,8 @@
         "feature::__group_1_unconformity::gradient": {
           "dtype": "float64",
           "finite_count": 522,
-          "finite_max": 0.9894440094928001,
-          "finite_min": -0.2081433734557136,
+          "finite_max": 0.9894439993033188,
+          "finite_min": -0.20814337006703204,
           "nan_count": 0,
           "neginf_count": 0,
           "posinf_count": 0,
@@ -3975,8 +3975,8 @@
         "feature::__group_1_unconformity::value": {
           "dtype": "float64",
           "finite_count": 174,
-          "finite_max": 688.4711969482694,
-          "finite_min": -255.71260891588832,
+          "finite_max": 688.4711997270114,
+          "finite_min": -255.71260889249388,
           "nan_count": 0,
           "neginf_count": 0,
           "posinf_count": 0,
@@ -4087,8 +4087,8 @@
         "feature::group_0::gradient": {
           "dtype": "float64",
           "finite_count": 405,
-          "finite_max": 1.0083882125495407,
-          "finite_min": -0.10070306026084097,
+          "finite_max": 1.0083882678484457,
+          "finite_min": -0.10070305571288074,
           "nan_count": 117,
           "neginf_count": 0,
           "posinf_count": 0,
@@ -4100,8 +4100,8 @@
         "feature::group_0::value": {
           "dtype": "float64",
           "finite_count": 135,
-          "finite_max": 872.9699166641984,
-          "finite_min": 100.09721508843674,
+          "finite_max": 872.9699194993301,
+          "finite_min": 100.09721520187986,
           "nan_count": 39,
           "neginf_count": 0,
           "posinf_count": 0,
@@ -4137,8 +4137,8 @@
         "feature::group_2::gradient": {
           "dtype": "float64",
           "finite_count": 117,
-          "finite_max": 0.953195829910193,
-          "finite_min": -0.18672639297235705,
+          "finite_max": 0.9531958414234367,
+          "finite_min": -0.18672639406473124,
           "nan_count": 405,
           "neginf_count": 0,
           "posinf_count": 0,
@@ -4150,8 +4150,8 @@
         "feature::group_2::value": {
           "dtype": "float64",
           "finite_count": 39,
-          "finite_max": -184.3521495104167,
-          "finite_min": -421.91755276579704,
+          "finite_max": -184.3521493848155,
+          "finite_min": -421.9175527274262,
           "nan_count": 135,
           "neginf_count": 0,
           "posinf_count": 0,
@@ -4193,8 +4193,8 @@
         "restored::fault_0": {
           "dtype": "float64",
           "finite_count": 522,
-          "finite_max": 999.9000970640133,
-          "finite_min": -1018.6965486123255,
+          "finite_max": 999.9000971862885,
+          "finite_min": -1018.6965483139489,
           "nan_count": 0,
           "neginf_count": 0,
           "posinf_count": 0,
@@ -4206,8 +4206,8 @@
         "surface::group_0@100::area": {
           "dtype": "float64",
           "finite_count": 1,
-          "finite_max": 1006384.5642593999,
-          "finite_min": 1006384.5642593999,
+          "finite_max": 1006384.5642086018,
+          "finite_min": 1006384.5642086018,
           "nan_count": 0,
           "neginf_count": 0,
           "posinf_count": 0,
@@ -4215,7 +4215,7 @@
             1
           ],
           "values": [
-            1006384.5642593999
+            1006384.5642086018
           ]
         },
         "surface::group_0@100::bounds": {
@@ -4316,8 +4316,8 @@
         "surface::group_0@500::area": {
           "dtype": "float64",
           "finite_count": 1,
-          "finite_max": 1008733.9514826046,
-          "finite_min": 1008733.9514826046,
+          "finite_max": 1008733.9521534853,
+          "finite_min": 1008733.9521534853,
           "nan_count": 0,
           "neginf_count": 0,
           "posinf_count": 0,
@@ -4325,7 +4325,7 @@
             1
           ],
           "values": [
-            1008733.9514826046
+            1008733.9521534853
           ]
         },
         "surface::group_0@500::bounds": {
@@ -4426,8 +4426,8 @@
         "surface::group_1@-175::area": {
           "dtype": "float64",
           "finite_count": 1,
-          "finite_max": 1010366.3722852953,
-          "finite_min": 1010366.3722852953,
+          "finite_max": 1010366.3723047673,
+          "finite_min": 1010366.3723047673,
           "nan_count": 0,
           "neginf_count": 0,
           "posinf_count": 0,
@@ -4435,7 +4435,7 @@
             1
           ],
           "values": [
-            1010366.3722852953
+            1010366.3723047673
           ]
         },
         "surface::group_1@-175::bounds": {
@@ -4591,8 +4591,8 @@
         "surface::group_2@-350::area": {
           "dtype": "float64",
           "finite_count": 1,
-          "finite_max": 1015207.8587751994,
-          "finite_min": 1015207.8587751994,
+          "finite_max": 1015207.8588142642,
+          "finite_min": 1015207.8588142642,
           "nan_count": 0,
           "neginf_count": 0,
           "posinf_count": 0,
@@ -4600,7 +4600,7 @@
             1
           ],
           "values": [
-            1015207.8587751994
+            1015207.8588142642
           ]
         },
         "surface::group_2@-350::bounds": {
@@ -4701,8 +4701,8 @@
         "unit_boundary_distances": {
           "dtype": "float64",
           "finite_count": 696,
-          "finite_max": 1921.9175527657972,
-          "finite_min": 0.09101886946854165,
+          "finite_max": 1921.9175527274263,
+          "finite_min": 0.09101865383075847,
           "nan_count": 0,
           "neginf_count": 0,
           "posinf_count": 1392,
@@ -4757,13 +4757,13 @@
         "unit_boundaries": 16
       },
       "point_count": 182,
-      "sha256": "746df7029bed8f3a3cc12bc5366ee1ac42c5b73832967443105822a634a9fbd8",
+      "sha256": "8431af922eeabe49d0fd054ba6584d1f1a2056f4ccc4a70f4d238b1115ff4cb2",
       "summary": {
         "feature::__group_0_unconformity::gradient": {
           "dtype": "float64",
           "finite_count": 546,
-          "finite_max": 1.0083882125495407,
-          "finite_min": -0.2899274340210396,
+          "finite_max": 1.0083882678484457,
+          "finite_min": -0.289927421338561,
           "nan_count": 0,
           "neginf_count": 0,
           "posinf_count": 0,
@@ -4775,8 +4775,8 @@
         "feature::__group_0_unconformity::value": {
           "dtype": "float64",
           "finite_count": 182,
-          "finite_max": 872.9699166641984,
-          "finite_min": -91.46937775396385,
+          "finite_max": 872.9699194993301,
+          "finite_min": -91.46937767446096,
           "nan_count": 0,
           "neginf_count": 0,
           "posinf_count": 0,
@@ -4787,8 +4787,8 @@
         "feature::__group_1_unconformity::gradient": {
           "dtype": "float64",
           "finite_count": 546,
-          "finite_max": 0.9894440094928001,
-          "finite_min": -0.2081433734557136,
+          "finite_max": 0.9894439993033188,
+          "finite_min": -0.20814337006703204,
           "nan_count": 0,
           "neginf_count": 0,
           "posinf_count": 0,
@@ -4800,8 +4800,8 @@
         "feature::__group_1_unconformity::value": {
           "dtype": "float64",
           "finite_count": 182,
-          "finite_max": 688.4711969482694,
-          "finite_min": -255.71260891588832,
+          "finite_max": 688.4711997270114,
+          "finite_min": -255.71260889249388,
           "nan_count": 0,
           "neginf_count": 0,
           "posinf_count": 0,
@@ -4812,8 +4812,8 @@
         "feature::__group_2_unconformity::gradient": {
           "dtype": "float64",
           "finite_count": 546,
-          "finite_max": 0.9752697204528786,
-          "finite_min": -0.36886777046174757,
+          "finite_max": 0.975269727148877,
+          "finite_min": -0.36886776122199194,
           "nan_count": 0,
           "neginf_count": 0,
           "posinf_count": 0,
@@ -4825,8 +4825,8 @@
         "feature::__group_2_unconformity::value": {
           "dtype": "float64",
           "finite_count": 182,
-          "finite_max": 528.9930995993307,
-          "finite_min": -421.91755276579704,
+          "finite_max": 528.993099358056,
+          "finite_min": -421.9175527274262,
           "nan_count": 0,
           "neginf_count": 0,
           "posinf_count": 0,
@@ -4937,8 +4937,8 @@
         "feature::group_0::gradient": {
           "dtype": "float64",
           "finite_count": 429,
-          "finite_max": 1.0083882125495407,
-          "finite_min": -0.10070306026084097,
+          "finite_max": 1.0083882678484457,
+          "finite_min": -0.10070305571288074,
           "nan_count": 117,
           "neginf_count": 0,
           "posinf_count": 0,
@@ -4950,8 +4950,8 @@
         "feature::group_0::value": {
           "dtype": "float64",
           "finite_count": 143,
-          "finite_max": 872.9699166641984,
-          "finite_min": 100.09721508843674,
+          "finite_max": 872.9699194993301,
+          "finite_min": 100.09721520187986,
           "nan_count": 39,
           "neginf_count": 0,
           "posinf_count": 0,
@@ -5012,8 +5012,8 @@
         "feature::group_3::gradient": {
           "dtype": "float64",
           "finite_count": 117,
-          "finite_max": 0.9718340181797913,
-          "finite_min": -0.21587060039878025,
+          "finite_max": 0.9718340243155623,
+          "finite_min": -0.21587060136222647,
           "nan_count": 429,
           "neginf_count": 0,
           "posinf_count": 0,
@@ -5025,8 +5025,8 @@
         "feature::group_3::value": {
           "dtype": "float64",
           "finite_count": 39,
-          "finite_max": -333.8853633861974,
-          "finite_min": -616.0550184129452,
+          "finite_max": -333.8853632590668,
+          "finite_min": -616.0550184034249,
           "nan_count": 143,
           "neginf_count": 0,
           "posinf_count": 0,
@@ -5068,8 +5068,8 @@
         "restored::fault_0": {
           "dtype": "float64",
           "finite_count": 546,
-          "finite_max": 999.9000970640133,
-          "finite_min": -1018.6965486123255,
+          "finite_max": 999.9000971862885,
+          "finite_min": -1018.6965483139489,
           "nan_count": 0,
           "neginf_count": 0,
           "posinf_count": 0,
@@ -5081,8 +5081,8 @@
         "surface::group_0@100::area": {
           "dtype": "float64",
           "finite_count": 1,
-          "finite_max": 1006384.5642593999,
-          "finite_min": 1006384.5642593999,
+          "finite_max": 1006384.5642086018,
+          "finite_min": 1006384.5642086018,
           "nan_count": 0,
           "neginf_count": 0,
           "posinf_count": 0,
@@ -5090,7 +5090,7 @@
             1
           ],
           "values": [
-            1006384.5642593999
+            1006384.5642086018
           ]
         },
         "surface::group_0@100::bounds": {
@@ -5191,8 +5191,8 @@
         "surface::group_0@500::area": {
           "dtype": "float64",
           "finite_count": 1,
-          "finite_max": 1008733.9514826046,
-          "finite_min": 1008733.9514826046,
+          "finite_max": 1008733.9521534853,
+          "finite_min": 1008733.9521534853,
           "nan_count": 0,
           "neginf_count": 0,
           "posinf_count": 0,
@@ -5200,7 +5200,7 @@
             1
           ],
           "values": [
-            1008733.9514826046
+            1008733.9521534853
           ]
         },
         "surface::group_0@500::bounds": {
@@ -5301,8 +5301,8 @@
         "surface::group_1@-175::area": {
           "dtype": "float64",
           "finite_count": 1,
-          "finite_max": 1010366.3722852953,
-          "finite_min": 1010366.3722852953,
+          "finite_max": 1010366.3723047673,
+          "finite_min": 1010366.3723047673,
           "nan_count": 0,
           "neginf_count": 0,
           "posinf_count": 0,
@@ -5310,7 +5310,7 @@
             1
           ],
           "values": [
-            1010366.3722852953
+            1010366.3723047673
           ]
         },
         "surface::group_1@-175::bounds": {
@@ -5466,8 +5466,8 @@
         "surface::group_2@-350::area": {
           "dtype": "float64",
           "finite_count": 1,
-          "finite_max": 1015207.8587751994,
-          "finite_min": 1015207.8587751994,
+          "finite_max": 1015207.8588142642,
+          "finite_min": 1015207.8588142642,
           "nan_count": 0,
           "neginf_count": 0,
           "posinf_count": 0,
@@ -5475,7 +5475,7 @@
             1
           ],
           "values": [
-            1015207.8587751994
+            1015207.8588142642
           ]
         },
         "surface::group_2@-350::bounds": {
@@ -5631,8 +5631,8 @@
         "surface::group_3@-525::area": {
           "dtype": "float64",
           "finite_count": 1,
-          "finite_max": 956273.2117312988,
-          "finite_min": 956273.2117312988,
+          "finite_max": 956273.2113135288,
+          "finite_min": 956273.2113135288,
           "nan_count": 0,
           "neginf_count": 0,
           "posinf_count": 0,
@@ -5640,7 +5640,7 @@
             1
           ],
           "values": [
-            956273.2117312988
+            956273.2113135288
           ]
         },
         "surface::group_3@-525::bounds": {
@@ -5741,8 +5741,8 @@
         "unit_boundary_distances": {
           "dtype": "float64",
           "finite_count": 728,
-          "finite_max": 2116.055018412945,
-          "finite_min": 0.09522516954393723,
+          "finite_max": 2116.055018403425,
+          "finite_min": 0.095224965285297,
           "nan_count": 0,
           "neginf_count": 0,
           "posinf_count": 2184,
@@ -5798,7 +5798,7 @@
         "unit_boundaries": 8
       },
       "point_count": 158,
-      "sha256": "6561f148771c3a6c5203341d4bcaa39c62c3f0c0d88d23c7ec96e399161816fa",
+      "sha256": "63b01704447be768b7d1a8ccfd7854c9dc5cfa2d29447804c7f05df509248df7",
       "summary": {
         "feature::fault_0::gradient": {
           "dtype": "float64",
@@ -6003,8 +6003,8 @@
         "feature::group_0::gradient": {
           "dtype": "float64",
           "finite_count": 474,
-          "finite_max": 377.2345203393552,
-          "finite_min": -120.63801903263766,
+          "finite_max": 377.2345045335419,
+          "finite_min": -180.23920660379326,
           "nan_count": 0,
           "neginf_count": 0,
           "posinf_count": 0,
@@ -6016,8 +6016,8 @@
         "feature::group_0::value": {
           "dtype": "float64",
           "finite_count": 158,
-          "finite_max": 900.663132726808,
-          "finite_min": -95.25063655031676,
+          "finite_max": 900.663099340829,
+          "finite_min": -95.25063646186673,
           "nan_count": 0,
           "neginf_count": 0,
           "posinf_count": 0,
@@ -6057,8 +6057,8 @@
         "restored::fault_1>fault_0": {
           "dtype": "float64",
           "finite_count": 474,
-          "finite_max": 1000.4586853510472,
-          "finite_min": -999.3189203460263,
+          "finite_max": 1000.4586845007148,
+          "finite_min": -999.3189202754173,
           "nan_count": 0,
           "neginf_count": 0,
           "posinf_count": 0,
@@ -6180,8 +6180,8 @@
         "surface::group_0@50::area": {
           "dtype": "float64",
           "finite_count": 1,
-          "finite_max": 1012636.8617282915,
-          "finite_min": 1012636.8617282915,
+          "finite_max": 1012636.8610538505,
+          "finite_min": 1012636.8610538505,
           "nan_count": 0,
           "neginf_count": 0,
           "posinf_count": 0,
@@ -6189,14 +6189,14 @@
             1
           ],
           "values": [
-            1012636.8617282915
+            1012636.8610538505
           ]
         },
         "surface::group_0@50::bounds": {
           "dtype": "float64",
           "finite_count": 6,
           "finite_max": 999.9999999999999,
-          "finite_min": -871.2333127071984,
+          "finite_min": -871.2333378038909,
           "nan_count": 0,
           "neginf_count": 0,
           "posinf_count": 0,
@@ -6208,7 +6208,7 @@
             [
               0.0,
               0.0,
-              -871.2333127071984
+              -871.2333378038909
             ],
             [
               999.9999999999999,
@@ -6235,8 +6235,8 @@
         "unit_boundary_distances": {
           "dtype": "float64",
           "finite_count": 632,
-          "finite_max": 2400.663132726808,
-          "finite_min": 0.0954733196069455,
+          "finite_max": 2400.663099340829,
+          "finite_min": 0.09547344410538017,
           "nan_count": 0,
           "neginf_count": 0,
           "posinf_count": 0,
@@ -6288,13 +6288,13 @@
         "unit_boundaries": 16
       },
       "point_count": 174,
-      "sha256": "108d8a3b9d17e0e2ddb5aec24b65ade153e780e9d636f96d052aeab2b5a93722",
+      "sha256": "8671217792f0f2d6b894d8bcd0ab68af9b8982ff7e00e2917e8977fa45598870",
       "summary": {
         "feature::__group_0_unconformity::gradient": {
           "dtype": "float64",
           "finite_count": 522,
-          "finite_max": 377.2345203393552,
-          "finite_min": -120.63801903263766,
+          "finite_max": 377.2345045335419,
+          "finite_min": -180.23920660379326,
           "nan_count": 0,
           "neginf_count": 0,
           "posinf_count": 0,
@@ -6306,8 +6306,8 @@
         "feature::__group_0_unconformity::value": {
           "dtype": "float64",
           "finite_count": 174,
-          "finite_max": 900.663132726808,
-          "finite_min": -95.25063655031676,
+          "finite_max": 900.663099340829,
+          "finite_min": -95.25063646186673,
           "nan_count": 0,
           "neginf_count": 0,
           "posinf_count": 0,
@@ -6518,8 +6518,8 @@
         "feature::group_0::gradient": {
           "dtype": "float64",
           "finite_count": 402,
-          "finite_max": 377.2345203393552,
-          "finite_min": -120.63801903263766,
+          "finite_max": 377.2345045335419,
+          "finite_min": -180.23920660379326,
           "nan_count": 120,
           "neginf_count": 0,
           "posinf_count": 0,
@@ -6531,8 +6531,8 @@
         "feature::group_0::value": {
           "dtype": "float64",
           "finite_count": 134,
-          "finite_max": 900.663132726808,
-          "finite_min": 100.09111686050993,
+          "finite_max": 900.663099340829,
+          "finite_min": 100.09115108324323,
           "nan_count": 40,
           "neginf_count": 0,
           "posinf_count": 0,
@@ -6543,8 +6543,8 @@
         "feature::group_1::gradient": {
           "dtype": "float64",
           "finite_count": 120,
-          "finite_max": 1.0525458151515537,
-          "finite_min": -36.4065636357374,
+          "finite_max": 1.0525458220016652,
+          "finite_min": -91.13897536652141,
           "nan_count": 402,
           "neginf_count": 0,
           "posinf_count": 0,
@@ -6556,8 +6556,8 @@
         "feature::group_1::value": {
           "dtype": "float64",
           "finite_count": 40,
-          "finite_max": -54.94565419636193,
-          "finite_min": -278.6737807065995,
+          "finite_max": -54.94565435074713,
+          "finite_min": -278.67375548414225,
           "nan_count": 134,
           "neginf_count": 0,
           "posinf_count": 0,
@@ -6599,8 +6599,8 @@
         "restored::fault_1>fault_0": {
           "dtype": "float64",
           "finite_count": 522,
-          "finite_max": 1000.4586853510472,
-          "finite_min": -999.3189203460263,
+          "finite_max": 1000.4586845007148,
+          "finite_min": -999.3189202754173,
           "nan_count": 0,
           "neginf_count": 0,
           "posinf_count": 0,
@@ -6612,8 +6612,8 @@
         "surface::group_0@100::area": {
           "dtype": "float64",
           "finite_count": 1,
-          "finite_max": 1012877.4032021395,
-          "finite_min": 1012877.4032021395,
+          "finite_max": 1012877.4075844161,
+          "finite_min": 1012877.4075844161,
           "nan_count": 0,
           "neginf_count": 0,
           "posinf_count": 0,
@@ -6621,14 +6621,14 @@
             1
           ],
           "values": [
-            1012877.4032021395
+            1012877.4075844161
           ]
         },
         "surface::group_0@100::bounds": {
           "dtype": "float64",
           "finite_count": 6,
           "finite_max": 999.9999999999999,
-          "finite_min": -817.3906928614566,
+          "finite_min": -817.3907305064954,
           "nan_count": 0,
           "neginf_count": 0,
           "posinf_count": 0,
@@ -6640,7 +6640,7 @@
             [
               0.0,
               0.0,
-              -817.3906928614566
+              -817.3907305064954
             ],
             [
               999.9999999999999,
@@ -6722,8 +6722,8 @@
         "surface::group_0@500::area": {
           "dtype": "float64",
           "finite_count": 1,
-          "finite_max": 1017524.7132007653,
-          "finite_min": 1017524.7132007653,
+          "finite_max": 1017524.7048162739,
+          "finite_min": 1017524.7048162739,
           "nan_count": 0,
           "neginf_count": 0,
           "posinf_count": 0,
@@ -6731,14 +6731,14 @@
             1
           ],
           "values": [
-            1017524.7132007653
+            1017524.7048162739
           ]
         },
         "surface::group_0@500::bounds": {
           "dtype": "float64",
           "finite_count": 6,
           "finite_max": 999.9999999999999,
-          "finite_min": -410.31511206375933,
+          "finite_min": -410.31506187037417,
           "nan_count": 0,
           "neginf_count": 0,
           "posinf_count": 0,
@@ -6750,12 +6750,12 @@
             [
               0.0,
               0.0,
-              -410.31511206375933
+              -410.31506187037417
             ],
             [
               999.9999999999999,
               999.9999999999999,
-              -367.57584622031766
+              -367.5758964137027
             ]
           ]
         },
@@ -6832,8 +6832,8 @@
         "surface::group_1@-175::area": {
           "dtype": "float64",
           "finite_count": 1,
-          "finite_max": 1017092.6544174887,
-          "finite_min": 1017092.6544174887,
+          "finite_max": 1017092.652180211,
+          "finite_min": 1017092.652180211,
           "nan_count": 0,
           "neginf_count": 0,
           "posinf_count": 0,
@@ -6841,7 +6841,7 @@
             1
           ],
           "values": [
-            1017092.6544174887
+            1017092.652180211
           ]
         },
         "surface::group_1@-175::bounds": {
@@ -6942,8 +6942,8 @@
         "unit_boundary_distances": {
           "dtype": "float64",
           "finite_count": 696,
-          "finite_max": 1778.6737807065995,
-          "finite_min": 0.09111686050992773,
+          "finite_max": 1778.6737554841422,
+          "finite_min": 0.09115108324323273,
           "nan_count": 0,
           "neginf_count": 0,
           "posinf_count": 696,
@@ -6997,13 +6997,13 @@
         "unit_boundaries": 16
       },
       "point_count": 182,
-      "sha256": "199ad74061329ea590fb54478cb915a38e850e165c4455300e34bf8d5cb7e0d5",
+      "sha256": "b796a1762015c609d07374e0d34bdaf9b18fac6d27db48c302347c213d21161a",
       "summary": {
         "feature::__group_0_unconformity::gradient": {
           "dtype": "float64",
           "finite_count": 546,
-          "finite_max": 377.2345203393552,
-          "finite_min": -120.63801903263766,
+          "finite_max": 377.2345045335419,
+          "finite_min": -180.23920660379326,
           "nan_count": 0,
           "neginf_count": 0,
           "posinf_count": 0,
@@ -7015,8 +7015,8 @@
         "feature::__group_0_unconformity::value": {
           "dtype": "float64",
           "finite_count": 182,
-          "finite_max": 900.663132726808,
-          "finite_min": -95.25063655031676,
+          "finite_max": 900.663099340829,
+          "finite_min": -95.25063646186673,
           "nan_count": 0,
           "neginf_count": 0,
           "posinf_count": 0,
@@ -7027,8 +7027,8 @@
         "feature::__group_1_unconformity::gradient": {
           "dtype": "float64",
           "finite_count": 546,
-          "finite_max": 386.02828342639464,
-          "finite_min": -119.74946717915066,
+          "finite_max": 386.02826663607107,
+          "finite_min": -183.92371221825434,
           "nan_count": 0,
           "neginf_count": 0,
           "posinf_count": 0,
@@ -7040,8 +7040,8 @@
         "feature::__group_1_unconformity::value": {
           "dtype": "float64",
           "finite_count": 182,
-          "finite_max": 746.7616462134608,
-          "finite_min": -278.6737807065995,
+          "finite_max": 746.7616153032182,
+          "finite_min": -278.67375548414225,
           "nan_count": 0,
           "neginf_count": 0,
           "posinf_count": 0,
@@ -7252,8 +7252,8 @@
         "feature::group_0::gradient": {
           "dtype": "float64",
           "finite_count": 426,
-          "finite_max": 377.2345203393552,
-          "finite_min": -120.63801903263766,
+          "finite_max": 377.2345045335419,
+          "finite_min": -180.23920660379326,
           "nan_count": 120,
           "neginf_count": 0,
           "posinf_count": 0,
@@ -7265,8 +7265,8 @@
         "feature::group_0::value": {
           "dtype": "float64",
           "finite_count": 142,
-          "finite_max": 900.663132726808,
-          "finite_min": 100.09111686050993,
+          "finite_max": 900.663099340829,
+          "finite_min": 100.09115108324323,
           "nan_count": 40,
           "neginf_count": 0,
           "posinf_count": 0,
@@ -7302,8 +7302,8 @@
         "feature::group_2::gradient": {
           "dtype": "float64",
           "finite_count": 120,
-          "finite_max": 0.9661213679154201,
-          "finite_min": -35.00865029386307,
+          "finite_max": 0.9661213469010619,
+          "finite_min": -87.4122854815896,
           "nan_count": 426,
           "neginf_count": 0,
           "posinf_count": 0,
@@ -7315,8 +7315,8 @@
         "feature::group_2::value": {
           "dtype": "float64",
           "finite_count": 40,
-          "finite_max": -203.88428862937113,
-          "finite_min": -455.7446902687735,
+          "finite_max": -203.88428874985493,
+          "finite_min": -455.7446714734733,
           "nan_count": 142,
           "neginf_count": 0,
           "posinf_count": 0,
@@ -7358,8 +7358,8 @@
         "restored::fault_1>fault_0": {
           "dtype": "float64",
           "finite_count": 546,
-          "finite_max": 1000.4586853510472,
-          "finite_min": -999.3189203460263,
+          "finite_max": 1000.4586845007148,
+          "finite_min": -999.3189202754173,
           "nan_count": 0,
           "neginf_count": 0,
           "posinf_count": 0,
@@ -7371,8 +7371,8 @@
         "surface::group_0@100::area": {
           "dtype": "float64",
           "finite_count": 1,
-          "finite_max": 1012877.4032021395,
-          "finite_min": 1012877.4032021395,
+          "finite_max": 1012877.4075844161,
+          "finite_min": 1012877.4075844161,
           "nan_count": 0,
           "neginf_count": 0,
           "posinf_count": 0,
@@ -7380,14 +7380,14 @@
             1
           ],
           "values": [
-            1012877.4032021395
+            1012877.4075844161
           ]
         },
         "surface::group_0@100::bounds": {
           "dtype": "float64",
           "finite_count": 6,
           "finite_max": 999.9999999999999,
-          "finite_min": -817.3906928614566,
+          "finite_min": -817.3907305064954,
           "nan_count": 0,
           "neginf_count": 0,
           "posinf_count": 0,
@@ -7399,7 +7399,7 @@
             [
               0.0,
               0.0,
-              -817.3906928614566
+              -817.3907305064954
             ],
             [
               999.9999999999999,
@@ -7481,8 +7481,8 @@
         "surface::group_0@500::area": {
           "dtype": "float64",
           "finite_count": 1,
-          "finite_max": 1017524.7132007653,
-          "finite_min": 1017524.7132007653,
+          "finite_max": 1017524.7048162739,
+          "finite_min": 1017524.7048162739,
           "nan_count": 0,
           "neginf_count": 0,
           "posinf_count": 0,
@@ -7490,14 +7490,14 @@
             1
           ],
           "values": [
-            1017524.7132007653
+            1017524.7048162739
           ]
         },
         "surface::group_0@500::bounds": {
           "dtype": "float64",
           "finite_count": 6,
           "finite_max": 999.9999999999999,
-          "finite_min": -410.31511206375933,
+          "finite_min": -410.31506187037417,
           "nan_count": 0,
           "neginf_count": 0,
           "posinf_count": 0,
@@ -7509,12 +7509,12 @@
             [
               0.0,
               0.0,
-              -410.31511206375933
+              -410.31506187037417
             ],
             [
               999.9999999999999,
               999.9999999999999,
-              -367.57584622031766
+              -367.5758964137027
             ]
           ]
         },
@@ -7591,8 +7591,8 @@
         "surface::group_1@-175::area": {
           "dtype": "float64",
           "finite_count": 1,
-          "finite_max": 1017092.6544174887,
-          "finite_min": 1017092.6544174887,
+          "finite_max": 1017092.652180211,
+          "finite_min": 1017092.652180211,
           "nan_count": 0,
           "neginf_count": 0,
           "posinf_count": 0,
@@ -7600,7 +7600,7 @@
             1
           ],
           "values": [
-            1017092.6544174887
+            1017092.652180211
           ]
         },
         "surface::group_1@-175::bounds": {
@@ -7756,8 +7756,8 @@
         "surface::group_2@-350::area": {
           "dtype": "float64",
           "finite_count": 1,
-          "finite_max": 1022842.3499977055,
-          "finite_min": 1022842.3499977055,
+          "finite_max": 1022842.3465136631,
+          "finite_min": 1022842.3465136631,
           "nan_count": 0,
           "neginf_count": 0,
           "posinf_count": 0,
@@ -7765,7 +7765,7 @@
             1
           ],
           "values": [
-            1022842.3499977055
+            1022842.3465136631
           ]
         },
         "surface::group_2@-350::bounds": {
@@ -7789,7 +7789,7 @@
             [
               999.9999999999999,
               999.9999999999999,
-              -860.5526873939916
+              -860.5527124906841
             ]
           ]
         },
@@ -7866,8 +7866,8 @@
         "unit_boundary_distances": {
           "dtype": "float64",
           "finite_count": 728,
-          "finite_max": 1955.7446902687734,
-          "finite_min": 0.09111686050992773,
+          "finite_max": 1955.7446714734733,
+          "finite_min": 0.09115108324323273,
           "nan_count": 0,
           "neginf_count": 0,
           "posinf_count": 1456,
@@ -7922,13 +7922,13 @@
         "unit_boundaries": 16
       },
       "point_count": 190,
-      "sha256": "336779002d4cf16d1c71f642d229b2b0aa7c76d8e7c8caab811617fdf10f8c97",
+      "sha256": "eba70929e0b8844797c3f63467e7a4bbf589954160f45ee221adfd55484f8311",
       "summary": {
         "feature::__group_0_unconformity::gradient": {
           "dtype": "float64",
           "finite_count": 570,
-          "finite_max": 377.2345203393552,
-          "finite_min": -120.63801903263766,
+          "finite_max": 377.2345045335419,
+          "finite_min": -180.23920660379326,
           "nan_count": 0,
           "neginf_count": 0,
           "posinf_count": 0,
@@ -7940,8 +7940,8 @@
         "feature::__group_0_unconformity::value": {
           "dtype": "float64",
           "finite_count": 190,
-          "finite_max": 900.663132726808,
-          "finite_min": -95.25063655031676,
+          "finite_max": 900.663099340829,
+          "finite_min": -95.25063646186673,
           "nan_count": 0,
           "neginf_count": 0,
           "posinf_count": 0,
@@ -7952,8 +7952,8 @@
         "feature::__group_1_unconformity::gradient": {
           "dtype": "float64",
           "finite_count": 570,
-          "finite_max": 386.02828342639464,
-          "finite_min": -119.74946717915066,
+          "finite_max": 386.02826663607107,
+          "finite_min": -183.92371221825434,
           "nan_count": 0,
           "neginf_count": 0,
           "posinf_count": 0,
@@ -7965,8 +7965,8 @@
         "feature::__group_1_unconformity::value": {
           "dtype": "float64",
           "finite_count": 190,
-          "finite_max": 746.7616462134608,
-          "finite_min": -278.6737807065995,
+          "finite_max": 746.7616153032182,
+          "finite_min": -278.67375548414225,
           "nan_count": 0,
           "neginf_count": 0,
           "posinf_count": 0,
@@ -7977,8 +7977,8 @@
         "feature::__group_2_unconformity::gradient": {
           "dtype": "float64",
           "finite_count": 570,
-          "finite_max": 353.7392264781969,
-          "finite_min": -117.83160484188909,
+          "finite_max": 353.73920150358185,
+          "finite_min": -175.1813673354029,
           "nan_count": 0,
           "neginf_count": 0,
           "posinf_count": 0,
@@ -7990,8 +7990,8 @@
         "feature::__group_2_unconformity::value": {
           "dtype": "float64",
           "finite_count": 190,
-          "finite_max": 549.9801137016726,
-          "finite_min": -455.7446902687735,
+          "finite_max": 549.9800912191488,
+          "finite_min": -455.7446714734733,
           "nan_count": 0,
           "neginf_count": 0,
           "posinf_count": 0,
@@ -8202,8 +8202,8 @@
         "feature::group_0::gradient": {
           "dtype": "float64",
           "finite_count": 450,
-          "finite_max": 377.2345203393552,
-          "finite_min": -120.63801903263766,
+          "finite_max": 377.2345045335419,
+          "finite_min": -180.23920660379326,
           "nan_count": 120,
           "neginf_count": 0,
           "posinf_count": 0,
@@ -8215,8 +8215,8 @@
         "feature::group_0::value": {
           "dtype": "float64",
           "finite_count": 150,
-          "finite_max": 900.663132726808,
-          "finite_min": 100.09111686050993,
+          "finite_max": 900.663099340829,
+          "finite_min": 100.09115108324323,
           "nan_count": 40,
           "neginf_count": 0,
           "posinf_count": 0,
@@ -8277,8 +8277,8 @@
         "feature::group_3::gradient": {
           "dtype": "float64",
           "finite_count": 120,
-          "finite_max": 0.9699763450868204,
-          "finite_min": -35.30304381022688,
+          "finite_max": 0.9699763495450497,
+          "finite_min": -88.03225504027523,
           "nan_count": 450,
           "neginf_count": 0,
           "posinf_count": 0,
@@ -8290,8 +8290,8 @@
         "feature::group_3::value": {
           "dtype": "float64",
           "finite_count": 40,
-          "finite_max": -352.0735016758166,
-          "finite_min": -645.4095910697521,
+          "finite_max": -352.0735017201599,
+          "finite_min": -645.4095762809163,
           "nan_count": 150,
           "neginf_count": 0,
           "posinf_count": 0,
@@ -8333,8 +8333,8 @@
         "restored::fault_1>fault_0": {
           "dtype": "float64",
           "finite_count": 570,
-          "finite_max": 1000.4586853510472,
-          "finite_min": -999.3189203460263,
+          "finite_max": 1000.4586845007148,
+          "finite_min": -999.3189202754173,
           "nan_count": 0,
           "neginf_count": 0,
           "posinf_count": 0,
@@ -8346,8 +8346,8 @@
         "surface::group_0@100::area": {
           "dtype": "float64",
           "finite_count": 1,
-          "finite_max": 1012877.4032021395,
-          "finite_min": 1012877.4032021395,
+          "finite_max": 1012877.4075844161,
+          "finite_min": 1012877.4075844161,
           "nan_count": 0,
           "neginf_count": 0,
           "posinf_count": 0,
@@ -8355,14 +8355,14 @@
             1
           ],
           "values": [
-            1012877.4032021395
+            1012877.4075844161
           ]
         },
         "surface::group_0@100::bounds": {
           "dtype": "float64",
           "finite_count": 6,
           "finite_max": 999.9999999999999,
-          "finite_min": -817.3906928614566,
+          "finite_min": -817.3907305064954,
           "nan_count": 0,
           "neginf_count": 0,
           "posinf_count": 0,
@@ -8374,7 +8374,7 @@
             [
               0.0,
               0.0,
-              -817.3906928614566
+              -817.3907305064954
             ],
             [
               999.9999999999999,
@@ -8456,8 +8456,8 @@
         "surface::group_0@500::area": {
           "dtype": "float64",
           "finite_count": 1,
-          "finite_max": 1017524.7132007653,
-          "finite_min": 1017524.7132007653,
+          "finite_max": 1017524.7048162739,
+          "finite_min": 1017524.7048162739,
           "nan_count": 0,
           "neginf_count": 0,
           "posinf_count": 0,
@@ -8465,14 +8465,14 @@
             1
           ],
           "values": [
-            1017524.7132007653
+            1017524.7048162739
           ]
         },
         "surface::group_0@500::bounds": {
           "dtype": "float64",
           "finite_count": 6,
           "finite_max": 999.9999999999999,
-          "finite_min": -410.31511206375933,
+          "finite_min": -410.31506187037417,
           "nan_count": 0,
           "neginf_count": 0,
           "posinf_count": 0,
@@ -8484,12 +8484,12 @@
             [
               0.0,
               0.0,
-              -410.31511206375933
+              -410.31506187037417
             ],
             [
               999.9999999999999,
               999.9999999999999,
-              -367.57584622031766
+              -367.5758964137027
             ]
           ]
         },
@@ -8566,8 +8566,8 @@
         "surface::group_1@-175::area": {
           "dtype": "float64",
           "finite_count": 1,
-          "finite_max": 1017092.6544174887,
-          "finite_min": 1017092.6544174887,
+          "finite_max": 1017092.652180211,
+          "finite_min": 1017092.652180211,
           "nan_count": 0,
           "neginf_count": 0,
           "posinf_count": 0,
@@ -8575,7 +8575,7 @@
             1
           ],
           "values": [
-            1017092.6544174887
+            1017092.652180211
           ]
         },
         "surface::group_1@-175::bounds": {
@@ -8731,8 +8731,8 @@
         "surface::group_2@-350::area": {
           "dtype": "float64",
           "finite_count": 1,
-          "finite_max": 1022842.3499977055,
-          "finite_min": 1022842.3499977055,
+          "finite_max": 1022842.3465136631,
+          "finite_min": 1022842.3465136631,
           "nan_count": 0,
           "neginf_count": 0,
           "posinf_count": 0,
@@ -8740,7 +8740,7 @@
             1
           ],
           "values": [
-            1022842.3499977055
+            1022842.3465136631
           ]
         },
         "surface::group_2@-350::bounds": {
@@ -8764,7 +8764,7 @@
             [
               999.9999999999999,
               999.9999999999999,
-              -860.5526873939916
+              -860.5527124906841
             ]
           ]
         },
@@ -8896,8 +8896,8 @@
         "surface::group_3@-525::area": {
           "dtype": "float64",
           "finite_count": 1,
-          "finite_max": 1013729.37355655,
-          "finite_min": 1013729.37355655,
+          "finite_max": 1013729.4894826476,
+          "finite_min": 1013729.4894826476,
           "nan_count": 0,
           "neginf_count": 0,
           "posinf_count": 0,
@@ -8905,7 +8905,7 @@
             1
           ],
           "values": [
-            1013729.37355655
+            1013729.4894826476
           ]
         },
         "surface::group_3@-525::bounds": {
@@ -9006,8 +9006,8 @@
         "unit_boundary_distances": {
           "dtype": "float64",
           "finite_count": 760,
-          "finite_max": 2145.409591069752,
-          "finite_min": 0.09111686050992773,
+          "finite_max": 2145.4095762809166,
+          "finite_min": 0.09115108324323273,
           "nan_count": 0,
           "neginf_count": 0,
           "posinf_count": 2280,
@@ -9063,7 +9063,7 @@
         "unit_boundaries": 8
       },
       "point_count": 174,
-      "sha256": "14e15ea3cdc94aa76f28d54937ec97755161e879830ec6422da0cccb86df4041",
+      "sha256": "c9f36110c82d039d56a8925e882e224a7b914a6febc769c1ec56e51ac70a5dd0",
       "summary": {
         "feature::fault_0::gradient": {
           "dtype": "float64",
@@ -9468,8 +9468,8 @@
         "feature::group_0::gradient": {
           "dtype": "float64",
           "finite_count": 522,
-          "finite_max": 239.40810647854585,
-          "finite_min": -174.70666765106893,
+          "finite_max": 239.40812175121602,
+          "finite_min": -174.706703081512,
           "nan_count": 0,
           "neginf_count": 0,
           "posinf_count": 0,
@@ -9481,8 +9481,8 @@
         "feature::group_0::value": {
           "dtype": "float64",
           "finite_count": 174,
-          "finite_max": 870.9748206330408,
-          "finite_min": -89.96992270707277,
+          "finite_max": 870.9748065782733,
+          "finite_min": -89.96991766034884,
           "nan_count": 0,
           "neginf_count": 0,
           "posinf_count": 0,
@@ -9522,8 +9522,8 @@
         "restored::fault_3>fault_2>fault_1>fault_0": {
           "dtype": "float64",
           "finite_count": 522,
-          "finite_max": 1000.0626076621389,
-          "finite_min": -1020.9857240739075,
+          "finite_max": 1000.0627362874686,
+          "finite_min": -1020.9857959422089,
           "nan_count": 0,
           "neginf_count": 0,
           "posinf_count": 0,
@@ -9645,8 +9645,8 @@
         "surface::group_0@50::area": {
           "dtype": "float64",
           "finite_count": 1,
-          "finite_max": 1024198.4028928849,
-          "finite_min": 1024198.4028928849,
+          "finite_max": 1024198.3868081929,
+          "finite_min": 1024198.3868081929,
           "nan_count": 0,
           "neginf_count": 0,
           "posinf_count": 0,
@@ -9654,14 +9654,14 @@
             1
           ],
           "values": [
-            1024198.4028928849
+            1024198.3868081929
           ]
         },
         "surface::group_0@50::bounds": {
           "dtype": "float64",
           "finite_count": 6,
           "finite_max": 999.9999999999999,
-          "finite_min": -871.6164890088533,
+          "finite_min": -871.6164764605071,
           "nan_count": 0,
           "neginf_count": 0,
           "posinf_count": 0,
@@ -9673,12 +9673,12 @@
             [
               0.0,
               0.0,
-              -871.6164890088533
+              -871.6164764605071
             ],
             [
               999.9999999999999,
               999.9999999999999,
-              -822.8408537412945
+              -822.8409666764109
             ]
           ]
         },
@@ -9700,8 +9700,8 @@
         "unit_boundary_distances": {
           "dtype": "float64",
           "finite_count": 696,
-          "finite_max": 2370.974820633041,
-          "finite_min": 0.08996345246382731,
+          "finite_max": 2370.9748065782733,
+          "finite_min": 0.08994541225481356,
           "nan_count": 0,
           "neginf_count": 0,
           "posinf_count": 0,
@@ -9753,13 +9753,13 @@
         "unit_boundaries": 16
       },
       "point_count": 190,
-      "sha256": "2a9c4e664965f9323911f55b9f44b28bb0fbb5a0f1ae1142eaf13998a8568f3f",
+      "sha256": "32a4bd500bf5ead2deb6bfdaf451d047ee26e14794236508547c677c05fa4207",
       "summary": {
         "feature::__group_0_unconformity::gradient": {
           "dtype": "float64",
           "finite_count": 570,
-          "finite_max": 239.40810647854585,
-          "finite_min": -174.70666765106893,
+          "finite_max": 239.40812175121602,
+          "finite_min": -174.706703081512,
           "nan_count": 0,
           "neginf_count": 0,
           "posinf_count": 0,
@@ -9771,8 +9771,8 @@
         "feature::__group_0_unconformity::value": {
           "dtype": "float64",
           "finite_count": 190,
-          "finite_max": 870.9748206330408,
-          "finite_min": -89.96992270707277,
+          "finite_max": 870.9748065782733,
+          "finite_min": -89.96991766034884,
           "nan_count": 0,
           "neginf_count": 0,
           "posinf_count": 0,
@@ -10183,8 +10183,8 @@
         "feature::group_0::gradient": {
           "dtype": "float64",
           "finite_count": 423,
-          "finite_max": 208.19454478825423,
-          "finite_min": -121.37779949517756,
+          "finite_max": 208.1945432859609,
+          "finite_min": -121.37780009340747,
           "nan_count": 147,
           "neginf_count": 0,
           "posinf_count": 0,
@@ -10196,8 +10196,8 @@
         "feature::group_0::value": {
           "dtype": "float64",
           "finite_count": 141,
-          "finite_max": 870.9748206330408,
-          "finite_min": 100.0936277716686,
+          "finite_max": 870.9748065782733,
+          "finite_min": 100.09366124233236,
           "nan_count": 49,
           "neginf_count": 0,
           "posinf_count": 0,
@@ -10208,8 +10208,8 @@
         "feature::group_1::gradient": {
           "dtype": "float64",
           "finite_count": 147,
-          "finite_max": 255.57307349949815,
-          "finite_min": -178.67927741250617,
+          "finite_max": 255.57308463508446,
+          "finite_min": -178.67927854634456,
           "nan_count": 423,
           "neginf_count": 0,
           "posinf_count": 0,
@@ -10221,8 +10221,8 @@
         "feature::group_1::value": {
           "dtype": "float64",
           "finite_count": 49,
-          "finite_max": -45.05346497161493,
-          "finite_min": -271.91759759731485,
+          "finite_max": -45.05337490307239,
+          "finite_min": -271.9176511270996,
           "nan_count": 141,
           "neginf_count": 0,
           "posinf_count": 0,
@@ -10264,8 +10264,8 @@
         "restored::fault_3>fault_2>fault_1>fault_0": {
           "dtype": "float64",
           "finite_count": 570,
-          "finite_max": 1000.0626076621389,
-          "finite_min": -1020.9857240739075,
+          "finite_max": 1000.0627362874686,
+          "finite_min": -1020.9857959422089,
           "nan_count": 0,
           "neginf_count": 0,
           "posinf_count": 0,
@@ -10277,8 +10277,8 @@
         "surface::group_0@100::area": {
           "dtype": "float64",
           "finite_count": 1,
-          "finite_max": 1025615.3420560494,
-          "finite_min": 1025615.3420560494,
+          "finite_max": 1025615.3425242067,
+          "finite_min": 1025615.3425242067,
           "nan_count": 0,
           "neginf_count": 0,
           "posinf_count": 0,
@@ -10286,14 +10286,14 @@
             1
           ],
           "values": [
-            1025615.3420560494
+            1025615.3425242067
           ]
         },
         "surface::group_0@100::bounds": {
           "dtype": "float64",
           "finite_count": 6,
           "finite_max": 999.9999999999999,
-          "finite_min": -818.0506731334485,
+          "finite_min": -818.050648036756,
           "nan_count": 0,
           "neginf_count": 0,
           "posinf_count": 0,
@@ -10305,12 +10305,12 @@
             [
               0.0,
               0.0,
-              -818.0506731334485
+              -818.050648036756
             ],
             [
               999.9999999999999,
               999.9999999999999,
-              -767.9800485309802
+              -767.9801489177503
             ]
           ]
         },
@@ -10387,8 +10387,8 @@
         "surface::group_0@500::area": {
           "dtype": "float64",
           "finite_count": 1,
-          "finite_max": 1032141.2282488041,
-          "finite_min": 1032141.2282488041,
+          "finite_max": 1032141.2472734686,
+          "finite_min": 1032141.2472734686,
           "nan_count": 0,
           "neginf_count": 0,
           "posinf_count": 0,
@@ -10396,14 +10396,14 @@
             1
           ],
           "values": [
-            1032141.2282488041
+            1032141.2472734686
           ]
         },
         "surface::group_0@500::bounds": {
           "dtype": "float64",
           "finite_count": 6,
           "finite_max": 999.9999999999999,
-          "finite_min": -397.3719446282638,
+          "finite_min": -397.3717438547235,
           "nan_count": 0,
           "neginf_count": 0,
           "posinf_count": 0,
@@ -10415,12 +10415,12 @@
             [
               0.0,
               0.0,
-              -397.3719446282638
+              -397.3717438547235
             ],
             [
               999.9999999999999,
               999.9999999999999,
-              -320.3760950188888
+              -320.37594443873354
             ]
           ]
         },
@@ -10497,8 +10497,8 @@
         "surface::group_1@-175::area": {
           "dtype": "float64",
           "finite_count": 1,
-          "finite_max": 1030983.3088109936,
-          "finite_min": 1030983.3088109936,
+          "finite_max": 1030983.3030774321,
+          "finite_min": 1030983.3030774321,
           "nan_count": 0,
           "neginf_count": 0,
           "posinf_count": 0,
@@ -10506,14 +10506,14 @@
             1
           ],
           "values": [
-            1030983.3088109936
+            1030983.3030774321
           ]
         },
         "surface::group_1@-175::bounds": {
           "dtype": "float64",
           "finite_count": 6,
           "finite_max": 999.9999999999999,
-          "finite_min": -966.5698126742715,
+          "finite_min": -966.5699475689938,
           "nan_count": 0,
           "neginf_count": 0,
           "posinf_count": 0,
@@ -10525,12 +10525,12 @@
             [
               0.0,
               0.0,
-              -966.5698126742715
+              -966.5699475689938
             ],
             [
               999.9999999999999,
               999.9999999999999,
-              -871.6693426433362
+              -871.6694555784527
             ]
           ]
         },
@@ -10607,8 +10607,8 @@
         "unit_boundary_distances": {
           "dtype": "float64",
           "finite_count": 760,
-          "finite_max": 1771.9175975973149,
-          "finite_min": 0.08822465990292017,
+          "finite_max": 1771.9176511270996,
+          "finite_min": 0.08811234056935291,
           "nan_count": 0,
           "neginf_count": 0,
           "posinf_count": 760,
@@ -10662,13 +10662,13 @@
         "unit_boundaries": 16
       },
       "point_count": 198,
-      "sha256": "4093be472070e5d9b076e02bd9aa07ef7345f7ef1ed277b2b4c9858b1bad203d",
+      "sha256": "61b84e4b11307269ca2f83cd64cf79901643e03f4f3c3a5188b4b0fd95fa2cf6",
       "summary": {
         "feature::__group_0_unconformity::gradient": {
           "dtype": "float64",
           "finite_count": 594,
-          "finite_max": 239.40810647854585,
-          "finite_min": -174.70666765106893,
+          "finite_max": 239.40812175121602,
+          "finite_min": -174.706703081512,
           "nan_count": 0,
           "neginf_count": 0,
           "posinf_count": 0,
@@ -10680,8 +10680,8 @@
         "feature::__group_0_unconformity::value": {
           "dtype": "float64",
           "finite_count": 198,
-          "finite_max": 870.9748206330408,
-          "finite_min": -89.96992270707277,
+          "finite_max": 870.9748065782733,
+          "finite_min": -89.96991766034884,
           "nan_count": 0,
           "neginf_count": 0,
           "posinf_count": 0,
@@ -10692,8 +10692,8 @@
         "feature::__group_1_unconformity::gradient": {
           "dtype": "float64",
           "finite_count": 594,
-          "finite_max": 255.57307349949815,
-          "finite_min": -178.67927741250617,
+          "finite_max": 255.57308463508446,
+          "finite_min": -178.67927854634456,
           "nan_count": 0,
           "neginf_count": 0,
           "posinf_count": 0,
@@ -10705,8 +10705,8 @@
         "feature::__group_1_unconformity::value": {
           "dtype": "float64",
           "finite_count": 198,
-          "finite_max": 731.1716524645997,
-          "finite_min": -271.91759759731485,
+          "finite_max": 731.1716380408993,
+          "finite_min": -271.9176511270996,
           "nan_count": 0,
           "neginf_count": 0,
           "posinf_count": 0,
@@ -11117,8 +11117,8 @@
         "feature::group_0::gradient": {
           "dtype": "float64",
           "finite_count": 447,
-          "finite_max": 208.19454478825423,
-          "finite_min": -121.37779949517756,
+          "finite_max": 208.1945432859609,
+          "finite_min": -121.37780009340747,
           "nan_count": 147,
           "neginf_count": 0,
           "posinf_count": 0,
@@ -11130,8 +11130,8 @@
         "feature::group_0::value": {
           "dtype": "float64",
           "finite_count": 149,
-          "finite_max": 870.9748206330408,
-          "finite_min": 100.0936277716686,
+          "finite_max": 870.9748065782733,
+          "finite_min": 100.09366124233236,
           "nan_count": 49,
           "neginf_count": 0,
           "posinf_count": 0,
@@ -11167,8 +11167,8 @@
         "feature::group_2::gradient": {
           "dtype": "float64",
           "finite_count": 147,
-          "finite_max": 256.9808547296634,
-          "finite_min": -184.9201450560597,
+          "finite_max": 256.98086251667814,
+          "finite_min": -184.92013702511144,
           "nan_count": 447,
           "neginf_count": 0,
           "posinf_count": 0,
@@ -11180,8 +11180,8 @@
         "feature::group_2::value": {
           "dtype": "float64",
           "finite_count": 49,
-          "finite_max": -185.2912822157317,
-          "finite_min": -463.5276028233975,
+          "finite_max": -185.29118865486953,
+          "finite_min": -463.5276756315251,
           "nan_count": 149,
           "neginf_count": 0,
           "posinf_count": 0,
@@ -11223,8 +11223,8 @@
         "restored::fault_3>fault_2>fault_1>fault_0": {
           "dtype": "float64",
           "finite_count": 594,
-          "finite_max": 1000.0626076621389,
-          "finite_min": -1020.9857240739075,
+          "finite_max": 1000.0627362874686,
+          "finite_min": -1020.9857959422089,
           "nan_count": 0,
           "neginf_count": 0,
           "posinf_count": 0,
@@ -11236,8 +11236,8 @@
         "surface::group_0@100::area": {
           "dtype": "float64",
           "finite_count": 1,
-          "finite_max": 1025615.3420560494,
-          "finite_min": 1025615.3420560494,
+          "finite_max": 1025615.3425242067,
+          "finite_min": 1025615.3425242067,
           "nan_count": 0,
           "neginf_count": 0,
           "posinf_count": 0,
@@ -11245,14 +11245,14 @@
             1
           ],
           "values": [
-            1025615.3420560494
+            1025615.3425242067
           ]
         },
         "surface::group_0@100::bounds": {
           "dtype": "float64",
           "finite_count": 6,
           "finite_max": 999.9999999999999,
-          "finite_min": -818.0506731334485,
+          "finite_min": -818.050648036756,
           "nan_count": 0,
           "neginf_count": 0,
           "posinf_count": 0,
@@ -11264,12 +11264,12 @@
             [
               0.0,
               0.0,
-              -818.0506731334485
+              -818.050648036756
             ],
             [
               999.9999999999999,
               999.9999999999999,
-              -767.9800485309802
+              -767.9801489177503
             ]
           ]
         },
@@ -11346,8 +11346,8 @@
         "surface::group_0@500::area": {
           "dtype": "float64",
           "finite_count": 1,
-          "finite_max": 1032141.2282488041,
-          "finite_min": 1032141.2282488041,
+          "finite_max": 1032141.2472734686,
+          "finite_min": 1032141.2472734686,
           "nan_count": 0,
           "neginf_count": 0,
           "posinf_count": 0,
@@ -11355,14 +11355,14 @@
             1
           ],
           "values": [
-            1032141.2282488041
+            1032141.2472734686
           ]
         },
         "surface::group_0@500::bounds": {
           "dtype": "float64",
           "finite_count": 6,
           "finite_max": 999.9999999999999,
-          "finite_min": -397.3719446282638,
+          "finite_min": -397.3717438547235,
           "nan_count": 0,
           "neginf_count": 0,
           "posinf_count": 0,
@@ -11374,12 +11374,12 @@
             [
               0.0,
               0.0,
-              -397.3719446282638
+              -397.3717438547235
             ],
             [
               999.9999999999999,
               999.9999999999999,
-              -320.3760950188888
+              -320.37594443873354
             ]
           ]
         },
@@ -11456,8 +11456,8 @@
         "surface::group_1@-175::area": {
           "dtype": "float64",
           "finite_count": 1,
-          "finite_max": 1030983.3088109936,
-          "finite_min": 1030983.3088109936,
+          "finite_max": 1030983.3030774321,
+          "finite_min": 1030983.3030774321,
           "nan_count": 0,
           "neginf_count": 0,
           "posinf_count": 0,
@@ -11465,14 +11465,14 @@
             1
           ],
           "values": [
-            1030983.3088109936
+            1030983.3030774321
           ]
         },
         "surface::group_1@-175::bounds": {
           "dtype": "float64",
           "finite_count": 6,
           "finite_max": 999.9999999999999,
-          "finite_min": -966.5698126742715,
+          "finite_min": -966.5699475689938,
           "nan_count": 0,
           "neginf_count": 0,
           "posinf_count": 0,
@@ -11484,12 +11484,12 @@
             [
               0.0,
               0.0,
-              -966.5698126742715
+              -966.5699475689938
             ],
             [
               999.9999999999999,
               999.9999999999999,
-              -871.6693426433362
+              -871.6694555784527
             ]
           ]
         },
@@ -11621,8 +11621,8 @@
         "surface::group_2@-350::area": {
           "dtype": "float64",
           "finite_count": 1,
-          "finite_max": 1037228.7995965012,
-          "finite_min": 1037228.7995965012,
+          "finite_max": 1037228.5793548787,
+          "finite_min": 1037228.5793548787,
           "nan_count": 0,
           "neginf_count": 0,
           "posinf_count": 0,
@@ -11630,7 +11630,7 @@
             1
           ],
           "values": [
-            1037228.7995965012
+            1037228.5793548787
           ]
         },
         "surface::group_2@-350::bounds": {
@@ -11654,7 +11654,7 @@
             [
               999.9999999999999,
               999.9999999999999,
-              -859.3344060998214
+              -859.3344562932065
             ]
           ]
         },
@@ -11731,8 +11731,8 @@
         "unit_boundary_distances": {
           "dtype": "float64",
           "finite_count": 792,
-          "finite_max": 1963.5276028233975,
-          "finite_min": 0.08847098518418761,
+          "finite_max": 1963.5276756315252,
+          "finite_min": 0.08830127584081993,
           "nan_count": 0,
           "neginf_count": 0,
           "posinf_count": 1584,
@@ -11787,13 +11787,13 @@
         "unit_boundaries": 16
       },
       "point_count": 206,
-      "sha256": "ca4b2cb82112035dbdc7a3cda5ca0041dbfce4d2087801b7d72a04de8a3bbdc4",
+      "sha256": "a12200146ea39a211ac5f728caac289834426569ca8e9c1661b77852fe7e787e",
       "summary": {
         "feature::__group_0_unconformity::gradient": {
           "dtype": "float64",
           "finite_count": 618,
-          "finite_max": 239.40810647854585,
-          "finite_min": -174.70666765106893,
+          "finite_max": 239.40812175121602,
+          "finite_min": -174.706703081512,
           "nan_count": 0,
           "neginf_count": 0,
           "posinf_count": 0,
@@ -11805,8 +11805,8 @@
         "feature::__group_0_unconformity::value": {
           "dtype": "float64",
           "finite_count": 206,
-          "finite_max": 870.9748206330408,
-          "finite_min": -89.96992270707277,
+          "finite_max": 870.9748065782733,
+          "finite_min": -89.96991766034884,
           "nan_count": 0,
           "neginf_count": 0,
           "posinf_count": 0,
@@ -11817,8 +11817,8 @@
         "feature::__group_1_unconformity::gradient": {
           "dtype": "float64",
           "finite_count": 618,
-          "finite_max": 255.57307349949815,
-          "finite_min": -178.67927741250617,
+          "finite_max": 255.57308463508446,
+          "finite_min": -178.67927854634456,
           "nan_count": 0,
           "neginf_count": 0,
           "posinf_count": 0,
@@ -11830,8 +11830,8 @@
         "feature::__group_1_unconformity::value": {
           "dtype": "float64",
           "finite_count": 206,
-          "finite_max": 731.1716524645997,
-          "finite_min": -271.91759759731485,
+          "finite_max": 731.1716380408993,
+          "finite_min": -271.9176511270996,
           "nan_count": 0,
           "neginf_count": 0,
           "posinf_count": 0,
@@ -11842,8 +11842,8 @@
         "feature::__group_2_unconformity::gradient": {
           "dtype": "float64",
           "finite_count": 618,
-          "finite_max": 256.9808547296634,
-          "finite_min": -184.9201450560597,
+          "finite_max": 256.98086251667814,
+          "finite_min": -184.92013702511144,
           "nan_count": 0,
           "neginf_count": 0,
           "posinf_count": 0,
@@ -11855,8 +11855,8 @@
         "feature::__group_2_unconformity::value": {
           "dtype": "float64",
           "finite_count": 206,
-          "finite_max": 573.6896972841777,
-          "finite_min": -463.5276028233975,
+          "finite_max": 573.6896837254021,
+          "finite_min": -463.5276756315251,
           "nan_count": 0,
           "neginf_count": 0,
           "posinf_count": 0,
@@ -12267,8 +12267,8 @@
         "feature::group_0::gradient": {
           "dtype": "float64",
           "finite_count": 471,
-          "finite_max": 208.19454478825423,
-          "finite_min": -121.37779949517756,
+          "finite_max": 208.1945432859609,
+          "finite_min": -121.37780009340747,
           "nan_count": 147,
           "neginf_count": 0,
           "posinf_count": 0,
@@ -12280,8 +12280,8 @@
         "feature::group_0::value": {
           "dtype": "float64",
           "finite_count": 157,
-          "finite_max": 870.9748206330408,
-          "finite_min": 100.0936277716686,
+          "finite_max": 870.9748065782733,
+          "finite_min": 100.09366124233236,
           "nan_count": 49,
           "neginf_count": 0,
           "posinf_count": 0,
@@ -12342,8 +12342,8 @@
         "feature::group_3::gradient": {
           "dtype": "float64",
           "finite_count": 147,
-          "finite_max": 256.48919042391617,
-          "finite_min": -182.84823556611695,
+          "finite_max": 256.4891971713291,
+          "finite_min": -182.84822336547086,
           "nan_count": 471,
           "neginf_count": 0,
           "posinf_count": 0,
@@ -12355,8 +12355,8 @@
         "feature::group_3::value": {
           "dtype": "float64",
           "finite_count": 49,
-          "finite_max": -326.5834259929398,
-          "finite_min": -643.573984193243,
+          "finite_max": -326.5833327060499,
+          "finite_min": -643.5740727063502,
           "nan_count": 157,
           "neginf_count": 0,
           "posinf_count": 0,
@@ -12398,8 +12398,8 @@
         "restored::fault_3>fault_2>fault_1>fault_0": {
           "dtype": "float64",
           "finite_count": 618,
-          "finite_max": 1000.0626076621389,
-          "finite_min": -1020.9857240739075,
+          "finite_max": 1000.0627362874686,
+          "finite_min": -1020.9857959422089,
           "nan_count": 0,
           "neginf_count": 0,
           "posinf_count": 0,
@@ -12411,8 +12411,8 @@
         "surface::group_0@100::area": {
           "dtype": "float64",
           "finite_count": 1,
-          "finite_max": 1025615.3420560494,
-          "finite_min": 1025615.3420560494,
+          "finite_max": 1025615.3425242067,
+          "finite_min": 1025615.3425242067,
           "nan_count": 0,
           "neginf_count": 0,
           "posinf_count": 0,
@@ -12420,14 +12420,14 @@
             1
           ],
           "values": [
-            1025615.3420560494
+            1025615.3425242067
           ]
         },
         "surface::group_0@100::bounds": {
           "dtype": "float64",
           "finite_count": 6,
           "finite_max": 999.9999999999999,
-          "finite_min": -818.0506731334485,
+          "finite_min": -818.050648036756,
           "nan_count": 0,
           "neginf_count": 0,
           "posinf_count": 0,
@@ -12439,12 +12439,12 @@
             [
               0.0,
               0.0,
-              -818.0506731334485
+              -818.050648036756
             ],
             [
               999.9999999999999,
               999.9999999999999,
-              -767.9800485309802
+              -767.9801489177503
             ]
           ]
         },
@@ -12521,8 +12521,8 @@
         "surface::group_0@500::area": {
           "dtype": "float64",
           "finite_count": 1,
-          "finite_max": 1032141.2282488041,
-          "finite_min": 1032141.2282488041,
+          "finite_max": 1032141.2472734686,
+          "finite_min": 1032141.2472734686,
           "nan_count": 0,
           "neginf_count": 0,
           "posinf_count": 0,
@@ -12530,14 +12530,14 @@
             1
           ],
           "values": [
-            1032141.2282488041
+            1032141.2472734686
           ]
         },
         "surface::group_0@500::bounds": {
           "dtype": "float64",
           "finite_count": 6,
           "finite_max": 999.9999999999999,
-          "finite_min": -397.3719446282638,
+          "finite_min": -397.3717438547235,
           "nan_count": 0,
           "neginf_count": 0,
           "posinf_count": 0,
@@ -12549,12 +12549,12 @@
             [
               0.0,
               0.0,
-              -397.3719446282638
+              -397.3717438547235
             ],
             [
               999.9999999999999,
               999.9999999999999,
-              -320.3760950188888
+              -320.37594443873354
             ]
           ]
         },
@@ -12631,8 +12631,8 @@
         "surface::group_1@-175::area": {
           "dtype": "float64",
           "finite_count": 1,
-          "finite_max": 1030983.3088109936,
-          "finite_min": 1030983.3088109936,
+          "finite_max": 1030983.3030774321,
+          "finite_min": 1030983.3030774321,
           "nan_count": 0,
           "neginf_count": 0,
           "posinf_count": 0,
@@ -12640,14 +12640,14 @@
             1
           ],
           "values": [
-            1030983.3088109936
+            1030983.3030774321
           ]
         },
         "surface::group_1@-175::bounds": {
           "dtype": "float64",
           "finite_count": 6,
           "finite_max": 999.9999999999999,
-          "finite_min": -966.5698126742715,
+          "finite_min": -966.5699475689938,
           "nan_count": 0,
           "neginf_count": 0,
           "posinf_count": 0,
@@ -12659,12 +12659,12 @@
             [
               0.0,
               0.0,
-              -966.5698126742715
+              -966.5699475689938
             ],
             [
               999.9999999999999,
               999.9999999999999,
-              -871.6693426433362
+              -871.6694555784527
             ]
           ]
         },
@@ -12796,8 +12796,8 @@
         "surface::group_2@-350::area": {
           "dtype": "float64",
           "finite_count": 1,
-          "finite_max": 1037228.7995965012,
-          "finite_min": 1037228.7995965012,
+          "finite_max": 1037228.5793548787,
+          "finite_min": 1037228.5793548787,
           "nan_count": 0,
           "neginf_count": 0,
           "posinf_count": 0,
@@ -12805,7 +12805,7 @@
             1
           ],
           "values": [
-            1037228.7995965012
+            1037228.5793548787
           ]
         },
         "surface::group_2@-350::bounds": {
@@ -12829,7 +12829,7 @@
             [
               999.9999999999999,
               999.9999999999999,
-              -859.3344060998214
+              -859.3344562932065
             ]
           ]
         },
@@ -12961,8 +12961,8 @@
         "surface::group_3@-525::area": {
           "dtype": "float64",
           "finite_count": 1,
-          "finite_max": 784632.0273530926,
-          "finite_min": 784632.0273530926,
+          "finite_max": 784630.935195615,
+          "finite_min": 784630.935195615,
           "nan_count": 0,
           "neginf_count": 0,
           "posinf_count": 0,
@@ -12970,7 +12970,7 @@
             1
           ],
           "values": [
-            784632.0273530926
+            784630.935195615
           ]
         },
         "surface::group_3@-525::bounds": {
@@ -12987,14 +12987,14 @@
           ],
           "values": [
             [
-              56.26849124306126,
+              56.26933198226125,
               0.0,
               -1000.0
             ],
             [
               999.9999999999999,
               999.9999999999999,
-              -845.9109632592452
+              -845.9110260009766
             ]
           ]
         },
@@ -13071,8 +13071,8 @@
         "unit_boundary_distances": {
           "dtype": "float64",
           "finite_count": 824,
-          "finite_max": 2143.5739841932427,
-          "finite_min": 0.08847098518418761,
+          "finite_max": 2143.5740727063503,
+          "finite_min": 0.08830127584081993,
           "nan_count": 0,
           "neginf_count": 0,
           "posinf_count": 2472,
@@ -13644,13 +13644,13 @@
         "unit_boundaries": 16
       },
       "point_count": 166,
-      "sha256": "aa4237e72b6478feddb22fdb0ad13f7e60bacfb0c27150ca234e35aa04194096",
+      "sha256": "c5c1b3e8410dfd8417f51fafb998f32a1b0f0d43db596109f5d4882671e97095",
       "summary": {
         "feature::__group_0_unconformity_inverse::gradient": {
           "dtype": "float64",
           "finite_count": 201,
-          "finite_max": 0.9983850289606231,
-          "finite_min": -0.2847872954084951,
+          "finite_max": 0.9983850259472753,
+          "finite_min": -0.284787285660987,
           "nan_count": 297,
           "neginf_count": 0,
           "posinf_count": 0,
@@ -13662,8 +13662,8 @@
         "feature::__group_0_unconformity_inverse::value": {
           "dtype": "float64",
           "finite_count": 67,
-          "finite_max": 199.91853220846264,
-          "finite_min": -98.15174964485227,
+          "finite_max": 199.91853187032234,
+          "finite_min": -98.15174984398956,
           "nan_count": 99,
           "neginf_count": 0,
           "posinf_count": 0,
@@ -13799,8 +13799,8 @@
         "feature::group_0::gradient": {
           "dtype": "float64",
           "finite_count": 159,
-          "finite_max": 0.9983850289606231,
-          "finite_min": -0.2847872954084951,
+          "finite_max": 0.9983850259472753,
+          "finite_min": -0.284787285660987,
           "nan_count": 339,
           "neginf_count": 0,
           "posinf_count": 0,
@@ -13812,8 +13812,8 @@
         "feature::group_0::value": {
           "dtype": "float64",
           "finite_count": 53,
-          "finite_max": 99.90345049181772,
-          "finite_min": -98.15174964485227,
+          "finite_max": 99.90345060384283,
+          "finite_min": -98.15174984398956,
           "nan_count": 113,
           "neginf_count": 0,
           "posinf_count": 0,
@@ -13824,8 +13824,8 @@
         "feature::group_1::gradient": {
           "dtype": "float64",
           "finite_count": 159,
-          "finite_max": 1.041720294370844,
-          "finite_min": -0.15273968216633094,
+          "finite_max": 1.0417203193952744,
+          "finite_min": -0.15273968321011466,
           "nan_count": 339,
           "neginf_count": 0,
           "posinf_count": 0,
@@ -13837,8 +13837,8 @@
         "feature::group_1::value": {
           "dtype": "float64",
           "finite_count": 53,
-          "finite_max": -58.631503919873914,
-          "finite_min": -277.664454826759,
+          "finite_max": -58.6315037975949,
+          "finite_min": -277.6644545089004,
           "nan_count": 113,
           "neginf_count": 0,
           "posinf_count": 0,
@@ -13880,7 +13880,7 @@
           "dtype": "float64",
           "finite_count": 498,
           "finite_max": 999.9,
-          "finite_min": -1018.6965486123255,
+          "finite_min": -1018.6965483139489,
           "nan_count": 0,
           "neginf_count": 0,
           "posinf_count": 0,
@@ -14002,8 +14002,8 @@
         "surface::group_0@50::area": {
           "dtype": "float64",
           "finite_count": 1,
-          "finite_max": 1005840.2752129557,
-          "finite_min": 1005840.2752129557,
+          "finite_max": 1005840.274892077,
+          "finite_min": 1005840.274892077,
           "nan_count": 0,
           "neginf_count": 0,
           "posinf_count": 0,
@@ -14011,7 +14011,7 @@
             1
           ],
           "values": [
-            1005840.2752129557
+            1005840.274892077
           ]
         },
         "surface::group_0@50::bounds": {
@@ -14112,8 +14112,8 @@
         "surface::group_1@-175::area": {
           "dtype": "float64",
           "finite_count": 1,
-          "finite_max": 1010931.7621657316,
-          "finite_min": 1010931.7621657316,
+          "finite_max": 1010931.762427452,
+          "finite_min": 1010931.762427452,
           "nan_count": 0,
           "neginf_count": 0,
           "posinf_count": 0,
@@ -14121,7 +14121,7 @@
             1
           ],
           "values": [
-            1010931.7621657316
+            1010931.762427452
           ]
         },
         "surface::group_1@-175::bounds": {
@@ -14222,8 +14222,8 @@
         "unit_boundary_distances": {
           "dtype": "float64",
           "finite_count": 424,
-          "finite_max": 1777.664454826759,
-          "finite_min": 0.05893089403966911,
+          "finite_max": 1777.6644545089005,
+          "finite_min": 0.05893079337616314,
           "nan_count": 0,
           "neginf_count": 0,
           "posinf_count": 904,
@@ -14276,7 +14276,7 @@
         "unit_boundaries": 0
       },
       "point_count": 190,
-      "sha256": "b2d90ff0b55e12f99744ed2b85b8580b8c28335bc45f10f40b4c4f5d5d828e6e",
+      "sha256": "62086f0391e0a4f8f773263277e3af30663f8a5252d1542660b9f601bf5fa4aa",
       "summary": {
         "feature::12647::gradient": {
           "dtype": "float64",
@@ -14881,8 +14881,8 @@
         "feature::Group_0::gradient": {
           "dtype": "float64",
           "finite_count": 474,
-          "finite_max": 6.701739238866217,
-          "finite_min": -7.3607291833923085,
+          "finite_max": 6.70181537258496,
+          "finite_min": -8.676409639468545,
           "nan_count": 96,
           "neginf_count": 0,
           "posinf_count": 0,
@@ -14894,8 +14894,8 @@
         "feature::Group_0::value": {
           "dtype": "float64",
           "finite_count": 158,
-          "finite_max": 5028.779444182017,
-          "finite_min": 0.44025779725904,
+          "finite_max": 5028.761601144946,
+          "finite_min": 0.44884030317254897,
           "nan_count": 32,
           "neginf_count": 0,
           "posinf_count": 0,
@@ -14906,8 +14906,8 @@
         "feature::__Group_0_unconformity::gradient": {
           "dtype": "float64",
           "finite_count": 570,
-          "finite_max": 7.172449274923281,
-          "finite_min": -19.925084432120805,
+          "finite_max": 6.70181537258496,
+          "finite_min": -21.50803046516151,
           "nan_count": 0,
           "neginf_count": 0,
           "posinf_count": 0,
@@ -14919,8 +14919,8 @@
         "feature::__Group_0_unconformity::value": {
           "dtype": "float64",
           "finite_count": 190,
-          "finite_max": 5028.779444182017,
-          "finite_min": -696.2487076624137,
+          "finite_max": 5028.761601144946,
+          "finite_min": -696.2146472166257,
           "nan_count": 0,
           "neginf_count": 0,
           "posinf_count": 0,
@@ -14960,8 +14960,8 @@
         "restored::12658>12647>3498>3496>2997>7439": {
           "dtype": "float64",
           "finite_count": 570,
-          "finite_max": 7509823.339358499,
-          "finite_min": -7113.057438799252,
+          "finite_max": 7509823.267664402,
+          "finite_min": -7113.232315573645,
           "nan_count": 0,
           "neginf_count": 0,
           "posinf_count": 0,
@@ -14973,8 +14973,8 @@
         "surface::Group_0@0::area": {
           "dtype": "float64",
           "finite_count": 1,
-          "finite_max": 388281995.4730523,
-          "finite_min": 388281995.4730523,
+          "finite_max": 388342053.41525114,
+          "finite_min": 388342053.41525114,
           "nan_count": 0,
           "neginf_count": 0,
           "posinf_count": 0,
@@ -14982,7 +14982,7 @@
             1
           ],
           "values": [
-            388281995.4730523
+            388342053.41525114
           ]
         },
         "surface::Group_0@0::bounds": {
@@ -15006,15 +15006,15 @@
             [
               550000.0,
               7510000.0,
-              -55.99333110608586
+              -55.18461528577336
             ]
           ]
         },
         "surface::Group_0@0::vertex_count": {
           "dtype": "int64",
           "finite_count": 1,
-          "finite_max": 779.0,
-          "finite_min": 779.0,
+          "finite_max": 778.0,
+          "finite_min": 778.0,
           "nan_count": 0,
           "neginf_count": 0,
           "posinf_count": 0,
@@ -15022,14 +15022,14 @@
             1
           ],
           "values": [
-            779
+            778
           ]
         },
         "unit_boundary_distances": {
           "dtype": "float64",
           "finite_count": 1738,
-          "finite_max": 5028.779444182017,
-          "finite_min": 0.44025779725904,
+          "finite_max": 5028.761601144946,
+          "finite_min": 0.44884030317254897,
           "nan_count": 0,
           "neginf_count": 0,
           "posinf_count": 352,
@@ -15079,7 +15079,7 @@
         "unit_boundaries": 16
       },
       "point_count": 166,
-      "sha256": "58dea3f2a6e581f2b27bd32a59d86733a48d98e6ed169b1da048f9a414d760f9",
+      "sha256": "b6d81bfa3893006c64a1b27ea0f6749974d18a1f5a63825f689f757048e83501",
       "summary": {
         "feature::__group_0_unconformity::gradient": {
           "dtype": "float64",
@@ -15234,8 +15234,8 @@
         "feature::group_1::gradient": {
           "dtype": "float64",
           "finite_count": 141,
-          "finite_max": 3.8870278900139414,
-          "finite_min": -0.10232324954503191,
+          "finite_max": 3.8870277789055354,
+          "finite_min": -0.12462327769366865,
           "nan_count": 357,
           "neginf_count": 0,
           "posinf_count": 0,
@@ -15247,8 +15247,8 @@
         "feature::group_1::value": {
           "dtype": "float64",
           "finite_count": 47,
-          "finite_max": -66.63713240121211,
-          "finite_min": -289.3430915665482,
+          "finite_max": -66.63713256451813,
+          "finite_min": -289.3430912595661,
           "nan_count": 119,
           "neginf_count": 0,
           "posinf_count": 0,
@@ -15291,7 +15291,7 @@
           "dtype": "float64",
           "finite_count": 498,
           "finite_max": 999.9,
-          "finite_min": -1018.6965486123255,
+          "finite_min": -1018.6965483139489,
           "nan_count": 0,
           "neginf_count": 0,
           "posinf_count": 0,
@@ -15523,8 +15523,8 @@
         "surface::group_1@-175::area": {
           "dtype": "float64",
           "finite_count": 1,
-          "finite_max": 1010055.3551942329,
-          "finite_min": 1010055.3551942329,
+          "finite_max": 1010055.3556004565,
+          "finite_min": 1010055.3556004565,
           "nan_count": 0,
           "neginf_count": 0,
           "posinf_count": 0,
@@ -15532,7 +15532,7 @@
             1
           ],
           "values": [
-            1010055.3551942329
+            1010055.3556004565
           ]
         },
         "surface::group_1@-175::bounds": {
@@ -15633,7 +15633,7 @@
         "unit_boundary_distances": {
           "dtype": "float64",
           "finite_count": 664,
-          "finite_max": 1789.343091566548,
+          "finite_max": 1789.343091259566,
           "finite_min": 0.09999758972479356,
           "nan_count": 0,
           "neginf_count": 0,
@@ -15706,12 +15706,37 @@
       "Group_0.csv": "d480d497d690ea5d982d533ca7661c33099cdef94b76abe305b933361fec1fa8",
       "fields.json": "068af2ee58191a8185bac77500ed2daa6fa9629acd7f7738bffb7232a56c0aba",
       "fields.npz": "eed390ddd5d93e6638b1dc7ec14230df63c6572b878cc4c20ca8d3e872b07968",
-      "plugin_model.py": "ee74b4856f06180ebf80ad9c736fc3a320303ad55c9537b18e7fc6c550a35470",
-      "qgis_check.npz": "96ff47ad38611a03db97075f737266bc42faedcaa62339f55ac871b99dbfbfc5",
-      "recipe.json": "998eae0004894fff5d4532f05ca115c4183fca16a5c00a4f900db3b8fb95afb6"
+      "plugin_model.py": "35e979162daa7d05d89d2c6df6a99e01f4f56b466eefa19817310e38553ed3a2",
+      "qgis_check.npz": "609cb32514c779c0972b033e8b09f54208512c23a4cd39f838fa12824327a171",
+      "recipe.json": "82cda6ed81a420f876c2ff5b4c173b140739047c09b6bf3cff35d401c088a501"
     },
     "prerequisite_fix_revision": "e9b72293de32344b7fe486bb24338c4efcd37cc8",
     "prerequisite_parent_revision": "b22517f984971b98f6d039f3dd3cde0b31b7600d",
+    "rebaseline": {
+      "inputs": [
+        "qgis_check.npz"
+      ],
+      "models": [
+        "cutting_faults",
+        "f1_u0",
+        "f1_u1",
+        "f1_u2",
+        "f1_u3",
+        "f2_u0",
+        "f2_u1",
+        "f2_u2",
+        "f2_u3",
+        "f4_u0",
+        "f4_u1",
+        "f4_u2",
+        "f4_u3",
+        "onlap_domain",
+        "plugin",
+        "stopped_fault"
+      ],
+      "parent_revision": "adc83193e927b9d16dc3388c1af8fc7170c31ffa",
+      "reason": "fault slip stepped cell by cell (Heun) instead of fixed-step Euler"
+    },
     "reference_updates": [
       {
         "changed_keys": {
@@ -15850,70 +15875,121 @@
       }
     ],
     "source_hashes": {
-      "LoopStructural/__init__.py": "7b5bdd2a0e31d59fc16a68cc804c28f8cca96ca5b52550d3f42d449a12259ef2",
+      "LoopStructural/__init__.py": "1f7b950050b1498b8d04aca00bfc1de20e06df9e81aedb23f885a762f52e2ba5",
+      "LoopStructural/common/__init__.py": "510a147bb7fef82b80e5b1ca0e7254cf6c76734e7759014401f73f5e1b05682a",
+      "LoopStructural/common/_revision_counter.py": "b7f877838ccfe6abc6ce60b443d96fdfbcd28cf3a147dcafe3f735e9add35cad",
+      "LoopStructural/common/base.py": "b1c0adfcc44b608f67d8ee3db32b48a2de1ef84a5f07c5a9acdbf8d485c25737",
+      "LoopStructural/common/geometry/__init__.py": "5ebbc986ef0cf7f34d44943a14948c82e3140bc8980249ca1d28caba6f50d502",
+      "LoopStructural/common/geometry/_aabb.py": "2daaf3a0d96a2c7a23cb8895fdfa16703f08a5121a26ee7d49f225e64e902c00",
+      "LoopStructural/common/geometry/_bounding_box.py": "458968ca38b8e712284ab9441be370e1c9ebf2e8892342da3a6856197b4ae2de",
+      "LoopStructural/common/geometry/_face_table.py": "a9fd58b898082a2b03d3b7c67c6db3668d85ee960d7169f612f353e3d39a2da2",
+      "LoopStructural/common/geometry/_point.py": "ca010c29a5d2cb49ef20500d053b79dc0b9f61f0afa76217e3fab4af1ed84d6b",
+      "LoopStructural/common/geometry/_rigid.py": "92c1aa249533357a1e241a040435ddbcf55b558c8ace1bd3562428cf28a180c1",
+      "LoopStructural/common/geometry/_structured_grid.py": "c5e549f6be75ed6d9a4bbcde0ec308e3bb50cc86c498ab2b7a46c22a4666bd9f",
+      "LoopStructural/common/geometry/_structured_grid_2d.py": "17d25da391926353ef195a577581c577952c1194f3bdd0891ba51757368a08bb",
+      "LoopStructural/common/geometry/_structured_grid_3d.py": "935cf90bed5579d3730ec6d37e3d3ac5fe805cd55f1ef5182a7b899acc21f04e",
+      "LoopStructural/common/geometry/_surface.py": "91903961526887c2df0590f4f6387c3f728a1e47ceee289988a3e5af35d06fe9",
+      "LoopStructural/common/geometry/_unstructured_mesh.py": "bda72cba71b0725adf12c6c190a8947eb0abc86ae20a44e84ca6ed54865bc59d",
+      "LoopStructural/common/interfaces/__init__.py": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "LoopStructural/common/interfaces/representation.py": "e31ad7cd039691149920067e405d398f1c766f7c06c48d6b5ced26e6ca6fe11d",
+      "LoopStructural/common/io/__init__.py": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "LoopStructural/common/logging/__init__.py": "d0b01af8522f286a3d5231fc46a60535662511d23fba5df048621b7f0663b2b1",
+      "LoopStructural/common/logging/logger.py": "25318d1e54cd61b60d203ec5214ea7131a22350413c2de57e7f6d8bede3fe638",
+      "LoopStructural/common/logging/sinks.py": "259c335fd26e6eb208a57aa75426ddc33921b78b7510899b3d9f5f830b248047",
+      "LoopStructural/common/logging/timing.py": "f26121a3a428c85aa690e03c3e6c7146a0643b655dd3779909a5e56aea941a7e",
+      "LoopStructural/common/math/__init__.py": "a7bfddc3494f85379ab2cbc3fb90bee1734e2ea77490a41201db780b963729d3",
+      "LoopStructural/common/math/_maths.py": "d4762cf6e8b15db3c2e3366a8f987e4463e965abfcc21417da46ca81f7662441",
+      "LoopStructural/common/math/_transformation.py": "f8f83701db310ce38cf55db32543860c5a325d4f4cdb46ea342a6bb72c3b1041",
+      "LoopStructural/common/math/finite_difference_stencil.py": "57ed5747e481a8ffc3580c8500b30c162bafbd421b3da4e521649fb4777042d8",
+      "LoopStructural/common/observations/__init__.py": "8e3dc8a0e38ca4bb53275739140ff0ac0b350a9e8fe93868d804b68515fffd00",
+      "LoopStructural/common/observations/lineset.py": "20c23bd4ffd5767adbf56900ad55a0e14f80ad33670d4133121240a72869bfc1",
+      "LoopStructural/common/observations/orientation.py": "a72dfb77efcef637e3ad0b970847bc48ea644acc6cfecabb2855b2a015e107d5",
+      "LoopStructural/common/observations/pointset.py": "56ad89527d050a5130b6e6fd2501a24c3c353868603bf6e52f20675f1b24c2b8",
+      "LoopStructural/common/observer.py": "065b5dafff6f38815dd9fc09b08f534860265608005ae2cfa34b545fb73fb8e3",
+      "LoopStructural/common/supports/_2d_base_unstructured.py": "a2b845540674beac0e64a684f6310797e300dee5c1ba7ab0cf0c00ec6ccc8410",
+      "LoopStructural/common/supports/_2d_p1_unstructured.py": "e6126c8bb96fcaa9e1fd0a810e807eb6e1b452caa217ce7f71eefdddc45ecdf7",
+      "LoopStructural/common/supports/_2d_p2_unstructured.py": "5e1718323925e5458d49a083796ee0a78d1475d69bef6a2e8b56edbf44d67002",
+      "LoopStructural/common/supports/_2d_structured_grid.py": "4d03915f421574392ce7dac5b31d4a341af04408e6121e16b8666db455e3554f",
+      "LoopStructural/common/supports/_3d_base_structured.py": "55da2a5eed474701ad79e784a7116e6420b6cec8ca195220866a2cb2e251e084",
+      "LoopStructural/common/supports/_3d_p2_tetra.py": "53c7c84c44182a6b4809198cc2cfb676acb2a96ada56ece2cec108451b663feb",
+      "LoopStructural/common/supports/_3d_rectilinear_grid.py": "5f86c99c82830a24fdbe72847d783e97d63469a1e6c3537173b37c1347efddbc",
+      "LoopStructural/common/supports/_3d_structured_grid.py": "e86097d86645e394fa28c92fa602dcfbe5dc66dbc71b72b7d1b1329e850032d3",
+      "LoopStructural/common/supports/_3d_structured_tetra.py": "4b187c772c10c851d0b14e7427dc9c6d1081b91aa4eaab2b7e60c336f3eff8dd",
+      "LoopStructural/common/supports/_3d_unstructured_tetra.py": "7e5aa516b27746e86fbaa86a378b755e362821a6ea1fd7c08d042a4bb1755aa7",
+      "LoopStructural/common/supports/__init__.py": "998b3eaa3f38ac40f60ae2bac47a90bef37313fb6475dbcd9e016283aef0eeed",
+      "LoopStructural/common/supports/_aabb.py": "5680cfb7689414878a24bed114a7c1175f8fe9cff79eab17acd65b5cb14b13b9",
+      "LoopStructural/common/supports/_base_support.py": "9f7194983041c20589ec2d9802f32f6126d5186d4a6cf7ced2082d33973cf6af",
+      "LoopStructural/common/supports/_face_table.py": "46fecc422e0c7181110adad5fbf740eec209e4404137c332b132bac660267d4d",
+      "LoopStructural/common/supports/_p2_structured_tetra.py": "8bca10d31cf366f50774619fb146f4e748945f8a8ebcc39a97de9e498cd295ab",
+      "LoopStructural/common/supports/_support_factory.py": "adff70f5f199461bbfe1e5864db996cad64c9aa5e91751bcd332ba9fa16a0ac8",
+      "LoopStructural/common/utils.py": "12bdb57258ac2bf2d2a9f8ac6befaa3199b9dd1d1a7433984e12bb68bb272cbf",
       "LoopStructural/datasets/__init__.py": "471c4042fcc62442eaa4a5eec272d2ef4e58f3c83d784e70060c8ebea1f5cb34",
       "LoopStructural/datasets/_base.py": "c5359f67be7e3b30b9dae69990b239a1877915e40985bb4504d2319358eb6839",
       "LoopStructural/datasets/_example_models.py": "e6216acb8ae85c835f16512731cd6d047401b76cc2dbb10841cca299c871c5ac",
       "LoopStructural/datatypes/__init__.py": "28d1831a2220fa40076d392ad9581302a352e3ef1190a0faf7b766fd3759f2a1",
-      "LoopStructural/export/exporters.py": "2dd27b85b2bd48710f970910967fb1999180d4060fc38d083542ebada242cac5",
+      "LoopStructural/export/exporters.py": "f6fc8766093d39c912bd0fd33df46300fbbffc820b640161097721b523a33ac9",
       "LoopStructural/export/file_formats.py": "cad4bdca102bcbe46b2f2ee61d770bc77ad5b435d68d0f7e05084822feca2e22",
       "LoopStructural/export/geoh5.py": "b624a83d9d9fd53615b44776fc1ecee642fd270e93d5046a70b5d7bc293562a8",
-      "LoopStructural/export/gocad.py": "cc3e593caeff29e92badf570b93c41117165b044130fccf29e868be7d8b1580e",
+      "LoopStructural/export/gocad.py": "7e266f91e6d75a2c75cd7c592701083b0206d120c90212e3288d0959129f02b7",
       "LoopStructural/export/omf_wrapper.py": "acfde2ab895e66dfd3bda54886198b7da53eaf96cec7030e66b13f83636aebbf",
-      "LoopStructural/geometry/__init__.py": "d244f548499ae3b8a405cedde1107fd8b75b4fed5c04e84e553069cd240a5497",
-      "LoopStructural/geometry/_structured_grid.py": "e8543a218485d74a1115db654a82f2d0b840ae2a934ce2ff7e5b0693b425bdc0",
-      "LoopStructural/interpolators/__init__.py": "269111cd23b98dbe07a2922b32be957c3258d0b14bf7be7276512ba6e3b575ed",
+      "LoopStructural/geometry/__init__.py": "e9ce4c422ca363f159eaf8173a9e372f9c0df77c4e0b25beec81a818e63131d9",
+      "LoopStructural/geometry/_structured_grid.py": "c3b1ba635c2a6cff00c6a28c95cea36ed04de360b77cb1445e1c7418908934a0",
+      "LoopStructural/interpolators/__init__.py": "11dedc7f630bc21768f521e1e1d35b1f3877dea7c5430141d11e7b597d88a988",
       "LoopStructural/interpolators/_api.py": "cdf3d4c32d1adade4d51e33fac7d779a9c19f2968f7924816d12513cd75ac185",
-      "LoopStructural/interpolators/_builders.py": "8a9d157ec576ab553047a7a922977c9116cd4a55c9dc138d2a712879afcdf196",
-      "LoopStructural/interpolators/_constant_norm.py": "fcb998319da8f0eae1bc9354b15ccd8fd12f938a90b47c4b954b95c4803fdd56",
       "LoopStructural/interpolators/_cython/__init__.py": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
-      "LoopStructural/interpolators/_discrete_fold_interpolator.py": "e732d49967443b26c3c82553cd2bc226ff20077c5ed5b6c7ca1556f726611ae1",
-      "LoopStructural/interpolators/_interpolatortype.py": "0ce2bae49838d51deb600cb11d9ce62335febd9b0b79d8a7c98d6d899c2c94fc",
       "LoopStructural/modelling/__init__.py": "fbdc32b50d2c5a484aca6d6a9d0c7be612e9707f14e889d06e9a95a82984be62",
       "LoopStructural/modelling/core/__init__.py": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "LoopStructural/modelling/core/_change_tracking.py": "4b8df3d1cde4e20d4a0f6db1bf19e00acc0bfa6b87b67bbe45a6a6e0aad37db2",
       "LoopStructural/modelling/core/_feature_registry.py": "05d84eb0a76caf41c77ea17ac0c2925714f47736fb4dbeff6b16dd80dd79f604",
-      "LoopStructural/modelling/core/_model_exporter.py": "72cec4318b6db48753390eef8bd2b94a566092c07062a8660013190539926b80",
-      "LoopStructural/modelling/core/_model_feature_factory.py": "a29b304c5e96e7f2cf90d5f4ab772d26afcfb436e3c6bba01a94359dbc9c2b98",
-      "LoopStructural/modelling/core/_model_relationships.py": "5b77e5e615f83e4f2f4c68688ba5c7b9e428abf111ee9d86fcfaed009b529814",
-      "LoopStructural/modelling/core/_model_serializer.py": "2eb7327bf0a7da5163a6a1223a94bdaddacc050416240408751906ad759836e6",
-      "LoopStructural/modelling/core/fault_topology.py": "4afa166b06aa0ace96077e736a9c37503f9d2a1091fff62b03638259be5bde5f",
-      "LoopStructural/modelling/core/geological_model.py": "e624eaf5c579fd5c09c02adb54b2aad5cab7d0dd872c959b854cdbd55ced6a4a",
-      "LoopStructural/modelling/core/stratigraphic_column.py": "88a9e366b0e4fbed174e3301b3200420507b3f4e24a58dddef50ef8be41c1d2f",
+      "LoopStructural/modelling/core/_model_exporter.py": "c39800129306d35c359bd0d16747f59bf25b4329bf15a719441778a68ce16df1",
+      "LoopStructural/modelling/core/_model_feature_factory.py": "b1e62dd3fcd9518057eb02328ebef7a7c855c5af5b30bfec40f3f7cafb52afad",
+      "LoopStructural/modelling/core/_model_relationships.py": "ee9c2aa3cd1646c2580c02d7b6a43cf0e6ee2b83e354a7f6585e55de2597300d",
+      "LoopStructural/modelling/core/_model_serializer.py": "1c81bc2858928ee8b36777e849d98c946bdaca54a0c9c332178a4efa0bf27ccc",
+      "LoopStructural/modelling/core/_native_build.py": "0e56a911358ba2350f9a7d8062c17fc075c82d7c64fc9b455cf95e3185bb8c85",
+      "LoopStructural/modelling/core/_native_model.py": "1487c2e941b49cf32b16f8332c4d6b30e78ef5a2df8c9832d169184949386061",
+      "LoopStructural/modelling/core/_recipe_io.py": "fc6a8a4c4b1d251389bb6810fc166b4ee592d48cde27b3d0a30df9599bc0558c",
+      "LoopStructural/modelling/core/_recipe_loader.py": "af1358877310b8b81479b0cea4fce3db37a90ee55cad2f961990a65bf66a6c04",
+      "LoopStructural/modelling/core/_recipe_schema.py": "c6686c21b25e3b6a62e3aa54dd1237844b25d279e49b2400c2696d7c59f1bd09",
+      "LoopStructural/modelling/core/_recipe_writer.py": "5cdd2fe1c54a2067b8842eb1d1e444ce148b1047304e4b3de4aaeb569509fa44",
+      "LoopStructural/modelling/core/fault_topology.py": "4fcbb7ab4a7bdc69d79af7a84be70e7520b3a6f566392143a1b12b268332b767",
+      "LoopStructural/modelling/core/geological_model.py": "ffa800e837e9403c9d4d4357986396fa09d67a5ebc524bcb826084430585aa0c",
+      "LoopStructural/modelling/core/stratigraphic_column.py": "d5a530a20fc7378fb1994d7c3349423bbc94ff34321d9030cdbc1bc80116f9e4",
       "LoopStructural/modelling/features/__init__.py": "2b62eee4684aefe7f29cf4ec3ca54fd34295ecc540fd6972f65a262a7c207b57",
-      "LoopStructural/modelling/features/_analytical_feature.py": "b5dc97362aa3f5bada7ccbe1f8ae5d0d3bddbde9aff81b685479ea1fa2a7a7e9",
-      "LoopStructural/modelling/features/_base_geological_feature.py": "036bf239f149e54240d9720ac36b11af5669b1e7d77d5e4b6187d3b61c7fc74c",
-      "LoopStructural/modelling/features/_cross_product_geological_feature.py": "206fdf92d56f52d790961a6d11eb5bb7a27b6cac828b79f8d8687e1a3ec03d75",
-      "LoopStructural/modelling/features/_feature_converters.py": "4a4a46bb5b694fccd15184e05bab2a77bdad7816b6b82c400ccee08359222832",
-      "LoopStructural/modelling/features/_geological_feature.py": "c03cc722f3f5884a507726dc4dce3afddde728fca364d2fbaadd8e184fcb5358",
-      "LoopStructural/modelling/features/_lambda_geological_feature.py": "3f602e950868d323252489bbae04cb9f4e9954b4650d396299926fe6d6b487a4",
-      "LoopStructural/modelling/features/_projected_vector_feature.py": "c164e9ae880d49a1fabbf3e47f192fcc17188b44d52a93a4f6aacf7f21ba121e",
+      "LoopStructural/modelling/features/_analytical_feature.py": "40c57287a935fe489cf67c3eccd9666e27a4df00817f5679a2538860b009e813",
+      "LoopStructural/modelling/features/_base_geological_feature.py": "b5139134084843c4e94605bec3c1a7a60dd4940b64b62bb182ad4f35c5460f9d",
+      "LoopStructural/modelling/features/_cross_product_geological_feature.py": "84a48c7a0f38c6ec211da21ee59291a4b2cdc3f79d4023e8b2df4f842b58eeea",
+      "LoopStructural/modelling/features/_evaluation.py": "1264d10a576240e9dbba0df0bea35483bad765dacb0f181240cb5e427dd8a034",
+      "LoopStructural/modelling/features/_feature_converters.py": "725d537a220abd7feaf26dccb3c02637d3ff54d99e6416cff357b5a657551cb6",
+      "LoopStructural/modelling/features/_geological_feature.py": "eab76fa65453ec78c2b9bad15cc048e84aa43e836f37f70b2c38512e6302dee9",
+      "LoopStructural/modelling/features/_lambda_geological_feature.py": "29780d9e9b2de2b6ada8ad45900bf4a02cb126503e2248bb024461fc0cbe0a77",
+      "LoopStructural/modelling/features/_native_faults.py": "2023097948ec6705a1560782f37f31e0ad5874bd2958cd20e5f5f33513bc2d78",
+      "LoopStructural/modelling/features/_projected_vector_feature.py": "4f06e7d4136955bed1b7ba15cf2c0a2cc5c09bf1369a0f999c0e399be599977c",
       "LoopStructural/modelling/features/_region.py": "f1ba96e5d083f424ca0435c5c9c200c1c9108e084987230e0d86fa2629ef3497",
-      "LoopStructural/modelling/features/_structural_frame.py": "8b4faee192e46bc32c6b9785312a8c4cf525559f094581e87b4c9a3ffc952036",
-      "LoopStructural/modelling/features/_unconformity_feature.py": "18226085d6e7ea60eb8f58869a49f004a7501ab8e9a4b07c901d59dfe02ee195",
-      "LoopStructural/modelling/features/builders/__init__.py": "28f5fdd88c4a9a456ddd94172ccab4e59c2db1e01625b201291f8a5d7efd288f",
-      "LoopStructural/modelling/features/builders/_analytical_fold_builder.py": "fc5c8ded5186de9407f6c241f786c3020a5e697a25d91a90d6b6e4e99b68fc04",
-      "LoopStructural/modelling/features/builders/_base_builder.py": "1991a7b364c70b80af98fe46f9ec4e6619d64baed7b9d3e4717f3abe2b7aeb53",
-      "LoopStructural/modelling/features/builders/_fault_builder.py": "c3a030913d00459373c0c1e8b3c2200ad64d7218a88dd38f85adf4697eb767e6",
-      "LoopStructural/modelling/features/builders/_folded_feature_builder.py": "305cfea319f03c114689c6210a8720fa3975b608cbc3c271b9d25b8f1faeba97",
-      "LoopStructural/modelling/features/builders/_geological_feature_builder.py": "afeeb0ed5ec0149d7f07cbf17162b067d369d582143fd8e3a3f95a95380a868b",
-      "LoopStructural/modelling/features/builders/_structural_frame_builder.py": "fdf0a3690fc1936c8a73d8b6fe9987dfa2a9f6b9282ae3b4bf90d929c6ab0c51",
+      "LoopStructural/modelling/features/_structural_frame.py": "07125047e9875466b485676fbc8f03c82fc9859353c62df5466bb2d3e364cfdb",
+      "LoopStructural/modelling/features/_unconformity_feature.py": "2a77997529718bbd956cedff908e74bc885fe15102350b068db7b145f89ac570",
+      "LoopStructural/modelling/features/builders/__init__.py": "a8762b8baa39b257a61bb9330dd14699a35a566ee8032075406e3fd95ebbd142",
+      "LoopStructural/modelling/features/builders/_base_builder.py": "403b5af8672220286d253abacc416e33547b1a8acb9a5b489b86a6ec484ad379",
+      "LoopStructural/modelling/features/builders/_fault_builder.py": "3938300bd0380971ecd4488b5fcc16f2e7153876b059304e9a3cfbee9968d846",
+      "LoopStructural/modelling/features/builders/_folded_feature_builder.py": "71a4473ef9bdfb061919ffcdd8e1c52e3fc51daeb01378e3abd3ec01cc7dcc91",
+      "LoopStructural/modelling/features/builders/_geological_feature_builder.py": "5c6ed473560db687e372c202d92eaac1c7928fdaf4c254c8128d680247717f11",
+      "LoopStructural/modelling/features/builders/_structural_frame_builder.py": "2d3febf011fa257e6c1253b3ce8e9cc6b35aa79d0a42f1d4ad0fadee2fd6f1ba",
       "LoopStructural/modelling/features/fault/__init__.py": "da02865677170cd7ce864226c6bffc066eb61f5f1508dfe491d5f72ae8a5b4e4",
-      "LoopStructural/modelling/features/fault/_fault_function.py": "39db925fff2fe3229c23ae4d759d1799705db09a6231a6a202132cc095392296",
-      "LoopStructural/modelling/features/fault/_fault_function_feature.py": "b10d52ac90b58109877cfeec483b6e488cb80a986642d9c5b0fef215385cf333",
-      "LoopStructural/modelling/features/fault/_fault_segment.py": "6407a573a11a55fb4b6778976b3c1e9776cd90647f480e42b2f43989733f2c7f",
+      "LoopStructural/modelling/features/fault/_fault_function.py": "b2586f1b896ff30b17fbad2c368139252a69a9daa88e7a60afbdc68b26dd53aa",
+      "LoopStructural/modelling/features/fault/_fault_function_feature.py": "d9b15977731d89648d8a0298251ae5c38f47790532cfb26a5fc73ce25d046442",
+      "LoopStructural/modelling/features/fault/_fault_segment.py": "c170e8501a3edd79831f9c19ded275ce50708628e151794231daea8480da43d4",
       "LoopStructural/modelling/features/fold/__init__.py": "ed2484f521b57a6ab135cc7d52dd51fce32f4e4b2396a2706eee7c7c37ddd6b8",
-      "LoopStructural/modelling/features/fold/_fold.py": "fe0d6f45d9579e124399baa3f659c5109669772289c3c6f3ee49597897e15a92",
+      "LoopStructural/modelling/features/fold/_fold.py": "6d85eedc984eb7e9008c4c2c11f7e2fb65471713c86bb0edbe56cf15a8b7f04d",
       "LoopStructural/modelling/features/fold/_fold_rotation_angle_feature.py": "b008631d108af782cf63e1b50216ab435eb5159e00382b55c0ae65920f91527c",
-      "LoopStructural/modelling/features/fold/_foldframe.py": "725af6a79c3b3a9787a29d900d82481053475fb29f9a2d00f095b6a2d83aeba4",
+      "LoopStructural/modelling/features/fold/_foldframe.py": "b21bf0b4c4c7753a977da41f6609c0a8f08d33b8d32322114cdbb471b930211d",
       "LoopStructural/modelling/features/fold/_svariogram.py": "68bc3860338764e3174032e8f63d45d2bd864587064a5f9974045dee108e8edc",
       "LoopStructural/modelling/features/fold/fold_function/__init__.py": "2bcbba876059c448566e4f94edb6369dc1b3bc3fc7e0bc7b1c5b9182f3340bab",
-      "LoopStructural/modelling/features/fold/fold_function/_base_fold_rotation_angle.py": "78038487f096047fa1d675c68f1d325d3ca3dbc635eb61511810544dab35c2ce",
+      "LoopStructural/modelling/features/fold/fold_function/_base_fold_rotation_angle.py": "72a6f7a2ee2368289b131df7923f5b1ac09a0efa8c63fdcc3d770f0df9c7827b",
       "LoopStructural/modelling/features/fold/fold_function/_fourier_series_fold_rotation_angle.py": "753ca10b7bec6d96c98c5bf347ba0e94e79f467cb9d097fb257be81bb0a98a22",
       "LoopStructural/modelling/features/fold/fold_function/_lambda_fold_rotation_angle.py": "92dd284741bf0df19956ee0795e9c7b2450694d37e68ebc6be3a51eb42eeff69",
       "LoopStructural/modelling/features/fold/fold_function/_trigo_fold_rotation_angle.py": "30356652c0b2778dbb370e84a76adec7b102dde314a4efdbd8e0740ecf1aad24",
       "LoopStructural/modelling/input/__init__.py": "1062bf6d098034834a775928ee4a40cd01c6eaef918dd79ad393a843e7aa88f6",
       "LoopStructural/modelling/input/fault_network.py": "b0096c83ed1debd74038283863fade823a7b33ee2ab2148eef3872598d78d9ed",
-      "LoopStructural/modelling/input/map2loop_processor.py": "d693afbc4a5877730307201d95ddcb3a2d4edd8f0017143ef93fd2e64405209f",
+      "LoopStructural/modelling/input/map2loop_processor.py": "660ceb3bf9692b3712fb2b39ae5d7b22674d123ccc30ef8b10c4a0ce931ad671",
       "LoopStructural/modelling/input/process_data.py": "cd7402961643c977c091e40cb143afb886e0c1e00e0b264b9c3933871b285609",
       "LoopStructural/modelling/input/project_file.py": "345e4d0c7335dc20da88268164cd02c26e8517c11f0e262b145574a555051dee",
       "LoopStructural/modelling/intrusions/__init__.py": "42d80609a789cf7d8bc749199ebeb660d6b581499c47de251afcdb970d22dff2",
@@ -15922,116 +15998,118 @@
       "LoopStructural/modelling/intrusions/intrusion_builder.py": "2770c31523e3d8ec4370beef5cf2596b10a0c9eca2ac331360be95c039bd3c38",
       "LoopStructural/modelling/intrusions/intrusion_feature.py": "0fe5e68f5df76c1e4fa66116708aa4a1fb0d8bae6b1f472121ff29e970d7adbb",
       "LoopStructural/modelling/intrusions/intrusion_frame.py": "19528637bb58644885a9a26d3a523a16c1a69579663bc7ba7340f897501374ae",
-      "LoopStructural/modelling/intrusions/intrusion_frame_builder.py": "7dc441636cecf7a90462915683a95b012ff468cdf77c157030faf09d5f3e1dc4",
-      "LoopStructural/utils/__init__.py": "e31549e33e01bc3e41c2f54ee1f7f938884f8ab34a94150b6c451046194898c7",
-      "LoopStructural/utils/_api_registry.py": "2548dc68a08494c856b161fa6b9642ac6be992fbea01ae74b799a1531cd60530",
+      "LoopStructural/modelling/intrusions/intrusion_frame_builder.py": "321249ff9872040b382b4a1310c7fc4a9cb81dd42326f87b9323a744d22fc0a7",
+      "LoopStructural/utils/__init__.py": "81212f04558487dec72d18ccbafc865d08bdb074aec20d5b43e7bb474de2fab1",
+      "LoopStructural/utils/_api_registry.py": "59374a146ae0bf895c24f4bc485afb68cdc926cfe90e8bcd8ae9b41f9b17e448",
+      "LoopStructural/utils/_fault_block.py": "ca9592140abd37ddfea4bc0f9ec3cb45d5300a566a694e1030fe63eecd158fd0",
       "LoopStructural/utils/_surface.py": "5562f77b5aa9561137ed8f866095df3ce8764769890649c02175fe0d75a54919",
-      "LoopStructural/utils/_transformation.py": "42cdb9f35fc3650e5d69b347419072b8a97f6bcb624045b1aad841e6b402cc0b",
+      "LoopStructural/utils/_transformation.py": "7060658e602c2dde35150ea7e9d36b37a9e781229aa5eb5b23bd422b24157602",
       "LoopStructural/utils/colours.py": "4f29f43f5a9fa4cd1a335a85dbe0307dc9c63f4906a15d6b99e7788cd9b1764a",
-      "LoopStructural/utils/config.py": "52512ab12162c05ec805ad22a37fd425159e7e4dcd23b49c49dc7c0d4e2d11c5",
-      "LoopStructural/utils/dtm_creator.py": "063f159b9a053ecf085bcd859de7dd8063f1c6cb19af649cc31c1786e5b43444",
-      "LoopStructural/utils/exceptions.py": "0f831cc2a4d13e2a421ccb936d980b9abd284b0274719328c275e7bb9818cec2",
-      "LoopStructural/utils/features.py": "495301016763789713182f0048b6909a500d5388e81461b03a3a723971340291",
-      "LoopStructural/utils/helper.py": "af9a605bb796929e7ad4898ad2f9579afabb595d8eed240d4362408674bd7158",
+      "LoopStructural/utils/dtm_creator.py": "c51b871cb8e769959c5e0751eea91af1d9d875082661814ef3f07d0b40480f34",
+      "LoopStructural/utils/exceptions.py": "b33d65007c8489ce86b53e0a0c6bc3259fd3e9bbc36b45a1a4d45fdb5ad56cec",
+      "LoopStructural/utils/helper.py": "3b5661ec73e52eb00c9fbf87e5ed8472d2f1d3dd2e7ee56ff6570b6d2db813eb",
       "LoopStructural/utils/json_encoder.py": "dfd1da3813c126ecb9221726e308eaa9dbdfc66210411d95e8e7777024060697",
-      "LoopStructural/utils/linalg.py": "74d286016b635189d507bade18cf0e489d5b05a901d8789dce44e0780fc4371d",
-      "LoopStructural/utils/logging.py": "aefd0855c2ee954fbf3cf266fefec53036f05c5d005f66310405a876f82221bd",
-      "LoopStructural/utils/maths.py": "6d32803383045d7cb426321b00f19fc8573daac50a44c337e85eea930dd976fc",
-      "LoopStructural/utils/observer.py": "086f088839fda1d9b0015bdc10f726e613110926a818068806d043cb067841a8",
-      "LoopStructural/utils/regions.py": "2cf862a980613ca1a25b2390805b6aa747d1fb8f4c28febde29cc2138e8e3ab4",
+      "LoopStructural/utils/logging.py": "3478471d154c2b11b0f0c675fdabc11f5e4abf0cc493689fa577e0fd78b10fbd",
+      "LoopStructural/utils/maths.py": "a646c4d8d4508ad441c502a66623b7ab86ec21322444fd55f6462ebe2631871d",
+      "LoopStructural/utils/observer.py": "44bcb38e3d65660e8321fae17c63858371974d9e6661a1a39079938cfb8816a0",
+      "LoopStructural/utils/regions.py": "0162b5c8db0bff9c29b28fe05b2ccefc1447b72bc2411a9284074923bd861087",
       "LoopStructural/utils/typing.py": "182f9b2d9ccca9d741c7d3a9e191123af4e521268809db1ce26358b2159e7349",
       "LoopStructural/utils/utils.py": "d1fa6cd4413153b565d3d63046cd1996166b2ba6aae313f36d39cf02c6b03464",
       "LoopStructural/visualisation/__init__.py": "05654b4d597bf7adf9d110f3a6266d07a5f2ba37555a1d3343b8a41defbfd43d",
-      "base_geological_feature.py": "036bf239f149e54240d9720ac36b11af5669b1e7d77d5e4b6187d3b61c7fc74c",
+      "base_geological_feature.py": "b5139134084843c4e94605bec3c1a7a60dd4940b64b62bb182ad4f35c5460f9d",
       "fields.npz": "d7d1331f09e5f9cbd280cf554880fa51a46ff0efd4e033adf516f21028790c38",
-      "geological_feature.py": "c03cc722f3f5884a507726dc4dce3afddde728fca364d2fbaadd8e184fcb5358",
-      "geological_model.py": "e624eaf5c579fd5c09c02adb54b2aad5cab7d0dd872c959b854cdbd55ced6a4a",
-      "golden.py": "a50a4585b63f0ed2e86a10153ab619511a0a0c66c28c55fdcab7b307b093b58e",
-      "models.py": "3049b5c051086be6a7f7853c2803061dd6676f61e7663caf7b140b96aeda9998",
-      "packages/loop_common/src/loop_common/__init__.py": "510a147bb7fef82b80e5b1ca0e7254cf6c76734e7759014401f73f5e1b05682a",
-      "packages/loop_common/src/loop_common/base.py": "8cef600ddd5afa3d7d3ede327ec12a085177aa53cc731069ea90d4ab4da425ae",
-      "packages/loop_common/src/loop_common/geometry/__init__.py": "49865f2e367f643e0cb2ea9bc130f9615707ec3e60f6af34a60e794b50b31ed1",
-      "packages/loop_common/src/loop_common/geometry/_aabb.py": "2daaf3a0d96a2c7a23cb8895fdfa16703f08a5121a26ee7d49f225e64e902c00",
-      "packages/loop_common/src/loop_common/geometry/_bounding_box.py": "db813737949c4126d0ea9a3a23a9f3e1dc2f73db79bd723a9def284d3b9ac057",
-      "packages/loop_common/src/loop_common/geometry/_face_table.py": "a9fd58b898082a2b03d3b7c67c6db3668d85ee960d7169f612f353e3d39a2da2",
-      "packages/loop_common/src/loop_common/geometry/_point.py": "d36bb940c6598b8adacb701676963108e5ce8d848257685de188efa560c31d64",
-      "packages/loop_common/src/loop_common/geometry/_structured_grid.py": "4f3a0701db1e2f9adde3319cd10cdfb19434503bb24ac8bedddfa9c6ad814a37",
-      "packages/loop_common/src/loop_common/geometry/_structured_grid_2d.py": "c7cbccfada1be8acec9f375a873b8b2ee685199366a9a7a6f0ad776dbac3e145",
-      "packages/loop_common/src/loop_common/geometry/_structured_grid_3d.py": "11024ba39c4e009dfc3430d6d88f075b684df420d7ff9ec1dcb321cdcb216d7d",
-      "packages/loop_common/src/loop_common/geometry/_surface.py": "925ed7f1ee80b819642b0eeb749bedf764d7d6b8bb3ff740460d828b0ba764b7",
-      "packages/loop_common/src/loop_common/geometry/_unstructured_mesh.py": "bda72cba71b0725adf12c6c190a8947eb0abc86ae20a44e84ca6ed54865bc59d",
-      "packages/loop_common/src/loop_common/interfaces/__init__.py": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
-      "packages/loop_common/src/loop_common/interfaces/representation.py": "e31ad7cd039691149920067e405d398f1c766f7c06c48d6b5ced26e6ca6fe11d",
-      "packages/loop_common/src/loop_common/io/__init__.py": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
-      "packages/loop_common/src/loop_common/logging/__init__.py": "d0b01af8522f286a3d5231fc46a60535662511d23fba5df048621b7f0663b2b1",
-      "packages/loop_common/src/loop_common/logging/logger.py": "25318d1e54cd61b60d203ec5214ea7131a22350413c2de57e7f6d8bede3fe638",
-      "packages/loop_common/src/loop_common/logging/sinks.py": "259c335fd26e6eb208a57aa75426ddc33921b78b7510899b3d9f5f830b248047",
-      "packages/loop_common/src/loop_common/logging/timing.py": "f26121a3a428c85aa690e03c3e6c7146a0643b655dd3779909a5e56aea941a7e",
-      "packages/loop_common/src/loop_common/math/__init__.py": "02ae110baafd597643fb50e4b4b5178fb35f4fea0098c3e0515ff4cc560188b2",
-      "packages/loop_common/src/loop_common/math/_maths.py": "a85f328cdcf55b55b6d14553d97d9fc489d111c3e4a1f0ef1e5045749545405d",
-      "packages/loop_common/src/loop_common/math/_transformation.py": "3ca93290ab1d9c23011cc3e7f2c95b2fa5263ab903471073efe83b088a62851f",
-      "packages/loop_common/src/loop_common/math/finite_difference_stencil.py": "57ed5747e481a8ffc3580c8500b30c162bafbd421b3da4e521649fb4777042d8",
-      "packages/loop_common/src/loop_common/observations/__init__.py": "8e3dc8a0e38ca4bb53275739140ff0ac0b350a9e8fe93868d804b68515fffd00",
-      "packages/loop_common/src/loop_common/observations/lineset.py": "595a583230ea192c697f47cfab1cefb2cbd0874c10475fc55e1e6e7a143e7eff",
-      "packages/loop_common/src/loop_common/observations/orientation.py": "a0dca70c990ea4c779936415c39f049c56575b5b519635c74d18d0182b88437e",
-      "packages/loop_common/src/loop_common/observations/pointset.py": "874309626f86b90e674a83e0f60b1068d5228d70349714d62b3f92eff33c56d5",
-      "packages/loop_common/src/loop_common/observer.py": "065b5dafff6f38815dd9fc09b08f534860265608005ae2cfa34b545fb73fb8e3",
-      "packages/loop_common/src/loop_common/supports/_2d_base_unstructured.py": "5d66f2b478569d44e4de17c746db2be110b8d64b719640eb7ae5ecf4a3cf8544",
-      "packages/loop_common/src/loop_common/supports/_2d_p1_unstructured.py": "e6126c8bb96fcaa9e1fd0a810e807eb6e1b452caa217ce7f71eefdddc45ecdf7",
-      "packages/loop_common/src/loop_common/supports/_2d_p2_unstructured.py": "5e1718323925e5458d49a083796ee0a78d1475d69bef6a2e8b56edbf44d67002",
-      "packages/loop_common/src/loop_common/supports/_2d_structured_grid.py": "59497e68882543673cfe82bffe49e5fe0782cb6fc477c15855f2897137e14551",
-      "packages/loop_common/src/loop_common/supports/_3d_base_structured.py": "12d0e50b3cfe4b16de136d5ff286f8a848ca925f38df14eb16f2701051c98785",
-      "packages/loop_common/src/loop_common/supports/_3d_p2_tetra.py": "d9081db753b1d9d7b67eaddf527122e2e10f1532286b52b48572568d962e023d",
-      "packages/loop_common/src/loop_common/supports/_3d_rectilinear_grid.py": "51157d6bc11f3ffc51412403dda73fe2707505624b357715d4c1081e66bb0d95",
-      "packages/loop_common/src/loop_common/supports/_3d_structured_grid.py": "e74f649af351958f4aa6eed93f8926b19dbb3a560ce20d5c5a443b7c61cc9676",
-      "packages/loop_common/src/loop_common/supports/_3d_structured_tetra.py": "09cc9c89b540db253f5c255a3ceb363d747ae301ec961dcb169478b145e6c2b6",
-      "packages/loop_common/src/loop_common/supports/_3d_unstructured_tetra.py": "0c37cca388f57cca803d4562b67a6580c4fb9162b60e462050cf1c5f804d9984",
-      "packages/loop_common/src/loop_common/supports/__init__.py": "998b3eaa3f38ac40f60ae2bac47a90bef37313fb6475dbcd9e016283aef0eeed",
-      "packages/loop_common/src/loop_common/supports/_aabb.py": "5680cfb7689414878a24bed114a7c1175f8fe9cff79eab17acd65b5cb14b13b9",
-      "packages/loop_common/src/loop_common/supports/_base_support.py": "9f7194983041c20589ec2d9802f32f6126d5186d4a6cf7ced2082d33973cf6af",
-      "packages/loop_common/src/loop_common/supports/_face_table.py": "46fecc422e0c7181110adad5fbf740eec209e4404137c332b132bac660267d4d",
-      "packages/loop_common/src/loop_common/supports/_p2_structured_tetra.py": "0276a261c30468673b5df9e4a17819610262ca49e6c75b0338c8a4756812589c",
-      "packages/loop_common/src/loop_common/supports/_support_factory.py": "a85ea570508f916930189047cdb9f908c9fa45660ddb0db3ffa4387e74945830",
-      "packages/loop_common/src/loop_common/utils.py": "12bdb57258ac2bf2d2a9f8ac6befaa3199b9dd1d1a7433984e12bb68bb272cbf",
-      "packages/loop_interpolation/src/loop_interpolation/__init__.py": "83ac448bca65b3cd419189fac82633294435c9c0f7b57e59066298148305cf4a",
-      "packages/loop_interpolation/src/loop_interpolation/_builders.py": "7b103ff4e3fe35f118703132227394dd3d38273536de9e4ffe5c1ac6ce938d68",
-      "packages/loop_interpolation/src/loop_interpolation/_constant_norm.py": "e4ae4efb15f0cc246ca0c9d511c327607505e2d9c932d179e2dbf459051568f6",
-      "packages/loop_interpolation/src/loop_interpolation/_diagnostics.py": "e75a0aab9531bcfa94d85b0da61840fa9ad558df4c49c9e48998ae52f2a57bfa",
-      "packages/loop_interpolation/src/loop_interpolation/_discrete_fold_interpolator.py": "53d218ce694b60dbec101283eff94e0c4be616a0312cb0a970548eab50ba491a",
-      "packages/loop_interpolation/src/loop_interpolation/_discrete_interpolator.py": "2702886bd2a7149fc47d47388bf5c364c30a6868a1eb125ba8ed4ef518fae7f2",
-      "packages/loop_interpolation/src/loop_interpolation/_fd_fold_interpolator.py": "8613d2fa7775abfadc20a8c5cddfcfef592c9b9fba6f1dd179021c2f6492dec5",
-      "packages/loop_interpolation/src/loop_interpolation/_finite_difference_interpolator.py": "699f49768aa1d857b15eeb4e7c83687e6d9ca501b96e77af395a8f26c3d7d1b2",
-      "packages/loop_interpolation/src/loop_interpolation/_fold_event.py": "0d7f25d9f1b147e699b4b64d8824680974325fb2f2a27c582e5eecd57e9ec7cf",
-      "packages/loop_interpolation/src/loop_interpolation/_fold_norm_alignment.py": "7ac1212701e64d6dd9e0fb247f7f634165506321920f6cc90e7a19cfe24966c7",
-      "packages/loop_interpolation/src/loop_interpolation/_fold_setup.py": "8bd2786b93225c22b6acdaa47e085749afe6f091385d5827a8d30b7fb6782da5",
-      "packages/loop_interpolation/src/loop_interpolation/_geological_interpolator.py": "6e8ae06f676b4ba676f0596df9562b356cdc288745db6dc9501716db03c7278c",
-      "packages/loop_interpolation/src/loop_interpolation/_interpolator_builder.py": "ec52948d4efc63a99499140773fc8745b853fe8d0f7a3de0b3cc70a1c71cb9db",
-      "packages/loop_interpolation/src/loop_interpolation/_interpolator_factory.py": "606ad186d81ded2b859c86633166dc07dad0967bc21c9b231c19490cdc4efd18",
+      "geological_feature.py": "eab76fa65453ec78c2b9bad15cc048e84aa43e836f37f70b2c38512e6302dee9",
+      "geological_model.py": "ffa800e837e9403c9d4d4357986396fa09d67a5ebc524bcb826084430585aa0c",
+      "golden.py": "ba5cbef4f5aeea12dcc8dc974c60e5f6785f6cfb514bb608b1b8f80a535b9b0c",
+      "models.py": "2e5adb6666993459ab3d69222efdbe10db10ac33ccf760f34f5af223ddcbebd1",
+      "packages/loop_common/src/loop_common/__init__.py": "ff02df6585ee7eab7e927ec4cca98a79e02f40563a19c931bf10b0a2fe9891bb",
+      "packages/loop_common/src/loop_common/_revision_counter.py": "2a28664c5024a07545f866b5522952132b310c05350102fa0dc7cb2a17abdb7e",
+      "packages/loop_common/src/loop_common/_shim.py": "2f24898aa99bcad674df6ec3de435f6acdf03b8276cd1121164adf9a41f7742f",
+      "packages/loop_common/src/loop_common/base.py": "46513f26c81a8fa44d83eb1cfa55aa29f337f37cccc8de44da72661d9803e253",
+      "packages/loop_common/src/loop_common/geometry/__init__.py": "0d9dfcf470f8461156a1c0544d4ba863fb0af26f19a6aa0e0b2e917bea042c18",
+      "packages/loop_common/src/loop_common/geometry/_aabb.py": "3ae1d6ea6284a6fa1ed7a557f5af2f92b16bfc26e2ad308a39084c02e9751791",
+      "packages/loop_common/src/loop_common/geometry/_bounding_box.py": "b1b0559917f050ab6dba59adf7b65c4146fa6e9209a0da77824a91f7d4e65375",
+      "packages/loop_common/src/loop_common/geometry/_face_table.py": "81ed57149a88c561d0b24f899190503548e477b339729277cdf9d0c94a6544cc",
+      "packages/loop_common/src/loop_common/geometry/_point.py": "24c265f7f30882117db500c39b8b4bed178f44795fb1f76b06d49d64f120bc86",
+      "packages/loop_common/src/loop_common/geometry/_rigid.py": "dc25f966e5367ada0ff3de811e732b445d6b2feb58612bd8d0e1f7f5b709f16a",
+      "packages/loop_common/src/loop_common/geometry/_structured_grid.py": "7f17c576ac4814ab4a3956a8e9f9abdc3d23a57300cd11995bcaf4dc04567c12",
+      "packages/loop_common/src/loop_common/geometry/_structured_grid_2d.py": "d5490bd1e1b74626f1b8ed2e3ef50e84ad3ddb32ab118789451e820fdc5efae0",
+      "packages/loop_common/src/loop_common/geometry/_structured_grid_3d.py": "d78529c2781d3094f5bf94dc97283dea14dc6fee822e384ec05e3115d8a0b8ef",
+      "packages/loop_common/src/loop_common/geometry/_surface.py": "3fd5669332a9c96b2f392ae7cc3a62f6c1599214abf99a1817c96971c1da64d8",
+      "packages/loop_common/src/loop_common/geometry/_unstructured_mesh.py": "c78f57e3de0093bdce3dff62c96b59a1d9035d0c1a073a2da9afac2ac53a5482",
+      "packages/loop_common/src/loop_common/interfaces/__init__.py": "9b591c1d226e3f43259242e511bcefe59694489ceacd2edc690f1014eb78892e",
+      "packages/loop_common/src/loop_common/interfaces/representation.py": "6d3aad8136591b63207da827bbf0108a56366888fa957271f5644adf8ccab8db",
+      "packages/loop_common/src/loop_common/io/__init__.py": "a1c0a4b6a6cae7806ca860cb1539096b784ac2493b05042dcae74bc587e03b1a",
+      "packages/loop_common/src/loop_common/logging/__init__.py": "d844fbbc559213d3e4bf7045a46ffa24412f7e39a493c52cff8f81397be97c56",
+      "packages/loop_common/src/loop_common/logging/logger.py": "db8e50cb63bddaa6f6f21410db6f9703def7f64afc1fd5d64e29b9e30aa60e29",
+      "packages/loop_common/src/loop_common/logging/sinks.py": "486633cd77e002230989a0bd9a78536c484b98ce5d914d1f613920badbd35d78",
+      "packages/loop_common/src/loop_common/logging/timing.py": "a84a0580ae67d86e9be4b05c322dfde4b47218828768c9e8bf1e1900da15f23a",
+      "packages/loop_common/src/loop_common/math/__init__.py": "5aaae57b703285849d8f5c97baea125bf9c0d6a8d2018bfdb4040873547951d2",
+      "packages/loop_common/src/loop_common/math/_maths.py": "154d244cc5d5077dfb51bdb566fd4d0a1e0ad9b34d04555ef07c19d3250779d0",
+      "packages/loop_common/src/loop_common/math/_transformation.py": "c253119232503100cb77e036a8536ef6552eb2a3cb02b2cda90ccfe32e4d47d7",
+      "packages/loop_common/src/loop_common/math/finite_difference_stencil.py": "d75db07b4e7363d90d81321103b841a03ed9dc9ee91b3d322c96542fb2aaa163",
+      "packages/loop_common/src/loop_common/observations/__init__.py": "250854532c0f2f97c1c6fc5ae5f3fa1dd511ce9ca5229f29585dfc04d1263a25",
+      "packages/loop_common/src/loop_common/observations/lineset.py": "0477f4292570b94fb575cd6f4ca0774681215eb65dd8092d723ed144c83b833a",
+      "packages/loop_common/src/loop_common/observations/orientation.py": "27f790bbcf52520b3aab54c9772c139a82fe2424ceadb2c8e8a382afd7cb8466",
+      "packages/loop_common/src/loop_common/observations/pointset.py": "a3c8a93f03bb127d9e7e4a97dfd24006c06e15e5ff0257fc63378930598df21c",
+      "packages/loop_common/src/loop_common/observer.py": "e31034392f5d025993f0cbff6ed9e1418b3319c068e8fad87777f366d2a7a3be",
+      "packages/loop_common/src/loop_common/supports/_2d_base_unstructured.py": "1b0b01cb90295d668b3b949ca780c5f8af279da25078c21d125e3d8985c484bd",
+      "packages/loop_common/src/loop_common/supports/_2d_p1_unstructured.py": "d01853559110cc09714540a2966af9d59dccfa94b37d9f0cf2f2eaa281445f7f",
+      "packages/loop_common/src/loop_common/supports/_2d_p2_unstructured.py": "46359ab2bf8020987d38cb0325b644076bb82ba45022ddc698dd672ed5fac864",
+      "packages/loop_common/src/loop_common/supports/_2d_structured_grid.py": "9a1d90b2f1ff1e62dc7785feafd64ee8d4f8edb2002934f2ebf6748757852013",
+      "packages/loop_common/src/loop_common/supports/_3d_base_structured.py": "9d2732b53325732cc6c73d996131d0e6eae0d407a1919d509b008cb63c4c3ec0",
+      "packages/loop_common/src/loop_common/supports/_3d_p2_tetra.py": "835d1308639a27c04ae98fdbddb25467d385069b618e8e5243cd01049aec5614",
+      "packages/loop_common/src/loop_common/supports/_3d_rectilinear_grid.py": "c69c1609d0837ba2291744b6b2c4b16fd93d3c3aaad608e198ff18e24025bfb9",
+      "packages/loop_common/src/loop_common/supports/_3d_structured_grid.py": "9d046591622c55a7c35899c9992d5c9e9281750158de2d3313741639295019a4",
+      "packages/loop_common/src/loop_common/supports/_3d_structured_tetra.py": "5a158431752493ca12a434e7a6dbf2e00116aae467bc641fbf00042de962791e",
+      "packages/loop_common/src/loop_common/supports/_3d_unstructured_tetra.py": "4ad87825f8f10fe951a55f4663a181f366a27a16f0b8dc304e62fde49c7b832d",
+      "packages/loop_common/src/loop_common/supports/__init__.py": "18052ecdafe06097bcf0e34cf265b73b68ef9e2c29f0b5c136023c4319e069df",
+      "packages/loop_common/src/loop_common/supports/_aabb.py": "000c735f689b8834dff67f6532c31e4dcaa60c3ecca55bba6ffd6506b1576a3f",
+      "packages/loop_common/src/loop_common/supports/_base_support.py": "e233f6057e0291f97a83a71ccfbceb3a567be1a5b887165f026d1a9351af1ce8",
+      "packages/loop_common/src/loop_common/supports/_face_table.py": "bfef3fe55c81ac1efaf7779c449b35a753a8235f292a1f12c028950c36b3511d",
+      "packages/loop_common/src/loop_common/supports/_p2_structured_tetra.py": "2928b9497b85921521a80f0480273c229740100bae99865e122ed96e96da12b0",
+      "packages/loop_common/src/loop_common/supports/_support_factory.py": "c48162780dadfa0d6e109cedff78543b3e13f6e480b9f5c5e1a7d53726f044a1",
+      "packages/loop_common/src/loop_common/utils.py": "1cd3cbb265b3f6afd369a23fc01757457e81e46efee585aed506e851be787882",
+      "packages/loop_interpolation/src/loop_interpolation/__init__.py": "3f1ec36a9246eb83824a89a41ac873535d001fd80deeba277fb8c4ea91de1f12",
+      "packages/loop_interpolation/src/loop_interpolation/_constant_norm.py": "da005d4f48f50e7e5d95729f2bb65fcb88c50e25b9ce5f272b789513ab2dc4b9",
+      "packages/loop_interpolation/src/loop_interpolation/_diagnostics.py": "b9b006b1e1e154076a6c992af08c6c571554db2b2deceb7b65b82e6e29523d81",
+      "packages/loop_interpolation/src/loop_interpolation/_discrete_fold_interpolator.py": "1bb2f36d58a8b7f5ef2702bfcaf39de7217fe7ef90a18d9941ba0bc864e92a4a",
+      "packages/loop_interpolation/src/loop_interpolation/_discrete_interpolator.py": "42c12a00141059d3fa7a40b2be051e4933bee4262cc4d6b78a8c7e8f3f254b23",
+      "packages/loop_interpolation/src/loop_interpolation/_fd_fold_interpolator.py": "13871d289f3fa12e7b39f25d0477137ddc378897aff68aa3eeb45ad070dbd7a4",
+      "packages/loop_interpolation/src/loop_interpolation/_finite_difference_interpolator.py": "7a6288bece3d4b09594c9125172d3eee5fa6c744ecf7362a1775c684f68aa9e6",
+      "packages/loop_interpolation/src/loop_interpolation/_fold_event.py": "fb8424179601cefd02b729786f862617d0ade93443a3ccfbb6cb226a87631a95",
+      "packages/loop_interpolation/src/loop_interpolation/_fold_norm_alignment.py": "2a321f7614fdd2024a89fdf182aacb193ccee693402da523ab66f3470484aab4",
+      "packages/loop_interpolation/src/loop_interpolation/_fold_setup.py": "c4cf1112039374facacfbda16204c64c90d037852c0d3cb63f0248a4a430f457",
+      "packages/loop_interpolation/src/loop_interpolation/_frame_persistence.py": "1a5e303b2b0d582ba291ff9fa1bf7f35f5a736bac5f53ff552308c7ea04b6c4c",
+      "packages/loop_interpolation/src/loop_interpolation/_geological_interpolator.py": "f958c68ea3b17529a3e872a23efcca7f14101ace0bed253066fc0131cea86616",
+      "packages/loop_interpolation/src/loop_interpolation/_interpolator_builder.py": "5f3ffa80a18fc9d09866f5ebb9aa046aad1ea7edf3d368ad862aaba86577dd25",
+      "packages/loop_interpolation/src/loop_interpolation/_interpolator_factory.py": "1231650b05df79a2ac8ed02d824d635197d401e5c94994c93b2597bf70e2fed2",
       "packages/loop_interpolation/src/loop_interpolation/_interpolatortype.py": "733ed94e55c1dd0021283f45a01c7c9e55a1ada251653a4ff7872dfc3d0ce4fb",
-      "packages/loop_interpolation/src/loop_interpolation/_native.py": "b79701f0abcf69d68b8958bff267ef284443de187a41d8895308ef312b29a4fd",
-      "packages/loop_interpolation/src/loop_interpolation/_operator.py": "c662c6cd054571573df196e4546e9eba4488b7695751502bd669514436b95bf9",
-      "packages/loop_interpolation/src/loop_interpolation/_p1interpolator.py": "2496955ef067fdae6784dabbcc1671413eb8a47e5777c562d4f367140b6d7e59",
-      "packages/loop_interpolation/src/loop_interpolation/_p2_fold_interpolator.py": "65f8c6a627f34560fad43d822cf92838318e64416bd303136f8eead8ecc37318",
-      "packages/loop_interpolation/src/loop_interpolation/_p2interpolator.py": "18ebd64571e6aca6e755b24f9d18cc9f5f4d7c912b29bd457d939b60981ee30b",
+      "packages/loop_interpolation/src/loop_interpolation/_measure.py": "a8f6801f83d62b8af1dade6d8b2a330959704c23048a82cab8ac1d07c8473937",
+      "packages/loop_interpolation/src/loop_interpolation/_native.py": "c12a53905f04842a06d9552683c79c622fc0c31ddfbf410990d68b0610850e75",
+      "packages/loop_interpolation/src/loop_interpolation/_operator.py": "48e125d3a2e89f401e623fbb1648c2faee906cc0ced5a33b2779b962068da9cc",
+      "packages/loop_interpolation/src/loop_interpolation/_p1interpolator.py": "acaa5416cc9f656c8ed009b3a82129958ff432c304b334171fb41aa3f66df31e",
+      "packages/loop_interpolation/src/loop_interpolation/_p2_fold_interpolator.py": "658c33b5f1e04ac01d4315073814b8ea775dcd54f859f8971ded65f526041da8",
+      "packages/loop_interpolation/src/loop_interpolation/_p2interpolator.py": "75ceb459a8a31866cec6a9a9bc2a615dc2ac9c202f6aa01dc7882ed645098f1f",
       "packages/loop_interpolation/src/loop_interpolation/_quadrature.py": "39f37872b36c8358a2f983ff155478f6d9f063904bf73e21234872914c32962b",
       "packages/loop_interpolation/src/loop_interpolation/_regularisation.py": "c09084da1144b9aa53a5acda67ccc40ed336cc89d269bae31a7abd15054300f0",
       "packages/loop_interpolation/src/loop_interpolation/_solver_pipeline.py": "9d8ff76011496926413c2cd088013fc0ac03bb4a94e8984b0ee0a9b3e8bc2053",
-      "packages/loop_interpolation/src/loop_interpolation/_solver_strategy.py": "89d3a7d148a6776c31e71fad1865d2da46c71df0de56ee8908be6e68d872d871",
-      "packages/loop_interpolation/src/loop_interpolation/_surfe_wrapper.py": "c4b76c602200919706ffab94e4f303c7c7e31769077460f562bf3924e1a92cd2",
-      "packages/loop_interpolation/src/loop_interpolation/_svariogram.py": "248d460ff5f473138c8b7f9590492841dc278c85ccb80f76ebc19c2b83d1a206",
-      "packages/loop_interpolation/src/loop_interpolation/_validation.py": "d263b4509fecc270adfd51e8ca2288c737c9b52a9b4fe8a76fa38315f6858d9f",
-      "packages/loop_interpolation/src/loop_interpolation/constraints.py": "88a552aa1623444d20179c49142df9a241cdceefbbe4e4cddf94fd102335bce9",
+      "packages/loop_interpolation/src/loop_interpolation/_solver_strategy.py": "2328fbb52e47428ea73cf40094d886197aa6ecbc1f1b440539462d5c67e43566",
+      "packages/loop_interpolation/src/loop_interpolation/_surfe_wrapper.py": "f8a87b5e7a61d3485f11103f574aad58c296ec9a03e9e7a8e8542dec980a1549",
+      "packages/loop_interpolation/src/loop_interpolation/_svariogram.py": "33248f9d9a832b3e8491aeeedef948a4575a69e46abae51889e16e4c0a87cd55",
+      "packages/loop_interpolation/src/loop_interpolation/_validation.py": "fd06d052e3d10a5d2e8ea8362fc55495463d69b374e7cadd8dc80bf6191ecf53",
+      "packages/loop_interpolation/src/loop_interpolation/constraints.py": "d9a22cbb9af603165e6946dfe952656756c23c41e808e4dd3cb68a08cc20f4d6",
       "packages/loop_interpolation/src/loop_interpolation/fold_function/__init__.py": "b6a8685d54029e369bba87039983bfd4720f3717a7b63fd63c219329bf744d6f",
-      "packages/loop_interpolation/src/loop_interpolation/fold_function/_base_fold_rotation_angle.py": "a72c760dea47cec18c2ac58affd8c67d56852bd6208a6d590349549f59ce416a",
-      "packages/loop_interpolation/src/loop_interpolation/fold_function/_fourier_series_fold_rotation_angle.py": "1c2fb1259e079982c151694bd93f5803892c92f0888bdc173cb72ab0cdb6c797",
+      "packages/loop_interpolation/src/loop_interpolation/fold_function/_base_fold_rotation_angle.py": "6b56d4b119975867fe9abb39f8e44b27e05bd4dbc7e91678935a155a1bf6c137",
+      "packages/loop_interpolation/src/loop_interpolation/fold_function/_fourier_series_fold_rotation_angle.py": "3728d25aef2476a7a64d28a51482b35cde70a56a9fba7b502c85564401c0a7c2",
       "packages/loop_interpolation/src/loop_interpolation/fold_function/_lambda_fold_rotation_angle.py": "8c52b81a3c55669d6d7513e26b19494dd244a3cbf94e4c95bb65938532402d05",
       "packages/loop_interpolation/src/loop_interpolation/loopsolver/__init__.py": "78fab67460eb078c2f78ae0656d8a78c1e21d0d00f8b6a694ae2e58d869a6d79",
       "packages/loop_interpolation/src/loop_interpolation/loopsolver/admm_constant_norm.py": "c08bbdd59a4e3cfa586071e2a8b0af5669cbe7d32d54086527ccf76e5c29a4ba",
       "packages/loop_interpolation/src/loop_interpolation/loopsolver/admm_method.py": "93492005b24e9581b6ea7325bbcb0fe9fb90009011b58f2b2c06523f60b54085",
       "packages/loop_interpolation/src/loop_interpolation/loopsolver/admm_solver.py": "6fc584bb994e627e924e97bbe7d47bbe29d7ed91ca58c785a186288c02b9109a",
-      "recipes.json": "32115a5e93fda8947d4902aab33a99d1098b390009973b70f8105edb0844db20",
-      "regenerate.py": "d16b2c367e5952b3e6b8447bad27cea742a95bf60e2fdc2fa4ea9c66d4af594c",
-      "structured_grid.py": "e74f649af351958f4aa6eed93f8926b19dbb3a560ce20d5c5a443b7c61cc9676"
+      "recipes.json": "10bef41203c49c2dc406ffcfaf14b854bd4b41a24a27f9384edb4e4fab390b8e",
+      "regenerate.py": "ae2a9337f440eea493e919766f927c515566c348e947f63c8d22cd7548fb3551",
+      "structured_grid.py": "9d046591622c55a7c35899c9992d5c9e9281750158de2d3313741639295019a4"
     }
   },
   "schema_version": 1,
