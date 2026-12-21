@@ -1074,8 +1074,10 @@ impl FiniteDifferenceInterpolator {
     /// be orthogonal to `vector`", i.e. the Python
     /// `add_gradient_orthogonal_constraints`. `vector` is given in world
     /// space and normalised before being dotted with the trilinear gradient
-    /// shape function; `None` if `point` is outside the grid or `vector` is
-    /// (numerically) zero.
+    /// shape function. `rate` is the target of the derivative along the unit
+    /// vector: 0 for an orthogonal row, `|vector|` for a gradient rate row
+    /// (`add_gradient_rate_constraint`); the row value is `rate / row_norm`.
+    /// `None` if `point` is outside the grid or `vector` is (numerically) zero.
     fn build_orthogonal_constraint(
         &self,
         point: [f64; 3],
@@ -1699,10 +1701,10 @@ impl FiniteDifferenceInterpolator {
         accumulate_pair_constraints_normal(&self.interface_constraints, x, out);
     }
 
-    /// `A_data^T W^2 b` (only `value` and `norm` constraints ever have a
-    /// nonzero target; gradient/tangent/interface constraints always target
-    /// zero, so including them here is harmless and kept for symmetry with
-    /// `accumulate_data_normal`/`diagonal`).
+    /// `A_data^T W^2 b`. The `value`, `norm` and gradient rate rows (in the
+    /// tangent list) have a nonzero target. Gradient, orthogonal tangent and
+    /// interface rows target zero; they are included for symmetry with
+    /// `accumulate_data_normal`/`diagonal`.
     fn data_rhs(&self, tracker: &mut MemTracker) -> Result<Vec<f64>, CoreError> {
         let mut out: Vec<f64> = tracker.try_zeroed(self.dof())?;
         self.write_data_rhs::<f64>(&mut out);

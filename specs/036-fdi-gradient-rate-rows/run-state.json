@@ -84,19 +84,20 @@
     ]
   },
   "findings": {
-    "found": 6,
+    "found": 7,
     "rejected": 0,
     "dropped": 0,
-    "fixed": 0,
-    "open_minor": [
-      "T004 gradient_rate.rs caller_vectors_do_not_change cannot fail: the &self signature already guarantees FR-006 (review said major; downgraded, the test has the plan D5 design)",
+    "fixed": 7,
+    "fixed_items": [
+      "T004 gradient_rate.rs caller_vectors_do_not_change cannot fail: the &self signature already guarantees FR-006 (review said major; downgraded, the test has the plan D5 design) -> fixed: the test now also checks that the rate equals the length of the held vector, so it fails if the method does not use them",
       "T004 gradient_rate.rs Held and Constant have the same body",
       "T004 gradient_rate.rs NanAt assumes the 8x8x8 unit-step grid",
       "T004 gradient_rate.rs doc comment of frame_turns_the_vectors sits after #[test]",
       "T002 interpolator.rs:1701 data_rhs doc says tangent rows always target zero; rate rows do not",
       "T002 interpolator.rs:1070 build_orthogonal_constraint doc does not name the rate argument",
       "T005 fdi_method.rs:204 add_support_rows doc says 'at the nodes'; node_points() is computed and not used by the GradientNorm arm"
-    ]
+    ],
+    "open_minor": []
   },
   "end_review": "pass (Focus: all, opus): 3 minor"
 }

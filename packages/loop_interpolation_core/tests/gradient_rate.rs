@@ -37,8 +37,9 @@ impl VectorEvaluator for FnVectors {
     }
 }
 
-/// A constant vector, but NaN at some cells of the 8x8x8 unit-step grid.
-/// The indices are cell-centre indices, x fastest.
+/// A constant vector, but NaN at some cells of the box grid
+/// (`CELLS` cells on each axis, step 1). The indices are cell-centre
+/// indices, x fastest.
 struct NanAt(Vec<usize>, [f64; 3]);
 
 impl VectorEvaluator for NanAt {
@@ -47,22 +48,13 @@ impl VectorEvaluator for NanAt {
             .chunks_exact(3)
             .flat_map(|p| {
                 let (i, j, k) = (p[0] as usize, p[1] as usize, p[2] as usize);
-                if self.0.contains(&(i + 8 * (j + 8 * k))) {
+                if self.0.contains(&(i + CELLS * (j + CELLS * k))) {
                     [f64::NAN; 3]
                 } else {
                     self.1
                 }
             })
             .collect()
-    }
-}
-
-/// A constant vector that the test keeps, to see that the method does not change it.
-struct Held(Vec<f64>);
-
-impl VectorEvaluator for Held {
-    fn vectors(&self, points: &[f64]) -> Vec<f64> {
-        self.0.repeat(points.len() / 3)
     }
 }
 
@@ -274,10 +266,12 @@ fn nan_vectors_are_dropped_and_counted() {
     assert_eq!(dropped.count, 10);
 }
 
+/// The method keeps the caller's vectors as they are, and it uses them:
+/// the rate is the length of the held vector.
 #[test]
 fn caller_vectors_do_not_change() {
-    let original = vec![0.7, 1.4, 1.4];
-    let held = Arc::new(Held(original.clone()));
+    let original = scaled(D, 2.1);
+    let held = Arc::new(Constant(original));
     let mut m = box_method(Support::Fdi, 1.0, held.clone());
     m.solve().expect("a solve");
     let same = held
@@ -286,6 +280,8 @@ fn caller_vectors_do_not_change() {
         .zip(&original)
         .all(|(a, b)| a.to_bits() == b.to_bits());
     assert!(same, "{:?} and {original:?}", held.0);
+    let err = max_rate_error(m.as_ref(), 1.0, 2.1);
+    assert!(err < 1e-6, "rate error {err}");
 }
 
 /// A problem with one value and, if `rows`, the rate rows at all cell centres.
@@ -338,10 +334,10 @@ fn session_and_memory_estimate_include_the_rows() {
     }
 }
 
-#[test]
 /// The support-constraint vectors are in world coordinates.
 /// The observation, the evaluation points and the gradients use local
 /// grid coordinates.
+#[test]
 fn frame_turns_the_vectors() {
     // Rotation of 30 degrees about z, and a translation.
     let (s, c) = 30.0_f64.to_radians().sin_cos();

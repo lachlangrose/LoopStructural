@@ -201,14 +201,19 @@ impl FdiMethod {
         (local, world)
     }
 
-    /// Add the rows of one support constraint at the nodes.
-    /// Return the name of the constraint kind and the count of dropped nodes.
+    /// Add the rows of one support constraint at the nodes, or at the cell
+    /// centres for `GradientNorm`.
+    /// Return the name of the constraint kind and the count of dropped points.
     fn add_support_rows(
         &self,
         p: &mut Problem,
         c: &SupportConstraint,
     ) -> Result<(&'static str, usize), CoreError> {
-        let (local, world) = self.node_points();
+        let (local, world) = if matches!(c, SupportConstraint::GradientNorm { .. }) {
+            self.cell_centre_points()
+        } else {
+            self.node_points()
+        };
         match c {
             SupportConstraint::FixedValues {
                 reference,
@@ -298,7 +303,6 @@ impl FdiMethod {
                 Ok(("directional_regularisation", dropped))
             }
             SupportConstraint::GradientNorm { vectors, weight } => {
-                let (local, world) = self.cell_centre_points();
                 let t = vectors.try_vectors(&world)?;
                 // A vector that is not finite or has no length gives NaN: it is dropped.
                 let norms: Vec<f64> = t
