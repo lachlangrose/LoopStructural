@@ -492,7 +492,7 @@ def test_fast_path_mask_uses_the_restored_faults(monkeypatch):
     assert [f.name for f in model["group_1"].faults] == ["fault_1", "fault_0"]
     xyz = model.regular_grid(nsteps=(25, 25, 25), shuffle=False, rescale=False)
     fast = model["group_1"].evaluate_value(xyz)
-    monkeypatch.setattr(FaultSegment, "_shared_frame_members", lambda self: None)
+    monkeypatch.setattr(FaultSegment, "_shared_frame_members", lambda self, tetra=False: None)
     legacy = model["group_1"].evaluate_value(xyz)
     np.testing.assert_array_equal(fast, legacy)
 

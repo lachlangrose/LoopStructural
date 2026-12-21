@@ -1,7 +1,17 @@
 //! Apply and restore fault displacement.
 
 use super::{FaultChain, GridField, Side};
-use crate::mesh::field::{FieldEval, SupportField};
+use crate::mesh::field::{FieldEval, SupportField, TetraField};
+use crate::mesh::search::Search;
+use loop_common_core::mesh::Order;
+
+/// The members of a frame whose slip is stepped one element at a time.
+enum Stepping<'a> {
+    /// One structured grid: a step for each cell.
+    Cells([&'a GridField; 3]),
+    /// One P1 tetrahedral mesh: a step for each tetrahedron.
+    Tets([&'a TetraField; 3]),
+}
 
 /// Put the frame value `v` on the side `side` of the fault. NaN stays NaN.
 /// A side other than the hanging wall or the foot wall gives `v` unchanged.
@@ -55,12 +65,18 @@ impl FaultChain {
         if fraction.abs().partial_cmp(&0.0) != Some(std::cmp::Ordering::Greater) {
             return p;
         }
-        if let Some(members) = self.cell_stepping_members(fault) {
-            let d = fraction * f.displacement * sign;
-            return self.integrate_cells(fault, members, p, d, sign, sides, restored);
+        let d = fraction * f.displacement * sign;
+        match self.cell_stepping_members(fault) {
+            Some(Stepping::Cells(m)) => {
+                return self.integrate_cells(fault, m, p, d, sign, sides, restored);
+            }
+            Some(Stepping::Tets(m)) => {
+                return self.integrate_tets(fault, m, p, d, sign, sides, restored);
+            }
+            None => {}
         }
         // shortcut: a frame that younger faults cut keeps the fixed-step Euler loop, which
-        // jumps at the cell faces of the grid; upgrade when that frame gets cell stepping.
+        // jumps at the element faces; upgrade when that frame gets element stepping.
         let mut p = p;
         for step in 0..f.steps {
             if step > 0 {
@@ -93,38 +109,57 @@ impl FaultChain {
         p
     }
 
-    /// Return the three frame members if the slip of `fault` is stepped cell by
-    /// cell, or None for the fixed-step Euler loop. This is the place to choose the
+    /// Return the three frame members if the slip of `fault` is stepped element by
+    /// element, or None for the fixed-step Euler loop. This is the place to choose the
     /// integration method of a fault. As Python `FaultSegment._shared_frame_members`:
-    /// the three members are on one grid with the same transform, no fault cuts the
-    /// frame, and the members have the same regions.
-    fn cell_stepping_members(&self, fault: usize) -> Option<[&GridField; 3]> {
+    /// the three members are on one grid (or one P1 `TetMesh`) with the same transform,
+    /// no fault cuts the frame, and the members have the same regions.
+    fn cell_stepping_members(&self, fault: usize) -> Option<Stepping<'_>> {
         let f = &self.faults[fault];
         if !f.cutters.is_empty() {
             return None;
         }
-        let [
-            SupportField::Grid(a),
-            SupportField::Grid(b),
-            SupportField::Grid(c),
-        ] = &f.frame
-        else {
-            return None;
-        };
-        let same = |x: &GridField| {
-            x.grid.origin == b.grid.origin
-                && x.grid.nsteps == b.grid.nsteps
-                && x.grid.step_vector == b.grid.step_vector
-                && x.frame == b.frame
-        };
         // Python compares the region lists of the members. Here only `regions[0]` can be
         // different (it alone gets the abut regions), and then it is longer. So equal
-        // lengths mean equal lists, and `integrate_cells` checks one list for all members.
-        let regions = f.regions.iter().all(|r| r.len() == f.regions[1].len());
-        let grid = &b.grid;
-        let usable =
-            grid.nsteps.iter().all(|&n| n >= 2) && grid.step_vector.iter().all(|&h| h > 0.0);
-        (same(a) && same(c) && regions && usable).then_some([a, b, c])
+        // lengths mean equal lists, and the integration checks one list for all members.
+        if !f.regions.iter().all(|r| r.len() == f.regions[1].len()) {
+            return None;
+        }
+        match &f.frame {
+            [
+                SupportField::Grid(a),
+                SupportField::Grid(b),
+                SupportField::Grid(c),
+            ] => {
+                let same = |x: &GridField| {
+                    x.grid.origin == b.grid.origin
+                        && x.grid.nsteps == b.grid.nsteps
+                        && x.grid.step_vector == b.grid.step_vector
+                        && x.frame == b.frame
+                };
+                let grid = &b.grid;
+                let usable = grid.nsteps.iter().all(|&n| n >= 2)
+                    && grid.step_vector.iter().all(|&h| h > 0.0);
+                (same(a) && same(c) && usable).then_some(Stepping::Cells([a, b, c]))
+            }
+            [
+                SupportField::Tetra(a),
+                SupportField::Tetra(b),
+                SupportField::Tetra(c),
+            ] => {
+                // Only the Python `TetMesh` (cells of 5 P1 tetrahedra): its gradient is
+                // constant in each element.
+                let cells = matches!(*b.search, Search::Cells { .. });
+                let same = |x: &TetraField| {
+                    x.support.digest() == b.support.digest()
+                        && x.support.frame() == b.support.frame()
+                        && x.search == b.search
+                };
+                let usable = cells && b.support.order() == Order::P1;
+                (same(a) && same(c) && usable).then_some(Stepping::Tets([a, b, c]))
+            }
+            _ => None,
+        }
     }
 
     /// Move `p` along the slip of `fault` with one 2nd-order (Heun) step for each cell
@@ -224,6 +259,123 @@ impl FaultChain {
             // would bring the jumps back.
             let u1 = unit(cell_gradient(field, cell, trial)).unwrap_or(u);
             let step: [f64; 3] = std::array::from_fn(|a| 0.5 * dt * (k1[a] + u1[a] * d1));
+            p = to_world(std::array::from_fn(|a| local[a] + step[a]));
+            t_left -= dt;
+            prev = unit(step).unwrap_or(motion);
+        }
+        p
+    }
+
+    /// Move `p` along the slip of `fault` with one 2nd-order (Heun) step for each
+    /// tetrahedron of the P1 mesh of frame coordinate 1. As `integrate_cells`: the
+    /// gradient is constant in each element and jumps at its faces, so a step ends at
+    /// the exit face of its element, and the second stage uses the same direction.
+    /// Port of Python `FaultSegment._integrate_tets`.
+    #[allow(clippy::too_many_arguments)]
+    fn integrate_tets(
+        &self,
+        fault: usize,
+        members: [&TetraField; 3],
+        p: [f64; 3],
+        d: f64,
+        sign: f64,
+        sides: &[Side],
+        restored: &[bool],
+    ) -> [f64; 3] {
+        // Guard against a point that cannot leave a face: the last step uses the time left.
+        const MAX_STEPS: usize = 1000;
+        let f = &self.faults[fault];
+        let field = members[1];
+        let mesh = &*field.support;
+        let Search::Cells { step_vector: h, .. } = &*field.search else {
+            unreachable!("cell_stepping_members accepts only a TetMesh search")
+        };
+        let hmin = h[0].min(h[1]).min(h[2]);
+        let frame = mesh.frame();
+        let to_local = |q: [f64; 3]| frame.map_or(q, |t| t.to_local(q));
+        let to_world = |q: [f64; 3]| frame.map_or(q, |t| t.to_world(q));
+        let locate = |q: [f64; 3]| field.search.locate(mesh, q);
+        // As `frame_values_at` (no cutters: the frame point is `q`), with one region
+        // check and one element search for the three members.
+        let displacement = |q: [f64; 3]| {
+            let inside = f.regions[1]
+                .iter()
+                .all(|r| r.contains(self, q, sides, restored));
+            let g = match locate(to_local(q)).filter(|_| inside) {
+                Some(l) => {
+                    let nodes = mesh.element(l.element);
+                    std::array::from_fn(|i| {
+                        (0..4)
+                            .map(|k| l.bary[k] * members[i].values[nodes[k] as usize])
+                            .sum()
+                    })
+                }
+                None => [f64::NAN; 3],
+            };
+            self.displacement_fraction(fault, g, sides) * f.displacement * sign
+        };
+        let unit = |v: [f64; 3]| {
+            let n = norm(v);
+            (n > 0.0).then(|| v.map(|x| x / n))
+        };
+        let dot = |a: [f64; 3], b: [f64; 3]| a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+
+        let mut p = p;
+        if p.iter().any(|v| !v.is_finite()) {
+            return p;
+        }
+        let mut t_left: f64 = 1.0;
+        let mut prev = [0.0; 3]; // the direction of the last step, in the mesh frame
+        for iteration in 0..=MAX_STEPS {
+            if t_left <= 1e-12 {
+                break;
+            }
+            let d = if iteration == 0 { d } else { displacement(p) };
+            let local = to_local(p);
+            // A point on a face takes the element ahead of it in the direction of motion;
+            // a probe past the border of the mesh uses the point itself.
+            let probe: [f64; 3] = std::array::from_fn(|a| local[a] + 1e-6 * h[a] * prev[a]);
+            let found = locate(probe).or_else(|| locate(local));
+            // A point without displacement or outside the frame stops, as in the Euler steps.
+            let Some(element) = found.map(|l| l.element).filter(|_| d != 0.0 && !d.is_nan()) else {
+                break;
+            };
+            let bg = mesh.bary_gradients(element);
+            let nodes = mesh.element(element);
+            let g: [f64; 3] = std::array::from_fn(|a| {
+                (0..4)
+                    .map(|k| bg[k][a] * field.values[nodes[k] as usize])
+                    .sum()
+            });
+            let Some(u) = unit(g) else {
+                break;
+            };
+            let motion = u.map(|x| x * d.signum());
+            // The barycentric coordinates of the point, and the exit along the ray.
+            let v0 = mesh.nodes()[nodes[0] as usize];
+            let r0: [f64; 3] = std::array::from_fn(|a| local[a] - v0[a]);
+            let mut s = f64::INFINITY;
+            for (k, &grad) in bg.iter().enumerate() {
+                let bary = dot(grad, r0) + if k == 0 { 1.0 } else { 0.0 };
+                let rate = dot(grad, motion);
+                let sk = -bary / rate;
+                if rate < 0.0 && sk.is_finite() && sk >= 0.0 {
+                    s = s.min(sk);
+                }
+            }
+            let mut dt = t_left.min(s / d.abs());
+            if dt.is_nan() || dt <= 0.0 {
+                // A sliding path: the new element points back across the face. Cross it.
+                dt = t_left.min(0.5 * hmin / d.abs());
+            }
+            if iteration == MAX_STEPS {
+                dt = t_left;
+            }
+            let k1 = u.map(|x| x * d);
+            let trial: [f64; 3] = std::array::from_fn(|a| local[a] + k1[a] * dt);
+            let d1 = displacement(to_world(trial));
+            // The second stage keeps the (constant) gradient of the start element.
+            let step: [f64; 3] = std::array::from_fn(|a| 0.5 * dt * (k1[a] + u[a] * d1));
             p = to_world(std::array::from_fn(|a| local[a] + step[a]));
             t_left -= dt;
             prev = unit(step).unwrap_or(motion);
