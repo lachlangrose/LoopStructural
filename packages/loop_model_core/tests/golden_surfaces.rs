@@ -628,7 +628,11 @@ const ADVANCED_1_SPEC_020: [(&str, f64, f64, usize); 8] = [
     // Python 43.4 with 16 over, Python to engine 86.7 with 12 over. Cause: the field of
     // supergroup_0 differs from Python (spec 020). SC-001 on the Python node values passes for
     // this surface, so the mesh code is correct (managing session decision).
-    ("Bunjinah_Formation", 0.0, 87.0, 16),
+    // Measured again after the cell-by-cell fault slip (PR 34), in CI and on Windows: engine
+    // to Python 43.66 with 19 over, Python to engine 87.12 with 12 over. The restored
+    // supergroup_0 data near the faults move with the new slip path; the Rust/Python
+    // difference itself is the same with the old Euler steps (max 62.5 m, user decision).
+    ("Bunjinah_Formation", 0.0, 88.0, 19),
     ("Wittenoom_Formation", 1224.0, 38.0, 4),
     (
         "Mount_McRae_Shale_and_Mount_Sylvia_Formation",
