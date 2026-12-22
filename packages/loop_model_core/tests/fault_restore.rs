@@ -90,6 +90,29 @@ fn planar_constant_profile_is_exact() {
     assert!(close(r, [1.0, -2.3 - 1.5, -1.7 - 2.0], 1e-12), "{r:?}");
 }
 
+/// A path that leaves the frame stops on its boundary, where the slip stops: here at
+/// z = 5 after 3.125 of the 10 slip. (A plain Heun step stopped half a step past it.)
+#[test]
+fn path_stops_where_it_leaves_the_frame() {
+    let mut f = fault(-4.0, Profile1::Ones, 10.0, 10);
+    f.frame[1] = grid(|_, y, z| 0.6 * y + 0.8 * z).into();
+    let c = chain(vec![f]);
+    let r = c.restore(&[0], [1.0, 2.0, 2.5], false, &[Side::Free], &[false]);
+    assert!(close(r, [1.0, 3.875, 5.0], 1e-6), "{r:?}");
+}
+
+/// Where the profile tapers to 0 the path slows and does not reach the end of the
+/// profile: dy/dt = 10 (1 - y^2)^2 from y = 0.5 ends at y = 0.9741 (RK4, 1e5 steps),
+/// not on y = 1 where the bisection finds D = 0.
+#[test]
+fn path_does_not_stop_where_the_profile_tapers() {
+    let mut f = fault(-4.0, Profile1::Ones, 10.0, 10);
+    f.profile.gy = Profile1::SmoothPeak;
+    let c = chain(vec![f]);
+    let r = c.restore(&[0], [1.0, 0.5, 0.0], false, &[Side::Free], &[false]);
+    assert!((r[1] - 0.9741).abs() < 5e-3 && r[1] < 1.0 - 1e-6, "{r:?}");
+}
+
 /// Two points 1e-3 either side of a face of the gy grid, in the slip direction, go to
 /// near places. The slip direction of gy = y + 0.6 x y^2 jumps at each y face
 /// (the fixed Euler steps give a gap of 2.2e-2 here).

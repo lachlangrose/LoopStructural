@@ -95,6 +95,16 @@ impl Region {
                 sign,
             } => {
                 let q = chain.restore(faults, p, false, sides, restored);
+                // As Python, a point outside the exact grid box is outside the region: the
+                // grid lookup accepts 1e-9 of a cell more, which moves the edge that the
+                // slip stops on (`integrate_cells`).
+                if let SupportField::Grid(g) = field.as_ref() {
+                    let l = g.frame.map_or(q, |t| t.to_local(q));
+                    let (o, h, n) = (g.grid.origin, g.grid.step_vector, g.grid.nsteps);
+                    if !(0..3).all(|a| l[a] >= o[a] && l[a] <= o[a] + h[a] * (n[a] - 1) as f64) {
+                        return false;
+                    }
+                }
                 let v = field.value(q);
                 if *sign { v <= *value } else { v >= *value }
             }

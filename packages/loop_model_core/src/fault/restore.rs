@@ -182,6 +182,11 @@ impl FaultChain {
     ) -> [f64; 3] {
         // Guard against a point that cannot leave a face: the last step uses the time left.
         const MAX_STEPS: usize = 1000;
+        // Bisections that find where a step leaves the mask: 2^-30 of the step length.
+        const BOUNDARY_BISECTIONS: usize = 30;
+        // |D| next to the boundary, as a fraction of |D| at the step start, below which
+        // D tapers to 0 instead of a jump to 0.
+        const TAPER: f64 = 1e-3;
         let f = &self.faults[fault];
         let field = members[1];
         let grid = &field.grid;
@@ -194,10 +199,14 @@ impl FaultChain {
         // As `frame_values_at` (no cutters: the frame point is `q`), with one region
         // check and one grid lookup for the three members.
         let displacement = |q: [f64; 3]| {
-            let inside = f.regions[1]
-                .iter()
-                .all(|r| r.contains(self, q, sides, restored));
-            let g = match grid.trilinear_coeffs(to_local(q)).filter(|_| inside) {
+            let l = to_local(q);
+            // The exact box, as Python: the 1e-9 cell margin of the lookup would move
+            // the frame edge that the bisection finds.
+            let inside = (0..3).all(|a| l[a] >= lo[a] && l[a] <= hi[a])
+                && f.regions[1]
+                    .iter()
+                    .all(|r| r.contains(self, q, sides, restored));
+            let g = match grid.trilinear_coeffs(l).filter(|_| inside) {
                 Some((corners, w)) => std::array::from_fn(|i| {
                     (0..8).map(|c| w[c] * members[i].data.get(corners[c])).sum()
                 }),
@@ -255,6 +264,25 @@ impl FaultChain {
             let k1 = u.map(|x| x * d);
             let trial: [f64; 3] = std::array::from_fn(|a| local[a] + k1[a] * dt);
             let d1 = displacement(to_world(trial));
+            if d1 == 0.0 || d1.is_nan() {
+                // The slip stops inside this step. Find where on the first stage by bisection.
+                let (mut a, mut b, mut da) = (0.0, dt, d);
+                for _ in 0..BOUNDARY_BISECTIONS {
+                    let m = 0.5 * (a + b);
+                    let dm = displacement(to_world(std::array::from_fn(|i| local[i] + k1[i] * m)));
+                    if dm == 0.0 || dm.is_nan() {
+                        b = m;
+                    } else {
+                        (a, da) = (m, dm);
+                    }
+                }
+                // Where D jumps to 0 (a mask or the frame edge) the path stops there; a Heun
+                // step would stop up to half a cell away. Where the profile tapers to 0 the
+                // path slows and does not reach it: keep the Heun step.
+                if da.abs() > TAPER * d.abs() {
+                    return to_world(std::array::from_fn(|i| local[i] + k1[i] * b));
+                }
+            }
             // The polynomial of the start cell, extended past the face: another cell
             // would bring the jumps back.
             let u1 = unit(cell_gradient(field, cell, trial)).unwrap_or(u);

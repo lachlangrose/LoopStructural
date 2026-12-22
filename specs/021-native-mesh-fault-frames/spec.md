@@ -435,11 +435,11 @@ can be one path before the mesh case is added (FR-010, FR-011).
 - 2026-12-10: Q: Which rule wins when the fault and foliation settings checks differ? A: The foliation rule, for each known difference. Foliation results do not change. A fault golden result that changes is listed and checked again against Python (FR-011, SC-011).
 - 2026-12-10: Q: What if Python cannot build a P2 fault frame, or unit ids or displacements fail near element faces? A: Use the rule of spec 019. Keep the tolerances, measure, and ask the maintainer. A case that Python cannot build gets a stated expected result and is listed (SC-001, Risks).
 
-### Cascade from spec 032 (2026-12-21)
+### Cascade from spec 035 (2026-12-21)
 
-- Spec 032 makes separate direction and distance fields the default model of
+- Spec 035 makes separate direction and distance fields the default model of
   frame coordinates 1 and 2 in the engine. Since then, the Python agreement
   of the mesh fault frames (FR-004, and the fault golden results of SC-011)
-  applies with the old-model setting of spec 032 (its FR-015 and FR-017). With the default, frame coordinates 1 and 2
+  applies with the old-model setting of spec 035 (its FR-015 and FR-017). With the default, frame coordinates 1 and 2
   differ from Python by design. This spec is built. It gets no new task.
-  Spec 032 has the tasks.
+  Spec 035 has the tasks.

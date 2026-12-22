@@ -48,12 +48,12 @@ def test_reverse_fault_and_fault_toggles_match_legacy_references():
     feature = model["group_0"]
     points = np.array([[450.0, 500.0, -500.0], [550.0, 500.0, -450.0]])
 
-    # Frozen from master 790036d2 (spec 005 corrected the fault frame, which changed these
-    # values from the ddc333ea ones); this checks the reverse path on real faults.
+    # Frozen after the cell-by-cell slip stepping (it replaced the 10 Euler steps of
+    # master 790036d2; largest change 2.0e-5); this checks the reverse path on real faults.
     reverse_expected = np.array(
         [
-            [449.99986049755563, 501.0930534680464, -480.302857700829],
-            [549.9999717550921, 498.90707222676485, -469.70625323565577],
+            [449.99985964528435, 501.09303898792575, -480.30285620935376],
+            [549.9999723870477, 498.90705208909765, -469.7062511500736],
         ]
     )
     reverse = feature._apply_faults(points.copy(), reverse=True)

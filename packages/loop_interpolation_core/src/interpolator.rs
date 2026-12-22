@@ -1074,12 +1074,15 @@ impl FiniteDifferenceInterpolator {
     /// be orthogonal to `vector`", i.e. the Python
     /// `add_gradient_orthogonal_constraints`. `vector` is given in world
     /// space and normalised before being dotted with the trilinear gradient
-    /// shape function; `None` if `point` is outside the grid or `vector` is
-    /// (numerically) zero.
+    /// shape function. `rate` is the target of the derivative along the unit
+    /// vector: 0 for an orthogonal row, `|vector|` for a gradient rate row
+    /// (`add_gradient_rate_constraint`); the row value is `rate / row_norm`.
+    /// `None` if `point` is outside the grid or `vector` is (numerically) zero.
     fn build_orthogonal_constraint(
         &self,
         point: [f64; 3],
         vector: [f64; 3],
+        rate: f64,
         weight: f64,
     ) -> Option<PointConstraint> {
         let (indices, grad) = self.grid.trilinear_gradient(point)?;
@@ -1101,7 +1104,7 @@ impl FiniteDifferenceInterpolator {
         Some(PointConstraint {
             indices,
             coefs,
-            value: 0.0,
+            value: rate / row_norm,
             weight,
         })
     }
@@ -1122,10 +1125,10 @@ impl FiniteDifferenceInterpolator {
         }
         let unit = scale3(normal, 1.0 / n_norm);
         let (u, v) = orthonormal_basis(unit);
-        if let Some(c) = self.build_orthogonal_constraint(point, u, weight) {
+        if let Some(c) = self.build_orthogonal_constraint(point, u, 0.0, weight) {
             self.gradient_constraints.push(c);
         }
-        if let Some(c) = self.build_orthogonal_constraint(point, v, weight) {
+        if let Some(c) = self.build_orthogonal_constraint(point, v, 0.0, weight) {
             self.gradient_constraints.push(c);
         }
     }
@@ -1140,7 +1143,17 @@ impl FiniteDifferenceInterpolator {
     /// two (strike/dip) rows. Points outside the grid, or a zero `vector`,
     /// are silently dropped.
     pub fn add_tangent_constraint(&mut self, point: [f64; 3], vector: [f64; 3], weight: f64) {
-        if let Some(c) = self.build_orthogonal_constraint(point, vector, weight) {
+        if let Some(c) = self.build_orthogonal_constraint(point, vector, 0.0, weight) {
+            self.tangent_constraints.push(c);
+        }
+    }
+
+    /// Add a gradient rate row at `point`: `(vector/|vector|) . grad f =
+    /// |vector|`. Points outside the grid, or a zero `vector`, are silently
+    /// dropped.
+    pub fn add_gradient_rate_constraint(&mut self, point: [f64; 3], vector: [f64; 3], weight: f64) {
+        let rate = norm3(vector);
+        if let Some(c) = self.build_orthogonal_constraint(point, vector, rate, weight) {
             self.tangent_constraints.push(c);
         }
     }
@@ -1688,10 +1701,10 @@ impl FiniteDifferenceInterpolator {
         accumulate_pair_constraints_normal(&self.interface_constraints, x, out);
     }
 
-    /// `A_data^T W^2 b` (only `value` and `norm` constraints ever have a
-    /// nonzero target; gradient/tangent/interface constraints always target
-    /// zero, so including them here is harmless and kept for symmetry with
-    /// `accumulate_data_normal`/`diagonal`).
+    /// `A_data^T W^2 b`. The `value`, `norm` and gradient rate rows (in the
+    /// tangent list) have a nonzero target. Gradient, orthogonal tangent and
+    /// interface rows target zero; they are included for symmetry with
+    /// `accumulate_data_normal`/`diagonal`.
     fn data_rhs(&self, tracker: &mut MemTracker) -> Result<Vec<f64>, CoreError> {
         let mut out: Vec<f64> = tracker.try_zeroed(self.dof())?;
         self.write_data_rhs::<f64>(&mut out);
@@ -3560,6 +3573,39 @@ mod tests {
             directional_derivative.abs() < 1e-2,
             "directional_derivative={directional_derivative}"
         );
+    }
+
+    /// A gradient rate row sets the derivative along its vector to the
+    /// length of the vector. One value pin and one rate row in each cell
+    /// give `f = 2 x`.
+    #[test]
+    fn gradient_rate_sets_the_derivative() {
+        let grid = StructuredGrid3D::new([0.0, 0.0, 0.0], [5, 5, 5], [1.0, 1.0, 1.0]);
+        let mut interp = FiniteDifferenceInterpolator::new(grid);
+        interp.add_value_constraint([0.0, 0.0, 0.0], 0.0, 100.0);
+        let mut centres = Vec::new();
+        for i in 0..4 {
+            for j in 0..4 {
+                for k in 0..4 {
+                    let c = [i as f64 + 0.5, j as f64 + 0.5, k as f64 + 0.5];
+                    interp.add_gradient_rate_constraint(c, [2.0, 0.0, 0.0], 100.0);
+                    centres.push(c);
+                }
+            }
+        }
+
+        let result = interp.solve(4000, 1e-12);
+        assert!(result.converged, "iterations={}", result.iterations);
+
+        let eps = 1e-3;
+        for c in centres {
+            let vals = interp.evaluate(
+                &result.x,
+                &[[c[0] + eps, c[1], c[2]], [c[0] - eps, c[1], c[2]]],
+            );
+            let dfdx = (vals[0] - vals[1]) / (2.0 * eps);
+            assert!((dfdx - 2.0).abs() < 1e-6, "centre={c:?} dfdx={dfdx}");
+        }
     }
 
     /// Two points sharing an interface id (with no other constraint forcing
