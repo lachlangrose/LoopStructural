@@ -8,7 +8,7 @@ use loop_common_core::evaluate::VectorEvaluator;
 use loop_common_core::grid::StructuredGrid3D;
 use loop_common_core::interpolator::{Interpolator, SettingValue, setting};
 use loop_common_core::observation::{Observation, ObservationKind};
-use loop_common_core::support_constraint::SupportConstraint;
+use loop_common_core::support_constraint::{SupportConstraint, SupportConstraintKind};
 use loop_interpolation_core::fdi_method::FdiMethod;
 use loop_interpolation_core::{Problem, Settings};
 
@@ -69,20 +69,17 @@ fn capabilities_name_and_observation_kinds() {
 }
 
 #[test]
-fn gradient_norm_constraint_is_unsupported() {
+fn gradient_norm_constraint_is_supported() {
     let mut m = FdiMethod::new(grid(), None).unwrap();
-    let err = m
-        .add_support_constraint(SupportConstraint::GradientNorm {
-            vectors: Arc::new(ConstVectors),
-            weight: 1.0,
-        })
-        .unwrap_err();
-    assert_eq!(
-        err,
-        CoreError::UnsupportedConstraint {
-            kind: "gradient_norm".to_string(),
-            method: "fdi".to_string(),
-        }
+    m.add_support_constraint(SupportConstraint::GradientNorm {
+        vectors: Arc::new(ConstVectors),
+        weight: 1.0,
+    })
+    .unwrap();
+    assert!(
+        m.capabilities()
+            .support_constraints
+            .contains(&SupportConstraintKind::GradientNorm)
     );
 }
 
