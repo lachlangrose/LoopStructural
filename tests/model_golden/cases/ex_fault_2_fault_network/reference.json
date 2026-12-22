@@ -5,16 +5,16 @@
   "engine": "python",
   "provenance": {
     "LoopStructural": "1.12.0",
-    "commit": "8209e4adca4dc9b9708a2103664185d46efbb365",
+    "commit": "1343e4648e6d3b67a15e997a5659ec0dee54b02a",
     "computer": {
-      "cpu": "12th Gen Intel(R) Core(TM) i7-12700H",
-      "machine": "x86_64"
+      "cpu": "Intel64 Family 6 Model 154 Stepping 3, GenuineIntel",
+      "machine": "AMD64"
     },
     "dirty": true,
-    "numpy": "2.5.5",
-    "os": "Linux-7.0.0-44-generic-x86_64-with-glibc2.43",
-    "python": "3.13.13",
-    "scipy": "1.18.1",
+    "numpy": "2.4.6",
+    "os": "Windows-11-10.0.26300-SP0",
+    "python": "3.13.12",
+    "scipy": "1.18.0",
     "threads": {
       "MKL_NUM_THREADS": null,
       "OMP_NUM_THREADS": null,
@@ -23,9 +23,9 @@
       "cpu_count": 20
     }
   },
-  "reason": "regenerate: project vertices onto surface (spec 008 review)",
+  "reason": "Python fault builder: the fallback coordinate 0 normal row now has length 2/minor_axis (was 0.5/minor_axis, an operator precedence error), as the Rust engine has",
   "recipe_sha256": "07204b164070510ba87f834fe9f1d86cf8b1e1da56422b23229e8f1233dc058d",
-  "reference_sha256": "93016f67e50ae925ceb34fe0f111a12638f07ec063e007787e37765ae6f0dd4b",
+  "reference_sha256": "d9f67f6aee35eb351ae636cc517879a5b330666f9ebac30ec9d80e3c983b83fa",
   "schema": "LoopStructural.ModelGoldenReference",
   "source": "examples/3_fault/plot_2_fault_network.py",
   "tags": [

@@ -72,11 +72,7 @@ def test_there_is_one_file_for_each_name() -> None:
 
 
 def test_there_is_one_file_for_each_fault() -> None:
-    """Each fault of the 16 cases has a file with 3 jobs (SC-001).
-
-    The flag of the scaled fallback row is true only for the 6 faults of
-    ``ex_advanced_1_map_with_faults`` and the 2 faults of ``ex_fault_2_fault_network``.
-    """
+    """Each fault of the 16 cases has a file with 3 jobs (SC-001)."""
     assert len(fixtures.FAULT_CASES) == 16
     assert len(fixtures.FAULT_CASES["ex_advanced_1_map_with_faults"]) == 6
     for case, faults in fixtures.FAULT_CASES.items():
@@ -85,9 +81,6 @@ def test_there_is_one_file_for_each_fault() -> None:
             assert content["feature"] == fault
             assert content["order"] == [0, 2, 1]
             assert len(content["jobs"]) == 3
-            assert content["scaled_fallback_row"] == (
-                case in ("ex_advanced_1_map_with_faults", "ex_fault_2_fault_network")
-            )
 
 
 def _read(name: str) -> dict:

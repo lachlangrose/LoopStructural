@@ -318,30 +318,7 @@ def reload_model(model: GeologicalModel, unfault: str | None = None) -> Geologic
             if item["kind"] == "fault" and item["name"] == unfault:
                 item["faults"] = []
         loaded = model_from_recipe(GeologicalModel, recipe, base_path=pathlib.Path(folder))
-    _scale_fallback_normals(loaded)
     return loaded
-
-
-def _scale_fallback_normals(model: GeologicalModel) -> None:
-    """Scale the fallback coordinate 0 normal row of each fault with no ``nx`` data by 4.
-
-    Spec 019 FR-002 difference 2 (the native-job convention): the engine writes this row
-    with length 2/minor, and Python writes 0.5/minor. The rows of the builders are scaled
-    by 4 before the jobs, the restored rows and the solves, so all Python outputs use the
-    row of the engine. ``make_instruction_fixtures.py`` does the same.
-
-    Parameters
-    ----------
-    model : GeologicalModel
-        A model that is not solved. Its fault builders are changed in place.
-    """
-    names = {n for group in (CASES, DISPLACING) for faults in group.values() for n in faults}
-    for name in names & set(model.feature_name_index):
-        raw = model.data[model.data["feature_name"] == name]
-        if "nx" in raw and raw["nx"].notna().any():
-            continue
-        table = model[name].builder.builders[0].data
-        table[["nx", "ny", "nz"]] = table[["nx", "ny", "nz"]] * 4
 
 
 def _table(table: np.ndarray, cols: int) -> dict:

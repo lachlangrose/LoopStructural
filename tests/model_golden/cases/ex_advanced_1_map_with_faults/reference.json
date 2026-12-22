@@ -5,29 +5,29 @@
   "engine": "python",
   "provenance": {
     "LoopStructural": "1.12.0",
-    "commit": "d28b7ba1f67c395bdc8ae12f3e010e419ee54847",
+    "commit": "1343e4648e6d3b67a15e997a5659ec0dee54b02a",
     "computer": {
-      "cpu": "12th Gen Intel(R) Core(TM) i7-12700H",
-      "machine": "x86_64"
+      "cpu": "Intel64 Family 6 Model 154 Stepping 3, GenuineIntel",
+      "machine": "AMD64"
     },
     "dirty": true,
-    "numpy": "2.5.5",
-    "os": "Linux-7.0.0-44-generic-x86_64-with-glibc2.43",
-    "python": "3.13.13",
-    "scipy": "1.18.1",
+    "numpy": "2.4.6",
+    "os": "Windows-11-10.0.26300-SP0",
+    "python": "3.13.12",
+    "scipy": "1.18.0",
     "threads": {
       "MKL_NUM_THREADS": null,
-      "OMP_NUM_THREADS": "4",
+      "OMP_NUM_THREADS": null,
       "OPENBLAS_NUM_THREADS": null,
       "RAYON_NUM_THREADS": null,
       "cpu_count": 20
     }
   },
-  "reason": "tight tol 1e-10 / rtol 1e-12 on all builders (spec 010 T019 diagnosis: solver convergence)",
+  "reason": "Python fault builder: the fallback coordinate 0 normal row now has length 2/minor_axis (was 0.5/minor_axis, an operator precedence error), as the Rust engine has",
   "recipe_sha256": "091e4bc89fe913d23e2925a472999cc7b2bffbeb05748773b0019b9f8f3576cf",
-  "reference_sha256": "9320979b2afbd39dca689c08757b81937ca02b041ce23b336148d811b3f6edd2",
+  "reference_sha256": "20429567e1f688cb53bad61a52500a3df7be0c17bcf44be8b96afd6d21534335",
   "schema": "LoopStructural.ModelGoldenReference",
-  "source": "examples/4_advanced/plot_1_model_from_geological_map.py",
+  "source": "examples/v1/4_advanced/plot_1_model_from_geological_map.py",
   "tags": [
     "fault",
     "unconformity"

@@ -485,17 +485,6 @@ fn same_fault(instructions: &FaultInstructions, expected: &Value, only_support: 
 fn golden(case: &str, fault: &str, only_support: bool) {
     let expected = reference(&format!("{case}__{fault}"));
     assert_eq!(expected["feature"].as_str(), Some(fault));
-    // The faults of these cases have no normal rows, so the Python builder adds the
-    // fallback normal row (spec 019 FR-002 difference 2).
-    let wanted_fallback = matches!(
-        case,
-        "ex_advanced_1_map_with_faults" | "ex_fault_2_fault_network"
-    );
-    assert_eq!(
-        expected["scaled_fallback_row"].as_bool(),
-        Some(wanted_fallback),
-        "{case}__{fault}: scaled_fallback_row"
-    );
     let instructions = instructions_of(case, fault);
     same_fault(&instructions, &expected, only_support);
 }

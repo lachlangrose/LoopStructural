@@ -618,38 +618,6 @@ const CHANGED_BY_SPEC_020: [(&str, &str, f64, &str); 3] = [
     ),
 ];
 
-/// The known difference of spec 020 in `ex_advanced_1_map_with_faults` (see
-/// `update_fault.rs`, `gold_uncut_advanced_1_gives_the_reference_unit_ids`): the surface name,
-/// its isovalue, the largest measured distance (rounded up to a whole unit) and the largest number of
-/// vertices over the limit in one direction. These surfaces keep these limits in place of
-/// 1e-3 L. All other surfaces of the case keep 1e-3 L.
-const ADVANCED_1_SPEC_020: [(&str, f64, f64, usize); 8] = [
-    // Measured first after T025 (the surface was fully on its own cut before): engine to
-    // Python 43.4 with 16 over, Python to engine 86.7 with 12 over. Cause: the field of
-    // supergroup_0 differs from Python (spec 020). SC-001 on the Python node values passes for
-    // this surface, so the mesh code is correct (managing session decision).
-    // Measured again after the cell-by-cell fault slip (PR 34), in CI and on Windows: engine
-    // to Python 43.66 with 19 over, Python to engine 87.12 with 12 over. The restored
-    // supergroup_0 data near the faults move with the new slip path; the Rust/Python
-    // difference itself is the same with the old Euler steps (max 62.5 m, user decision).
-    ("Bunjinah_Formation", 0.0, 88.0, 19),
-    ("Wittenoom_Formation", 1224.0, 38.0, 4),
-    (
-        "Mount_McRae_Shale_and_Mount_Sylvia_Formation",
-        1460.0,
-        36.0,
-        2,
-    ),
-    ("Brockman_Iron_Formation", 1684.5, 49.0, 4),
-    ("Weeli_Wolli_Formation", 2241.5, 55.0, 5),
-    ("Woongarra_Rhyolite", 2483.0, 35.0, 2),
-    ("Boolgeeda_Iron_Formation", 2872.0, 79.0, 3),
-    ("Turee_Creek_Group", 3038.5, 43.0, 2),
-];
-
-/// The largest number of far cells that differ in `ex_advanced_1_map_with_faults` (SC-004).
-const ADVANCED_1_FAR_CELLS: usize = 72;
-
 /// SC-002: the engine surfaces against the Python meshes, matched by feature and isovalue,
 /// 1e-3 L. The matched pairs of one feature have the same relative order in both lists.
 fn sc002(case: &'static str) {
@@ -731,24 +699,7 @@ fn sc002(case: &'static str) {
             face_tolerance,
         );
         counted += to_python.counted + to_engine.counted;
-        let known = (case == "ex_advanced_1_map_with_faults")
-            .then(|| {
-                ADVANCED_1_SPEC_020
-                    .iter()
-                    .find(|(n, v, ..)| n == name && same_value(*v, *value))
-            })
-            .flatten();
-        let ok = match known {
-            Some(&(_, _, max, over)) => [to_python, to_engine]
-                .iter()
-                .all(|s| s.max <= max && s.over <= over),
-            None => to_python.over == 0 && to_engine.over == 0,
-        };
-        if known.is_some() {
-            println!(
-                "MEASURE SC-002 {case} {name}: known difference of spec 020, limits from ADVANCED_1_SPEC_020"
-            );
-        }
+        let ok = to_python.over == 0 && to_engine.over == 0;
         verdict.check(
             ok,
             format!(
@@ -1009,14 +960,7 @@ fn sc004(case: &'static str) {
         verdict.finish();
         return;
     }
-    let allowed = if case == "ex_advanced_1_map_with_faults" {
-        println!(
-            "MEASURE SC-004 {case}: known difference of spec 020, at most {ADVANCED_1_FAR_CELLS} far cells differ"
-        );
-        ADVANCED_1_FAR_CELLS
-    } else {
-        0
-    };
+    let allowed = 0;
     verdict.check(
         far_different <= allowed,
         format!(

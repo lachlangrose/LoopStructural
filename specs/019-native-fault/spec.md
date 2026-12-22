@@ -204,7 +204,9 @@ A user saves a built faulted model and loads it again without a solve.
   1. The trace and dip anisotropy default is 0.0 in all cases, also after a
      geometry update. Python uses 1.0 after a geometry change.
   2. The fallback normal row of the fault surface coordinate has the length
-     2 / minor axis, as the data rows have. Python uses 0.5 / minor axis.
+     2 / minor axis, as the data rows have. Python used 0.5 / minor axis (an
+     operator precedence error); Python now uses 2 / minor axis too, so this
+     difference is gone.
   3. A geometry update changes only the items that it names. Each other recipe
      setting stays, also a recipe value of the anisotropy. The support comes from
      the new geometry and does not accumulate. Python also changes other

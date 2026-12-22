@@ -27,8 +27,6 @@ makes the fault jobs with ``make_fault_jobs`` (no solve). The keys are:
 - ``cuts``: as for the foliations. The script removes the regions of the 3
   members before it makes the jobs.
 - ``displacement``, ``profile`` and ``steps`` of the fault shell.
-- ``scaled_fallback_row``: true if the raw data of the fault has no coordinate 0
-  normal row. The script then multiplies ``nx, ny, nz`` of the builder table by 4.
 - ``jobs``: the 3 jobs. Each job has the keys of a foliation job file and
   ``orthogonal``, a list of ``coordinate``, ``points``, ``weight`` and ``scale``.
   The ``settings`` of a job also hold ``rtol`` and ``atol`` of the recipe
@@ -453,11 +451,6 @@ def _fault_reference(model: GeologicalModel, fault: str) -> dict:
     ]
     for coordinate in range(3):
         feature[coordinate].regions.clear()
-    raw = model.data[model.data["feature_name"] == fault]
-    scaled = "nx" not in raw or not raw["nx"].notna().any()
-    if scaled:
-        table = builder.builders[0].data
-        table[["nx", "ny", "nz"]] = table[["nx", "ny", "nz"]] * 4
     pending = {
         id(host): (host, model.feature_name_index[host.name])
         for host, _, _ in builder.builders[0]._equality_constraints.values()
@@ -498,7 +491,6 @@ def _fault_reference(model: GeologicalModel, fault: str) -> dict:
             "displacement": shell["displacement"],
             "profile": shell["profile"],
             "steps": shell["steps"],
-            "scaled_fallback_row": scaled,
             "jobs": files,
         }
     )
