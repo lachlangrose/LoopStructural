@@ -125,6 +125,42 @@ fn tet_planar_constant_profile_is_exact() {
     assert!(close(r, [1.0, -2.3 - 1.5, -1.7 - 2.0], 1e-12), "{r:?}");
 }
 
+/// A path that leaves the mesh stops on its boundary, where the slip stops: here at
+/// z = 5 after 3.125 of the 10 slip (as `path_stops_where_it_leaves_the_frame`).
+#[test]
+fn tet_path_stops_where_it_leaves_the_mesh() {
+    let c = chain(
+        [
+            tet(|x, _, _| x + 4.0),
+            tet(|_, y, z| 0.6 * y + 0.8 * z),
+            tet(|_, _, z| z),
+        ],
+        Profile1::Ones,
+        10.0,
+        10,
+    );
+    let r = c.restore(&[0], [1.0, 2.0, 2.5], false, &[Side::Free], &[false]);
+    assert!(close(r, [1.0, 3.875, 5.0], 1e-6), "{r:?}");
+}
+
+/// Where the profile tapers to 0 the path slows and does not reach the end of the
+/// profile: dy/dt = 10 (1 - y^2)^2 from y = 0.5 ends at y = 0.9741 (RK4, 1e5 steps).
+#[test]
+fn tet_path_does_not_stop_where_the_profile_tapers() {
+    let mut c = chain(
+        [tet(|x, _, _| x + 4.0), tet(|_, y, _| y), tet(|_, _, z| z)],
+        Profile1::Ones,
+        10.0,
+        10,
+    );
+    Arc::get_mut(&mut c.faults[0])
+        .expect("one owner")
+        .profile
+        .gy = Profile1::SmoothPeak;
+    let r = c.restore(&[0], [1.0, 0.5, 0.0], false, &[Side::Free], &[false]);
+    assert!((r[1] - 0.9741).abs() < 5e-3 && r[1] < 1.0 - 1e-6, "{r:?}");
+}
+
 /// Two points 1e-3 either side of a tetrahedron face (the plane y = 1), along the slip,
 /// go to near places. The slip direction of gy = y + 0.6 x y^2 jumps at each face. The
 /// fixed Euler steps (a frame with one grid member, so no element stepping) jump there.

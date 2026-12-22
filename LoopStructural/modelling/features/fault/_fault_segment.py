@@ -1085,6 +1085,28 @@ class FaultSegment(StructuralFrame):
             k1 = u * d[:, None]
             trial = local + k1 * dt[:, None]
             d1 = displacement(np.asarray(interpolator._reproject_points(trial)))
+            # As _integrate_cells: a step that leaves the mask or the frame stops on the
+            # boundary (bisection of the first stage); a profile that tapers keeps the step.
+            ends = np.nonzero((d1 == 0) | np.isnan(d1))[0]
+            if len(ends):
+                a, b, da = np.zeros(len(ends)), dt[ends], d[ends]
+                start, k = local[ends], k1[ends]
+                for _ in range(BOUNDARY_BISECTIONS):
+                    m = 0.5 * (a + b)
+                    dm = displacement(np.asarray(interpolator._reproject_points(start + k * m[:, None])))
+                    out = (dm == 0) | np.isnan(dm)
+                    a, b, da = np.where(out, a, m), np.where(out, m, b), np.where(out, da, dm)
+                jump = np.abs(da) > BOUNDARY_TAPER * np.abs(d[ends])
+                stop = np.zeros(len(active), bool)
+                stop[ends[jump]] = True
+                p[active[stop]] = np.asarray(
+                    interpolator._reproject_points(start[jump] + k[jump] * b[jump, None])
+                )
+                t[active[stop]] = 0.0
+                keep = ~stop
+                active, d, local, u, motion, dt, k1, d1 = (
+                    x[keep] for x in (active, d, local, u, motion, dt, k1, d1)
+                )
             step = 0.5 * dt[:, None] * (k1 + u * d1[:, None])
             p[active] = np.asarray(interpolator._reproject_points(local + step))
             t[active] -= dt

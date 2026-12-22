@@ -5,6 +5,12 @@ use crate::mesh::field::{FieldEval, SupportField, TetraField};
 use crate::mesh::search::Search;
 use loop_common_core::mesh::Order;
 
+/// Bisections that find where a step leaves the mask: 2^-30 of the step length.
+const BOUNDARY_BISECTIONS: usize = 30;
+/// |D| next to the boundary, as a fraction of |D| at the step start, below which
+/// D tapers to 0 instead of a jump to 0.
+const TAPER: f64 = 1e-3;
+
 /// The members of a frame whose slip is stepped one element at a time.
 enum Stepping<'a> {
     /// One structured grid: a step for each cell.
@@ -182,11 +188,6 @@ impl FaultChain {
     ) -> [f64; 3] {
         // Guard against a point that cannot leave a face: the last step uses the time left.
         const MAX_STEPS: usize = 1000;
-        // Bisections that find where a step leaves the mask: 2^-30 of the step length.
-        const BOUNDARY_BISECTIONS: usize = 30;
-        // |D| next to the boundary, as a fraction of |D| at the step start, below which
-        // D tapers to 0 instead of a jump to 0.
-        const TAPER: f64 = 1e-3;
         let f = &self.faults[fault];
         let field = members[1];
         let grid = &field.grid;
@@ -402,6 +403,23 @@ impl FaultChain {
             let k1 = u.map(|x| x * d);
             let trial: [f64; 3] = std::array::from_fn(|a| local[a] + k1[a] * dt);
             let d1 = displacement(to_world(trial));
+            if d1 == 0.0 || d1.is_nan() {
+                // As `integrate_cells`: the slip stops inside this step. Find where on the
+                // first stage by bisection; stop there at a jump, keep the step at a taper.
+                let (mut a, mut b, mut da) = (0.0, dt, d);
+                for _ in 0..BOUNDARY_BISECTIONS {
+                    let m = 0.5 * (a + b);
+                    let dm = displacement(to_world(std::array::from_fn(|i| local[i] + k1[i] * m)));
+                    if dm == 0.0 || dm.is_nan() {
+                        b = m;
+                    } else {
+                        (a, da) = (m, dm);
+                    }
+                }
+                if da.abs() > TAPER * d.abs() {
+                    return to_world(std::array::from_fn(|i| local[i] + k1[i] * b));
+                }
+            }
             // The second stage keeps the (constant) gradient of the start element.
             let step: [f64; 3] = std::array::from_fn(|a| 0.5 * dt * (k1[a] + u[a] * d1));
             p = to_world(std::array::from_fn(|a| local[a] + step[a]));
