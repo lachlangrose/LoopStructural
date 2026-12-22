@@ -13,6 +13,8 @@ use crate::settings::{Precision, Settings};
 
 /// The solver of a session: plain CG, or ADMM if the problem has bounds.
 #[derive(Debug)]
+// A session holds one solver, so the size of the larger variant costs nothing.
+#[allow(clippy::large_enum_variant)]
 enum Solver<S: Scalar> {
     Cg(CgState<S>),
     Admm(AdmmState<S>),
