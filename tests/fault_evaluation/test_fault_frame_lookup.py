@@ -543,7 +543,7 @@ def test_fast_path_mask_uses_the_restored_faults(monkeypatch):
     restored = young.apply_to_points(xyz)
     fast_frame = old._evaluate_frame(restored, None, restored_through=(young,))
     fast = model["group_1"].evaluate_value(xyz)
-    monkeypatch.setattr(FaultSegment, "_shared_frame_members", lambda self: None)
+    monkeypatch.setattr(FaultSegment, "_shared_frame_members", lambda self, tetra=False: None)
     legacy_frame = old._evaluate_frame(restored, None, restored_through=(young,))
     legacy = model["group_1"].evaluate_value(xyz)
     for actual, wanted in zip(fast_frame, legacy_frame):

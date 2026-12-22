@@ -2001,7 +2001,12 @@ fn s5_edit_the_steps_of_a_mesh_fault_builds_only_its_user() {
         assert_built(&mut engine, method, &["a"]);
         let after = edit_state(&engine);
         assert_eq!(after.0, before.0, "{method}: the frame changed");
-        assert!(after.1 != before.1, "{method}: a is equal");
+        // A PLI frame steps the slip one element at a time: it does not use the steps.
+        if method == "PLI" {
+            assert_eq!(after.1, before.1, "{method}: a changed");
+        } else {
+            assert!(after.1 != before.1, "{method}: a is equal");
+        }
     }
 }
 

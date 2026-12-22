@@ -31,7 +31,9 @@ struct FnVectors(fn([f64; 3]) -> [f64; 3]);
 impl VectorEvaluator for FnVectors {
     fn vectors(&self, points: &[f64]) -> Vec<f64> {
         points
-            .chunks_exact(3)
+            .as_chunks::<3>()
+            .0
+            .iter()
             .flat_map(|p| (self.0)([p[0], p[1], p[2]]))
             .collect()
     }
@@ -45,7 +47,9 @@ struct NanAt(Vec<usize>, [f64; 3]);
 impl VectorEvaluator for NanAt {
     fn vectors(&self, points: &[f64]) -> Vec<f64> {
         points
-            .chunks_exact(3)
+            .as_chunks::<3>()
+            .0
+            .iter()
             .flat_map(|p| {
                 let (i, j, k) = (p[0] as usize, p[1] as usize, p[2] as usize);
                 if self.0.contains(&(i + CELLS * (j + CELLS * k))) {
@@ -156,7 +160,9 @@ fn box_method(
 fn max_rate_error(m: &dyn Interpolator, scale: f64, l: f64) -> f64 {
     let points = centres([0.0; 3], [CELLS; 3], [scale; 3]);
     let g = m.evaluate_gradient(&points).expect("gradients");
-    g.chunks_exact(3)
+    g.as_chunks::<3>()
+        .0
+        .iter()
         .map(|g| (dot(g, &D) - l).abs())
         .fold(0.0, f64::max)
 }
@@ -242,8 +248,10 @@ fn concentric_fold_rate_is_constant() {
         }
         let g = m.evaluate_gradient(&points).expect("gradients");
         let rates: Vec<f64> = g
-            .chunks_exact(3)
-            .zip(points.chunks_exact(3))
+            .as_chunks::<3>()
+            .0
+            .iter()
+            .zip(points.as_chunks::<3>().0)
             .map(|(g, p)| dot(g, &fold_tangent([p[0], p[1], p[2]])))
             .collect();
         let mean = rates.iter().sum::<f64>() / rates.len() as f64;
@@ -370,13 +378,17 @@ fn frame_turns_the_vectors() {
     // The local image of the world direction D.
     let d_local = frame.vector_to_local(D);
     let err = g
-        .chunks_exact(3)
+        .as_chunks::<3>()
+        .0
+        .iter()
         .map(|g| (dot(g, &d_local) - 2.0).abs())
         .fold(0.0, f64::max);
     // The untransformed D must give a different rate, so that a method
     // which ignores the frame fails.
     let gap = g
-        .chunks_exact(3)
+        .as_chunks::<3>()
+        .0
+        .iter()
         .map(|g| (dot(g, &D) - 2.0).abs())
         .fold(0.0, f64::max);
     assert!(gap > 1e-3, "the frame has no effect: {gap}");
