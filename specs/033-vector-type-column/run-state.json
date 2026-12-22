@@ -1,0 +1,329 @@
+{
+  "spec": "033-vector-type-column",
+  "worktree": "/Users/lgrose/dev/LoopStructural-rs-033",
+  "branch": "feat/033-vector-type-column",
+  "review_mode": "wave",
+  "start_commit": "38964e80",
+  "waves": [
+    {
+      "wave": 1,
+      "base": "38964e80",
+      "commit": "b884540a",
+      "review": "pass"
+    },
+    {
+      "wave": 2,
+      "base": "b884540a",
+      "commit": "033c9ae8",
+      "review": "pass after fix"
+    },
+    {
+      "wave": 3,
+      "base": "860a2fa6",
+      "commit": "3a47b0eb",
+      "review": "pass"
+    },
+    {
+      "wave": 4,
+      "base": "3a47b0eb",
+      "commit": "2af5a3ae",
+      "review": "pass",
+      "tasks": [
+        "T007"
+      ]
+    },
+    {
+      "wave": 5,
+      "base": "2af5a3ae",
+      "commit": "c1913fdd",
+      "review": "pass",
+      "tasks": [
+        "T008",
+        "T009",
+        "T011",
+        "T013"
+      ]
+    },
+    {
+      "wave": 6,
+      "base": "b1db9823",
+      "commit": "15469e2c",
+      "review": "pass",
+      "tasks": [
+        "T015",
+        "T016"
+      ]
+    },
+    {
+      "wave": 7,
+      "base": "15469e2c",
+      "tasks": [
+        "T017",
+        "T018",
+        "T019",
+        "T020",
+        "T021",
+        "T022",
+        "T023",
+        "T024",
+        "T027"
+      ],
+      "commit": "96c3b40b",
+      "review": "pass"
+    },
+    {
+      "wave": 8,
+      "base": "96c3b40b",
+      "tasks": [
+        "T025"
+      ],
+      "commit": "b4c36104",
+      "review": "pass"
+    },
+    {
+      "wave": 9,
+      "base": "4ed52857",
+      "tasks": [
+        "T026"
+      ],
+      "commit": "6ec8eabe",
+      "review": "pass"
+    }
+  ],
+  "runs": {
+    "T001": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T002": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T003": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T010": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T012": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T014": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T004": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T005": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T006": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T007": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T008": [
+      {
+        "model": "sonnet",
+        "result": "blocked: test_v3.rs not in Files (moved to wave 5)"
+      },
+      {
+        "model": "sonnet",
+        "result": "pass (with src/test_v3.rs added)"
+      }
+    ],
+    "T009": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T013": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T011": [
+      {
+        "model": "sonnet",
+        "result": "pass (blocked on the SC-001 polarity column; measure changed by managing-session decision)"
+      }
+    ],
+    "T012-fix": [
+      {
+        "model": "sonnet",
+        "result": "pass (blocked_recipe rows by header)"
+      }
+    ],
+    "T015": [
+      {
+        "model": "sonnet",
+        "result": "pass (test_scenario_3 of T014 corrected by orchestrator: flat field meets a tangent exactly)"
+      }
+    ],
+    "T016": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T017": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T019": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T020": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T021": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T022": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T023": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T024": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T027": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T018": [
+      {
+        "model": "sonnet",
+        "result": "blocked"
+      },
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T018-fix": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T025": [
+      {
+        "model": "sonnet",
+        "result": "fail"
+      },
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T003-perf-fix": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T003-equivalence-test": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "W8-fix": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T026": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ]
+  },
+  "findings": {
+    "found": 23,
+    "rejected": 0,
+    "dropped": 2,
+    "fixed": 6,
+    "open_minor": [
+      "W1: vector_columns.rs does not assert that it found 36 cases (compare mode still reports missing keys)",
+      "W2: test_sc005 _equal treats NaN and None as different (risk for text columns outside the setter columns)",
+      "W2: data.rs prepare_data_polarity_is_all_one passes on the base code (regression guard only)",
+      "W3: no Rust test of an old column in a unit or feature table (check_tables loop); T019 adds the edit test",
+      "W3: orientation test export_gives_angles_only_for_a_long_normal checks only the dips",
+      "W4: strike_dip_from_vector can give strike -0.0 (writes \"-0.0\")",
+      "W4: orientation.rs keeps a private copy of the MISSING token list of data.rs",
+      "W5: split_rows test helper is copied in fault.rs and fold.rs tests",
+      "W5: test_v3 imported_folder copies only top-level *.csv files",
+      "W7: test_recipe_builder_build.py _data() drops a polarity column that the analytic tables do not have; docstring gives a false reason",
+      "W7: edit.rs feature_data_with_the_version_2_columns_is_rejected checks only the column, not the reason",
+      "End: orientation.rs:241-256 import ignores a given vector_type cell on a strike/dip row (agrees with D3 step 2)",
+      "End: data.rs row_type reads a Float(NaN) vector_type cell (inline YAML .nan) as an unknown type, not empty",
+      "End: CLI convert ignores --vector-type without --orientations, no usage error",
+      "End: orientation.rs copies MISSING, row_count and parse_number of data.rs",
+      "End: convert.rs R8 messages give the row number after the import split, not the source row"
+    ]
+  },
+  "end_review": {
+    "focus": "all",
+    "model": "opus",
+    "range": "38964e80..6ec8eabe",
+    "verdict": "pass"
+  }
+}

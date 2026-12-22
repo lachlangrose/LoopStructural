@@ -741,11 +741,11 @@ mod tests {
                     let (i, j, k) = grid.node_ijk(n);
                     f([i as f64, j as f64, k as f64])
                 })
-                .collect();
+                .collect::<Vec<f64>>();
             GridField {
                 grid,
                 frame: None,
-                values,
+                data: values.into(),
             }
         };
         let fault = Fault {

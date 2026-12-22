@@ -113,7 +113,7 @@ fn planar(
         "data_source": {
             "kind": "inline",
             "dataframe": {
-                "columns": ["X", "Y", "Z", "val", "nx", "ny", "nz", "coord"],
+                "columns": ["X", "Y", "Z", "val", "vx", "vy", "vz", "coord"],
                 "data": rows,
             },
         },
@@ -206,7 +206,7 @@ fn foliation_f() -> String {
         "data_source": {
             "kind": "inline",
             "dataframe": {
-                "columns": ["X", "Y", "Z", "val", "nx", "ny", "nz"],
+                "columns": ["X", "Y", "Z", "val", "vx", "vy", "vz"],
                 "data": rows,
             },
         },
@@ -508,7 +508,7 @@ fn flat_foliation(name: &str, faults: &[&str]) -> String {
         "data_source": {
             "kind": "inline",
             "dataframe": {
-                "columns": ["X", "Y", "Z", "val", "nx", "ny", "nz"],
+                "columns": ["X", "Y", "Z", "val", "vx", "vy", "vz"],
                 "data": rows,
             },
         },
@@ -781,7 +781,7 @@ fn s4_an_erode_after_a_faulted_fault_cuts_it() {
         "settings": {"nelements": 1000, "interpolatortype": "FDI"}}}),
     );
     root["model"]["data_source"] = json!({"kind": "inline", "dataframe": {
-        "columns": ["unit", "kind", "X", "Y", "Z", "val", "nx", "ny", "nz"],
+        "columns": ["unit", "kind", "X", "Y", "Z", "val", "vx", "vy", "vz"],
         "data": rows,
     }});
     let mut engine = engine(&root.to_string());

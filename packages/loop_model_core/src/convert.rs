@@ -6,11 +6,12 @@
 use crate::ContactType;
 use crate::HistoryRecipe;
 use crate::api::{LoadOptions, Model};
-use crate::data::CellValue;
+use crate::data::{CellValue, RawColumn, RawTable, VectorType};
 use crate::history::{
     BasementEvent, FaultEvent, GroupBlock, HistoryEvent, HistorySection, UnconformityEvent,
     UnitEvent,
 };
+use crate::orientation::import_orientations;
 use crate::recipe::{
     BoundingBoxEntry, Colour, CutEntry, DataSource, Feature, Keep, ReferenceDataSource,
     UnconformityEntry, UnconformityType,
@@ -434,6 +435,32 @@ pub fn convert(v2_text: &str, json: bool, folder: Option<&Path>) -> Result<Conve
         tables.push((name, rows));
     }
 
+    // The tables of the features.
+    for feature in &mut features {
+        let name = feature_name(feature).to_string();
+        let Some(slot) = feature_source_mut(feature) else {
+            continue;
+        };
+        let Some(source) = slot.as_ref() else {
+            continue;
+        };
+        let (file, rows) = read_rows(source, folder)?;
+        let file = match source {
+            DataSource::Inline(_) => format!("{name}_data.csv"),
+            DataSource::Reference(_) => file,
+        };
+        if tables.iter().any(|(n, _)| *n == file) {
+            return Err(format!(
+                "the table {file} of the feature {name} has the name of another table: the converter does not support it"
+            ));
+        }
+        let rows = vector_rows(rows, &file, &mut notes)?;
+        *slot = Some(DataSource::Reference(ReferenceDataSource {
+            path: file.clone(),
+        }));
+        tables.push((file, rows));
+    }
+
     let recipe = HistoryRecipe {
         schema: SCHEMA_NAME.to_string(),
         version: 3,
@@ -556,13 +583,107 @@ fn read_rows(
 /// The columns that a row of a group function must not have.
 const UNSUPPORTED_COLUMNS: [&str; 5] = ["tangent", "interface", "l", "u", "pair_id"];
 /// The columns of an orientation.
-const VECTOR_COLUMNS: [&str; 9] = [
-    "nx", "ny", "nz", "gx", "gy", "gz", "strike", "dip", "polarity",
-];
+const VECTOR_COLUMNS: [&str; 4] = ["vx", "vy", "vz", "vector_type"];
+/// The old vector columns and the polarity column of a version 2 table.
+const OLD_VECTOR_NAMES: [&str; 9] = ["nx", "ny", "nz", "gx", "gy", "gz", "tx", "ty", "tz"];
 
 /// True if the cell has a number.
 fn has_number(cell: &str) -> bool {
     cell.trim().parse::<f64>().is_ok_and(|v| !v.is_nan())
+}
+
+/// The number of rows with an old vector set and a polarity that flips the vector.
+fn polarity_rows(rows: &[Vec<String>]) -> usize {
+    let Some(header) = rows.first() else {
+        return 0;
+    };
+    let Some(polarity) = header.iter().position(|h| h == "polarity") else {
+        return 0;
+    };
+    let old: Vec<usize> = OLD_VECTOR_NAMES
+        .iter()
+        .filter_map(|n| header.iter().position(|h| h == n))
+        .collect();
+    rows.iter()
+        .skip(1)
+        .filter(|row| {
+            let cell = |c: usize| row.get(c).map_or("", String::as_str);
+            let flips = cell(polarity)
+                .trim()
+                .parse::<f64>()
+                .is_ok_and(|p| p == 0.0 || p == -1.0);
+            flips && old.iter().any(|&c| has_number(cell(c)))
+        })
+        .count()
+}
+
+/// The text of a cell of an imported table.
+fn imported_text(cell: CellValue) -> String {
+    match cell {
+        CellValue::Float(v) if v.is_nan() => String::new(),
+        CellValue::Float(v) => format!("{v:?}"),
+        other => cell_text(&other),
+    }
+}
+
+/// Convert the vector columns of a table with a header row (rule R8 and the feature tables):
+/// the old vector sets, strike, dip and polarity become `vx`, `vy`, `vz` and `vector_type`.
+/// `file` names the table in notes and errors.
+fn vector_rows(
+    rows: Vec<Vec<String>>,
+    file: &str,
+    notes: &mut Vec<String>,
+) -> Result<Vec<Vec<String>>, String> {
+    let Some(header) = rows.first() else {
+        return Ok(rows);
+    };
+    let columns = (0..header.len())
+        .map(|c| {
+            RawColumn::Value(
+                rows.iter()
+                    .skip(1)
+                    .map(|row| CellValue::Text(row.get(c).cloned().unwrap_or_default()))
+                    .collect(),
+            )
+        })
+        .collect();
+    let table = RawTable {
+        names: header.clone(),
+        columns,
+    };
+    let flipped = polarity_rows(&rows);
+    let report = import_orientations(&table, VectorType::Gradient, file)
+        .map_err(|e| format!("{file}: {e}"))?;
+    if report.split_rows > 0 {
+        notes.push(format!(
+            "split {} rows with two or more vector sets of {file} into one row for each set",
+            report.split_rows
+        ));
+    }
+    if flipped > 0 {
+        notes.push(format!(
+            "applied the polarity of {file} to {flipped} rows with a vector; version 2 applied it only to strike and dip rows"
+        ));
+    }
+    let table = report.table;
+    let count = table.columns.first().map_or(0, |column| match column {
+        RawColumn::Number(values) => values.len(),
+        RawColumn::Value(values) => values.len(),
+    });
+    let mut out = vec![table.names.clone()];
+    for row in 0..count {
+        out.push(
+            table
+                .columns
+                .iter()
+                .map(|column| match column {
+                    RawColumn::Number(values) => imported_text(CellValue::Float(values[row])),
+                    RawColumn::Value(values) => imported_text(values[row].clone()),
+                })
+                .collect(),
+        );
+    }
+    Ok(out)
 }
 
 /// Rule R8: the model table. A row of a group function gets the columns `unit` and `kind` and
@@ -574,7 +695,8 @@ fn convert_table(
     unit_names: &[Vec<String>],
     notes: &mut Vec<String>,
 ) -> Result<(String, Vec<Vec<String>>), String> {
-    let (name, mut rows) = read_rows(source, folder)?;
+    let (name, rows) = read_rows(source, folder)?;
+    let mut rows = vector_rows(rows, &name, notes)?;
     let Some(header) = rows.first().cloned() else {
         return Ok((name, rows));
     };
@@ -647,6 +769,18 @@ fn convert_table(
         }
     }
     Ok((name, out))
+}
+
+/// The `data_source` key of a feature.
+fn feature_source_mut(feature: &mut Feature) -> Option<&mut Option<DataSource>> {
+    Some(match feature {
+        Feature::DomainFault(_) => return None,
+        Feature::Foliation(e) => &mut e.data_source,
+        Feature::Fault(e) => &mut e.data_source,
+        Feature::FoldFrame(e) => &mut e.data_source,
+        Feature::FoldedFoliation(e) => &mut e.data_source,
+        Feature::FoldedFoldFrame(e) => &mut e.data_source,
+    })
 }
 
 /// The name of a feature.

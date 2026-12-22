@@ -121,7 +121,7 @@ fn fault_entry(
         "data_source": {
             "kind": "inline",
             "dataframe": {
-                "columns": ["X", "Y", "Z", "val", "nx", "ny", "nz", "coord"],
+                "columns": ["X", "Y", "Z", "val", "vx", "vy", "vz", "coord"],
                 "data": rows,
             },
         },
@@ -217,7 +217,7 @@ fn foliation(name: &str, faults: &[&str], rows: &[[f64; 4]]) -> String {
         "data_source": {
             "kind": "inline",
             "dataframe": {
-                "columns": ["X", "Y", "Z", "val", "nx", "ny", "nz"],
+                "columns": ["X", "Y", "Z", "val", "vx", "vy", "vz"],
                 "data": data,
             },
         },
@@ -382,7 +382,7 @@ fn one_point_data(point: [f64; 3], normal: [f64; 3]) -> Value {
     json!({
         "kind": "inline",
         "dataframe": {
-            "columns": ["X", "Y", "Z", "val", "nx", "ny", "nz", "coord"],
+            "columns": ["X", "Y", "Z", "val", "vx", "vy", "vz", "coord"],
             "data": [
                 [point[0], point[1], point[2], 0.0, null, null, null, 0.0],
                 [point[0], point[1], point[2], null, normal[0], normal[1], normal[2], 0.0],
@@ -1187,7 +1187,7 @@ fn s4_a_cut_of_m_changes_only_the_extent_of_m() {
         }
     }
     root["model"]["data_source"] = json!({"kind": "inline", "dataframe": {
-        "columns": ["unit", "kind", "X", "Y", "Z", "val", "nx", "ny", "nz"],
+        "columns": ["unit", "kind", "X", "Y", "Z", "val", "vx", "vy", "vz"],
         "data": rows,
     }});
     let history = root["model"]["history"].as_array_mut().expect("history");

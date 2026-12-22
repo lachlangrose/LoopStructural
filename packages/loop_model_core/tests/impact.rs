@@ -789,7 +789,7 @@ fn basement_model() -> Model {
     let model = json!({
         "bounding_box": {"origin": [0, 0, 0], "maximum": [1000, 1000, 1000], "nsteps": [5, 5, 5]},
         "data_source": {"kind": "inline", "dataframe": {
-            "columns": ["unit", "kind", "X", "Y", "Z", "val", "nx", "ny", "nz"],
+            "columns": ["unit", "kind", "X", "Y", "Z", "val", "vx", "vy", "vz"],
             "data": data
         }},
         "history": [

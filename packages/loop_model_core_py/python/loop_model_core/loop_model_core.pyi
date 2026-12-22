@@ -17,6 +17,7 @@ ENGINE_VERSION: int
 RECIPE_VERSION: int
 FAULT_KERNEL_VERSION: int
 
+def _check_table_columns(names: list[str]) -> None: ...
 def _engine_error_for_test(kind: str) -> NoReturn: ...
 def _panic_for_test() -> NoReturn: ...
 
@@ -264,6 +265,66 @@ class Model:
             The new recipe file.
         fields : bool
             Also save the solved fields.
+        """
+
+    @staticmethod
+    def import_orientations(
+        table: Mapping[str, Any], *, vector_type: str = "gradient"
+    ) -> dict[str, list[Any]]:
+        """Import strike, dip, polarity and old vector columns of a table.
+
+        Each row gets the columns `vx`, `vy`, `vz` and `vector_type`. The columns
+        `strike`, `dip` and `polarity` are not in the result.
+
+        Parameters
+        ----------
+        table : mapping
+            A mapping of column names to sequences, or a pandas table.
+        vector_type : str
+            The type of the vectors of the rows that have a strike and a dip:
+            `"normal"`, `"gradient"` or `"tangent"`.
+
+        Returns
+        -------
+        dict
+            The table in the form of version 3. Each column is a list.
+
+        Raises
+        ------
+        ValueError
+            If `vector_type` is not known.
+        DataError
+            If a row is not valid. The text names the row.
+        """
+
+    def export_orientations(
+        self, *, feature: str | None = None, unit: str | None = None
+    ) -> dict[str, list[Any]]:
+        """Export a table of the model with the columns `strike` and `dip` added.
+
+        A row of type `tangent` has no strike and dip. The function warns about these rows.
+
+        Parameters
+        ----------
+        feature : str, optional
+            The feature whose table is exported.
+        unit : str, optional
+            The unit whose table is exported. Give no more than one of `feature` and `unit`.
+            Default: the table of the model.
+
+        Returns
+        -------
+        dict
+            The table with `strike` and `dip` at the end. Each column is a list.
+
+        Raises
+        ------
+        ValueError
+            If both `feature` and `unit` are given.
+        RecipeError
+            If the model has no table for the target.
+        DataError
+            If a row is not valid.
         """
 
     @property

@@ -537,7 +537,7 @@ fn curved(name: &str, method: &str, extra: &str) -> String {
             r#"{{"kind":"foliation","name":"{}","#,
             r#""settings":{{"nelements":500,"interpolatortype":"{}"}},"#,
             r#""data_source":{{"kind":"inline","dataframe":{{"#,
-            r#""columns":["X","Y","Z","val","nx","ny","nz"],"data":[{}]}}}}{}}}"#
+            r#""columns":["X","Y","Z","val","vx","vy","vz"],"data":[{}]}}}}{}}}"#
         ),
         name,
         method,
@@ -576,7 +576,7 @@ fn curved_rows(unit: &str) -> Vec<String> {
 /// The recipe text with a history. `rows` are the JSON texts of the rows of the table of the
 /// model. `events` are the JSON texts of the events, oldest first.
 fn with_history(features: &[String], events: &[String], rows: &[String]) -> String {
-    let columns = r#""columns":["unit","kind","X","Y","Z","val","nx","ny","nz","thickness"]"#;
+    let columns = r#""columns":["unit","kind","X","Y","Z","val","vx","vy","vz","thickness"]"#;
     let history = format!(r#""history":[{}]"#, events.join(","));
     let mut text = recipe_text_raw(features).replacen(r#""history":[]"#, &history, 1);
     let table = format!(
@@ -993,7 +993,7 @@ fn fault_entry(name: &str) -> String {
         "data_source": {
             "kind": "inline",
             "dataframe": {
-                "columns": ["X", "Y", "Z", "val", "nx", "ny", "nz", "coord"],
+                "columns": ["X", "Y", "Z", "val", "vx", "vy", "vz", "coord"],
                 "data": rows,
             },
         },

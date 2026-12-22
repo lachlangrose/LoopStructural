@@ -116,21 +116,21 @@ def _table() -> dict[str, list[object]]:
     Returns
     -------
     dict[str, list[object]]
-        The columns X, Y, Z, feature_name, val, nx, ny and nz. The feature
+        The columns X, Y, Z, feature_name, val, vx, vy, vz and vector_type. The feature
         ``strati`` has three value rows and one orientation row. The feature
         ``fault`` has two value rows and one orientation row.
     """
     nan = NAN
     rows = [
-        (100.0, 100.0, 100.0, "strati", 0.0, nan, nan, nan),
-        (500.0, 500.0, 100.0, "strati", 0.0, nan, nan, nan),
-        (900.0, 900.0, 100.0, "strati", 0.0, nan, nan, nan),
-        (500.0, 500.0, 150.0, "strati", nan, 0.0, 0.0, 1.0),
-        (500.0, 100.0, 200.0, "fault", 0.0, nan, nan, nan),
-        (500.0, 900.0, 300.0, "fault", 0.0, nan, nan, nan),
-        (500.0, 500.0, 250.0, "fault", nan, 1.0, 0.0, 0.0),
+        (100.0, 100.0, 100.0, "strati", 0.0, nan, nan, nan, None),
+        (500.0, 500.0, 100.0, "strati", 0.0, nan, nan, nan, None),
+        (900.0, 900.0, 100.0, "strati", 0.0, nan, nan, nan, None),
+        (500.0, 500.0, 150.0, "strati", nan, 0.0, 0.0, 1.0, "normal"),
+        (500.0, 100.0, 200.0, "fault", 0.0, nan, nan, nan, None),
+        (500.0, 900.0, 300.0, "fault", 0.0, nan, nan, nan, None),
+        (500.0, 500.0, 250.0, "fault", nan, 1.0, 0.0, 0.0, "normal"),
     ]
-    names = ["X", "Y", "Z", "feature_name", "val", "nx", "ny", "nz"]
+    names = ["X", "Y", "Z", "feature_name", "val", "vx", "vy", "vz", "vector_type"]
     return {name: [row[i] for row in rows] for i, name in enumerate(names)}
 
 
@@ -195,7 +195,9 @@ def test_box_with_table_gives_an_inline_data_source() -> None:
     source = recipe["model"]["data_source"]
     assert source["kind"] == "inline"
     frame = source["dataframe"]
-    assert {"X", "Y", "Z", "feature_name", "val", "nx", "ny", "nz"} <= set(frame["columns"])
+    assert {"X", "Y", "Z", "feature_name", "val", "vx", "vy", "vz", "vector_type"} <= set(
+        frame["columns"]
+    )
     assert len(frame["data"]) == 7
     assert _rows(recipe)[0]["X"] == 100.0
 
@@ -769,12 +771,12 @@ def test_mapping_loads_in_the_engine_with_no_solve() -> None:
 def test_units_mapping_loads_in_the_engine_with_unconformities() -> None:
     """Check that a builder with units and both unconformities loads."""
     table = _table()
-    cols = ("X", "Y", "Z", "feature_name", "val", "nx", "ny", "nz")
+    cols = ("X", "Y", "Z", "feature_name", "val", "vx", "vy", "vz", "vector_type")
     rows = [
-        (200.0, 200.0, 50.0, "lower", 7.0, NAN, NAN, NAN),
-        (400.0, 400.0, 60.0, "lower", NAN, 0.0, 0.0, 1.0),
-        (200.0, 500.0, 300.0, "upper", 3.0, NAN, NAN, NAN),
-        (300.0, 500.0, 320.0, "upper", NAN, 0.0, 0.0, 1.0),
+        (200.0, 200.0, 50.0, "lower", 7.0, NAN, NAN, NAN, None),
+        (400.0, 400.0, 60.0, "lower", NAN, 0.0, 0.0, 1.0, "normal"),
+        (200.0, 500.0, 300.0, "upper", 3.0, NAN, NAN, NAN, None),
+        (300.0, 500.0, 320.0, "upper", NAN, 0.0, 0.0, 1.0, "normal"),
     ]
     for i, name in enumerate(cols):
         table[name].extend(row[i] for row in rows)
@@ -821,7 +823,7 @@ def test_build_with_no_feature_gives_value_error() -> None:
 
 def _settings_recipe(kind: str, settings: dict) -> dict:
     """Make a version 3 recipe with one feature that has settings."""
-    columns = ["X", "Y", "Z", "feature_name", "val", "nx", "ny", "nz"]
+    columns = ["X", "Y", "Z", "feature_name", "val", "vx", "vy", "vz", "vector_type"]
     table = _table()
     data = [
         [table[c][i] if table[c][i] == table[c][i] else None for c in columns] for i in range(7)
@@ -925,7 +927,7 @@ def test_change_after_to_dict_does_not_change_the_first_mapping() -> None:
 
 def _group_builder(rows: list[tuple]) -> lm.RecipeBuilder:
     """Make a builder with the group ``strati`` (A 0-10, B 10-20, C above)."""
-    names = ["X", "Y", "Z", "feature_name", "val", "nx", "ny", "nz"]
+    names = ["X", "Y", "Z", "feature_name", "val", "vx", "vy", "vz", "vector_type"]
     table = {name: [row[i] for row in rows] for i, name in enumerate(names)}
     b = _builder(data=table)
     b.add_foliation(
@@ -938,11 +940,11 @@ def _group_builder(rows: list[tuple]) -> lm.RecipeBuilder:
 def test_units_group_rows_follow_rule_r8() -> None:
     """Check val rows, vector rows, rows with both, and the other-feature rows."""
     rows = [
-        (1.0, 1.0, 1.0, "strati", 5.0, NAN, NAN, NAN),
-        (2.0, 2.0, 2.0, "strati", 15.0, NAN, NAN, NAN),
-        (3.0, 3.0, 3.0, "strati", NAN, 0.0, 0.0, 1.0),
-        (4.0, 4.0, 4.0, "strati", 25.0, 0.0, 1.0, 0.0),
-        (5.0, 5.0, 5.0, "other", 0.0, NAN, NAN, NAN),
+        (1.0, 1.0, 1.0, "strati", 5.0, NAN, NAN, NAN, None),
+        (2.0, 2.0, 2.0, "strati", 15.0, NAN, NAN, NAN, None),
+        (3.0, 3.0, 3.0, "strati", NAN, 0.0, 0.0, 1.0, "normal"),
+        (4.0, 4.0, 4.0, "strati", 25.0, 0.0, 1.0, 0.0, "normal"),
+        (5.0, 5.0, 5.0, "other", 0.0, NAN, NAN, NAN, None),
     ]
     got = _rows(_group_builder(rows).to_dict())
     group = [r for r in got if _is_empty(r["feature_name"]) and not _is_empty(r.get("unit"))]
@@ -962,9 +964,9 @@ def test_units_group_rows_follow_rule_r8() -> None:
 def test_units_group_row_with_neither_value_nor_vector_is_dropped_with_a_warning() -> None:
     """Check that a row with no val and no vector is dropped and named."""
     rows = [
-        (1.0, 1.0, 1.0, "strati", 5.0, NAN, NAN, NAN),
-        (2.0, 2.0, 2.0, "strati", NAN, NAN, NAN, NAN),
-        (3.0, 3.0, 3.0, "strati", NAN, NAN, NAN, NAN),
+        (1.0, 1.0, 1.0, "strati", 5.0, NAN, NAN, NAN, None),
+        (2.0, 2.0, 2.0, "strati", NAN, NAN, NAN, NAN, None),
+        (3.0, 3.0, 3.0, "strati", NAN, NAN, NAN, NAN, None),
     ]
     b = _group_builder(rows)
     with pytest.warns(UserWarning, match="strati") as record:
@@ -975,8 +977,8 @@ def test_units_group_row_with_neither_value_nor_vector_is_dropped_with_a_warning
 
 def test_units_group_row_with_a_tangent_value_gives_value_error() -> None:
     """Check that a tangent value in a group row is refused."""
-    rows = [(1.0, 1.0, 1.0, "strati", 5.0, NAN, NAN, NAN)]
-    names = ["X", "Y", "Z", "feature_name", "val", "nx", "ny", "nz"]
+    rows = [(1.0, 1.0, 1.0, "strati", 5.0, NAN, NAN, NAN, None)]
+    names = ["X", "Y", "Z", "feature_name", "val", "vx", "vy", "vz", "vector_type"]
     table = {name: [row[i] for row in rows] for i, name in enumerate(names)}
     table["tangent"] = [1.0]
     with pytest.raises(ValueError, match="tangent"):
@@ -1113,8 +1115,8 @@ def _table_with(*names: str) -> dict[str, list[object]]:
     """Make the standard model table and add a value row and a vector row of each name."""
     table = _table()
     for name in names:
-        row = (400.0, 400.0, 100.0, name, 1.0, NAN, NAN, NAN)
-        vector = (450.0, 450.0, 120.0, name, NAN, 0.0, 0.0, 1.0)
+        row = (400.0, 400.0, 100.0, name, 1.0, NAN, NAN, NAN, None)
+        vector = (450.0, 450.0, 120.0, name, NAN, 0.0, 0.0, 1.0, "normal")
         for i, column in enumerate(table):
             table[column].extend([row[i], vector[i]])
     return table
@@ -1798,3 +1800,11 @@ def test_folded_foliation_retry_after_a_bad_table_works() -> None:
         b.add_folded_foliation("s0", units=["a"], data={"X": [1.0], "Y": [1.0]})
     good = {"X": [1.0], "Y": [1.0], "Z": [1.0], "val": [0.0]}
     b.add_folded_foliation("s0", units=["a"], data=good)
+
+
+def test_version_2_columns_in_the_model_table_give_a_data_error() -> None:
+    """Check that the columns nx, ny and nz are not accepted (FR-007)."""
+    table = _table()
+    table["nx"] = table.pop("vx")
+    with pytest.raises(lm.DataError, match="version 2 columns"):
+        _builder(data=table)

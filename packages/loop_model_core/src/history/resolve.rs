@@ -2450,7 +2450,7 @@ mod tests {
             RawColumn::Number(rows.iter().map(normal).collect()),
             number(|r| r.2),
         ];
-        let names = ["unit", "kind", "X", "Y", "Z", "nx", "ny", "nz", "thickness"];
+        let names = ["unit", "kind", "X", "Y", "Z", "vx", "vy", "vz", "thickness"];
         let table = RawTable {
             names: names.iter().map(|s| s.to_string()).collect(),
             columns,

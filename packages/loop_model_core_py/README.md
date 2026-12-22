@@ -93,9 +93,10 @@ table = {
     "Z": [100.0, 100.0, 150.0, 200.0, 300.0, 250.0],
     "feature_name": ["s", "s", "s", "f", "f", "f"],
     "val": [0.0, 0.0, nan, 0.0, 0.0, nan],
-    "nx": [nan, nan, 0.0, nan, nan, 1.0],
-    "ny": [nan, nan, 0.0, nan, nan, 0.0],
-    "nz": [nan, nan, 1.0, nan, nan, 0.0],
+    "vx": [nan, nan, 0.0, nan, nan, 1.0],
+    "vy": [nan, nan, 0.0, nan, nan, 0.0],
+    "vz": [nan, nan, 1.0, nan, nan, 0.0],
+    "vector_type": [None, None, "normal", None, None, "normal"],
 }
 b = RecipeBuilder((0, 0, 0), (1000, 1000, 500), nsteps=(20, 20, 10), data=table)
 b.add_foliation("s", units=[{"name": "a", "thickness": 100.0}, "b"])
@@ -104,6 +105,18 @@ b.add_fault("f", 100, fault_center=[500, 500, 250], major_axis=1000,
 model = b.build()
 points = np.array([[100.0, 100.0, 100.0], [500.0, 500.0, 200.0], [800.0, 300.0, 400.0]])
 print(model.evaluate("s", points))
+```
+
+A vector row has the columns `vx`, `vy`, `vz` and `vector_type` (`normal`,
+`gradient` or `tangent`). A row with no `vector_type` is a normal. A table with
+the columns of the version 2 (`nx`, `gx`, `strike`, `dip`, `polarity`) is
+refused. `RecipeBuilder.import_orientations(table, vector_type="gradient")`
+changes such a table to the new columns. The setters `add_normals`,
+`add_gradients` and `add_tangents` add vector rows to a feature that is added
+already:
+
+```python
+b.add_gradients("s", [[500.0, 500.0, 200.0]], [[0.0, 0.0, 1.0]], weights=[2.0])
 ```
 
 Follow these rules:

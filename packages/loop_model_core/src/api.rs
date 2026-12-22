@@ -106,6 +106,7 @@ mod engine {
     use loop_common_core::factory::MethodFactory;
     use loop_common_core::mesh::{NO_NEIGHBOUR, Order, TetraSupport};
     use loop_common_core::report::{DroppedCount, SolveReport};
+    use std::borrow::Cow;
     use std::cell::Cell;
     use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
     use std::hash::{BuildHasher, RandomState};
@@ -364,7 +365,7 @@ mod engine {
             SupportField::Grid(f) => {
                 let g = &f.grid;
                 let support = FieldSupport::Grid(grid(g.origin, g.step_vector, g.nsteps));
-                (support, &f.values)
+                (support, f.data.as_f64())
             }
             SupportField::Tetra(f) => {
                 let support = match (f.support.order(), f.search.as_ref()) {
@@ -389,13 +390,13 @@ mod engine {
                         });
                     }
                 };
-                (support, &f.values)
+                (support, Cow::Borrowed(&f.values[..]))
             }
         };
         Ok(SolvedField {
             name: name.to_string(),
             support,
-            values: values.clone(),
+            values: values.into_owned(),
         })
     }
 
@@ -2207,7 +2208,7 @@ mod engine {
                     if self.definition.history().domains.contains_key(name) {
                         let values = model.features[slot]
                             .as_ref()
-                            .map_or(&[][..], |f| f.field.node_values());
+                            .map_or(Cow::Borrowed(&[][..]), |f| f.field.node_values());
                         let crosses =
                             values.iter().any(|&v| v > 0.0) && values.iter().any(|&v| v < 0.0);
                         if !crosses {

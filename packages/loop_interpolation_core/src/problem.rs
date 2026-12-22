@@ -347,7 +347,7 @@ impl Problem {
         match family {
             "gradient" => self.interp_mut().reserve_gradient(valid),
             "normal" => self.interp_mut().reserve_norm(valid),
-            "tangent" => self.interp_mut().reserve_tangent(valid),
+            "tangent" | "gradient_rate" => self.interp_mut().reserve_tangent(valid),
             _ => {}
         }
         for (i, &w) in weights.iter().enumerate() {
@@ -389,6 +389,18 @@ impl Problem {
     ) -> Result<(), CoreError> {
         self.add_vectors("tangent", points, vectors, weights, |i, p, v, w| {
             i.add_tangent_constraint(p, v, w)
+        })
+    }
+
+    /// Gradient rate rows: `(v/|v|) . grad f = |v|` at each point.
+    pub fn add_gradient_rate(
+        &mut self,
+        points: &[f64],
+        vectors: &[f64],
+        weights: &[f64],
+    ) -> Result<(), CoreError> {
+        self.add_vectors("gradient_rate", points, vectors, weights, |i, p, v, w| {
+            i.add_gradient_rate_constraint(p, v, w)
         })
     }
 

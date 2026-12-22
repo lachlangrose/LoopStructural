@@ -18,7 +18,7 @@ use serde_json::{Value, json};
 
 /// The columns of the table of the model that the group tests use.
 const MODEL_COLUMNS: &str =
-    r#""columns":["unit","kind","X","Y","Z","val","nx","ny","nz","thickness"]"#;
+    r#""columns":["unit","kind","X","Y","Z","val","vx","vy","vz","thickness"]"#;
 
 /// An erosional unconformity event.
 const ERODE: &str = r#"{"kind":"unconformity","name":"unc","type":"erode"}"#;
@@ -46,7 +46,7 @@ fn flat(name: &str, level: f64, extra: &str, zero_normal: bool) -> String {
         concat!(
             r#"{{"kind":"foliation","name":"{}","settings":{{"nelements":1000}},"#,
             r#""data_source":{{"kind":"inline","dataframe":{{"#,
-            r#""columns":["X","Y","Z","val","nx","ny","nz"],"data":[{}]}}}}{}}}"#
+            r#""columns":["X","Y","Z","val","vx","vy","vz"],"data":[{}]}}}}{}}}"#
         ),
         name,
         data.join(","),
@@ -69,7 +69,7 @@ fn fault_with(name: &str, extra: &str) -> String {
         concat!(
             r#"{{"kind":"fault","name":"{}","displacement":50.0,"#,
             r#""data_source":{{"kind":"inline","dataframe":{{"#,
-            r#""columns":["X","Y","Z","val","nx","ny","nz","coord"],"data":[{}]}}}}{}}}"#
+            r#""columns":["X","Y","Z","val","vx","vy","vz","coord"],"data":[{}]}}}}{}}}"#
         ),
         name,
         rows.join(","),
@@ -212,7 +212,7 @@ fn us1_the_report_counts_each_excluded_row_of_a_feature() {
         let row = row.as_array_mut().expect("row");
         row.resize(11, Value::Null);
     }
-    // The columns are X, Y, Z, val, nx, ny, nz, w, l, u, pair_id.
+    // The columns are X, Y, Z, val, vx, vy, vz, w, l, u, pair_id.
     data.extend([
         // A value that is not finite.
         json!([

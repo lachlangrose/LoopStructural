@@ -82,7 +82,7 @@ fn fault(name: &str, normal: [f64; 3], slip: [f64; 3]) -> String {
         "data_source": {
             "kind": "inline",
             "dataframe": {
-                "columns": ["X", "Y", "Z", "val", "nx", "ny", "nz", "coord"],
+                "columns": ["X", "Y", "Z", "val", "vx", "vy", "vz", "coord"],
                 "data": rows,
             },
         },
@@ -142,7 +142,7 @@ fn with_history(features: &[String], events: serde_json::Value) -> String {
         serde_json::from_str(&recipe_text_raw(features)).expect("recipe text");
     root["model"]["history"] = events;
     root["model"]["data_source"] = json!({"kind": "inline", "dataframe": {
-        "columns": ["unit", "kind", "X", "Y", "Z", "val", "nx", "ny", "nz"],
+        "columns": ["unit", "kind", "X", "Y", "Z", "val", "vx", "vy", "vz"],
         "data": unit_rows(),
     }});
     root.to_string()

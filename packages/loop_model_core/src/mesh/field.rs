@@ -3,6 +3,7 @@
 use crate::fault::GridField;
 use crate::mesh::search::Search;
 use loop_common_core::mesh::TetraSupport;
+use std::borrow::Cow;
 use std::sync::Arc;
 
 /// Evaluation of a scalar field at local points.
@@ -135,10 +136,10 @@ impl SupportField {
     }
 
     /// Return the values at all nodes of the support. A P2 mesh has its edge nodes too.
-    pub fn node_values(&self) -> &[f64] {
+    pub fn node_values(&self) -> Cow<'_, [f64]> {
         match self {
-            Self::Grid(f) => &f.values,
-            Self::Tetra(f) => &f.values,
+            Self::Grid(f) => f.data.as_f64(),
+            Self::Tetra(f) => Cow::Borrowed(&f.values),
         }
     }
 }
@@ -175,7 +176,7 @@ mod tests {
         SupportField::Grid(GridField {
             grid,
             frame,
-            values,
+            data: values.into(),
         })
     }
 

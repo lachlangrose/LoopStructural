@@ -45,7 +45,8 @@ def build_stacked_model() -> RecipeBuilder:
 
     rows = [[100, 100, 20 + i * 15, 0, 0, 1, 0, name] for i, name in enumerate(unit_names)]
     rows.append([700, 100, 190, 1, 0, 0, np.nan, "fault"])
-    data = pd.DataFrame(rows, columns=["X", "Y", "Z", "nx", "ny", "nz", "val", "feature_name"])
+    data = pd.DataFrame(rows, columns=["X", "Y", "Z", "vx", "vy", "vz", "val", "feature_name"])
+    data["vector_type"] = "normal"
 
     b = RecipeBuilder([0, 0, 0], [1000, 1000, 200], data=data, basement=False)
     b.add_foliation(unit_names[0], units=[f"{unit_names[0]}_unit"])

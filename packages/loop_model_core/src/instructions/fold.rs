@@ -1387,14 +1387,39 @@ mod tests {
         );
     }
 
+    /// Split the rows `[X, Y, Z, val, nx, ny, nz, gx, gy, gz, coord]` into table rows
+    /// `[X, Y, Z, val, vx, vy, vz, vector_type, coord]`. A row with two sets gives two rows.
+    fn split_rows(r: &[Option<f64>; 11]) -> Vec<Vec<serde_json::Value>> {
+        let make = |val: Option<f64>, v: &[Option<f64>], kind: serde_json::Value| {
+            let mut row: Vec<serde_json::Value> =
+                r[..3].iter().map(|c| serde_json::json!(c)).collect();
+            row.push(serde_json::json!(val));
+            row.extend(v.iter().map(|c| serde_json::json!(c)));
+            row.push(kind);
+            row.push(serde_json::json!(r[10]));
+            row
+        };
+        let mut rows = Vec::new();
+        let mut val = r[3];
+        for (range, kind) in [(4..7, "normal"), (7..10, "gradient")] {
+            if r[range.clone()].iter().any(Option::is_some) {
+                rows.push(make(val.take(), &r[range], serde_json::json!(kind)));
+            }
+        }
+        if rows.is_empty() {
+            rows.push(make(val, &[None; 3], serde_json::Value::Null));
+        }
+        rows
+    }
+
     /// Make the definition of a model with 1 fold frame `ff`. `rows` are
     /// `[X, Y, Z, val, nx, ny, nz, gx, gy, gz, coord]`.
     fn frame_definition(rows: &[[Option<f64>; 11]], settings: serde_json::Value) -> Definition {
         use serde_json::json;
         let data: Vec<serde_json::Value> = rows
             .iter()
-            .map(|r| {
-                let mut row: Vec<serde_json::Value> = r.iter().map(|v| json!(v)).collect();
+            .flat_map(split_rows)
+            .map(|mut row| {
                 row.push(json!("ff"));
                 json!(row)
             })
@@ -1405,8 +1430,8 @@ mod tests {
             "bounding_box": {"maximum": [10.0, 10.0, 10.0], "nsteps": [5, 5, 5],
                 "origin": [0.0, 0.0, 0.0]},
             "data_source": {"kind": "inline", "dataframe": {
-                "columns": ["X", "Y", "Z", "val", "nx", "ny", "nz", "gx", "gy", "gz", "coord",
-                    "feature_name"],
+                "columns": ["X", "Y", "Z", "val", "vx", "vy", "vz", "vector_type",
+                    "coord", "feature_name"],
                 "data": data}},
             "features": [{"kind": "fold_frame", "name": "ff", "settings": settings}],
         }});
@@ -1562,7 +1587,7 @@ mod tests {
                 field: SupportField::Grid(GridField {
                     grid: StructuredGrid3D::new([-5.0; 3], [N; 3], [1.0; 3]),
                     frame: None,
-                    values,
+                    data: values.into(),
                 }),
                 order: vec![],
                 regions: vec![],
@@ -1594,7 +1619,7 @@ mod tests {
     }
 
     /// The columns of the data of a folded foliation.
-    const COLUMNS: &str = r#"["X","Y","Z","nx","ny","nz","coord"]"#;
+    const COLUMNS: &str = r#"["X","Y","Z","vx","vy","vz","coord"]"#;
 
     /// Rows of orientation data (a bedding that dips with the position) of coordinate `c`.
     fn orientation_rows(coord: f64, shift: f64) -> String {

@@ -710,7 +710,7 @@ model:
         let field = SupportField::Grid(GridField {
             grid: StructuredGrid3D::new([0.0; 3], [2; 3], [1.0; 3]),
             frame: None,
-            values: vec![0.0; 8],
+            data: vec![0.0; 8].into(),
         });
         let old = Region::Unconformity {
             field: Arc::new(field.clone()),
@@ -873,7 +873,7 @@ model:
         let grid = || GridField {
             grid: StructuredGrid3D::new([0.0; 3], [2; 3], [1.0; 3]),
             frame: None,
-            values: vec![0.0; 8],
+            data: vec![0.0; 8].into(),
         };
         Arc::new(crate::fault::Fault {
             frame: [grid().into(), grid().into(), grid().into()],

@@ -30,9 +30,9 @@ const MODEL_COLUMNS: [&str; 11] = [
     "Y",
     "Z",
     "val",
-    "nx",
-    "ny",
-    "nz",
+    "vx",
+    "vy",
+    "vz",
     "thickness",
 ];
 
@@ -121,7 +121,7 @@ fn plane_foliation(name: &str, axis: usize, level: f64, keys: Value) -> String {
         "data_source": {
             "kind": "inline",
             "dataframe": {
-                "columns": ["X", "Y", "Z", "val", "nx", "ny", "nz"],
+                "columns": ["X", "Y", "Z", "val", "vx", "vy", "vz"],
                 "data": rows,
             },
         },
@@ -197,7 +197,7 @@ fn layered(name: &str, faults: &[&str]) -> String {
         "data_source": {
             "kind": "inline",
             "dataframe": {
-                "columns": ["X", "Y", "Z", "val", "nx", "ny", "nz"],
+                "columns": ["X", "Y", "Z", "val", "vx", "vy", "vz"],
                 "data": rows,
             },
         },
@@ -301,7 +301,7 @@ fn fault_at(
         "data_source": {
             "kind": "inline",
             "dataframe": {
-                "columns": ["X", "Y", "Z", "val", "nx", "ny", "nz", "coord"],
+                "columns": ["X", "Y", "Z", "val", "vx", "vy", "vz", "coord"],
                 "data": rows,
             },
         },
@@ -584,7 +584,7 @@ fn frame_entry(name: &str, keys: Value) -> String {
         "data_source": {
             "kind": "inline",
             "dataframe": {
-                "columns": ["X", "Y", "Z", "val", "nx", "ny", "nz", "coord"],
+                "columns": ["X", "Y", "Z", "val", "vx", "vy", "vz", "coord"],
                 "data": frame_rows(),
             },
         },

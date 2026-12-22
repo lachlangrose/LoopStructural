@@ -37,6 +37,8 @@ pub mod mesh;
 pub mod model;
 #[cfg(feature = "recipe")]
 pub mod observations;
+#[cfg(feature = "recipe")]
+pub mod orientation;
 pub mod progress;
 #[cfg(feature = "recipe")]
 pub mod recipe;

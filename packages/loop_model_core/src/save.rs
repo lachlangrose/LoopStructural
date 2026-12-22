@@ -240,7 +240,7 @@ fn write_temp(temp: &Path, target: &Path, content: Content) -> io::Result<()> {
 }
 
 /// Write a table as CSV. NaN and null are empty cells.
-fn write_csv(file: File, table: &RawTable) -> io::Result<File> {
+pub(crate) fn write_csv(file: File, table: &RawTable) -> io::Result<File> {
     // `{:?}` gives the shortest text that reads back to the same bits.
     let number = |v: f64| {
         if v.is_nan() {
@@ -289,7 +289,7 @@ fn recipe_text(def: &Definition, path: &Path) -> Result<String, ModelError> {
 }
 
 /// The columns that Python must read as numbers. A column with only null is not one there.
-const NUMERIC: [&str; 4] = ["w", "strike", "dip", "polarity"];
+const NUMERIC: [&str; 1] = ["w"];
 
 /// Return the source with null for each missing number of an inline table.
 ///

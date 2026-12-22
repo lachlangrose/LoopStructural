@@ -518,3 +518,10 @@ Session 2026-12-17 (maintainer, after review):
 - Q5: File formats of the evaluate command? A: CSV `X,Y,Z` or `.npy`, chosen by
   the suffix, for points and results (FR-013).
 - Q6: Who owns the `loop_link` adapter? A: A later spec (Out of scope).
+
+### Cascade from spec 035 (2026-12-21)
+
+- Spec 035 adds a direction query for frame coordinates to the engine. The
+  gradient query keeps its meaning (the gradient of the distance), so FR-004
+  does not change. The object does not expose the direction query now. A
+  later spec adds it when a user needs it.
