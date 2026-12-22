@@ -19,6 +19,11 @@ logger = getLogger(__name__)
 
 # Switch for tests: false gives the old calls, one restoration for each member.
 _SHARE_CUT_FRAME_RESTORATION = True
+# Bisections that find where a cell step leaves the mask: 2**-30 of the step length.
+BOUNDARY_BISECTIONS = 30
+# |D| next to the boundary, as a fraction of |D| at the step start, below which D
+# tapers to 0 instead of a jump to 0.
+BOUNDARY_TAPER = 1e-3
 
 
 
@@ -56,7 +61,9 @@ class FaultSegment(StructuralFrame):
         faultfunction : function/lambda function
             optional displacement function for spatially variable fault displacement
         steps : int
-            how many integration steps for faults
+            how many integration steps for faults. A frame on one plain grid
+            uses one step per grid cell that the slip path crosses (see
+            ``_integrate_cells``) and does not use this value.
         kwargs
         """
         StructuralFrame.__init__(self, name=name, features=features, fold=fold, model=model)
@@ -782,7 +789,14 @@ class FaultSegment(StructuralFrame):
         d *= self.displacement
         if reverse:
             d *= -1.0
-        # calculate the fault frame for the evaluation points
+        members = self._shared_frame_members() if np.any(mask) else None
+        if members is not None:
+            newp[mask] = self._integrate_cells(
+                newp[mask], members[1].interpolator, block, restored_through, -1.0 if reverse else 1.0
+            )
+            return newp
+        # shortcut: a frame cut by younger faults (no single grid) keeps the fixed-step
+        # Euler integration, which jumps at cell faces; upgrade when the native kernel lands.
         for _i in range(steps):
             if _i == 0:
                 # Reuse gx/gy/gz from the initial full-array evaluation above — newp[mask] hasn't
@@ -832,6 +846,133 @@ class FaultSegment(StructuralFrame):
             newp[mask, :] += g
 
         return newp
+
+    def _integrate_cells(self, points, interpolator, block, restored_through, sign, max_steps=1000):
+        """Move points along the slip direction, one step per grid cell.
+
+        The slip direction is the gradient of frame coordinate 1. On the grid
+        of the frame this gradient is a different polynomial in each cell, so
+        it jumps at the cell faces. A step of fixed length that crosses a face
+        uses the direction of one cell for the whole step, and two near points
+        that cross the face in different steps go to different places: the
+        restored field jumps. Here each step ends at the next face of the cell
+        (the method of Pollock 1988 for groundwater path lines), so a step uses
+        the polynomial of one cell only and the result is continuous. Each step
+        is a 2nd-order (Heun) step: its second stage uses the polynomial of the
+        same cell, extended past the face if necessary.
+
+        Parameters
+        ----------
+        points : np.ndarray
+            Nx3 points with a displacement that is not zero
+        interpolator : DiscreteInterpolator
+            the interpolator of frame coordinate 1, on a StructuredGrid
+        block, restored_through
+            as for :meth:`apply_to_points`
+        sign : float
+            1 to restore, -1 for the forward movement
+        max_steps : int
+            guard against a point that cannot leave a face; the time that is
+            left is then used in one step
+
+        Returns
+        -------
+        np.ndarray
+            the moved points
+        """
+        support = interpolator.support
+        c = np.asarray(interpolator.c)
+        h = np.asarray(support.step_vector, dtype=float)
+        lo = np.asarray(support.origin, dtype=float)
+        ncell = np.asarray(support.nsteps) - 1
+        hi = lo + h * ncell
+        nx, ny = int(support.nsteps[0]), int(support.nsteps[1])
+        offsets = np.array([0, 1, nx, nx + 1, nx * ny, nx * ny + 1, nx * ny + nx, nx * ny + nx + 1])
+
+        def displacement(p):
+            gx, gy, gz = self._evaluate_frame(p, block, restored_through=restored_through)
+            return self._displacement_fraction(gx, gy, gz, block) * self.displacement * sign
+
+        def cell_gradient(cell, local):
+            # the trilinear polynomial of the cell, not clipped to the cell
+            corners = (cell[:, 0] + nx * cell[:, 1] + nx * ny * cell[:, 2])[:, None] + offsets
+            lookup = (corners, np.ones(len(cell), bool), (local - lo - h * cell) / h)
+            return support._evaluate_gradient_from_lookup(lookup, c)
+
+        p = np.array(points, dtype=float)
+        t = np.where(np.isnan(p).any(axis=1), 0.0, 1.0)  # fraction of the slip still to do
+        previous = np.zeros_like(p)  # direction of the last step, in the grid frame
+        for iteration in range(max_steps + 1):
+            active = np.nonzero(t > 1e-12)[0]
+            if len(active) == 0:
+                break
+            d = displacement(p[active])
+            local = np.asarray(interpolator._project_points(p[active]))
+            inside = np.all((local >= lo) & (local <= hi), axis=1)
+            # a point without displacement or outside the frame stops, as in the Euler steps
+            moving = (d != 0) & inside
+            t[active[~moving]] = 0.0
+            active, d, local = active[moving], d[moving], local[moving]
+            # a point on a face takes the cell ahead of it in the direction of motion
+            q = (local - lo) / h + 1e-6 * previous[active]
+            cell = np.clip(np.floor(q).astype(np.int64), 0, ncell - 1)
+            g = cell_gradient(cell, local)
+            norm = np.linalg.norm(g, axis=1)
+            t[active[norm == 0]] = 0.0
+            keep = norm > 0
+            active, d, local, cell, g, norm = (
+                x[keep] for x in (active, d, local, cell, g, norm)
+            )
+            u = g / norm[:, None]
+            motion = u * np.sign(d)[:, None]
+            with np.errstate(divide="ignore", invalid="ignore"):
+                s = (lo + h * (cell + (motion > 0)) - local) / motion
+            s[~np.isfinite(s) | (s < 0)] = np.inf
+            dt = np.minimum(t[active], s.min(axis=1) / np.abs(d))
+            # a point on a face whose new cell points back across it (the faces of a
+            # sliding path) crosses with a short step instead of a step of zero
+            short = 0.5 * h.min() / np.abs(d)
+            dt = np.where(dt > 0, dt, np.minimum(t[active], short))
+            if iteration == max_steps:
+                dt = t[active]
+            k1 = u * d[:, None]
+            trial = local + k1 * dt[:, None]
+            d1 = displacement(np.asarray(interpolator._reproject_points(trial)))
+            # The step leaves the mask or the frame, where the slip stops. A Heun step
+            # would stop up to half a cell away. Where the profile tapers to 0 the path
+            # slows and does not reach it: keep the Heun step. Find where on the first
+            # stage by bisection, and tell a jump from a taper by D next to it.
+            ends = np.nonzero((d1 == 0) | np.isnan(d1))[0]
+            if len(ends):
+                a, b, da = np.zeros(len(ends)), dt[ends], d[ends]
+                start, k = local[ends], k1[ends]
+                for _ in range(BOUNDARY_BISECTIONS):
+                    m = 0.5 * (a + b)
+                    dm = displacement(np.asarray(interpolator._reproject_points(start + k * m[:, None])))
+                    out = (dm == 0) | np.isnan(dm)
+                    a, b, da = np.where(out, a, m), np.where(out, m, b), np.where(out, da, dm)
+                jump = np.abs(da) > BOUNDARY_TAPER * np.abs(d[ends])
+                stop = np.zeros(len(active), bool)
+                stop[ends[jump]] = True
+                p[active[stop]] = np.asarray(
+                    interpolator._reproject_points(start[jump] + k[jump] * b[jump, None])
+                )
+                t[active[stop]] = 0.0
+                keep = ~stop
+                active, d, local, cell, u, motion, dt, k1, trial, d1 = (
+                    x[keep] for x in (active, d, local, cell, u, motion, dt, k1, trial, d1)
+                )
+            g1 = cell_gradient(cell, trial)
+            norm1 = np.linalg.norm(g1, axis=1)
+            u1 = np.where(norm1[:, None] > 0, g1 / np.where(norm1 > 0, norm1, 1.0)[:, None], u)
+            step = 0.5 * dt[:, None] * (k1 + u1 * d1[:, None])
+            p[active] = np.asarray(interpolator._reproject_points(local + step))
+            t[active] -= dt
+            length = np.linalg.norm(step, axis=1)
+            previous[active] = np.where(
+                length[:, None] > 0, step / np.where(length > 0, length, 1.0)[:, None], motion
+            )
+        return p
 
     def apply_to_vectors(
         self, vector: np.ndarray, scale_parameter: float = 1.0, *, restored_through=()

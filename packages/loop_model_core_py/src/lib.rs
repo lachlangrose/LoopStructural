@@ -183,7 +183,7 @@ fn parse_grid_with(ctx: &str, v: &Bound<'_, PyAny>, with_values: bool) -> PyResu
     Ok(GridField {
         grid: StructuredGrid3D::new(origin, nsteps, step_vector),
         frame,
-        values,
+        data: values.into(),
     })
 }
 

@@ -1194,11 +1194,11 @@ impl ModelSnapshot {
                 }
             }
             .filter(|f| same_grid(f, g, &job.frame));
-            let finite = previous.filter(|f| f.values.iter().all(|v| v.is_finite()));
+            let finite = previous.filter(|f| f.data.as_f64().iter().all(|v| v.is_finite()));
             let warm = job.warm_start && finite.is_some();
             if let (true, Some(f)) = (warm, finite) {
                 method
-                    .set_start(&f.values)
+                    .set_start(&f.data.as_f64())
                     .map_err(|e| solve_err(e.to_string()))?;
             }
             let rep = method.solve().map_err(|e| solve_err(e.to_string()))?;
@@ -1218,14 +1218,15 @@ impl ModelSnapshot {
                     "The native solver did not converge: {} iterations, residual {}.",
                     rep.iterations, rep.residual
                 ));
-                if let Some(f) = previous.filter(|f| f.values.iter().any(|v| v.is_finite())) {
-                    values = f.values.clone();
+                if let Some(f) = previous.filter(|f| f.data.as_f64().iter().any(|v| v.is_finite()))
+                {
+                    values = f.data.to_f64();
                 }
             }
             let grid_field = GridField {
                 grid: *g,
                 frame: job.frame,
-                values: values.clone(),
+                data: values.clone().into(),
             };
             match job.target {
                 Target::Feature(i) => {
@@ -1241,7 +1242,7 @@ impl ModelSnapshot {
                             // A region of the feature itself reads the new field.
                             if let Region::Unconformity { field, .. } = &mut r
                                 && let SupportField::Grid(own) = field.as_ref()
-                                && own.values.is_empty()
+                                && own.data.is_empty()
                             {
                                 *field = Arc::new(SupportField::Grid(grid_field.clone()));
                             }

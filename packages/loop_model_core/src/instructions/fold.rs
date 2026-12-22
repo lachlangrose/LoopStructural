@@ -1584,7 +1584,7 @@ mod tests {
                 field: SupportField::Grid(GridField {
                     grid: StructuredGrid3D::new([-5.0; 3], [N; 3], [1.0; 3]),
                     frame: None,
-                    values,
+                    data: values.into(),
                 }),
                 order: vec![],
                 regions: vec![],

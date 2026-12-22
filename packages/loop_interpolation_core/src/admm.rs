@@ -14,7 +14,7 @@
 use crate::PAR_MIN_LEN;
 use crate::cg::{dot_s, is_single, jacobi_inverse, weighted_dot};
 use crate::error::{BoundKind, CoreError, ViolatedConstraint};
-use crate::interpolator::FiniteDifferenceInterpolator;
+use crate::interpolator::{FiniteDifferenceInterpolator, PointBoundStencil};
 use crate::memory::MemTracker;
 use crate::par::*;
 use crate::scalar::Scalar;
@@ -65,6 +65,7 @@ pub(crate) struct AdmmState<S: Scalar> {
     p: Vec<S>,
     ap: Vec<S>,
     inv_diag: Vec<S>,
+    point_stencil: PointBoundStencil,
     z: Vec<f64>,
     u: Vec<f64>,
     lower: Vec<f64>,
@@ -98,6 +99,7 @@ pub(crate) struct AdmmState<S: Scalar> {
     max_violation: f64,
     best_primal: f64,
     stall: usize,
+    checked_conflicts: bool,
     done: Option<bool>,
     /// True for single precision: NaN and stagnation tests are on.
     single: bool,
@@ -110,11 +112,12 @@ fn apply<S: Scalar>(
     interp: &FiniteDifferenceInterpolator,
     scratch: &mut [S],
     rho: f64,
+    point_stencil: &PointBoundStencil,
     v: &[S],
     out: &mut [S],
 ) {
     interp.apply_normal_operator_into(v, scratch, out);
-    interp.accumulate_inequality_normal(v, rho, out);
+    interp.accumulate_inequality_normal_with_stencil(v, rho, out, point_stencil);
 }
 
 /// How far `q` is outside `[lower, upper]`.
@@ -151,6 +154,7 @@ impl<S: Scalar> AdmmState<S> {
             p,
             ap,
             inv_diag,
+            point_stencil: PointBoundStencil::default(),
             z,
             u,
             lower,
@@ -178,6 +182,7 @@ impl<S: Scalar> AdmmState<S> {
             max_violation: 0.0,
             best_primal: f64::INFINITY,
             stall: 0,
+            checked_conflicts: false,
             done: None,
             single: is_single::<S>(),
             warm: false,
@@ -192,6 +197,8 @@ impl<S: Scalar> AdmmState<S> {
         self.p = Vec::new();
         self.ap = Vec::new();
         self.inv_diag = Vec::new();
+        tracker.release(self.point_stencil.bytes());
+        self.point_stencil = PointBoundStencil::default();
         tracker.release((count as u64).saturating_mul(item));
     }
 
@@ -220,7 +227,14 @@ impl<S: Scalar> AdmmState<S> {
         interp.accumulate_inequality_transpose(&zu, self.rho, &mut self.r);
         // The inner tolerance is relative to the norm of the ADMM right-hand side.
         self.rhs_norm = dot_s(&self.r, &self.r).sqrt().max(1e-300);
-        apply(interp, scratch, self.rho, &self.x, &mut self.ap);
+        apply(
+            interp,
+            scratch,
+            self.rho,
+            &self.point_stencil,
+            &self.x,
+            &mut self.ap,
+        );
         self.r
             .par_iter_mut()
             .zip(self.ap.par_iter())
@@ -357,7 +371,14 @@ impl<S: Scalar> AdmmState<S> {
         if self.phase == Phase::Pre {
             interp.apply_normal_operator_into(&self.p, scratch, &mut self.ap);
         } else {
-            apply(interp, scratch, self.rho, &self.p, &mut self.ap);
+            apply(
+                interp,
+                scratch,
+                self.rho,
+                &self.point_stencil,
+                &self.p,
+                &mut self.ap,
+            );
         }
         let p_ap = dot_s(&self.p, &self.ap);
         if p_ap.abs() < 1e-300 || (self.single && !p_ap.is_finite()) {
@@ -446,17 +467,19 @@ impl<S: Scalar> AdmmState<S> {
             return Ok(true);
         }
 
-        // Stall test: the primal residual must fall by 1 percent in 20 outer iterations.
+        // A stalled residual can also occur on feasible problems.
         if primal_norm < self.best_primal * 0.99 {
             self.best_primal = primal_norm;
             self.stall = 0;
         } else {
             self.stall += 1;
         }
-        if self.stall >= STALL_OUTER && max_violation > limit {
-            return Err(CoreError::Infeasible {
-                worst: self.worst_violations(&qx),
-            });
+        if !self.checked_conflicts && self.stall >= STALL_OUTER && max_violation > limit {
+            self.checked_conflicts = true;
+            let worst = self.worst_violations(&qx);
+            if worst.iter().any(|row| interp.has_conflicting_bound(row)) {
+                return Err(CoreError::Infeasible { worst });
+            }
         }
         Ok(false)
     }
@@ -526,6 +549,9 @@ impl<S: Scalar> AdmmState<S> {
             if self.end_pre(tracker, interp)? {
                 self.done = Some(true);
                 return Ok(AdmmOutcome::Done(true));
+            }
+            if !self.single {
+                self.point_stencil = interp.point_bound_stencil(tracker, self.rho);
             }
             self.phase = Phase::Begin;
             return Ok(AdmmOutcome::Running {

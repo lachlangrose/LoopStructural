@@ -178,7 +178,7 @@ fn grid_field(f: impl Fn(f64, f64, f64) -> f64) -> GridField {
     GridField {
         grid: StructuredGrid3D::new([-5.0; 3], [N; 3], [1.0; 3]),
         frame: None,
-        values,
+        data: values.into(),
     }
 }
 

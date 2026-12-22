@@ -5,6 +5,7 @@ pub mod error;
 pub mod evaluate;
 pub mod factory;
 pub mod grid;
+pub mod grid_field;
 pub mod interpolator;
 pub mod mesh;
 pub mod observation;
@@ -15,6 +16,7 @@ pub mod transform;
 
 pub use error::{BoundKind, CoreError, ViolatedConstraint};
 pub use grid::StructuredGrid3D;
+pub use grid_field::{FieldData, GridField};
 pub use mesh::{
     BARY_TOL, ElementQuality, ElementSearch, FaceQuadrature, Faces, Located, Location, MeshError,
     MeshOverrides, NO_ELEMENT, NO_NEIGHBOUR, Obb, Order, Orientation, QualityReport, TetgenSource,
