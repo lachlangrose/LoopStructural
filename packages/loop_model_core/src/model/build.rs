@@ -470,7 +470,7 @@ fn prepare_intrusion(
     let nodal = GridField {
         grid: *g,
         frame: job.frame,
-        values: node_shape.clone(),
+        data: node_shape.clone().into(),
     };
     let shape_at = |p: [f64; 3]| {
         let s = nodal.value(p);

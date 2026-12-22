@@ -9,6 +9,7 @@ and the floor of the sill.
 """
 
 import numpy as np
+import pandas as pd
 import pyvista as pv
 from loop_model_core import Model, RecipeBuilder
 
@@ -25,7 +26,7 @@ data = data.copy()
 # ~~~~~~~~
 # The data set has three kinds of rows:
 #
-# - ``stratigraphy``: the value and the normal of the host layers.
+# - ``stratigraphy``: the value and the gradient of the host layers.
 # - ``tabular_intrusion``: the observations of the sill. The column
 #   ``intrusion_contact_type`` is ``roof`` or ``floor``.
 # - ``tabular_intrusion_frame``: the rows that the v1 intrusion frame needs.
@@ -38,6 +39,8 @@ data = data.copy()
 host_rows = data[data["feature_name"] == "stratigraphy"].drop(
     columns=["intrusion_contact_type", "intrusion_anisotropy", "intrusion_side"]
 )
+# ``import_orientations`` changes ``gx gy gz`` to the columns ``vx vy vz vector_type``.
+host_rows = pd.DataFrame(RecipeBuilder.import_orientations(host_rows))
 sill_rows = data[data["feature_name"] == "tabular_intrusion"].copy()
 sill_rows["kind"] = "contact"
 sill_rows["val"] = 0.0

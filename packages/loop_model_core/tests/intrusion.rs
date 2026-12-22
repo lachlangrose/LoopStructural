@@ -179,7 +179,7 @@ fn recipe(rows: Vec<Value>) -> String {
     let mut table = host_rows();
     table.extend(rows);
     root["model"]["data_source"] = json!({"kind": "inline", "dataframe": {
-        "columns": ["unit", "kind", "X", "Y", "Z", "val", "nx", "ny", "nz"],
+        "columns": ["unit", "kind", "X", "Y", "Z", "val", "vx", "vy", "vz"],
         "data": table,
     }});
     root.to_string()

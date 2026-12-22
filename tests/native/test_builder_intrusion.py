@@ -72,7 +72,7 @@ def _host_rows() -> dict[str, list[float | None]]:
     A row has the value and the normal, so the builder makes one value row and
     one orientation row of it.
     """
-    rows: dict[str, list[float | None]] = {k: [] for k in ("X", "Y", "Z", "val", "nx", "ny", "nz")}
+    rows: dict[str, list[float | None]] = {k: [] for k in ("X", "Y", "Z", "val", "vx", "vy", "vz")}
     for x in (100.0, 500.0, 900.0):
         for y in (100.0, 500.0, 900.0):
             for z in (200.0, 500.0, 800.0):
@@ -164,7 +164,7 @@ def _intrusion_builder(**arguments: Any) -> lm.RecipeBuilder:
 def _hand_recipe() -> dict[str, Any]:
     """Write the version 3 recipe of the sill as a mapping, with no builder."""
     host = _host_rows()
-    columns = ["unit", "kind", "X", "Y", "Z", "val", "nx", "ny", "nz"]
+    columns = ["unit", "kind", "X", "Y", "Z", "val", "vx", "vy", "vz"]
     rows: list[list[Any]] = []
     for i in range(len(host["X"])):
         x, y, z = host["X"][i], host["Y"][i], host["Z"][i]

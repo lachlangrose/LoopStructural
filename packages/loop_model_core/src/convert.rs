@@ -774,7 +774,7 @@ fn convert_table(
 /// The `data_source` key of a feature.
 fn feature_source_mut(feature: &mut Feature) -> Option<&mut Option<DataSource>> {
     Some(match feature {
-        Feature::DomainFault(_) => return None,
+        Feature::DomainFault(_) | Feature::Intrusion(_) => return None,
         Feature::Foliation(e) => &mut e.data_source,
         Feature::Fault(e) => &mut e.data_source,
         Feature::FoldFrame(e) => &mut e.data_source,

@@ -39,7 +39,7 @@ fn default_rows() -> Vec<Row> {
 
 /// The inline table of the rows. `extra` is an additional column that has the same text in each row.
 fn table(rows: &[Row], extra: Option<&str>) -> Value {
-    let mut columns = vec!["unit", "kind", "X", "Y", "Z", "nx", "ny", "nz"];
+    let mut columns = vec!["unit", "kind", "X", "Y", "Z", "vx", "vy", "vz"];
     if let Some(name) = extra {
         columns.push(name);
     }

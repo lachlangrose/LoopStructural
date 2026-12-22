@@ -208,7 +208,7 @@ fn fault_entry(name: &str, plane: f64) -> String {
             "nelements": 1000,
         },
         "data_source": {"kind": "inline", "dataframe": {
-            "columns": ["X", "Y", "Z", "val", "nx", "ny", "nz", "coord"],
+            "columns": ["X", "Y", "Z", "val", "vx", "vy", "vz", "coord"],
             "data": rows,
         }},
     })
@@ -354,7 +354,7 @@ fn recipe(options: &Options) -> String {
     let mut table = host_rows(options.younger.first().map(|(_, plane)| *plane));
     table.extend(options.rows.iter().cloned());
     root["model"]["data_source"] = json!({"kind": "inline", "dataframe": {
-        "columns": ["unit", "kind", "X", "Y", "Z", "val", "nx", "ny", "nz"],
+        "columns": ["unit", "kind", "X", "Y", "Z", "val", "vx", "vy", "vz"],
         "data": table,
     }});
     root.to_string()

@@ -141,7 +141,7 @@ fn recipe(features: &[String], history: Vec<Value>, rows: Vec<Value>) -> String 
     root["model"]["bounding_box"]["nsteps"] = json!([40, 40, 40]);
     root["model"]["history"] = Value::Array(history);
     root["model"]["data_source"] = json!({"kind": "inline", "dataframe": {
-        "columns": ["unit", "kind", "X", "Y", "Z", "val", "nx", "ny", "nz"],
+        "columns": ["unit", "kind", "X", "Y", "Z", "val", "vx", "vy", "vz"],
         "data": rows,
     }});
     root.to_string()
@@ -319,7 +319,7 @@ fn fault_entry(name: &str, plane: f64) -> String {
             "nelements": 1000,
         },
         "data_source": {"kind": "inline", "dataframe": {
-            "columns": ["X", "Y", "Z", "val", "nx", "ny", "nz", "coord"],
+            "columns": ["X", "Y", "Z", "val", "vx", "vy", "vz", "coord"],
             "data": rows,
         }},
     })
