@@ -172,6 +172,7 @@ fn job(target: Target, name: &str, grid: StructuredGrid3D, n: usize) -> Job {
         }),
         mesh: None,
         data_restored: false,
+        intrusion: None,
     }
 }
 

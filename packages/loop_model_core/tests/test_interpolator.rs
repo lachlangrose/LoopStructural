@@ -384,6 +384,7 @@ fn test_method_builds_an_flat_layers_with_no_model_change() {
         }),
         mesh: None,
         data_restored: false,
+        intrusion: None,
     };
     let model = ModelSnapshot {
         chain: FaultChain {

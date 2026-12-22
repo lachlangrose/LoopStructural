@@ -55,6 +55,9 @@ pub struct Group {
     pub boundaries: Vec<f64>,
     /// The domain path of the group: empty for a group outside all domains.
     pub path: Vec<DomainSide>,
+    /// True when the top boundary is closed: a value at or above it gives no unit of this
+    /// group, and the next older group gives the unit. The group of an intrusion is closed.
+    pub top_closed: bool,
 }
 
 /// Below this count of points the batch functions do not use the thread pool.

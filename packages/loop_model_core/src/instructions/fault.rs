@@ -972,6 +972,7 @@ pub(crate) fn fault_instructions(
             feature: None,
             mesh,
             data_restored: false,
+            intrusion: None,
         });
     }
     let Ok(jobs) = <[Job; 3]>::try_from(jobs) else {

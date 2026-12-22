@@ -7,13 +7,13 @@ use crate::data::{DataTarget, RawColumn, RawTable};
 use crate::error::ModelError;
 use crate::recipe::{
     Colour, CutEntry, DataSource, FaultEntry, Feature, FoldBlock, FoldSettings,
-    FoldedFoliationSettings, FoliationEntry, InterpolatorType, Keep, ModelSection, Recipe,
-    UnconformityEntry, UnconformityType,
+    FoldedFoliationSettings, FoliationEntry, InterpolatorType, IntrusionShape, Keep, ModelSection,
+    Recipe, UnconformityEntry, UnconformityType,
 };
 
 use super::{
-    ContactType, GroupBlock, GroupMode, HistoryEvent, HistoryRecipe, ObservationFilter,
-    UnconformityEvent, UnitDataKind, UnitEvent,
+    ContactType, GroupBlock, GroupMode, HistoryEvent, HistoryRecipe, IntrusionEvent,
+    ObservationFilter, UnconformityEvent, UnitDataKind, UnitEvent,
 };
 use crate::observations::{MethodClass, RowColumns, RowRules, kind_name, parse_kind};
 
@@ -35,6 +35,26 @@ pub struct History {
     pub positions: BTreeMap<String, usize>,
     /// The domain path of each domain fault event, by the name of its domain fault.
     pub domains: BTreeMap<String, Vec<DomainSide>>,
+    /// The groups of the intrusions that have a feature, oldest first.
+    pub intrusions: Vec<HistoryIntrusion>,
+}
+
+/// The group of an intrusion: one unit that the field of the intrusion gives below 0.
+#[derive(Debug, Clone, PartialEq)]
+pub struct HistoryIntrusion {
+    /// The name of the intrusion event. It is also the name of the group.
+    pub name: String,
+    /// The name of the intrusion feature.
+    pub function: String,
+    /// The unit id.
+    pub id: i64,
+    /// The colour of the unit.
+    pub colour: Option<Colour>,
+    /// The domain path of the intrusion event.
+    pub path: Vec<DomainSide>,
+    /// The number of groups of units that start before the event. The group of the intrusion
+    /// follows them in the group order.
+    pub at: usize,
 }
 
 /// One step of a domain path: a domain fault and the side of its list.
@@ -154,6 +174,7 @@ fn explicit_id(event: &HistoryEvent) -> Option<i64> {
     match event {
         HistoryEvent::Basement(b) => b.id,
         HistoryEvent::Unit(u) => u.id,
+        HistoryEvent::Intrusion(i) if i.feature.is_some() => i.id,
         _ => None,
     }
 }
@@ -211,7 +232,12 @@ fn assign_ids(history: &[HistoryEvent], kept: Option<i64>) -> Result<(Vec<i64>, 
         free
     };
     for (i, event) in history.iter().enumerate() {
-        let is_unit = matches!(event, HistoryEvent::Basement(_) | HistoryEvent::Unit(_));
+        // An intrusion with a feature is a unit. A placeholder is not.
+        let is_unit = match event {
+            HistoryEvent::Basement(_) | HistoryEvent::Unit(_) => true,
+            HistoryEvent::Intrusion(i) => i.feature.is_some(),
+            _ => false,
+        };
         if is_unit && explicit_id(event).is_none() {
             ids[i] = next_id(&mut top, i)?;
         }
@@ -241,6 +267,11 @@ pub(crate) fn write_ids(source: &mut HistoryRecipe, history: &History) {
                 let name = b.name.as_deref().unwrap_or(BASEMENT_NAME);
                 if let Some(&id) = units.get(name) {
                     b.id = Some(id);
+                }
+            }
+            HistoryEvent::Intrusion(n) if n.feature.is_some() => {
+                if let Some(i) = history.intrusions.iter().find(|i| i.name == n.name) {
+                    n.id = Some(i.id);
                 }
             }
             _ => {}
@@ -781,6 +812,123 @@ fn split_groups(
     Ok(groups)
 }
 
+/// Check that the method of an intrusion is FDI. `None` is FDI. Every other method gives the
+/// error of the settings check for a method that is not supported.
+fn check_intrusion_method(
+    feature: &str,
+    method: Option<InterpolatorType>,
+) -> Result<(), ModelError> {
+    let name = match method {
+        None | Some(InterpolatorType::FDI) => return Ok(()),
+        Some(InterpolatorType::PLI) => "PLI",
+        Some(InterpolatorType::P1) => "P1",
+        Some(InterpolatorType::P2) => "P2",
+        Some(InterpolatorType::P2Fold) => "P2Fold",
+        Some(InterpolatorType::DFI) => "DFI",
+        Some(InterpolatorType::FdiCn) => "FDI_CN",
+        Some(InterpolatorType::P1Cn) => "P1_CN",
+    };
+    Err(ModelError::Instructions {
+        feature: feature.to_string(),
+        reason: format!("the method {name} is not supported"),
+    })
+}
+
+/// Check the intrusion events that name a feature (plan D2). An event with no feature is a
+/// placeholder and has no check.
+fn check_intrusions(
+    history: &[HistoryEvent],
+    declared: &[Feature],
+    planned: &[Planned<'_>],
+) -> Result<(), ModelError> {
+    for (i, event) in history.iter().enumerate() {
+        let HistoryEvent::Intrusion(e) = event else {
+            continue;
+        };
+        let Some(feature_name) = e.feature.as_deref() else {
+            continue;
+        };
+        let Some(Feature::Intrusion(f)) = declared
+            .iter()
+            .find(|d| d.name() == feature_name && matches!(d, Feature::Intrusion(_)))
+        else {
+            let reason = format!(
+                "the intrusion event '{}' names the feature '{feature_name}', which is not a declared intrusion",
+                e.name
+            );
+            return Err(history_error(i, reason));
+        };
+        let in_group = planned
+            .iter()
+            .find(|g| g.function == f.host)
+            .is_some_and(|g| g.units.iter().all(|u| u.0 < i));
+        let is_fault = history
+            .iter()
+            .take(i)
+            .any(|h| matches!(h, HistoryEvent::Fault(x) if x.feature == f.host));
+        if !in_group && !is_fault {
+            let reason = format!(
+                "the intrusion '{}' has the host '{}', which is not a group function or a fault that is older than the event",
+                e.name, f.host
+            );
+            return Err(history_error(i, reason));
+        }
+        let feature_error = |reason: String| ModelError::Instructions {
+            feature: f.name.clone(),
+            reason,
+        };
+        let norm = f.direction.iter().map(|v| v * v).sum::<f64>().sqrt();
+        if !f.direction.iter().all(|v| v.is_finite()) || norm <= 1e-12 {
+            return Err(feature_error(format!(
+                "the direction {:?} must be finite and its norm must be above 1e-12",
+                f.direction
+            )));
+        }
+        let (centre, sizes, key) = match &f.shape {
+            IntrusionShape::Tabular {
+                centre,
+                length,
+                width,
+                thickness,
+            } => (
+                centre,
+                vec![*length, *width, *thickness],
+                "length, width and thickness",
+            ),
+            IntrusionShape::Ellipsoid { centre, radii } => (centre, radii.to_vec(), "radii"),
+        };
+        if sizes.iter().any(|v| !v.is_finite() || *v <= 0.0) {
+            return Err(feature_error(format!(
+                "the shape values {key} are {sizes:?}; each must be finite and above 0"
+            )));
+        }
+        if !centre.iter().all(|v| v.is_finite()) {
+            return Err(feature_error(format!(
+                "the shape centre {centre:?} must be finite"
+            )));
+        }
+        check_intrusion_method(
+            &f.name,
+            f.settings.as_ref().and_then(|s| s.interpolatortype),
+        )?;
+        if let Some(s) = f.screening
+            && !(s.is_finite() && s >= 0.0)
+        {
+            return Err(feature_error(format!(
+                "the screening {s} must be finite and not below 0"
+            )));
+        }
+        if let Some(a) = &f.anisotropy
+            && a.iter().any(|v| !v.is_finite() || *v < 0.0)
+        {
+            return Err(feature_error(format!(
+                "the anisotropy {a:?} must be finite and not below 0 in each value"
+            )));
+        }
+    }
+    Ok(())
+}
+
 /// A group after step 3.
 struct Planned<'a> {
     /// The name of the group.
@@ -818,6 +966,7 @@ fn data_source_of(feature: &Feature) -> Option<&DataSource> {
         Feature::FoldFrame(e) => e.data_source.as_ref(),
         Feature::FoldedFoliation(e) => e.data_source.as_ref(),
         Feature::FoldedFoldFrame(e) => e.data_source.as_ref(),
+        Feature::Intrusion(_) => None,
     }
 }
 
@@ -1603,6 +1752,15 @@ fn explicit_cuts(declared: &[Feature], name: &str) -> Vec<CutEntry> {
         .collect()
 }
 
+/// The cut of an older item by the intrusion feature: it keeps the part outside the intrusion.
+fn intrusion_cut(feature: &str) -> CutEntry {
+    CutEntry {
+        feature: feature.to_string(),
+        keep: Keep::Above,
+        value: 0.0,
+    }
+}
+
 /// Steps 7 and 8: the relations that the history gives (plan D4).
 fn derive_relations(
     source: &HistoryRecipe,
@@ -1629,6 +1787,15 @@ fn derive_relations(
         })
         .collect();
     let fault_names: BTreeSet<&str> = fault_events.iter().map(|f| f.1).collect();
+    // The intrusion events that have a feature: the position, the event and the feature name.
+    let intrusion_events: Vec<(usize, &IntrusionEvent, &str)> = history
+        .iter()
+        .enumerate()
+        .filter_map(|(i, e)| match e {
+            HistoryEvent::Intrusion(n) => n.feature.as_deref().map(|f| (i, n, f)),
+            _ => None,
+        })
+        .collect();
     let paths = domain_paths(history);
     check_names(history, groups, &fault_names, &paths)?;
     check_levels(history, &entries, &level_of, &paths)?;
@@ -1685,6 +1852,12 @@ fn derive_relations(
             let top = builder.top(b);
             builder.cut(&group.function, &mut cuts, (b, top), Keep::Above);
         }
+        // An intrusion that is younger than the group erodes it (plan D7).
+        for &(pos, _, feature) in &intrusion_events {
+            if pos > last && acts_on_path(&paths[pos], &group.path) {
+                cuts.push(intrusion_cut(feature));
+            }
+        }
         cuts.extend(domain_crop_entries(
             &group.path,
             &explicit_cuts(declared, &group.function),
@@ -1702,11 +1875,59 @@ fn derive_relations(
                 builder.cut(name, &mut cuts, (a, 0), Keep::Below);
             }
         }
+        // A younger intrusion cuts the faults that it truncates: each older fault, or the
+        // faults of its `truncates` list.
+        for &(at, event, feature) in &intrusion_events {
+            let truncated = match &event.truncates {
+                Some(list) => list.iter().any(|f| f == name),
+                None => true,
+            };
+            if truncated && at > pos && acts_on_path(&paths[at], &paths[pos]) {
+                cuts.push(intrusion_cut(feature));
+            }
+        }
         cuts.extend(domain_crop_entries(
             &paths[pos],
             &explicit_cuts(declared, name),
         ));
         lists.insert(name.to_string(), (Vec::new(), cuts));
+    }
+    // An intrusion gets the faults list of a feature at its place, and the crops of its path.
+    for &(pos, event, feature) in &intrusion_events {
+        let acting: Vec<(&str, usize)> = fault_events
+            .iter()
+            .filter(|(i, _, acts_on)| match acts_on {
+                Some(list) => list.contains(&event.name),
+                None => *i > pos && acts_on_path(&paths[*i], &paths[pos]),
+            })
+            .map(|&(i, name, _)| (name, i))
+            .collect();
+        let faults = restore_order(&acting, &before)?;
+        let mut cuts: Vec<CutEntry> = Vec::new();
+        // A younger erode cuts the intrusion, as it cuts a group: a `truncates` list names
+        // faults only, and it does not limit this cut.
+        for contact in contacts
+            .iter()
+            .filter(|c| c.kind == ContactType::Erode && c.pos > pos)
+        {
+            if let (true, Some(a)) = (
+                acts_on_path(&paths[contact.pos], &paths[pos]),
+                contact.above,
+            ) {
+                builder.cut(feature, &mut cuts, (a, 0), Keep::Below);
+            }
+        }
+        // A younger intrusion cuts the intrusion, as it cuts a group.
+        for &(at, _, other) in &intrusion_events {
+            if at > pos && acts_on_path(&paths[at], &paths[pos]) {
+                cuts.push(intrusion_cut(other));
+            }
+        }
+        cuts.extend(domain_crop_entries(
+            &paths[pos],
+            &explicit_cuts(declared, feature),
+        ));
+        lists.insert(feature.to_string(), (faults, cuts));
     }
     // A domain fault is displaced by the younger faults on a prefix path, and truncated by the
     // younger erodes on a prefix path.
@@ -1967,7 +2188,7 @@ fn event_name(history: &[HistoryEvent], index: usize) -> &str {
 
 /// Write the derived `faults` and `cut_by` lists into a feature.
 ///
-/// A fault gets its `cut_by` list only. A domain fault keeps its own `faults` list. A feature of another kind is not changed.
+/// A fault gets its `cut_by` list only. A domain fault or an intrusion keeps its own `faults` list. A feature of another kind is not changed.
 fn set_relations(feature: &mut Feature, faults: Vec<String>, cuts: Vec<CutEntry>) {
     let faults = (!faults.is_empty()).then_some(faults);
     let cuts = (!cuts.is_empty()).then_some(cuts);
@@ -1981,6 +2202,12 @@ fn set_relations(feature: &mut Feature, faults: Vec<String>, cuts: Vec<CutEntry>
             e.cut_by = cuts;
         }
         Feature::Fault(e) => e.cut_by = cuts,
+        Feature::Intrusion(e) => {
+            if e.faults.is_none() {
+                e.faults = faults;
+            }
+            e.cut_by = cuts;
+        }
         Feature::DomainFault(e) => {
             if e.faults.is_none() {
                 e.faults = faults;
@@ -2018,6 +2245,7 @@ pub(crate) fn resolve_history_keeping(
     let paths = domain_paths(&source.model.history);
     let raw = split_groups(&source.model.history, declared, &paths)?;
     let planned = plan_groups(&source.model.history, declared, raw)?;
+    check_intrusions(&source.model.history, declared, &planned)?;
     let basement_name = events.basement.as_ref().map(|b| b.name.as_str());
     let counts = count_observations(tables, &planned, basement_name);
     let groups: Vec<HistoryGroup> = planned
@@ -2061,6 +2289,23 @@ pub(crate) fn resolve_history_keeping(
             _ => None,
         })
         .collect();
+    let intrusions: Vec<HistoryIntrusion> = source
+        .model
+        .history
+        .iter()
+        .enumerate()
+        .filter_map(|(i, e)| match e {
+            HistoryEvent::Intrusion(n) => n.feature.as_ref().map(|function| HistoryIntrusion {
+                name: n.name.clone(),
+                function: function.clone(),
+                id: events.ids[i],
+                colour: n.colour.clone(),
+                path: paths[i].clone(),
+                at: spans.iter().filter(|s| s.0 < i).count(),
+            }),
+            _ => None,
+        })
+        .collect();
     let recipe = Recipe {
         model: ModelSection {
             bounding_box: source.model.bounding_box.clone(),
@@ -2089,6 +2334,7 @@ pub(crate) fn resolve_history_keeping(
             levels: relations.levels,
             positions: events.positions,
             domains,
+            intrusions,
         },
         slots: relations.slots,
     })

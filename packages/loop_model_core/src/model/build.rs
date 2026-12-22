@@ -1,6 +1,9 @@
 //! Native build of model features: the job types and the build entry point.
 
 use crate::fault::{Fault, GridField, Profile, Region};
+use crate::intrusion::{
+    CentreFrame, centre_frame, coords, node_frame, shape_gradient, shape_value,
+};
 use crate::mesh::field::{FieldEval, SupportField, TetraField};
 use crate::model::constraints::{
     GradientCache, fold_constraints, orthogonal_rows_cached, splay_constraint,
@@ -9,6 +12,7 @@ use crate::model::fold::FoldSpec;
 use crate::model::mesh_extra::MeshExtra;
 use crate::model::restore_data::restore_data;
 use crate::model::{Feature, ModelSnapshot};
+use crate::recipe::IntrusionShape;
 use loop_common_core::error::CoreError;
 use loop_common_core::evaluate::VectorEvaluator;
 use loop_common_core::factory::{MethodFactory, SupportSpec};
@@ -160,6 +164,22 @@ pub struct Job {
     pub mesh: Option<MeshJob>,
     /// True: `data` is already restored (fold jobs).
     pub data_restored: bool,
+    /// Some: the job builds an intrusion (a grid job).
+    pub intrusion: Option<IntrusionJob>,
+}
+
+/// The data of an intrusion job (plan D6). The job is a grid job. The build shifts the rows by
+/// the shape value before the solve and adds the shape value to the node values after it.
+#[derive(Debug, Clone)]
+pub struct IntrusionJob {
+    /// Model feature index of the host.
+    pub host: usize,
+    /// The world direction of frame coordinate 1 before it is made orthogonal.
+    pub direction: [f64; 3],
+    /// The shape of the intrusion.
+    pub shape: IntrusionShape,
+    /// The weights of the directional regularisation along frame coordinates 0, 1 and 2.
+    pub anisotropy: [f64; 3],
 }
 
 /// A job on a tetrahedral mesh. `Job.frame` holds the local frame of the mesh.
@@ -278,6 +298,8 @@ pub struct BuildReport {
     pub data: Data,
     /// The node values that the snapshot holds for this target.
     pub values: Vec<f64>,
+    /// An intrusion job: the largest `|f|` of the stored field at the contact rows.
+    pub contact_misfit: Option<f64>,
 }
 
 /// An error of a build. The snapshot does not change.
@@ -369,6 +391,146 @@ impl VectorEvaluator for NodeDirections {
         }
         out
     }
+}
+
+/// The result of the preparation of an intrusion job.
+struct PreparedIntrusion {
+    /// The shape value at each node, to add after the solve.
+    node_shape: Vec<f64>,
+    /// The directional regularisation of the frame: 3 entries (local frame, weight).
+    directional: Vec<(Vec<f64>, f64)>,
+    /// The nodes that took the frame of the nearest good node.
+    filled: usize,
+}
+
+/// The centre of a shape.
+fn shape_centre(shape: &IntrusionShape) -> [f64; 3] {
+    match *shape {
+        IntrusionShape::Tabular { centre, .. } | IntrusionShape::Ellipsoid { centre, .. } => centre,
+    }
+}
+
+/// Shift the rows of `data` by the shape value, and find what the solve and the end of the
+/// build need (plan D6). The host field is read in the frame of the grid of the job, at the
+/// world position of each point. The host is evaluated with no restore: the node and the row
+/// are already in the restored position, as the stored field is.
+fn prepare_intrusion(
+    work: &ModelSnapshot,
+    job: &Job,
+    intrusion: &IntrusionJob,
+    data: &mut Data,
+) -> Result<PreparedIntrusion, String> {
+    let host = match work.features.get(intrusion.host) {
+        Some(Some(f)) => f,
+        _ => return Err("the host of the intrusion is not built".to_string()),
+    };
+    let g = &job.grid;
+    let to_world = |q: [f64; 3]| job.frame.map_or(q, |f| f.to_world(q));
+    let vector_to_world = |v: [f64; 3]| job.frame.map_or(v, |f| f.vector_to_world(v));
+    let vector_to_local = |v: [f64; 3]| job.frame.map_or(v, |f| f.vector_to_local(v));
+    let host_value = |p: [f64; 3]| host.field.value_extended(p);
+
+    let nodes: Vec<[f64; 3]> = (0..g.n_nodes())
+        .map(|n| {
+            let (i, j, k) = g.node_ijk(n);
+            to_world([
+                g.origin[0] + i as f64 * g.step_vector[0],
+                g.origin[1] + j as f64 * g.step_vector[1],
+                g.origin[2] + k as f64 * g.step_vector[2],
+            ])
+        })
+        .collect();
+    let node_values: Vec<f64> = nodes.iter().map(|&p| host_value(p)).collect();
+    if node_values.iter().any(|v| !v.is_finite()) {
+        return Err("the host field has no value at a grid node of the intrusion".to_string());
+    }
+    let grads: Vec<[f64; 3]> = nodes.iter().map(|&p| host.field.gradient(p)).collect();
+    let frame = node_frame(&grads, &nodes, intrusion.direction)?;
+
+    let centre = shape_centre(&intrusion.shape);
+    let cf: CentreFrame = centre_frame(
+        host_value(centre),
+        host.field.gradient(centre),
+        centre,
+        intrusion.direction,
+    )?;
+    let shape = &intrusion.shape;
+    let shape_at = |p: [f64; 3]| shape_value(shape, coords(&cf, p, host_value(p)));
+
+    let node_shape: Vec<f64> = nodes
+        .iter()
+        .zip(&node_values)
+        .map(|(&p, &h)| shape_value(shape, coords(&cf, p, h)))
+        .collect();
+
+    // The stored field is the nodal shape plus the solved residual, and a grid interpolates
+    // the nodal shape. A row is shifted by this interpolation, so that the stored field has the
+    // row value at the row point. The exact shape value is the fallback for a point outside
+    // the grid.
+    let nodal = GridField {
+        grid: *g,
+        frame: job.frame,
+        data: node_shape.clone().into(),
+    };
+    let shape_at = |p: [f64; 3]| {
+        let s = nodal.value(p);
+        if s.is_finite() { s } else { shape_at(p) }
+    };
+
+    // The rows. The tables are in the local frame.
+    let step = 1e-3
+        * g.step_vector
+            .iter()
+            .fold(f64::INFINITY, |m, s| m.min(s.abs()));
+    let table = &mut data.value;
+    if table.cols >= 5 {
+        for r in table.values.chunks_exact_mut(table.cols) {
+            r[3] -= shape_at(to_world([r[0], r[1], r[2]]));
+        }
+    }
+    let table = &mut data.inequality;
+    if table.cols >= 5 {
+        for r in table.values.chunks_exact_mut(table.cols) {
+            let s = shape_at(to_world([r[0], r[1], r[2]]));
+            r[3] -= s;
+            r[4] -= s;
+        }
+    }
+    let table = &mut data.normal;
+    if table.cols >= 7 {
+        for r in table.values.chunks_exact_mut(table.cols) {
+            let p = to_world([r[0], r[1], r[2]]);
+            let grad = shape_gradient(shape, &cf, p, host_value, step);
+            let n = vector_to_world([r[3], r[4], r[5]]);
+            let (length, grad_length) = (norm3(n), norm3(grad));
+            // A normal row with no usable shape gradient keeps its vector.
+            if length > 0.0 && grad_length.is_finite() && grad_length > 0.0 {
+                let residual: [f64; 3] =
+                    std::array::from_fn(|k| grad_length * n[k] / length - grad[k]);
+                [r[3], r[4], r[5]] = vector_to_local(residual);
+            }
+        }
+    }
+
+    let local = |k: usize| -> Vec<f64> {
+        frame.e[k]
+            .iter()
+            .flat_map(|&e| vector_to_local(e))
+            .collect()
+    };
+    let directional = (0..3)
+        .map(|k| (local(k), intrusion.anisotropy[k]))
+        .collect();
+    Ok(PreparedIntrusion {
+        node_shape,
+        directional,
+        filled: frame.filled,
+    })
+}
+
+/// The length of a vector.
+fn norm3(v: [f64; 3]) -> f64 {
+    (v[0] * v[0] + v[1] * v[1] + v[2] * v[2]).sqrt()
 }
 
 /// The rows of a data table whose weight is the last of `min` columns, and their weights
@@ -526,6 +688,10 @@ fn dependencies(jobs: &[Job], j: usize) -> BTreeSet<usize> {
         Target::FaultMember { fault, .. } => Some(fault),
         _ => None,
     };
+    // An intrusion job reads the field of its host.
+    if let Some(i) = &job.intrusion {
+        wanted.push(Target::Feature(i.host));
+    }
     // A fold job reads the fields of its frame.
     if let Some(f) = job.mesh.as_ref().and_then(|m| m.fold.as_ref()) {
         for r in &f.geometry.frame {
@@ -900,6 +1066,7 @@ impl ModelSnapshot {
             excluded,
             data,
             values,
+            contact_misfit: None,
         })
     }
 
@@ -999,7 +1166,7 @@ impl ModelSnapshot {
                 continue;
             }
             let start = Instant::now();
-            let data = restore_data(
+            let mut data = restore_data(
                 &work.chain,
                 &job.frame,
                 &job.order,
@@ -1007,6 +1174,12 @@ impl ModelSnapshot {
                 &job.data,
                 threads,
             );
+            let intrusion = job
+                .intrusion
+                .as_ref()
+                .map(|i| prepare_intrusion(&work, job, i, &mut data))
+                .transpose()
+                .map_err(invalid)?;
             let g = &job.grid;
             let mut method = factory
                 .create(
@@ -1019,7 +1192,8 @@ impl ModelSnapshot {
                 .map_err(|e| solve_err(e.to_string()))?;
             let inp = &job.inputs;
             apply_settings(method.as_mut(), inp).map_err(|e| solve_err(e.to_string()))?;
-            for (d, w) in &inp.directional {
+            let own_directional = intrusion.as_ref().map_or(&[][..], |i| &i.directional[..]);
+            for (d, w) in inp.directional.iter().chain(own_directional) {
                 let directions = Arc::new(NodeDirections {
                     local: d.clone(),
                     frame: job.frame,
@@ -1213,6 +1387,17 @@ impl ModelSnapshot {
                 excluded.push(("equality".to_string(), fixed));
             }
             let mut values = method.values().to_vec();
+            if let Some(i) = &intrusion {
+                for (v, s) in values.iter_mut().zip(&i.node_shape) {
+                    *v += s;
+                }
+                if i.filled > 0 {
+                    warnings.push(format!(
+                        "intrusion {}: {} grid nodes have no usable host gradient and took the frame of the nearest good node",
+                        job.name, i.filled
+                    ));
+                }
+            }
             if !rep.converged {
                 warnings.push(format!(
                     "The native solver did not converge: {} iterations, residual {}.",
@@ -1228,6 +1413,16 @@ impl ModelSnapshot {
                 frame: job.frame,
                 data: values.clone().into(),
             };
+            let contact_misfit = intrusion.is_some().then(|| {
+                let at = |r: &[f64]| {
+                    let p = [r[0], r[1], r[2]];
+                    grid_field
+                        .value(job.frame.map_or(p, |f| f.to_world(p)))
+                        .abs()
+                };
+                let rows = data.value.values.chunks_exact(data.value.cols.max(1));
+                rows.map(at).filter(|v| v.is_finite()).fold(0.0, f64::max)
+            });
             match job.target {
                 Target::Feature(i) => {
                     let shell = job
@@ -1277,6 +1472,7 @@ impl ModelSnapshot {
                 excluded,
                 data,
                 values,
+                contact_misfit,
             });
         }
         Ok((work, reports))

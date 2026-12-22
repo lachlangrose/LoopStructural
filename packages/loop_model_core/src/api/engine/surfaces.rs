@@ -625,7 +625,8 @@ impl Model {
             let known = history
                 .groups
                 .iter()
-                .any(|g| g.units.iter().any(|u| u.name == *name));
+                .any(|g| g.units.iter().any(|u| u.name == *name))
+                || history.intrusions.iter().any(|i| i.name == *name);
             if !known {
                 return Err(ModelError::UnknownFeature { name: name.clone() });
             }
@@ -686,6 +687,37 @@ impl Model {
             if want.is_empty() {
                 continue;
             }
+            let field = self.grid_values(function, &target, &pts)?;
+            used.push(function.to_string());
+            self.emit(function, &target, (&grid, &pts), &field, want, &mut result);
+        }
+        // The surface of an intrusion is its boundary 0. The top and the base are one surface.
+        for intrusion in history
+            .intrusions
+            .iter()
+            .filter(|i| units.is_none_or(|list| list.contains(&i.name)))
+        {
+            let function = intrusion.function.as_str();
+            let target = match self.target(function, &blocked) {
+                Ok(target) => target,
+                Err(gate) => {
+                    result.skipped.push(Skipped {
+                        feature: function.to_string(),
+                        unit: Some(intrusion.name.clone()),
+                        value: None,
+                        reason: gate.reason(),
+                    });
+                    continue;
+                }
+            };
+            let want = vec![Wanted {
+                name: intrusion.name.clone(),
+                value: 0.0,
+                unit: Some((
+                    intrusion.name.clone(),
+                    colour_bytes(intrusion.colour.as_ref()),
+                )),
+            }];
             let field = self.grid_values(function, &target, &pts)?;
             used.push(function.to_string());
             self.emit(function, &target, (&grid, &pts), &field, want, &mut result);
@@ -803,6 +835,16 @@ impl Model {
                 groups.push(group.name.clone());
             }
         }
+        for i in &history.intrusions {
+            let unit = HistoryUnit {
+                name: i.name.clone(),
+                id: i.id,
+                colour: i.colour.clone(),
+                thickness: None,
+            };
+            entries.push(value_entry(&unit));
+            groups.push(i.name.clone());
+        }
         if let Some(basement) = &history.basement {
             entries.push(value_entry(basement));
             groups.push(String::new());
@@ -851,6 +893,7 @@ impl Model {
                 rotation,
             });
         let mut used: Vec<String> = history.groups.iter().map(|g| g.function.clone()).collect();
+        used.extend(history.intrusions.iter().map(|i| i.function.clone()));
         used.extend(request.features.iter().cloned());
         Ok(BlockModelResult {
             block_model: BlockModel {

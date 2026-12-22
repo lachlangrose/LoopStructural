@@ -10,13 +10,14 @@ use std::collections::HashMap;
 ///
 /// The feature of a group is the one that has the name of the group function. The boundaries
 /// of a group are `values[group]`, if it has the right length. Else they are the boundaries
-/// of the history.
+/// of the history. The groups of the intrusions follow their place in the history. Their top
+/// boundary is closed.
 pub(crate) fn snapshot_groups(
     history: &History,
     values: &BoundaryValues,
     indices: &HashMap<String, usize>,
 ) -> Vec<Group> {
-    history
+    let mut groups: Vec<Group> = history
         .groups
         .iter()
         .map(|g| {
@@ -30,9 +31,25 @@ pub(crate) fn snapshot_groups(
                 ids: g.units.iter().map(|u| u.id).collect(),
                 boundaries,
                 path: g.path.clone(),
+                top_closed: false,
             }
         })
-        .collect()
+        .collect();
+    for (n, i) in history.intrusions.iter().enumerate() {
+        let at = (i.at + n).min(groups.len());
+        groups.insert(
+            at,
+            Group {
+                name: i.name.clone(),
+                feature: indices.get(&i.function).copied(),
+                ids: vec![i.id],
+                boundaries: vec![f64::NEG_INFINITY, 0.0],
+                path: i.path.clone(),
+                top_closed: true,
+            },
+        );
+    }
+    groups
 }
 
 #[cfg(test)]
@@ -79,6 +96,7 @@ mod tests {
             levels: Vec::new(),
             positions: BTreeMap::new(),
             domains: BTreeMap::new(),
+            intrusions: Vec::new(),
         }
     }
 

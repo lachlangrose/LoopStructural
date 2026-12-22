@@ -11,7 +11,7 @@ use crate::data::{
 use crate::error::ModelError;
 use crate::history::resolve::{CutPlace, CutSlot, resolve_history};
 use crate::history::{History, HistoryEvent, HistoryRecipe};
-use crate::observations::{MethodClass, group_data};
+use crate::observations::{MethodClass, check_intrusion_rows, group_data};
 use crate::recipe::{DataSource, Feature, InterpolatorType, Recipe, SuppliedProfile};
 
 /// The values of the boundaries of the groups. The key is the name of the group.
@@ -56,6 +56,7 @@ pub(crate) fn source_of(feature: &Feature) -> Option<&DataSource> {
         Feature::FoldFrame(e) => e.data_source.as_ref(),
         Feature::FoldedFoliation(e) => e.data_source.as_ref(),
         Feature::FoldedFoldFrame(e) => e.data_source.as_ref(),
+        Feature::Intrusion(_) => None,
     }
 }
 
@@ -68,6 +69,7 @@ pub(crate) fn source_of_mut(feature: &mut Feature) -> Option<&mut DataSource> {
         Feature::FoldFrame(e) => e.data_source.as_mut(),
         Feature::FoldedFoliation(e) => e.data_source.as_mut(),
         Feature::FoldedFoldFrame(e) => e.data_source.as_mut(),
+        Feature::Intrusion(_) => None,
     }
 }
 
@@ -148,6 +150,7 @@ fn cut_list_mut(feature: &mut Feature) -> Option<&mut Vec<crate::recipe::CutEntr
         Feature::FoldFrame(e) => e.cut_by.as_mut(),
         Feature::FoldedFoliation(e) => e.cut_by.as_mut(),
         Feature::FoldedFoldFrame(e) => e.cut_by.as_mut(),
+        Feature::Intrusion(e) => e.cut_by.as_mut(),
     }
 }
 
@@ -285,6 +288,7 @@ impl Definition {
                     let name = b.name.clone().unwrap_or_else(|| "basement".to_string());
                     (name, s)
                 }),
+                HistoryEvent::Intrusion(i) => i.data_source.as_mut().map(|s| (i.name.clone(), s)),
                 _ => None,
             })
             .map(|(name, s)| (DataTarget::Unit(name), s));
@@ -325,6 +329,7 @@ impl Definition {
             tables.insert(target, table);
         }
         check_tables(&source, &tables, folder)?;
+        check_intrusion_rows(&source, &tables)?;
         let resolved = resolve_history(&source, &tables)?;
         check_profiles(&resolved.recipe)?;
         Ok(Definition {

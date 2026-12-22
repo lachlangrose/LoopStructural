@@ -30,6 +30,8 @@ pub mod impact;
 #[cfg(feature = "recipe")]
 mod instructions;
 #[cfg(feature = "recipe")]
+pub(crate) mod intrusion;
+#[cfg(feature = "recipe")]
 pub mod load;
 pub mod mesh;
 pub mod model;

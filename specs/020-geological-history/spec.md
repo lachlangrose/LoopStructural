@@ -198,6 +198,8 @@ the relations with a hand-written expected list.
 7. **Given** a fold or an intrusion in the history, **when** the model is
    loaded, **then** it is an event of the model graph, and the update reports
    it as not built.
+   [Amended by spec 032 (cascade), 2026-12-20: an intrusion event with a declared feature is
+   built. A placeholder intrusion (no feature) is still not built.]
 8. **Given** a version 2 recipe with faults, **when** it is converted and
    loaded, **then** the faults of each feature and the cuts are the same as in
    the version 2 recipe.
@@ -286,6 +288,8 @@ and 1 fault; check the impact report and the solved features.
 - **FR-007** (story 1): Each observation MUST name a unit and a kind: top,
   base, inside, orientation or thickness. Its position MUST be in world
   coordinates. An observation MUST name its unit by the unit name.
+  [Amended by spec 032 (cascade), 2026-12-20: for an intrusion unit, two more kinds exist:
+  `contact` and `outside`. They are for intrusion units only. Spec 032 has the tasks.]
 - **FR-008** (story 1): The model MUST convert the observations of a group to
   interpolation constraints. A filter by kind, by unit and by row MUST be
   available. The conversion MUST report each excluded row and its reason.
@@ -328,6 +332,8 @@ and 1 fault; check the impact report and the solved features.
   group gives this error too (spec 026).]
 - **FR-018** (story 2): Folds and intrusions MUST be events of the model graph.
   This spec does not build them.
+  [Amended by spec 032 (cascade), 2026-12-20: an intrusion event with a declared feature is
+  built. A placeholder intrusion (no feature) is still not built. Spec 032 has the tasks.]
 - **FR-019** (story 3): The model MUST support edits of the history and MUST
   report their impact.
 - **FR-020** (story 1): The model MUST add a basement below the lowest group

@@ -1,0 +1,321 @@
+{
+  "spec": "032-native-intrusions",
+  "worktree": "/Users/lgrose/dev/LoopStructural-rs-032",
+  "branch": "feat/032-native-intrusions",
+  "review_mode": "wave",
+  "start_commit": "85d6c8be9b884f3df5e363eaacfe8937facb5469",
+  "skipped": {},
+  "waves": [
+    {
+      "wave": 1,
+      "base": "85d6c8be9b884f3df5e363eaacfe8937facb5469",
+      "commit": "26e8e0ee",
+      "review": "none (documents only)"
+    },
+    {
+      "wave": 2,
+      "base": "26e8e0ee",
+      "commit": "ee678849",
+      "review": "pass"
+    },
+    {
+      "wave": 3,
+      "base": "ee678849",
+      "commit": "94fe6651",
+      "fix_commit": "58ed0e43",
+      "review": "pass (second round)"
+    },
+    {
+      "wave": 4,
+      "base": "9945d5ab",
+      "commit": "716ce349",
+      "review": "pass"
+    },
+    {
+      "wave": 5,
+      "base": "716ce349",
+      "commit": "c0bfbb55",
+      "review": "pass"
+    },
+    {
+      "wave": 6,
+      "base": "c0bfbb55",
+      "commit": "11a27626",
+      "review": "pass"
+    },
+    {
+      "wave": 7,
+      "base": "11a27626",
+      "skipped": [
+        "T015 blocked by spec 031"
+      ],
+      "commit": "a3031894",
+      "review": "pass"
+    },
+    {
+      "wave": 8,
+      "base": "a3031894",
+      "skipped": [
+        "T016 blocked by spec 031"
+      ],
+      "commit": "81b6d0f5",
+      "review": "pass (4 document minors fixed by the orchestrator)"
+    },
+    {
+      "wave": 9,
+      "base": "81b6d0f5",
+      "skipped": [
+        "T017 blocked by spec 031"
+      ],
+      "commit": "c7071d5b",
+      "review": "orchestrator read the 2-line doc diff; no reviewer"
+    },
+    {
+      "wave": 10,
+      "base": "c7071d5b",
+      "commit": "0330dc0e"
+    },
+    {
+      "wave": "7b",
+      "base": "37f63fb0",
+      "tasks": [
+        "T015"
+      ],
+      "review": "reviewed with wave 8b"
+    },
+    {
+      "wave": "8b",
+      "base": "48f98ece",
+      "tasks": [
+        "T016"
+      ],
+      "review": "changes needed (1 major event name not claimed, 4 minor); all fixed in the fix commit; orchestrator read the fix diff (round 2)"
+    },
+    {
+      "wave": "9b",
+      "base": "74046818",
+      "tasks": [
+        "T017"
+      ]
+    },
+    {
+      "wave": "11",
+      "base": "eaeeb15c",
+      "tasks": [
+        "T021"
+      ]
+    }
+  ],
+  "runs": {
+    "T001": [
+      {
+        "model": "sonnet",
+        "result": "partial: pytest env missing; orchestrator made .venv and ran pytest"
+      }
+    ],
+    "T002": [
+      {
+        "model": "sonnet",
+        "result": "blocked: 5 files outside Files"
+      },
+      {
+        "model": "sonnet",
+        "result": "pass (same agent continued)"
+      }
+    ],
+    "T003": [
+      {
+        "model": "sonnet",
+        "result": "pass (dead code until T008, accepted)"
+      }
+    ],
+    "T004": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      },
+      {
+        "model": "sonnet",
+        "result": "pass (review fix: names)"
+      }
+    ],
+    "T007": [
+      {
+        "model": "sonnet",
+        "result": "pass (1 follow-up: ignored test uses Model::instructions)"
+      }
+    ],
+    "T009": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      },
+      {
+        "model": "sonnet",
+        "result": "pass (review fix: OP5 value convention)"
+      }
+    ],
+    "T005": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T006": [
+      {
+        "model": "sonnet",
+        "result": "blocked: needs definition.rs"
+      },
+      {
+        "model": "sonnet",
+        "result": "pass (rows tests checked again after T008)"
+      }
+    ],
+    "T008": [
+      {
+        "model": "sonnet",
+        "result": "pass with 7 decisions; follow-up in the same agent: default-resolution rule removed, build_needs in recipe.rs"
+      }
+    ],
+    "T010": [
+      {
+        "model": "sonnet",
+        "result": "pass after 3 file approvals in the same agent"
+      },
+      {
+        "model": "sonnet",
+        "result": "fix round: younger-fault test data sign (new agent), pass"
+      },
+      {
+        "model": "sonnet",
+        "result": "end review fix: erode and younger intrusion cuts + extents.rs regions, pass"
+      },
+      {
+        "model": "sonnet",
+        "result": "end review round 3: erode/younger intrusion ignore truncates for the intrusion cut, pass"
+      }
+    ],
+    "T011": [
+      {
+        "model": "sonnet",
+        "result": "pass after edit.rs approval"
+      }
+    ],
+    "T012": [
+      {
+        "model": "sonnet",
+        "result": "7/9: dyke 30 m below grid limit; orchestrator chose 50 m; pass 9/9"
+      }
+    ],
+    "T013": [
+      {
+        "model": "sonnet",
+        "result": "pass; scan all pass; orchestrator kept 0.05 / [0.1,1,1] (rule degenerate)"
+      }
+    ],
+    "T014": [
+      {
+        "model": "haiku",
+        "result": "pass (doc comments only; values unchanged)"
+      }
+    ],
+    "T018": [
+      {
+        "model": "sonnet",
+        "result": "pass: no new failure (cargo 1484/1/24, pytest 3850/30/130)"
+      }
+    ],
+    "T019": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T020": [
+      {
+        "model": "haiku",
+        "result": "pass"
+      }
+    ],
+    "T015": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T016": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T017": [
+      {
+        "model": "sonnet",
+        "result": "pass"
+      }
+    ],
+    "T021": [
+      {
+        "model": "sonnet",
+        "result": "pass (FR-003 row corrected by the orchestrator)"
+      }
+    ]
+  },
+  "findings": {
+    "found": 38,
+    "rejected": 0,
+    "dropped": 0,
+    "fixed": 22,
+    "open_minor": [
+      "W3-3 intrusion_load: no tests for non-finite shape value or centre, or row weight w carried (T004)",
+      "W3-4 intrusion.rs: report misfit compared at 1e-6 with evaluate_feature; T008 must compute it from the stored field at the row points (T007)",
+      "W4-1 observations.rs check_intrusion_rows runs before resolve_history: 'no contact row' error can hide a D2 error (T006)",
+      "W4-2 resolve.rs shape/direction/method/screening errors name the feature, not the event (T005)",
+      "W4-3 observations.rs intrusion_rows keeps an orientation row with a NaN normal (T006)",
+      "W5-1 build.rs contact_misfit is Some(0.0) with no contact rows (moot: the load requires a contact row) (T008)",
+      "W5-2 api.rs build_job unknown host slot falls back to features.len() (defensive) (T008)",
+      "W5-3 fault host dependency is ordered only by build_needs; check in T012 dyke case (T008)",
+      "W6-1 recipe.rs build-order exemption a little wider than the comment (regions entries, non-fault d) (T010)",
+      "W6-2 groups.rs intrusion group older than every unit is seen by bottom_groups as a bottom group (T010)",
+      "W6-4 impact.rs: no test of a history edit of the intrusion event (T011)",
+      "W6-5 impact.rs: host ExtentOnly also gives the intrusion NewSolve (safe, too wide) (T011)",
+      "END-2 build.rs: tangent rows of an intrusion unit are not shifted by the shape (T008)",
+      "END-3 intrusion.rs node_frame nearest-good search is O(bad x good) (T003)",
+      "END-4 api.rs Model::instructions with job_source sends an intrusion to make_job and gets UnsupportedEvents (T008)",
+      "END3-8 builder.py add_intrusion: model-table rows with unit == event name are not replaced by data= and give no warning (documented) (T016)",
+      "W8b recipe.rs IntrusionEntry.host doc says 'a feature with a gradient'; the engine accepts only a group or a fault (T002)"
+    ]
+  },
+  "end_review": {
+    "model": "opus",
+    "first": "changes needed: 1 major (younger erode / intrusion does not cut an older intrusion), 3 minor",
+    "second": "changes needed: same finding on the truncates path (1 major)",
+    "third": "orchestrator round 3 (outside the 2-round protocol): fix as the reviewer prescribed, with the reviewer's regression test; diff read by the orchestrator",
+    "fix_commits": [
+      "5e25b8db",
+      "31ddbb93"
+    ],
+    "result": "pass after round 3 (fix commit 31ddbb93); intrusion_cut 17/17, intrusion 7+1 ignored, intrusion_story2 9/9 at 31ddbb93"
+  },
+  "final_checks": {
+    "full_crate_test": "at 5e25b8db: 1497 passed, 1 failed (baseline gold_uncut_advanced_1_gives_the_reference_unit_ids), 25 ignored, 70 binaries; no new failure",
+    "clippy": "pass",
+    "fmt": "pass",
+    "pytest": "at c7071d5b: 3850 passed, 30 failed (baseline set), 130 skipped"
+  },
+  "merge_031": "4c192d47",
+  "end_review_story3": {
+    "model": "opus",
+    "first": "changes needed: 1 major (example test does not check the intrusion surface), 7 minor",
+    "fixed": "findings 1-7",
+    "second": "pass (opus, round 2)"
+  },
+  "final_checks_after_031": {
+    "cargo_test": "at 939128fe: 1497 passed, 0 failed, 26 ignored, 70 binaries (baseline failure now #[ignore] by the 031 merge)",
+    "clippy": "pass",
+    "fmt": "pass",
+    "pytest": "at eaeeb15c: 4012 passed, 2 failed (both in baseline), 159 skipped",
+    "ruff_story3_files": "pass"
+  }
+}

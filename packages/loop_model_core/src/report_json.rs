@@ -74,20 +74,26 @@ pub fn update_report(report: &UpdateReport) -> Value {
     let reports: Vec<Value> = report
         .reports
         .iter()
-        .map(|solve| {
+        .enumerate()
+        .map(|(i, solve)| {
             let dropped: Map<String, Value> = solve
                 .dropped
                 .iter()
                 .map(|d| (d.constraint.clone(), json!(d.count)))
                 .collect();
-            json!({
+            let mut entry = json!({
                 "converged": solve.converged,
                 "iterations": solve.iterations,
                 "residual": num(solve.residual),
                 "max_violation": num(solve.max_violation),
                 "warnings": solve.warnings,
                 "dropped": dropped,
-            })
+            });
+            // Only the report of an intrusion has the key.
+            if let Some(misfit) = report.contact_misfits.get(i).copied().flatten() {
+                entry["largest_contact_misfit"] = num(misfit);
+            }
+            entry
         })
         .collect();
     let build_seconds: Vec<Value> = report

@@ -370,6 +370,7 @@ fn mesh_job(
             fold,
         }),
         data_restored,
+        intrusion: None,
     }
 }
 

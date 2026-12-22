@@ -774,7 +774,7 @@ fn convert_table(
 /// The `data_source` key of a feature.
 fn feature_source_mut(feature: &mut Feature) -> Option<&mut Option<DataSource>> {
     Some(match feature {
-        Feature::DomainFault(_) => return None,
+        Feature::DomainFault(_) | Feature::Intrusion(_) => return None,
         Feature::Foliation(e) => &mut e.data_source,
         Feature::Fault(e) => &mut e.data_source,
         Feature::FoldFrame(e) => &mut e.data_source,
@@ -792,6 +792,7 @@ fn feature_name(feature: &Feature) -> &str {
         Feature::FoldFrame(e) => &e.name,
         Feature::FoldedFoliation(e) => &e.name,
         Feature::FoldedFoldFrame(e) => &e.name,
+        Feature::Intrusion(e) => &e.name,
     }
 }
 
@@ -804,6 +805,7 @@ fn cut_by_mut(feature: &mut Feature) -> Option<&mut Option<Vec<CutEntry>>> {
         Feature::FoldFrame(e) => Some(&mut e.cut_by),
         Feature::FoldedFoliation(e) => Some(&mut e.cut_by),
         Feature::FoldedFoldFrame(e) => Some(&mut e.cut_by),
+        Feature::Intrusion(e) => Some(&mut e.cut_by),
     }
 }
 
@@ -816,6 +818,7 @@ fn cuts_of(feature: &Feature) -> &[CutEntry] {
         Feature::FoldFrame(e) => &e.cut_by,
         Feature::FoldedFoliation(e) => &e.cut_by,
         Feature::FoldedFoldFrame(e) => &e.cut_by,
+        Feature::Intrusion(e) => &e.cut_by,
     };
     list.as_deref().unwrap_or_default()
 }

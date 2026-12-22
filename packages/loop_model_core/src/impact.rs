@@ -52,6 +52,18 @@ pub(crate) fn propagate(
     let mut changed = true;
     while changed {
         changed = false;
+        // An intrusion uses its host. A host with any effect gives it a new solve.
+        for feature in def.recipe().model.features.iter().flatten() {
+            if let Feature::Intrusion(entry) = feature
+                && effects.contains_key(&entry.host)
+            {
+                let raised = raise(&mut effects, &entry.name, Effect::NewSolve);
+                if raised {
+                    moved.remove(&entry.name);
+                }
+                changed |= raised;
+            }
+        }
         for relationship in &relationships {
             // `uses`: the target needs the source to build.
             let (target, source, uses) = match relationship {
@@ -170,6 +182,18 @@ fn feature_effect(
     changed_units: &BTreeSet<String>,
 ) -> Option<Effect> {
     let name = feature.name();
+    if let Feature::Intrusion(_) = feature
+        && let Some(unit) = intrusion_unit(new, name)
+    {
+        let table = |def: &Definition| def.tables.get(&DataTarget::Unit(unit.to_string())).cloned();
+        let changed = match (table(old), table(new)) {
+            (Some(o), Some(n)) => without_unit_column(&o) != without_unit_column(&n),
+            (o, n) => o.is_some() != n.is_some(),
+        };
+        if changed || changed_units.contains(unit) {
+            return Some(Effect::NewSolve);
+        }
+    }
     let old_group = old.history().groups.iter().find(|g| g.function == name);
     let group = new.history().groups.iter().find(|g| g.function == name);
     match (old_group, group) {
@@ -192,6 +216,16 @@ fn feature_effect(
     }
 }
 
+/// Return the name of the unit of the intrusion feature `feature`: the name of its history event.
+pub(crate) fn intrusion_unit<'a>(def: &'a Definition, feature: &str) -> Option<&'a str> {
+    def.source.model.history.iter().find_map(|e| match e {
+        HistoryEvent::Intrusion(i) if i.feature.as_deref() == Some(feature) => {
+            Some(i.name.as_str())
+        }
+        _ => None,
+    })
+}
+
 /// Return the feature without its `cut_by`, `regions` and (fault only) `abuts`, and these lists.
 fn split(feature: &Feature) -> (Feature, String) {
     let mut core = feature.clone();
@@ -202,6 +236,7 @@ fn split(feature: &Feature) -> (Feature, String) {
         Feature::FoldFrame(e) => (e.cut_by.take(), e.regions.take(), None),
         Feature::FoldedFoliation(e) => (e.cut_by.take(), e.regions.take(), None),
         Feature::FoldedFoldFrame(e) => (e.cut_by.take(), e.regions.take(), None),
+        Feature::Intrusion(e) => (e.cut_by.take(), None, None),
     };
     (core, format!("{extent:?}"))
 }

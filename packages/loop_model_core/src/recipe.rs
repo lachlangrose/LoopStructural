@@ -125,6 +125,61 @@ pub enum Feature {
     FoldedFoliation(Box<FoldedFoliationEntry>),
     /// A folded fold frame.
     FoldedFoldFrame(Box<FoldedFoldFrameEntry>),
+    /// An intrusion.
+    Intrusion(Box<IntrusionEntry>),
+}
+
+/// The `IntrusionEntry` definition of the schema.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct IntrusionEntry {
+    /// The `name` key.
+    pub name: String,
+    /// The `host` key: an older feature with a gradient, a group function or a fault.
+    pub host: String,
+    /// The `direction` key: the world direction of frame coordinate 1 before it is made orthogonal.
+    pub direction: [f64; 3],
+    /// The `shape` key.
+    pub shape: IntrusionShape,
+    /// The `faults` key: the younger faults that displace the intrusion (as for a foliation).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub faults: Option<Vec<String>>,
+    /// The `cut_by` key: the cuts (filled by the history, as for the other features).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub cut_by: Option<Vec<CutEntry>>,
+    /// The `screening` key: the screening weight of the residual (FDI ridge factor). None: default.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub screening: Option<f64>,
+    /// The `anisotropy` key: the directional regularisation weights along coordinates 0, 1 and 2. None: default.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub anisotropy: Option<[f64; 3]>,
+    /// The `settings` key.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub settings: Option<ScalarSettings>,
+}
+
+/// The shape of an intrusion. The sizes are in world units. Coordinate 0 is across the host layering.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "type", rename_all = "snake_case", deny_unknown_fields)]
+pub enum IntrusionShape {
+    /// An elliptical plan with a constant thickness. The sizes are the full extents along 1, 2 and 0.
+    Tabular {
+        /// The centre of the shape.
+        centre: [f64; 3],
+        /// The full extent along coordinate 1.
+        length: f64,
+        /// The full extent along coordinate 2.
+        width: f64,
+        /// The full extent along coordinate 0.
+        thickness: f64,
+    },
+    /// An ellipsoid.
+    Ellipsoid {
+        /// The centre of the shape.
+        centre: [f64; 3],
+        /// The radii along coordinates 0, 1 and 2.
+        radii: [f64; 3],
+    },
 }
 
 /// The list of interpolator types.
@@ -1218,6 +1273,7 @@ impl Feature {
             Feature::FoldFrame(e) => &e.name,
             Feature::FoldedFoliation(e) => &e.name,
             Feature::FoldedFoldFrame(e) => &e.name,
+            Feature::Intrusion(e) => &e.name,
         }
     }
 
@@ -1230,6 +1286,7 @@ impl Feature {
             Feature::FoldFrame(_) => "fold_frame",
             Feature::FoldedFoliation(_) => "folded_foliation",
             Feature::FoldedFoldFrame(_) => "folded_fold_frame",
+            Feature::Intrusion(_) => "intrusion",
         }
     }
 }
@@ -1256,6 +1313,7 @@ impl Feature {
             Feature::FoldFrame(e) => (&e.faults, None),
             Feature::FoldedFoliation(e) => (&e.faults, Some(&e.fold_frame)),
             Feature::FoldedFoldFrame(e) => (&e.faults, Some(&e.fold_frame)),
+            Feature::Intrusion(e) => (&e.faults, None),
         };
         (items(faults), frame.map(String::as_str))
     }
@@ -1269,6 +1327,7 @@ impl Feature {
             Feature::FoldFrame(e) => (&e.cut_by, &e.regions),
             Feature::FoldedFoliation(e) => (&e.cut_by, &e.regions),
             Feature::FoldedFoldFrame(e) => (&e.cut_by, &e.regions),
+            Feature::Intrusion(e) => (&e.cut_by, &None),
         };
         (items(cut_by), items(regions))
     }
@@ -1284,6 +1343,14 @@ impl Feature {
                 place: format!("faults[{j}]"),
                 name,
                 allowed: FAULT,
+            });
+        }
+        // The build of an intrusion reads the field of its host (any kind).
+        if let Feature::Intrusion(e) = self {
+            needs.push(Need {
+                place: "host".to_string(),
+                name: &e.host,
+                allowed: &[],
             });
         }
         if let Some(name) = own_frame {
@@ -1355,6 +1422,20 @@ impl Feature {
     }
 }
 
+/// True when the feature `at` is cut by an intrusion whose host is `host`, and the cut comes
+/// after the build of the intrusion: `at` is the host, or a fault of the host.
+fn cut_after_build(features: &[Feature], host: Option<usize>, at: usize) -> bool {
+    let Some(host) = host else { return false };
+    host == at
+        || features
+            .get(at)
+            .zip(features.get(host))
+            .is_some_and(|(f, h)| {
+                matches!(f, Feature::Fault(_))
+                    && h.faults_and_frame().0.iter().any(|n| n == f.name())
+            })
+}
+
 /// Run Kahn's algorithm. Return the order, smallest index first among the
 /// ready nodes. The nodes that a cycle blocks are not in the order.
 fn kahn(edges: &[Vec<usize>]) -> Vec<usize> {
@@ -1395,7 +1476,15 @@ fn kahn(edges: &[Vec<usize>]) -> Vec<usize> {
 /// `build[u]` and `region[u]` hold the indices of the features that `u` uses and
 /// of the sources of its cuts and regions. The new edges also go into `all`,
 /// which the cycle check uses.
-fn add_extent_edges(build: &mut [Vec<usize>], all: &mut [Vec<usize>], region: &[Vec<usize>]) {
+///
+/// `host_of[s]` is the index of the host of an intrusion `s`. No edge makes a host build after
+/// its own intrusion: the cut is applied after the intrusion is built.
+fn add_extent_edges(
+    build: &mut [Vec<usize>],
+    all: &mut [Vec<usize>],
+    region: &[Vec<usize>],
+    host_of: &[Option<usize>],
+) {
     // Find all edges first: a new edge does not make `s` a feature that `u` uses.
     let edges: Vec<(usize, usize)> = build
         .iter()
@@ -1404,7 +1493,7 @@ fn add_extent_edges(build: &mut [Vec<usize>], all: &mut [Vec<usize>], region: &[
             used.iter()
                 .filter_map(|&d| region.get(d))
                 .flatten()
-                .filter_map(move |&s| (s != u).then_some((u, s)))
+                .filter_map(move |&s| (s != u && host_of[s] != Some(u)).then_some((u, s)))
         })
         .collect();
     for (u, s) in edges {
@@ -1435,6 +1524,13 @@ impl Recipe {
                 ));
             }
         }
+        let host_of: Vec<Option<usize>> = features
+            .iter()
+            .map(|f| match f {
+                Feature::Intrusion(e) => index.get(e.host.as_str()).copied(),
+                _ => None,
+            })
+            .collect();
         let mut build: Vec<Vec<usize>> = Vec::new();
         let mut all: Vec<Vec<usize>> = Vec::new();
         let mut region: Vec<Vec<usize>> = Vec::new();
@@ -1468,6 +1564,11 @@ impl Recipe {
                             format!("'{}' is not a {what} of the recipe", need.name),
                         ));
                     };
+                    // A cut by an intrusion of this feature, or of a feature that uses this
+                    // fault, is applied after the intrusion is built: it is not a need.
+                    if !is_build && cut_after_build(features, host_of[k], i) {
+                        continue;
+                    }
                     let list = if is_build { &mut b } else { &mut r };
                     if !list.contains(&k) {
                         list.push(k);
@@ -1481,7 +1582,7 @@ impl Recipe {
             all.push(a);
             region.push(r);
         }
-        add_extent_edges(&mut build, &mut all, &region);
+        add_extent_edges(&mut build, &mut all, &region, &host_of);
         for (i, u) in items(&self.model.unconformities).iter().enumerate() {
             if !index.contains_key(u.feature.as_str()) {
                 return Err(recipe_error(
