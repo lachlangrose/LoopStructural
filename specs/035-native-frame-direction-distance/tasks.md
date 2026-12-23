@@ -281,7 +281,7 @@
     `SupportConstraint::GradientNorm { vectors, weight: 1.0 }`, whose row is
     `(v/|v|)·∇T = |v|`.
 
-- [ ] T014 [Found] [P] [M] Solve a distance job on grids and meshes (plan D5).
+- [x] T014 [Found] [P] [M] Solve a distance job on grids and meshes (plan D5).
   - Files: `packages/loop_model_core/src/model/build.rs`, `packages/loop_model_core/tests/model_build.rs`
   - Needs: T012, T013
   - Wave: 6
@@ -432,7 +432,7 @@
 
 ## Phase 5: User story 3 (the frame queries give the correct quantity)
 
-- [ ] T021 [US3] [P] [M] Test: write the query and tip tests (plan D7, D10).
+- [x] T021 [US3] [P] [M] Test: write the query and tip tests (plan D7, D10).
   - Files: `packages/loop_model_core/tests/frame_direction.rs`, `packages/loop_model_core/tests/frame_distance.rs`
   - Needs: T019
   - Wave: 6

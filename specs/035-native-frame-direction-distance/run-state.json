@@ -34,6 +34,12 @@
    "base": "26606c79a538250f1b464e9cec5fe5aa6190d2fa",
    "commit": "94c2b836",
    "review": "pass"
+  },
+  {
+   "wave": 6,
+   "base": "b30be5bda2346aaf884b1bee9d87d3d8e558d7af",
+   "commit": null,
+   "review": null
   }
  ],
  "runs": {
@@ -146,13 +152,25 @@
     "model": "sonnet",
     "result": "pass"
    }
+  ],
+  "T014": [
+   {
+    "model": "sonnet",
+    "result": "pass"
+   }
+  ],
+  "T021": [
+   {
+    "model": "sonnet",
+    "result": "pass"
+   }
   ]
  },
  "findings": {
   "found": 12,
   "rejected": 0,
   "dropped": 0,
-  "fixed": 6,
+  "fixed": 7,
   "open_minor": [
    "T002: the error path of a slip vector in geometry_updates and of fold_axis in fold.settings is features[<name>].settings.<key> (plan D1), not the true place of the key",
    "T002 recipe.rs:1494: the FoldFrame and FoldedFoldFrame arms of check_frame_settings repeat the start_surface check",
@@ -161,7 +179,6 @@
    "T011 FrameDirection::new has no unit test for a tetrahedral mesh",
    "T019: no test covers the change of axis_rotation_angles in T020",
    "T013: distance_rows has no unit test with f0 on a tetrahedral mesh",
-   "T019 fold_rates (frame_distance.rs:433) checks only the CV: also assert the mean rate 1 within 0.05",
    "T013 start_points (frame_direction.rs:205): in a very thin box the lattice is the smallest step of all axes, so about 1e6 rows for 1e4 cells",
    "T013 (frame_direction.rs:339): if the t2 vectors of the cells cancel, the mean gives an arbitrary normal and not the axis"
   ]

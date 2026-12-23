@@ -430,10 +430,16 @@ fn fold_rates() {
             });
             let new = build(&text);
             let core = core_radius(&new, case);
-            let cv = |model: &Model| fold_rate(model, case, 1, |p| case.t(p), core).0;
-            let old = *old_cv.get_or_insert_with(|| cv(&build(&scalar(&text))));
-            let new_cv = cv(&new);
-            println!("{case:?}, seed {seed}: CV of dT1/ds new {new_cv}, old (seed 1) {old}");
+            let rate = |model: &Model| fold_rate(model, case, 1, |p| case.t(p), core);
+            let old = *old_cv.get_or_insert_with(|| rate(&build(&scalar(&text))).0);
+            let (new_cv, mean) = rate(&new);
+            println!(
+                "{case:?}, seed {seed}: dT1/ds has the mean {mean} and the CV {new_cv}, \
+                 CV of the old model (seed 1) {old}"
+            );
+            if (mean - 1.0).abs() > 0.05 || mean.is_nan() {
+                failed.push(format!("{case:?} seed {seed}: mean rate {mean}"));
+            }
             if new_cv > 0.05 || new_cv.is_nan() {
                 failed.push(format!(
                     "{case:?} seed {seed}: CV {new_cv} (old model {old})"
@@ -478,5 +484,47 @@ fn t2_distance_without_data() {
         assert_new_fold_model(&model);
         assert!((mean - 1.0).abs() <= 0.05, "{case:?}: mean rate {mean}");
         assert!(cv <= 0.05, "{case:?}: CV {cv}");
+    }
+}
+
+/// Value data on a constant `t` give the rate 1 along `t`.
+#[test]
+fn constant_direction_has_rate_one() {
+    let case = Case::PlanarFault;
+    let points = case.points(100, 7);
+    for (method, nelements) in [("FDI", 4000.0), ("PLI", 500.0), ("P2", 500.0)] {
+        let values = case.values(12, 1);
+        let model = build(&case.recipe(&Options {
+            method,
+            nelements,
+            values: &values,
+            ..Options::default()
+        }));
+        assert_new_model(&model, 0);
+        // `t1 = -z` and `t2 = n0 x t1 = y`.
+        for (coordinate, exact) in [(1, [0.0, 0.0, -1.0]), (2, [0.0, 1.0, 0.0])] {
+            let t = model
+                .evaluate_frame_direction("fault", coordinate, points.as_flattened())
+                .expect("directions");
+            let g = model
+                .evaluate_frame_gradient("fault", coordinate, points.as_flattened())
+                .expect("gradients");
+            assert_eq!((t.len(), g.len()), (points.len(), points.len()));
+            // A fault stores `T / L` (OP1), so the rate in model units is `L t . grad`.
+            let length = case.lengths()[coordinate];
+            let errors: Vec<f64> = t
+                .iter()
+                .zip(&g)
+                .map(|(t, g)| (length * (0..3).map(|k| t[k] * g[k]).sum::<f64>() - 1.0).abs())
+                .collect();
+            let error = largest(&errors);
+            let turn = largest(&t.iter().map(|&t| angle(exact, t)).collect::<Vec<_>>());
+            println!(
+                "{method}, coordinate {coordinate}: the rate differs from 1 by {error}, \
+                 t differs by {turn} degrees"
+            );
+            assert!(turn <= 0.1, "{method} {coordinate}: angle {turn}");
+            assert!(error <= 1e-3, "{method} {coordinate}: rate error {error}");
+        }
     }
 }
