@@ -597,7 +597,7 @@
 
 ## Phase 9: Finish
 
-- [ ] T029 [Finish] [P] [M] Timing test of the frame check and the build (SC-007, SC-008).
+- [x] T029 [Finish] [P] [M] Timing test of the frame check and the build (SC-007, SC-008).
   - Files: `packages/loop_model_core/tests/frame_timing.rs`, `specs/035-native-frame-direction-distance/verification.md`
   - Needs: T026
   - Wave: 12

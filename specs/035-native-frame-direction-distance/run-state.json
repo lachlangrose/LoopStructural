@@ -80,7 +80,7 @@
   {
    "wave": 13,
    "base": "8148070b47d21a29263d4ecfb55350906c923344",
-   "commit": null,
+   "commit": "6eb3be3d",
    "review": null
   }
  ],
@@ -264,6 +264,12 @@
   "T030": [
    {
     "model": "haiku",
+    "result": "pass"
+   }
+  ],
+  "T029": [
+   {
+    "model": "sonnet",
     "result": "pass"
    }
   ]

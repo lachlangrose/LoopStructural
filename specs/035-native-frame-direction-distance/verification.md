@@ -174,3 +174,22 @@ loop-model-cli`, then copy the program again.
 - `packages/loop_link/tests/test_objects.py`: 1
 - `packages/loop_link/tests/test_selection.py`: 1
 - `packages/loop_link/tests/test_tool.py`: 1
+
+## Timing (T029, SC-007 and SC-008)
+
+2026-12-23, commit `766ed9d9`. Intel Core i7-12700H, Windows 11, release build,
+1 thread (the default of the engine). No other tests ran. Analytic curved fault,
+FDI, 57 x 57 x 57 = 185 193 nodes, 12 values of coordinate 1, 5 runs.
+
+| Measurement | Times (s) | Median (s) |
+|---|---|---|
+| Build, new model | 25.01, 23.54, 25.71, 25.05, 25.05 | 25.05 |
+| Build, `frame_model: scalar` | 31.37, 32.01, 32.37, 31.83, 31.70 | 31.83 |
+| `flag_nodes` and `trace_data` alone | 0.112, 0.120, 0.130, 0.124, 0.132 | 0.124 |
+
+| Criterion | Ratio | Limit | Result |
+|---|---|---|---|
+| SC-007: check / new build | 0.005 | 0.10 | pass |
+| SC-008: new build / old build | 0.79 | 1.5 | pass |
+
+Command: `cargo test --release --test frame_timing -- --ignored --nocapture`.
