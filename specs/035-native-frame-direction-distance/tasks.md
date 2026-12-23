@@ -630,7 +630,7 @@
     `settings.start_surface: {point, normal}` of a fold frame, where the
     recipe keys are described.
 
-- [ ] T031 [Finish] [M] Do the full checks and record each success criterion.
+- [x] T031 [Finish] [M] Do the full checks and record each success criterion.
   - Files: `specs/035-native-frame-direction-distance/verification.md`
   - Needs: T020, T024, T029, T030
   - Wave: 14

@@ -81,13 +81,13 @@
    "wave": 13,
    "base": "8148070b47d21a29263d4ecfb55350906c923344",
    "commit": "6eb3be3d",
-   "review": null
+   "review": "covered by the end reviews"
   },
   {
    "wave": 14,
    "base": "447bb9a832fc24f9757e1f7b5100bec17ea32d22",
-   "commit": null,
-   "review": null
+   "commit": "84be454f",
+   "review": "no code"
   }
  ],
  "runs": {
@@ -280,6 +280,12 @@
   "T029": [
    {
     "model": "sonnet",
+    "result": "pass"
+   }
+  ],
+  "T031": [
+   {
+    "model": "opus",
     "result": "pass"
    }
   ]

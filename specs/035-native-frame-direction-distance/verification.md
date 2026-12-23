@@ -193,3 +193,40 @@ FDI, 57 x 57 x 57 = 185 193 nodes, 12 values of coordinate 1, 5 runs.
 | SC-008: new build / old build | 0.79 | 1.5 | pass |
 
 Command: `cargo test --release --test frame_timing -- --ignored --nocapture`.
+
+## Final (T031)
+
+2026-12-24, code of commit `b1dbdd11`. Same computer as the base. The test runs used the computer in parallel.
+
+| Command | Passed | Failed | New failures against the base |
+|---|---|---|---|
+| `cargo test --release` in `packages/loop_model_core` | 1581 | 1 | 0 |
+| `cargo test --release` in `packages/loop_model_cli` | 22 | 0 | 0 |
+| `pytest` | 4077 | 18, and 1 error | 0 |
+| `pytest -m golden_slow` on the six folders | 58 (and 4 xpass) | 1, and 1 error | 0 |
+| `ruff check LoopStructural packages` | - | 50 findings | 0 |
+| `cargo fmt --check` and `cargo clippy --all-targets -- -D warnings` in the three packages | pass | - | 0 |
+
+- `pytest` ran in 4 parts, and `golden_slow` in 2 parts, divided by file. In this division, 25 tests of
+  `tests/native_model` and `tests/native_folds` did not find the fixtures of their `conftest.py`. The two
+  folders ran again as whole folders: these 25 tests are skipped, as on the base (`loop_model_core has no NativeModel`).
+- 49 tests that failed on the base pass now, because `loop-model` is in `target/release`. Three tests are new.
+
+| Criterion | Test | Measured | Limit | Result |
+|---|---|---|---|---|
+| SC-001, fitted `f0` | `curved_fault_default` | 0.318 (old model 0.708) | 0.4 | pass |
+| SC-001, true `f0` | `curved_fault_true_f0` | 0.0062 | 0.01 | pass |
+| SC-002, fitted `f0` | `fold_rates` | largest CV 0.0653 (old model 0.38 and 1.31) | 0.07 | pass |
+| SC-002, true `f0` | `fold_rates_true_f0` | largest CV 0.0533 | 0.055 | pass |
+| SC-003 | `direction_is_in_the_level_set` | largest 1.5e-13 degrees | 1e-6 degrees | pass |
+| SC-004 | `planar_fault_equals_the_old_model` | rms new / old: FDI 7.2e-10 / 1.5e-9, PLI 1.4e-9 / 5.9e-11, P2 8.9e-6 / 5.7e-5 | old + 1e-6 | pass |
+| SC-005 | `wrong_value_is_first` | 20 of 20 seeds | 20 of 20 | pass |
+| SC-006 | golden tests with `scalar` | 0 new failures | 0 | pass |
+| SC-007 | `frame_times` | 0.5 % | 10 % | pass |
+| SC-008 | `frame_times` | 0.79 | 1.5 | pass |
+| SC-009 | parity tests | 0 new failures; the tests that need `NativeModel` are skipped, as on the base | 0 | pass |
+
+SC-007 and SC-008 were measured on `766ed9d9` (see "Timing"). The later corrections add less than 5 ms for each
+later fault that has regions or restored cutters.
+
+US6-6: no file under `LoopStructural/` changed from `038f0ed8`, and the binding sets only `direction: None`.
