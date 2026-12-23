@@ -22,8 +22,8 @@ name: "📦 Workspace packages"
 #   LoopStructural    -> visualisation
 #   map2loop          -> (nothing; it does not depend on the others)
 #
-# A change in uv.lock or in this file runs everything. A push to master and a
-# manual run always run everything.
+# A change in uv.lock or in this file runs everything. A push to master, the
+# weekly run and a manual run always run everything.
 
 on:
   push:
@@ -48,6 +48,8 @@ on:
       - pyproject.toml
       - uv.lock
       - .github/workflows/packages.yml
+  schedule:
+    - cron: '17 20 * * 6'
   workflow_dispatch:
 
 permissions:
@@ -156,7 +158,8 @@ jobs:
       fail-fast: false
       matrix:
         package: ${{ fromJSON(needs.changes.outputs.packages) }}
-        os: ${{ fromJSON(vars.BUILD_OS)}}
+        # All systems: weekly and by hand. A pull request and a push use Ubuntu only.
+        os: ${{ fromJSON(contains(fromJSON('["schedule", "workflow_dispatch"]'), github.event_name) && vars.BUILD_OS || '["ubuntu-latest"]') }}
         python-version: ${{ fromJSON(vars.PYTHON_VERSIONS)}}
     steps:
       - uses: actions/checkout@v4
@@ -233,7 +236,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: ${{ fromJSON(vars.BUILD_OS) }}
+        # All systems: weekly and by hand. A pull request and a push use Ubuntu only.
+        os: ${{ fromJSON(contains(fromJSON('["schedule", "workflow_dispatch"]'), github.event_name) && vars.BUILD_OS || '["ubuntu-latest"]') }}
         python-version: ["3.10", "3.11", "3.12"]
     # The real-codec test (tests/test_codec_real.py) needs the private geoviewer repository.
     # The secret GEOVIEWER_READ_TOKEN gives read access to it. If the secret does not exist
@@ -299,7 +303,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: ${{ fromJSON(vars.BUILD_OS)}}
+        # All systems: weekly and by hand. A pull request and a push use Ubuntu only.
+        os: ${{ fromJSON(contains(fromJSON('["schedule", "workflow_dispatch"]'), github.event_name) && vars.BUILD_OS || '["ubuntu-latest"]') }}
         python-version: ${{ fromJSON(vars.PYTHON_VERSIONS)}}
     steps:
       - uses: actions/checkout@v4

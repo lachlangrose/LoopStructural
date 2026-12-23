@@ -42,6 +42,8 @@ on:
       - 'LoopStructural/modelling/features/_native_faults.py'
       - 'LoopStructural/utils/_fault_block.py'
       - '.github/workflows/native.yml'
+  schedule:
+    - cron: '17 16 * * 6'
   workflow_dispatch:
 
 permissions:
@@ -106,7 +108,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest, macos-latest]
+        # All systems: weekly and by hand. A pull request and a push use Ubuntu only.
+        os: ${{ fromJSON(contains(fromJSON('["schedule", "workflow_dispatch"]'), github.event_name) && '["ubuntu-latest", "windows-latest", "macos-latest"]' || '["ubuntu-latest"]') }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5

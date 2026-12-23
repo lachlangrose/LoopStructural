@@ -3,8 +3,8 @@ name: "Native wheels"
 # Build the wheels and the sdist of loop-interpolation-core and loop-common-core.
 # Each wheel comes from a binding crate (the folder name ends in _py).
 # pypi.yml calls this workflow and then publishes the files.
-# A pull request that changes the crate also runs it, so a broken wheel
-# build shows before a release.
+# A pull request that changes the crate also runs it on Linux. A weekly run
+# builds all platforms, so a broken wheel build shows before a release.
 #
 # The crates use abi3-py39, so one wheel for each platform works with all
 # Python versions from 3.9.
@@ -22,6 +22,8 @@ on:
       - 'packages/loop_common_core_py/**'
       - 'Cargo.toml'
       - '.github/workflows/core-wheels.yml'
+  schedule:
+    - cron: '17 17 * * 6'
   workflow_dispatch:
 
 permissions:
@@ -42,6 +44,8 @@ jobs:
           # Cross-compiled on the arm64 runner, so it is not run here.
           - { name: macos-x86_64, runner: macos-latest, target: x86_64, smoke: false }
           - { name: windows-x86_64, runner: windows-latest, target: x64, smoke: true }
+        # A pull request builds the Linux wheels only. The weekly run, a manual run and pypi.yml build all.
+        exclude: ${{ fromJSON(github.event_name == 'pull_request' && '[{"platform":{"runner":"macos-latest"}},{"platform":{"runner":"windows-latest"}}]' || '[]') }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
