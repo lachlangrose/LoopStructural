@@ -39,7 +39,8 @@ fn options() -> LoadOptions {
 
 /// Make an engine with the real methods and no job source.
 fn engine(text: &str) -> Model {
-    Model::from_recipe_str(text, true, None, Arc::new(StandardFactory), options()).expect("engine")
+    let text = common::v3::scalar_frames(text);
+    Model::from_recipe_str(&text, true, None, Arc::new(StandardFactory), options()).expect("engine")
 }
 
 /// The columns of the model table of the tests.

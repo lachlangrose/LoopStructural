@@ -26,6 +26,13 @@ fn v3_recipe(case: &str) -> (TempDir, PathBuf) {
     let dir = TempDir::new().unwrap();
     let recipe = dir.path().join("recipe.yaml");
     convert_file(&case_recipe(case), &recipe).unwrap();
+    // These tests use the old frame model.
+    edit_recipe(
+        &recipe,
+        "\nmodel:\n",
+        "\nmodel:\n  frame_model: scalar\n",
+        1,
+    );
     (dir, recipe)
 }
 

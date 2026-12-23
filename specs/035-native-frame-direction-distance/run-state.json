@@ -22,6 +22,12 @@
    "base": "5d67fe4e92c85a5e9a3020d0ae8f9d062b0c8305",
    "commit": "5bbaaf1b",
    "review": "pass after fix"
+  },
+  {
+   "wave": 4,
+   "base": "53a6a1750f4d0de8f21d8ef4b732b59484984cb1",
+   "commit": null,
+   "review": null
   }
  ],
  "runs": {
@@ -64,6 +70,64 @@
     "model": "haiku",
     "result": "pass"
    }
+  ],
+  "T012": [
+   {
+    "model": "sonnet",
+    "result": "fail"
+   },
+   {
+    "model": "sonnet",
+    "result": "pass"
+   }
+  ],
+  "T007": [
+   {
+    "model": "sonnet",
+    "result": "pass"
+   }
+  ],
+  "T008": [
+   {
+    "model": "sonnet",
+    "result": "pass"
+   }
+  ],
+  "T009": [
+   {
+    "model": "sonnet",
+    "result": "pass"
+   }
+  ],
+  "T010": [
+   {
+    "model": "sonnet",
+    "result": "pass"
+   }
+  ],
+  "T011": [
+   {
+    "model": "sonnet",
+    "result": "pass"
+   }
+  ],
+  "T017": [
+   {
+    "model": "sonnet",
+    "result": "pass"
+   }
+  ],
+  "T025": [
+   {
+    "model": "sonnet",
+    "result": "pass"
+   }
+  ],
+  "T027": [
+   {
+    "model": "sonnet",
+    "result": "pass"
+   }
   ]
  },
  "findings": {
@@ -74,7 +138,9 @@
   "open_minor": [
    "T002: the error path of a slip vector in geometry_updates and of fold_axis in fold.settings is features[<name>].settings.<key> (plan D1), not the true place of the key",
    "T002 recipe.rs:1494: the FoldFrame and FoldedFoldFrame arms of check_frame_settings repeat the start_surface check",
-   "T003 distance_rows takes &SupportField and FrameVectors holds an Arc, so each distance job copies the node values one time"
+   "T003 distance_rows takes &SupportField and FrameVectors holds an Arc, so each distance job copies the node values one time",
+   "T012 flag_nodes: if no loop crosses the start surface, some nodes just outside the loops are also Closed, so the percentage is a little too high",
+   "T011 FrameDirection::new has no unit test for a tetrahedral mesh"
   ]
  }
 }

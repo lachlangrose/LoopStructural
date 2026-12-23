@@ -140,7 +140,8 @@ fn text(history: Vec<Value>) -> String {
                 "data": rows
             }},
             "history": history,
-            "features": [fault_entry("f")]
+            "features": [fault_entry("f")],
+            "frame_model": "scalar"
         }
     })
     .to_string()

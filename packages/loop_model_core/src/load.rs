@@ -1244,6 +1244,7 @@ schema: LoopStructural.GeologicalModelRecipe
 version: 3
 model:
   bounding_box: {origin: [0, 10, 20], maximum: [2, 14, 26], nsteps: [3, 3, 3]}
+  frame_model: scalar
   features:
     - {kind: fault, name: f, displacement: 2.0}
     - {kind: foliation, name: a}

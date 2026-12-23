@@ -78,6 +78,7 @@ fn with_keys(entry: String, keys: Value) -> String {
 /// The recipe text of `features`. `table` are the rows of the table of the model, if any.
 fn recipe(features: &[String], table: &[Value]) -> String {
     let mut root: Value = serde_json::from_str(&recipe_text_raw(features)).expect("recipe text");
+    root["model"]["frame_model"] = json!("scalar");
     if !table.is_empty() {
         root["model"]["data_source"] = json!({
             "kind": "inline",

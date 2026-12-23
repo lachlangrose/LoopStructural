@@ -63,6 +63,7 @@ fn recipe(settings: &Value, model_tolerance: bool) -> Value {
     let text = recipe_text_raw(&[foliation.to_string(), fault.to_string()]);
     let mut root: Value = serde_json::from_str(&text).expect("recipe JSON");
     root["model"]["history"] = json!([{"kind": "fault", "feature": "f", "acts_on": []}]);
+    root["model"]["frame_model"] = json!("scalar");
     if model_tolerance {
         root["model"]["position_tolerance"] = json!(1.0);
     }

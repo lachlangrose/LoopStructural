@@ -76,6 +76,18 @@ meaning or the reach of a requirement, so read them first.
 - 2026-12-23 (planning): the user permitted more than 10 code files for this
   plan.
 
+- 2026-12-23 (build, orchestrator): a cut fault with an oblique slip needs the
+  restored slip, not only the restored axis. `Distance` gets the field `slip`,
+  and D5 step 3 computes the pitch again. The intent of D5 step 2 does not
+  change.
+- 2026-12-23 (build, orchestrator): a frame with no direction at any node gives
+  finite values and the warning of FR-019, not an error (D5 step 3).
+
+- 2026-12-23 (build, orchestrator): the upwind pass of D8 carries a weighted
+  value, and does not make a node unconnected because of one unconnected node.
+  With the first rule, the box border spread into closed loops, and only the
+  loops with a radius of about 2 cells were found.
+
 ## Summary
 
 A frame gets a heading (axis and pitch). After the solve of `f0`, the build
@@ -351,6 +363,8 @@ pub struct Distance {
     /// World coordinates, not restored.
     pub start_point: [f64; 3],
     pub start_normal: Option<[f64; 3]>,
+    /// Unit slip of a fault at the start point, world, not restored. `None` for a fold.
+    pub slip: Option<[f64; 3]>,
     pub start_weight: f64,
     /// True: remove the median offset of the value rows (OP3).
     pub fit_offset: bool,
@@ -403,10 +417,18 @@ The grid job and the mesh job in `build.rs` use the same steps:
 
 1. Read `f0` from `frames` (own fault) or from `work.features` (fold frame).
 2. Restore the start point, the start normal and the axis with one call of
-   `restore_data`. Use a `Data` with 2 `normal` rows at the start point. Thus a
+   `restore_data`. Use a `Data` with `normal` rows at the start point. Thus a
    cut fault turns its heading in the same way as its slip row today.
 3. Make the `FrameDirection`. If `start_normal` is `None`, use `t2` at the start
-   point. If that is NaN, use the mean `t2` at the cell centres.
+   point. If that is NaN, use the mean `t2` at the cell centres. If that is NaN
+   too (no direction at any cell), use the restored axis: the distance then has
+   no direction rows, the values are finite, and FR-019 gives the warning.
+   If `Distance::slip` is given (a fault), restore it with the same call, and
+   compute the pitch again: with `n0` from `∇f0` at the restored start point and
+   `s` the unit part of the restored axis normal to `n0`,
+   `pitch = atan2(slip · s, slip · (s × n0))`. Keep the pitch of the job if one
+   of these is not defined. Reason: the restore can shear, so the restored axis
+   with the old pitch is not the restored slip if the slip is oblique.
 4. `start_points` gives a square lattice on the plane that contains the start
    point. No point in the box gives `NativeBuildError::Invalid` with the reason
    "the start surface does not cross the support".
@@ -531,9 +553,11 @@ The check uses the grid of the job for all methods, in the local frame.
 2. Follow the direction from the node to the first cell face. If the segment
    crosses `Σ`, the node is a seed. If it leaves the box, the node is an exit.
    Else it depends on the 4 nodes of the face with a weight above 1e-9.
-3. Process the nodes with a queue (Kahn). A node is connected if all of its
-   nodes are connected or seeds. A node with one exit, undefined or unconnected
-   node is unconnected. The nodes that stay in no order are cyclic.
+3. Process the nodes with a queue (Kahn), each node after all of its nodes. A
+   seed has the value 1. An exit and an undefined node have the value 0. Another
+   node has the mean of its nodes with the bilinear face weights. A node is
+   connected if its value is above 0.5, else it is unconnected. The nodes that
+   stay in no order are cyclic.
 
 A node is `Closed` if it is connected in both passes, or cyclic in one pass and
 not connected in the other. `Σ` is a full plane, so a closed loop crosses it two

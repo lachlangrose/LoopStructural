@@ -104,6 +104,7 @@ fn model_section_with(features: &[Value], extra: &[Value]) -> Value {
         .collect();
     history.extend(extra.iter().cloned());
     model["history"] = Value::Array(history);
+    model["frame_model"] = json!("scalar");
     if !rows.is_empty() {
         model["data_source"] = json!({"kind": "inline", "dataframe": {
             "columns": ["X", "Y", "Z", "val", "coord", "feature_name"],

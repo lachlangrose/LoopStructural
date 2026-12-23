@@ -62,13 +62,14 @@ fn load(case: &str, recipe: &Value) -> Result<Model, ModelError> {
     ));
     let _ = std::fs::remove_dir_all(&folder);
     std::fs::create_dir_all(&folder).expect("temporary folder");
-    let converted =
+    let mut converted =
         common::v3::convert::convert(&recipe.to_string(), true, Some(&case_folder(case))).map_err(
             |reason| ModelError::Recipe {
                 path: "conversion to version 3".to_string(),
                 reason,
             },
         )?;
+    converted.recipe.model.frame_model = Some(loop_model_core::recipe::FrameModel::Scalar);
     let path = folder.join("recipe.json");
     common::v3::convert::write(&converted, &path).expect("write the version 3 recipe");
     let opts = LoadOptions {

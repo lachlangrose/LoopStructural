@@ -239,6 +239,7 @@ fn the_stale_set_follows_a_faults_edge() {
         r#""history":[]"#,
         r#""history":[{"kind":"fault","feature":"f"}]"#,
     );
+    let text = common::v3::scalar_frames(&text);
     let order = make_engine(&text, 1);
     assert_eq!(
         order.definition().build_order().expect("order"),

@@ -122,7 +122,9 @@ impl Drop for Folder {
 }
 
 fn supplied_text(case: &str) -> String {
-    std::fs::read_to_string(case_dir(case).join("recipe_supplied.yaml")).expect("recipe")
+    let text =
+        std::fs::read_to_string(case_dir(case).join("recipe_supplied.yaml")).expect("recipe");
+    common::v3::scalar_frames(&text)
 }
 
 /// The supplied recipe of a case as a value.
@@ -147,7 +149,13 @@ fn plain_value(case: &str) -> Value {
 
 /// The solved fold frames of a case, as the fields file of Python.
 fn frame_fields(case: &str) -> loop_model_core::fields_file::SolvedFields {
-    let digest = recipe_digest(&plain_value(case).to_string(), true).expect("digest");
+    // The file of the case has the digest of the recipe with no `frame_model` key.
+    let mut recipe = plain_value(case);
+    recipe["model"]
+        .as_object_mut()
+        .expect("model")
+        .remove("frame_model");
+    let digest = recipe_digest(&recipe.to_string(), true).expect("digest");
     load_solved_fields(&case_dir(case).join("frames.fields.npz"), &digest)
         .expect("the fold frames match the plain recipe")
 }
@@ -1393,9 +1401,10 @@ fn faulted_folder() -> Folder {
     ));
     let _ = std::fs::remove_dir_all(&folder);
     std::fs::create_dir_all(&folder).expect("temporary folder");
-    for name in ["recipe.yaml", "model_data.csv"] {
-        std::fs::copy(case_dir("faulted_fold").join(name), folder.join(name)).expect(name);
-    }
+    let source = case_dir("faulted_fold");
+    let text = std::fs::read_to_string(source.join("recipe.yaml")).expect("recipe");
+    std::fs::write(folder.join("recipe.yaml"), common::v3::scalar_frames(&text)).expect("recipe");
+    std::fs::copy(source.join("model_data.csv"), folder.join("model_data.csv")).expect("data");
     Folder(folder)
 }
 

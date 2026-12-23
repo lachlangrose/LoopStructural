@@ -41,7 +41,7 @@ fn options() -> LoadOptions {
 /// Make an engine with the real methods and no job source. Each fault gets a history event
 /// that acts on no group.
 fn engine(text: &str) -> Model {
-    let text = with_fault_events(text);
+    let text = common::v3::scalar_frames(&with_fault_events(text));
     Model::from_recipe_str(&text, true, None, Arc::new(StandardFactory), options()).expect("engine")
 }
 
@@ -854,9 +854,9 @@ fn s7_a_loaded_faulted_fold_frame_has_the_fault_on_all_coordinates() {
     let dir = Path::new(env!("CARGO_TARGET_TMPDIR")).join("s7_loaded_faulted_frame");
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).expect("directory");
-    for n in ["recipe.yaml", "model_data.csv"] {
-        std::fs::copy(case.join(n), dir.join(n)).expect("copy");
-    }
+    let text = std::fs::read_to_string(case.join("recipe.yaml")).expect("recipe");
+    std::fs::write(dir.join("recipe.yaml"), common::v3::scalar_frames(&text)).expect("write");
+    std::fs::copy(case.join("model_data.csv"), dir.join("model_data.csv")).expect("copy");
     let options = |solved_fields| LoadOptions {
         solved_fields,
         threads: 1,

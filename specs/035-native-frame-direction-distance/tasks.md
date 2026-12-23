@@ -153,7 +153,7 @@
     a fault (exact frame, 2000 steps). No new dependency: write a small seeded
     generator. Ranges of `T`: 13.6 similar, 16.6 concentric, 25.7 curved.
 
-- [ ] T007 [Found] [P] [M] Set the old model in the golden and instruction tests.
+- [x] T007 [Found] [P] [M] Set the old model in the golden and instruction tests.
   - Files: `packages/loop_model_core/tests/golden_abutting_fault.rs`, `packages/loop_model_core/tests/golden_domain_fault.rs`, `packages/loop_model_core/tests/golden_fold.rs`, `packages/loop_model_core/tests/golden_pli.rs`, `packages/loop_model_core/tests/golden_regions.rs`, `packages/loop_model_core/tests/golden_splay_fault.rs`, `packages/loop_model_core/tests/golden_surfaces.rs`, `packages/loop_model_core/tests/instructions.rs`, `packages/loop_model_core/tests/instructions_fault.rs`, `packages/loop_model_core/tests/instructions_faulted_fault.rs`, `packages/loop_model_core/tests/instructions_mesh_fault.rs`, `packages/loop_model_core/tests/instructions_settings.rs`
   - Needs: T003, T004
   - Wave: 4
@@ -168,7 +168,7 @@
     digest of the changed recipe: write it again with `write_solved_fields`,
     as `golden_fold.rs` does. The key has no effect yet.
 
-- [ ] T008 [Found] [P] [M] Set the old model in the update tests.
+- [x] T008 [Found] [P] [M] Set the old model in the update tests.
   - Files: `packages/loop_model_core/tests/update_abutting_fault.rs`, `packages/loop_model_core/tests/update_domain_fault.rs`, `packages/loop_model_core/tests/update_fault.rs`, `packages/loop_model_core/tests/update_faulted_fault.rs`, `packages/loop_model_core/tests/update_fold.rs`, `packages/loop_model_core/tests/update_foliation.rs`, `packages/loop_model_core/tests/update_mesh_fault.rs`, `packages/loop_model_core/tests/update_splay_fault.rs`
   - Needs: T003, T004
   - Wave: 4
@@ -182,7 +182,7 @@
     not change a tolerance, a reference or an assertion. The key has no
     effect yet. The default changes in T015 and T016.
 
-- [ ] T009 [Found] [P] [M] Set the old model in the other engine tests.
+- [x] T009 [Found] [P] [M] Set the old model in the other engine tests.
   - Files: `packages/loop_model_core/tests/domain_fault.rs`, `packages/loop_model_core/tests/edit.rs`, `packages/loop_model_core/tests/edit_json.rs`, `packages/loop_model_core/tests/engine_progress.rs`, `packages/loop_model_core/tests/engine_update.rs`, `packages/loop_model_core/tests/export_surfaces.rs`, `packages/loop_model_core/tests/fold_build.rs`, `packages/loop_model_core/tests/fold_history.rs`, `packages/loop_model_core/tests/history_displaces.rs`, `packages/loop_model_core/tests/history_edit.rs`, `packages/loop_model_core/tests/history_relations.rs`, `packages/loop_model_core/tests/impact.rs`, `packages/loop_model_core/tests/regions.rs`, `packages/loop_model_core/tests/save.rs`, `packages/loop_model_core/tests/solved_fields.rs`, `packages/loop_model_core/tests/surface_timing.rs`, `packages/loop_model_core/tests/surfaces_model.rs`, `packages/loop_model_core/tests/unconformity.rs`, `packages/loop_model_core/tests/unit_lookup.rs`, `packages/loop_model_core/src/load.rs`
   - Needs: T003, T004
   - Wave: 4
@@ -197,7 +197,7 @@
     fields file needs the digest of the changed recipe: write it again with
     `write_solved_fields`. The key has no effect yet.
 
-- [ ] T010 [Found] [P] [M] Set the old model in the CLI and Python engine tests.
+- [x] T010 [Found] [P] [M] Set the old model in the CLI and Python engine tests.
   - Files: `packages/loop_model_cli/tests/cli.rs`, `tests/native/engine_fixtures.py`, `tests/native/test_builder_examples_golden.py`, `tests/native/test_recipe_builder_build.py`, `tests/native/test_engine_model.py`, `tests/native/test_engine_edits.py`, `tests/native/test_engine_cli.py`
   - Needs: T005
   - Wave: 4
@@ -215,7 +215,7 @@
     the other listed files only if they make a recipe with no fixture. Do not
     change a tolerance.
 
-- [ ] T011 [Found] [P] [M] Implement `FrameDirection` (plan D2).
+- [x] T011 [Found] [P] [M] Implement `FrameDirection` (plan D2).
   - Files: `packages/loop_model_core/src/frame_direction.rs`
   - Needs: T003
   - Wave: 4
@@ -234,7 +234,7 @@
     0 gives `s × n0`; `t1·n0`, `t2·n0`, `t1·t2` below 1e-14 for 1000 seeded
     gradients; the 2 gates give NaN; `in_frame` agrees with the turned result.
 
-- [ ] T012 [Found] [P] [M] Implement `flag_nodes` and `trace_data` (plan D8).
+- [x] T012 [Found] [P] [M] Implement `flag_nodes` and `trace_data` (plan D8).
   - Files: `packages/loop_model_core/src/frame_check.rs`
   - Needs: T003
   - Wave: 4
@@ -244,7 +244,8 @@
     passes (against `t`, along `t`): evaluate `t` one time for each node; go to
     the first cell face; a segment that crosses `Σ` makes a seed; leaving the
     box makes an exit; else depend on the face nodes with a weight above 1e-9;
-    then a Kahn queue. `Closed`: connected in both passes, or cyclic in one
+    then a Kahn queue that carries the weighted mean (seed 1, exit 0,
+    connected above 0.5). `Closed`: connected in both passes, or cyclic in one
     pass and not connected in the other. `Connected`: connected in one pass.
     NaN `t`: `Undefined`. `trace_data`: RK4, step half the smallest cell,
     maximum 4 box diagonals, both senses, shorter path to `Σ`; signed length
@@ -266,11 +267,14 @@
     `start_points(grid, point, normal)`: square lattice on the plane, spacing
     the smallest cell size, contains `point` if it is in the box, only points
     in the box, local frame. `distance_rows`: restore the start point, normal
-    and axis with one `restore_data` call (a `Data` with 2 `normal` rows at the
+    and axis with one `restore_data` call (a `Data` with `normal` rows at the
     start point, job `order`, `vector_order` and `frame`); make the
     `FrameDirection`; return the restored normal in `DistanceRows::start_normal`;
     no `start_normal` means `t2` at the start point, or the
-    mean `t2` at the cell centres if that is NaN; no point in the box gives the
+    mean `t2` at the cell centres if that is NaN, or the restored axis if that is
+    NaN too. Add `pub slip: Option<[f64; 3]>` to `Distance` (the unit slip of a
+    fault at the start point, world, not restored); if given, compute the pitch
+    again after the restore (plan D5 step 3). No point in the box gives the
     error "the start surface does not cross the support". The constraint is
     `SupportConstraint::GradientNorm { vectors, weight: 1.0 }`, whose row is
     `(v/|v|)·∇T = |v|`.
@@ -312,7 +316,7 @@
     `model.frame_model` is not `Scalar`: jobs 1 and 2 get empty `orthogonal` and
     `distance: Some(..)` with the point, normal and rate of the plan D3 table
     (rate `1/intermediate_axis`, `1/major_axis`), `fit_offset: false`,
-    `start_weight` = `cpw`. Tables from the raw rows: keep value, interface and
+    `start_weight` = `cpw`, `slip: Some(g.slip)` for the two jobs. Tables from the raw rows: keep value, interface and
     inequality rows, remove vector rows and the `geometry_rows` rows (these
     still give the support). Regularisation 0.1 if the recipe has none.
     `grid_inputs` and `mesh_inputs` get `allow_empty: bool`, which skips
@@ -340,13 +344,17 @@
     `orthogonal`, no vector rows, `allow_empty`, regularisation 0.1, OP8
     warning), rate 1, start point the box centre or `start_surface.point`,
     normal the axis or `start_surface.normal` for coordinate 1 and `None` for
-    coordinate 2. `fit_offset` is `true` only with no `start_surface`. Do not
+    coordinate 2. `slip` is `None`. `fit_offset` is `true` only with no `start_surface`. Do not
     add the "value 0 at the middle node" row. Tests: one for each source, the
     two start surfaces, and `Scalar` gives the same jobs as before.
+    First give the recipe helper of `mod tests` in `fold.rs` the key
+    `frame_model: scalar`: the existing tests `a_fdi_frame_has_3_jobs_with_the_buffer_and_the_orthogonal_rows`,
+    `a_frame_setting_that_is_not_valid_gives_an_error` and
+    `a_pli_frame_has_3_mesh_jobs_with_the_regularisation` test the old model.
 
 ## Phase 3: User story 1 (a curved fault moves points along its slip)
 
-- [ ] T017 [US1] [P] [M] Test: write the fault cases of `tests/frame_distance.rs` (plan D10).
+- [x] T017 [US1] [P] [M] Test: write the fault cases of `tests/frame_distance.rs` (plan D10).
   - Files: `packages/loop_model_core/tests/frame_distance.rs`
   - Needs: T003, T006
   - Wave: 4
@@ -396,7 +404,8 @@
     12 value points, 5° heading noise, 3 seeds, CV of `dT1/ds` ≤ 0.05;
     concentric: not the core of 2 cells) and `t2_distance_without_data` (no
     coordinate 2 values: `T2` finite at all nodes where `t2` is defined, mean
-    rate 1, CV ≤ 0.05). New file `frame_direction.rs`: `fold_axis_uses_t1`
+    rate 1, CV ≤ 0.05). Also give `cut_fault_uses_the_restored_heading` a second
+    case with an oblique slip `(0, 1, -1)/√2` (limit 1°; plan D5 step 3). New file `frame_direction.rs`: `fold_axis_uses_t1`
     (a folded foliation on a snapshot with `frame_directions` set and a
     coordinate 1 whose gradient is not parallel to `t1`: the fold-axis
     orientation follows `t1`; a snapshot with no entry gives the result of
@@ -497,7 +506,7 @@
 
 ## Phase 7: User story 5 (the modeller sees where the frame is not reliable)
 
-- [ ] T025 [US5] [P] [M] Test: write `tests/frame_check.rs` (plan D8, D10; also US6-5).
+- [x] T025 [US5] [P] [M] Test: write `tests/frame_check.rs` (plan D8, D10; also US6-5).
   - Files: `packages/loop_model_core/tests/frame_check.rs`
   - Needs: T003, T006
   - Wave: 4
@@ -536,7 +545,7 @@
 
 ## Phase 8: User story 6 (old recipes and the old model)
 
-- [ ] T027 [US6] [P] [M] Test: add the recipe and fields file tests (plan D9, D10).
+- [x] T027 [US6] [P] [M] Test: add the recipe and fields file tests (plan D9, D10).
   - Files: `packages/loop_model_core/tests/frame_recipe.rs`
   - Needs: T003
   - Wave: 4

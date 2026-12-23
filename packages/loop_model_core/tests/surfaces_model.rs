@@ -130,6 +130,7 @@ fn with_externals(text: &str) -> (Model, Arc<Fields>) {
 fn recipe(features: &[String], events: Vec<Value>, rows: Vec<Value>) -> String {
     let mut root: Value = serde_json::from_str(&recipe_text_raw(features)).expect("recipe text");
     root["model"]["bounding_box"]["nsteps"] = json!([20, 20, 10]);
+    root["model"]["frame_model"] = json!("scalar");
     root["model"]["history"] = Value::Array(events);
     if !rows.is_empty() {
         root["model"]["data_source"] = json!({"kind": "inline", "dataframe": {

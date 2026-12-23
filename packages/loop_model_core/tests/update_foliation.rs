@@ -151,7 +151,8 @@ fn options() -> LoadOptions {
 
 /// Make an engine with the real methods and no job source.
 fn engine(text: &str) -> Model {
-    Model::from_recipe_str(text, true, None, Arc::new(StandardFactory), options()).expect("engine")
+    let text = common::v3::scalar_frames(text);
+    Model::from_recipe_str(&text, true, None, Arc::new(StandardFactory), options()).expect("engine")
 }
 
 fn names(list: &[&str]) -> Vec<String> {
@@ -408,7 +409,7 @@ fn us1_two_units_with_the_same_id_are_an_error() {
     let bad = [unit("one", 1, &group_of("a")), unit("two", 1, "")];
     assert!(
         Model::from_recipe_str(
-            &with_history(&features, &bad, &rows),
+            &common::v3::scalar_frames(&with_history(&features, &bad, &rows)),
             true,
             None,
             Arc::new(StandardFactory),

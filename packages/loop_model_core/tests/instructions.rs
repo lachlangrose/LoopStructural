@@ -157,7 +157,8 @@ fn engine(text: &str) -> Model {
         solved_fields: false,
         threads: 1,
     };
-    Model::from_recipe_str(text, true, None, Arc::new(PanicFactory), opts).expect("engine")
+    let text = common::v3::scalar_frames(text);
+    Model::from_recipe_str(&text, true, None, Arc::new(PanicFactory), opts).expect("engine")
 }
 
 /// Return the result of the instructions for the one feature "a".
