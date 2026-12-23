@@ -535,7 +535,7 @@
     (axis parallel to `n0` at more than 50 % of the nodes: finite `T`, NaN
     direction, a warning that names the frame; good data give no warning).
 
-- [ ] T026 [US5] [M] Put the frame check in the build report (plan D8).
+- [x] T026 [US5] [M] Put the frame check in the build report (plan D8).
   - Files: `packages/loop_model_core/src/model/build.rs`, `packages/loop_model_core/src/api.rs`, `packages/loop_model_core/src/report_json.rs`, `packages/loop_model_cli/tests/cli.rs`
   - Needs: T023, T025
   - Wave: 11
@@ -554,6 +554,8 @@
     `[{"frame", "coordinate", "nodes", "unconnected", "closed", "undefined", "data_offset", "data": [{"row", "point", "value", "path_value", "difference", "partner"}]}]`,
     without the flags. With the old model the list is empty. Evaluate `t` one
     time for each node: the check must be ≤ 10 % of the build time (SC-007).
+    The counts and the flags use only the nodes in the model box
+    (`ModelSnapshot::bounds`); see "Answers" in plan.md.
 
 ## Phase 8: User story 6 (old recipes and the old model)
 
@@ -639,7 +641,7 @@
     with a row for SC-001 to SC-009.
   - Context: Run `maturin develop` again before `pytest`. A new failure stops
     the task: record it and report; do not change a tolerance. Map: SC-001
-    `curved_fault_default`, `curved_fault_true_f0`; SC-002 `fold_rates`; SC-003
+    `curved_fault_default`, `curved_fault_true_f0`; SC-002 `fold_rates`, `fold_rates_true_f0`; SC-003
     `direction_is_in_the_level_set`; SC-004
     `planar_fault_equals_the_old_model`; SC-005 `wrong_value_is_first`; SC-006
     the golden tests with `scalar`; SC-007 and SC-008 `frame_times`; SC-009

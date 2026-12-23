@@ -514,6 +514,48 @@ fn json_summary_parses_and_has_the_keys() {
 }
 
 #[test]
+fn update_report_has_the_frames_key() {
+    let report = |dir: &TempDir, recipe: &Path| {
+        let out = dir.path().join("out");
+        let run = run_lib(&["build", s(recipe), "--out", s(&out), "--json"], None);
+        assert_eq!(run.code, 0, "{}", run.err);
+        json_of(&run.out)["report"].clone()
+    };
+    // The old model has no frame check.
+    let (dir, recipe) = v3_recipe("an_fault_throw");
+    assert_eq!(report(&dir, &recipe)["frames"], serde_json::json!([]));
+
+    let dir = TempDir::new().unwrap();
+    let recipe = dir.path().join("recipe.yaml");
+    convert_file(&case_recipe("an_fault_throw"), &recipe).unwrap();
+    let report = report(&dir, &recipe);
+    let frames = report["frames"].as_array().expect("an array");
+    assert_eq!(frames.len(), 2, "{report}");
+    for (frame, coordinate) in frames.iter().zip([1, 2]) {
+        assert_eq!(frame["frame"], "fault");
+        assert_eq!(frame["coordinate"], coordinate);
+        for key in ["nodes", "unconnected", "closed", "undefined"] {
+            assert!(frame[key].is_u64(), "no count {key}: {frame}");
+        }
+        assert!(frame["nodes"].as_u64() > Some(0), "{frame}");
+        assert!(frame["data_offset"].is_number(), "{frame}");
+        assert!(frame.get("flags").is_none());
+        for datum in frame["data"].as_array().expect("an array") {
+            for key in [
+                "row",
+                "point",
+                "value",
+                "path_value",
+                "difference",
+                "partner",
+            ] {
+                assert!(datum.get(key).is_some(), "no key {key}: {datum}");
+            }
+        }
+    }
+}
+
+#[test]
 fn each_command_gives_help_with_exit_0() {
     for list in [
         vec!["--help"],

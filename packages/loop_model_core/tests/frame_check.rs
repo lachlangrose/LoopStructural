@@ -110,8 +110,16 @@ fn wrong_value_is_first() {
 #[test]
 fn unconnected_nodes() {
     let case = Case::SimilarFold;
-    let (model, report) = built(&case.recipe(&Options::default()));
+    // The streamlines are waves along x, so many of them do not reach a flat start surface.
+    let mut recipe: Value = serde_json::from_str(&case.recipe(&Options::default())).expect("JSON");
+    recipe["model"]["features"][0]["settings"]["start_surface"] =
+        json!({"point": [6.0, 1.0, 2.0], "normal": [0.0, 0.0, 1.0]});
+    let (model, report) = built(&recipe.to_string());
     let c = check(&report, "frame", 1);
+    println!(
+        "{} of {} nodes, {} closed: {:?}",
+        c.unconnected, c.nodes, c.closed, report.warnings
+    );
     assert!(c.unconnected > 0 && c.unconnected < c.nodes);
     assert_eq!(c.flags.len(), c.nodes);
     let flagged = c.flags.iter().filter(|&&f| f == NodeFlag::Unconnected);

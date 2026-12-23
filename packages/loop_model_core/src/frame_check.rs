@@ -39,7 +39,7 @@ pub struct FrameCheck {
     pub frame: String,
     /// The coordinate: 1 or 2.
     pub coordinate: usize,
-    /// The number of nodes.
+    /// The number of nodes in the model box (all nodes if none is in it).
     pub nodes: usize,
     /// The number of unconnected nodes.
     pub unconnected: usize,
@@ -51,7 +51,8 @@ pub struct FrameCheck {
     pub data_offset: f64,
     /// Largest absolute difference first. Data with no path are last.
     pub data: Vec<DatumCheck>,
-    /// One flag for each node of `Distance::grid`, x fastest.
+    /// One flag for each node of `Distance::grid` in the model box, x fastest (all nodes if none
+    /// is in it).
     pub flags: Vec<NodeFlag>,
 }
 

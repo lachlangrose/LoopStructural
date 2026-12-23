@@ -60,6 +60,70 @@ pub struct UpdateReport {
     pub groups: Vec<crate::observations::GroupReport>,
 }
 
+/// A difference of a datum above this part of the range of the solved values gives a warning.
+#[cfg(feature = "recipe")]
+const DATA_TOLERANCE: f64 = 1e-3;
+
+/// The warnings of one frame check. `values` are the solved node values of the coordinate.
+#[cfg(feature = "recipe")]
+fn frame_warnings(check: &crate::frame_check::FrameCheck, values: &[f64]) -> Vec<String> {
+    let name = format!("Frame {}, coordinate {}", check.frame, check.coordinate);
+    let percentage = |n: usize| 100.0 * n as f64 / check.nodes as f64;
+    let mut out = Vec::new();
+    if check.closed > 0 {
+        out.push(format!(
+            "{name}: {:.1} % of the nodes are on closed streamlines or on streamlines that \
+             cross the start surface two times.",
+            percentage(check.closed)
+        ));
+    }
+    let finite = values.iter().copied().filter(|v| v.is_finite());
+    let (low, high) = finite.fold((f64::INFINITY, f64::NEG_INFINITY), |(low, high), v| {
+        (low.min(v), high.max(v))
+    });
+    let limit = DATA_TOLERANCE * (high - low);
+    let mut wrong = check.data.iter().filter_map(|d| {
+        let difference = d.difference.filter(|x| x.abs() > limit)?;
+        Some((d, d.path_value?, difference))
+    });
+    if let Some((d, path_value, difference)) = wrong.next() {
+        out.push(format!(
+            "{name}: {} data differ from the path length to the start surface by more than \
+             0.1 % of the range. The first is value row {}: value {}, path value {path_value}, \
+             difference {difference}.",
+            1 + wrong.count(),
+            d.row,
+            d.value
+        ));
+    }
+    if 2 * check.undefined > check.nodes {
+        out.push(format!(
+            "{name}: there is no direction at {:.1} % of the nodes. The distance is not \
+             reliable there.",
+            percentage(check.undefined)
+        ));
+    }
+    if check.unconnected > 0 {
+        out.push(format!(
+            "{name}: {} nodes do not connect to the start surface. Their values are \
+             extrapolated.",
+            check.unconnected
+        ));
+    }
+    out
+}
+
+/// Move the frame checks of `build` to `report` and add their warnings.
+#[cfg(feature = "recipe")]
+fn take_frame_checks(report: &mut UpdateReport, build: &mut [crate::model::build::BuildReport]) {
+    for r in build {
+        if let Some(check) = r.frame_check.take() {
+            report.warnings.extend(frame_warnings(&check, &r.values));
+            report.frames.push(check);
+        }
+    }
+}
+
 #[cfg(feature = "recipe")]
 pub use engine::Model;
 
@@ -67,7 +131,7 @@ pub use engine::Model;
 mod engine {
     mod surfaces;
 
-    use super::{FeatureCallback, JobSource, LoadOptions, UpdateReport};
+    use super::{FeatureCallback, JobSource, LoadOptions, UpdateReport, take_frame_checks};
     use crate::data::PreparedData;
     use crate::definition::{BoundaryValues, Definition};
     use crate::edit::Edit;
@@ -1557,7 +1621,7 @@ mod engine {
                 // name of the solve.
                 let name = report.built.first().cloned().unwrap_or_default();
                 let start = Self::begin_solve(control, counter, &name)?;
-                let (model, build) =
+                let (model, mut build) =
                     self.run(move || old.build_features(jobs, Vec::new(), threads, factory))?;
                 Self::end_solve(control, counter, &name, start);
                 // `build_features` only warns. The jobs of a job source keep that rule.
@@ -1568,6 +1632,7 @@ mod engine {
                         feature: r.name.clone(),
                     });
                 }
+                take_frame_checks(&mut report, &mut build);
                 report.reports = build
                     .into_iter()
                     .map(|r| SolveReport {
@@ -1588,8 +1653,6 @@ mod engine {
             }
             let mut boundaries = self.boundaries.clone();
             if self.job_source.is_none() {
-                let bbox = &self.recipe().model.bounding_box;
-                model.bounds = BoundingBox::new(bbox.origin, bbox.maximum)?;
                 let def = &self.definition;
                 let history = def.history();
                 // The boundary values and the reports of the groups. The fields are raw here.
@@ -1769,13 +1832,14 @@ mod engine {
             let factory = self.factory.clone();
             let threads = self.threads;
             let start = Self::begin_solve(control, counter, name)?;
-            let (model, build) =
+            let (model, mut build) =
                 self.run(move || model.build_features(jobs, shells, threads, factory))?;
             if let Some(r) = build.iter().find(|r| !r.converged) {
                 return Err(ModelError::NoConvergence {
                     feature: r.name.clone(),
                 });
             }
+            take_frame_checks(report, &mut build);
             report
                 .build_seconds
                 .extend(build.iter().map(|r| (r.name.clone(), r.seconds)));
@@ -1844,6 +1908,9 @@ mod engine {
         ) -> Result<ModelSnapshot, ModelError> {
             let foliations = foliations(&self.definition);
             let mut model = ModelSnapshot::clone(&self.snapshot);
+            // The solves read the box of the current recipe.
+            let bbox = &self.recipe().model.bounding_box;
+            model.bounds = BoundingBox::new(bbox.origin, bbox.maximum)?;
             // A new chain with the faults that stay. This compacts the indices.
             let mut chain = Vec::new();
             fault_indices.clear();
@@ -2741,5 +2808,137 @@ mod frame_query_check {
         let (median, largest) = (errors[errors.len() / 2], errors[errors.len() - 1]);
         println!("cut fault gradient: median {median}, largest {largest}");
         assert!(median <= 1e-2, "{median}");
+    }
+}
+
+#[cfg(all(test, feature = "recipe"))]
+mod frame_report_tests {
+    use super::frames::{Case, Options};
+    use super::{LoadOptions, Model, UpdateReport, frame_warnings};
+    use crate::edit::Edit;
+    use crate::frame_check::{DatumCheck, FrameCheck};
+    use crate::mesh::field::SupportField;
+    use loop_common_core::transform::RigidTransform;
+    use loop_interpolation_core::StandardFactory;
+    use serde_json::{Value, json};
+    use std::sync::Arc;
+
+    #[test]
+    fn no_direction_warns_and_nan_is_null_in_the_json() {
+        let check = FrameCheck {
+            frame: "f".into(),
+            coordinate: 1,
+            nodes: 4,
+            unconnected: 0,
+            closed: 0,
+            undefined: 3,
+            data_offset: f64::NAN,
+            data: vec![DatumCheck {
+                row: 0,
+                point: [f64::INFINITY, 0.0, 0.0],
+                value: f64::NAN,
+                path_value: Some(f64::NAN),
+                difference: Some(f64::NAN),
+                partner: None,
+            }],
+            flags: Vec::new(),
+        };
+        assert_eq!(
+            frame_warnings(&check, &[0.0, 1.0]),
+            [
+                "Frame f, coordinate 1: there is no direction at 75.0 % of the nodes. The \
+              distance is not reliable there."
+            ]
+        );
+        let report = UpdateReport {
+            built: Vec::new(),
+            reports: Vec::new(),
+            build_seconds: Vec::new(),
+            not_built_events: Vec::new(),
+            blocked: Vec::new(),
+            excluded_rows: Vec::new(),
+            warnings: Vec::new(),
+            frames: vec![check],
+            groups: Vec::new(),
+        };
+        let text = crate::report_json::update_report(&report).to_string();
+        let json: serde_json::Value = serde_json::from_str(&text).expect("valid JSON");
+        let frame = &json["frames"][0];
+        assert!(frame["data_offset"].is_null());
+        for key in ["value", "path_value", "difference"] {
+            assert!(frame["data"][0][key].is_null(), "{key}: {frame}");
+        }
+        assert!(frame["data"][0]["point"][0].is_null());
+    }
+
+    /// The similar fold as a fold frame, with a start surface and the box `(origin, rotation)`.
+    fn fold_recipe(rotation: Option<([f64; 3], [[f64; 3]; 3])>) -> String {
+        let options = Options {
+            nelements: 20000.0,
+            ..Options::default()
+        };
+        let mut recipe: Value =
+            serde_json::from_str(&Case::SimilarFold.recipe(&options)).expect("JSON");
+        recipe["model"]["features"][0]["settings"]["start_surface"] =
+            json!({"point": [6.0, 1.0, 0.0], "normal": [1.0, 0.0, 0.0]});
+        if let Some((origin, rotation)) = rotation {
+            recipe["model"]["bounding_box"]["local_origin"] = json!(origin);
+            recipe["model"]["bounding_box"]["local_rotation"] = json!(rotation);
+        }
+        recipe.to_string()
+    }
+
+    fn built(text: &str) -> (Model, UpdateReport) {
+        let options = LoadOptions {
+            solved_fields: false,
+            threads: 1,
+        };
+        let mut model =
+            Model::from_recipe_str(text, true, None, Arc::new(StandardFactory), options)
+                .expect("load");
+        let report = model.update().expect("update");
+        (model, report)
+    }
+
+    fn nodes(report: &UpdateReport) -> Vec<usize> {
+        report.frames.iter().map(|c| c.nodes).collect()
+    }
+
+    #[test]
+    fn an_edit_of_the_box_gives_the_nodes_of_a_new_model() {
+        let (mut model, before) = built(&fold_recipe(None));
+        let mut bbox = model.recipe().model.bounding_box.clone();
+        bbox.maximum[0] -= 3.0;
+        model.edit(Edit::BoundingBox(bbox.clone())).expect("edit");
+        let after = model.update().expect("update");
+
+        let mut recipe: Value = serde_json::from_str(&fold_recipe(None)).expect("JSON");
+        recipe["model"]["bounding_box"]["maximum"] = json!(bbox.maximum);
+        let (_, new) = built(&recipe.to_string());
+        assert_eq!(nodes(&after), nodes(&new));
+        assert_ne!(nodes(&after), nodes(&before));
+    }
+
+    #[test]
+    fn a_rotated_box_counts_the_nodes_of_the_world_box() {
+        let (sin, cos) = 30_f64.to_radians().sin_cos();
+        let rotation = [[cos, sin, 0.0], [-sin, cos, 0.0], [0.0, 0.0, 1.0]];
+        let (origin, maximum) = Case::SimilarFold.bounds();
+        RigidTransform::new(origin, rotation).expect("a rotation");
+        let (model, report) = built(&fold_recipe(Some((origin, rotation))));
+        let Some(SupportField::Grid(f0)) = model.snapshot().features[0].as_ref().map(|f| &f.field)
+        else {
+            panic!("no grid field");
+        };
+        let cell: f64 = f0.grid.step_vector.iter().product();
+        let volume: f64 = (0..3).map(|a| maximum[a] - origin[a]).product();
+        let want = volume / cell;
+        for check in &report.frames {
+            let n = check.nodes as f64;
+            assert!((n / want - 1.0).abs() < 0.3, "{n} {want}");
+            assert!(check.nodes < f0.grid.n_nodes());
+            assert_eq!(check.flags.len(), check.nodes);
+        }
+        assert_eq!(report.frames.len(), 2);
     }
 }

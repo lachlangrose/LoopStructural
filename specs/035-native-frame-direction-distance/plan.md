@@ -93,12 +93,14 @@ meaning or the reach of a requirement, so read them first.
   the face nodes on the same side of `Σ`.
 - 2026-12-23 (build, T015): the slip path on a grid uses the smoothed gradient of
   `f0`, as OP7 does for tetrahedra (D6). The old model does not change.
-- 2026-12-23 (build, wave 8), OPEN for the user: SC-002 (`fold_rates`). With the fitted
+- 2026-12-23 (build, wave 8): SC-002 (`fold_rates`). With the fitted
   `f0` the CV is 0.054 to 0.065 (limit 0.05, old model 0.38 and 1.31). With the exact
   `f0` it is 0.032 to 0.034 (similar) and 0.034, 0.048, 0.053 (concentric). The
-  prototype values of the report (0.037, 0.027) used the exact `f0`.
-- 2026-12-23 (build, wave 8), OPEN for the user: SC-004 for P2. The new model has the
+  prototype values of the report (0.037, 0.027) used the exact `f0`. The user
+  decided: the limit is 0.07 with the fitted `f0` and 0.055 with the exact `f0`.
+- 2026-12-23 (build, wave 8): SC-004 for P2. The new model has the
   smaller error (rms 8.9e-6, old 5.7e-5), so the two errors are not equal within 1e-6.
+  The user decided: the new error must not be more than 1e-6 larger than the old one.
 - 2026-12-23 (build, wave 8): `length_unit_does_not_change_the_result` uses the factor
   0.001. With 1000, `fault_support` gives another grid (rounding as in Python).
 - 2026-12-23 (build, review of wave 9), OPEN for the user, does not block: for a
@@ -106,6 +108,15 @@ meaning or the reach of a requirement, so read them first.
   world gradient of `f0` with the heading axis in restored space (D6, D7). If the
   later fault rotates the rock, `t1` has an error of the order of the rotation. A
   translation gives no error. The slip path is not affected. The size is not measured.
+
+- 2026-12-23 (build, orchestrator, T026): the counts, the percentages and the flags
+  of the frame check use only the nodes in the model box (all nodes if none is in
+  it). The grid of the job has a buffer that is much larger than the model: with all
+  nodes, a model with no direction in 66 % of its box gave no FR-019 warning. The
+  upwind pass still uses the full grid.
+- 2026-12-23 (build, wave 11): the recipe box (`origin`, `maximum`) is in world
+  axes, also with a `local_rotation`. T016 moved its centre to world a second time.
+  This is corrected in wave 11.
 
 ## Summary
 
@@ -555,7 +566,7 @@ pub struct FrameCheck {
     pub data_offset: f64,
     /// Largest absolute difference first. Data with no path are last.
     pub data: Vec<DatumCheck>,
-    /// One flag for each node of `Distance::grid`, x fastest.
+    /// One flag for each node of `Distance::grid` in the model box, x fastest.
     pub flags: Vec<NodeFlag>,
 }
 
@@ -641,8 +652,8 @@ The exact displacement is the exact frame with 2000 steps.
 |---|---|
 | `frame_distance.rs::curved_fault_default` | rms displacement error ≤ 0.4 (US1-1, SC-001) |
 | `::curved_fault_true_f0` | `f0` from the analytic values; rms ≤ 0.01 (US1-2, SC-001) |
-| `::planar_fault_equals_the_old_model` | FDI, PLI and P2; difference ≤ 1e-6 (US1-3, SC-004) |
-| `::fold_rates` | similar and concentric, 12 points, 5° noise, 3 seeds; CV ≤ 0.05 (US2-1, US2-2, SC-002) |
+| `::planar_fault_equals_the_old_model` | FDI, PLI and P2; new error ≤ old error + 1e-6; FDI and PLI also difference ≤ 1e-6 (US1-3, SC-004) |
+| `::fold_rates` | similar and concentric, 12 points, 5° noise, 3 seeds; CV ≤ 0.07, and ≤ 0.055 with the true `f0` in `fold_rates_true_f0` (US2-1, US2-2, SC-002) |
 | `::t2_distance_without_data` | finite `T2`, rate 1, CV ≤ 0.05 (US2-6) |
 | `::constant_direction_has_rate_one` | FDI, PLI, P2; rate 1 within 1e-3 (US3-4) |
 | `::start_surface_of_a_fault` | centre 1e-6, plane 1 % (US4-1); `T0 = f0` (US4-2) |
@@ -776,7 +787,7 @@ Paths of `loop_model_core` start in `packages/loop_model_core/`.
 | FR-018 | D1 | `invalid_vectors_fail_at_load` |
 | FR-019 | D2, D5, D8 | `undefined_direction` |
 | SC-001 | D10 | `curved_fault_default`, `curved_fault_true_f0` |
-| SC-002 | D10 | `fold_rates` |
+| SC-002 | D10 | `fold_rates`, `fold_rates_true_f0` |
 | SC-003 | D10 | `direction_is_in_the_level_set` |
 | SC-004 | D10 | `planar_fault_equals_the_old_model` |
 | SC-005 | D10 | `wrong_value_is_first` |

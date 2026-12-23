@@ -1,7 +1,7 @@
 //! Native build of model features: the job types and the build entry point.
 
 use crate::fault::{Fault, GridField, Profile, Region};
-use crate::frame_check::{FrameCheck, trace_data};
+use crate::frame_check::{FrameCheck, NodeFlag, flag_nodes, trace_data};
 use crate::frame_direction::{Distance, DistanceRows, FrameDirection, distance_rows};
 use crate::mesh::field::{FieldEval, SupportField, TetraField};
 use crate::model::constraints::{
@@ -586,17 +586,32 @@ fn prepare_distance(
         c.partner = c.partner.map(|p| value_rows[p]);
     }
     let frame = job.name.rsplit_once("__").map_or(&*job.name, |(n, _)| n);
+    let mut flags = flag_nodes(&d.grid, &t, rows.start_point, rows.start_normal);
+    // The grid has a buffer, so the report uses only the nodes in the model box.
+    let in_box = |i| {
+        let ijk: [usize; 3] = d.grid.node_ijk(i).into();
+        let p = std::array::from_fn(|a| d.grid.origin[a] + ijk[a] as f64 * d.grid.step_vector[a]);
+        work.bounds.contains(job.frame.map_or(p, |f| f.to_world(p)))
+    };
+    let inside: Vec<NodeFlag> = (0..flags.len())
+        .filter(|&i| in_box(i))
+        .map(|i| flags[i])
+        .collect();
+    // No node in the box: use all nodes.
+    if !inside.is_empty() {
+        flags = inside;
+    }
+    let count = |flag| flags.iter().filter(|&&f| f == flag).count();
     let check = FrameCheck {
         frame: frame.to_string(),
         coordinate: d.coordinate,
-        // The node flags and their counts are not made here (T026).
-        nodes: 0,
-        unconnected: 0,
-        closed: 0,
-        undefined: 0,
+        nodes: flags.len(),
+        unconnected: count(NodeFlag::Unconnected),
+        closed: count(NodeFlag::Closed),
+        undefined: count(NodeFlag::Undefined),
         data_offset,
         data: checked,
-        flags: Vec::new(),
+        flags,
     };
     Ok((rows, check))
 }
