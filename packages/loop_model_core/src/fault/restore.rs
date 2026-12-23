@@ -1,5 +1,6 @@
 //! Apply and restore fault displacement.
 
+use super::gradient::feature_gradient_threads;
 use super::{FaultChain, GridField, Side};
 use crate::mesh::field::{FieldEval, SupportField, TetraField};
 use crate::mesh::search::Search;
@@ -450,7 +451,9 @@ impl FaultChain {
             }
             // The second stage uses the polynomial of the same element.
             let end = std::array::from_fn(|k| bary[k] + rate[k] * d.abs() * dt);
-            let u1 = direction(element, end).unwrap_or([0.0; 3]);
+            // No direction at the end: as `integrate_cells`. The old model keeps zero.
+            let u1 =
+                direction(element, end).unwrap_or(if f.direction.is_some() { u } else { [0.0; 3] });
             let step: [f64; 3] = std::array::from_fn(|a| 0.5 * dt * (k1[a] + u1[a] * d1));
             p = to_world(std::array::from_fn(|a| local[a] + step[a]));
             t_left -= dt;
@@ -534,6 +537,77 @@ impl FaultChain {
         }
         let q = *q.get_or_insert_with(|| self.frame_point(fault, p, sides, restored));
         f.frame[coordinate].value(q)
+    }
+
+    /// Return the tip function of `fault` and its gradient at world points: the minimum of
+    /// `1 - |g|` (tip at 2 ends) or `1 - e g` (tip at the end `e`) of frame coordinates 1
+    /// and 2, with no region applied. With no tip, the value is infinity and the gradient
+    /// zero. Both are NaN where a coordinate with a tip has no value. `scale` is that of
+    /// `frame_gradient`. Port of Python `FaultSegment._evaluate_tip`.
+    pub fn tip(&self, fault: usize, points: &[[f64; 3]], scale: f64) -> (Vec<f64>, Vec<[f64; 3]>) {
+        let n = self.faults.len();
+        let (sides, restored) = (vec![Side::Free; n], vec![false; n]);
+        let mut value = vec![f64::INFINITY; points.len()];
+        let mut gradient = vec![[0.0; 3]; points.len()];
+        let profile = &self.faults[fault].profile;
+        for (coordinate, profile) in [(1, &profile.gy), (2, &profile.gz)] {
+            let ends = profile.tip_ends();
+            if ends.is_empty() {
+                continue;
+            }
+            // shortcut: one thread. Use the pool if large batches are slow.
+            let dg = self.frame_gradient(fault, coordinate, points, scale, 1);
+            for (i, &p) in points.iter().enumerate() {
+                let g = self.frame_value_uncut(fault, coordinate, p, &sides, &restored);
+                let (part, sign) = match ends[..] {
+                    [end] => (1.0 - end * g, -end),
+                    // As `np.sign`: zero on the ridge of `1 - |g|`.
+                    _ if g == 0.0 => (1.0, 0.0),
+                    _ => (1.0 - g.abs(), -g.signum()),
+                };
+                if part.is_nan() || part < value[i] {
+                    value[i] = part;
+                    gradient[i] = if part.is_nan() {
+                        [f64::NAN; 3]
+                    } else {
+                        dg[i].map(|x| sign * x)
+                    };
+                }
+            }
+        }
+        (value, gradient)
+    }
+
+    /// Return the world gradient of frame coordinate `coordinate` of `fault`, through its
+    /// cutters, with no region applied. Outside the support a grid gives zero, not NaN.
+    /// `scale` is the size of the tetrahedron of a gradient through cutters.
+    pub(crate) fn frame_gradient(
+        &self,
+        fault: usize,
+        coordinate: usize,
+        points: &[[f64; 3]],
+        scale: f64,
+        threads: usize,
+    ) -> Vec<[f64; 3]> {
+        let f = &self.faults[fault];
+        let field = &f.frame[coordinate];
+        if f.cutters.is_empty() {
+            return points.iter().map(|&p| field.gradient(p)).collect();
+        }
+        let n = self.faults.len();
+        let jumping: Vec<bool> = (0..n).map(|i| f.cutters.contains(&i)).collect();
+        feature_gradient_threads(
+            self,
+            field,
+            points,
+            &f.cutters,
+            &vec![Side::Free; n],
+            &vec![false; n],
+            &jumping,
+            scale,
+            threads,
+        )
+        .0
     }
 
     /// Move all points through the faults in `order`. Use `threads` threads
@@ -683,7 +757,10 @@ fn smooth_gradient(field: &GridField, cell: [usize; 3], local: [f64; 3]) -> [f64
 mod tests {
     use super::*;
     use crate::fault::{BlockSettings, Extension, Fault, GridField, Profile, Profile1, Region};
+    use crate::frame_direction::{FrameDirection, FrameHeading};
+    use crate::mesh::search::Search;
     use loop_common_core::grid::StructuredGrid3D;
+    use loop_common_core::mesh::TetraSupport;
     use std::sync::Arc;
 
     /// A field on the grid 0..4 with the value `f` at each node.
@@ -758,5 +835,129 @@ mod tests {
         assert!((d[1] - 3.0 * 0.5625).abs() < 1e-12);
         assert_eq!(d[2], 0.0);
         assert_eq!(d[3], 0.0);
+    }
+
+    #[test]
+    fn tip_has_no_region_and_is_nan_outside_the_support() {
+        // gy = 0.5 outside the region, gy = 0 (the ridge), and outside the support.
+        let points = [[1.0, 3.0, 1.0], [3.0, 2.0, 1.0], [10.0, 2.0, 1.0]];
+        let (value, gradient) = chain().tip(0, &points, 0.1);
+        assert_eq!(value[..2], [0.5, 1.0]);
+        assert_eq!(gradient[..2], [[0.0, -0.5, 0.0], [0.0; 3]]);
+        assert!(value[2].is_nan() && gradient[2].iter().all(|v| v.is_nan()));
+    }
+
+    /// A P1 tetrahedral field on the grid 0..4 with the value `f` at each node.
+    fn tet_field(f: impl Fn([f64; 3]) -> f64) -> SupportField {
+        let grid = StructuredGrid3D::new([0.0; 3], [5; 3], [1.0; 3]);
+        let support = TetraSupport::from_grid(&grid, Order::P1, None).expect("mesh");
+        let values = support.nodes().iter().map(|&p| f(p)).collect();
+        let search = Search::Cells {
+            origin: [0.0; 3],
+            nsteps_cells: [4; 3],
+            step_vector: [1.0; 3],
+        };
+        SupportField::Tetra(TetraField::new(Arc::new(support), Arc::new(search), values))
+    }
+
+    /// A fault at x = 2 with the slip along y, and no direction where `|grad f0|` is
+    /// below `min_gradient`.
+    fn gated_chain(frame: [SupportField; 3], min_gradient: f64, displacement: f64) -> FaultChain {
+        let mut chain = chain();
+        let fault = Arc::make_mut(&mut chain.faults[0]);
+        fault.frame = frame;
+        fault.regions = Default::default();
+        fault.profile.gy = Profile1::Ones;
+        fault.displacement = displacement;
+        fault.direction = Some(FrameDirection {
+            heading: FrameHeading {
+                axis: [0.0, 0.0, 1.0],
+                pitch: 0.0,
+            },
+            min_gradient,
+        });
+        chain
+    }
+
+    fn move_point(chain: &FaultChain, p: [f64; 3]) -> [f64; 3] {
+        chain.apply(0, p, false, &[Side::Free], &[false])
+    }
+
+    #[test]
+    fn a_gate_stops_the_point() {
+        // The gradient of f0 on x = 2 is 1 for y <= 2 and 0.01 for y >= 3.
+        let f0 = |p: [f64; 3]| (p[0] - 2.0) * (1.0 - 0.99 * (p[1] - 2.0).clamp(0.0, 1.0));
+        let y = |p: [f64; 3]| p[1] / 4.0;
+        let z = |p: [f64; 3]| p[2] / 4.0;
+        let grids = || [field(f0).into(), field(y).into(), field(z).into()];
+        let cells = gated_chain(grids(), 0.5, 10.0);
+        let tets = gated_chain([tet_field(f0), tet_field(y), tet_field(z)], 0.5, 10.0);
+        // A region on coordinate 1 only: the Euler loop.
+        let mut euler = gated_chain(grids(), 0.5, 10.0);
+        let fault = Arc::make_mut(&mut euler.faults[0]);
+        fault.regions[1] = vec![Region::Unconformity {
+            field: Arc::new(field(y).into()),
+            faults: Vec::new(),
+            value: 10.0,
+            sign: true,
+        }];
+        fault.steps = 100;
+        assert!(matches!(
+            cells.cell_stepping_members(0),
+            Some(Stepping::Cells(_))
+        ));
+        assert!(matches!(
+            tets.cell_stepping_members(0),
+            Some(Stepping::Tets(_))
+        ));
+        assert!(euler.cell_stepping_members(0).is_none());
+        for (name, chain) in [("cells", cells), ("tets", tets), ("euler", euler)] {
+            let q = move_point(&chain, [2.0, 0.5, 2.0]);
+            assert!(q.iter().all(|v| v.is_finite()), "{name}: {q:?}");
+            assert!(q[1] > 1.5 && q[1] <= 3.0, "{name}: {q:?}");
+            // In the gate, the point does not move.
+            let gate = [2.0, 3.5, 2.0];
+            assert_eq!(move_point(&chain, gate), gate, "{name}");
+        }
+    }
+
+    /// A step whose end has no direction uses the first direction in its second stage.
+    #[test]
+    fn second_stage_in_a_gate_uses_the_first_direction() {
+        // The gradient of f0 near x = 2 is about 1 - y / 8.
+        let chain = gated_chain(
+            [
+                tet_field(|p| (p[0] - 2.0) * (1.0 - p[1] / 8.0)),
+                tet_field(|p| p[1] / 4.0),
+                tet_field(|p| p[2] / 4.0),
+            ],
+            1.0 - 1.4 / 8.0,
+            0.3,
+        );
+        let p = [2.0, 1.25, 2.25];
+        let q = move_point(&chain, p);
+        assert!((q[1] - p[1] - 0.3).abs() < 0.02, "{q:?}");
+    }
+
+    #[test]
+    fn smooth_gradient_is_exact_for_a_linear_field() {
+        let grid = StructuredGrid3D::new([1.0, -2.0, 3.0], [4, 3, 5], [0.5, 2.0, 0.25]);
+        let slope = [2.0, -3.0, 5.0];
+        let mut values = vec![0.0; grid.n_nodes()];
+        for (n, v) in values.iter_mut().enumerate() {
+            let (i, j, k) = grid.node_ijk(n);
+            *v = (0..3)
+                .map(|a| slope[a] * (grid.origin[a] + grid.step_vector[a] * [i, j, k][a] as f64))
+                .sum();
+        }
+        let field = GridField::new(grid, values);
+        // The first cell, a middle cell and the last cell: the border and the inside.
+        for cell in [[0, 0, 0], [1, 0, 2], [2, 1, 3]] {
+            let local = std::array::from_fn(|a| {
+                field.grid.origin[a] + field.grid.step_vector[a] * (cell[a] as f64 + 0.3)
+            });
+            let g = smooth_gradient(&field, cell, local);
+            assert!((0..3).all(|a| (g[a] - slope[a]).abs() < 1e-12), "{g:?}");
+        }
     }
 }

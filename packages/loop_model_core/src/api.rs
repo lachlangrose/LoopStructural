@@ -76,7 +76,6 @@ mod engine {
         AbutPlanes, Extent, RegionFrames, abut_planes, abut_warnings, apply_extents_framed,
         extents_of, link_faults, refresh_faults_framed,
     };
-    use crate::fault::gradient::feature_gradient_threads;
     use crate::fault::{Region, Side};
     use crate::fields_file::{
         FieldGrid, FieldSupport, SavedFold, SolvedField, SolvedFields, write_solved_fields_full,
@@ -2437,29 +2436,11 @@ mod engine {
                 let fault = &chain.faults[index];
                 let direction = fault.direction.filter(|_| unit);
                 let member = if direction.is_some() { 0 } else { coordinate };
-                let field = &fault.frame[member];
                 let n = chain.faults.len();
                 let (sides, restored) = (vec![Side::Free; n], vec![false; n]);
                 let gradients = self.run(|| {
-                    let mut gradients = if fault.cutters.is_empty() {
-                        // shortcut: one thread. Use the pool if large batches are slow.
-                        pts.iter().map(|&p| field.gradient(p)).collect()
-                    } else {
-                        let jumping: Vec<bool> =
-                            (0..n).map(|i| fault.cutters.contains(&i)).collect();
-                        feature_gradient_threads(
-                            chain,
-                            field,
-                            &pts,
-                            &fault.cutters,
-                            &sides,
-                            &restored,
-                            &jumping,
-                            scale,
-                            threads,
-                        )
-                        .0
-                    };
+                    // shortcut: one thread with no cutters. Use the pool if large batches are slow.
+                    let mut gradients = chain.frame_gradient(index, member, &pts, scale, threads);
                     // No value (outside the support or the regions): no gradient.
                     let values =
                         chain.frame_value_batch(index, member, &pts, &sides, &restored, threads);
@@ -2511,14 +2492,17 @@ mod engine {
         }
 
         /// Tip function of a fault and its gradient (Python `evaluate_tip_value`,
-        /// `evaluate_tip_gradient`).
+        /// `evaluate_tip_gradient`), as `FaultChain::tip`. The errors are those of
+        /// `evaluate_fault_frame`.
         pub fn evaluate_fault_tip(
             &self,
             fault: &str,
             points: &[f64],
         ) -> Result<(Vec<f64>, Vec<[f64; 3]>), ModelError> {
-            let _ = (fault, points);
-            unimplemented!("spec 035")
+            let index = self.fault_frame_index(fault, 0)?;
+            let pts = to_points(points, fault)?;
+            let (chain, scale) = (&self.snapshot.chain, self.gradient_scale());
+            Ok(self.run(|| chain.tip(index, &pts, scale)))
         }
 
         /// Return one frame coordinate of one fault at 3n world values.

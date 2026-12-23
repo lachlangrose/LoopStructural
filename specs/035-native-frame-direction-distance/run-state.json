@@ -58,6 +58,12 @@
    "base": "85eb139047f4e571e69354ec1f31321d8a8182d8",
    "commit": "d699f163",
    "review": "pass"
+  },
+  {
+   "wave": 10,
+   "base": "4857bffc1f4be2582fdc3cf588c59d7884b568da",
+   "commit": null,
+   "review": null
   }
  ],
  "runs": {
@@ -218,13 +224,19 @@
     "model": "sonnet",
     "result": "pass"
    }
+  ],
+  "T023": [
+   {
+    "model": "sonnet",
+    "result": "pass"
+   }
   ]
  },
  "findings": {
   "found": 21,
   "rejected": 0,
   "dropped": 0,
-  "fixed": 7,
+  "fixed": 8,
   "open_minor": [
    "T002: the error path of a slip vector in geometry_updates and of fold_axis in fold.settings is features[<name>].settings.<key> (plan D1), not the true place of the key",
    "T002 recipe.rs:1494: the FoldFrame and FoldedFoldFrame arms of check_frame_settings repeat the start_surface check",
@@ -242,7 +254,8 @@
    "Not a part of 035: fault_support (support.rs, as in Python) makes 16 or 17 nodes for the same model in another length unit, because (V/n)^(1/3) of a cubic box is a whole number of cells",
    "T022: the direction query of a cut fault uses the world gradient with the axis in restored space (as D7), approximate where the cutter rotates the rock",
    "T022: no test for a blocked frame, a faulted fold frame, a folded fold frame or an old-model frame in the direction and gradient queries",
-   "T020: no test of a faulted fold frame with a direction, and no full build through the new branch of axis_rotation_angles"
+   "T020: no test of a faulted fold frame with a direction, and no full build through the new branch of axis_rotation_angles",
+   "T023: no test of the tip of a fault with cutters or with a local frame, and no numerical comparison with Python; a composite profile has tips in Rust and none in Python"
   ]
  }
 }

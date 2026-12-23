@@ -474,7 +474,7 @@
     coordinate (a fault stores `T / L`). These queries are Rust only: do not
     change the Python binding.
 
-- [ ] T023 [US3] [M] Implement the fault tip value and gradient (plan D7).
+- [x] T023 [US3] [M] Implement the fault tip value and gradient (plan D7).
   - Files: `packages/loop_model_core/src/fault/profile.rs`, `packages/loop_model_core/src/fault/restore.rs`, `packages/loop_model_core/src/api.rs`
   - Needs: T018, T022
   - Wave: 10
