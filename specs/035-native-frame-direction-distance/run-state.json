@@ -9,11 +9,17 @@
    "wave": 1,
    "base": "038f0ed8750bdce05c3a280a06a557d8bb6d9321",
    "commit": "d2db86e7",
-   "review": "pass after fix"
+   "review": "pass (fix d037b744 checked)"
   },
   {
    "wave": 2,
    "base": "d037b74439256ce61e0443d69e7650af89d035cf",
+   "commit": "5d67fe4e",
+   "review": "pass"
+  },
+  {
+   "wave": 3,
+   "base": "5d67fe4e92c85a5e9a3020d0ae8f9d062b0c8305",
    "commit": null,
    "review": null
   }
@@ -36,15 +42,38 @@
     "model": "sonnet",
     "result": "pass"
    }
+  ],
+  "T003": [
+   {
+    "model": "sonnet",
+    "result": "pass"
+   }
+  ],
+  "T004": [
+   {
+    "model": "sonnet",
+    "result": "pass"
+   }
+  ],
+  "T005": [
+   {
+    "model": "haiku",
+    "result": "fail"
+   },
+   {
+    "model": "haiku",
+    "result": "pass"
+   }
   ]
  },
  "findings": {
-  "found": 1,
+  "found": 2,
   "rejected": 0,
   "dropped": 0,
   "fixed": 1,
   "open_minor": [
-   "T002: the error path of a slip vector in geometry_updates and of fold_axis in fold.settings is features[<name>].settings.<key> (plan D1), not the true place of the key"
+   "T002: the error path of a slip vector in geometry_updates and of fold_axis in fold.settings is features[<name>].settings.<key> (plan D1), not the true place of the key",
+   "T002 recipe.rs:1494: the FoldFrame and FoldedFoldFrame arms of check_frame_settings repeat the start_surface check"
   ]
  }
 }

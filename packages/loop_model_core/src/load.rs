@@ -245,6 +245,7 @@ pub(crate) fn empty_model(recipe: &Recipe) -> Result<ModelSnapshot, ModelError> 
         groups: Arc::new(Vec::new()),
         bounds: BoundingBox::new(b.origin, b.maximum)?,
         basement: None,
+        frame_directions: Default::default(),
     })
 }
 
@@ -865,6 +866,7 @@ pub(crate) fn model_from_fields(
                     profile,
                     displacement: e.displacement,
                     steps: steps_of(e),
+                    direction: None,
                 }));
                 model.features[index] = Some(Arc::new(feature));
                 indices.insert(name.clone(), index);
@@ -1162,6 +1164,7 @@ model:
                 support,
                 values,
             }],
+            frames: Default::default(),
         };
         model_from_fields(&def, &["a".to_string(), "b".to_string()], &fields)
     }
@@ -1260,6 +1263,7 @@ model:
                     values: vec![1.0; 27],
                 })
                 .collect(),
+            frames: Default::default(),
         };
         let order = ["f".to_string(), "a".to_string()];
         model_from_fields(&def, &order, &fields).expect("load")
@@ -1327,6 +1331,7 @@ model:
                 support: FieldSupport::Tet(tet_grid([3, 3, 3])),
                 values: vec![0.0; 27],
             }],
+            frames: Default::default(),
         };
         let order = ["a".to_string(), "b".to_string()];
         let loaded = model_from_fields(&def, &order, &fields).expect("load");

@@ -95,6 +95,7 @@ _FRAME_SETTINGS = frozenset(
         "regularisation",
         "solver",
         "solver_kwargs",
+        "start_surface",
         "step",
         "tol",
         "tpw",
@@ -169,6 +170,7 @@ _FOLDED_FRAME_SETTINGS = frozenset(
         "regularisation",
         "solver",
         "solver_kwargs",
+        "start_surface",
         "step",
         "svario",
         "tol",
@@ -579,6 +581,9 @@ class RecipeBuilder:
     basement : bool or mapping, optional
         None or True: the engine default basement. False: no basement. A
         mapping: the basement event with the keys ``name``, ``id``, ``colour``.
+    frame_model : str, optional
+        None: no frame model key in the recipe. ``"direction_distance"`` or
+        ``"scalar"``: the frame model of the model mapping.
 
     Notes
     -----
@@ -605,8 +610,12 @@ class RecipeBuilder:
         local_rotation: ArrayLike = None,
         data: Table | None = None,
         basement: bool | Mapping[str, object] | None = None,
+        frame_model: str | None = None,
     ) -> None:
         method = "RecipeBuilder"
+        if frame_model not in (None, "direction_distance", "scalar"):
+            raise ValueError(f"{method}: frame_model must be 'direction_distance' or 'scalar'")
+        self._frame_model = frame_model
         low = _vector3(origin, method, "origin")
         high = _vector3(maximum, method, "maximum")
         if any(h <= lo for lo, h in zip(low, high)):
@@ -1707,6 +1716,8 @@ class RecipeBuilder:
         if table is not None:
             model["data_source"] = {"kind": "inline", "dataframe": inline(table)}
         model["history"] = self._history_events()
+        if self._frame_model is not None:
+            model["frame_model"] = self._frame_model
         features = []
         for index, feature in enumerate(self._features):
             entry = copy.deepcopy(feature.entry)

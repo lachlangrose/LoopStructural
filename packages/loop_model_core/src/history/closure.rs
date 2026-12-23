@@ -308,6 +308,7 @@ mod tests {
             },
             displacement,
             steps: 1,
+            direction: None,
         }
     }
 

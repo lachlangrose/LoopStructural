@@ -107,6 +107,7 @@ fn model(features: Vec<Option<Arc<Feature>>>) -> ModelSnapshot {
             maximum: [5.0; 3],
         },
         basement: None,
+        frame_directions: Default::default(),
     }
 }
 
@@ -370,6 +371,7 @@ fn mesh_job(
             fold,
         }),
         data_restored,
+        distance: None,
     }
 }
 

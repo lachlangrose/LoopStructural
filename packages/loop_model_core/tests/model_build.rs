@@ -60,6 +60,7 @@ fn fault(x0: f64, gx: Profile1, displacement: f64, steps: usize) -> Fault {
         },
         displacement,
         steps,
+        direction: None,
     }
 }
 
@@ -86,6 +87,7 @@ fn model(chain: FaultChain, features: Vec<Option<Arc<Feature>>>) -> ModelSnapsho
             maximum: [5.0; 3],
         },
         basement: None,
+        frame_directions: Default::default(),
     }
 }
 
@@ -172,6 +174,7 @@ fn job(target: Target, name: &str, grid: StructuredGrid3D, n: usize) -> Job {
         }),
         mesh: None,
         data_restored: false,
+        distance: None,
     }
 }
 

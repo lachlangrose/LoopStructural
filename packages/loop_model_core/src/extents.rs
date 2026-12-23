@@ -882,6 +882,7 @@ model:
             .expect("a profile"),
             displacement,
             steps,
+            direction: None,
         })
     }
 

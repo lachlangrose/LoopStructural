@@ -46,6 +46,7 @@ fn chain() -> FaultChain {
             },
             displacement: 0.7,
             steps: 2,
+            direction: None,
         })],
         block: BlockSettings {
             side_epsilon: 1e-9,

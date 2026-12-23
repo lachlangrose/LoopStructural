@@ -45,6 +45,7 @@ fn fault(x0: f64, displacement: f64, steps: usize) -> Fault {
         },
         displacement,
         steps,
+        direction: None,
     }
 }
 
@@ -84,6 +85,7 @@ fn model(
             maximum: [5.0; 3],
         },
         basement: None,
+        frame_directions: Default::default(),
     }
 }
 

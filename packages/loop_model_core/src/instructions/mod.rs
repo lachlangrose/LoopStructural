@@ -519,6 +519,7 @@ pub(crate) fn make_job(
         }),
         mesh,
         data_restored: false,
+        distance: None,
     };
     Ok((job, excluded))
 }
@@ -683,6 +684,7 @@ mod tests {
             },
             displacement: 8.0,
             steps: 1,
+            direction: None,
         };
         FaultChain {
             faults: vec![std::sync::Arc::new(fault)],

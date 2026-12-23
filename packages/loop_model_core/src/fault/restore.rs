@@ -681,6 +681,7 @@ mod tests {
             },
             displacement: 3.0,
             steps: 1,
+            direction: None,
         };
         FaultChain {
             faults: vec![Arc::new(fault)],

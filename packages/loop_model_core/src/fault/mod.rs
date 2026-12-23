@@ -38,6 +38,16 @@ pub struct Fault {
     pub displacement: f64,
     /// The number of steps in which the displacement is applied.
     pub steps: usize,
+    /// The directions of the frame (spec 035). `None`: the old model.
+    pub direction: Option<crate::frame_direction::FrameDirection>,
+}
+
+impl Fault {
+    /// The slip direction at `q`.
+    pub fn slip_direction(&self, q: [f64; 3]) -> [f64; 3] {
+        let _ = q;
+        unimplemented!("spec 035")
+    }
 }
 
 /// Settings for the displacement of the fault blocks.

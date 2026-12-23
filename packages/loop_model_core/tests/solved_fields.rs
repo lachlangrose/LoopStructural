@@ -284,6 +284,7 @@ impl JobSource for PliJobs {
                 fold: None,
             }),
             data_restored: false,
+            distance: None,
         })
     }
 }

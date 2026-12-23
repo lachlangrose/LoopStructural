@@ -271,6 +271,7 @@ mod tests {
                 maximum: [5.0; 3],
             },
             basement: None,
+            frame_directions: Default::default(),
         }
     }
 

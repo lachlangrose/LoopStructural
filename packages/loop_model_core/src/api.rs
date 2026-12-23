@@ -53,6 +53,8 @@ pub struct UpdateReport {
     pub excluded_rows: Vec<(String, usize)>,
     /// The warnings of the update.
     pub warnings: Vec<String>,
+    /// The frame checks of the distance jobs (spec 035).
+    pub frames: Vec<crate::frame_check::FrameCheck>,
     /// The reports of the groups that the update built, oldest group first.
     #[cfg(feature = "recipe")]
     pub groups: Vec<crate::observations::GroupReport>,
@@ -735,6 +737,7 @@ mod engine {
                 fields,
                 folds,
                 regions: self.region_frames.clone(),
+                frames: Default::default(),
             };
             self.save(path)?;
             let fail = |reason: String| ModelError::Recipe {
@@ -1487,6 +1490,7 @@ mod engine {
                 excluded_rows: Vec::new(),
                 warnings: Vec::new(),
                 groups: Vec::new(),
+                frames: Vec::new(),
             };
             let mut jobs: Vec<Job> = Vec::new();
             let mut indices = self.indices.clone();
@@ -2371,6 +2375,40 @@ mod engine {
             let pts = to_points(points, fault)?;
             let chain = &self.snapshot.chain;
             Ok(self.run(|| chain.displacement(index, &pts)))
+        }
+
+        /// Unit direction of coordinate 0, 1 or 2 at 3n world values. NaN where it is not defined.
+        /// `frame` is the name of a fault, a fold frame or a folded fold frame.
+        pub fn evaluate_frame_direction(
+            &self,
+            frame: &str,
+            coordinate: usize,
+            points: &[f64],
+        ) -> Result<Vec<[f64; 3]>, ModelError> {
+            let _ = (frame, coordinate, points);
+            unimplemented!("spec 035")
+        }
+
+        /// Gradient of the stored coordinate 0, 1 or 2 at 3n world values.
+        pub fn evaluate_frame_gradient(
+            &self,
+            frame: &str,
+            coordinate: usize,
+            points: &[f64],
+        ) -> Result<Vec<[f64; 3]>, ModelError> {
+            let _ = (frame, coordinate, points);
+            unimplemented!("spec 035")
+        }
+
+        /// Tip function of a fault and its gradient (Python `evaluate_tip_value`,
+        /// `evaluate_tip_gradient`).
+        pub fn evaluate_fault_tip(
+            &self,
+            fault: &str,
+            points: &[f64],
+        ) -> Result<(Vec<f64>, Vec<[f64; 3]>), ModelError> {
+            let _ = (fault, points);
+            unimplemented!("spec 035")
         }
 
         /// Return one frame coordinate of one fault at 3n world values.

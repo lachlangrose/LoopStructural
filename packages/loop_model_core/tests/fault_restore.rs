@@ -47,6 +47,7 @@ fn fault(x0: f64, gx: Profile1, displacement: f64, steps: usize) -> Fault {
         },
         displacement,
         steps,
+        direction: None,
     }
 }
 

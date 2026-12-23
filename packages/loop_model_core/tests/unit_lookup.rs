@@ -84,6 +84,7 @@ fn model(
             maximum: [5.0; 3],
         },
         basement,
+        frame_directions: Default::default(),
     }
 }
 

@@ -19,6 +19,8 @@ pub mod fault;
 pub mod fields_file;
 #[cfg(feature = "recipe")]
 pub(crate) mod fold_fit;
+pub mod frame_check;
+pub mod frame_direction;
 #[cfg(feature = "recipe")]
 mod groups;
 #[cfg(feature = "recipe")]

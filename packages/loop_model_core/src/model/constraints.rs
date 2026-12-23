@@ -394,6 +394,7 @@ mod tests {
             groups: Arc::new(Vec::new()),
             bounds: BoundingBox::new([0.0; 3], [1.0; 3]).unwrap(),
             basement: None,
+            frame_directions: Default::default(),
         }
     }
 

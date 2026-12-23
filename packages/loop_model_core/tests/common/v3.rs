@@ -1,6 +1,7 @@
 //! Helper to make a version 3 recipe from a version 2 recipe file.
 
 pub use loop_model_core::convert;
+use loop_model_core::recipe::FrameModel;
 
 use std::hash::{DefaultHasher, Hash, Hasher};
 use std::path::{Path, PathBuf};
@@ -11,8 +12,10 @@ static COUNTER: AtomicUsize = AtomicUsize::new(0);
 
 /// Convert the version 2 recipe at `v2_path` one time and return the path of the version 3 recipe.
 ///
+/// The result uses the old frame model (`frame_model: scalar`).
+///
 /// The result is at `<target tmp>/v3/<hash>/<case>/recipe.<ext>`. `<hash>` is a hash of the
-/// source of the converter, so a changed converter does not reuse an old result. `<case>` is the name of the folder
+/// source of the converter and of this helper, so a changed file does not reuse an old result. `<case>` is the name of the folder
 /// of the source and the name of the file, so two sources do not share a result. A second
 /// call for the same source reuses the result. The data files of the source stay readable
 /// because the converter gets the folder of the source.
@@ -35,6 +38,7 @@ pub fn v3_recipe(v2_path: &Path) -> PathBuf {
     );
     let mut hasher = DefaultHasher::new();
     include_str!("../../src/convert.rs").hash(&mut hasher);
+    include_str!("v3.rs").hash(&mut hasher);
     let hash = hasher.finish();
     let root = Path::new(env!("CARGO_TARGET_TMPDIR"))
         .join("v3")
@@ -44,7 +48,8 @@ pub fn v3_recipe(v2_path: &Path) -> PathBuf {
         return target;
     }
     let text = std::fs::read_to_string(v2_path).expect("read the version 2 recipe");
-    let converted = convert::convert(&text, ext == "json", Some(folder)).expect("convert");
+    let mut converted = convert::convert(&text, ext == "json", Some(folder)).expect("convert");
+    converted.recipe.model.frame_model = Some(FrameModel::Scalar);
     // Write to a temporary folder, then rename it. A second writer does not see a partial result.
     let temp = root.join(format!(
         "{case}.tmp{}-{}",
@@ -60,4 +65,22 @@ pub fn v3_recipe(v2_path: &Path) -> PathBuf {
         let _ = std::fs::remove_dir_all(&temp);
     }
     target
+}
+
+/// Return the text of a version 3 recipe with `model.frame_model` set to `scalar`.
+///
+/// A text that starts with `{` is JSON. All other text is YAML.
+#[allow(dead_code)]
+pub fn scalar_frames(text: &str) -> String {
+    if text.trim_start().starts_with('{') {
+        let mut recipe: serde_json::Value =
+            serde_json::from_str(text).expect("read the JSON recipe");
+        recipe["model"]["frame_model"] = "scalar".into();
+        serde_json::to_string_pretty(&recipe).expect("write the JSON recipe")
+    } else {
+        let mut recipe: serde_yaml_ng::Value =
+            serde_yaml_ng::from_str(text).expect("read the YAML recipe");
+        recipe["model"]["frame_model"] = "scalar".into();
+        serde_yaml_ng::to_string(&recipe).expect("write the YAML recipe")
+    }
 }

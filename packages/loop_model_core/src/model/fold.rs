@@ -388,6 +388,7 @@ mod tests {
                 maximum: [20.0; 3],
             },
             basement: None,
+            frame_directions: Default::default(),
         };
         let fold = FoldSpec {
             frame: [Reference::Feature(0), Reference::Feature(1)],

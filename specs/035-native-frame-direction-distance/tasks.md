@@ -77,7 +77,7 @@
     `Recipe`, with the rules of plan D1; call it before each `build_order()?`
     in `api.rs` (2) and `resolve.rs` (1). The recipe version does not change.
 
-- [ ] T003 [Found] [P] [M] Add the types, the new fields and the function stubs (plan D2, D4, D5, D7, D8, D9).
+- [x] T003 [Found] [P] [M] Add the types, the new fields and the function stubs (plan D2, D4, D5, D7, D8, D9).
   - Files: `packages/loop_model_core/src/lib.rs`, `packages/loop_model_core/src/frame_direction.rs`, `packages/loop_model_core/src/frame_check.rs`, `packages/loop_model_core/src/model/mod.rs`, `packages/loop_model_core/src/model/build.rs`, `packages/loop_model_core/src/model/constraints.rs`, `packages/loop_model_core/src/model/eval.rs`, `packages/loop_model_core/src/model/fold.rs`, `packages/loop_model_core/src/fault/mod.rs`, `packages/loop_model_core/src/fault/region.rs`, `packages/loop_model_core/src/fault/restore.rs`, `packages/loop_model_core/src/fold_fit/mod.rs`, `packages/loop_model_core/src/region_frame.rs`, `packages/loop_model_core/src/history/closure.rs`, `packages/loop_model_core/src/extents.rs`, `packages/loop_model_core/src/api.rs`, `packages/loop_model_core/src/api/engine/surfaces.rs`, `packages/loop_model_core/src/load.rs`, `packages/loop_model_core/src/fields_file.rs`, `packages/loop_model_core/src/instructions/`, `packages/loop_model_core/tests/common/mod.rs`, `packages/loop_model_core/tests/fault_gradient.rs`, `packages/loop_model_core/tests/fault_restore.rs`, `packages/loop_model_core/tests/fault_restore_tets.rs`, `packages/loop_model_core/tests/fold_build.rs`, `packages/loop_model_core/tests/golden_fold.rs`, `packages/loop_model_core/tests/golden_pli.rs`, `packages/loop_model_core/tests/instructions.rs`, `packages/loop_model_core/tests/model_build.rs`, `packages/loop_model_core/tests/model_eval.rs`, `packages/loop_model_core/tests/solved_fields.rs`, `packages/loop_model_core/tests/test_interpolator.rs`, `packages/loop_model_core/tests/unit_lookup.rs`, `packages/loop_model_core_py/src/lib.rs`
   - Needs: T002
   - Wave: 3
@@ -99,7 +99,7 @@
     add the stubs `Model::{evaluate_frame_direction, evaluate_frame_gradient,
     evaluate_fault_tip}` and `Fault::slip_direction`.
 
-- [ ] T004 [Found] [P] [M] Set the old model in the version 3 test helper.
+- [x] T004 [Found] [P] [M] Set the old model in the version 3 test helper.
   - Files: `packages/loop_model_core/tests/common/v3.rs`
   - Needs: T002
   - Wave: 3
@@ -116,7 +116,7 @@
     include this module with different subsets of its functions, so add
     `#[allow(dead_code)]` to the function.
 
-- [ ] T005 [Found] [P] [S] Add the two keys to the Python recipe builder (plan D1).
+- [x] T005 [Found] [P] [S] Add the two keys to the Python recipe builder (plan D1).
   - Files: `packages/loop_model_core_py/python/loop_model_core/builder.py`, `tests/native/test_recipe_builder.py`
   - Needs: T002
   - Wave: 3

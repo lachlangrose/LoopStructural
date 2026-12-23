@@ -88,6 +88,9 @@ pub struct SolvedFields {
     /// The frames of the `positive` and `negative` region entries, by feature name and entry
     /// index. A file with no `regions` key gives an empty map.
     pub regions: BTreeMap<String, BTreeMap<usize, RegionFrame>>,
+    /// The restored heading of each fault and fold frame (spec 035), by name. Empty: the old
+    /// model.
+    pub frames: BTreeMap<String, crate::frame_direction::FrameHeading>,
 }
 
 /// Make the error of a bad file.
@@ -764,5 +767,6 @@ pub fn load_solved_fields(path: &Path, recipe_digest: &str) -> Result<SolvedFiel
         fields,
         folds,
         regions,
+        frames: Default::default(),
     })
 }

@@ -284,6 +284,7 @@ fn parse_fault(i: usize, v: &Bound<'_, PyAny>, nfaults: usize) -> PyResult<Fault
         profile: shell.profile,
         displacement: shell.displacement,
         steps: shell.steps,
+        direction: None,
     })
 }
 

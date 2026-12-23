@@ -1,6 +1,8 @@
 //! Native build of model features: the job types and the build entry point.
 
 use crate::fault::{Fault, GridField, Profile, Region};
+use crate::frame_check::FrameCheck;
+use crate::frame_direction::Distance;
 use crate::mesh::field::{FieldEval, SupportField, TetraField};
 use crate::model::constraints::{
     GradientCache, fold_constraints, orthogonal_rows_cached, splay_constraint,
@@ -160,6 +162,8 @@ pub struct Job {
     pub mesh: Option<MeshJob>,
     /// True: `data` is already restored (fold jobs).
     pub data_restored: bool,
+    /// Solve a frame coordinate as a distance (spec 035). `None`: a scalar field.
+    pub distance: Option<Distance>,
 }
 
 /// A job on a tetrahedral mesh. `Job.frame` holds the local frame of the mesh.
@@ -278,6 +282,8 @@ pub struct BuildReport {
     pub data: Data,
     /// The node values that the snapshot holds for this target.
     pub values: Vec<f64>,
+    /// The frame check of a distance job (spec 035).
+    pub frame_check: Option<FrameCheck>,
 }
 
 /// An error of a build. The snapshot does not change.
@@ -591,6 +597,7 @@ fn install_member(
         profile: s.profile.clone(),
         displacement: s.displacement,
         steps: s.steps,
+        direction: None,
     });
     // A fault with a higher index may be done first: fill the gap with this fault; the
     // later fault replaces it.
@@ -900,6 +907,7 @@ impl ModelSnapshot {
             excluded,
             data,
             values,
+            frame_check: None,
         })
     }
 
@@ -1277,6 +1285,7 @@ impl ModelSnapshot {
                 excluded,
                 data,
                 values,
+                frame_check: None,
             });
         }
         Ok((work, reports))
