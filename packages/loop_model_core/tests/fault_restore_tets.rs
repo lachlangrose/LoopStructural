@@ -29,11 +29,7 @@ fn tet_on(
         nsteps_cells: grid.nsteps.map(|n| n - 1),
         step_vector: grid.step_vector,
     };
-    SupportField::Tetra(TetraField {
-        support: Arc::new(support),
-        search: Arc::new(search),
-        values,
-    })
+    SupportField::Tetra(TetraField::new(Arc::new(support), Arc::new(search), values))
 }
 
 /// A P1 field on the mesh of [-5, 5]^3 (unit cells) with node values `f(x, y, z)`.
@@ -194,6 +190,37 @@ fn tet_restore_is_continuous_across_a_face() {
     println!("gap: element stepping {stepped:.3e}, Euler {euler:.3e}");
     assert!(stepped < 1e-2, "{stepped}");
     assert!(euler > stepped, "Euler {euler}, stepping {stepped}");
+}
+
+/// Points 1e-6 apart go to near places where the slip directions of two tetrahedra point
+/// at each other: the gradient of gy = y - 0.8 x^2 points to the plane of faces x = 0.
+#[test]
+fn tet_restore_is_continuous_where_the_elements_point_at_each_other() {
+    let c = chain(
+        [
+            tet(|x, _, _| x + 9.0),
+            tet(|x, y, _| y - 0.8 * x * x),
+            tet(|_, _, z| z),
+        ],
+        Profile1::Ones,
+        3.0,
+        10,
+    );
+    let s = [Side::Free];
+    let mut worst: f64 = 0.0;
+    for i in 0..400 {
+        let t = f64::from(i);
+        let p = [
+            (t * 0.37) % 3.0 - 1.5,
+            (t * 0.61) % 3.0 - 2.5,
+            (t * 0.83) % 4.0 - 2.0,
+        ];
+        let a = c.restore(&[0], p, false, &s, &[false]);
+        let b = c.restore(&[0], [p[0] + 1e-6, p[1], p[2]], false, &s, &[false]);
+        worst = worst.max(distance(a, b));
+    }
+    println!("largest gap {worst:.3e}");
+    assert!(worst < 1e-4, "{worst}");
 }
 
 /// The values of the array `name` of an npz file, as f64.

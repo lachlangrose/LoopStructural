@@ -503,11 +503,11 @@ fn support_field(
     if f.values.len() != support.n_nodes() {
         return Err(fail("the values do not match the mesh".to_string()));
     }
-    Ok(Some(SupportField::Tetra(TetraField {
-        support: Arc::new(support),
-        search: Arc::new(search),
-        values: f.values.clone(),
-    })))
+    Ok(Some(SupportField::Tetra(TetraField::new(
+        Arc::new(support),
+        Arc::new(search),
+        f.values.clone(),
+    ))))
 }
 
 /// The `faults` list of a foliation or a domain fault entry. Any other entry gives `None`.
@@ -566,10 +566,11 @@ fn member_fields(
                 data: vec![0.0; g.data.len()].into(),
                 ..g.clone()
             }),
-            SupportField::Tetra(t) => SupportField::Tetra(TetraField {
-                values: vec![0.0; t.values.len()],
-                ..t.clone()
-            }),
+            SupportField::Tetra(t) => SupportField::Tetra(TetraField::new(
+                t.support.clone(),
+                t.search.clone(),
+                vec![0.0; t.values.len()],
+            )),
         },
         Some(f) => match support_field(f, frame)? {
             Some(c) => c,

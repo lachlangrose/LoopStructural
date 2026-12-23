@@ -126,11 +126,7 @@ fn linear(p: [f64; 3]) -> f64 {
 fn p1_linear_field_is_exact() {
     let s = Arc::new(p1_support());
     let values = s.nodes().iter().map(|&p| linear(p)).collect();
-    let f = TetraField {
-        support: s,
-        search: Arc::new(p1_search()),
-        values,
-    };
+    let f = TetraField::new(s, Arc::new(p1_search()), values);
     for p in [
         [0.3, 0.2, 0.1],
         [1.0, 0.5, 0.5],
@@ -146,11 +142,7 @@ fn p1_linear_field_is_exact() {
 fn p1_field_outside_is_nan() {
     let s = Arc::new(p1_support());
     let values = s.nodes().iter().map(|&p| linear(p)).collect();
-    let f = TetraField {
-        support: s,
-        search: Arc::new(p1_search()),
-        values,
-    };
+    let f = TetraField::new(s, Arc::new(p1_search()), values);
     assert!(f.value([2.5, 0.5, 0.5]).is_nan());
     assert!(f.gradient([2.5, 0.5, 0.5]).iter().all(|g| g.is_nan()));
 }
@@ -251,11 +243,7 @@ fn p2_quadratic_field_is_exact_on_one_element() {
     let (s, search) = p2_support(&corners, &[[0, 1, 2, 3]], [2, 2, 2]);
     let s = Arc::new(s);
     let values = s.nodes().iter().map(|&p| quadratic(p)).collect();
-    let f = TetraField {
-        support: s,
-        search: Arc::new(search),
-        values,
-    };
+    let f = TetraField::new(s, Arc::new(search), values);
     for w in [
         [0.25, 0.25, 0.25, 0.25],
         [0.1, 0.2, 0.3, 0.4],

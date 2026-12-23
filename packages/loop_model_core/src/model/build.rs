@@ -879,11 +879,11 @@ impl ModelSnapshot {
         if let Some((i, shell)) = feature {
             work.features[i] = Some(Arc::new(Feature {
                 name: job.name.clone(),
-                field: SupportField::Tetra(TetraField {
-                    support: mesh.support.clone(),
-                    search: mesh.extra.search.clone(),
-                    values: values.clone(),
-                }),
+                field: SupportField::Tetra(TetraField::new(
+                    mesh.support.clone(),
+                    mesh.extra.search.clone(),
+                    values.clone(),
+                )),
                 order: shell.order.clone(),
                 regions: shell.regions.clone(),
             }));
@@ -984,11 +984,11 @@ impl ModelSnapshot {
                     &mut gradient_cache,
                 )?;
                 if let Target::FaultMember { fault, coordinate } = job.target {
-                    let field = SupportField::Tetra(TetraField {
-                        support: m.support.clone(),
-                        search: m.extra.search.clone(),
-                        values: report.values.clone(),
-                    });
+                    let field = SupportField::Tetra(TetraField::new(
+                        m.support.clone(),
+                        m.extra.search.clone(),
+                        report.values.clone(),
+                    ));
                     install_member(&mut work, &mut frames, &faults, fault, coordinate, field)
                         .map_err(|e| match e {
                             NativeBuildError::Invalid { reason, .. } => invalid(reason),

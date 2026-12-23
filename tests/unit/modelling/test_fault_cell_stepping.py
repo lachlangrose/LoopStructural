@@ -60,6 +60,16 @@ def test_restored_points_are_continuous_across_cell_faces(monkeypatch, interpola
 
 
 @pytest.mark.parametrize("interpolatortype", ["FDI", "PLI"])
+def test_near_points_go_to_near_places_in_the_whole_hanging_wall(interpolatortype):
+    """The gradients of two tetrahedra can point at each other: a path must not jump there."""
+    fault = _listric_fault(interpolatortype)
+    a = np.random.default_rng(0).uniform(0, 1, (40000, 3))
+    a = a[np.abs(fault.evaluate_displacement(a)) > 1e-3]
+    gap = np.linalg.norm(fault.apply_to_points(a) - fault.apply_to_points(a + [1e-7, 0, 0]), axis=1)
+    assert gap.max() < 2e-5
+
+
+@pytest.mark.parametrize("interpolatortype", ["FDI", "PLI"])
 def test_forward_movement_undoes_the_restoration(interpolatortype):
     fault = _listric_fault(interpolatortype)
     a, _ = _pairs_across_faces(fault)

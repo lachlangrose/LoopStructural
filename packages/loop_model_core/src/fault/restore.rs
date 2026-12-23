@@ -297,8 +297,11 @@ impl FaultChain {
 
     /// Move `p` along the slip of `fault` with one 2nd-order (Heun) step for each
     /// tetrahedron of the P1 mesh of frame coordinate 1. As `integrate_cells`: the
-    /// gradient is constant in each element and jumps at its faces, so a step ends at
-    /// the exit face of its element, and the second stage uses the same direction.
+    /// gradient is constant in each element and jumps at its faces. Where the gradients of
+    /// two elements point at each other, a path has no way forward and near points go to
+    /// different places. So the slip direction is `TetraField::node_gradients` interpolated
+    /// in the element: it is continuous. A step ends at the exit face of its element, and
+    /// the second stage uses the polynomial of the same element.
     /// Port of Python `FaultSegment._integrate_tets`.
     #[allow(clippy::too_many_arguments)]
     fn integrate_tets(
@@ -343,9 +346,17 @@ impl FaultChain {
             };
             self.displacement_fraction(fault, g, sides) * f.displacement * sign
         };
-        let unit = |v: [f64; 3]| {
-            let n = norm(v);
-            (n > 0.0).then(|| v.map(|x| x / n))
+        let node_gradients = field.node_gradients();
+        // The unit slip direction, or None where there is none.
+        let direction = |element: usize, bary: [f64; 4]| {
+            let nodes = mesh.element(element);
+            let g: [f64; 3] = std::array::from_fn(|a| {
+                (0..4)
+                    .map(|k| bary[k] * node_gradients[nodes[k] as usize][a])
+                    .sum()
+            });
+            let n = norm(g);
+            (n > 0.0).then(|| g.map(|x| x / n))
         };
         let dot = |a: [f64; 3], b: [f64; 3]| a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 
@@ -354,47 +365,42 @@ impl FaultChain {
             return p;
         }
         let mut t_left: f64 = 1.0;
-        let mut prev = [0.0; 3]; // the direction of the last step, in the mesh frame
         for iteration in 0..=MAX_STEPS {
             if t_left <= 1e-12 {
                 break;
             }
             let d = if iteration == 0 { d } else { displacement(p) };
             let local = to_local(p);
-            // A point on a face takes the element ahead of it in the direction of motion;
-            // a probe past the border of the mesh uses the point itself.
-            let probe: [f64; 3] = std::array::from_fn(|a| local[a] + 1e-6 * h[a] * prev[a]);
-            let found = locate(probe).or_else(|| locate(local));
             // A point without displacement or outside the frame stops, as in the Euler steps.
-            let Some(element) = found.map(|l| l.element).filter(|_| d != 0.0 && !d.is_nan()) else {
+            let Some(here) = locate(local).filter(|_| d != 0.0 && !d.is_nan()) else {
                 break;
             };
-            let bg = mesh.bary_gradients(element);
-            let nodes = mesh.element(element);
-            let g: [f64; 3] = std::array::from_fn(|a| {
-                (0..4)
-                    .map(|k| bg[k][a] * field.values[nodes[k] as usize])
-                    .sum()
-            });
-            let Some(u) = unit(g) else {
+            let Some(u) = direction(here.element, here.bary) else {
                 break;
             };
             let motion = u.map(|x| x * d.signum());
+            // A point on a face takes the element ahead of it in the direction of motion;
+            // a probe past the border of the mesh uses the element of the point itself.
+            let probe: [f64; 3] = std::array::from_fn(|a| local[a] + 1e-6 * h[a] * motion[a]);
+            let element = locate(probe).map_or(here.element, |l| l.element);
+            let bg = mesh.bary_gradients(element);
+            let nodes = mesh.element(element);
             // The barycentric coordinates of the point, and the exit along the ray.
             let v0 = mesh.nodes()[nodes[0] as usize];
             let r0: [f64; 3] = std::array::from_fn(|a| local[a] - v0[a]);
+            let bary: [f64; 4] =
+                std::array::from_fn(|k| dot(bg[k], r0) + if k == 0 { 1.0 } else { 0.0 });
+            let rate = bg.map(|grad| dot(grad, motion));
             let mut s = f64::INFINITY;
-            for (k, &grad) in bg.iter().enumerate() {
-                let bary = dot(grad, r0) + if k == 0 { 1.0 } else { 0.0 };
-                let rate = dot(grad, motion);
-                let sk = -bary / rate;
-                if rate < 0.0 && sk.is_finite() && sk >= 0.0 {
+            for k in 0..4 {
+                let sk = -bary[k] / rate[k];
+                if rate[k] < 0.0 && sk.is_finite() && sk >= 0.0 {
                     s = s.min(sk);
                 }
             }
             let mut dt = t_left.min(s / d.abs());
             if dt.is_nan() || dt <= 0.0 {
-                // A sliding path: the new element points back across the face. Cross it.
+                // The path grazes an edge or a face: a short step instead of a step of zero.
                 dt = t_left.min(0.5 * hmin / d.abs());
             }
             if iteration == MAX_STEPS {
@@ -420,11 +426,12 @@ impl FaultChain {
                     return to_world(std::array::from_fn(|i| local[i] + k1[i] * b));
                 }
             }
-            // The second stage keeps the (constant) gradient of the start element.
-            let step: [f64; 3] = std::array::from_fn(|a| 0.5 * dt * (k1[a] + u[a] * d1));
+            // The second stage uses the polynomial of the same element.
+            let end = std::array::from_fn(|k| bary[k] + rate[k] * d.abs() * dt);
+            let u1 = direction(element, end).unwrap_or([0.0; 3]);
+            let step: [f64; 3] = std::array::from_fn(|a| 0.5 * dt * (k1[a] + u1[a] * d1));
             p = to_world(std::array::from_fn(|a| local[a] + step[a]));
             t_left -= dt;
-            prev = unit(step).unwrap_or(motion);
         }
         p
     }
