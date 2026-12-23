@@ -580,9 +580,16 @@ fn prepare_distance(
             checked = trace(data)?;
         }
     }
-    // From the index in `value_rows` to the row of the table.
+    // From the index in `value_rows` to the row of the table. The report gives the input
+    // datum: `job.data` has the rows of `data` before the restore and the offset.
+    let cols = job.data.value.cols;
     for c in &mut checked {
         c.row = value_rows[c.row];
+        let input = &job.data.value.values[c.row * cols..][..4];
+        let p = [input[0], input[1], input[2]];
+        c.point = job.frame.map_or(p, |f| f.to_world(p));
+        c.value = input[3];
+        c.path_value = c.path_value.map(|v| v + data_offset);
         c.partner = c.partner.map(|p| value_rows[p]);
     }
     let frame = job.name.rsplit_once("__").map_or(&*job.name, |(n, _)| n);

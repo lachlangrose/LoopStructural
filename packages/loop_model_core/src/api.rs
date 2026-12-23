@@ -72,8 +72,9 @@ fn frame_warnings(check: &crate::frame_check::FrameCheck, values: &[f64]) -> Vec
     let mut out = Vec::new();
     if check.closed > 0 {
         out.push(format!(
-            "{name}: {:.1} % of the nodes are on closed streamlines or on streamlines that \
-             cross the start surface two times.",
+            "{name}: {} nodes ({:.1} %) are on closed streamlines or on streamlines that cross \
+             the start surface two times.",
+            check.closed,
             percentage(check.closed)
         ));
     }
@@ -2813,7 +2814,7 @@ mod frame_query_check {
 
 #[cfg(all(test, feature = "recipe"))]
 mod frame_report_tests {
-    use super::frames::{Case, Options};
+    use super::frames::{Case, Datum, Options};
     use super::{LoadOptions, Model, UpdateReport, frame_warnings};
     use crate::edit::Edit;
     use crate::frame_check::{DatumCheck, FrameCheck};
@@ -2940,5 +2941,87 @@ mod frame_report_tests {
             assert_eq!(check.flags.len(), check.nodes);
         }
         assert_eq!(report.frames.len(), 2);
+    }
+
+    /// Each datum of the check of coordinate 1 is one of `values`.
+    fn assert_input_data(report: &UpdateReport, values: &[Datum]) {
+        let check = &report.frames[0];
+        assert_eq!((check.coordinate, check.data.len()), (1, values.len()));
+        for d in &check.data {
+            let found = values.iter().any(|v| {
+                (0..3).all(|a| (d.point[a] - v.point[a]).abs() < 1e-9)
+                    && (d.value - v.value).abs() < 1e-9
+            });
+            assert!(found, "not an input datum: {:?} {}", d.point, d.value);
+            if let (Some(path), Some(difference)) = (d.path_value, d.difference) {
+                assert!((difference - (d.value - path)).abs() < 1e-9);
+            }
+        }
+    }
+
+    #[test]
+    fn data_of_a_rotated_box_with_an_offset_are_the_input_data() {
+        let mut values = Case::SimilarFold.values(6, 1);
+        for v in &mut values {
+            v.value += 5.0;
+        }
+        let options = Options {
+            values: &values,
+            ..Options::default()
+        };
+        let mut recipe: Value =
+            serde_json::from_str(&Case::SimilarFold.recipe(&options)).expect("JSON");
+        let (sin, cos) = 30_f64.to_radians().sin_cos();
+        let bbox = &mut recipe["model"]["bounding_box"];
+        bbox["local_origin"] = json!([1.0, -2.0, 0.5]);
+        bbox["local_rotation"] = json!([[cos, sin, 0.0], [-sin, cos, 0.0], [0.0, 0.0, 1.0]]);
+        let (_, report) = built(&recipe.to_string());
+        assert!(report.frames[0].data_offset.abs() > 1.0);
+        assert_input_data(&report, &values);
+    }
+
+    #[test]
+    fn data_of_a_cut_fault_are_the_input_data() {
+        let values = Case::PlanarFault.values(12, 1);
+        let options = Options {
+            values: &values,
+            ..Options::default()
+        };
+        let mut recipe: Value =
+            serde_json::from_str(&Case::PlanarFault.recipe(&options)).expect("JSON");
+        // A younger fault on the plane z = 0 with the slip y displaces the data above it.
+        let mut young: Value =
+            serde_json::from_str(&Case::PlanarFault.recipe(&Options::default())).expect("JSON");
+        let mut young = young["model"]["features"][0].take();
+        young["name"] = json!("young");
+        young["settings"]["fault_normal_vector"] = json!([0.0, 0.0, 1.0]);
+        young["settings"]["fault_slip_vector"] = json!([0.0, 1.0, 0.0]);
+        for row in young["data_source"]["dataframe"]["data"]
+            .as_array_mut()
+            .expect("rows")
+        {
+            // The points (0, y, a) of the plane x = 0 go to (a, y, 0).
+            row[0] = row[2].clone();
+            row[2] = json!(0.0);
+        }
+        let model = &mut recipe["model"];
+        model["features"][0]["faults"] = json!(["young"]);
+        model["features"]
+            .as_array_mut()
+            .expect("features")
+            .push(young);
+        model["history"] = json!([
+            {"kind": "fault", "feature": "fault", "acts_on": []},
+            {"kind": "fault", "feature": "young", "acts_on": []},
+        ]);
+        let (model, report) = built(&recipe.to_string());
+        let chain = &model.snapshot().chain;
+        assert!(chain.faults.iter().any(|f| !f.cutters.is_empty()));
+        let cut = report.frames.iter().position(|c| c.frame == "fault");
+        let mut report = report.clone();
+        report
+            .frames
+            .drain(..cut.expect("the check of the cut fault"));
+        assert_input_data(&report, &values);
     }
 }

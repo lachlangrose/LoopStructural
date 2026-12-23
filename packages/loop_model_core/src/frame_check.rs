@@ -20,11 +20,14 @@ pub enum NodeFlag {
 pub struct DatumCheck {
     /// The row in the value table of the coordinate.
     pub row: usize,
-    /// The point of the datum.
+    /// The world point of the datum as the job gives it, not restored. For a job with
+    /// `data_restored`, this is the restored point.
     pub point: [f64; 3],
-    /// The value of the datum.
+    /// The value of the datum as the job gives it. The build adds `FrameCheck::data_offset`
+    /// back.
     pub value: f64,
-    /// Path length to the start surface times the rate. `None`: the path does not reach it.
+    /// Path length to the start surface times the rate, plus `FrameCheck::data_offset`, so it
+    /// compares with `value`. `None`: the path does not reach the surface.
     pub path_value: Option<f64>,
     /// The difference of `value` and `path_value`.
     pub difference: Option<f64>,
@@ -47,7 +50,8 @@ pub struct FrameCheck {
     pub closed: usize,
     /// The number of undefined nodes.
     pub undefined: usize,
-    /// The offset that the build removed from the value rows.
+    /// The offset that the build removed from the value rows for the solve. `value` and
+    /// `path_value` of `data` include it.
     pub data_offset: f64,
     /// Largest absolute difference first. Data with no path are last.
     pub data: Vec<DatumCheck>,

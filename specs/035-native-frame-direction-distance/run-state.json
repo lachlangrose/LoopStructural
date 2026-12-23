@@ -68,7 +68,7 @@
   {
    "wave": 11,
    "base": "6e1abca714508b36729777e813271cd11260a82e",
-   "commit": null,
+   "commit": "2338731d",
    "review": null
   }
  ],
@@ -245,10 +245,10 @@
   ]
  },
  "findings": {
-  "found": 23,
+  "found": 27,
   "rejected": 0,
   "dropped": 0,
-  "fixed": 9,
+  "fixed": 12,
   "open_minor": [
    "T002: the error path of a slip vector in geometry_updates and of fold_axis in fold.settings is features[<name>].settings.<key> (plan D1), not the true place of the key",
    "T002 recipe.rs:1494: the FoldFrame and FoldedFoldFrame arms of check_frame_settings repeat the start_surface check",
@@ -269,7 +269,8 @@
    "T020: no test of a faulted fold frame with a direction, and no full build through the new branch of axis_rotation_angles",
    "T023: no test of the tip of a fault with cutters or with a local frame, and no numerical comparison with Python; a composite profile has tips in Rust and none in Python",
    "T026: no test of the frame check on a PLI or P2 mesh, of the job source path, or of the fallback with no node in the box",
-   "Not a part of 035: clippy -D warnings fails on Windows in loop_model_cli/tests/cli.rs (Stdio is used only on unix)"
+   "Not a part of 035: clippy -D warnings fails on Windows in loop_model_cli/tests/cli.rs (Stdio is used only on unix)",
+   "T026: the 0.1 % limit of the data warning uses the range of the solved values on the full grid with its buffer, so a wrong datum can give no warning if the buffer range is large"
   ]
  }
 }
