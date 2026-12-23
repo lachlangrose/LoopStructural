@@ -89,7 +89,8 @@ meaning or the reach of a requirement, so read them first.
   loops with a radius of about 2 cells were found.
 
 - 2026-12-23 (build, review of wave 4): the upwind pass accepts a small outward
-  component at the box border, and `Σ` on a box face (D8 step 2).
+  component at the box border, and `Σ` on a box face (D8 step 2). It uses only
+  the face nodes on the same side of `Σ`.
 
 ## Summary
 
@@ -560,6 +561,9 @@ The check uses the grid of the job for all methods, in the local frame.
    is not an exit: set that component to 0. Solver noise in `t` must not
    disconnect a border. A node on `Σ` that leaves the box is a seed in one of
    the two passes, for the two signs of the normal (`Σ` can be a box face).
+   If the segment does not cross `Σ`, use only the face nodes on the same side
+   of `Σ` as the end of the segment (all of them if none is on that side).
+   A value from the other side gives a false closed loop at an oblique `Σ`.
 3. Process the nodes with a queue (Kahn), each node after all of its nodes. A
    seed has the value 1. An exit and an undefined node have the value 0. Another
    node has the mean of its nodes with the bilinear face weights. A node is

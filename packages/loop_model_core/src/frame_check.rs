@@ -182,10 +182,20 @@ fn upwind(
         }
         count *= 2;
     }
+    // A value from the other side of the plane gives a false closed loop at an oblique plane.
+    let same_side = |from: usize| {
+        let ijk: [usize; 3] = grid.node_ijk(from).into();
+        let p = std::array::from_fn(|a| grid.origin[a] + ijk[a] as f64 * grid.step_vector[a]);
+        (height(p, point, unit, zero) < 0.0) == (h1 < 0.0)
+    };
+    let used_nodes = &nodes[..count];
+    let any_same = used_nodes
+        .iter()
+        .any(|&(from, weight)| weight > MIN_WEIGHT && same_side(from));
     let (mut deps, mut weights) = ([0; 4], [0.0; 4]);
     let mut used = 0;
-    for &(from, weight) in &nodes[..count] {
-        if weight > MIN_WEIGHT {
+    for &(from, weight) in used_nodes {
+        if weight > MIN_WEIGHT && (!any_same || same_side(from)) {
             (deps[used], weights[used]) = (from, weight);
             used += 1;
         }
@@ -545,6 +555,21 @@ mod tests {
         assert_eq!(unconnected(1e-6), 0);
         assert_eq!(unconnected(5e-3), 0);
         assert!(unconnected(0.2) > 0);
+    }
+
+    #[test]
+    fn oblique_plane_gives_no_closed_node() {
+        let flat = StructuredGrid3D::new([0.0; 3], [21, 21, 3], [1.0; 3]);
+        for (slope, point, normal) in [
+            (0.5, [10.0, 20.0, 0.0], [-1.0, 1.2, 0.0]),
+            (0.3, [10.5, 10.0, 0.0], [-0.1, 1.0, 0.0]),
+        ] {
+            let t = move |_| [1.0, slope, 0.0];
+            let flags = flag_nodes(&flat, &t, point, normal);
+            let count = |flag| flags.iter().filter(|&&f| f == flag).count();
+            assert_eq!(count(NodeFlag::Closed), 0, "slope {slope}");
+            assert!(count(NodeFlag::Connected) > 0, "slope {slope}");
+        }
     }
 
     #[test]
