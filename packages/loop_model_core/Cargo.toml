@@ -51,3 +51,8 @@ required-features = ["recipe"]
 [[example]]
 name = "export_surfaces"
 required-features = ["recipe"]
+
+[[example]]
+name = "wasm_update"
+crate-type = ["cdylib"]
+required-features = ["recipe"]

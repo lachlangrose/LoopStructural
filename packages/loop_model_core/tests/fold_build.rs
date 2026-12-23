@@ -178,7 +178,7 @@ fn grid_field(f: impl Fn(f64, f64, f64) -> f64) -> GridField {
     GridField {
         grid: StructuredGrid3D::new([-5.0; 3], [N; 3], [1.0; 3]),
         frame: None,
-        values,
+        data: values.into(),
     }
 }
 
@@ -863,8 +863,8 @@ mod s5 {
         json!({"kind": "inline", "dataframe": {"columns": columns, "data": rows}})
     }
 
-    const FRAME_COLUMNS: [&str; 8] = ["X", "Y", "Z", "val", "nx", "ny", "nz", "coord"];
-    const FOLD_COLUMNS: [&str; 7] = ["X", "Y", "Z", "val", "nx", "ny", "nz"];
+    const FRAME_COLUMNS: [&str; 8] = ["X", "Y", "Z", "val", "vx", "vy", "vz", "coord"];
+    const FOLD_COLUMNS: [&str; 7] = ["X", "Y", "Z", "val", "vx", "vy", "vz"];
 
     fn xs() -> Vec<f64> {
         (1..10).map(|i| 100.0 * i as f64).collect()
@@ -1268,7 +1268,7 @@ mod s5 {
             for x in [100.0, 500.0, 900.0] {
                 rows.push(json!(["p", "orientation", x, 500.0, 400.0, 0, 0, 1]));
             }
-            let columns = ["unit", "kind", "X", "Y", "Z", "nx", "ny", "nz"];
+            let columns = ["unit", "kind", "X", "Y", "Z", "vx", "vy", "vz"];
             let model = &mut root["model"];
             model["history"] = json!([
                 {"kind": "unit", "name": "p",
@@ -1492,9 +1492,9 @@ mod s5 {
                 "Y",
                 "Z",
                 "val",
-                "nx",
-                "ny",
-                "nz",
+                "vx",
+                "vy",
+                "vz",
                 "thickness",
             ],
             rows,

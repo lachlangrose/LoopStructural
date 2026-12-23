@@ -94,9 +94,10 @@ def test_data_of_the_model_table_names_the_owner_of_the_changed_rows(model):
         "Z": [200.0],
         "val": [150.0],
         "feature_name": ["strati"],
-        "nx": [np.nan],
-        "ny": [np.nan],
-        "nz": [np.nan],
+        "vx": [np.nan],
+        "vy": [np.nan],
+        "vz": [np.nan],
+        "vector_type": [None],
         "unit": [None],
         "kind": [None],
     }

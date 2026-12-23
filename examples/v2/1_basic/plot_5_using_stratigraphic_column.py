@@ -14,6 +14,7 @@ uses the ``RecipeBuilder`` of ``loop_model_core``.
 """
 
 import numpy as np
+import pandas as pd
 import pyvista as pv
 from loop_model_core import Model, RecipeBuilder
 
@@ -23,13 +24,14 @@ from LoopStructural.datasets import load_claudius
 golden_models: dict[str, Model] = {}
 
 data, bb = load_claudius()
-data = data.reset_index()
+data = pd.DataFrame(RecipeBuilder.import_orientations(data.reset_index()))
 
 data.loc[:, "val"] *= -1
-data.loc[:, ["nx", "ny", "nz"]] *= -1
+data.loc[:, ["vx", "vy", "vz"]] *= -1
 
 data.loc[792, "feature_name"] = "strati2"
-data.loc[792, ["nx", "ny", "nz"]] = [0, 0, 1]
+data.loc[792, ["vx", "vy", "vz"]] = [0, 0, 1]
+data.loc[792, "vector_type"] = "normal"
 data.loc[792, "val"] = 0
 
 ########################################################################

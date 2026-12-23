@@ -25,7 +25,8 @@ pub enum SupportConstraint {
         /// Weight of the constraint.
         weight: f64,
     },
-    /// The gradient equals the vector in direction and norm.
+    /// The derivative of the field along the vector direction equals the vector length:
+    /// `(t/|t|) · ∇f = |t|`. One row at each sample point.
     GradientNorm {
         /// Vectors, for example a dip isogon.
         vectors: Arc<dyn VectorEvaluator>,
@@ -48,7 +49,8 @@ pub enum SupportConstraintKind {
     FixedValues,
     /// Gradient orthogonal to a vector.
     GradientOrthogonal,
-    /// Gradient equal to a vector.
+    /// The derivative of the field along the vector direction equals the vector length:
+    /// `(t/|t|) · ∇f = |t|`. One row at each sample point.
     GradientNorm,
     /// Directional regularisation.
     DirectionalRegularisation,

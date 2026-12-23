@@ -54,7 +54,7 @@
 use crate::PAR_MIN_LEN;
 use crate::cg::{CgResult, conjugate_gradient_preconditioned};
 use crate::class_stencil::ClassKernels;
-use crate::error::CoreError;
+use crate::error::{BoundKind, CoreError, ViolatedConstraint};
 use crate::grid::StructuredGrid3D;
 use crate::memory::MemTracker;
 use crate::par::*;
@@ -205,6 +205,34 @@ struct InequalityPairConstraint {
     coefs: [f64; 16],
     lower: f64,
     upper: f64,
+}
+
+/// Banded representation of the pointwise contribution to `rho Q^T Q`.
+#[derive(Debug, Default)]
+pub(crate) struct PointBoundStencil {
+    bands: Vec<f64>,
+    offsets: [isize; 27],
+}
+
+impl PointBoundStencil {
+    pub(crate) fn bytes(&self) -> u64 {
+        (self.bands.len() * size_of::<f64>()) as u64
+    }
+
+    fn accumulate<S: Scalar>(&self, x: &[S], out: &mut [S]) {
+        for (band, offset) in self.bands.chunks_exact(x.len()).zip(self.offsets) {
+            let row = (-offset).max(0) as usize;
+            let col = offset.max(0) as usize;
+            let len = x.len() - row - col;
+            for ((dst, weight), src) in out[row..row + len]
+                .iter_mut()
+                .zip(&band[row..row + len])
+                .zip(&x[col..col + len])
+            {
+                *dst = S::from_f64(dst.to_f64() + weight * src.to_f64());
+            }
+        }
+    }
 }
 
 #[inline]
@@ -1046,12 +1074,15 @@ impl FiniteDifferenceInterpolator {
     /// be orthogonal to `vector`", i.e. the Python
     /// `add_gradient_orthogonal_constraints`. `vector` is given in world
     /// space and normalised before being dotted with the trilinear gradient
-    /// shape function; `None` if `point` is outside the grid or `vector` is
-    /// (numerically) zero.
+    /// shape function. `rate` is the target of the derivative along the unit
+    /// vector: 0 for an orthogonal row, `|vector|` for a gradient rate row
+    /// (`add_gradient_rate_constraint`); the row value is `rate / row_norm`.
+    /// `None` if `point` is outside the grid or `vector` is (numerically) zero.
     fn build_orthogonal_constraint(
         &self,
         point: [f64; 3],
         vector: [f64; 3],
+        rate: f64,
         weight: f64,
     ) -> Option<PointConstraint> {
         let (indices, grad) = self.grid.trilinear_gradient(point)?;
@@ -1073,7 +1104,7 @@ impl FiniteDifferenceInterpolator {
         Some(PointConstraint {
             indices,
             coefs,
-            value: 0.0,
+            value: rate / row_norm,
             weight,
         })
     }
@@ -1094,10 +1125,10 @@ impl FiniteDifferenceInterpolator {
         }
         let unit = scale3(normal, 1.0 / n_norm);
         let (u, v) = orthonormal_basis(unit);
-        if let Some(c) = self.build_orthogonal_constraint(point, u, weight) {
+        if let Some(c) = self.build_orthogonal_constraint(point, u, 0.0, weight) {
             self.gradient_constraints.push(c);
         }
-        if let Some(c) = self.build_orthogonal_constraint(point, v, weight) {
+        if let Some(c) = self.build_orthogonal_constraint(point, v, 0.0, weight) {
             self.gradient_constraints.push(c);
         }
     }
@@ -1112,7 +1143,17 @@ impl FiniteDifferenceInterpolator {
     /// two (strike/dip) rows. Points outside the grid, or a zero `vector`,
     /// are silently dropped.
     pub fn add_tangent_constraint(&mut self, point: [f64; 3], vector: [f64; 3], weight: f64) {
-        if let Some(c) = self.build_orthogonal_constraint(point, vector, weight) {
+        if let Some(c) = self.build_orthogonal_constraint(point, vector, 0.0, weight) {
+            self.tangent_constraints.push(c);
+        }
+    }
+
+    /// Add a gradient rate row at `point`: `(vector/|vector|) . grad f =
+    /// |vector|`. Points outside the grid, or a zero `vector`, are silently
+    /// dropped.
+    pub fn add_gradient_rate_constraint(&mut self, point: [f64; 3], vector: [f64; 3], weight: f64) {
+        let rate = norm3(vector);
+        if let Some(c) = self.build_orthogonal_constraint(point, vector, rate, weight) {
             self.tangent_constraints.push(c);
         }
     }
@@ -1465,13 +1506,64 @@ impl FiniteDifferenceInterpolator {
     /// outer product `coefs (coefs . x[indices])`, so this needs no
     /// intermediate `Q x` buffer) -- the inequality-constraint contribution
     /// to `solve_admm`'s x-update operator `N + rho * Q^T Q`.
-    pub(crate) fn accumulate_inequality_normal<S: Scalar>(&self, x: &[S], rho: f64, out: &mut [S]) {
+    pub(crate) fn point_bound_stencil(
+        &self,
+        tracker: &mut MemTracker,
+        rho: f64,
+    ) -> PointBoundStencil {
+        let n = self.dof();
+        // Sparse point rows cost less to apply directly. The optional cache
+        // must also fit the solver's memory budget.
+        if self.n_value_inequality_constraints() < n.saturating_mul(4) {
+            return PointBoundStencil::default();
+        }
+        let Some(len) = n.checked_mul(27) else {
+            return PointBoundStencil::default();
+        };
+        let Ok(mut bands) = tracker.try_zeroed::<f64>(len) else {
+            return PointBoundStencil::default();
+        };
+        let [nx, ny, _] = self.grid.nsteps;
+        let offsets = std::array::from_fn(|i| {
+            let dx = (i % 3) as isize - 1;
+            let dy = (i / 3 % 3) as isize - 1;
+            let dz = (i / 9) as isize - 1;
+            dx + nx as isize * (dy + ny as isize * dz)
+        });
         for c in &self.value_inequality_constraints {
-            let s = rho * ineq_point_row_value(c, x);
-            for k in 0..8 {
-                let o = &mut out[c.indices[k]];
-                *o = S::from_f64(o.to_f64() + s * c.coefs[k]);
+            for (i, (&node, &weight)) in c.indices.iter().zip(&c.coefs).enumerate() {
+                for (j, other) in c.coefs.iter().enumerate() {
+                    let dx = 1 + (j & 1) - (i & 1);
+                    let dy = 1 + (j >> 1 & 1) - (i >> 1 & 1);
+                    let dz = 1 + (j >> 2) - (i >> 2);
+                    bands[(dx + 3 * dy + 9 * dz) * n + node] += rho * weight * other;
+                }
             }
+        }
+        PointBoundStencil { bands, offsets }
+    }
+
+    pub(crate) fn accumulate_inequality_normal<S: Scalar>(&self, x: &[S], rho: f64, out: &mut [S]) {
+        self.accumulate_inequality_normal_with_stencil(x, rho, out, &PointBoundStencil::default());
+    }
+
+    pub(crate) fn accumulate_inequality_normal_with_stencil<S: Scalar>(
+        &self,
+        x: &[S],
+        rho: f64,
+        out: &mut [S],
+        stencil: &PointBoundStencil,
+    ) {
+        if stencil.bands.is_empty() {
+            for c in &self.value_inequality_constraints {
+                let s = rho * ineq_point_row_value(c, x);
+                for k in 0..8 {
+                    let o = &mut out[c.indices[k]];
+                    *o = S::from_f64(o.to_f64() + s * c.coefs[k]);
+                }
+            }
+        } else {
+            stencil.accumulate(x, out);
         }
         for c in &self.pair_inequality_constraints {
             let s = rho * ineq_pair_row_value(c, x);
@@ -1479,6 +1571,25 @@ impl FiniteDifferenceInterpolator {
                 let o = &mut out[c.indices[k]];
                 *o = S::from_f64(o.to_f64() + s * c.coefs[k]);
             }
+        }
+    }
+
+    /// Identical linear functionals with disjoint intervals certify infeasibility.
+    pub(crate) fn has_conflicting_bound(&self, row: &ViolatedConstraint) -> bool {
+        macro_rules! conflicts {
+            ($rows:expr) => {{
+                let rows = $rows;
+                let a = &rows[row.index];
+                rows.iter().any(|b| {
+                    (a.lower > b.upper || b.lower > a.upper)
+                        && a.indices == b.indices
+                        && a.coefs == b.coefs
+                })
+            }};
+        }
+        match row.kind {
+            BoundKind::Value => conflicts!(&self.value_inequality_constraints),
+            BoundKind::Pair => conflicts!(&self.pair_inequality_constraints),
         }
     }
 
@@ -1590,10 +1701,10 @@ impl FiniteDifferenceInterpolator {
         accumulate_pair_constraints_normal(&self.interface_constraints, x, out);
     }
 
-    /// `A_data^T W^2 b` (only `value` and `norm` constraints ever have a
-    /// nonzero target; gradient/tangent/interface constraints always target
-    /// zero, so including them here is harmless and kept for symmetry with
-    /// `accumulate_data_normal`/`diagonal`).
+    /// `A_data^T W^2 b`. The `value`, `norm` and gradient rate rows (in the
+    /// tangent list) have a nonzero target. Gradient, orthogonal tangent and
+    /// interface rows target zero; they are included for symmetry with
+    /// `accumulate_data_normal`/`diagonal`.
     fn data_rhs(&self, tracker: &mut MemTracker) -> Result<Vec<f64>, CoreError> {
         let mut out: Vec<f64> = tracker.try_zeroed(self.dof())?;
         self.write_data_rhs::<f64>(&mut out);
@@ -3177,6 +3288,32 @@ impl FiniteDifferenceInterpolator {
 mod tests {
     use super::*;
 
+    #[test]
+    fn point_bound_stencil_matches_row_operator() {
+        let grid = StructuredGrid3D::new([0.0; 3], [4, 3, 2], [1.0; 3]);
+        let mut interp = FiniteDifferenceInterpolator::new(grid);
+        for _ in 0..40 {
+            interp.add_value_inequality_constraint([0.1, 0.8, 0.3], -1.0, 1.0, 1.25);
+            interp.add_value_inequality_constraint([2.9, 1.2, 0.8], -1.0, 1.0, 0.5);
+            interp.add_value_inequality_constraint([3.0, 2.0, 1.0], -1.0, 1.0, 2.0);
+        }
+        interp.add_inequality_pair_constraint([0.0; 3], [3.0, 2.0, 1.0], -1.0, 1.0, 2.0);
+        let rho = 0.7;
+        let stencil = interp.point_bound_stencil(&mut MemTracker::new(None), rho);
+        assert!(stencil.bytes() > 0);
+        let x: Vec<_> = (0..grid.n_nodes()).map(|i| (i as f64).sin()).collect();
+        let mut direct = vec![0.0; x.len()];
+        let mut cached = direct.clone();
+        interp.accumulate_inequality_normal(&x, rho, &mut direct);
+        interp.accumulate_inequality_normal_with_stencil(&x, rho, &mut cached, &stencil);
+        for (a, b) in direct.iter().zip(cached) {
+            assert!((a - b).abs() <= 1e-12 * (1.0 + a.abs()));
+        }
+        let mut tracker = MemTracker::new(Some(stencil.bytes() - 1));
+        assert_eq!(interp.point_bound_stencil(&mut tracker, rho).bytes(), 0);
+        assert_eq!(tracker.current(), 0);
+    }
+
     fn make_grid() -> StructuredGrid3D {
         StructuredGrid3D::new([0.0, 0.0, 0.0], [9, 9, 9], [1.0, 1.0, 1.0])
     }
@@ -3436,6 +3573,39 @@ mod tests {
             directional_derivative.abs() < 1e-2,
             "directional_derivative={directional_derivative}"
         );
+    }
+
+    /// A gradient rate row sets the derivative along its vector to the
+    /// length of the vector. One value pin and one rate row in each cell
+    /// give `f = 2 x`.
+    #[test]
+    fn gradient_rate_sets_the_derivative() {
+        let grid = StructuredGrid3D::new([0.0, 0.0, 0.0], [5, 5, 5], [1.0, 1.0, 1.0]);
+        let mut interp = FiniteDifferenceInterpolator::new(grid);
+        interp.add_value_constraint([0.0, 0.0, 0.0], 0.0, 100.0);
+        let mut centres = Vec::new();
+        for i in 0..4 {
+            for j in 0..4 {
+                for k in 0..4 {
+                    let c = [i as f64 + 0.5, j as f64 + 0.5, k as f64 + 0.5];
+                    interp.add_gradient_rate_constraint(c, [2.0, 0.0, 0.0], 100.0);
+                    centres.push(c);
+                }
+            }
+        }
+
+        let result = interp.solve(4000, 1e-12);
+        assert!(result.converged, "iterations={}", result.iterations);
+
+        let eps = 1e-3;
+        for c in centres {
+            let vals = interp.evaluate(
+                &result.x,
+                &[[c[0] + eps, c[1], c[2]], [c[0] - eps, c[1], c[2]]],
+            );
+            let dfdx = (vals[0] - vals[1]) / (2.0 * eps);
+            assert!((dfdx - 2.0).abs() < 1e-6, "centre={c:?} dfdx={dfdx}");
+        }
     }
 
     /// Two points sharing an interface id (with no other constraint forcing

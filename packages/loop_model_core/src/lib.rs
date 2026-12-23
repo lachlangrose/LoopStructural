@@ -35,6 +35,8 @@ pub mod mesh;
 pub mod model;
 #[cfg(feature = "recipe")]
 pub mod observations;
+#[cfg(feature = "recipe")]
+pub mod orientation;
 pub mod progress;
 #[cfg(feature = "recipe")]
 pub mod recipe;
@@ -49,6 +51,7 @@ mod save;
 pub mod surfaces;
 #[cfg(all(test, feature = "recipe"))]
 mod test_v3;
+mod timer;
 
 #[cfg(feature = "recipe")]
 pub use api::Model;

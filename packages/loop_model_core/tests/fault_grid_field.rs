@@ -28,7 +28,7 @@ fn grid(
     GridField {
         grid: StructuredGrid3D::new(origin, nsteps, step),
         frame: None,
-        values,
+        data: values.into(),
     }
 }
 

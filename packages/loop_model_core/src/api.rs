@@ -42,7 +42,8 @@ pub struct UpdateReport {
     pub built: Vec<String>,
     /// The solve reports of the built features.
     pub reports: Vec<SolveReport>,
-    /// For each solved job, its name and its build time in seconds, in build order.
+    /// For each solved job, its name and its build time in seconds, in build order. The time is NaN
+    /// on `wasm32-unknown-unknown`, which has no clock.
     pub build_seconds: Vec<(String, f64)>,
     /// The events of the recipe that the update cannot build.
     pub not_built_events: Vec<String>,
@@ -98,16 +99,17 @@ mod engine {
     use crate::recipe::{Feature, Recipe, RegionKind};
     use crate::region_frame::region_frame;
     use crate::relations::EventKind;
+    use crate::timer::Timer;
     use loop_common_core::bbox::BoundingBox;
     use loop_common_core::factory::MethodFactory;
     use loop_common_core::mesh::{NO_NEIGHBOUR, Order, TetraSupport};
     use loop_common_core::report::{DroppedCount, SolveReport};
+    use std::borrow::Cow;
     use std::cell::Cell;
     use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
     use std::hash::{BuildHasher, RandomState};
     use std::sync::Arc;
     use std::sync::atomic::Ordering;
-    use std::time::Instant;
 
     /// The role of a feature in the folds of the recipe.
     enum FoldRole {
@@ -321,7 +323,7 @@ mod engine {
             SupportField::Grid(f) => {
                 let g = &f.grid;
                 let support = FieldSupport::Grid(grid(g.origin, g.step_vector, g.nsteps));
-                (support, &f.values)
+                (support, f.data.as_f64())
             }
             SupportField::Tetra(f) => {
                 let support = match (f.support.order(), f.search.as_ref()) {
@@ -346,13 +348,13 @@ mod engine {
                         });
                     }
                 };
-                (support, &f.values)
+                (support, Cow::Borrowed(&f.values[..]))
             }
         };
         Ok(SolvedField {
             name: name.to_string(),
             support,
-            values: values.clone(),
+            values: values.into_owned(),
         })
     }
 
@@ -1427,7 +1429,7 @@ mod engine {
             control: UpdateControl<'_>,
             counter: &Cell<usize>,
             name: &str,
-        ) -> Result<Instant, ModelError> {
+        ) -> Result<Timer, ModelError> {
             if control
                 .cancel
                 .is_some_and(|flag| flag.load(Ordering::SeqCst))
@@ -1445,22 +1447,17 @@ mod engine {
                     seconds: None,
                 });
             }
-            Ok(Instant::now())
+            Ok(Timer::start())
         }
 
         /// Send the `End` event of the solve that `begin_solve` started.
-        fn end_solve(
-            control: UpdateControl<'_>,
-            counter: &Cell<usize>,
-            name: &str,
-            start: Instant,
-        ) {
+        fn end_solve(control: UpdateControl<'_>, counter: &Cell<usize>, name: &str, start: Timer) {
             if let Some(progress) = control.progress {
                 progress(&ProgressEvent {
                     feature: name.to_string(),
                     stage: Stage::End,
                     index: counter.get(),
-                    seconds: Some(start.elapsed().as_secs_f64()),
+                    seconds: Some(start.seconds()),
                 });
             }
         }
@@ -2119,7 +2116,7 @@ mod engine {
                     if self.definition.history().domains.contains_key(name) {
                         let values = model.features[slot]
                             .as_ref()
-                            .map_or(&[][..], |f| f.field.node_values());
+                            .map_or(Cow::Borrowed(&[][..]), |f| f.field.node_values());
                         let crosses =
                             values.iter().any(|&v| v > 0.0) && values.iter().any(|&v| v < 0.0);
                         if !crosses {

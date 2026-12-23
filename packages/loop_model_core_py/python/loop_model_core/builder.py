@@ -573,10 +573,19 @@ class RecipeBuilder:
     local_rotation : array_like, optional
         The local rotation, a 3 by 3 matrix.
     data : mapping or data frame, optional
-        The model table. It needs the columns X, Y, Z and feature_name.
+        The model table. It needs the columns X, Y, Z and feature_name. A
+        vector row has the columns vx, vy, vz and vector_type. A table of the
+        version 2 is refused; `import_orientations` changes it.
     basement : bool or mapping, optional
         None or True: the engine default basement. False: no basement. A
         mapping: the basement event with the keys ``name``, ``id``, ``colour``.
+
+    Notes
+    -----
+    The methods `add_normals`, `add_gradients` and `add_tangents` add vector
+    rows to a feature that is added already. The static method
+    `import_orientations` changes the columns of the version 2 to the vector
+    columns.
 
     Raises
     ------
@@ -619,6 +628,8 @@ class RecipeBuilder:
         # of an ``add_*`` method adds to them in the call order (FR-004).
         self._features: list[_Feature] = []
         self._own: dict[str, _Columns] = {}
+        # Vector rows of the setters, one table for each call (D7).
+        self._vectors: list[_Columns] = []
         self._names: dict[str, str] = {}
         self._groups: dict[str, _Group] = {}
         self._unit_names: dict[str, str] = {}
@@ -757,6 +768,155 @@ class RecipeBuilder:
             else:
                 events.append(copy.deepcopy(item))
         return events
+
+    @staticmethod
+    def import_orientations(table: Table, *, vector_type: str = "gradient") -> dict[str, list]:
+        """Import the strike, dip and old vector columns of a table.
+
+        Parameters
+        ----------
+        table : mapping or data frame
+            A table with the columns of the version 2.
+        vector_type : str
+            The vector type of the rows: ``"normal"``, ``"gradient"`` or
+            ``"tangent"``.
+
+        Returns
+        -------
+        dict
+            The result of `Model.import_orientations`: the table with the
+            columns ``vx``, ``vy``, ``vz`` and ``vector_type``.
+        """
+        return Model.import_orientations(table, vector_type=vector_type)
+
+    def add_normals(
+        self,
+        feature: Ref,
+        positions: ArrayLike,
+        vectors: ArrayLike,
+        *,
+        weights: ArrayLike | None = None,
+    ) -> None:
+        """Add normal vectors to a feature.
+
+        Parameters
+        ----------
+        feature : str or FeatureHandle
+            A feature that is added already.
+        positions : array_like
+            The positions, shape (n, 3).
+        vectors : array_like
+            The normal vectors, shape (n, 3).
+        weights : array_like, optional
+            The weight of each row, shape (n,).
+
+        Raises
+        ------
+        ValueError
+            When the feature is not added, or a shape is not valid.
+        """
+        self._add_vectors("add_normals", feature, positions, vectors, weights, "normal")
+
+    def add_gradients(
+        self,
+        feature: Ref,
+        positions: ArrayLike,
+        vectors: ArrayLike,
+        *,
+        weights: ArrayLike | None = None,
+    ) -> None:
+        """Add gradient vectors to a feature.
+
+        Parameters
+        ----------
+        feature : str or FeatureHandle
+            A feature that is added already.
+        positions : array_like
+            The positions, shape (n, 3).
+        vectors : array_like
+            The gradient vectors, shape (n, 3).
+        weights : array_like, optional
+            The weight of each row, shape (n,).
+
+        Raises
+        ------
+        ValueError
+            When the feature is not added, or a shape is not valid.
+        """
+        self._add_vectors("add_gradients", feature, positions, vectors, weights, "gradient")
+
+    def add_tangents(
+        self,
+        feature: Ref,
+        positions: ArrayLike,
+        vectors: ArrayLike,
+        *,
+        weights: ArrayLike | None = None,
+    ) -> None:
+        """Add tangent vectors to a feature.
+
+        Parameters
+        ----------
+        feature : str or FeatureHandle
+            A feature that is added already.
+        positions : array_like
+            The positions, shape (n, 3).
+        vectors : array_like
+            The tangent vectors, shape (n, 3).
+        weights : array_like, optional
+            The weight of each row, shape (n,).
+
+        Raises
+        ------
+        ValueError
+            When the feature is not added, or a shape is not valid.
+        """
+        self._add_vectors("add_tangents", feature, positions, vectors, weights, "tangent")
+
+    def _add_vectors(
+        self,
+        method: str,
+        feature: Ref,
+        positions: ArrayLike,
+        vectors: ArrayLike,
+        weights: ArrayLike | None,
+        vector_type: str,
+    ) -> None:
+        """Check the arguments of a setter and copy its rows (D7)."""
+        name = _name_of(feature, method, "feature")
+        if not any(f.name == name for f in self._features):
+            raise ValueError(f"{method}: the feature '{name}' is not added")
+        arrays = {}
+        for argument, value in (("positions", positions), ("vectors", vectors)):
+            array = np.array(value, dtype=float)
+            if array.ndim != 2 or array.shape[1] != 3:
+                raise ValueError(
+                    f"{method}: the argument '{argument}' must have the shape (n, 3), "
+                    f"not {array.shape}"
+                )
+            arrays[argument] = array
+        count = len(arrays["positions"])
+        if len(arrays["vectors"]) != count:
+            raise ValueError(
+                f"{method}: 'positions' has {count} rows, but 'vectors' has "
+                f"{len(arrays['vectors'])}"
+            )
+        data: dict[str, np.ndarray] = {}
+        for k, column in enumerate(("X", "Y", "Z")):
+            data[column] = arrays["positions"][:, k].copy()
+        data["feature_name"] = np.full(count, name, dtype=object)
+        for k, column in enumerate(("vx", "vy", "vz")):
+            data[column] = arrays["vectors"][:, k].copy()
+        data["vector_type"] = np.full(count, vector_type, dtype=object)
+        if weights is not None:
+            weight = np.array(weights, dtype=float)
+            if weight.shape != (count,):
+                raise ValueError(
+                    f"{method}: the argument 'weights' must have the shape ({count},), "
+                    f"not {weight.shape}"
+                )
+            data["w"] = weight
+        self._vectors.append(_Columns(list(data), data))
 
     @staticmethod
     def _parse_units(method: str, units: object) -> list[dict[str, Any]]:
@@ -1543,7 +1703,7 @@ class RecipeBuilder:
             When a row of a group has a value that a group does not allow.
         """
         model: dict[str, Any] = {"bounding_box": copy.deepcopy(self._box)}
-        table = merge(self._model_table, self._own, self._group_ranges())
+        table = merge(self._model_table, self._own, self._group_ranges(), added=self._vectors)
         if table is not None:
             model["data_source"] = {"kind": "inline", "dataframe": inline(table)}
         model["history"] = self._history_events()

@@ -986,9 +986,9 @@ mod tests {
             ("X", number(&|r| r.p[0])),
             ("Y", number(&|r| r.p[1])),
             ("Z", number(&|r| r.p[2])),
-            ("nx", number(&|r| r.n[0])),
-            ("ny", number(&|r| r.n[1])),
-            ("nz", number(&|r| r.n[2])),
+            ("vx", number(&|r| r.n[0])),
+            ("vy", number(&|r| r.n[1])),
+            ("vz", number(&|r| r.n[2])),
             ("val", number(&|r| r.val)),
             ("thickness", number(&|r| r.thickness)),
         ] {

@@ -5,27 +5,27 @@
   "engine": "python",
   "provenance": {
     "LoopStructural": "1.12.0",
-    "commit": "9ea3f3a67d2d40bc77ae11ce3e0766d35c57522d",
+    "commit": "7b3a541ec2dc7610ff7e53491e6b455f7eb6d994",
     "computer": {
-      "cpu": "12th Gen Intel(R) Core(TM) i7-12700H",
-      "machine": "x86_64"
+      "cpu": "Intel64 Family 6 Model 154 Stepping 3, GenuineIntel",
+      "machine": "AMD64"
     },
     "dirty": true,
-    "numpy": "2.5.5",
-    "os": "Linux-7.0.0-44-generic-x86_64-with-glibc2.43",
-    "python": "3.13.13",
-    "scipy": "1.18.1",
+    "numpy": "2.4.6",
+    "os": "Windows-11-10.0.26300-SP0",
+    "python": "3.13.12",
+    "scipy": "1.18.0",
     "threads": {
-      "MKL_NUM_THREADS": "4",
-      "OMP_NUM_THREADS": "4",
-      "OPENBLAS_NUM_THREADS": "4",
+      "MKL_NUM_THREADS": null,
+      "OMP_NUM_THREADS": null,
+      "OPENBLAS_NUM_THREADS": null,
       "RAYON_NUM_THREADS": null,
       "cpu_count": 20
     }
   },
-  "reason": "an_fault_splay redesign (spec 010 T018): fault_b nelements 10000 (conditioning), splay junction moved to y=380 (no outlier surface vertex at the triple junction), converged solves tol 1e-10 rtol 1e-12",
+  "reason": "PR 34: fault slip moves cell by cell (Heun) instead of fixed Euler steps",
   "recipe_sha256": "e4342cf65ea05c33194d483c95a30196a0eb96cabfd28588f4944fdaeaea0883",
-  "reference_sha256": "ae575e2c428c6803a6e0138f1f324ef8386e4a54726aa7a4882f917310e47988",
+  "reference_sha256": "86a2f2671752501bc8c6d5d8d139e142e3feab2ece456543a190245059266ca6",
   "schema": "LoopStructural.ModelGoldenReference",
   "source": "analytic",
   "tags": [

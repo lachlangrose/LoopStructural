@@ -39,7 +39,7 @@ fn grid_field(f: impl Fn(f64, f64, f64) -> f64) -> GridField {
     GridField {
         grid: StructuredGrid3D::new([-5.0; 3], [N; 3], [1.0; 3]),
         frame: None,
-        values,
+        data: values.into(),
     }
 }
 
@@ -654,7 +654,7 @@ fn own_unconformity_region_reads_the_new_field_and_others_stay() {
     let own = |values: Vec<f64>| Region::Unconformity {
         field: Arc::new(loop_model_core::mesh::field::SupportField::Grid(
             GridField {
-                values,
+                data: values.into(),
                 ..known.clone()
             },
         )),
@@ -665,7 +665,7 @@ fn own_unconformity_region_reads_the_new_field_and_others_stay() {
     let mut j = job(Target::Feature(0), "own", small_grid(5), 6);
     j.feature = Some(FeatureShell {
         order: vec![],
-        regions: vec![own(vec![]), own(known.values.clone())],
+        regions: vec![own(vec![]), own(known.data.to_f64())],
     });
     let (built, _) = m.build_features(vec![j], vec![], 1, factory()).unwrap();
     let f = built.features[0].as_ref().unwrap();
@@ -680,9 +680,9 @@ fn own_unconformity_region_reads_the_new_field_and_others_stay() {
     let loop_model_core::mesh::field::SupportField::Grid(fg) = &f.field else {
         unreachable!()
     };
-    assert_eq!(a.values, fg.values);
+    assert_eq!(a.data.to_f64(), fg.data.to_f64());
     assert_eq!(a.grid.nsteps, fg.grid.nsteps);
-    assert_eq!(b.values, known.values);
+    assert_eq!(b.data.to_f64(), known.data.to_f64());
 }
 
 #[test]
@@ -828,12 +828,12 @@ fn rotated_frame_job_equals_local_job_and_splay_counts_nan_nodes() {
     let SupportField::Grid(host_grid) = &mut host.frame[0] else {
         panic!("a grid field")
     };
-    let mut values = host_grid.values.clone();
+    let mut values = host_grid.data.to_f64();
     for p in nan_nodes {
         let [i, j, k] = p.map(|c: i32| (c + 5) as usize);
         values[i + N * (j + N * k)] = f64::NAN;
     }
-    host_grid.values = values;
+    host_grid.data = values.into();
     let m1 = model(chain(vec![host]), vec![None]);
     let mut splay = frame_job(Some(rot));
     splay.equality = vec![Equality {

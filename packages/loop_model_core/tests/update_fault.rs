@@ -118,7 +118,7 @@ fn fault_at(name: &str, center: [f64; 3], normal: [f64; 3], slip: [f64; 3]) -> S
         "data_source": {
             "kind": "inline",
             "dataframe": {
-                "columns": ["X", "Y", "Z", "val", "nx", "ny", "nz", "coord"],
+                "columns": ["X", "Y", "Z", "val", "vx", "vy", "vz", "coord"],
                 "data": rows,
             },
         },
@@ -165,7 +165,7 @@ fn layered(name: &str, method: &str, faults: &[&str], value: impl Fn([f64; 3]) -
         "data_source": {
             "kind": "inline",
             "dataframe": {
-                "columns": ["X", "Y", "Z", "val", "nx", "ny", "nz"],
+                "columns": ["X", "Y", "Z", "val", "vx", "vy", "vz"],
                 "data": rows,
             },
         },
@@ -307,7 +307,7 @@ fn s3_unit_ids_work_with_a_fault() {
         {"kind": "fault", "feature": "a"},
     ]);
     root["model"]["data_source"] = json!({"kind": "inline", "dataframe": {
-        "columns": ["unit", "kind", "X", "Y", "Z", "val", "nx", "ny", "nz"],
+        "columns": ["unit", "kind", "X", "Y", "Z", "val", "vx", "vy", "vz"],
         "data": rows,
     }});
     let engine = built(&root.to_string());
@@ -922,7 +922,7 @@ fn s3_a_fault_with_too_little_data_has_zero_coordinates_and_a_warning() {
         "data_source": {
             "kind": "inline",
             "dataframe": {
-                "columns": ["X", "Y", "Z", "val", "nx", "ny", "nz", "coord"],
+                "columns": ["X", "Y", "Z", "val", "vx", "vy", "vz", "coord"],
                 "data": rows,
             },
         },
@@ -1427,7 +1427,7 @@ fn cut_text(features: &[String]) -> String {
             "settings": {"nelements": 1000, "interpolatortype": "FDI"}}},
     ]);
     root["model"]["data_source"] = json!({"kind": "inline", "dataframe": {
-        "columns": ["unit", "kind", "X", "Y", "Z", "val", "nx", "ny", "nz"],
+        "columns": ["unit", "kind", "X", "Y", "Z", "val", "vx", "vy", "vz"],
         "data": source_rows(),
     }});
     root.to_string()

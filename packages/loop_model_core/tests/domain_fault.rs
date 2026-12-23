@@ -42,9 +42,9 @@ const COLUMNS: [&str; 10] = [
     "Y",
     "Z",
     "val",
-    "nx",
-    "ny",
-    "nz",
+    "vx",
+    "vy",
+    "vz",
 ];
 
 /// The recipe text of `features` with the `history` events and the model table `rows`.
@@ -210,7 +210,7 @@ fn fault_y500(name: &str) -> String {
         "data_source": {
             "kind": "inline",
             "dataframe": {
-                "columns": ["X", "Y", "Z", "val", "nx", "ny", "nz", "coord"],
+                "columns": ["X", "Y", "Z", "val", "vx", "vy", "vz", "coord"],
                 "data": rows,
             },
         },

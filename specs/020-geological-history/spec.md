@@ -516,3 +516,11 @@ of `plan.md`). These answers have priority over the text above:
 - **Q** Who builds the check that an older fault must not displace a
   younger one? **A** Spec 022, because this spec is built. FR-015 and plan
   D4 get a note. This spec gets no new task.
+
+### Cascade from spec 035 (2026-12-21)
+
+- Spec 035 adds two optional recipe keys: the old-model setting in the model
+  settings, and the start surface `Σ` (a point and a normal) of a fold
+  frame. The recipe version stays 3. A recipe with a new key fails in an
+  older engine with the unknown-key error. This spec is built. It gets no new
+  task.

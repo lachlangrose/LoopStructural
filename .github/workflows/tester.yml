@@ -34,6 +34,8 @@ on:
       - 'packages/loop_common_core_py/**'
       - pyproject.toml
       - .github/workflows/tester.yml
+  schedule:
+    - cron: '17 19 * * 6'
   workflow_dispatch:
 jobs:
   continuous-integration:
@@ -42,7 +44,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: ${{ fromJSON(vars.BUILD_OS)}}
+        # All systems: weekly and by hand. A pull request and a push use Ubuntu only.
+        os: ${{ fromJSON(contains(fromJSON('["schedule", "workflow_dispatch"]'), github.event_name) && vars.BUILD_OS || '["ubuntu-latest"]') }}
         python-version: ${{ fromJSON(vars.PYTHON_VERSIONS)}}
     steps:
       - uses: actions/checkout@v4

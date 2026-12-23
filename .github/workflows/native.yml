@@ -15,8 +15,9 @@ name: "Native solver"
 #   tests/model_golden, tests/data, tests/native (data of the Rust tests) -> model, cli
 #   Cargo.toml, Cargo.lock, this file, .github/scripts/rust_test_shards.py -> everything
 #
-# A push to master or loopstructural2 and a manual run test everything, with
-# all shards of both feature sets. On a pull request the feature "parallel"
+# A push to master or loopstructural2, the weekly run and a manual run test
+# everything, with all shards of both feature sets. Only the weekly run and a
+# manual run use Windows and macOS. On a pull request the feature "parallel"
 # runs only the thread tests (shard "threads").
 #
 # The Rust tests run in shards (see .github/scripts/rust_test_shards.py). Each
@@ -58,6 +59,8 @@ on:
     branches:
       - master
       - loopstructural2
+  schedule:
+    - cron: '17 16 * * 6'
   workflow_dispatch:
 
 permissions:
@@ -305,7 +308,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest, macos-latest]
+        # All systems: weekly and by hand. A pull request and a push use Ubuntu only.
+        os: ${{ fromJSON(contains(fromJSON('["schedule", "workflow_dispatch"]'), github.event_name) && '["ubuntu-latest", "windows-latest", "macos-latest"]' || '["ubuntu-latest"]') }}
         part: [solver, model]
     steps:
       - uses: actions/checkout@v4
@@ -400,6 +404,11 @@ jobs:
         run: bash packages/loop_interpolation_core_wasm/scripts/build_wasm.sh
       - name: Check the size
         run: python -I packages/loop_interpolation_core_wasm/scripts/check_wasm_size.py
+      # The engine has no JavaScript binding. Run one update to find a panic at run time.
+      - name: Model update in WebAssembly
+        run: |
+          cargo build --release -p loop-model-core --example wasm_update --target wasm32-unknown-unknown
+          node packages/loop_model_core/examples/wasm_update.mjs target/wasm32-unknown-unknown/release/examples/wasm_update.wasm
       - name: Install the browser test packages
         working-directory: packages/loop_interpolation_core_wasm/tests_web
         run: |
