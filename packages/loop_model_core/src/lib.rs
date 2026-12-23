@@ -51,6 +51,7 @@ mod save;
 pub mod surfaces;
 #[cfg(all(test, feature = "recipe"))]
 mod test_v3;
+mod timer;
 
 #[cfg(feature = "recipe")]
 pub use api::Model;
