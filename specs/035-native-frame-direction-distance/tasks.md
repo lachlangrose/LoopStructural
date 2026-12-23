@@ -581,6 +581,8 @@
     `model_from_fields`: with the new model, a fault or fold frame with no
     entry is not loaded and stays stale, and its dependents too; with an entry,
     set the direction with `FrameDirection::new(heading, f0)`.
+    `api.rs` `solve` empties the feature slots that are not used (`*slot = None`):
+    also remove their `frame_directions` entries, so an old direction is not saved.
 
 ## Phase 9: Finish
 

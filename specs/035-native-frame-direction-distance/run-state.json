@@ -38,8 +38,8 @@
   {
    "wave": 6,
    "base": "b30be5bda2346aaf884b1bee9d87d3d8e558d7af",
-   "commit": null,
-   "review": null
+   "commit": "db5063c5",
+   "review": "pass"
   }
  ],
  "runs": {
@@ -167,7 +167,7 @@
   ]
  },
  "findings": {
-  "found": 12,
+  "found": 15,
   "rejected": 0,
   "dropped": 0,
   "fixed": 7,
@@ -180,7 +180,9 @@
    "T019: no test covers the change of axis_rotation_angles in T020",
    "T013: distance_rows has no unit test with f0 on a tetrahedral mesh",
    "T013 start_points (frame_direction.rs:205): in a very thin box the lattice is the smallest step of all axes, so about 1e6 rows for 1e4 cells",
-   "T013 (frame_direction.rs:339): if the t2 vectors of the cells cancel, the mean gives an arbitrary normal and not the axis"
+   "T013 (frame_direction.rs:339): if the t2 vectors of the cells cancel, the mean gives an arbitrary normal and not the axis",
+   "T014: no test proves that dependencies() adds the distance reference (put j0 last in distance_job_of_a_fault_sets_the_direction)",
+   "T014: no test checks the excluded name \"distance\" for a grid and a mesh job"
   ]
  }
 }
