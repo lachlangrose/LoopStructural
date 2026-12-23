@@ -67,8 +67,7 @@ fn check(model: &Model, jobs: &[Job]) -> (f64, Vec<Checked>) {
             assert!(job.frame.is_none() && job.order.is_empty());
             let d = job.distance.as_ref().expect("a distance job");
             assert!(!d.fit_offset);
-            let rows = distance_rows(snapshot, job, d, f0, LoadOptions::default().threads)
-                .expect("distance rows");
+            let rows = distance_rows(snapshot, job, d, f0).expect("distance rows");
             let values = &job.data.value;
             let values: Vec<[f64; 4]> = values
                 .values

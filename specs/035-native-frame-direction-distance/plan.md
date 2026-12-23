@@ -103,11 +103,14 @@ meaning or the reach of a requirement, so read them first.
   The user decided: the new error must not be more than 1e-6 larger than the old one.
 - 2026-12-23 (build, wave 8): `length_unit_does_not_change_the_result` uses the factor
   0.001. With 1000, `fault_support` gives another grid (rounding as in Python).
-- 2026-12-23 (build, review of wave 9), OPEN for the user, does not block: for a
+- 2026-12-23 (build, review of wave 9): for a
   cut fault (query) and a faulted fold frame (query and fold axis), `t1` uses the
   world gradient of `f0` with the heading axis in restored space (D6, D7). If the
   later fault rotates the rock, `t1` has an error of the order of the rotation. A
-  translation gives no error. The slip path is not affected. The size is not measured.
+  translation gives no error. The slip path is not affected. The end review measured it
+  (curved fault, displacement 10 to 20 % of the box): the median error is 1.4 to 3.3
+  degrees, p95 2.9 to 9.6. The old model has 2.4 to 77 and 6.1 to 107. It stays as a
+  documented limit.
 
 - 2026-12-23 (build, orchestrator, T026): the counts, the percentages and the flags
   of the frame check use only the nodes in the model box (all nodes if none is in
@@ -439,15 +442,16 @@ pub fn start_points(grid: &StructuredGrid3D, point: [f64; 3], normal: [f64; 3]) 
 pub struct DistanceRows { pub direction: FrameDirection, pub start: Vec<f64>,
                           pub start_point: [f64; 3], pub start_normal: [f64; 3],
                           pub constraint: SupportConstraint }
-pub fn distance_rows(work: &ModelSnapshot, job: &Job, d: &Distance, f0: &SupportField,
-                     threads: usize) -> Result<DistanceRows, String>;
+pub fn distance_rows(work: &ModelSnapshot, job: &Job, d: &Distance, f0: &SupportField) -> Result<DistanceRows, String>;
 ```
 
 The grid job and the mesh job in `build.rs` use the same steps:
 
 1. Read `f0` from `frames` (own fault) or from `work.features` (fold frame).
 2. Restore the start point, the start normal and the axis with one call of
-   `restore_data`. Use a `Data` with `normal` rows at the start point. Thus a
+   `restore_on_one_side`. It uses the side of the start point for each later fault
+   (0 is the hanging wall) and a tetrahedron of 0.1 of the smallest cell, so a fault
+   through the start point does not turn the vectors (end review). Thus a
    cut fault turns its heading in the same way as its slip row today.
 3. Make the `FrameDirection`. If `start_normal` is `None`, use `t2` at the start
    point. If that is NaN, use the mean `t2` at the cell centres. If that is NaN

@@ -779,3 +779,81 @@ fn start_surface_of_a_fold() {
     }
     assert!(failed.is_empty(), "{failed:#?}");
 }
+
+/// The fault `x = 0` with the slip y, cut by the younger fault `z = at`, which translates the
+/// side `z > at` by 3 along y. The exact slip of the older fault stays along y.
+fn cut_at_the_centre_recipe(at: f64) -> String {
+    let text = Case::PlanarFault.recipe(&Options::default());
+    let mut recipe: Value = serde_json::from_str(&text).expect("JSON");
+    let mut old = recipe["model"]["features"][0].clone();
+    old["settings"]["fault_slip_vector"] = json!([0.0, 1.0, 0.0]);
+    let mut young = old.clone();
+    old["faults"] = json!(["young"]);
+    young["name"] = "young".into();
+    young["settings"]["fault_center"] = json!([0.0, 0.0, at]);
+    young["settings"]["fault_normal_vector"] = json!([0.0, 0.0, 1.0]);
+    young["profile"] = json!({"type": "displacement", "scale": 1.0,
+        "gx": {"type": "composite", "positive": {"type": "ones"}, "negative": {"type": "zeros"}},
+        "gy": {"type": "ones"}, "gz": {"type": "ones"}});
+    for row in young["data_source"]["dataframe"]["data"]
+        .as_array_mut()
+        .expect("rows")
+    {
+        row[0] = row[2].clone();
+        row[2] = json!(at);
+    }
+    recipe["model"]["features"] = json!([old, young]);
+    recipe["model"]["history"] = json!([
+        {"kind": "fault", "feature": "fault", "acts_on": []},
+        {"kind": "fault", "feature": "young", "acts_on": []}
+    ]);
+    recipe.to_string()
+}
+
+#[test]
+fn a_cut_at_the_start_point_does_not_turn_the_slip() {
+    let mut failed = vec![];
+    for at in [0.0, 0.4] {
+        let model = build(&cut_at_the_centre_recipe(at));
+        let chain = &model.snapshot().chain;
+        let cut = chain
+            .faults
+            .iter()
+            .position(|f| !f.cutters.is_empty())
+            .expect("a cut fault");
+        let points: Vec<P> = Case::PlanarFault
+            .points(200, 8)
+            .into_iter()
+            .filter(|p| (p[2] - at).abs() > 1.0)
+            .collect();
+        let slip = model
+            .evaluate_frame_direction("fault", 1, points.as_flattened())
+            .expect("direction");
+        let slip: Vec<f64> = slip.iter().map(|&t| angle(t, [0.0, 1.0, 0.0])).collect();
+        // The fault moves its points along y or against y.
+        let movement: Vec<f64> = moved(chain, cut, &points)
+            .iter()
+            .zip(&points)
+            .map(|(&q, &p)| {
+                let length = distance(q, p);
+                angle(
+                    std::array::from_fn(|k| (q[k] - p[k]) / length),
+                    [0.0, 1.0, 0.0],
+                )
+            })
+            .map(|a| a.min(180.0 - a))
+            .collect();
+        println!(
+            "{} {} {}",
+            points.len(),
+            slip.iter().filter(|x| x.is_nan()).count(),
+            movement.iter().filter(|x| x.is_nan()).count()
+        );
+        let (slip, movement) = (largest(&slip), largest(&movement));
+        println!("cutter at {at}: largest angle to y, slip {slip}, movement {movement}");
+        if slip >= 1.0 || movement >= 1.0 {
+            failed.push((at, slip, movement));
+        }
+    }
+    assert!(failed.is_empty(), "{failed:?}");
+}

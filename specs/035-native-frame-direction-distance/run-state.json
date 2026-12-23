@@ -82,6 +82,12 @@
    "base": "8148070b47d21a29263d4ecfb55350906c923344",
    "commit": "6eb3be3d",
    "review": null
+  },
+  {
+   "wave": 14,
+   "base": "447bb9a832fc24f9757e1f7b5100bec17ea32d22",
+   "commit": null,
+   "review": null
   }
  ],
  "runs": {
@@ -275,10 +281,10 @@
   ]
  },
  "findings": {
-  "found": 30,
+  "found": 35,
   "rejected": 0,
   "dropped": 0,
-  "fixed": 14,
+  "fixed": 17,
   "open_minor": [
    "T002: the error path of a slip vector in geometry_updates and of fold_axis in fold.settings is features[<name>].settings.<key> (plan D1), not the true place of the key",
    "T002 recipe.rs:1494: the FoldFrame and FoldedFoldFrame arms of check_frame_settings repeat the start_surface check",
@@ -302,7 +308,11 @@
    "Not a part of 035: clippy -D warnings fails on Windows in loop_model_cli/tests/cli.rs (Stdio is used only on unix)",
    "T026: the 0.1 % limit of the data warning uses the range of the solved values on the full grid with its buffer, so a wrong datum can give no warning if the buffer range is large",
    "T028: no direct test of an entry with an unknown name, of a scalar recipe with a frames key, or of a tetrahedral support",
-   "Plan decision D9: an engine from before 035 reads a new fields file with no error and uses the distances as old scalar fields, because the version stays 1"
+   "Plan decision D9: an engine from before 035 reads a new fields file with no error and uses the distances as old scalar fields, because the version stays 1",
+   "End review 4: a start_surface whose plane crosses the box but whose point is outside it stops the update, because the plane of coordinate 2 goes through the same point; the error names frame__2",
+   "End review 5: the list of the keys with no effect and its warning are written two times (instructions/fault.rs, instructions/fold.rs), and cross and unit have new copies",
+   "End review: the axis of a fold frame is the mean of the world vectors, restored at the start point; each row restored at its own point is more exact if the later fault rotates the rock",
+   "End review fix: inequality rows of coordinate 1 with another origin and no value rows contradict the start surface with no warning (T1 error -48 to +111 with an origin of 100)"
   ]
  }
 }

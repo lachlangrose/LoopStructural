@@ -515,8 +515,8 @@ fn solve_mesh(
 }
 
 /// Prepare the distance `d` of `job`: the rows, the frame check and, with `fit_offset`, the
-/// restored `data` without the median offset of the value rows. `value_rows` are the value
-/// rows that the solver uses.
+/// restored `data` without the median offset of the value rows, also in the bounds of the
+/// inequality rows. `value_rows` are the value rows that the solver uses.
 fn prepare_distance(
     work: &ModelSnapshot,
     frames: &HashMap<usize, [Option<SupportField>; 3]>,
@@ -524,7 +524,6 @@ fn prepare_distance(
     d: &Distance,
     data: &mut Data,
     value_rows: &[usize],
-    threads: usize,
 ) -> Result<(DistanceRows, FrameCheck), String> {
     let own = match job.target {
         Target::FaultMember { fault, .. } => Some(fault),
@@ -549,7 +548,7 @@ fn prepare_distance(
         Reference::Direction(_) => None,
     }
     .ok_or("the distance reference is not a field")?;
-    let rows = distance_rows(work, job, d, f0, threads)?;
+    let rows = distance_rows(work, job, d, f0)?;
     let t = |p: [f64; 3]| {
         let world = job.frame.map_or(p, |f| f.to_world(p));
         let t = rows.direction.direction(d.coordinate, f0.gradient(world));
@@ -575,6 +574,12 @@ fn prepare_distance(
             let cols = data.value.cols;
             for row in data.value.values.chunks_exact_mut(cols) {
                 row[3] -= data_offset;
+            }
+            // The bounds `l` and `u` have the same origin. An infinite or NaN bound stays.
+            let cols = data.inequality.cols.max(1); // An empty table can have 0 columns.
+            for row in data.inequality.values.chunks_exact_mut(cols) {
+                row[3] -= data_offset;
+                row[4] -= data_offset;
             }
             // The differences and their order change with the values.
             checked = trace(data)?;
@@ -952,9 +957,8 @@ impl ModelSnapshot {
                     let table = data.value.values.chunks_exact(cols).enumerate();
                     table.filter(|(_, r)| used(r)).map(|(i, _)| i).collect()
                 };
-                let (rows, check) =
-                    prepare_distance(work, frames, job, d, &mut data, &rows, threads)
-                        .map_err(|e| invalid(&e))?;
+                let (rows, check) = prepare_distance(work, frames, job, d, &mut data, &rows)
+                    .map_err(|e| invalid(&e))?;
                 Some((rows, check, d.start_weight))
             }
             None => None,
@@ -1280,9 +1284,8 @@ impl ModelSnapshot {
             let mut distance = match &job.distance {
                 Some(d) => {
                     let used = &inp.value.rows;
-                    let (rows, check) =
-                        prepare_distance(&work, &frames, job, d, &mut data, used, threads)
-                            .map_err(invalid)?;
+                    let (rows, check) = prepare_distance(&work, &frames, job, d, &mut data, used)
+                        .map_err(invalid)?;
                     Some((rows, check, d.start_weight))
                 }
                 None => None,

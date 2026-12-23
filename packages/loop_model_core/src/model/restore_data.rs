@@ -60,6 +60,79 @@ fn to_local(frame: &Option<RigidTransform>, p: [f64; 3]) -> [f64; 3] {
     frame.map_or(p, |f| f.to_local(p))
 }
 
+/// The vector `v` at the point `q` after the fault `f`, from a tetrahedron of the edge scale
+/// `scale` around `q`.
+fn turn_vector(
+    chain: &FaultChain,
+    f: usize,
+    q: [f64; 3],
+    v: [f64; 3],
+    scale: f64,
+    sides: &[Side],
+    done: &[bool],
+) -> [f64; 3] {
+    let mut t = regular_tetrahedron(q, scale);
+    let c: [f64; 4] = std::array::from_fn(|i| (0..3).map(|k| (t[i][k] - q[k]) * v[k]).sum());
+    for corner in t.iter_mut() {
+        *corner = chain.apply(f, *corner, false, sides, done);
+    }
+    gradient_from_tetrahedron(&t, c)
+}
+
+/// Force the side of the fault `f` (and of its cutters that are not yet restored) to the side
+/// of the point `q`: the sign of coordinate 0, and 0 is the hanging wall. With no value there
+/// is no displacement at `q`, so the fault is absent.
+fn force_side_of(chain: &FaultChain, f: usize, q: [f64; 3], sides: &mut [Side], done: &[bool]) {
+    for &c in &chain.faults[f].cutters {
+        if !done[c] && sides[c] == Side::Free {
+            force_side_of(chain, c, q, sides, done);
+        }
+    }
+    let g = chain.frame_value(f, 0, q, sides, done);
+    sides[f] = if g.is_nan() {
+        Side::Absent
+    } else if g < 0.0 {
+        Side::Foot
+    } else {
+        Side::Hanging
+    };
+}
+
+/// Restore the world point `p` through `order`, and the world `vectors` at `p` through
+/// `vector_order`. Each fault moves the point and the tetrahedron of a vector on one side:
+/// the side of the point. So the jump of a fault at the point does not go into a vector.
+/// `scale` is the edge scale of the tetrahedron.
+pub fn restore_on_one_side(
+    chain: &FaultChain,
+    order: &[usize],
+    vector_order: &[usize],
+    p: [f64; 3],
+    mut vectors: [[f64; 3]; 3],
+    scale: f64,
+) -> ([f64; 3], [[f64; 3]; 3]) {
+    let n = chain.faults.len();
+    let mut q = p;
+    let mut done = vec![false; n];
+    for &f in vector_order {
+        let mut sides = vec![Side::Free; n];
+        force_side_of(chain, f, q, &mut sides, &done);
+        vectors = vectors.map(|v| turn_vector(chain, f, q, v, scale, &sides, &done));
+        q = chain.apply(f, q, false, &sides, &done);
+        done[f] = true;
+    }
+    let mut p = p;
+    let mut done = vec![false; n];
+    for &f in order {
+        if !done[f] {
+            let mut sides = vec![Side::Free; n];
+            force_side_of(chain, f, p, &mut sides, &done);
+            p = chain.apply(f, p, false, &sides, &done);
+            done[f] = true;
+        }
+    }
+    (p, vectors)
+}
+
 /// Restore the rows of one table. `vector_order` is `Some` for a table with a vector in columns 3..6.
 fn restore_table(
     chain: &FaultChain,
@@ -84,13 +157,7 @@ fn restore_table(
             let mut q = p;
             let mut done = restored.clone();
             for &f in vo {
-                let mut t = regular_tetrahedron(q, 1.0);
-                let c: [f64; 4] =
-                    std::array::from_fn(|i| (0..3).map(|k| (t[i][k] - q[k]) * v[k]).sum());
-                for corner in t.iter_mut() {
-                    *corner = chain.apply(f, *corner, false, &sides, &done);
-                }
-                v = gradient_from_tetrahedron(&t, c);
+                v = turn_vector(chain, f, q, v, 1.0, &sides, &done);
                 q = chain.apply(f, q, false, &sides, &done);
                 done[f] = true;
             }

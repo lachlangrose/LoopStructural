@@ -520,3 +520,87 @@ fn tip_gradient() {
     println!("displacement gradient D p'(g1) grad g1, relative error {error}");
     assert!(error <= 1e-4, "{error}");
 }
+
+/// The planar fault `x = at` that moves the side `x > at` by 3 along y, and a fold frame
+/// `f0 = z` with the axis y that the fault displaces. All lengths have the factor `k`.
+fn translated_frame(at: f64, k: f64) -> String {
+    let case = Case::PlanarFault;
+    let mut r: Value = serde_json::from_str(&case.recipe(&Options::default())).expect("JSON");
+    let scale = |p: P| p.map(|x| x * k);
+    let fault = &mut r["model"]["features"][0];
+    fault["settings"]["fault_slip_vector"] = json!([0.0, 1.0, 0.0]);
+    fault["settings"]["fault_center"] = json!([at * k, 0.0, 0.0]);
+    for axis in ["minor_axis", "major_axis", "intermediate_axis"] {
+        fault["settings"][axis] = json!(40.0 * k);
+    }
+    fault["displacement"] = json!(3.0 * k);
+    fault["profile"] = json!({"type": "displacement", "scale": 1.0,
+        "gx": {"type": "composite", "positive": {"type": "ones"}, "negative": {"type": "zeros"}},
+        "gy": {"type": "ones"}, "gz": {"type": "ones"}});
+    for row in fault["data_source"]["dataframe"]["data"]
+        .as_array_mut()
+        .expect("rows")
+    {
+        row[0] = json!(at * k);
+        for c in [1, 2] {
+            row[c] = json!(row[c].as_f64().expect("number") * k);
+        }
+    }
+    let mut rows = vec![];
+    for p in case.points(200, 3) {
+        if (p[0] - at).abs() > 0.5 {
+            let p = scale(p);
+            rows.push(json!([
+                p[0], p[1], p[2], p[2], 0.0, 0.0, 1.0, "gradient", 0
+            ]));
+        }
+    }
+    for p in case.points(12, 4) {
+        if (p[0] - at).abs() > 1.5 {
+            let p = scale(p);
+            rows.push(json!([p[0], p[1], p[2], null, 0.0, 1.0, 0.0, "normal", 1]));
+        }
+    }
+    r["model"]["features"]
+        .as_array_mut()
+        .expect("features")
+        .push(json!({
+        "kind": "fold_frame", "name": "frame", "faults": ["fault"],
+        "settings": {"interpolatortype": "FDI", "nelements": 4000.0},
+        "data_source": {"kind": "inline", "dataframe": {
+            "columns": ["X", "Y", "Z", "val", "vx", "vy", "vz", "vector_type", "coord"],
+            "data": rows}}}));
+    r["model"]["bounding_box"]["origin"] = json!(scale([-10.0; 3]));
+    r["model"]["bounding_box"]["maximum"] = json!(scale([10.0; 3]));
+    r.to_string()
+}
+
+/// The fault translates its hanging wall, so the exact `t1` of the frame is y everywhere.
+/// The start point of the frame is the centre of the box, on or near the fault.
+#[test]
+fn a_fault_at_the_start_point_does_not_turn_the_heading() {
+    let mut failed = vec![];
+    for k in [0.01, 1.0, 100.0] {
+        for at in [0.0, 0.4, 3.0] {
+            let model = build(&translated_frame(at, k));
+            let points: Vec<P> = Case::PlanarFault
+                .points(200, 8)
+                .into_iter()
+                .filter(|p| (p[0] - at).abs() > 1.0)
+                .map(|p| p.map(|x| x * k))
+                .collect();
+            let t = model
+                .evaluate_frame_direction("frame", 1, points.as_flattened())
+                .expect("direction");
+            let worst = t
+                .iter()
+                .map(|&t| angle(t, [0.0, 1.0, 0.0]))
+                .fold(0.0, |a: f64, b| if b.is_nan() { b } else { a.max(b) });
+            println!("fault at {at}, box x{k}: largest angle of t1 to y {worst}");
+            if worst.is_nan() || worst >= 1.0 {
+                failed.push((at, k, worst));
+            }
+        }
+    }
+    assert!(failed.is_empty(), "{failed:?}");
+}

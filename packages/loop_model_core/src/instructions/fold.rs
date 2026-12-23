@@ -17,6 +17,7 @@ use crate::fold_fit::{
     axis_rotation_angles, fold_data, intersection_lineations, limb_rotation_angles, mean_lineation,
 };
 use crate::frame_direction::{Distance, FrameHeading};
+use crate::impact::Effect;
 use crate::model::ModelSnapshot;
 use crate::model::build::{
     Alignment, Data, FeatureShell, FoldJob, FoldWeights, Job, MeshJob, MeshWeights, Orthogonal,
@@ -650,6 +651,49 @@ fn mean_vector(data: &PreparedData, c: usize) -> Option<[f64; 3]> {
     unit_of(sum.map(|s| s / n))
 }
 
+/// The `fold_axis` of the first feature that uses the fold frame `frame`.
+fn user_fold_axis(def: &Definition, frame: &str) -> Option<[f64; 3]> {
+    let user = def.recipe().model.features.iter().flatten().find(|f| {
+        let used = match f {
+            Feature::FoldedFoliation(e) => Some(&e.fold_frame),
+            Feature::FoldedFoldFrame(e) => Some(&e.fold_frame),
+            Feature::Foliation(e) => e.fold.as_ref().map(|block| &block.fold_frame),
+            _ => None,
+        };
+        used.is_some_and(|name| name == frame)
+    });
+    user.and_then(fold_keys)
+        .and_then(|keys| keys.fold.fold_axis)
+}
+
+impl Definition {
+    /// The fold frames that need a new solve because the edit from `self` to `new` changes
+    /// their heading.
+    ///
+    /// The heading can come from the `fold_axis` of a user of the frame, so an edit of another
+    /// feature can change it. A change of the data of the frame already gives a new solve.
+    /// The old model has no heading.
+    pub(crate) fn heading_effects(&self, new: &Definition) -> Vec<(String, Effect)> {
+        if new.recipe().model.frame_model == Some(FrameModel::Scalar) {
+            return Vec::new();
+        }
+        let heading = |def: &Definition, name: &str| {
+            let data = def.prepared_data(name).ok()?;
+            fold_heading(def, name, &data).ok().map(|(h, _)| h)
+        };
+        let features = new.recipe().model.features.iter().flatten();
+        features
+            .filter(|f| {
+                matches!(f, Feature::FoldFrame(_) | Feature::FoldedFoldFrame(_))
+                    // The first test is cheap. The second test reads the data.
+                    && user_fold_axis(self, f.name()) != user_fold_axis(new, f.name())
+                    && heading(self, f.name()) != heading(new, f.name())
+            })
+            .map(|f| (f.name().to_string(), Effect::NewSolve))
+            .collect()
+    }
+}
+
 /// The heading of a fold frame (pitch 90 degrees) and a warning. The axis comes from the first
 /// source that exists: the vectors of coordinate 1; the `fold_axis` of the first feature that
 /// uses the frame; the vectors of coordinates 2 and 0. With no source, the axis is in the plane
@@ -666,19 +710,7 @@ pub(crate) fn fold_heading(
     if let Some(axis) = mean_vector(data, 1) {
         return Ok((heading(axis), None));
     }
-    let user = def.recipe().model.features.iter().flatten().find(|f| {
-        let used = match f {
-            Feature::FoldedFoliation(e) => Some(&e.fold_frame),
-            Feature::FoldedFoldFrame(e) => Some(&e.fold_frame),
-            Feature::Foliation(e) => e.fold.as_ref().map(|block| &block.fold_frame),
-            _ => None,
-        };
-        used.is_some_and(|name| name == frame)
-    });
-    let given = user
-        .and_then(fold_keys)
-        .and_then(|keys| keys.fold.fold_axis);
-    if let Some(axis) = given.and_then(unit_of) {
+    if let Some(axis) = user_fold_axis(def, frame).and_then(unit_of) {
         return Ok((heading(axis), None));
     }
     let m0 = mean_vector(data, 0);

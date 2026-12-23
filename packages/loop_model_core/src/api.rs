@@ -699,7 +699,7 @@ mod engine {
                 | Edit::FaultSteps { fault, .. } => [fault.clone()].into(),
                 _ => BTreeSet::new(),
             };
-            let direct = crate::edit::apply(&mut next, edit)?;
+            let mut direct = crate::edit::apply(&mut next, edit)?;
             next.recipe().check_frame_settings()?;
             let mut order = next.build_order()?;
             next.check_data()?;
@@ -730,6 +730,7 @@ mod engine {
                     });
                 }
             }
+            direct.extend(self.definition.heading_effects(&next));
             let impact = crate::impact::propagate(&next, direct, &moved)?;
 
             // No step after this line can fail.
@@ -2822,8 +2823,10 @@ mod frame_query_check {
 mod frame_report_tests {
     use super::frames::{Case, Datum, Options};
     use super::{LoadOptions, Model, UpdateReport, frame_warnings};
-    use crate::edit::Edit;
+    use crate::edit::{Edit, SettingsBlock};
+    use crate::error::ModelError;
     use crate::frame_check::{DatumCheck, FrameCheck};
+    use crate::impact::Effect;
     use crate::mesh::field::SupportField;
     use loop_common_core::transform::RigidTransform;
     use loop_interpolation_core::StandardFactory;
@@ -3139,5 +3142,174 @@ mod frame_report_tests {
         model.edit(Edit::RemoveFeature { name }).expect("edit");
         model.update().expect("update");
         assert!(model.snapshot().frame_directions.is_empty());
+    }
+
+    /// The similar fold as the fold frame "frame". Its data are f0 = z only, so the heading
+    /// comes from the `fold_axis` of the first user.
+    fn frame_without_axis_data() -> Value {
+        let case = Case::SimilarFold;
+        let mut recipe: Value =
+            serde_json::from_str(&case.recipe(&Options::default())).expect("JSON");
+        let rows: Vec<Value> = case
+            .points(100, 100)
+            .iter()
+            .map(|p| json!([p[0], p[1], p[2], p[2], 0.0, 0.0, 1.0, "gradient", 0]))
+            .collect();
+        let frame = &mut recipe["model"]["features"][0];
+        frame["data_source"]["dataframe"]["data"] = json!(rows);
+        frame["settings"]["nelements"] = json!(500);
+        recipe
+    }
+
+    /// A folded foliation "s0" that uses the frame "frame".
+    fn user(axis: [f64; 3]) -> Value {
+        let rows: Vec<Value> = Case::SimilarFold
+            .points(40, 7)
+            .iter()
+            .map(|p| json!([p[0], p[1], p[2], p[2], 0.0, 0.0, 1.0]))
+            .collect();
+        json!({"name": "s0", "kind": "folded_foliation", "fold_frame": "frame",
+            "settings": {"interpolatortype": "FDI", "nelements": 500, "fold_axis": axis,
+                "limb_wl": 7.0, "limb_calculate_wavelength": false},
+            "data_source": {"kind": "inline", "dataframe": {
+                "columns": ["X", "Y", "Z", "val", "vx", "vy", "vz"], "data": rows}}})
+    }
+
+    fn with_user(mut recipe: Value, axis: [f64; 3]) -> Value {
+        let features = recipe["model"]["features"].as_array_mut();
+        features.expect("features").push(user(axis));
+        recipe
+    }
+
+    fn loaded_text(recipe: &Value) -> Model {
+        let options = LoadOptions::default();
+        let text = recipe.to_string();
+        Model::from_recipe_str(&text, true, None, Arc::new(StandardFactory), options).expect("load")
+    }
+
+    fn set_axis(axis: [f64; 3]) -> Edit {
+        Edit::Setting {
+            feature: "s0".into(),
+            block: SettingsBlock::Main,
+            key: "fold_axis".into(),
+            value: Some(json!(axis)),
+        }
+    }
+
+    fn add_user(axis: [f64; 3]) -> Edit {
+        Edit::AddFeature {
+            entry: Box::new(serde_json::from_value(user(axis)).expect("a feature")),
+            data: None,
+        }
+    }
+
+    fn remove_user() -> Edit {
+        Edit::RemoveFeature { name: "s0".into() }
+    }
+
+    /// The effect of `edit` on the frame "frame" of `recipe`.
+    fn frame_effect(recipe: &Value, edit: Edit) -> Option<Effect> {
+        let impact = loaded_text(recipe).edit(edit).expect("edit");
+        let mut features = impact.features.into_iter();
+        features.find(|(n, _)| n == "frame").map(|(_, e)| e)
+    }
+
+    #[test]
+    fn an_edit_of_the_fold_axis_gives_the_directions_of_a_new_model() {
+        let recipe = |axis| with_user(frame_without_axis_data(), axis).to_string();
+        let (mut model, _) = built(&recipe([1.0, 0.0, 0.0]));
+        model.edit(set_axis([0.0, 1.0, 0.0])).expect("edit");
+        let path = std::env::temp_dir().join("frame_axis_pending.json");
+        assert!(matches!(
+            model.save_with_fields(&path),
+            Err(ModelError::PendingEdits)
+        ));
+        model.update().expect("update");
+        let (new, _) = built(&recipe([0.0, 1.0, 0.0]));
+        let of = |m: &Model| {
+            let d = m.evaluate_frame_direction("frame", 1, &[6.0, 1.0, 0.0]);
+            d.expect("directions")
+        };
+        assert_eq!(of(&model), of(&new));
+    }
+
+    #[test]
+    fn a_new_heading_makes_the_frame_stale() {
+        let alone = frame_without_axis_data();
+        let used = with_user(alone.clone(), [1.0, 0.0, 0.0]);
+        let new = Some(Effect::NewSolve);
+        assert_eq!(frame_effect(&used, set_axis([0.0, 1.0, 0.0])), new);
+        assert_eq!(frame_effect(&alone, add_user([1.0, 0.0, 0.0])), new);
+        assert_eq!(frame_effect(&used, remove_user()), new);
+        // The same direction is the same heading.
+        assert_eq!(frame_effect(&used, set_axis([2.0, 0.0, 0.0])), None);
+    }
+
+    #[test]
+    fn a_fold_axis_does_not_change_a_frame_with_axis_data_or_the_old_model() {
+        let data: Value =
+            serde_json::from_str(&Case::SimilarFold.recipe(&Options::default())).expect("JSON");
+        let mut old = frame_without_axis_data();
+        old["model"]["frame_model"] = json!("scalar");
+        for alone in [data, old] {
+            let used = with_user(alone.clone(), [1.0, 0.0, 0.0]);
+            assert_eq!(frame_effect(&used, set_axis([0.0, 1.0, 0.0])), None);
+            assert_eq!(frame_effect(&alone, add_user([1.0, 0.0, 0.0])), None);
+            assert_eq!(frame_effect(&used, remove_user()), None);
+        }
+    }
+
+    #[test]
+    fn inequality_rows_get_the_offset_of_the_value_rows() {
+        let case = Case::SimilarFold;
+        let recipe = |origin: f64| {
+            let mut recipe = frame_without_axis_data();
+            let table = &mut recipe["model"]["features"][0]["data_source"]["dataframe"];
+            table["columns"] = json!([
+                "X",
+                "Y",
+                "Z",
+                "val",
+                "vx",
+                "vy",
+                "vz",
+                "vector_type",
+                "coord",
+                "l",
+                "u"
+            ]);
+            let rows = table["data"].as_array_mut().expect("rows");
+            for row in rows.iter_mut() {
+                let row = row.as_array_mut().expect("row");
+                row.extend([Value::Null, Value::Null]);
+            }
+            rows.push(json!([3, 1, 0, null, 1, 0, 0, "normal", 1, null, null]));
+            for p in case.points(12, 1) {
+                let v = p[0] - 6.0 + origin;
+                rows.push(json!([
+                    p[0], p[1], p[2], v, null, null, null, null, 1, null, null
+                ]));
+            }
+            for p in case.points(6, 2) {
+                let v = p[0] - 6.0 + origin;
+                let (l, u) = (v - 0.5, v + 0.5);
+                rows.push(json!([
+                    p[0], p[1], p[2], null, null, null, null, null, 1, l, u
+                ]));
+            }
+            recipe.to_string()
+        };
+        let points: Vec<f64> = case.points(100, 3).into_iter().flatten().collect();
+        let of = |origin| {
+            let (model, _) = built(&recipe(origin));
+            let v = model.evaluate_fold_frame("frame", 1, &points);
+            v.expect("values")
+        };
+        let worst = of(0.0)
+            .iter()
+            .zip(of(100.0))
+            .map(|(a, b)| (a - b).abs())
+            .fold(0.0, f64::max);
+        assert!(worst < 1e-6, "{worst}");
     }
 }

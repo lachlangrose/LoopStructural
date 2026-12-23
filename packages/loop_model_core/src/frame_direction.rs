@@ -2,8 +2,8 @@
 
 use crate::mesh::field::{FieldEval, SupportField};
 use crate::model::ModelSnapshot;
-use crate::model::build::{Data, Job, Reference, Table};
-use crate::model::restore_data::restore_data;
+use crate::model::build::{Job, Reference};
+use crate::model::restore_data::restore_on_one_side;
 use loop_common_core::evaluate::VectorEvaluator;
 use loop_common_core::grid::StructuredGrid3D;
 use loop_common_core::support_constraint::SupportConstraint;
@@ -257,45 +257,28 @@ pub fn distance_rows(
     job: &Job,
     d: &Distance,
     f0: &SupportField,
-    threads: usize,
 ) -> Result<DistanceRows, String> {
     let to_local = |p| job.frame.map_or(p, |f| f.to_local(p));
     let vector_to_local = |v| job.frame.map_or(v, |f| f.vector_to_local(v));
-    let vector_to_world = |v| job.frame.map_or(v, |f| f.vector_to_world(v));
-    // The axis, the normal and the slip, as `normal` rows at the start point. A vector that
-    // is not given has the axis in its row, and its result is not used.
-    let p = to_local(d.start_point);
+    // The axis, the normal and the slip at the start point, on the side of that point of each
+    // later fault. A vector that is not given has the axis, and its result is not used.
     let vectors = [
         d.heading.axis,
         d.start_normal.unwrap_or(d.heading.axis),
         d.slip.unwrap_or(d.heading.axis),
     ];
-    let data = Data {
-        normal: Table {
-            cols: 7,
-            values: vectors
-                .into_iter()
-                .flat_map(|v| {
-                    let v = vector_to_local(v);
-                    [p[0], p[1], p[2], v[0], v[1], v[2], 1.0]
-                })
-                .collect(),
-        },
-        ..Data::default()
-    };
-    let rows = restore_data(
+    // The tetrahedron is small in the grid of the job, so it agrees with the model size.
+    let scale = 0.1 * d.grid.step_vector.into_iter().fold(f64::INFINITY, f64::min);
+    let (start_point, vectors) = restore_on_one_side(
         &work.chain,
-        &job.frame,
         &job.order,
         &job.vector_order,
-        &data,
-        threads,
-    )
-    .normal
-    .values;
-    let start_point = [rows[0], rows[1], rows[2]];
-    let [axis, normal, slip] =
-        [0, 1, 2].map(|r| unit(vector_to_world([3, 4, 5].map(|c| rows[7 * r + c]))));
+        d.start_point,
+        vectors,
+        scale,
+    );
+    let [axis, normal, slip] = vectors.map(unit);
+    let start_point = to_local(start_point);
     let world = job.frame.map_or(start_point, |f| f.to_world(start_point));
     let g0 = f0.gradient(world);
 
@@ -369,8 +352,8 @@ mod tests {
     use crate::fault::{
         BlockSettings, Extension, Fault, FaultChain, Profile, Profile1, Region, Side,
     };
-    use crate::model::build::{Data, Inputs, Pairs, Rows, Table, Target};
-    use crate::model::restore_data::restore_data;
+    use crate::model::build::{Data, Inputs, Pairs, Rows, Target};
+    use crate::model::restore_data::{gradient_from_tetrahedron, regular_tetrahedron};
     use loop_common_core::bbox::BoundingBox;
     use loop_common_core::grid_field::GridField;
 
@@ -647,14 +630,8 @@ mod tests {
         let normal = t.vector_to_world([0.0, 1.0, 0.0]);
         let mut d = distance(point, Some(normal));
         d.heading.axis = [1.0, 0.0, 0.0];
-        let rows = distance_rows(
-            &work(chain(Profile1::Ones)),
-            &job(Some(t), vec![]),
-            &d,
-            &f0,
-            1,
-        )
-        .unwrap();
+        let rows =
+            distance_rows(&work(chain(Profile1::Ones)), &job(Some(t), vec![]), &d, &f0).unwrap();
         near(rows.start_point, [2.0; 3]);
         near(rows.start_normal, [0.0, 1.0, 0.0]);
         assert_eq!(
@@ -683,7 +660,6 @@ mod tests {
                 &job(Some(t), vec![]),
                 &distance(point, None),
                 f0,
-                1,
             )
             .unwrap()
         };
@@ -707,7 +683,7 @@ mod tests {
     fn distance_rows_gives_an_error_for_a_start_surface_outside_the_support() {
         let d = distance([2.0, 2.0, 9.0], Some([0.0, 0.0, 1.0]));
         let f0 = field(None, |p| p[2]);
-        let error = distance_rows(&work(chain(Profile1::Ones)), &job(None, vec![]), &d, &f0, 1)
+        let error = distance_rows(&work(chain(Profile1::Ones)), &job(None, vec![]), &d, &f0)
             .err()
             .unwrap();
         assert_eq!(error, "the start surface does not cross the support");
@@ -722,9 +698,8 @@ mod tests {
         let mut d = distance(point, Some(normal));
         d.heading.axis = unit([1.0, 0.0, 1.0]);
         d.slip = Some(slip);
-        let run = |gz: Profile1| {
-            distance_rows(&work(chain(gz)), &job(None, vec![0]), &d, &f0, 1).unwrap()
-        };
+        let run =
+            |gz: Profile1| distance_rows(&work(chain(gz)), &job(None, vec![0]), &d, &f0).unwrap();
 
         // A translation along y moves the point only.
         let moved = chain(Profile1::Ones).restore(&[0], point, false, &[Side::Free], &[false]);
@@ -736,25 +711,16 @@ mod tests {
         // The pitch comes from the slip: t1 is the part of the slip normal to n0.
         near(out.direction.direction(1, [0.0, 0.0, 1.0]), slip);
 
-        // A displacement that changes with z turns the normal.
+        // A displacement that changes with z turns the normal. The point is in the hanging
+        // wall, and the edge scale is 0.1 of the cell of 1.
         let out = run(Profile1::SmoothPeak);
-        let rows = Data {
-            normal: Table {
-                cols: 7,
-                values: [d.heading.axis, normal, slip]
-                    .iter()
-                    .flat_map(|v| [point[0], point[1], point[2], v[0], v[1], v[2], 1.0])
-                    .collect(),
-            },
-            ..Data::default()
-        };
-        let want = restore_data(&chain(Profile1::SmoothPeak), &None, &[0], &[0], &rows, 1);
-        let want: Vec<[f64; 3]> = want
-            .normal
-            .values
-            .chunks(7)
-            .map(|r| unit([r[3], r[4], r[5]]))
-            .collect();
+        let faults = chain(Profile1::SmoothPeak);
+        let corners = regular_tetrahedron(point, 0.1);
+        let moved = corners.map(|c| faults.apply(0, c, false, &[Side::Hanging], &[false]));
+        let want = [d.heading.axis, normal, slip].map(|v| {
+            let values = corners.map(|c| dot(std::array::from_fn(|i| c[i] - point[i]), v));
+            unit(gradient_from_tetrahedron(&moved, values))
+        });
         assert!((want[1][2]).abs() > 0.05, "{want:?}");
         near(out.direction.heading.axis, want[0]);
         near(out.start_normal, want[1]);
