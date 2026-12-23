@@ -10,6 +10,12 @@
    "base": "038f0ed8750bdce05c3a280a06a557d8bb6d9321",
    "commit": "d2db86e7",
    "review": "pass after fix"
+  },
+  {
+   "wave": 2,
+   "base": "d037b74439256ce61e0443d69e7650af89d035cf",
+   "commit": null,
+   "review": null
   }
  ],
  "runs": {
@@ -24,6 +30,12 @@
     "model": "sonnet",
     "result": "pass"
    }
+  ],
+  "T002": [
+   {
+    "model": "sonnet",
+    "result": "pass"
+   }
   ]
  },
  "findings": {
@@ -31,6 +43,8 @@
   "rejected": 0,
   "dropped": 0,
   "fixed": 1,
-  "open_minor": []
+  "open_minor": [
+   "T002: the error path of a slip vector in geometry_updates and of fold_axis in fold.settings is features[<name>].settings.<key> (plan D1), not the true place of the key"
+  ]
  }
 }

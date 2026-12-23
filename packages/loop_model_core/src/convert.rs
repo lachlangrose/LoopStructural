@@ -468,6 +468,7 @@ pub fn convert(v2_text: &str, json: bool, folder: Option<&Path>) -> Result<Conve
             bounding_box: model.bounding_box,
             data_source,
             position_tolerance: model.position_tolerance,
+            frame_model: None,
             history,
             features: (!features.is_empty()).then_some(features),
         },

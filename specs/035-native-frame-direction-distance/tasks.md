@@ -56,7 +56,7 @@
 
 ## Phase 2: Foundation
 
-- [ ] T002 [Found] [M] Add the recipe keys `frame_model` and `start_surface` and their load checks (plan D1).
+- [x] T002 [Found] [M] Add the recipe keys `frame_model` and `start_surface` and their load checks (plan D1).
   - Files: `packages/loop_model_core/src/recipe.rs`, `packages/loop_model_core/src/history/mod.rs`, `packages/loop_model_core/src/history/resolve.rs`, `packages/loop_model_core/src/convert.rs`, `packages/loop_model_core/src/api.rs`, `packages/loop_model_core/src/instructions/fold.rs`, `packages/loop_model_core/tests/frame_recipe.rs`
   - Needs: T001
   - Wave: 2

@@ -503,6 +503,7 @@ mod engine {
             let source = parse_history(text, json)?;
             let mut definition = Definition::load(source, base)?;
             write_ids(&mut definition.source, &definition.history);
+            definition.recipe().check_frame_settings()?;
             let order = definition.recipe().build_order()?;
             let needs = recipe_needs(definition.recipe());
             let model = Arc::new(empty_model(definition.recipe())?);
@@ -632,6 +633,7 @@ mod engine {
                 _ => BTreeSet::new(),
             };
             let direct = crate::edit::apply(&mut next, edit)?;
+            next.recipe().check_frame_settings()?;
             let mut order = next.build_order()?;
             next.check_data()?;
             // Only for its check of the bounding box.
