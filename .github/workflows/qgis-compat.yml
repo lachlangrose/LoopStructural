@@ -5,15 +5,29 @@ on:
     branches:
       - master
       - loopstructural2
+    # The plugin uses LoopStructural and the packages that it installs below.
     paths:
-      - '**.py'
+      - 'LoopStructural/**'
+      - 'packages/loop_common/**'
+      - 'packages/loop_interpolation/**'
+      - 'packages/loop_common_core/**'
+      - 'packages/loop_common_core_py/**'
+      - 'tests/unit/test_stable_api_surface.py'
+      - pyproject.toml
       - .github/workflows/qgis-compat.yml
   pull_request:
     branches:
       - master
       - loopstructural2
+    # The plugin uses LoopStructural and the packages that it installs below.
     paths:
-      - '**.py'
+      - 'LoopStructural/**'
+      - 'packages/loop_common/**'
+      - 'packages/loop_interpolation/**'
+      - 'packages/loop_common_core/**'
+      - 'packages/loop_common_core_py/**'
+      - 'tests/unit/test_stable_api_surface.py'
+      - pyproject.toml
       - .github/workflows/qgis-compat.yml
   workflow_dispatch:
 
