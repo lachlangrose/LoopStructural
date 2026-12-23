@@ -576,7 +576,7 @@
     (`evaluate_frame_direction`). A file of the old model has no `frames` key.
     A heading that is not finite in the file gives an error.
 
-- [ ] T028 [US6] [P] [M] Save and load the heading of each frame (plan D9).
+- [x] T028 [US6] [P] [M] Save and load the heading of each frame (plan D9).
   - Files: `packages/loop_model_core/src/fields_file.rs`, `packages/loop_model_core/src/load.rs`, `packages/loop_model_core/src/api.rs`
   - Needs: T026, T027
   - Wave: 12

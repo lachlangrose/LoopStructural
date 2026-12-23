@@ -143,7 +143,7 @@ mod engine {
     };
     use crate::fault::{Region, Side};
     use crate::fields_file::{
-        FieldGrid, FieldSupport, SavedFold, SolvedField, SolvedFields, write_solved_fields_full,
+        FieldGrid, FieldSupport, SolvedField, SolvedFields, write_solved_fields_full,
     };
     use crate::groups::snapshot_groups;
     use crate::history::closure::fault_closure;
@@ -797,13 +797,7 @@ mod engine {
         /// The saved file holds the raw fields, and the recipe is the authority for cuts and
         /// base restrictions, also for a model built with a `JobSource`.
         pub fn save_with_fields(&self, path: &std::path::Path) -> Result<(), ModelError> {
-            let (fields, folds) = self.solved_fields()?;
-            let solved = SolvedFields {
-                fields,
-                folds,
-                regions: self.region_frames.clone(),
-                frames: Default::default(),
-            };
+            let solved = self.solved_fields()?;
             self.save(path)?;
             let fail = |reason: String| ModelError::Recipe {
                 path: path.display().to_string(),
@@ -830,14 +824,13 @@ mod engine {
             written
         }
 
-        /// Return the solved fields in build order, and the fold state of each folded feature.
+        /// Return the solved fields in build order, the fold state of each folded feature, the
+        /// region frames and the frame headings.
         /// A foliation gives one field. A fault, a fold frame and a folded fold frame give 3
         /// fields `"{name}__{c}"`. The fold key is the name of a folded foliation, or
         /// `"{name}__0"` of a folded fold frame. The errors are the refusals of
         /// `save_with_fields`.
-        fn solved_fields(
-            &self,
-        ) -> Result<(Vec<SolvedField>, BTreeMap<String, SavedFold>), ModelError> {
+        fn solved_fields(&self) -> Result<SolvedFields, ModelError> {
             let foliations = foliations(&self.definition);
             let frames: HashSet<String> = self
                 .definition
@@ -870,6 +863,7 @@ mod engine {
                 return Err(ModelError::UnsupportedEvents { events });
             }
             let mut out = Vec::new();
+            let mut headings = BTreeMap::new();
             for name in self.order.iter().filter(|n| foliations.contains(*n)) {
                 let slot = self.indices.get(name);
                 let feature = slot
@@ -885,6 +879,9 @@ mod engine {
                     .get(name)
                     .and_then(|&i| self.snapshot.chain.faults.get(i))
                     .ok_or_else(|| not_built(name))?;
+                if let Some(d) = fault.direction {
+                    headings.insert(name.clone(), d.heading);
+                }
                 for (k, frame) in fault.frame.iter().enumerate() {
                     out.push(solved_field(&format!("{name}__{k}"), frame)?);
                 }
@@ -892,6 +889,9 @@ mod engine {
             // A fold frame and a folded fold frame are saved as their 3 fields.
             for name in self.order.iter().filter(|n| frames.contains(*n)) {
                 let slots = self.frame_slots.get(name).ok_or_else(|| not_built(name))?;
+                if let Some(d) = self.snapshot.frame_directions.get(&slots[0]) {
+                    headings.insert(name.clone(), d.heading);
+                }
                 for (k, &slot) in slots.iter().enumerate() {
                     let feature = self
                         .snapshot
@@ -914,7 +914,12 @@ mod engine {
                 };
                 folds.insert(key, saved_fold(report));
             }
-            Ok((out, folds))
+            Ok(SolvedFields {
+                fields: out,
+                folds,
+                regions: self.region_frames.clone(),
+                frames: headings,
+            })
         }
 
         /// Return the build job of a feature. It solves nothing.
@@ -1736,6 +1741,7 @@ mod engine {
                         *slot = None;
                     }
                 }
+                model.frame_directions.retain(|i, _| used.contains(i));
                 let recipe = def.recipe_with(&boundaries);
                 let names: Vec<String> = fault_indices.keys().cloned().collect();
                 link_faults(&recipe, &indices, &fault_indices, &mut model)?;
@@ -3023,5 +3029,69 @@ mod frame_report_tests {
             .frames
             .drain(..cut.expect("the check of the cut fault"));
         assert_input_data(&report, &values);
+    }
+
+    /// Save the model and load it again. `name` gives the folder.
+    fn saved_and_loaded(model: &Model, name: &str) -> Model {
+        let dir = std::env::temp_dir().join(format!("{name}_{}", std::process::id()));
+        std::fs::create_dir_all(&dir).expect("folder");
+        let path = dir.join("m.json");
+        model.save_with_fields(&path).expect("save");
+        let loaded = Model::from_recipe_file(&path, Arc::new(StandardFactory), Default::default())
+            .expect("load");
+        std::fs::remove_dir_all(&dir).expect("remove");
+        loaded
+    }
+
+    #[test]
+    fn a_rotated_and_moved_box_loads_with_equal_directions() {
+        let (sin, cos) = 30_f64.to_radians().sin_cos();
+        let rotation = [[cos, sin, 0.0], [-sin, cos, 0.0], [0.0, 0.0, 1.0]];
+        for case in [Case::SimilarFold, Case::PlanarFault] {
+            let mut recipe: Value =
+                serde_json::from_str(&case.recipe(&Options::default())).expect("JSON");
+            let bbox = &mut recipe["model"]["bounding_box"];
+            bbox["local_origin"] = json!([1.0, -2.0, 0.5]);
+            bbox["local_rotation"] = json!(rotation);
+            let (model, _) = built(&recipe.to_string());
+            let loaded = saved_and_loaded(&model, case.name());
+            assert_eq!(loaded.stale(), Vec::<String>::new());
+            let direction = |m: &Model| {
+                let s = m.snapshot();
+                let fault = s.chain.faults.first().and_then(|f| f.direction);
+                fault.or_else(|| s.frame_directions.values().next().copied())
+            };
+            let want = direction(&model).expect("a direction");
+            assert_eq!(
+                direction(&loaded),
+                Some(want),
+                "{case:?}: heading and gradient"
+            );
+            let points: Vec<f64> = case.points(50, 3).into_iter().flatten().collect();
+            for k in 1..3 {
+                let of = |m: &Model| {
+                    let d = m.evaluate_frame_direction(case.name(), k, &points);
+                    d.expect("directions")
+                };
+                let (a, b) = (of(&model), of(&loaded));
+                assert!(a.iter().any(|v| v[0].is_finite()));
+                for (a, b) in a.iter().flatten().zip(b.iter().flatten()) {
+                    assert!(
+                        (a - b).abs() <= 1e-12 || (a.is_nan() && b.is_nan()),
+                        "{a} {b}"
+                    );
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn a_removed_fold_frame_has_no_direction() {
+        let (mut model, _) = built(&fold_recipe(None));
+        assert_eq!(model.snapshot().frame_directions.len(), 1);
+        let name = Case::SimilarFold.name().to_string();
+        model.edit(Edit::RemoveFeature { name }).expect("edit");
+        model.update().expect("update");
+        assert!(model.snapshot().frame_directions.is_empty());
     }
 }

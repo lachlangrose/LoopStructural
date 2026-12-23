@@ -1,6 +1,7 @@
 //! The file of solved fields.
 
 use crate::error::ModelError;
+use crate::frame_direction::FrameHeading;
 use crate::region_frame::RegionFrame;
 use npyz::WriterBuilder;
 use serde::Deserialize;
@@ -90,7 +91,7 @@ pub struct SolvedFields {
     pub regions: BTreeMap<String, BTreeMap<usize, RegionFrame>>,
     /// The restored heading of each fault and fold frame (spec 035), by name. Empty: the old
     /// model.
-    pub frames: BTreeMap<String, crate::frame_direction::FrameHeading>,
+    pub frames: BTreeMap<String, FrameHeading>,
 }
 
 /// Make the error of a bad file.
@@ -513,6 +514,49 @@ fn read_regions(
     Ok(regions)
 }
 
+/// `true` if the direction code can use the heading: finite, with an axis of a length that
+/// is not 0.
+fn heading_is_valid(h: &FrameHeading) -> bool {
+    let length: f64 = h.axis.iter().map(|v| v * v).sum();
+    length > 0.0 && length.is_finite() && h.pitch.is_finite()
+}
+
+/// Make the metadata of the frame headings.
+fn frames_info(frames: &BTreeMap<String, FrameHeading>, path: &Path) -> Result<Value, ModelError> {
+    let mut out = serde_json::Map::new();
+    for (name, h) in frames {
+        if !heading_is_valid(h) {
+            return Err(bad(path, format!("the heading of {name} is not valid")));
+        }
+        out.insert(name.clone(), json!({ "axis": h.axis, "pitch": h.pitch }));
+    }
+    Ok(Value::Object(out))
+}
+
+/// Read the metadata of the frame headings. A missing key gives no headings.
+fn read_frames(
+    metadata: &Value,
+    path: &Path,
+) -> Result<BTreeMap<String, FrameHeading>, ModelError> {
+    let entries = match metadata.get("frames") {
+        None | Some(Value::Null) => return Ok(BTreeMap::new()),
+        Some(Value::Object(entries)) => entries,
+        Some(_) => return Err(bad(path, "frames is not an object")),
+    };
+    entries
+        .iter()
+        .map(|(name, info)| {
+            let heading = read_vec3(info, "axis", path)
+                .ok()
+                .zip(info.get("pitch").and_then(Value::as_f64))
+                .map(|(axis, pitch)| FrameHeading { axis, pitch })
+                .filter(heading_is_valid)
+                .ok_or_else(|| bad(path, format!("the heading of {name} is not valid")))?;
+            Ok((name.clone(), heading))
+        })
+        .collect()
+}
+
 /// Make the metadata of one field.
 fn field_info(field: &SolvedField, path: &Path) -> Result<Value, ModelError> {
     let name = &field.name;
@@ -580,12 +624,13 @@ pub fn write_solved_fields(
     fields: &[SolvedField],
     folds: &BTreeMap<String, SavedFold>,
 ) -> Result<(), ModelError> {
-    write_file(path, digest, fields, folds, None)
+    write_file(path, digest, fields, folds, None, &BTreeMap::new())
 }
 
 /// Write a fields file with the region frames of `fields`. It is [`write_solved_fields`] with
 /// the key `regions`, which holds the frames of the `positive` and `negative` region entries
-/// by feature name and entry index. The frames must be finite.
+/// by feature name and entry index. The frames must be finite. A `frames` map that is not
+/// empty gives the key `frames`; its headings must be finite, with an axis that is not 0.
 pub fn write_solved_fields_full(
     path: &Path,
     digest: &str,
@@ -597,16 +642,19 @@ pub fn write_solved_fields_full(
         &fields.fields,
         &fields.folds,
         Some(&fields.regions),
+        &fields.frames,
     )
 }
 
-/// Write a fields file. `regions` is `None` where the file has no `regions` key.
+/// Write a fields file. `regions` is `None` where the file has no `regions` key. An empty
+/// `frames` gives no `frames` key, so a file of the old model does not change.
 fn write_file(
     path: &Path,
     digest: &str,
     fields: &[SolvedField],
     folds: &BTreeMap<String, SavedFold>,
     regions: Option<&BTreeMap<String, BTreeMap<usize, RegionFrame>>>,
+    frames: &BTreeMap<String, FrameHeading>,
 ) -> Result<(), ModelError> {
     let mut infos = serde_json::Map::new();
     for field in fields {
@@ -625,6 +673,9 @@ fn write_file(
     });
     if let Some(regions) = regions {
         metadata["regions"] = regions_info(regions, path)?;
+    }
+    if !frames.is_empty() {
+        metadata["frames"] = frames_info(frames, path)?;
     }
     let mut text = metadata.to_string();
     // Put the parameters of each profile in their place, in their own order.
@@ -763,10 +814,90 @@ pub fn load_solved_fields(path: &Path, recipe_digest: &str) -> Result<SolvedFiel
         Some(_) => return Err(bad(path, "folds is not an object")),
     }
     let regions = read_regions(&metadata, path)?;
+    let frames = read_frames(&metadata, path)?;
     Ok(SolvedFields {
         fields,
         folds,
         regions,
-        frames: Default::default(),
+        frames,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::frame_direction::FrameHeading;
+
+    /// The file at `name` with the text `frames` as the metadata key `frames`, and its read.
+    fn read_frames(name: &str, frames: &str) -> Result<SolvedFields, ModelError> {
+        let text = format!(
+            r#"{{"schema":"LoopStructural.SolvedFields","version":1,"recipe_sha256":"d","fields":{{}},"frames":{frames}}}"#
+        );
+        let path = temp(name);
+        let mut zip = zip::ZipWriter::new(std::fs::File::create(&path).expect("create"));
+        zip.start_file("__metadata__.npy", zip::write::SimpleFileOptions::default())
+            .expect("start");
+        zip.write_all(&metadata_array(&text)).expect("write");
+        zip.finish().expect("finish");
+        let out = load_solved_fields(&path, "d");
+        std::fs::remove_file(&path).expect("remove");
+        out
+    }
+
+    fn temp(name: &str) -> std::path::PathBuf {
+        std::env::temp_dir().join(format!("{name}_{}.fields.npz", std::process::id()))
+    }
+
+    fn with_frames(axis: [f64; 3], pitch: f64) -> SolvedFields {
+        SolvedFields {
+            fields: Vec::new(),
+            folds: Default::default(),
+            regions: Default::default(),
+            frames: BTreeMap::from([("f".to_string(), FrameHeading { axis, pitch })]),
+        }
+    }
+
+    #[test]
+    fn headings_round_trip_with_all_bits() {
+        let solved = with_frames([1.0 / 3.0, 2.0 / 3.0, -2.0 / 3.0], 0.1 + 0.2);
+        let path = temp("headings");
+        write_solved_fields_full(&path, "d", &solved).expect("write");
+        let read = load_solved_fields(&path, "d").expect("read");
+        std::fs::remove_file(&path).expect("remove");
+        assert_eq!(read.frames, solved.frames);
+    }
+
+    #[test]
+    fn a_bad_heading_is_an_error() {
+        for (i, frames) in [
+            "1",
+            r#"{"f":1}"#,
+            r#"{"f":{"pitch":0}}"#,
+            r#"{"f":{"axis":[0,0,1]}}"#,
+            r#"{"f":{"axis":[0,0],"pitch":0}}"#,
+            r#"{"f":{"axis":[0,0,1,0],"pitch":0}}"#,
+            r#"{"f":{"axis":[0,0,0],"pitch":0}}"#,
+            r#"{"f":{"axis":[1e200,0,0],"pitch":0}}"#,
+            r#"{"f":{"axis":[null,0,1],"pitch":0}}"#,
+            r#"{"f":{"axis":[0,0,1],"pitch":null}}"#,
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            let out = read_frames(&format!("bad_heading_{i}"), frames);
+            assert!(matches!(out, Err(ModelError::Recipe { .. })), "{frames}");
+        }
+        for (axis, pitch) in [
+            ([0.0; 3], 0.0),
+            ([f64::NAN, 0.0, 1.0], 0.0),
+            ([0.0, 0.0, 1.0], f64::NAN),
+        ] {
+            let path = temp("bad_write");
+            let out = write_solved_fields_full(&path, "d", &with_frames(axis, pitch));
+            assert!(
+                matches!(out, Err(ModelError::Recipe { .. })),
+                "{axis:?} {pitch}"
+            );
+        }
+    }
 }

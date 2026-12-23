@@ -70,6 +70,12 @@
    "base": "6e1abca714508b36729777e813271cd11260a82e",
    "commit": "2338731d",
    "review": "pass"
+  },
+  {
+   "wave": 12,
+   "base": "eb7acd51c59a768910684fa1e3f0a83d75d7f291",
+   "commit": null,
+   "review": null
   }
  ],
  "runs": {
@@ -242,6 +248,12 @@
     "model": "sonnet",
     "result": "pass"
    }
+  ],
+  "T028": [
+   {
+    "model": "sonnet",
+    "result": "pass"
+   }
   ]
  },
  "findings": {
@@ -270,7 +282,8 @@
    "T023: no test of the tip of a fault with cutters or with a local frame, and no numerical comparison with Python; a composite profile has tips in Rust and none in Python",
    "T026: no test of the frame check on a PLI or P2 mesh, of the job source path, or of the fallback with no node in the box",
    "Not a part of 035: clippy -D warnings fails on Windows in loop_model_cli/tests/cli.rs (Stdio is used only on unix)",
-   "T026: the 0.1 % limit of the data warning uses the range of the solved values on the full grid with its buffer, so a wrong datum can give no warning if the buffer range is large"
+   "T026: the 0.1 % limit of the data warning uses the range of the solved values on the full grid with its buffer, so a wrong datum can give no warning if the buffer range is large",
+   "T028: no direct test of a folded fold frame with a heading, of an entry with an unknown name, of a scalar recipe with a frames key, or of a tetrahedral support"
   ]
  }
 }
