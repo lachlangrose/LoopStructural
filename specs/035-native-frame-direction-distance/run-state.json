@@ -32,8 +32,8 @@
   {
    "wave": 5,
    "base": "26606c79a538250f1b464e9cec5fe5aa6190d2fa",
-   "commit": null,
-   "review": null
+   "commit": "94c2b836",
+   "review": "pass"
   }
  ],
  "runs": {
@@ -149,7 +149,7 @@
   ]
  },
  "findings": {
-  "found": 9,
+  "found": 12,
   "rejected": 0,
   "dropped": 0,
   "fixed": 6,
@@ -160,7 +160,10 @@
    "T012 flag_nodes: if no loop crosses the start surface, some nodes just outside the loops are also Closed, so the percentage is a little too high",
    "T011 FrameDirection::new has no unit test for a tetrahedral mesh",
    "T019: no test covers the change of axis_rotation_angles in T020",
-   "T013: distance_rows has no unit test with f0 on a tetrahedral mesh"
+   "T013: distance_rows has no unit test with f0 on a tetrahedral mesh",
+   "T019 fold_rates (frame_distance.rs:433) checks only the CV: also assert the mean rate 1 within 0.05",
+   "T013 start_points (frame_direction.rs:205): in a very thin box the lattice is the smallest step of all axes, so about 1e6 rows for 1e4 cells",
+   "T013 (frame_direction.rs:339): if the t2 vectors of the cells cancel, the mean gives an arbitrary normal and not the axis"
   ]
  }
 }
