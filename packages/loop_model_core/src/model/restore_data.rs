@@ -4,6 +4,7 @@ use crate::fault::{FaultChain, Side};
 use crate::model::PAR_MIN_POINTS;
 use crate::model::build::{Data, Table};
 use loop_common_core::transform::RigidTransform;
+use std::sync::Arc;
 
 /// Corners of a regular tetrahedron with centre `p` and edge scale `scale`.
 pub fn regular_tetrahedron(p: [f64; 3], scale: f64) -> [[f64; 3]; 4] {
@@ -80,16 +81,16 @@ fn turn_vector(
 }
 
 /// Force the side of the fault `f` (and of its cutters that are not yet restored) to the side
-/// of the point `q`: the sign of coordinate 0, and 0 is the hanging wall. With no value there
-/// is no displacement at `q`, so the fault is absent.
+/// of the point `q`: the sign of coordinate 0, and 0 is the hanging wall. With no value of one
+/// of the 3 coordinates there is no displacement at `q`, so the fault is absent.
 fn force_side_of(chain: &FaultChain, f: usize, q: [f64; 3], sides: &mut [Side], done: &[bool]) {
     for &c in &chain.faults[f].cutters {
         if !done[c] && sides[c] == Side::Free {
             force_side_of(chain, c, q, sides, done);
         }
     }
-    let g = chain.frame_value(f, 0, q, sides, done);
-    sides[f] = if g.is_nan() {
+    let [g, g1, g2] = [0, 1, 2].map(|k| chain.frame_value(f, k, q, sides, done));
+    sides[f] = if g.is_nan() || g1.is_nan() || g2.is_nan() {
         Side::Absent
     } else if g < 0.0 {
         Side::Foot
@@ -98,9 +99,30 @@ fn force_side_of(chain: &FaultChain, f: usize, q: [f64; 3], sides: &mut [Side], 
     };
 }
 
+/// The chain that turns the vectors through the fault `f`, or `None` if `chain` can do it.
+/// The fault has no regions, so a region edge at the point does not divide the tetrahedron.
+/// With all its cutters restored it has no cutters, so it moves the corners with the element
+/// steps: the error of the fixed steps is large for a small tetrahedron.
+// shortcut: this copies the node values of one frame, once for each fault of a job. Put the
+// frame of `Fault` behind an `Arc` if large grids make this slow.
+fn whole_fault(chain: &FaultChain, f: usize, done: &[bool]) -> Option<FaultChain> {
+    let fault = &chain.faults[f];
+    let restored = !fault.cutters.is_empty() && fault.cutters.iter().all(|&c| done[c]);
+    (restored || fault.regions.iter().any(|r| !r.is_empty())).then(|| {
+        let mut whole = chain.clone();
+        let fault = Arc::make_mut(&mut whole.faults[f]);
+        fault.regions = Default::default();
+        if restored {
+            fault.cutters.clear();
+        }
+        whole
+    })
+}
+
 /// Restore the world point `p` through `order`, and the world `vectors` at `p` through
 /// `vector_order`. Each fault moves the point and the tetrahedron of a vector on one side:
 /// the side of the point. So the jump of a fault at the point does not go into a vector.
+/// The regions of a fault control the movement of the point, not of the tetrahedron.
 /// `scale` is the edge scale of the tetrahedron.
 pub fn restore_on_one_side(
     chain: &FaultChain,
@@ -116,7 +138,12 @@ pub fn restore_on_one_side(
     for &f in vector_order {
         let mut sides = vec![Side::Free; n];
         force_side_of(chain, f, q, &mut sides, &done);
-        vectors = vectors.map(|v| turn_vector(chain, f, q, v, scale, &sides, &done));
+        // An absent fault moves no corner, so it needs no copy.
+        let whole = (sides[f] != Side::Absent)
+            .then(|| whole_fault(chain, f, &done))
+            .flatten();
+        let turning = whole.as_ref().unwrap_or(chain);
+        vectors = vectors.map(|v| turn_vector(turning, f, q, v, scale, &sides, &done));
         q = chain.apply(f, q, false, &sides, &done);
         done[f] = true;
     }

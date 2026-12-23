@@ -604,3 +604,43 @@ fn a_fault_at_the_start_point_does_not_turn_the_heading() {
     }
     assert!(failed.is_empty(), "{failed:?}");
 }
+
+/// A second translation fault `z = -3` abuts the first one near the centre of the box. Its
+/// region edge is then at or near the start point, and `t1` of the frame stays y.
+#[test]
+fn a_region_edge_at_the_start_point_does_not_turn_the_heading() {
+    let mut failed = vec![];
+    for at in [0.0, 0.03, -0.03, 0.08, -0.08] {
+        for side in [1, -1] {
+            let mut r: Value = serde_json::from_str(&translated_frame(at, 1.0)).expect("JSON");
+            let mut b = r["model"]["features"][0].clone();
+            b["name"] = json!("b");
+            b["settings"]["fault_center"] = json!([at + 4.0 * f64::from(side), 0.0, -3.0]);
+            b["settings"]["fault_normal_vector"] = json!([0.0, 0.0, 1.0]);
+            b["abuts"] = json!([{"fault": "fault", "side": side}]);
+            for row in b["data_source"]["dataframe"]["data"]
+                .as_array_mut()
+                .expect("rows")
+            {
+                row[0] = row[2].clone();
+                row[2] = json!(-3.0);
+            }
+            let features = r["model"]["features"].as_array_mut().expect("features");
+            features[1]["faults"] = json!(["fault", "b"]);
+            features.insert(1, b);
+            r["model"]["history"] = json!([
+                {"kind": "fault", "feature": "fault", "acts_on": []},
+                {"kind": "fault", "feature": "b", "acts_on": []}
+            ]);
+            let model = build(&r.to_string());
+            let snapshot = model.snapshot();
+            let heading = snapshot.frame_directions.values().next().expect("a frame");
+            let error = angle(heading.heading.axis, [0.0, 1.0, 0.0]);
+            println!("fault at {at}, side {side}: angle of the axis to y {error}");
+            if error.is_nan() || error >= 1.0 {
+                failed.push((at, side, error));
+            }
+        }
+    }
+    assert!(failed.is_empty(), "{failed:?}");
+}

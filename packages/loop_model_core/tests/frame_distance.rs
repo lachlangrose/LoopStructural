@@ -15,7 +15,7 @@ use loop_model_core::fault::{Fault, FaultChain, GridField, Side};
 use loop_model_core::frame_direction::{Distance, FrameDirection};
 use loop_model_core::mesh::field::{FieldEval, SupportField};
 use loop_model_core::model::build::{Data, FeatureShell, Job, Reference, Table, Target};
-use loop_model_core::model::restore_data::restore_data;
+use loop_model_core::model::restore_data::{restore_data, restore_on_one_side};
 use loop_model_core::model::{Feature, ModelSnapshot};
 use serde_json::{Value, json};
 
@@ -856,4 +856,34 @@ fn a_cut_at_the_start_point_does_not_turn_the_slip() {
         }
     }
     assert!(failed.is_empty(), "{failed:?}");
+}
+
+/// A cutter with no displacement does not change the geometry. So a curved fault that it cuts
+/// turns the vectors as the fault without the cutter does.
+#[test]
+fn a_restored_cutter_does_not_change_the_turned_vectors() {
+    let model = build(&Case::CurvedFault.recipe(&Options::default()));
+    let plain = model.snapshot().chain.clone();
+    let mut cut = plain.clone();
+    let mut cutter = (*cut.faults[0]).clone();
+    cutter.displacement = 0.0;
+    cut.faults.push(Arc::new(cutter));
+    Arc::make_mut(&mut cut.faults[0]).cutters = vec![1];
+    let axes = [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]];
+    let errors: Vec<f64> = Case::CurvedFault
+        .points(400, 5)
+        .into_iter()
+        .filter(|p| p.iter().all(|x| x.abs() < 7.0))
+        .flat_map(|p| {
+            let (_, a) = restore_on_one_side(&cut, &[1, 0], &[1, 0], p, axes, 0.125);
+            let (_, b) = restore_on_one_side(&plain, &[0], &[0], p, axes, 0.125);
+            [0, 1, 2].map(|k| {
+                let length = distance(a[k], [0.0; 3]);
+                angle(a[k].map(|x| x / length), b[k])
+            })
+        })
+        .collect();
+    let worst = largest(&errors);
+    println!("largest angle between the cut and the plain fault {worst}");
+    assert!(worst < 1.0, "{worst}");
 }
