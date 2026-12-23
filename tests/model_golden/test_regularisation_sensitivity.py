@@ -51,6 +51,9 @@ def x10_engine(monkeypatch):
 # OP10: these cases move less than the re-solve tolerance under regularisation x10.
 # Data is dense. They stay in the test, so the test reports them. See measurements.md.
 INSENSITIVE = {
+    # It passed by chance while the cg solve stopped early: only the NaN misfits of strati2
+    # (a base defect, see test_example_cases.py) failed. The converged solve has no NaN.
+    "ex_basic_7_fault_parameters_d": "max surface distance 0.015 (tolerance 1)",
     "ex_fault_3_default_displacement": "max surface distance 1.0e-3 (tolerance 0.01)",
     "ex_fault_3_drag_displacement": "max surface distance 5.4e-4 (tolerance 0.01)",
     "ex_fault_4_minor_axis_3": "max surface distance 1.0e-3 (tolerance 0.01)",

@@ -1409,8 +1409,9 @@ class DiscreteInterpolator(GeologicalInterpolator):
         solver : string/callable
             solver 'cg' conjugate gradient, 'lsmr' or callable function
         tol : float, optional
-            Absolute tolerance of the residual of the solver (``atol`` of cg,
-            ``btol`` of lsmr). It has no length meaning. Not used by cg when
+            Tolerance of the residual of the solver (``atol`` of cg, scaled by
+            the norm of the right-hand side when that is below 1; ``btol`` of
+            lsmr). It has no length meaning. Not used by cg when
             ``position_tolerance`` is given.
         position_tolerance : float, optional
             Only for ``solver="cg"``. How far the isosurfaces of the solved

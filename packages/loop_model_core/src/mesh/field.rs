@@ -4,7 +4,7 @@ use crate::fault::GridField;
 use crate::mesh::search::Search;
 use loop_common_core::mesh::TetraSupport;
 use std::borrow::Cow;
-use std::sync::{Arc, OnceLock};
+use std::sync::Arc;
 
 /// Evaluation of a scalar field at local points.
 pub trait FieldEval {
@@ -30,18 +30,19 @@ pub struct TetraField {
     /// The Python element search of the mesh.
     pub search: Arc<Search>,
     pub values: Vec<f64>,
-    /// The result of `node_gradients`, made on its first use.
-    node_gradients: OnceLock<Vec<[f64; 3]>>,
+    /// See `node_gradients`. Empty for a P2 mesh.
+    node_gradients: Vec<[f64; 3]>,
 }
 
 impl TetraField {
     /// Make a field from the node values.
     pub fn new(support: Arc<TetraSupport>, search: Arc<Search>, values: Vec<f64>) -> Self {
+        let node_gradients = p1_node_gradients(&support, &values);
         Self {
             support,
             search,
             values,
-            node_gradients: OnceLock::new(),
+            node_gradients,
         }
     }
 
@@ -49,26 +50,7 @@ impl TetraField {
     /// of the elements of the node, weighted by volume. Interpolated in the elements, it is
     /// continuous. The gradient of the field itself jumps at the element faces.
     pub fn node_gradients(&self) -> &[[f64; 3]] {
-        self.node_gradients.get_or_init(|| {
-            let mesh = &*self.support;
-            let mut sums = vec![([0.0; 3], 0.0); mesh.n_nodes()];
-            for e in 0..mesh.n_elements() {
-                let (nodes, bg, volume) = (mesh.element(e), mesh.bary_gradients(e), mesh.volume(e));
-                let g: [f64; 3] = std::array::from_fn(|a| {
-                    (0..4)
-                        .map(|k| bg[k][a] * self.values[nodes[k] as usize])
-                        .sum()
-                });
-                for &n in &nodes[..4] {
-                    let (sum, total) = &mut sums[n as usize];
-                    for a in 0..3 {
-                        sum[a] += volume * g[a];
-                    }
-                    *total += volume;
-                }
-            }
-            sums.iter().map(|(g, v)| g.map(|x| x / v)).collect()
-        })
+        &self.node_gradients
     }
 
     /// Return the element of a world point and its barycentric coordinates.
@@ -82,6 +64,27 @@ impl TetraField {
             .locate(&self.support, q)
             .map(|l| (l.element, l.bary))
     }
+}
+
+/// The values of `TetraField::node_gradients`.
+fn p1_node_gradients(mesh: &TetraSupport, values: &[f64]) -> Vec<[f64; 3]> {
+    if mesh.n_elements() == 0 || mesh.element(0).len() != 4 {
+        return Vec::new();
+    }
+    let mut sums = vec![([0.0; 3], 0.0); mesh.n_nodes()];
+    for e in 0..mesh.n_elements() {
+        let (nodes, bg, volume) = (mesh.element(e), mesh.bary_gradients(e), mesh.volume(e));
+        let g: [f64; 3] =
+            std::array::from_fn(|a| (0..4).map(|k| bg[k][a] * values[nodes[k] as usize]).sum());
+        for &n in nodes {
+            let (sum, total) = &mut sums[n as usize];
+            for a in 0..3 {
+                sum[a] += volume * g[a];
+            }
+            *total += volume;
+        }
+    }
+    sums.iter().map(|(g, v)| g.map(|x| x / v)).collect()
 }
 
 impl FieldEval for TetraField {
