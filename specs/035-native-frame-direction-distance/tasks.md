@@ -254,7 +254,7 @@
     connected, exact path values within 1e-9), a hole of NaN, a circular `t`
     (closed), one wrong value is first.
 
-- [x] T013 [Found] [P] [M] Implement `FrameVectors`, `start_points` and `distance_rows` (plan D5, steps 1 to 5).
+- [!] T013 [Found] [P] [M] Implement `FrameVectors`, `start_points` and `distance_rows` (plan D5, steps 1 to 5).
   - Files: `packages/loop_model_core/src/frame_direction.rs`
   - Needs: T011
   - Wave: 5

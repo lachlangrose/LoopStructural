@@ -281,7 +281,7 @@
   ]
  },
  "findings": {
-  "found": 35,
+  "found": 37,
   "rejected": 0,
   "dropped": 0,
   "fixed": 17,
@@ -314,5 +314,8 @@
    "End review: the axis of a fold frame is the mean of the world vectors, restored at the start point; each row restored at its own point is more exact if the later fault rotates the rock",
    "End review fix: inequality rows of coordinate 1 with another origin and no value rows contradict the start surface with no warning (T1 error -48 to +111 with an origin of 100)"
   ]
+ },
+ "blocked": {
+  "T013": "End review, second round: the edge of a region (abut) of a later fault at the start point turns the heading by up to 87 degrees; a later fault with cutters uses the Euler steps and gives up to 26 degrees. The user must decide on a third round."
  }
 }
