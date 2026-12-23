@@ -52,6 +52,12 @@
    "base": "ea274bc3edb56e2f8a46b8a436a814fc3e8239aa",
    "commit": "2420c227",
    "review": "pass"
+  },
+  {
+   "wave": 9,
+   "base": "85eb139047f4e571e69354ec1f31321d8a8182d8",
+   "commit": null,
+   "review": null
   }
  ],
  "runs": {
@@ -200,6 +206,18 @@
     "model": "sonnet",
     "result": "pass"
    }
+  ],
+  "T020": [
+   {
+    "model": "sonnet",
+    "result": "pass"
+   }
+  ],
+  "T022": [
+   {
+    "model": "sonnet",
+    "result": "pass"
+   }
   ]
  },
  "findings": {
@@ -221,7 +239,10 @@
    "T014: no test checks the excluded name \"distance\" for a grid and a mesh job",
    "T015 (fault.rs:362): slip rows of coordinate 1 given only as gradient vectors (gx) are ignored with no warning in the new model; the default slip is used",
    "T015 distance_of: an axis length of 0 in the recipe gives an infinite rate (the old model also divides by it)",
-   "Not a part of 035: fault_support (support.rs, as in Python) makes 16 or 17 nodes for the same model in another length unit, because (V/n)^(1/3) of a cubic box is a whole number of cells"
+   "Not a part of 035: fault_support (support.rs, as in Python) makes 16 or 17 nodes for the same model in another length unit, because (V/n)^(1/3) of a cubic box is a whole number of cells",
+   "T022: the direction query of a cut fault uses the world gradient with the axis in restored space (as D7), approximate where the cutter rotates the rock",
+   "T022: no test for a blocked frame, a faulted fold frame, a folded fold frame or an old-model frame in the direction and gradient queries",
+   "T020: no test of a faulted fold frame with a direction, and no full build through the new branch of axis_rotation_angles"
   ]
  }
 }

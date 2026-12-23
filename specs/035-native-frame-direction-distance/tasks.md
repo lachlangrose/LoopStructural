@@ -418,7 +418,7 @@
     today). Use `tests/fold_build.rs` as the example for a `FoldSpec` with
     `FoldAxis::Rotation`.
 
-- [ ] T020 [US2] [P] [M] Use `t1` in the fold orientation and in the axis fit (plan D6, fold part).
+- [x] T020 [US2] [P] [M] Use `t1` in the fold orientation and in the axis fit (plan D6, fold part).
   - Files: `packages/loop_model_core/src/model/fold.rs`, `packages/loop_model_core/src/fold_fit/mod.rs`
   - Needs: T016, T019
   - Wave: 9
@@ -456,7 +456,7 @@
     `evaluate_frame_gradient` (the same),
     `evaluate_fault_tip(&self, fault: &str, points: &[f64]) -> Result<(Vec<f64>, Vec<[f64; 3]>), ModelError>`.
 
-- [ ] T022 [US3] [P] [M] Implement the direction and gradient queries (plan D7).
+- [x] T022 [US3] [P] [M] Implement the direction and gradient queries (plan D7).
   - Files: `packages/loop_model_core/src/api.rs`
   - Needs: T016, T021
   - Wave: 9

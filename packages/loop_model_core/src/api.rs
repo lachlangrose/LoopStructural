@@ -76,7 +76,8 @@ mod engine {
         AbutPlanes, Extent, RegionFrames, abut_planes, abut_warnings, apply_extents_framed,
         extents_of, link_faults, refresh_faults_framed,
     };
-    use crate::fault::Region;
+    use crate::fault::gradient::feature_gradient_threads;
+    use crate::fault::{Region, Side};
     use crate::fields_file::{
         FieldGrid, FieldSupport, SavedFold, SolvedField, SolvedFields, write_solved_fields_full,
     };
@@ -1032,6 +1033,24 @@ mod engine {
             coordinate: usize,
             points: &[f64],
         ) -> Result<Vec<f64>, ModelError> {
+            let slot = self.fold_frame_slots(frame, coordinate)?[coordinate];
+            let pts = to_points(points, frame)?;
+            let model = &self.snapshot;
+            let threads = self.threads;
+            self.run(|| model.feature_values(slot, &pts, threads))
+                .map_err(|reason| ModelError::Recipe {
+                    path: frame.to_string(),
+                    reason,
+                })
+        }
+
+        /// The checks of a frame coordinate of a fold frame or a folded fold frame. Return
+        /// the 3 slots of the frame.
+        fn fold_frame_slots(
+            &self,
+            frame: &str,
+            coordinate: usize,
+        ) -> Result<[usize; 3], ModelError> {
             if !self.order.iter().any(|n| n == frame) {
                 return Err(ModelError::UnknownFeature {
                     name: frame.to_string(),
@@ -1051,15 +1070,7 @@ mod engine {
                     name: format!("{frame}__{coordinate}"),
                 });
             }
-            let slot = self.built_frame_slots(frame, frame)?[coordinate];
-            let pts = to_points(points, frame)?;
-            let model = &self.snapshot;
-            let threads = self.threads;
-            self.run(|| model.feature_values(slot, &pts, threads))
-                .map_err(|reason| ModelError::Recipe {
-                    path: frame.to_string(),
-                    reason,
-                })
+            self.built_frame_slots(frame, frame)
         }
 
         /// Return the role of `feature` in the folds of the recipe. A name that the recipe
@@ -1218,21 +1229,25 @@ mod engine {
                 .ok_or_else(|| not_built(feature))?;
             let model = &self.snapshot;
             let threads = self.threads;
-            // The Python `element_scale_parameter`: the smallest step of the box, divided
-            // by 10. A step is the side of the box divided by `nsteps`. Only a feature
-            // with faults uses this scale.
-            let (low, high) = (model.bounds.origin, model.bounds.maximum);
-            let nsteps = self.recipe().model.bounding_box.nsteps;
-            let step = (0..3).fold(f64::INFINITY, |s: f64, k| {
-                s.min((high[k] - low[k]) / nsteps[k] as f64)
-            });
-            let scale = step / 10.0;
+            let scale = self.gradient_scale();
             self.run(|| model.feature_gradients(index, points, scale, threads))
                 .map(|(gradients, _)| gradients)
                 .map_err(|reason| ModelError::Recipe {
                     path: feature.to_string(),
                     reason,
                 })
+        }
+
+        /// The Python `element_scale_parameter`: the smallest step of the box, divided by
+        /// 10. A step is the side of the box divided by `nsteps`. Only a gradient through
+        /// faults uses this scale.
+        fn gradient_scale(&self) -> f64 {
+            let (low, high) = (self.snapshot.bounds.origin, self.snapshot.bounds.maximum);
+            let nsteps = self.recipe().model.bounding_box.nsteps;
+            let step = (0..3).fold(f64::INFINITY, |s: f64, k| {
+                s.min((high[k] - low[k]) / nsteps[k] as f64)
+            });
+            step / 10.0
         }
 
         /// Return the revision of a feature. It grows with each `mark_changed` of the feature.
@@ -2379,25 +2394,120 @@ mod engine {
 
         /// Unit direction of coordinate 0, 1 or 2 at 3n world values. NaN where it is not defined.
         /// `frame` is the name of a fault, a fold frame or a folded fold frame.
+        ///
+        /// A frame with directions gives `n0`, `t1` or `t2` from the gradient of coordinate 0.
+        /// A frame of the old model gives the unit gradient of the coordinate. The errors are
+        /// those of `evaluate_fault_frame` and `evaluate_fold_frame`.
         pub fn evaluate_frame_direction(
             &self,
             frame: &str,
             coordinate: usize,
             points: &[f64],
         ) -> Result<Vec<[f64; 3]>, ModelError> {
-            let _ = (frame, coordinate, points);
-            unimplemented!("spec 035")
+            self.frame_query(frame, coordinate, points, true)
         }
 
-        /// Gradient of the stored coordinate 0, 1 or 2 at 3n world values.
+        /// Gradient of the stored coordinate 0, 1 or 2 at 3n world values. NaN outside the
+        /// frame. The errors are those of `evaluate_frame_direction`.
         pub fn evaluate_frame_gradient(
             &self,
             frame: &str,
             coordinate: usize,
             points: &[f64],
         ) -> Result<Vec<[f64; 3]>, ModelError> {
-            let _ = (frame, coordinate, points);
-            unimplemented!("spec 035")
+            self.frame_query(frame, coordinate, points, false)
+        }
+
+        /// The gradient of a frame coordinate or, with `unit`, its unit direction.
+        fn frame_query(
+            &self,
+            frame: &str,
+            coordinate: usize,
+            points: &[f64],
+            unit: bool,
+        ) -> Result<Vec<[f64; 3]>, ModelError> {
+            let model = &self.snapshot;
+            let (scale, threads) = (self.gradient_scale(), self.threads);
+            // A direction uses the gradient of coordinate 0, the gradient query that of
+            // `coordinate`.
+            let (direction, mut vectors) = if self.is_fault(frame) {
+                let index = self.fault_frame_index(frame, coordinate)?;
+                let pts = to_points(points, frame)?;
+                let chain = &model.chain;
+                let fault = &chain.faults[index];
+                let direction = fault.direction.filter(|_| unit);
+                let member = if direction.is_some() { 0 } else { coordinate };
+                let field = &fault.frame[member];
+                let n = chain.faults.len();
+                let (sides, restored) = (vec![Side::Free; n], vec![false; n]);
+                let gradients = self.run(|| {
+                    let mut gradients = if fault.cutters.is_empty() {
+                        // shortcut: one thread. Use the pool if large batches are slow.
+                        pts.iter().map(|&p| field.gradient(p)).collect()
+                    } else {
+                        let jumping: Vec<bool> =
+                            (0..n).map(|i| fault.cutters.contains(&i)).collect();
+                        feature_gradient_threads(
+                            chain,
+                            field,
+                            &pts,
+                            &fault.cutters,
+                            &sides,
+                            &restored,
+                            &jumping,
+                            scale,
+                            threads,
+                        )
+                        .0
+                    };
+                    // No value (outside the support or the regions): no gradient.
+                    let values =
+                        chain.frame_value_batch(index, member, &pts, &sides, &restored, threads);
+                    for (g, v) in gradients.iter_mut().zip(values) {
+                        if v.is_nan() {
+                            *g = [f64::NAN; 3];
+                        }
+                    }
+                    gradients
+                });
+                (direction, gradients)
+            } else {
+                let slots = self.fold_frame_slots(frame, coordinate)?;
+                let pts = to_points(points, frame)?;
+                let direction = model.frame_directions.get(&slots[0]).copied();
+                let direction = direction.filter(|_| unit);
+                let slot = slots[if direction.is_some() { 0 } else { coordinate }];
+                let gradients = self
+                    .run(|| {
+                        let (mut gradients, _) =
+                            model.feature_gradients(slot, &pts, scale, threads)?;
+                        // A grid gives a zero gradient outside the support, not NaN.
+                        let values = model.feature_values(slot, &pts, threads)?;
+                        for (g, v) in gradients.iter_mut().zip(values) {
+                            if v.is_nan() {
+                                *g = [f64::NAN; 3];
+                            }
+                        }
+                        Ok(gradients)
+                    })
+                    .map_err(|reason| ModelError::Recipe {
+                        path: frame.to_string(),
+                        reason,
+                    })?;
+                (direction, gradients)
+            };
+            if unit {
+                for v in &mut vectors {
+                    *v = match direction {
+                        Some(d) => d.direction(coordinate, *v),
+                        None => {
+                            let length = v.iter().map(|x| x * x).sum::<f64>().sqrt();
+                            v.map(|x| x / length)
+                        }
+                    };
+                }
+            }
+            Ok(vectors)
         }
 
         /// Tip function of a fault and its gradient (Python `evaluate_tip_value`,
@@ -2422,6 +2532,19 @@ mod engine {
             coordinate: usize,
             points: &[f64],
         ) -> Result<Vec<f64>, ModelError> {
+            let index = self.fault_frame_index(fault, coordinate)?;
+            let pts = to_points(points, fault)?;
+            let chain = &self.snapshot.chain;
+            let n = chain.faults.len();
+            let sides = vec![Side::Free; n];
+            let restored = vec![false; n];
+            Ok(self.run(|| {
+                chain.frame_value_batch(index, coordinate, &pts, &sides, &restored, self.threads)
+            }))
+        }
+
+        /// The checks of a frame coordinate of a fault. Return the index of the fault.
+        fn fault_frame_index(&self, fault: &str, coordinate: usize) -> Result<usize, ModelError> {
             if !self.order.iter().any(|n| n == fault) || !self.is_fault(fault) {
                 return Err(ModelError::UnknownFeature {
                     name: fault.to_string(),
@@ -2441,14 +2564,7 @@ mod engine {
                     name: format!("{fault}__{coordinate}"),
                 });
             }
-            let pts = to_points(points, fault)?;
-            let chain = &self.snapshot.chain;
-            let n = chain.faults.len();
-            let sides = vec![crate::fault::Side::Free; n];
-            let restored = vec![false; n];
-            Ok(self.run(|| {
-                chain.frame_value_batch(index, coordinate, &pts, &sides, &restored, self.threads)
-            }))
+            Ok(index)
         }
 
         /// Return the unit id for each of 3n world values.
@@ -2511,5 +2627,135 @@ mod engine {
         fn model_is_send() {
             _send::<Model>();
         }
+    }
+}
+
+#[cfg(all(test, feature = "recipe"))]
+#[path = "../tests/common/frames.rs"]
+mod frames;
+
+#[cfg(all(test, feature = "recipe"))]
+mod frame_query_check {
+    use super::frames::{Case, Options, P};
+    use super::{LoadOptions, Model};
+    use loop_interpolation_core::StandardFactory;
+    use serde_json::{Value, json};
+    use std::sync::Arc;
+
+    fn model(text: &str) -> Model {
+        Model::from_recipe_str(
+            text,
+            true,
+            None,
+            Arc::new(StandardFactory),
+            LoadOptions::default(),
+        )
+        .expect("model")
+    }
+
+    /// The errors of the 2 queries are the errors of the value queries.
+    #[test]
+    fn errors_are_those_of_the_value_queries() {
+        for (case, other) in [(Case::PlanarFault, "x"), (Case::SimilarFold, "fault")] {
+            let mut model = model(&case.recipe(&Options::default()));
+            let check = |model: &Model, name: &str, coordinate: usize, points: &[f64]| {
+                let value = if case.is_fault() {
+                    model.evaluate_fault_frame(name, coordinate, points)
+                } else {
+                    model.evaluate_fold_frame(name, coordinate, points)
+                };
+                let expected = value.expect_err("an error").to_string();
+                for found in [
+                    model.evaluate_frame_direction(name, coordinate, points),
+                    model.evaluate_frame_gradient(name, coordinate, points),
+                ] {
+                    assert_eq!(found.expect_err("an error").to_string(), expected);
+                }
+            };
+            check(&model, case.name(), 0, &[0.0; 3]); // not built
+            model.update().expect("update");
+            check(&model, other, 0, &[0.0; 3]); // unknown name
+            check(&model, case.name(), 3, &[0.0; 3]);
+            check(&model, case.name(), 0, &[0.0; 2]);
+            for coordinate in 0..3 {
+                let far = [1e6; 3];
+                for found in [
+                    model.evaluate_frame_direction(case.name(), coordinate, &far),
+                    model.evaluate_frame_gradient(case.name(), coordinate, &far),
+                ] {
+                    assert!(found.expect("a result")[0].iter().all(|v| v.is_nan()));
+                }
+            }
+        }
+    }
+
+    /// The gradient of a cut fault goes through its cutter, and agrees with a finite
+    /// difference of the values away from the cutter.
+    #[test]
+    fn gradient_of_a_cut_fault() {
+        let text = Case::PlanarFault.recipe(&Options::default());
+        let mut recipe: Value = serde_json::from_str(&text).expect("JSON");
+        let mut cutter = recipe["model"]["features"][0].clone();
+        cutter["name"] = json!("cutter");
+        cutter["settings"]["fault_normal_vector"] = json!([0.0, 0.0, 1.0]);
+        cutter["settings"]["fault_slip_vector"] = json!([1.0, 0.0, 0.0]);
+        for row in cutter["data_source"]["dataframe"]["data"]
+            .as_array_mut()
+            .expect("rows")
+        {
+            let z = row[2].clone();
+            row[2] = row[0].clone();
+            row[0] = z;
+        }
+        recipe["model"]["features"][0]["faults"] = json!(["cutter"]);
+        recipe["model"]["features"]
+            .as_array_mut()
+            .expect("features")
+            .push(cutter);
+        recipe["model"]["history"] = json!([
+            {"kind": "fault", "feature": "fault", "acts_on": []},
+            {"kind": "fault", "feature": "cutter", "acts_on": []},
+        ]);
+        let mut model = model(&recipe.to_string());
+        model.update().expect("update");
+        assert!(
+            model
+                .snapshot()
+                .chain
+                .faults
+                .iter()
+                .any(|f| !f.cutters.is_empty())
+        );
+        let points: Vec<P> = Case::PlanarFault
+            .points(200, 5)
+            .into_iter()
+            .filter(|p| p[2].abs() > 2.0)
+            .collect();
+        let gradients = model
+            .evaluate_frame_gradient("fault", 0, points.as_flattened())
+            .expect("gradients");
+        let directions = model
+            .evaluate_frame_direction("fault", 1, points.as_flattened())
+            .expect("directions");
+        let h = 1e-3;
+        let mut errors = Vec::new();
+        for ((&p, g), t) in points.iter().zip(&gradients).zip(&directions) {
+            let fd: P = std::array::from_fn(|k| {
+                let shift = |d: f64| {
+                    let mut q = p;
+                    q[k] += d;
+                    model.evaluate_fault_frame("fault", 0, &q).expect("value")[0]
+                };
+                (shift(h) - shift(-h)) / (2.0 * h)
+            });
+            let norm = |v: P| v.iter().map(|x| x * x).sum::<f64>().sqrt();
+            errors.push(norm(std::array::from_fn(|k| g[k] - fd[k])) / norm(fd));
+            let along: f64 = (0..3).map(|k| t[k] * g[k]).sum::<f64>() / norm(*g);
+            assert!(along.abs() < 1e-9 && (norm(*t) - 1.0).abs() < 1e-9, "{t:?}");
+        }
+        errors.sort_by(f64::total_cmp);
+        let (median, largest) = (errors[errors.len() / 2], errors[errors.len() - 1]);
+        println!("cut fault gradient: median {median}, largest {largest}");
+        assert!(median <= 1e-2, "{median}");
     }
 }

@@ -174,7 +174,9 @@ fn frame_gradients(
     }
 }
 
-/// Return the fold direction, fold axis and dgz at world points (one row each).
+/// Return the fold direction, fold axis and dgz at world points (one row each). If `view`
+/// has the directions of the fold frame, `t1` of coordinate 0 replaces the gradient of
+/// coordinate 1 (spec 035).
 pub fn deformed_orientation(
     view: &ModelSnapshot,
     fold: &FoldSpec,
@@ -189,7 +191,15 @@ pub fn deformed_orientation(
         FoldAxis::Constant(a) => vec![*a; points.len()],
         FoldAxis::Rotation(profile) => {
             let mut dx = dgx.clone();
-            let mut dy = frame_gradients(view, f1, s1, points, threads);
+            // The entry is under the slot of coordinate 0.
+            let direction = match f0 {
+                Reference::Feature(i) => view.frame_directions.get(i),
+                Reference::FaultMember { .. } | Reference::Direction(_) => None,
+            };
+            let mut dy = match direction {
+                Some(d) => dgx.iter().map(|&g| d.direction(1, g)).collect(),
+                None => frame_gradients(view, f1, s1, points, threads),
+            };
             unit_finite_rows(&mut dx);
             unit_finite_rows(&mut dy);
             let gy = frame_values(view, f1, points, threads);
