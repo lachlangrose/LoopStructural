@@ -1,5 +1,6 @@
 """The CG stopping tolerances that solve_with_cg fills in."""
 
+import numpy as np
 import pytest
 
 from loop_interpolation import _solver_strategy
@@ -20,8 +21,14 @@ from loop_interpolation._solver_strategy import DEFAULT_CG_RTOL, _set_cg_toleran
 )
 def test_cg_tolerances(given, tol, expected):
     kwargs = dict(given)
-    _set_cg_tolerances(kwargs, tol)
+    _set_cg_tolerances(kwargs, tol, np.array([3.0, 4.0]))
     assert kwargs == expected
+
+
+def test_tol_is_relative_to_a_small_right_hand_side():
+    kwargs = {}
+    _set_cg_tolerances(kwargs, 1e-7, np.array([3e-3, 4e-3]))
+    assert kwargs == {"atol": pytest.approx(5e-10), "rtol": DEFAULT_CG_RTOL}
 
 
 def test_solve_with_cg_uses_them():

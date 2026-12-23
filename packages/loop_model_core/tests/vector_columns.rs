@@ -40,15 +40,12 @@ fn fnv(hash: &mut u64, bytes: &[u8]) {
     }
 }
 
-/// The value as bits. Each NaN is the same bits and -0.0 is 0.0.
-fn bits(value: f64) -> u64 {
-    if value.is_nan() {
-        f64::NAN.to_bits()
-    } else if value == 0.0 {
-        0.0_f64.to_bits()
-    } else {
-        value.to_bits()
-    }
+/// The value as text with 13 significant digits. Each NaN is the same text and -0.0 is 0.0.
+/// The last bits are left out: `sin` and `cos` (strike and dip) come from the system library
+/// and differ by 1 ULP between Windows and Linux or macOS.
+fn text(value: f64) -> String {
+    // `+ 0.0` changes -0.0 to 0.0.
+    format!("{:.12e};", value + 0.0)
 }
 
 /// The prepared columns that hold an observation. A row with no number in all of them gives
@@ -91,7 +88,7 @@ fn digest(rows: usize, columns: &[(&str, Vec<f64>)]) -> String {
     for (name, values) in columns.iter().filter(|(name, _)| *name != "polarity") {
         fnv(&mut hash, name.as_bytes());
         for &row in &kept {
-            fnv(&mut hash, &bits(values[row]).to_le_bytes());
+            fnv(&mut hash, text(values[row]).as_bytes());
         }
     }
     format!("{hash:016x}")
