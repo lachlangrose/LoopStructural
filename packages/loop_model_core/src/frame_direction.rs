@@ -109,6 +109,8 @@ pub struct DistanceRows {
     pub start: Vec<f64>,
     /// The restored start point.
     pub start_point: [f64; 3],
+    /// The restored normal of the start surface.
+    pub start_normal: [f64; 3],
     /// The gradient norm constraint of the distance.
     pub constraint: SupportConstraint,
 }

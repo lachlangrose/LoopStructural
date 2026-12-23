@@ -393,7 +393,8 @@ pub fn start_points(grid: &StructuredGrid3D, point: [f64; 3], normal: [f64; 3]) 
 
 /// The prepared rows of one distance job.
 pub struct DistanceRows { pub direction: FrameDirection, pub start: Vec<f64>,
-                          pub start_point: [f64; 3], pub constraint: SupportConstraint }
+                          pub start_point: [f64; 3], pub start_normal: [f64; 3],
+                          pub constraint: SupportConstraint }
 pub fn distance_rows(work: &ModelSnapshot, job: &Job, d: &Distance, f0: &SupportField,
                      threads: usize) -> Result<DistanceRows, String>;
 ```

@@ -20,8 +20,8 @@
   {
    "wave": 3,
    "base": "5d67fe4e92c85a5e9a3020d0ae8f9d062b0c8305",
-   "commit": null,
-   "review": null
+   "commit": "5bbaaf1b",
+   "review": "pass after fix"
   }
  ],
  "runs": {
@@ -67,13 +67,14 @@
   ]
  },
  "findings": {
-  "found": 2,
+  "found": 4,
   "rejected": 0,
   "dropped": 0,
-  "fixed": 1,
+  "fixed": 2,
   "open_minor": [
    "T002: the error path of a slip vector in geometry_updates and of fold_axis in fold.settings is features[<name>].settings.<key> (plan D1), not the true place of the key",
-   "T002 recipe.rs:1494: the FoldFrame and FoldedFoldFrame arms of check_frame_settings repeat the start_surface check"
+   "T002 recipe.rs:1494: the FoldFrame and FoldedFoldFrame arms of check_frame_settings repeat the start_surface check",
+   "T003 distance_rows takes &SupportField and FrameVectors holds an Arc, so each distance job copies the node values one time"
   ]
  }
 }

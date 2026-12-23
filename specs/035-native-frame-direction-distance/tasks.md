@@ -268,7 +268,8 @@
     in the box, local frame. `distance_rows`: restore the start point, normal
     and axis with one `restore_data` call (a `Data` with 2 `normal` rows at the
     start point, job `order`, `vector_order` and `frame`); make the
-    `FrameDirection`; no `start_normal` means `t2` at the start point, or the
+    `FrameDirection`; return the restored normal in `DistanceRows::start_normal`;
+    no `start_normal` means `t2` at the start point, or the
     mean `t2` at the cell centres if that is NaN; no point in the box gives the
     error "the start surface does not cross the support". The constraint is
     `SupportConstraint::GradientNorm { vectors, weight: 1.0 }`, whose row is
