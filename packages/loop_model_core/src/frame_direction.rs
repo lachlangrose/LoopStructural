@@ -1,8 +1,9 @@
 //! The unit directions of a frame and the build of a distance coordinate (spec 035).
 
-use crate::mesh::field::SupportField;
+use crate::mesh::field::{FieldEval, SupportField};
 use crate::model::ModelSnapshot;
-use crate::model::build::{Job, Reference};
+use crate::model::build::{Data, Job, Reference, Table};
+use crate::model::restore_data::restore_data;
 use loop_common_core::evaluate::VectorEvaluator;
 use loop_common_core::grid::StructuredGrid3D;
 use loop_common_core::support_constraint::SupportConstraint;
@@ -156,6 +157,8 @@ pub struct Distance {
     pub start_point: [f64; 3],
     /// The normal of the start surface. `None`: `t2` at the start point.
     pub start_normal: Option<[f64; 3]>,
+    /// Unit slip of a fault at the start point, world, not restored. `None` for a fold.
+    pub slip: Option<[f64; 3]>,
     /// The weight of the value-0 rows at the start points.
     pub start_weight: f64,
     /// True: remove the median offset of the value rows (OP3).
@@ -177,32 +180,78 @@ pub struct FrameVectors {
 impl VectorEvaluator for FrameVectors {
     /// `direction(∇f0(p)) · rate`; NaN if not defined.
     fn vectors(&self, points: &[f64]) -> Vec<f64> {
-        let _ = points;
-        unimplemented!("spec 035")
+        points
+            .as_chunks::<3>()
+            .0
+            .iter()
+            .flat_map(|&p| {
+                self.direction
+                    .direction(self.coordinate, self.f0.gradient(p))
+                    .map(|x| x * self.rate)
+            })
+            .collect()
     }
 }
 
 /// Points on a plane inside the box of `grid`, local frame, at the smallest cell size.
 pub fn start_points(grid: &StructuredGrid3D, point: [f64; 3], normal: [f64; 3]) -> Vec<f64> {
-    let _ = (grid, point, normal);
-    unimplemented!("spec 035")
+    let n = unit(normal);
+    // Two unit vectors in the plane. Start from the axis that is most across the normal.
+    let least = (0..3)
+        .min_by(|&a, &b| n[a].abs().total_cmp(&n[b].abs()))
+        .unwrap_or(0);
+    let u = unit(cross(n, std::array::from_fn(|a| f64::from(a == least))));
+    let v = cross(n, u);
+    let h = grid.step_vector.into_iter().fold(f64::INFINITY, f64::min);
+    let size: [f64; 3] =
+        std::array::from_fn(|a| grid.nsteps[a].saturating_sub(1) as f64 * grid.step_vector[a]);
+    // The lattice range that covers the corners of the box.
+    let [us, vs] = [u, v].map(|e| {
+        let (lo, hi) = (0..8).fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), c| {
+            let corner: [f64; 3] = std::array::from_fn(|a| {
+                grid.origin[a] + ((c >> a) & 1) as f64 * size[a] - point[a]
+            });
+            let x = dot(corner, e) / h;
+            (lo.min(x), hi.max(x))
+        });
+        lo.floor() as i64..=hi.ceil() as i64
+    });
+    let tolerance = 1e-9 * h;
+    let mut out = Vec::new();
+    for j in vs {
+        for i in us.clone() {
+            let p: [f64; 3] =
+                std::array::from_fn(|a| point[a] + h * (i as f64 * u[a] + j as f64 * v[a]));
+            if (0..3).all(|a| {
+                let x = p[a] - grid.origin[a];
+                x >= -tolerance && x <= size[a] + tolerance
+            }) {
+                out.extend(p);
+            }
+        }
+    }
+    out
 }
 
-/// The prepared rows of one distance job.
+/// The prepared rows of one distance job. The heading of `direction` is in world axes.
+/// `start`, `start_point` and `start_normal` are in the local frame of the grid, as
+/// `flag_nodes` and `trace_data` need.
 pub struct DistanceRows {
     /// The directions of the frame, with the restored heading.
     pub direction: FrameDirection,
-    /// The start points, 3n values.
+    /// The start points, 3n values, local frame.
     pub start: Vec<f64>,
-    /// The restored start point.
+    /// The restored start point, local frame.
     pub start_point: [f64; 3],
-    /// The restored normal of the start surface.
+    /// The restored unit normal of the start surface, local frame.
     pub start_normal: [f64; 3],
     /// The gradient norm constraint of the distance.
     pub constraint: SupportConstraint,
 }
 
-/// Prepare the rows of the distance job `d` of `job`.
+/// Prepare the rows of the distance job `d` of `job`. `f0` is coordinate 0 of the frame.
+/// The values of `start`, `start_point` and `start_normal` of the result are in the local
+/// frame of the grid.
 pub fn distance_rows(
     work: &ModelSnapshot,
     job: &Job,
@@ -210,13 +259,119 @@ pub fn distance_rows(
     f0: &SupportField,
     threads: usize,
 ) -> Result<DistanceRows, String> {
-    let _ = (work, job, d, f0, threads);
-    unimplemented!("spec 035")
+    let to_local = |p| job.frame.map_or(p, |f| f.to_local(p));
+    let vector_to_local = |v| job.frame.map_or(v, |f| f.vector_to_local(v));
+    let vector_to_world = |v| job.frame.map_or(v, |f| f.vector_to_world(v));
+    // The axis, the normal and the slip, as `normal` rows at the start point. A vector that
+    // is not given has the axis in its row, and its result is not used.
+    let p = to_local(d.start_point);
+    let vectors = [
+        d.heading.axis,
+        d.start_normal.unwrap_or(d.heading.axis),
+        d.slip.unwrap_or(d.heading.axis),
+    ];
+    let data = Data {
+        normal: Table {
+            cols: 7,
+            values: vectors
+                .into_iter()
+                .flat_map(|v| {
+                    let v = vector_to_local(v);
+                    [p[0], p[1], p[2], v[0], v[1], v[2], 1.0]
+                })
+                .collect(),
+        },
+        ..Data::default()
+    };
+    let rows = restore_data(
+        &work.chain,
+        &job.frame,
+        &job.order,
+        &job.vector_order,
+        &data,
+        threads,
+    )
+    .normal
+    .values;
+    let start_point = [rows[0], rows[1], rows[2]];
+    let [axis, normal, slip] =
+        [0, 1, 2].map(|r| unit(vector_to_world([3, 4, 5].map(|c| rows[7 * r + c]))));
+    let world = job.frame.map_or(start_point, |f| f.to_world(start_point));
+    let g0 = f0.gradient(world);
+
+    let heading = FrameHeading {
+        axis,
+        pitch: d.heading.pitch,
+    };
+    let mut direction = FrameDirection::new(heading, f0);
+    // A shear turns the axis and the slip in different ways, so find the pitch again.
+    if d.slip.is_some() && direction.direction(1, g0)[0].is_finite() {
+        let n0 = direction.direction(0, g0);
+        let s = unit(reject(axis, n0));
+        let pitch = dot(slip, s).atan2(dot(slip, cross(s, n0)));
+        if pitch.is_finite() {
+            direction.heading.pitch = pitch;
+        }
+    }
+
+    let start_normal = if d.start_normal.is_some() {
+        normal
+    } else {
+        let mut t2 = direction.direction(2, g0);
+        if t2[0].is_nan() {
+            // The mean of `t2` at the cell centres.
+            let g = &d.grid;
+            let [nx, ny, nz] = g.nsteps.map(|n| n.saturating_sub(1));
+            let sum = (0..nx * ny * nz)
+                .map(|c| {
+                    let ijk = [c % nx, c / nx % ny, c / (nx * ny)];
+                    let q = std::array::from_fn(|a| {
+                        g.origin[a] + (ijk[a] as f64 + 0.5) * g.step_vector[a]
+                    });
+                    let p = job.frame.map_or(q, |f| f.to_world(q));
+                    direction.direction(2, f0.gradient(p))
+                })
+                .filter(|t| t[0].is_finite())
+                .fold([0.0; 3], |sum: [f64; 3], t| {
+                    std::array::from_fn(|a| sum[a] + t[a])
+                });
+            // NaN if there is no direction at any cell.
+            t2 = unit(sum);
+        }
+        if t2[0].is_nan() { axis } else { t2 }
+    };
+    let start_normal = vector_to_local(start_normal);
+    let start = start_points(&d.grid, start_point, start_normal);
+    if start.is_empty() {
+        return Err("the start surface does not cross the support".into());
+    }
+    let vectors = Arc::new(FrameVectors {
+        f0: Arc::new(f0.clone()),
+        direction,
+        coordinate: d.coordinate,
+        rate: d.rate,
+    });
+    Ok(DistanceRows {
+        direction,
+        start,
+        start_point,
+        start_normal,
+        constraint: SupportConstraint::GradientNorm {
+            vectors,
+            weight: 1.0,
+        },
+    })
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::fault::{
+        BlockSettings, Extension, Fault, FaultChain, Profile, Profile1, Region, Side,
+    };
+    use crate::model::build::{Data, Inputs, Pairs, Rows, Table, Target};
+    use crate::model::restore_data::restore_data;
+    use loop_common_core::bbox::BoundingBox;
     use loop_common_core::grid_field::GridField;
 
     fn frame_direction(axis: [f64; 3], pitch: f64) -> FrameDirection {
@@ -319,5 +474,293 @@ mod tests {
         let heading = frame_direction([1.0, 0.0, 0.0], 0.0).heading;
         let d = FrameDirection::new(heading, &f0);
         assert!((d.min_gradient - 0.3).abs() < 1e-14, "{}", d.min_gradient);
+    }
+
+    fn grid() -> StructuredGrid3D {
+        StructuredGrid3D::new([0.0; 3], [5; 3], [1.0; 3])
+    }
+
+    fn field(frame: Option<RigidTransform>, f: impl Fn([f64; 3]) -> f64) -> SupportField {
+        let grid = grid();
+        let values: Vec<f64> = (0..grid.n_nodes())
+            .map(|n| {
+                let (i, j, k) = grid.node_ijk(n);
+                f([i as f64, j as f64, k as f64])
+            })
+            .collect();
+        SupportField::Grid(GridField::with_frame(grid, frame, values))
+    }
+
+    /// The rotation of 90 degrees about x, so the local z axis is not the world z axis.
+    fn turned() -> RigidTransform {
+        RigidTransform::new(
+            [10.0, 0.0, 0.0],
+            [[1.0, 0.0, 0.0], [0.0, 0.0, 1.0], [0.0, -1.0, 0.0]],
+        )
+        .unwrap()
+    }
+
+    /// A planar fault at x = 2 that moves the points with x > 2 along y, by `8 gz(z)`.
+    fn chain(gz: Profile1) -> FaultChain {
+        let fault = Fault {
+            frame: [
+                field(None, |p| p[0] - 2.0),
+                field(None, |p| (p[1] - 2.0) / 2.0),
+                field(None, |p| (p[2] - 2.0) / 2.0),
+            ],
+            cutters: Vec::new(),
+            regions: [
+                Vec::new(),
+                vec![Region::Sign {
+                    positive: true,
+                    fault: 0,
+                    vector: Some([1.0, 0.0, 0.0]),
+                    point: Some([2.0, 0.0, 0.0]),
+                }],
+                Vec::new(),
+            ],
+            profile: Profile {
+                scale: 1.0,
+                gx: Profile1::Ones,
+                gy: Profile1::Ones,
+                gz,
+            },
+            displacement: 0.5,
+            steps: 1,
+            direction: None,
+        };
+        FaultChain {
+            faults: vec![Arc::new(fault)],
+            block: BlockSettings {
+                side_epsilon: 1e-6,
+                extension: Extension::Mirror,
+                exact: 1.0,
+                limit: 1.0,
+                step: 0.1,
+            },
+        }
+    }
+
+    fn work(chain: FaultChain) -> ModelSnapshot {
+        ModelSnapshot {
+            chain,
+            features: Vec::new(),
+            groups: Arc::new(Vec::new()),
+            bounds: BoundingBox::new([0.0; 3], [4.0; 3]).unwrap(),
+            basement: None,
+            frame_directions: Default::default(),
+        }
+    }
+
+    fn job(frame: Option<RigidTransform>, order: Vec<usize>) -> Job {
+        Job {
+            target: Target::Feature(0),
+            name: "a".into(),
+            grid: grid(),
+            frame,
+            vector_order: order.clone(),
+            order,
+            data: Data::default(),
+            inputs: Inputs {
+                value: Rows::default(),
+                gradient: Rows::default(),
+                normal: Rows::default(),
+                tangent: Rows::default(),
+                interface: None,
+                value_bound: Rows::default(),
+                pair_bound: Pairs::default(),
+                regularisation: [0.0; 6],
+                border: [0.0; 3],
+                directional: Vec::new(),
+                ridge_factor: None,
+                settings: Vec::new(),
+            },
+            orthogonal: Vec::new(),
+            equality: Vec::new(),
+            warm_start: false,
+            feature: None,
+            mesh: None,
+            data_restored: false,
+            distance: None,
+        }
+    }
+
+    fn distance(start_point: [f64; 3], start_normal: Option<[f64; 3]>) -> Distance {
+        Distance {
+            reference: Reference::Feature(0),
+            coordinate: 1,
+            heading: FrameHeading {
+                axis: [1.0, 0.0, 0.0],
+                pitch: 0.3,
+            },
+            rate: 2.0,
+            grid: grid(),
+            start_point,
+            start_normal,
+            slip: None,
+            start_weight: 1.0,
+            fit_offset: false,
+        }
+    }
+
+    fn near(a: [f64; 3], b: [f64; 3]) {
+        assert!((0..3).all(|i| (a[i] - b[i]).abs() < 1e-9), "{a:?} {b:?}");
+    }
+
+    #[test]
+    fn start_points_are_a_lattice_on_the_plane_in_the_box() {
+        let grid = StructuredGrid3D::new([0.0; 3], [5, 5, 3], [1.0, 1.0, 2.0]);
+        let point = [1.5, 2.0, 2.0];
+        let out = start_points(&grid, point, [0.0, 0.0, 3.0]);
+        let points = out.as_chunks::<3>().0;
+        // x = 0.5, 1.5, 2.5, 3.5 and y = 0 to 4.
+        assert_eq!(points.len(), 20);
+        assert!(points.contains(&point));
+        assert!(
+            points
+                .iter()
+                .all(|p| p[2] == 2.0 && p[0] >= 0.0 && p[0] <= 4.0)
+        );
+
+        let normal = unit([1.0, 2.0, 3.0]);
+        let out = start_points(&grid, [2.0; 3], normal);
+        assert!(!out.is_empty());
+        for p in out.as_chunks::<3>().0 {
+            assert!(dot(std::array::from_fn(|i| p[i] - 2.0), normal).abs() < 1e-12);
+            assert!((0..3).all(|i| p[i] >= -1e-9 && p[i] <= 4.0 + 1e-9), "{p:?}");
+        }
+    }
+
+    #[test]
+    fn start_points_outside_the_box_are_empty_or_miss_the_point() {
+        assert!(start_points(&grid(), [0.0, 0.0, 9.0], [0.0, 0.0, 1.0]).is_empty());
+        // The point is outside the box, but its plane crosses the box.
+        let out = start_points(&grid(), [1e6, 2.0, 2.0], [0.0, 0.0, 1.0]);
+        assert_eq!(out.len(), 3 * 25);
+    }
+
+    #[test]
+    fn distance_rows_gives_world_vectors_and_local_start_values() {
+        let t = turned();
+        let f0 = field(Some(t), |p| 3.0 * p[2]);
+        let point = t.to_world([2.0; 3]);
+        let normal = t.vector_to_world([0.0, 1.0, 0.0]);
+        let mut d = distance(point, Some(normal));
+        d.heading.axis = [1.0, 0.0, 0.0];
+        let rows = distance_rows(
+            &work(chain(Profile1::Ones)),
+            &job(Some(t), vec![]),
+            &d,
+            &f0,
+            1,
+        )
+        .unwrap();
+        near(rows.start_point, [2.0; 3]);
+        near(rows.start_normal, [0.0, 1.0, 0.0]);
+        assert_eq!(
+            rows.start,
+            start_points(&grid(), rows.start_point, rows.start_normal)
+        );
+        near(rows.direction.heading.axis, [1.0, 0.0, 0.0]);
+        assert!((rows.direction.min_gradient - 0.3).abs() < 1e-12);
+        let SupportConstraint::GradientNorm { vectors, weight } = rows.constraint else {
+            panic!("not a gradient norm constraint");
+        };
+        assert_eq!(weight, 1.0);
+        let out = vectors.vectors(&[point, [1e3; 3]].concat());
+        let g = t.vector_to_world([0.0, 0.0, 3.0]);
+        let want = rows.direction.direction(1, g).map(|x| 2.0 * x);
+        near([out[0], out[1], out[2]], want);
+        assert!(out[3..].iter().all(|x| x.is_nan()));
+    }
+
+    #[test]
+    fn distance_rows_without_a_normal_takes_t2_then_the_mean_then_the_axis() {
+        let t = turned();
+        let run = |point, f0: &SupportField| {
+            distance_rows(
+                &work(chain(Profile1::Ones)),
+                &job(Some(t), vec![]),
+                &distance(point, None),
+                f0,
+                1,
+            )
+            .unwrap()
+        };
+        let f0 = field(Some(t), |p| p[2]);
+        let heading = distance([0.0; 3], None).heading;
+        let t2 = t.vector_to_local(
+            FrameDirection::new(heading, &f0).direction(2, t.vector_to_world([0.0, 0.0, 1.0])),
+        );
+        near(run(t.to_world([2.0; 3]), &f0).start_normal, t2);
+        // Outside the support of `f0` there is no gradient at the point: the mean of the cells.
+        // `n0` is in the plane, so the plane still crosses the box.
+        let out = run(t.to_world([2.0, 2.0, 9.0]), &f0);
+        near(out.start_normal, t2);
+        assert!(!out.start.is_empty());
+        // The axis is along n0 everywhere: no direction at any cell.
+        let f0 = field(Some(t), |p| p[0]);
+        near(run(t.to_world([2.0; 3]), &f0).start_normal, [1.0, 0.0, 0.0]);
+    }
+
+    #[test]
+    fn distance_rows_gives_an_error_for_a_start_surface_outside_the_support() {
+        let d = distance([2.0, 2.0, 9.0], Some([0.0, 0.0, 1.0]));
+        let f0 = field(None, |p| p[2]);
+        let error = distance_rows(&work(chain(Profile1::Ones)), &job(None, vec![]), &d, &f0, 1)
+            .err()
+            .unwrap();
+        assert_eq!(error, "the start surface does not cross the support");
+    }
+
+    #[test]
+    fn distance_rows_restores_the_point_the_normal_the_axis_and_the_pitch() {
+        let f0 = field(None, |p| p[2]);
+        let point = [3.0, 2.0, 3.0];
+        let normal = unit([0.0, 1.0, 0.0]);
+        let slip = unit([1.0, 1.0, 0.0]);
+        let mut d = distance(point, Some(normal));
+        d.heading.axis = unit([1.0, 0.0, 1.0]);
+        d.slip = Some(slip);
+        let run = |gz: Profile1| {
+            distance_rows(&work(chain(gz)), &job(None, vec![0]), &d, &f0, 1).unwrap()
+        };
+
+        // A translation along y moves the point only.
+        let moved = chain(Profile1::Ones).restore(&[0], point, false, &[Side::Free], &[false]);
+        assert!((moved[1] - point[1]).abs() > 0.1, "{moved:?}");
+        let out = run(Profile1::Ones);
+        near(out.start_point, moved);
+        near(out.start_normal, normal);
+        near(out.direction.heading.axis, d.heading.axis);
+        // The pitch comes from the slip: t1 is the part of the slip normal to n0.
+        near(out.direction.direction(1, [0.0, 0.0, 1.0]), slip);
+
+        // A displacement that changes with z turns the normal.
+        let out = run(Profile1::SmoothPeak);
+        let rows = Data {
+            normal: Table {
+                cols: 7,
+                values: [d.heading.axis, normal, slip]
+                    .iter()
+                    .flat_map(|v| [point[0], point[1], point[2], v[0], v[1], v[2], 1.0])
+                    .collect(),
+            },
+            ..Data::default()
+        };
+        let want = restore_data(&chain(Profile1::SmoothPeak), &None, &[0], &[0], &rows, 1);
+        let want: Vec<[f64; 3]> = want
+            .normal
+            .values
+            .chunks(7)
+            .map(|r| unit([r[3], r[4], r[5]]))
+            .collect();
+        assert!((want[1][2]).abs() > 0.05, "{want:?}");
+        near(out.direction.heading.axis, want[0]);
+        near(out.start_normal, want[1]);
+        near(
+            out.direction.direction(1, [0.0, 0.0, 1.0]),
+            unit([want[2][0], want[2][1], 0.0]),
+        );
     }
 }

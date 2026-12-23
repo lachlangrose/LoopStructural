@@ -254,7 +254,7 @@
     connected, exact path values within 1e-9), a hole of NaN, a circular `t`
     (closed), one wrong value is first.
 
-- [ ] T013 [Found] [P] [M] Implement `FrameVectors`, `start_points` and `distance_rows` (plan D5, steps 1 to 5).
+- [x] T013 [Found] [P] [M] Implement `FrameVectors`, `start_points` and `distance_rows` (plan D5, steps 1 to 5).
   - Files: `packages/loop_model_core/src/frame_direction.rs`
   - Needs: T011
   - Wave: 5
@@ -396,7 +396,7 @@
 
 ## Phase 4: User story 2 (a fold axis follows the data along the fold)
 
-- [ ] T019 [US2] [P] [M] Test: write the fold cases (plan D10).
+- [x] T019 [US2] [P] [M] Test: write the fold cases (plan D10).
   - Files: `packages/loop_model_core/tests/frame_distance.rs`, `packages/loop_model_core/tests/frame_direction.rs`
   - Needs: T017
   - Wave: 5

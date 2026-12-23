@@ -1,4 +1,4 @@
-//! Acceptance tests of the frame distance of spec 035 for faults (plan D10).
+//! Acceptance tests of the frame distance of spec 035 for faults and folds (plan D10).
 //!
 //! The displacement errors are distances between moved points: the points that the engine
 //! moves and the points that the exact frame moves (`Case::displaced`).
@@ -8,7 +8,7 @@ mod frames;
 
 use std::sync::Arc;
 
-use frames::{Case, DISPLACEMENT, Options, P, rms};
+use frames::{Case, DISPLACEMENT, Options, P, rate_cv, rates, rms};
 use loop_interpolation_core::StandardFactory;
 use loop_model_core::api::{LoadOptions, Model};
 use loop_model_core::fault::{Fault, FaultChain, GridField, Side};
@@ -268,13 +268,14 @@ fn length_unit_does_not_change_the_result() {
 /// The strike-slip planar fault `fault` that the younger fault `young` (plane `z = 4`,
 /// slip `+y`) displaces. The displacement of `young` changes with `z` at the centre of `fault`,
 /// so it turns the slip of `fault`.
-fn cut_fault_recipe() -> String {
+fn cut_fault_recipe(slip: P) -> String {
     let text = Case::PlanarFault.recipe(&Options::default());
     let mut recipe: Value = serde_json::from_str(&text).expect("JSON");
     let model = &mut recipe["model"];
     let mut old = model["features"][0].clone();
     old["settings"]["fault_slip_vector"] = json!([0.0, 1.0, 0.0]);
     let mut young = old.clone();
+    old["settings"]["fault_slip_vector"] = json!(slip);
     old["faults"] = json!(["young"]);
     young["name"] = "young".into();
     young["settings"]["fault_center"] = json!([0.0, 0.0, 4.0]);
@@ -305,7 +306,15 @@ fn angle(a: P, b: P) -> f64 {
 
 #[test]
 fn cut_fault_uses_the_restored_heading() {
-    let model = build(&cut_fault_recipe());
+    assert_restored_heading([0.0, 1.0, 0.0]);
+    // An oblique slip: the restored axis with the pitch of the data is not sufficient.
+    let k = std::f64::consts::FRAC_1_SQRT_2;
+    assert_restored_heading([0.0, k, -k]);
+}
+
+/// Make sure that `t1` of the cut fault with the slip `slip` is the restored slip.
+fn assert_restored_heading(slip: P) {
+    let model = build(&cut_fault_recipe(slip));
     let chain = &model.snapshot().chain;
     let index = chain
         .faults
@@ -318,7 +327,6 @@ fn cut_fault_uses_the_restored_heading() {
     // Restore the centre and the slip of the data, as the engine restores a data row.
     let instructions = model.fault_instructions("fault").expect("instructions");
     let job = &instructions.jobs[1];
-    let slip = [0.0, 1.0, 0.0];
     let local_slip = job.frame.map_or(slip, |t| t.vector_to_local(slip));
     let centre = job.frame.map_or([0.0; 3], |t| t.to_local([0.0; 3]));
     let data = Data {
@@ -349,4 +357,126 @@ fn cut_fault_uses_the_restored_heading() {
     let error = angle(t1, expected);
     println!("cut fault: the slip turns {turn} degrees, t1 differs by {error} degrees");
     assert!(error <= 1.0, "t1 {t1:?}, restored slip {expected:?}");
+}
+
+/// The cells of the support of a fold test. With the default 4000, the interpolation of the
+/// exact `T1` of the similar fold already has a CV above the limit of 0.05.
+const FOLD_NELEMENTS: f64 = 30000.0;
+
+/// The number of start points of the streamlines of a fold test.
+const STARTS: usize = 200;
+
+/// The coefficient of variation and the mean of `dT/ds` for the coordinate `coordinate` of
+/// the fold frame, on the streamlines of the exact direction `t`. A streamline stops where it
+/// leaves `eval_bounds` or comes nearer than `core` to the fold axis of `case`.
+fn fold_rate(
+    model: &Model,
+    case: Case,
+    coordinate: usize,
+    t: impl Fn(P) -> P,
+    core: f64,
+) -> (f64, f64) {
+    let (lo, hi) = case.eval_bounds();
+    let inside = |p: P| {
+        (0..3).all(|k| p[k] >= lo[k] && p[k] <= hi[k]) && (core == 0.0 || case.f0(p) >= core)
+    };
+    let value = |p: P| {
+        if !inside(p) {
+            return f64::NAN;
+        }
+        model
+            .evaluate_fold_frame("frame", coordinate, &p)
+            .expect("values")[0]
+    };
+    let mut starts = case.points(STARTS, 3);
+    starts.retain(|&p| inside(p));
+    let r = rates(&t, value, &starts, 0.1);
+    assert!(r.len() > 500, "only {} rates", r.len());
+    let mean = r.iter().sum::<f64>() / r.len() as f64;
+    (rate_cv(t, value, &starts, 0.1), mean)
+}
+
+/// Make sure that the fold frame of `model` uses the new model.
+#[track_caller]
+fn assert_new_fold_model(model: &Model) {
+    assert!(
+        !model.snapshot().frame_directions.is_empty(),
+        "the fold frame has no frame direction"
+    );
+}
+
+/// The radius of the core of the concentric fold that a test does not use: 2 cells.
+fn core_radius(model: &Model, case: Case) -> f64 {
+    if case != Case::ConcentricFold {
+        return 0.0;
+    }
+    let jobs = model.fold_instructions("frame").expect("instructions").jobs;
+    2.0 * jobs[1].grid.step_vector.into_iter().fold(0.0, f64::max)
+}
+
+#[test]
+fn fold_rates() {
+    let mut failed = Vec::new();
+    for case in [Case::SimilarFold, Case::ConcentricFold] {
+        let values = case.values(12, 1);
+        // The old model for comparison, one seed only: the test must stay short.
+        let mut old_cv = None;
+        for seed in 1..=3 {
+            let text = case.recipe(&Options {
+                noise: Some(seed),
+                values: &values,
+                nelements: FOLD_NELEMENTS,
+                ..Options::default()
+            });
+            let new = build(&text);
+            let core = core_radius(&new, case);
+            let cv = |model: &Model| fold_rate(model, case, 1, |p| case.t(p), core).0;
+            let old = *old_cv.get_or_insert_with(|| cv(&build(&scalar(&text))));
+            let new_cv = cv(&new);
+            println!("{case:?}, seed {seed}: CV of dT1/ds new {new_cv}, old (seed 1) {old}");
+            if new_cv > 0.05 || new_cv.is_nan() {
+                failed.push(format!(
+                    "{case:?} seed {seed}: CV {new_cv} (old model {old})"
+                ));
+            }
+        }
+    }
+    assert!(failed.is_empty(), "{failed:#?}");
+}
+
+#[test]
+fn t2_distance_without_data() {
+    for case in [Case::SimilarFold, Case::ConcentricFold] {
+        // Values of coordinate 1 only.
+        let values = case.values(12, 1);
+        let model = build(&case.recipe(&Options {
+            values: &values,
+            nelements: FOLD_NELEMENTS,
+            ..Options::default()
+        }));
+
+        let jobs = model.fold_instructions("frame").expect("instructions").jobs;
+        let (grid, frame) = (jobs[2].grid, jobs[2].frame);
+        let nodes: Vec<f64> = (0..grid.n_nodes())
+            .flat_map(|m| {
+                let (i, j, k) = grid.node_ijk(m);
+                let ijk = [i, j, k];
+                let p =
+                    std::array::from_fn(|a| grid.origin[a] + grid.step_vector[a] * ijk[a] as f64);
+                frame.map_or(p, |t| t.to_world(p))
+            })
+            .collect();
+        let t2 = model
+            .evaluate_fold_frame("frame", 2, &nodes)
+            .expect("values");
+        let not_finite = t2.iter().filter(|v| !v.is_finite()).count();
+        assert_eq!(not_finite, 0, "{case:?}: nodes with no T2 of {}", t2.len());
+
+        let core = core_radius(&model, case);
+        let (cv, mean) = fold_rate(&model, case, 2, |p| case.t2(p), core);
+        println!("{case:?}: dT2/ds has the mean {mean} and the CV {cv}");
+        assert_new_fold_model(&model);
+        assert!((mean - 1.0).abs() <= 0.05, "{case:?}: mean rate {mean}");
+        assert!(cv <= 0.05, "{case:?}: CV {cv}");
+    }
 }

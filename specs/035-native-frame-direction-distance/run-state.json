@@ -28,6 +28,12 @@
    "base": "53a6a1750f4d0de8f21d8ef4b732b59484984cb1",
    "commit": "cb20cb09",
    "review": "pass"
+  },
+  {
+   "wave": 5,
+   "base": "26606c79a538250f1b464e9cec5fe5aa6190d2fa",
+   "commit": null,
+   "review": null
   }
  ],
  "runs": {
@@ -128,6 +134,18 @@
     "model": "sonnet",
     "result": "pass"
    }
+  ],
+  "T013": [
+   {
+    "model": "sonnet",
+    "result": "pass"
+   }
+  ],
+  "T019": [
+   {
+    "model": "sonnet",
+    "result": "pass"
+   }
   ]
  },
  "findings": {
@@ -140,7 +158,9 @@
    "T002 recipe.rs:1494: the FoldFrame and FoldedFoldFrame arms of check_frame_settings repeat the start_surface check",
    "T003 distance_rows takes &SupportField and FrameVectors holds an Arc, so each distance job copies the node values one time",
    "T012 flag_nodes: if no loop crosses the start surface, some nodes just outside the loops are also Closed, so the percentage is a little too high",
-   "T011 FrameDirection::new has no unit test for a tetrahedral mesh"
+   "T011 FrameDirection::new has no unit test for a tetrahedral mesh",
+   "T019: no test covers the change of axis_rotation_angles in T020",
+   "T013: distance_rows has no unit test with f0 on a tetrahedral mesh"
   ]
  }
 }
