@@ -120,10 +120,9 @@ fn unit(a: P) -> P {
     a.map(|c| c / n)
 }
 
-/// Turn the unit vector `v` by a random angle with an rms of 5 degrees.
+/// The unit vector `v` with a noise of tan(5 degrees) on each component, as in the investigation.
 fn noisy(v: P, rng: &mut Rng) -> P {
-    // Only the 2 components normal to `v` turn it, thus divide by the square root of 2.
-    let sigma = 5.0_f64.to_radians() / 2.0_f64.sqrt();
+    let sigma = 5.0_f64.to_radians().tan();
     unit(v.map(|c| c + sigma * rng.normal()))
 }
 
