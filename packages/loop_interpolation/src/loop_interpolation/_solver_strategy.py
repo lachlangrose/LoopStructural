@@ -61,16 +61,21 @@ def solve_with_callable(
     return np.asarray(c), True
 
 
-def _set_cg_tolerances(solver_kwargs: dict, tol: float | None) -> None:
+def _set_cg_tolerances(solver_kwargs: dict, tol: float | None, rhs: np.ndarray) -> None:
     """Fill in the CG stopping tolerances that the caller did not give.
 
-    scipy's cg stops at ``max(rtol * |b|, atol)``. A ``tol`` sets ``atol``;
-    without an ``rtol`` scipy would use its own default 1e-5, which then
+    scipy's cg stops at ``max(rtol * |b|, atol)``. A ``tol`` sets ``atol``,
+    scaled down by ``|rhs|`` when that is below 1. The right-hand side of a
+    fault frame is about 1e-2 or less, so an unscaled ``tol`` stops the solve
+    before it has converged. The other solvers also use ``tol`` relative to
+    the right-hand side.
+
+    Without an ``rtol`` scipy would use its own default 1e-5, which then
     decides the stop and makes ``tol`` meaningless. So ``rtol`` defaults to
-    ``DEFAULT_CG_RTOL`` in both cases.
+    ``DEFAULT_CG_RTOL`` with and without a ``tol``.
     """
     if tol is not None and "atol" not in solver_kwargs:
-        solver_kwargs["atol"] = tol
+        solver_kwargs["atol"] = tol * min(1.0, float(np.linalg.norm(rhs)))
     if "rtol" not in solver_kwargs and (tol is not None or "atol" not in solver_kwargs):
         solver_kwargs["rtol"] = DEFAULT_CG_RTOL
 
@@ -299,11 +304,12 @@ def solve_with_cg(
         return _solve_cg_position(
             A.T @ A, A.T @ b, position_stop, solver_kwargs, timing, logger, x0
         )
-    _set_cg_tolerances(solver_kwargs, tol)
+    rhs = A.T @ b
+    _set_cg_tolerances(solver_kwargs, tol, rhs)
 
     logger.info(f"Solver kwargs: {solver_kwargs}")
     solve_step_started = perf_counter()
-    res = sparse.linalg.cg(A.T @ A, A.T @ b, x0=x0, **solver_kwargs)
+    res = sparse.linalg.cg(A.T @ A, rhs, x0=x0, **solver_kwargs)
     timing["solve_seconds"] = perf_counter() - solve_step_started
     if res[1] > 0:
         logger.warning(
@@ -336,7 +342,7 @@ def solve_with_cg_normal_equations(
     logger.info("Solving using cg (matrix-free fused regularisation normal equations)")
     if position_stop is not None:
         return _solve_cg_position(N, rhs, position_stop, solver_kwargs, timing, logger, x0)
-    _set_cg_tolerances(solver_kwargs, tol)
+    _set_cg_tolerances(solver_kwargs, tol, rhs)
 
     logger.info(f"Solver kwargs: {solver_kwargs}")
     solve_step_started = perf_counter()
