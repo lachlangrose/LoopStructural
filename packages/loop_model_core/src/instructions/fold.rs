@@ -751,7 +751,7 @@ pub(crate) fn frame_instructions(
     for (c, table) in tables.into_iter().enumerate() {
         let (mut inputs, mesh_job, job_grid) = match &mesh {
             Some(m) => {
-                let inputs = mesh_inputs(frame, &table)?;
+                let inputs = mesh_inputs(frame, &table, false)?;
                 let job = MeshJob {
                     support: m.support.clone(),
                     extra: m.extra.clone(),
@@ -771,7 +771,7 @@ pub(crate) fn frame_instructions(
                 (inputs, Some(job), placeholder)
             }
             None => (
-                grid_inputs(frame, &table, &grid, &weights, regularisation[c])?,
+                grid_inputs(frame, &table, &grid, &weights, regularisation[c], false)?,
                 None,
                 grid,
             ),
@@ -1139,7 +1139,7 @@ pub(crate) fn folded_instructions(
     let nodes = mesh.support.nodes().len();
     let solver_settings =
         solve_settings(shared.solver_kwargs, shared.tol, bbox, Some(order), nodes);
-    let mut inputs = mesh_inputs(feature, &table0)?;
+    let mut inputs = mesh_inputs(feature, &table0, false)?;
     inputs.ridge_factor = Some(1e-8);
     inputs.settings = solver_settings;
     // Python gives this grid to each mesh job. The mesh is the support.
@@ -1185,7 +1185,14 @@ pub(crate) fn folded_instructions(
             solver_settings.retain(|(name, _)| name != "tol");
         }
         for (c, table) in tables.into_iter().enumerate().skip(1) {
-            let mut inputs = grid_inputs(feature, &table, &support, &weights, regularisation[c])?;
+            let mut inputs = grid_inputs(
+                feature,
+                &table,
+                &support,
+                &weights,
+                regularisation[c],
+                false,
+            )?;
             inputs.ridge_factor = Some(1e-8);
             inputs.settings = solver_settings.clone();
             jobs.push(Job {

@@ -91,6 +91,8 @@ meaning or the reach of a requirement, so read them first.
 - 2026-12-23 (build, review of wave 4): the upwind pass accepts a small outward
   component at the box border, and `Σ` on a box face (D8 step 2). It uses only
   the face nodes on the same side of `Σ`.
+- 2026-12-23 (build, T015): the slip path on a grid uses the smoothed gradient of
+  `f0`, as OP7 does for tetrahedra (D6). The old model does not change.
 
 ## Summary
 
@@ -460,8 +462,11 @@ direction and the rows always agree.
   must not move the point: the loop today adds a NaN gradient, so stop the loop
   for that point if a `direction` exists and the result is NaN.
 - `integrate_cells`: with a direction, `field` is `members[0]`, and `unit(..)`
-  becomes `direction.in_frame(field.frame).direction(1, cell_gradient(..))`, or
-  `None` if it is NaN.
+  becomes `direction.in_frame(field.frame).direction(1, g)`, or `None` if it is
+  NaN. `g` is the smoothed gradient of `f0`: the central differences at the nodes
+  (one-sided at the border), interpolated in the cell. `cell_gradient` jumps
+  at the cell faces and gives an rms of 0.03 on the curved fault with the true
+  `f0` (limit 0.01); the smoothed gradient gives 0.003.
 - `integrate_tets`: the same with `members[0].node_gradients()` (OP7).
 - `model/fold.rs` `deformed_orientation`: if `view.frame_directions` has the slot
   of `fold.frame[0]`, `dy = direction(1, dgx)`. Else the gradient of `f1`.

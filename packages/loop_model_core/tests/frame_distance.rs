@@ -8,7 +8,7 @@ mod frames;
 
 use std::sync::Arc;
 
-use frames::{Case, DISPLACEMENT, Options, P, rate_cv, rates, rms};
+use frames::{Case, DISPLACEMENT, Datum, Options, P, rate_cv, rates, rms};
 use loop_interpolation_core::StandardFactory;
 use loop_model_core::api::{LoadOptions, Model};
 use loop_model_core::fault::{Fault, FaultChain, GridField, Side};
@@ -527,4 +527,183 @@ fn constant_direction_has_rate_one() {
             assert!(error <= 1e-3, "{method} {coordinate}: rate error {error}");
         }
     }
+}
+
+/// Points of the plane through `centre` with the normal `normal`, inside `eval_bounds`.
+fn plane_points(case: Case, centre: P, normal: P) -> Vec<P> {
+    let length = distance(normal, [0.0; 3]);
+    let n = normal.map(|c| c / length);
+    let (lo, hi) = case.eval_bounds();
+    let mut points: Vec<P> = case
+        .points(2000, 11)
+        .iter()
+        .map(|p| {
+            let d: f64 = (0..3).map(|k| (p[k] - centre[k]) * n[k]).sum();
+            std::array::from_fn(|k| p[k] - d * n[k])
+        })
+        .collect();
+    points.retain(|p| (0..3).all(|k| p[k] >= lo[k] && p[k] <= hi[k]));
+    assert!(points.len() > 300, "only {} points", points.len());
+    points
+}
+
+/// The errors of a coordinate on its start surface, as parts of its range in `eval_bounds`:
+/// the value at `centre` and the rms on the plane.
+fn on_start_surface(
+    case: Case,
+    value: impl Fn(&[P]) -> Vec<f64>,
+    centre: P,
+    normal: P,
+) -> (f64, f64) {
+    let inside = value(&case.points(2000, 7));
+    let plane = value(&plane_points(case, centre, normal));
+    // A NaN value is a point outside the support.
+    assert!(
+        inside.iter().chain(&plane).all(|v| v.is_finite()),
+        "a value is not finite"
+    );
+    let range = inside.iter().copied().fold(f64::NEG_INFINITY, f64::max)
+        - inside.iter().copied().fold(f64::INFINITY, f64::min);
+    assert!(range > 0.0, "the range is {range}");
+    (value(&[centre])[0].abs() / range, rms(&plane) / range)
+}
+
+#[test]
+fn start_surface_of_a_fault() {
+    let case = Case::CurvedFault;
+    let text = case.recipe(&Options::default());
+    let (new, old) = (build(&text), build(&scalar(&text)));
+    let values = |model: &Model, coordinate: usize, points: &[P]| {
+        model
+            .evaluate_fault_frame("fault", coordinate, points.as_flattened())
+            .expect("values")
+    };
+    // The plane normal to the slip of the recipe through the fault centre.
+    let recipe: Value = serde_json::from_str(&text).expect("JSON");
+    let slip = &recipe["model"]["features"][0]["settings"]["fault_slip_vector"];
+    let slip: P = std::array::from_fn(|k| slip[k].as_f64().expect("a number"));
+    let errors = |model: &Model| on_start_surface(case, |p| values(model, 1, p), [0.0; 3], slip);
+    let ((centre, plane), (old_centre, old_plane)) = (errors(&new), errors(&old));
+    println!(
+        "start surface of a fault, parts of the range: new centre {centre:e}, plane {plane:e}; \
+         old centre {old_centre:e}, plane {old_plane:e}"
+    );
+    assert_new_model(&new, 0);
+    assert!(
+        centre <= 1e-6,
+        "centre {centre:e} (old model {old_centre:e})"
+    );
+    assert!(
+        plane <= 0.01,
+        "plane rms {plane:e} (old model {old_plane:e})"
+    );
+
+    // Coordinate 0 does not change.
+    let points = case.points(500, 7);
+    let bits = |model| -> Vec<u64> {
+        values(model, 0, &points)
+            .iter()
+            .map(|v| v.to_bits())
+            .collect()
+    };
+    assert_eq!(bits(&new), bits(&old), "coordinate 0 changed");
+}
+
+/// A fold frame with `f0 = z` and the axis `x`.
+fn planar_fold_recipe(values: &[Datum], start_surface: Option<(P, P)>) -> String {
+    let text = Case::SimilarFold.recipe(&Options {
+        values,
+        ..Options::default()
+    });
+    let mut recipe: Value = serde_json::from_str(&text).expect("JSON");
+    let feature = &mut recipe["model"]["features"][0];
+    if let Some((point, normal)) = start_surface {
+        feature["settings"]["start_surface"] = json!({"point": point, "normal": normal});
+    }
+    let rows = feature["data_source"]["dataframe"]["data"].as_array_mut();
+    for row in rows.expect("rows") {
+        let vector = match row[7].as_str() {
+            Some("gradient") => {
+                row[3] = row[2].clone();
+                [0.0, 0.0, 1.0]
+            }
+            Some(_) => [1.0, 0.0, 0.0],
+            None => continue,
+        };
+        for k in 0..3 {
+            row[4 + k] = json!(vector[k]);
+        }
+    }
+    recipe.to_string()
+}
+
+#[test]
+fn start_surface_of_a_fold() {
+    let case = Case::SimilarFold;
+    // The centre of the model box.
+    let middle = [6.0, 1.0, 0.0];
+    // Value data with an origin that is 5 units from the default start surface (plan OP3).
+    let shifted: Vec<Datum> = case
+        .points(12, 1)
+        .into_iter()
+        .map(|point| Datum {
+            point,
+            coordinate: 1,
+            value: point[0] - middle[0] + 5.0,
+        })
+        .collect();
+    let (point, normal) = ([4.0, 1.0, 0.0], [1.0, 1.0, 0.0]);
+    let mut failed = Vec::new();
+    for (name, text, centre, normal) in [
+        (
+            "default",
+            planar_fold_recipe(&[], None),
+            middle,
+            [1.0, 0.0, 0.0],
+        ),
+        (
+            "default with shifted values",
+            planar_fold_recipe(&shifted, None),
+            middle,
+            [1.0, 0.0, 0.0],
+        ),
+        (
+            "recipe",
+            planar_fold_recipe(&[], Some((point, normal))),
+            point,
+            normal,
+        ),
+    ] {
+        let new = build(&text);
+        // The old model does not permit the `start_surface` key.
+        let mut old: Value = serde_json::from_str(&scalar(&text)).expect("JSON");
+        let settings = old["model"]["features"][0]["settings"].as_object_mut();
+        settings.expect("settings").remove("start_surface");
+        let old = build(&old.to_string());
+        let errors = |model: &Model| {
+            let values = |p: &[P]| {
+                model
+                    .evaluate_fold_frame("frame", 1, p.as_flattened())
+                    .expect("values")
+            };
+            on_start_surface(case, values, centre, normal)
+        };
+        let ((at_centre, plane), (old_centre, old_plane)) = (errors(&new), errors(&old));
+        println!(
+            "start surface of a fold, {name}, parts of the range: new centre {at_centre:e}, \
+             plane {plane:e}; old centre {old_centre:e}, plane {old_plane:e}"
+        );
+        if new.snapshot().frame_directions.is_empty() {
+            failed.push(format!("{name}: the fold frame has no frame direction"));
+        }
+        for (what, error, old) in [
+            ("centre", at_centre, old_centre),
+            ("plane", plane, old_plane),
+        ] {
+            if error > 1e-6 || error.is_nan() {
+                failed.push(format!("{name}: {what} {error:e} (old model {old:e})"));
+            }
+        }
+    }
+    assert!(failed.is_empty(), "{failed:#?}");
 }

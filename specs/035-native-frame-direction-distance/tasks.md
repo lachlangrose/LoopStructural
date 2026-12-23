@@ -304,7 +304,7 @@
     point. Also test `fit_offset`: values with a constant offset of +5 give the
     same field and `data_offset` = +5 within 1e-6. A job with `distance: None` must not change.
 
-- [ ] T015 [Found] [P] [M] Make distance jobs for faults (plan D3, D4).
+- [x] T015 [Found] [P] [M] Make distance jobs for faults (plan D3, D4).
   - Files: `packages/loop_model_core/src/instructions/fault.rs`, `packages/loop_model_core/src/instructions/rows.rs`, `packages/loop_model_core/src/instructions/fold.rs`, `packages/loop_model_core/src/instructions/mod.rs`
   - Needs: T007, T008, T009, T010, T014
   - Wave: 7
@@ -389,8 +389,11 @@
     in the fallback for a cut frame (#425). With a `direction` and a NaN
     result, stop the loop for that point; never add NaN to the point.
     `integrate_cells`: with a direction, `field` is `members[0]` and the
-    vector is `direction.in_frame(field.frame).direction(1, cell_gradient(..))`,
-    or `None` if NaN. `integrate_tets`: the same with the interpolated
+    vector is `direction.in_frame(field.frame).direction(1, g)`, or `None` if
+    NaN, with `g` the smoothed gradient of `members[0]`: central differences at
+    the 8 nodes of the cell (one-sided at the border), trilinear in the cell
+    (`cell_gradient` jumps at the faces and misses the limit of
+    `curved_fault_true_f0`; plan D6). `integrate_tets`: the same with the interpolated
     `members[0].node_gradients()`, so the path is continuous (OP7). With no
     direction, do exactly the same operations as today (bit-equal results).
 
@@ -491,7 +494,7 @@
 
 ## Phase 6: User story 4 (the start surface)
 
-- [ ] T024 [US4] [P] [M] Test: write the start surface tests (plan D10; also US6-7).
+- [x] T024 [US4] [P] [M] Test: write the start surface tests (plan D10; also US6-7).
   - Files: `packages/loop_model_core/tests/frame_distance.rs`
   - Needs: T021
   - Wave: 7
