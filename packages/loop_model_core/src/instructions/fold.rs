@@ -1,6 +1,7 @@
 //! The instructions of a fold frame and of a folded feature.
 
 use super::NO_SETTINGS;
+use super::fault::column;
 use super::frame::{
     FrameOrthogonality, MeshFrame, cell_centres, coordinate_rows, frame_pairs, mesh_frame,
 };
@@ -15,6 +16,7 @@ use crate::fold_fit::profile::{ProfileSource, fit_profile};
 use crate::fold_fit::{
     axis_rotation_angles, fold_data, intersection_lineations, limb_rotation_angles, mean_lineation,
 };
+use crate::frame_direction::{Distance, FrameHeading};
 use crate::model::ModelSnapshot;
 use crate::model::build::{
     Alignment, Data, FeatureShell, FoldJob, FoldWeights, Job, MeshJob, MeshWeights, Orthogonal,
@@ -26,8 +28,8 @@ use crate::model::fold::{
 use crate::model::restore_data::restore_data;
 use crate::recipe::{
     BoundingBoxEntry, DgzAlignment, Feature, FoldSettings, FoldedFoldFrameSettings,
-    FoldedFoliationSettings, FrameSettings, InterpolatorType, ProfileType, SampleRule,
-    ScalarOrVec3, SuppliedProfile,
+    FoldedFoliationSettings, FrameModel, FrameSettings, InterpolatorType, ProfileType, SampleRule,
+    ScalarOrVec3, StartSurfaceEntry, SuppliedProfile,
 };
 use loop_common_core::grid::StructuredGrid3D;
 use loop_common_core::mesh::Order;
@@ -63,6 +65,28 @@ pub(crate) struct FoldKeys<'a> {
     /// The orthogonality settings of a frame. `None` for a folded foliation. The `scale` is 1:
     /// the caller sets it.
     pub frame: Option<FrameOrthogonality>,
+    /// The keys of a frame that the recipe gives and that have no effect on a distance.
+    pub unused: Vec<&'static str>,
+    /// The `start_surface` of a frame.
+    pub start_surface: Option<&'a StartSurfaceEntry>,
+}
+
+/// Return the names of the frame keys that are given and have no effect on a distance.
+fn unused_keys(
+    w: [Option<f64>; 3],
+    step: Option<i64>,
+    sample_rule: Option<SampleRule>,
+) -> Vec<&'static str> {
+    [
+        ("w1", w[0].is_some()),
+        ("w2", w[1].is_some()),
+        ("w3", w[2].is_some()),
+        ("step", step.is_some()),
+        ("orthogonal_sample_rule", sample_rule.is_some()),
+    ]
+    .into_iter()
+    .filter_map(|(name, given)| given.then_some(name))
+    .collect()
 }
 
 /// Return the fold keys with no key set.
@@ -168,6 +192,8 @@ fn folded_foliation_keys(s: &FoldedFoliationSettings) -> FoldKeys<'_> {
         regularisation: s.regularisation.iter().copied().collect(),
         fold,
         frame: None,
+        unused: Vec::new(),
+        start_surface: None,
     }
 }
 
@@ -221,6 +247,8 @@ fn folded_fold_frame_keys(s: &FoldedFoldFrameSettings) -> FoldKeys<'_> {
             s.step,
             s.orthogonal_sample_rule,
         )),
+        unused: unused_keys([s.w1, s.w2, s.w3], s.step, s.orthogonal_sample_rule),
+        start_surface: s.start_surface.as_ref(),
     }
 }
 
@@ -352,6 +380,8 @@ fn frame_keys(s: &FrameSettings) -> FoldKeys<'_> {
             s.step,
             s.orthogonal_sample_rule,
         )),
+        unused: unused_keys([s.w1, s.w2, s.w3], s.step, s.orthogonal_sample_rule),
+        start_surface: s.start_surface.as_ref(),
     }
 }
 
@@ -383,6 +413,8 @@ fn foliation_keys<'a>(
         regularisation: s.regularisation.iter().copied().collect(),
         fold: fold.cloned().unwrap_or_else(no_fold_keys),
         frame: None,
+        unused: Vec::new(),
+        start_surface: None,
     }
 }
 
@@ -582,17 +614,147 @@ fn model_scale(bbox: &BoundingBoxEntry) -> f64 {
         / 10.0
 }
 
+/// Return `v / |v|`. A vector with a length below 1e-6 gives `None`.
+fn unit_of(v: [f64; 3]) -> Option<[f64; 3]> {
+    let length = v.iter().map(|c| c * c).sum::<f64>().sqrt();
+    (length >= 1e-6 && length.is_finite()).then(|| v.map(|c| c / length))
+}
+
+/// Return `a x b`.
+fn cross(a: [f64; 3], b: [f64; 3]) -> [f64; 3] {
+    [
+        a[1] * b[2] - a[2] * b[1],
+        a[2] * b[0] - a[0] * b[2],
+        a[0] * b[1] - a[1] * b[0],
+    ]
+}
+
+/// Return the direction of the mean of the unit vectors of the `nx ny nz` and `gx gy gz` rows
+/// of the coordinate `c`, as a unit vector. A mean with a length below 1e-6 gives `None`.
+fn mean_vector(data: &PreparedData, c: usize) -> Option<[f64; 3]> {
+    let rows = coordinate_rows(data, c);
+    let mut sum = [0.0; 3];
+    let mut n = 0.0;
+    for names in [["nx", "ny", "nz"], ["gx", "gy", "gz"]] {
+        let columns = names.map(|name| column(&rows, name));
+        for r in 0..rows.rows {
+            let v = columns.map(|c| c.get(r).copied().unwrap_or(f64::NAN));
+            // A vector that is not finite or has no length is not used.
+            let length = v.iter().map(|c| c * c).sum::<f64>().sqrt();
+            if length.is_finite() && length > 0.0 {
+                sum = std::array::from_fn(|k| sum[k] + v[k] / length);
+                n += 1.0;
+            }
+        }
+    }
+    unit_of(sum.map(|s| s / n))
+}
+
+/// The heading of a fold frame (pitch 90 degrees) and a warning. The axis comes from the first
+/// source that exists: the vectors of coordinate 1; the `fold_axis` of the first feature that
+/// uses the frame; the vectors of coordinates 2 and 0. With no source, the axis is in the plane
+/// of the vectors of coordinate 0 (`z` if there is none) and there is a warning.
+pub(crate) fn fold_heading(
+    def: &Definition,
+    frame: &str,
+    data: &PreparedData,
+) -> Result<(FrameHeading, Option<String>), ModelError> {
+    let heading = |axis| FrameHeading {
+        axis,
+        pitch: std::f64::consts::FRAC_PI_2,
+    };
+    if let Some(axis) = mean_vector(data, 1) {
+        return Ok((heading(axis), None));
+    }
+    let user = def.recipe().model.features.iter().flatten().find(|f| {
+        let used = match f {
+            Feature::FoldedFoliation(e) => Some(&e.fold_frame),
+            Feature::FoldedFoldFrame(e) => Some(&e.fold_frame),
+            Feature::Foliation(e) => e.fold.as_ref().map(|block| &block.fold_frame),
+            _ => None,
+        };
+        used.is_some_and(|name| name == frame)
+    });
+    let given = user
+        .and_then(fold_keys)
+        .and_then(|keys| keys.fold.fold_axis);
+    if let Some(axis) = given.and_then(unit_of) {
+        return Ok((heading(axis), None));
+    }
+    let m0 = mean_vector(data, 0);
+    let from_data = mean_vector(data, 2)
+        .zip(m0)
+        .and_then(|(m2, m0)| unit_of(cross(m2, m0)));
+    if let Some(axis) = from_data {
+        return Ok((heading(axis), None));
+    }
+    let m0 = m0.unwrap_or([0.0, 0.0, 1.0]);
+    let axis = unit_of(cross(m0, [1.0, 0.0, 0.0]))
+        .or_else(|| unit_of(cross(m0, [0.0, 1.0, 0.0])))
+        .expect("m0 is not parallel to x and to y");
+    let warning = format!(
+        "fold frame {frame}: the data give no fold axis; the axis {axis:?} is in the plane of \
+         coordinate 0"
+    );
+    Ok((heading(axis), Some(warning)))
+}
+
+/// Return the distances of the 3 coordinates of the fold frame `name` and their warnings.
+/// Coordinate 0 has no distance. The start point and the normal are in world axes.
+fn fold_distances(
+    def: &Definition,
+    name: &str,
+    data: &PreparedData,
+    keys: &FoldKeys,
+    reference: Reference,
+    grid: StructuredGrid3D,
+    weight: f64,
+) -> Result<([Option<Distance>; 3], Vec<String>), ModelError> {
+    let mut warnings = Vec::new();
+    if !keys.unused.is_empty() {
+        warnings.push(format!(
+            "fold frame {name}: these settings have no effect in the new model: {}",
+            keys.unused.join(", ")
+        ));
+    }
+    let (heading, warning) = fold_heading(def, name, data)?;
+    warnings.extend(warning);
+    let bbox = &def.recipe().model.bounding_box;
+    let centre = std::array::from_fn(|k| 0.5 * (bbox.origin[k] + bbox.maximum[k]));
+    let transform = RigidTransform::from_optional(bbox.local_origin, bbox.local_rotation)?;
+    let centre = transform.map_or(centre, |t| t.to_world(centre));
+    let surface = keys.start_surface;
+    let distances = std::array::from_fn(|c| {
+        (c > 0).then(|| Distance {
+            reference,
+            coordinate: c,
+            heading,
+            rate: 1.0,
+            grid,
+            start_point: surface.map_or(centre, |s| s.point),
+            // Coordinate 2 takes its normal from `t2` at the start point.
+            start_normal: (c == 1).then(|| surface.map_or(heading.axis, |s| s.normal)),
+            slip: None,
+            start_weight: weight,
+            fit_offset: surface.is_none(),
+        })
+    });
+    Ok((distances, warnings))
+}
+
 /// The tables of a frame, the coordinates that have data and the excluded rows of each
 /// coordinate.
 type FrameTables = (Vec<Data>, [bool; 3], [usize; 3]);
 
 /// Return the data tables of the 3 coordinates of a frame, the coordinates that have data and
-/// the count of excluded rows of each coordinate.
+/// the count of excluded rows of each coordinate. With `distance`, the coordinates 1 and 2 are
+/// distances: they keep no vector row and get no row at the middle node.
 fn frame_tables(
     frame: &str,
     data: &PreparedData,
     transform: Option<&RigidTransform>,
     grid: &StructuredGrid3D,
+    distance: bool,
 ) -> Result<FrameTables, ModelError> {
     let mut excluded = [0; 3];
     let mut tables = Vec::with_capacity(3);
@@ -606,6 +768,12 @@ fn frame_tables(
         if table.normal.values.is_empty() && values.len() < 2 {
             let gradient = std::mem::take(&mut table.gradient.values);
             table.normal.values.extend(gradient);
+        }
+        // A distance has no vector row: its gradient is not the direction.
+        if distance && c > 0 {
+            table.gradient.values.clear();
+            table.normal.values.clear();
+            table.tangent.values.clear();
         }
         *slot = n;
         tables.push(table);
@@ -626,7 +794,7 @@ fn frame_tables(
     });
     // A coordinate 1 or 2 with no data has one value row 0 at a node near the middle.
     for c in 1..3 {
-        if !has_data[c] {
+        if !distance && !has_data[c] {
             let node: Vec<f64> = (0..3)
                 .map(|k| grid.origin[k] + (grid.nsteps[k] / 2) as f64 * grid.step_vector[k])
                 .chain([0.0, 1.0])
@@ -699,10 +867,16 @@ pub(crate) fn frame_instructions(
     let buffer = shared.buffer.unwrap_or(FOLD_BUFFER);
     let mut orthogonality = keys.frame.expect("a fold frame has orthogonality settings");
     check_orthogonality(frame, order.is_none(), &orthogonality)?;
-    let regularisation: [f64; 3] = match keys.regularisation[..] {
+    let mut regularisation: [f64; 3] = match keys.regularisation[..] {
         [a, b, c] => [a, b, c],
         _ => [1.0; 3],
     };
+    // The new model solves the coordinates 1 and 2 as distances (spec 035).
+    let distance = model.frame_model != Some(FrameModel::Scalar);
+    // A distance that is too smooth is too short.
+    if distance && keys.regularisation.is_empty() {
+        regularisation = [1.0, 0.1, 0.1];
+    }
 
     // The support. Python grows the box of a fold kind twice (factory, then interpolator
     // factory).
@@ -721,7 +895,7 @@ pub(crate) fn frame_instructions(
     if data.rows == 0 {
         return Err(error("no data".to_string()));
     }
-    let (tables, has_data, rows) = frame_tables(frame, &data, transform.as_ref(), &grid)?;
+    let (tables, has_data, rows) = frame_tables(frame, &data, transform.as_ref(), &grid, distance)?;
     let excluded: usize = rows.iter().sum();
 
     // The orthogonal rows.
@@ -747,11 +921,22 @@ pub(crate) fn frame_instructions(
     let kwargs = shared.solver_kwargs;
     let solver_settings = solve_settings(kwargs, shared.tol, bbox, order, nodes);
 
+    let (mut distances, warnings) = if distance {
+        fold_distances(def, frame, &data, &keys, reference(0), grid, weights.cpw)?
+    } else {
+        Default::default()
+    };
+
     let mut jobs = Vec::with_capacity(3);
     for (c, table) in tables.into_iter().enumerate() {
+        let distance = distances[c].take();
+        let allow_empty = distance.is_some();
+        if allow_empty {
+            orthogonal[c].clear();
+        }
         let (mut inputs, mesh_job, job_grid) = match &mesh {
             Some(m) => {
-                let inputs = mesh_inputs(frame, &table, false)?;
+                let inputs = mesh_inputs(frame, &table, allow_empty)?;
                 let job = MeshJob {
                     support: m.support.clone(),
                     extra: m.extra.clone(),
@@ -771,7 +956,14 @@ pub(crate) fn frame_instructions(
                 (inputs, Some(job), placeholder)
             }
             None => (
-                grid_inputs(frame, &table, &grid, &weights, regularisation[c], false)?,
+                grid_inputs(
+                    frame,
+                    &table,
+                    &grid,
+                    &weights,
+                    regularisation[c],
+                    allow_empty,
+                )?,
                 None,
                 grid,
             ),
@@ -796,13 +988,13 @@ pub(crate) fn frame_instructions(
             }),
             mesh: mesh_job,
             data_restored: false,
-            distance: None,
+            distance,
         });
     }
     let instructions = FoldInstructions {
         jobs,
         fold: None,
-        warnings: Vec::new(),
+        warnings,
     };
     Ok((instructions, excluded))
 }
@@ -1172,7 +1364,28 @@ pub(crate) fn folded_instructions(
     // The coordinates 1 and 2 of a folded fold frame are FDI jobs.
     if let Some(mut orthogonality) = orthogonality.take() {
         orthogonality.scale = scale;
-        let (tables, has_data, rows) = frame_tables(feature, &all, transform.as_ref(), &support)?;
+        let distance = model.frame_model != Some(FrameModel::Scalar);
+        let (tables, has_data, rows) =
+            frame_tables(feature, &all, transform.as_ref(), &support, distance)?;
+        let mut distances: [Option<Distance>; 3] = Default::default();
+        let mut regularisation = regularisation;
+        if distance {
+            // A distance that is too smooth is too short.
+            if keys.regularisation.is_empty() {
+                regularisation = [1.0, 0.1, 0.1];
+            }
+            let (made, more) = fold_distances(
+                def,
+                feature,
+                &all,
+                &keys,
+                Reference::Feature(slots[0]),
+                support,
+                weights.cpw,
+            )?;
+            distances = made;
+            warnings.extend(more);
+        }
         // Coordinate 0 has its excluded rows already. Add those of the coordinates 1 and 2.
         excluded += rows[1] + rows[2];
         let reference = |c: usize| Reference::Feature(slots[c]);
@@ -1185,13 +1398,18 @@ pub(crate) fn folded_instructions(
             solver_settings.retain(|(name, _)| name != "tol");
         }
         for (c, table) in tables.into_iter().enumerate().skip(1) {
+            let distance = distances[c].take();
+            let allow_empty = distance.is_some();
+            if allow_empty {
+                orthogonal[c].clear();
+            }
             let mut inputs = grid_inputs(
                 feature,
                 &table,
                 &support,
                 &weights,
                 regularisation[c],
-                false,
+                allow_empty,
             )?;
             inputs.ridge_factor = Some(1e-8);
             inputs.settings = solver_settings.clone();
@@ -1213,7 +1431,7 @@ pub(crate) fn folded_instructions(
                 }),
                 mesh: None,
                 data_restored: false,
-                distance: None,
+                distance,
             });
         }
     }
@@ -1424,6 +1642,18 @@ mod tests {
     /// Make the definition of a model with 1 fold frame `ff`. `rows` are
     /// `[X, Y, Z, val, nx, ny, nz, gx, gy, gz, coord]`.
     fn frame_definition(rows: &[[Option<f64>; 11]], settings: serde_json::Value) -> Definition {
+        frame_recipe(rows, settings, |recipe| {
+            recipe["model"]["frame_model"] = "scalar".into();
+        })
+    }
+
+    /// Make the definition as [`frame_definition`] does, with the default frame model. `edit`
+    /// changes the recipe.
+    fn frame_recipe(
+        rows: &[[Option<f64>; 11]],
+        settings: serde_json::Value,
+        edit: impl FnOnce(&mut serde_json::Value),
+    ) -> Definition {
         use serde_json::json;
         let data: Vec<serde_json::Value> = rows
             .iter()
@@ -1433,7 +1663,7 @@ mod tests {
                 json!(row)
             })
             .collect();
-        let recipe = json!({"schema": "LoopStructural.GeologicalModelRecipe", "version": 3,
+        let mut recipe = json!({"schema": "LoopStructural.GeologicalModelRecipe", "version": 3,
             "model": {
             "history": [],
             "bounding_box": {"maximum": [10.0, 10.0, 10.0], "nsteps": [5, 5, 5],
@@ -1444,6 +1674,7 @@ mod tests {
                 "data": data}},
             "features": [{"kind": "fold_frame", "name": "ff", "settings": settings}],
         }});
+        edit(&mut recipe);
         let source = crate::test_v3::fault_source(&recipe.to_string());
         Definition::load(source, None).expect("definition")
     }
@@ -1628,6 +1859,245 @@ mod tests {
         }
     }
 
+    /// A row of coordinate `coord` with a normal vector.
+    fn normal_row(v: [f64; 3], coord: f64) -> [Option<f64>; 11] {
+        let mut r = value_row([3.0, 4.0, 5.0], 0.0, coord);
+        r[3] = None;
+        r[4..7].copy_from_slice(&v.map(Some));
+        r
+    }
+
+    /// The axis of the heading of `ff` and the warning. The pitch must be 90 degrees.
+    fn heading(def: &Definition) -> ([f64; 3], Option<String>) {
+        let data = def.prepared_data("ff").expect("data");
+        let (heading, warning) = fold_heading(def, "ff", &data).expect("heading");
+        assert_eq!(heading.pitch, std::f64::consts::FRAC_PI_2);
+        (heading.axis, warning)
+    }
+
+    fn near(actual: [f64; 3], expected: [f64; 3]) {
+        let length = expected.iter().map(|c| c * c).sum::<f64>().sqrt();
+        assert!(
+            (0..3).all(|k| (actual[k] - expected[k] / length).abs() < TOL),
+            "{actual:?} {expected:?}"
+        );
+    }
+
+    /// Add a folded foliation that uses the frame `ff` and has the fold axis `axis`.
+    fn add_user(recipe: &mut serde_json::Value, axis: [f64; 3]) {
+        let features = recipe["model"]["features"]
+            .as_array_mut()
+            .expect("features");
+        features.push(serde_json::json!({"kind": "folded_foliation", "name": "s0",
+            "fold_frame": "ff", "settings": {"fold_axis": axis}}));
+    }
+
+    #[test]
+    fn the_heading_is_the_mean_of_the_coordinate_1_vectors() {
+        let mut gradient = value_row([1.0, 2.0, 3.0], 0.0, 1.0);
+        gradient[3] = None;
+        gradient[7..10].copy_from_slice(&[Some(4.0), Some(0.0), Some(0.0)]);
+        let rows = [normal_row([0.0, 3.0, 0.0], 1.0), gradient];
+        // The data win over the `fold_axis` of a feature.
+        let def = frame_recipe(&rows, serde_json::json!({}), |r| {
+            add_user(r, [0.0, 0.0, 1.0]);
+        });
+        let (axis, warning) = heading(&def);
+        near(axis, [1.0, 1.0, 0.0]);
+        assert_eq!(warning, None);
+    }
+
+    #[test]
+    fn the_heading_is_the_fold_axis_of_the_first_user_of_the_frame() {
+        // The two vectors of coordinate 1 have a mean of 0: they are no source.
+        let rows = [
+            normal_row([1.0, 0.0, 0.0], 1.0),
+            normal_row([-1.0, 0.0, 0.0], 1.0),
+            normal_row([0.0, 0.0, 1.0], 0.0),
+            normal_row([0.0, 1.0, 0.0], 2.0),
+        ];
+        let def = frame_recipe(&rows, serde_json::json!({}), |r| {
+            add_user(r, [0.0, 3.0, 4.0]);
+        });
+        let (axis, warning) = heading(&def);
+        near(axis, [0.0, 3.0, 4.0]);
+        assert_eq!(warning, None);
+    }
+
+    #[test]
+    fn the_heading_comes_from_the_coordinates_2_and_0() {
+        let rows = [
+            normal_row([0.0, 0.0, 2.0], 0.0),
+            normal_row([0.0, 5.0, 0.0], 2.0),
+        ];
+        let (axis, warning) = heading(&frame_recipe(&rows, serde_json::json!({}), |_| {}));
+        // y x z = x.
+        near(axis, [1.0, 0.0, 0.0]);
+        assert_eq!(warning, None);
+    }
+
+    #[test]
+    fn the_heading_with_no_source_is_in_the_plane_of_coordinate_0_with_a_warning() {
+        for (rows, expected) in [
+            // m0 x x.
+            (vec![normal_row([0.0, 0.0, 1.0], 0.0)], [0.0, 1.0, 0.0]),
+            // m0 is along x: m0 x y.
+            (vec![normal_row([1.0, 0.0, 0.0], 0.0)], [0.0, 0.0, 1.0]),
+            // No vector: m0 is z.
+            (vec![value_row([1.0, 1.0, 1.0], 0.0, 0.0)], [0.0, 1.0, 0.0]),
+        ] {
+            let (axis, warning) = heading(&frame_recipe(&rows, serde_json::json!({}), |_| {}));
+            near(axis, expected);
+            let warning = warning.expect("warning");
+            assert!(warning.contains("fold frame ff"), "{warning}");
+        }
+    }
+
+    /// All the fields of a job as text. The mesh maps have no fixed order.
+    fn text_of(job: &Job) -> String {
+        let mut job = job.clone();
+        let mesh = job.mesh.take().map(|m| {
+            let digest = m.extra.search.digest(&m.support);
+            let nodes = m.support.nodes().to_vec();
+            format!("{nodes:?} {:?} {:?} {digest:?}", m.weights, m.fold)
+        });
+        format!("{job:?} {mesh:?}")
+    }
+
+    /// Make sure that `jobs` are 3 jobs of the new model against the old jobs `old`.
+    /// Coordinate 0 does not change.
+    #[track_caller]
+    fn assert_distance_jobs(jobs: &[Job], old: &[Job], slot0: usize, axis: [f64; 3]) {
+        assert_eq!((jobs.len(), old.len()), (3, 3));
+        assert_eq!(text_of(&jobs[0]), text_of(&old[0]));
+        assert!(old.iter().all(|j| j.distance.is_none()));
+        for c in 1..3 {
+            let (job, was) = (&jobs[c], &old[c]);
+            let d = job.distance.as_ref().expect("a distance");
+            assert_eq!(d.reference, Reference::Feature(slot0));
+            assert_eq!((d.coordinate, d.rate, d.slip), (c, 1.0, None));
+            near(d.heading.axis, axis);
+            assert_eq!(d.heading.pitch, std::f64::consts::FRAC_PI_2);
+            assert!(job.orthogonal.is_empty() && !job.data_restored);
+            assert!(job.data.normal.values.is_empty() && job.data.gradient.values.is_empty());
+            assert!(job.data.tangent.values.is_empty());
+            // The support does not change.
+            match (&job.mesh, &was.mesh) {
+                (Some(a), Some(b)) => {
+                    assert_eq!(a.support.nodes(), b.support.nodes());
+                    assert_eq!(a.weights.cgw, 0.1);
+                }
+                _ => {
+                    assert_eq!(format!("{:?}", job.grid), format!("{:?}", was.grid));
+                    assert_eq!(format!("{:?}", d.grid), format!("{:?}", was.grid));
+                    assert_eq!(job.inputs.regularisation[0], 0.1);
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn the_new_model_makes_distance_jobs_for_a_frame() {
+        for method in ["FDI", "PLI", "P2"] {
+            let settings = serde_json::json!({"interpolatortype": method, "cpw": 3.0});
+            let (new, excluded) = frame_instructions(
+                &frame_recipe(&frame_rows(), settings.clone(), |_| {}),
+                "ff",
+                [4, 5, 6],
+                None,
+            )
+            .unwrap();
+            let old = frame_definition(&frame_rows(), settings);
+            let (old, old_excluded) = frame_instructions(&old, "ff", [4, 5, 6], None).unwrap();
+            assert_eq!(excluded, old_excluded);
+            // Coordinate 1 has no vector, so the heading is m0 x y for m0 = x.
+            assert_eq!(new.warnings.len(), 1, "{:?}", new.warnings);
+            assert_distance_jobs(&new.jobs, &old.jobs, 4, [0.0, 0.0, 1.0]);
+            // Only the value row of the recipe. Coordinate 2 has no row at the middle node.
+            assert_eq!(new.jobs[1].data.value.values.len(), 5);
+            assert!(new.jobs[2].data.value.values.is_empty());
+            for job in &new.jobs[1..] {
+                assert_eq!(job.distance.as_ref().unwrap().start_weight, 3.0);
+            }
+        }
+    }
+
+    #[test]
+    fn the_start_surfaces_of_a_fold_frame() {
+        let rows = [
+            normal_row([0.0, 0.0, 1.0], 0.0),
+            normal_row([2.0, 0.0, 0.0], 1.0),
+        ];
+        let starts = |settings: serde_json::Value, edit: fn(&mut serde_json::Value)| {
+            let def = frame_recipe(&rows, settings, edit);
+            let (ins, _) = frame_instructions(&def, "ff", [0, 1, 2], None).unwrap();
+            [1, 2].map(|c| ins.jobs[c].distance.clone().expect("a distance"))
+        };
+        // The default: the centre of the model box, the axis and the offset.
+        let [one, two] = starts(serde_json::json!({}), |_| {});
+        assert_eq!(one.start_point, [5.0; 3]);
+        assert_eq!(two.start_point, [5.0; 3]);
+        assert_eq!(one.start_normal, Some([1.0, 0.0, 0.0]));
+        assert_eq!(two.start_normal, None);
+        assert!(one.fit_offset && two.fit_offset);
+        // The box is in local axes. The centre is in world axes.
+        let [one, _] = starts(serde_json::json!({}), |r| {
+            r["model"]["bounding_box"]["local_origin"] = serde_json::json!([100.0, 0.0, 0.0]);
+        });
+        assert_eq!(one.start_point, [105.0, 5.0, 5.0]);
+        // The surface of the recipe.
+        let surface = serde_json::json!({"start_surface": {"point": [1.0, 2.0, 3.0],
+            "normal": [0.0, 1.0, 1.0]}});
+        let [one, two] = starts(surface, |_| {});
+        assert_eq!(one.start_point, [1.0, 2.0, 3.0]);
+        assert_eq!(two.start_point, [1.0, 2.0, 3.0]);
+        assert_eq!(one.start_normal, Some([0.0, 1.0, 1.0]));
+        assert_eq!(two.start_normal, None);
+        assert!(!one.fit_offset && !two.fit_offset);
+    }
+
+    #[test]
+    fn settings_with_no_effect_give_one_warning_and_the_regularisation_is_kept() {
+        let def = frame_recipe(
+            &[
+                normal_row([0.0, 0.0, 1.0], 0.0),
+                normal_row([1.0, 0.0, 0.0], 1.0),
+            ],
+            serde_json::json!({"regularisation": [2.0, 3.0, 4.0], "w2": 1.0, "step": 5}),
+            |_| {},
+        );
+        let (ins, _) = frame_instructions(&def, "ff", [0, 1, 2], None).unwrap();
+        for (c, regularisation) in [(1, 3.0), (2, 4.0)] {
+            assert_eq!(ins.jobs[c].inputs.regularisation[0], regularisation);
+        }
+        assert_eq!(ins.warnings.len(), 1, "{:?}", ins.warnings);
+        assert!(ins.warnings[0].contains("w2, step"), "{:?}", ins.warnings);
+    }
+
+    #[test]
+    fn the_new_model_makes_distance_jobs_for_a_folded_fold_frame() {
+        // No coordinate 1 rows: the heading is m2 x m0, not the own `fold_axis`.
+        let rows = [
+            orientation_rows(0.0, 0.0),
+            "[0.0,0.0,0.0,0.0,1.0,0.0,2.0]".to_string(),
+        ]
+        .join(",");
+        let settings =
+            format!(r#"{{"fold_axis":[0,1,0],{SUPPLIED_LIMB},"interpolatortype":"DFI"}}"#);
+        let jobs = |model: &str| {
+            let def = folded_recipe(model, "folded_fold_frame", &settings, &rows);
+            folded_instructions(&def, "s0", &[7, 8, 9], &plane_view(), [0, 1, 2], None, 1)
+                .unwrap()
+                .0
+        };
+        let (new, old) = (jobs(""), jobs(r#""frame_model":"scalar","#));
+        assert_eq!(new.warnings, old.warnings);
+        // y x m0 is near x.
+        let d = new.jobs[1].distance.as_ref().expect("a distance");
+        assert!(d.heading.axis[0] > 0.99, "{:?}", d.heading.axis);
+        assert_distance_jobs(&new.jobs, &old.jobs, 7, d.heading.axis);
+    }
+
     /// The columns of the data of a folded foliation.
     const COLUMNS: &str = r#"["X","Y","Z","vx","vy","vz","coord"]"#;
 
@@ -1654,8 +2124,13 @@ mod tests {
     /// Make a definition with the fold frame `f` and one folded feature `feature` (JSON text of
     /// the entry without the data) with the rows.
     fn folded_definition(kind: &str, settings: &str, rows: &str) -> Definition {
+        folded_recipe("", kind, settings, rows)
+    }
+
+    /// Make the definition of [`folded_definition`] with the model keys `model`.
+    fn folded_recipe(model: &str, kind: &str, settings: &str, rows: &str) -> Definition {
         let text = format!(
-            r#"{{"schema":"LoopStructural.GeologicalModelRecipe","version":3,"model":{{
+            r#"{{"schema":"LoopStructural.GeologicalModelRecipe","version":3,"model":{{{model}
             "bounding_box":{{"origin":[-5,-5,-5],"maximum":[5,5,5],"nsteps":[11,11,11]}},
             "history":[],
             "features":[
@@ -1907,7 +2382,8 @@ mod tests {
             orientation_rows(2.0, 0.2),
         ]
         .join(",");
-        let def = folded_definition(
+        let def = folded_recipe(
+            r#""frame_model":"scalar","#,
             "folded_fold_frame",
             &format!(r#"{{"fold_axis":[0,1,0],{SUPPLIED_LIMB},"interpolatortype":"DFI"}}"#),
             &rows,

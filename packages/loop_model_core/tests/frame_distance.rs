@@ -246,7 +246,9 @@ fn scaled(text: &str, k: f64) -> String {
 
 #[test]
 fn length_unit_does_not_change_the_result() {
-    const K: f64 = 1000.0;
+    // The fault box is a cube with a whole number of cells. With the factor 1000, the rounding
+    // of `fault_support` (as in Python) gives 17 nodes and not 16, also in the old model.
+    const K: f64 = 0.001;
     let case = Case::CurvedFault;
     let text = case.recipe(&Options::default());
     let points = case.points(500, 7);

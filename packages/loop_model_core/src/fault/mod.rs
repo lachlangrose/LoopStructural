@@ -43,10 +43,14 @@ pub struct Fault {
 }
 
 impl Fault {
-    /// The slip direction at `q`.
+    /// The slip direction at `q`. With a `direction`, it is the unit vector `t1` (NaN if not
+    /// defined). Without one (the old model), it is the gradient of `frame[1]`, not normalised.
     pub fn slip_direction(&self, q: [f64; 3]) -> [f64; 3] {
-        let _ = q;
-        unimplemented!("spec 035")
+        use crate::mesh::field::FieldEval;
+        match &self.direction {
+            Some(d) => d.direction(1, self.frame[0].gradient(q)),
+            None => self.frame[1].gradient(q),
+        }
     }
 }
 

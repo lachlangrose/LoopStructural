@@ -328,7 +328,7 @@
     `orthogonal_sample_rule` is given. Tests: `t1` at the centre is the slip;
     `Scalar` gives the same jobs as before.
 
-- [ ] T016 [Found] [P] [M] Make distance jobs for fold frames (plan D3, D4, OP2, OP3).
+- [x] T016 [Found] [P] [M] Make distance jobs for fold frames (plan D3, D4, OP2, OP3).
   - Files: `packages/loop_model_core/src/instructions/fold.rs`
   - Needs: T015
   - Wave: 8
@@ -377,7 +377,7 @@
     test below about 30 s. If a limit fails after T018, report it; do not
     change the limit.
 
-- [ ] T018 [US1] [P] [M] Move points along `t1` (plan D6, fault part).
+- [x] T018 [US1] [P] [M] Move points along `t1` (plan D6, fault part).
   - Files: `packages/loop_model_core/src/fault/mod.rs`, `packages/loop_model_core/src/fault/restore.rs`
   - Needs: T015, T017
   - Wave: 8

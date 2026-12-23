@@ -93,6 +93,14 @@ meaning or the reach of a requirement, so read them first.
   the face nodes on the same side of `Σ`.
 - 2026-12-23 (build, T015): the slip path on a grid uses the smoothed gradient of
   `f0`, as OP7 does for tetrahedra (D6). The old model does not change.
+- 2026-12-23 (build, wave 8), OPEN for the user: SC-002 (`fold_rates`). With the fitted
+  `f0` the CV is 0.054 to 0.065 (limit 0.05, old model 0.38 and 1.31). With the exact
+  `f0` it is 0.032 to 0.034 (similar) and 0.034, 0.048, 0.053 (concentric). The
+  prototype values of the report (0.037, 0.027) used the exact `f0`.
+- 2026-12-23 (build, wave 8), OPEN for the user: SC-004 for P2. The new model has the
+  smaller error (rms 8.9e-6, old 5.7e-5), so the two errors are not equal within 1e-6.
+- 2026-12-23 (build, wave 8): `length_unit_does_not_change_the_result` uses the factor
+  0.001. With 1000, `fault_support` gives another grid (rounding as in Python).
 
 ## Summary
 

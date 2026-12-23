@@ -89,13 +89,17 @@ impl FaultChain {
                 ([gx, gy, gz], q) = self.frame_values_at(fault, p, sides, restored);
                 fraction = self.displacement_fraction(fault, [gx, gy, gz], sides);
             }
-            let mut g = f.frame[1].gradient(q);
+            let mut g = f.slip_direction(q);
             // A cut frame has no single gradient on a cutting fault (#425): use the plain grid gradient.
             if g.iter().any(|v| v.is_nan())
                 && !p.iter().any(|v| v.is_nan())
                 && !f.cutters.is_empty()
             {
-                g = f.frame[1].gradient(p);
+                g = f.slip_direction(p);
+            }
+            // No direction (a gate): the point stops. A NaN must not move it.
+            if f.direction.is_some() && g.iter().any(|v| v.is_nan()) {
+                break;
             }
             let ok = !(gx.is_nan() || gy.is_nan() || gz.is_nan());
             let d = fraction * f.displacement * sign;
@@ -175,6 +179,7 @@ impl FaultChain {
     /// second stage uses the polynomial of the same cell, so the result is continuous.
     /// `d` is the signed displacement at `p`. Port of Python `FaultSegment._integrate_cells`.
     /// The members share one grid and transform, so one trilinear lookup gives all three.
+    /// With a `direction`, the slip is `t1` from the smoothed gradient of coordinate 0.
     #[allow(clippy::too_many_arguments)]
     fn integrate_cells(
         &self,
@@ -189,7 +194,8 @@ impl FaultChain {
         // Guard against a point that cannot leave a face: the last step uses the time left.
         const MAX_STEPS: usize = 1000;
         let f = &self.faults[fault];
-        let field = members[1];
+        // The member that gives the slip: coordinate 0 with a `direction`, else coordinate 1.
+        let field = members[if f.direction.is_some() { 0 } else { 1 }];
         let grid = &field.grid;
         let (lo, h) = (grid.origin, grid.step_vector);
         let ncell: [usize; 3] = std::array::from_fn(|a| grid.nsteps[a] - 1);
@@ -219,6 +225,15 @@ impl FaultChain {
             let n = norm(v);
             (n > 0.0).then(|| v.map(|x| x / n))
         };
+        let frame_direction = f.direction.map(|t| t.in_frame(field.frame.as_ref()));
+        // The unit slip direction in the grid frame, or None where there is none.
+        let slip = |cell: [usize; 3], local: [f64; 3]| match &frame_direction {
+            Some(t) => {
+                let v = t.direction(1, smooth_gradient(field, cell, local));
+                (!v[0].is_nan()).then_some(v)
+            }
+            None => unit(cell_gradient(field, cell, local)),
+        };
 
         let mut p = p;
         if p.iter().any(|v| !v.is_finite()) {
@@ -241,7 +256,7 @@ impl FaultChain {
                 let q = (local[a] - lo[a]) / h[a] + 1e-6 * prev[a];
                 q.floor().clamp(0.0, (ncell[a] - 1) as f64) as usize
             });
-            let Some(u) = unit(cell_gradient(field, cell, local)) else {
+            let Some(u) = slip(cell, local) else {
                 break;
             };
             let motion = u.map(|x| x * d.signum());
@@ -286,7 +301,7 @@ impl FaultChain {
             }
             // The polynomial of the start cell, extended past the face: another cell
             // would bring the jumps back.
-            let u1 = unit(cell_gradient(field, cell, trial)).unwrap_or(u);
+            let u1 = slip(cell, trial).unwrap_or(u);
             let step: [f64; 3] = std::array::from_fn(|a| 0.5 * dt * (k1[a] + u1[a] * d1));
             p = to_world(std::array::from_fn(|a| local[a] + step[a]));
             t_left -= dt;
@@ -302,7 +317,8 @@ impl FaultChain {
     /// different places. So the slip direction is `TetraField::node_gradients` interpolated
     /// in the element: it is continuous. A step ends at the exit face of its element, and
     /// the second stage uses the polynomial of the same element.
-    /// Port of Python `FaultSegment._integrate_tets`.
+    /// Port of Python `FaultSegment._integrate_tets`. With a `direction`, the slip is `t1`
+    /// from the node gradients of coordinate 0.
     #[allow(clippy::too_many_arguments)]
     fn integrate_tets(
         &self,
@@ -317,7 +333,8 @@ impl FaultChain {
         // Guard against a point that cannot leave a face: the last step uses the time left.
         const MAX_STEPS: usize = 1000;
         let f = &self.faults[fault];
-        let field = members[1];
+        // As `integrate_cells`: the member that gives the slip.
+        let field = members[if f.direction.is_some() { 0 } else { 1 }];
         let mesh = &*field.support;
         let Search::Cells { step_vector: h, .. } = &*field.search else {
             unreachable!("cell_stepping_members accepts only a TetMesh search")
@@ -347,6 +364,7 @@ impl FaultChain {
             self.displacement_fraction(fault, g, sides) * f.displacement * sign
         };
         let node_gradients = field.node_gradients();
+        let frame_direction = f.direction.map(|t| t.in_frame(frame));
         // The unit slip direction, or None where there is none.
         let direction = |element: usize, bary: [f64; 4]| {
             let nodes = mesh.element(element);
@@ -355,6 +373,10 @@ impl FaultChain {
                     .map(|k| bary[k] * node_gradients[nodes[k] as usize][a])
                     .sum()
             });
+            if let Some(t) = &frame_direction {
+                let v = t.direction(1, g);
+                return (!v[0].is_nan()).then_some(v);
+            }
             let n = norm(g);
             (n > 0.0).then(|| g.map(|x| x / n))
         };
@@ -627,6 +649,32 @@ fn cell_gradient(field: &GridField, cell: [usize; 3], local: [f64; 3]) -> [f64; 
         g[0] += v * dw[0] * w[1] * w[2] / h[0];
         g[1] += v * w[0] * dw[1] * w[2] / h[1];
         g[2] += v * w[0] * w[1] * dw[2] / h[2];
+    }
+    g
+}
+
+/// Return the gradient, in the grid frame, at the local point `local`: the central
+/// differences at the 8 nodes of `cell` (one-sided at the border of the grid), trilinear in
+/// the cell. It is continuous across the faces. The polynomial is not clipped to the cell.
+fn smooth_gradient(field: &GridField, cell: [usize; 3], local: [f64; 3]) -> [f64; 3] {
+    let grid = &field.grid;
+    let (lo, h) = (grid.origin, grid.step_vector);
+    let t: [f64; 3] = std::array::from_fn(|a| (local[a] - lo[a]) / h[a] - cell[a] as f64);
+    let value = |n: [usize; 3]| field.data.get(grid.index(n[0], n[1], n[2]));
+    let mut g = [0.0; 3];
+    for corner in 0..8 {
+        let b = [corner & 1, (corner >> 1) & 1, (corner >> 2) & 1];
+        let node: [usize; 3] = std::array::from_fn(|a| cell[a] + b[a]);
+        let weight: f64 = (0..3)
+            .map(|a| if b[a] == 0 { 1.0 - t[a] } else { t[a] })
+            .product();
+        for a in 0..3 {
+            let (mut below, mut above) = (node, node);
+            below[a] = node[a].saturating_sub(1);
+            above[a] = (node[a] + 1).min(grid.nsteps[a] - 1);
+            let length = (above[a] - below[a]) as f64 * h[a];
+            g[a] += weight * (value(above) - value(below)) / length;
+        }
     }
     g
 }
