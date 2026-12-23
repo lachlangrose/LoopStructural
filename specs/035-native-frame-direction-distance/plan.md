@@ -101,6 +101,11 @@ meaning or the reach of a requirement, so read them first.
   smaller error (rms 8.9e-6, old 5.7e-5), so the two errors are not equal within 1e-6.
 - 2026-12-23 (build, wave 8): `length_unit_does_not_change_the_result` uses the factor
   0.001. With 1000, `fault_support` gives another grid (rounding as in Python).
+- 2026-12-23 (build, review of wave 9), OPEN for the user, does not block: for a
+  cut fault (query) and a faulted fold frame (query and fold axis), `t1` uses the
+  world gradient of `f0` with the heading axis in restored space (D6, D7). If the
+  later fault rotates the rock, `t1` has an error of the order of the rotation. A
+  translation gives no error. The slip path is not affected. The size is not measured.
 
 ## Summary
 
