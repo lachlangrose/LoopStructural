@@ -127,6 +127,15 @@ Follow these rules:
 - `to_dict()` returns the recipe. `save(path)` writes the recipe to a file.
 - `check()` loads the recipe in the engine. It does not solve the model.
 
+## Frame model and start surface
+
+A version 3 recipe has two optional keys for frames:
+
+- `model.frame_model`: `direction_distance` (the default) or `scalar` (the old model). `RecipeBuilder(..., frame_model=...)` sets this key.
+- `settings.start_surface` of a fold frame or a folded fold frame: `{point: [x, y, z], normal: [x, y, z]}`. It is the plane where coordinate 1 is 0, in world coordinates. Pass it as the keyword `start_surface=` of `add_fold_frame` or `add_folded_fold_frame`.
+
+If you do not give `start_surface`, the engine uses the plane through the centre of the model box, with the fold axis as its normal. The engine then removes the median offset of the value data of coordinate 1 and reports it.
+
 ## The command `loop-model`
 
 The wheel puts the command `loop-model` on the path. It runs the command line of

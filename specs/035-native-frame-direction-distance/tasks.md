@@ -611,7 +611,7 @@
     and the thread count. If a limit fails, record the numbers and report; do
     not change the limit.
 
-- [ ] T030 [Finish] [S] Record the decision and the two recipe keys in the documents.
+- [x] T030 [Finish] [S] Record the decision and the two recipe keys in the documents.
   - Files: `ROADMAP.md`, `packages/loop_model_core_py/README.md`
   - Needs: T028
   - Wave: 13
