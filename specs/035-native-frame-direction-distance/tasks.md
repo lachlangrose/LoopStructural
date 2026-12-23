@@ -269,7 +269,9 @@
     in the box, local frame. `distance_rows`: restore the start point, normal
     and axis with one `restore_data` call (a `Data` with `normal` rows at the
     start point, job `order`, `vector_order` and `frame`); make the
-    `FrameDirection`; return the restored normal in `DistanceRows::start_normal`;
+    `FrameDirection`; return the restored normal in `DistanceRows::start_normal`
+    (`start`, `start_point` and `start_normal` are in the local frame of the grid,
+    as `flag_nodes` and `trace_data` need; say this in the doc comments);
     no `start_normal` means `t2` at the start point, or the
     mean `t2` at the cell centres if that is NaN, or the restored axis if that is
     NaN too. Add `pub slip: Option<[f64; 3]>` to `Distance` (the unit slip of a
@@ -299,7 +301,8 @@
     `install_member` sets `Fault::direction` from it; for a fold frame, set
     `work.frame_directions[slot of coordinate 0]`. Test: planar `f0 = z`, axis
     x, 1 job for each coordinate, rate 1 within 1e-6, value 0 at the start
-    point. A job with `distance: None` must not change.
+    point. Also test `fit_offset`: values with a constant offset of +5 give the
+    same field and `data_offset` = +5 within 1e-6. A job with `distance: None` must not change.
 
 - [ ] T015 [Found] [P] [M] Make distance jobs for faults (plan D3, D4).
   - Files: `packages/loop_model_core/src/instructions/fault.rs`, `packages/loop_model_core/src/instructions/rows.rs`, `packages/loop_model_core/src/instructions/fold.rs`, `packages/loop_model_core/src/instructions/mod.rs`

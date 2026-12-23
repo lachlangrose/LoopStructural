@@ -61,6 +61,9 @@ const MIN_WEIGHT: f64 = 1e-9;
 /// A direction component or a plane distance below this fraction is 0.
 const ZERO: f64 = 1e-9;
 
+/// A border segment that goes out of the box by less than this part of a cell stays in it.
+const MIN_EXIT: f64 = 0.01;
+
 /// The number of data that get a partner.
 const PARTNERS: usize = 20;
 
@@ -117,18 +120,27 @@ fn upwind(
 ) -> Upwind {
     let ijk: [usize; 3] = grid.node_ijk(flat).into();
     let largest = d.iter().fold(0.0f64, |m, x| m.max(x.abs()));
-    let d = d.map(|x| if x.abs() <= ZERO * largest { 0.0 } else { x });
+    let mut d = d.map(|x| if x.abs() <= ZERO * largest { 0.0 } else { x });
     // The length to the face, in units of `d`, and the axis of the face.
     let (mut lambda, mut face) = (f64::INFINITY, 0);
-    let mut exit = false;
-    for a in 0..3 {
-        if d[a] == 0.0 {
+    for (a, x) in d.iter().enumerate() {
+        if *x == 0.0 {
             continue;
         }
-        exit |= (d[a] < 0.0 && ijk[a] == 0) || (d[a] > 0.0 && ijk[a] + 1 == grid.nsteps[a]);
-        let l = grid.step_vector[a] / d[a].abs();
+        let l = grid.step_vector[a] / x.abs();
         if l < lambda {
             (lambda, face) = (l, a);
+        }
+    }
+    // A small outward component on the border is noise. It is never the axis of the face.
+    let mut exit = false;
+    for a in 0..3 {
+        if (d[a] < 0.0 && ijk[a] == 0) || (d[a] > 0.0 && ijk[a] + 1 == grid.nsteps[a]) {
+            if lambda * d[a].abs() / grid.step_vector[a] < MIN_EXIT {
+                d[a] = 0.0;
+            } else {
+                exit = true;
+            }
         }
     }
     let node: [f64; 3] =
@@ -143,7 +155,9 @@ fn upwind(
     let h0 = height(node, point, unit, zero);
     let h1 = height(end, point, unit, zero);
     // The plane is on the positive side. Thus a node on the plane is a seed in one pass only.
-    if (h0 < 0.0) != (h1 < 0.0) {
+    // A node on a plane that is a box face has no segment. The sense of `d` gives the side.
+    let leaves_from_plane = exit && h0 == 0.0 && (0..3).map(|a| d[a] * unit[a]).sum::<f64>() < 0.0;
+    if (h0 < 0.0) != (h1 < 0.0) || leaves_from_plane {
         return Upwind::Seed;
     }
     if exit {
@@ -503,6 +517,34 @@ mod tests {
         for (i, j) in [(12, 10), (10, 12), (10, 8), (8, 10), (9, 9), (11, 11)] {
             assert_eq!(flags[grid().index(i, j, 5)], NodeFlag::Closed, "{i} {j}");
         }
+    }
+
+    #[test]
+    fn start_surface_on_a_box_face() {
+        let flat = StructuredGrid3D::new([0.0; 3], [21, 21, 3], [1.0; 3]);
+        for x in [0.0, 20.0] {
+            for sign in [1.0, -1.0] {
+                let flags = flag_nodes(&flat, &along_x, [x, 0.0, 0.0], [sign, 0.0, 0.0]);
+                let bad = flags.iter().filter(|&&f| f != NodeFlag::Connected).count();
+                assert_eq!(bad, 0, "x = {x}, normal {sign}");
+            }
+        }
+    }
+
+    #[test]
+    fn small_outward_component_does_not_disconnect_the_border() {
+        let grid = StructuredGrid3D::new([0.0; 3], [13, 7, 13], [1.0; 3]);
+        let unconnected = |tilt: f64| {
+            let t = move |_| [tilt, 1.0, tilt];
+            let flags = flag_nodes(&grid, &t, [0.0, 3.0, 0.0], [0.0, 1.0, 0.0]);
+            flags
+                .iter()
+                .filter(|&&f| f == NodeFlag::Unconnected)
+                .count()
+        };
+        assert_eq!(unconnected(1e-6), 0);
+        assert_eq!(unconnected(5e-3), 0);
+        assert!(unconnected(0.2) > 0);
     }
 
     #[test]

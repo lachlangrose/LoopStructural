@@ -88,6 +88,9 @@ meaning or the reach of a requirement, so read them first.
   With the first rule, the box border spread into closed loops, and only the
   loops with a radius of about 2 cells were found.
 
+- 2026-12-23 (build, review of wave 4): the upwind pass accepts a small outward
+  component at the box border, and `Σ` on a box face (D8 step 2).
+
 ## Summary
 
 A frame gets a heading (axis and pitch). After the solve of `f0`, the build
@@ -553,6 +556,10 @@ The check uses the grid of the job for all methods, in the local frame.
 2. Follow the direction from the node to the first cell face. If the segment
    crosses `Σ`, the node is a seed. If it leaves the box, the node is an exit.
    Else it depends on the 4 nodes of the face with a weight above 1e-9.
+   A border node whose segment goes out of the box by less than 0.01 of a cell
+   is not an exit: set that component to 0. Solver noise in `t` must not
+   disconnect a border. A node on `Σ` that leaves the box is a seed in one of
+   the two passes, for the two signs of the normal (`Σ` can be a box face).
 3. Process the nodes with a queue (Kahn), each node after all of its nodes. A
    seed has the value 1. An exit and an undefined node have the value 0. Another
    node has the mean of its nodes with the bilinear face weights. A node is

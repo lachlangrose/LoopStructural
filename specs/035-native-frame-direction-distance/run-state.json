@@ -26,7 +26,7 @@
   {
    "wave": 4,
    "base": "53a6a1750f4d0de8f21d8ef4b732b59484984cb1",
-   "commit": null,
+   "commit": "cb20cb09",
    "review": null
   }
  ],
@@ -131,10 +131,10 @@
   ]
  },
  "findings": {
-  "found": 4,
+  "found": 7,
   "rejected": 0,
   "dropped": 0,
-  "fixed": 2,
+  "fixed": 4,
   "open_minor": [
    "T002: the error path of a slip vector in geometry_updates and of fold_axis in fold.settings is features[<name>].settings.<key> (plan D1), not the true place of the key",
    "T002 recipe.rs:1494: the FoldFrame and FoldedFoldFrame arms of check_frame_settings repeat the start_surface check",
