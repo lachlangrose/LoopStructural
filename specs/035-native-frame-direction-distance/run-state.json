@@ -278,7 +278,7 @@
   "found": 30,
   "rejected": 0,
   "dropped": 0,
-  "fixed": 12,
+  "fixed": 14,
   "open_minor": [
    "T002: the error path of a slip vector in geometry_updates and of fold_axis in fold.settings is features[<name>].settings.<key> (plan D1), not the true place of the key",
    "T002 recipe.rs:1494: the FoldFrame and FoldedFoldFrame arms of check_frame_settings repeat the start_surface check",
@@ -301,7 +301,7 @@
    "T026: no test of the frame check on a PLI or P2 mesh, of the job source path, or of the fallback with no node in the box",
    "Not a part of 035: clippy -D warnings fails on Windows in loop_model_cli/tests/cli.rs (Stdio is used only on unix)",
    "T026: the 0.1 % limit of the data warning uses the range of the solved values on the full grid with its buffer, so a wrong datum can give no warning if the buffer range is large",
-   "T028: no direct test of a folded fold frame with a heading, of an entry with an unknown name, of a scalar recipe with a frames key, or of a tetrahedral support",
+   "T028: no direct test of an entry with an unknown name, of a scalar recipe with a frames key, or of a tetrahedral support",
    "Plan decision D9: an engine from before 035 reads a new fields file with no error and uses the distances as old scalar fields, because the version stays 1"
   ]
  }

@@ -3086,6 +3086,52 @@ mod frame_report_tests {
     }
 
     #[test]
+    fn a_folded_fold_frame_loads_with_equal_directions() {
+        let case = Case::SimilarFold;
+        let mut recipe: Value =
+            serde_json::from_str(&case.recipe(&Options::default())).expect("JSON");
+        let rows: Vec<Value> = case
+            .points(60, 7)
+            .iter()
+            .map(|&p| {
+                let n = case.grad_f0(p);
+                json!([p[0], p[1], p[2], case.f0(p), n[0], n[1], n[2]])
+            })
+            .collect();
+        let features = recipe["model"]["features"].as_array_mut();
+        features.expect("features").push(json!({
+            "name": "s0",
+            "kind": "folded_fold_frame",
+            "fold_frame": case.name(),
+            "settings": {"interpolatortype": "FDI", "nelements": 500, "fold_axis": [0, 1, 0],
+                "limb_wl": 7.0, "limb_calculate_wavelength": false},
+            "data_source": {"kind": "inline", "dataframe": {
+                "columns": ["X", "Y", "Z", "val", "vx", "vy", "vz"],
+                "data": rows,
+            }},
+        }));
+        let (model, _) = built(&recipe.to_string());
+        let loaded = saved_and_loaded(&model, "folded_frame");
+        assert_eq!(loaded.stale(), Vec::<String>::new());
+        assert_eq!(loaded.snapshot().frame_directions.len(), 2);
+        let points: Vec<f64> = case.points(50, 3).into_iter().flatten().collect();
+        for k in 1..3 {
+            let of = |m: &Model| {
+                let d = m.evaluate_frame_direction("s0", k, &points);
+                d.expect("directions")
+            };
+            let (a, b) = (of(&model), of(&loaded));
+            assert!(a.iter().any(|v| v[0].is_finite()));
+            for (a, b) in a.iter().flatten().zip(b.iter().flatten()) {
+                assert!(
+                    (a - b).abs() <= 1e-12 || (a.is_nan() && b.is_nan()),
+                    "{a} {b}"
+                );
+            }
+        }
+    }
+
+    #[test]
     fn a_removed_fold_frame_has_no_direction() {
         let (mut model, _) = built(&fold_recipe(None));
         assert_eq!(model.snapshot().frame_directions.len(), 1);

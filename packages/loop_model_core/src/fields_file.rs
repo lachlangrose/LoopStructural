@@ -514,11 +514,11 @@ fn read_regions(
     Ok(regions)
 }
 
-/// `true` if the direction code can use the heading: finite, with an axis of a length that
-/// is not 0.
+/// `true` if the direction code can use the heading: a finite pitch and a unit axis.
+/// `FrameDirection::direction` needs the unit length for its limit on the sine.
 fn heading_is_valid(h: &FrameHeading) -> bool {
     let length: f64 = h.axis.iter().map(|v| v * v).sum();
-    length > 0.0 && length.is_finite() && h.pitch.is_finite()
+    (length.sqrt() - 1.0).abs() < 1e-9 && h.pitch.is_finite()
 }
 
 /// Make the metadata of the frame headings.
@@ -526,7 +526,10 @@ fn frames_info(frames: &BTreeMap<String, FrameHeading>, path: &Path) -> Result<V
     let mut out = serde_json::Map::new();
     for (name, h) in frames {
         if !heading_is_valid(h) {
-            return Err(bad(path, format!("the heading of {name} is not valid")));
+            return Err(bad(
+                path,
+                format!("the heading of {name} is not a unit axis and a finite pitch"),
+            ));
         }
         out.insert(name.clone(), json!({ "axis": h.axis, "pitch": h.pitch }));
     }
@@ -551,7 +554,12 @@ fn read_frames(
                 .zip(info.get("pitch").and_then(Value::as_f64))
                 .map(|(axis, pitch)| FrameHeading { axis, pitch })
                 .filter(heading_is_valid)
-                .ok_or_else(|| bad(path, format!("the heading of {name} is not valid")))?;
+                .ok_or_else(|| {
+                    bad(
+                        path,
+                        format!("the heading of {name} is not a unit axis and a finite pitch"),
+                    )
+                })?;
             Ok((name.clone(), heading))
         })
         .collect()
@@ -630,7 +638,7 @@ pub fn write_solved_fields(
 /// Write a fields file with the region frames of `fields`. It is [`write_solved_fields`] with
 /// the key `regions`, which holds the frames of the `positive` and `negative` region entries
 /// by feature name and entry index. The frames must be finite. A `frames` map that is not
-/// empty gives the key `frames`; its headings must be finite, with an axis that is not 0.
+/// empty gives the key `frames`; each heading must have a finite pitch and a unit axis.
 pub fn write_solved_fields_full(
     path: &Path,
     digest: &str,
@@ -877,6 +885,7 @@ mod tests {
             r#"{"f":{"axis":[0,0],"pitch":0}}"#,
             r#"{"f":{"axis":[0,0,1,0],"pitch":0}}"#,
             r#"{"f":{"axis":[0,0,0],"pitch":0}}"#,
+            r#"{"f":{"axis":[0,0,0.01],"pitch":0}}"#,
             r#"{"f":{"axis":[1e200,0,0],"pitch":0}}"#,
             r#"{"f":{"axis":[null,0,1],"pitch":0}}"#,
             r#"{"f":{"axis":[0,0,1],"pitch":null}}"#,
