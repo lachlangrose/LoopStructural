@@ -720,9 +720,8 @@ fn fold_distances(
     let (heading, warning) = fold_heading(def, name, data)?;
     warnings.extend(warning);
     let bbox = &def.recipe().model.bounding_box;
+    // `origin` and `maximum` of the box are in world axes.
     let centre = std::array::from_fn(|k| 0.5 * (bbox.origin[k] + bbox.maximum[k]));
-    let transform = RigidTransform::from_optional(bbox.local_origin, bbox.local_rotation)?;
-    let centre = transform.map_or(centre, |t| t.to_world(centre));
     let surface = keys.start_surface;
     let distances = std::array::from_fn(|c| {
         (c > 0).then(|| Distance {
@@ -2040,11 +2039,6 @@ mod tests {
         assert_eq!(one.start_normal, Some([1.0, 0.0, 0.0]));
         assert_eq!(two.start_normal, None);
         assert!(one.fit_offset && two.fit_offset);
-        // The box is in local axes. The centre is in world axes.
-        let [one, _] = starts(serde_json::json!({}), |r| {
-            r["model"]["bounding_box"]["local_origin"] = serde_json::json!([100.0, 0.0, 0.0]);
-        });
-        assert_eq!(one.start_point, [105.0, 5.0, 5.0]);
         // The surface of the recipe.
         let surface = serde_json::json!({"start_surface": {"point": [1.0, 2.0, 3.0],
             "normal": [0.0, 1.0, 1.0]}});
@@ -2054,6 +2048,36 @@ mod tests {
         assert_eq!(one.start_normal, Some([0.0, 1.0, 1.0]));
         assert_eq!(two.start_normal, None);
         assert!(!one.fit_offset && !two.fit_offset);
+    }
+
+    #[test]
+    fn the_start_point_of_a_rotated_box_is_the_centre_of_the_world_box() {
+        let rows = [
+            normal_row([0.0, 0.0, 1.0], 0.0),
+            normal_row([2.0, 0.0, 0.0], 1.0),
+        ];
+        let (sin, cos) = 30.0_f64.to_radians().sin_cos();
+        let points = |settings: serde_json::Value| {
+            let def = frame_recipe(&rows, settings, |r| {
+                let bbox = &mut r["model"]["bounding_box"];
+                bbox["local_origin"] = serde_json::json!([100.0, 20.0, 0.0]);
+                bbox["local_rotation"] =
+                    serde_json::json!([[cos, sin, 0.0], [-sin, cos, 0.0], [0.0, 0.0, 1.0]]);
+            });
+            let (ins, _) = frame_instructions(&def, "ff", [0, 1, 2], None).unwrap();
+            [1, 2].map(|c| {
+                ins.jobs[c]
+                    .distance
+                    .as_ref()
+                    .expect("a distance")
+                    .start_point
+            })
+        };
+        // `origin` and `maximum` of the box are in world axes.
+        assert_eq!(points(serde_json::json!({})), [[5.0; 3]; 2]);
+        let surface = serde_json::json!({"start_surface": {"point": [1.0, 2.0, 3.0],
+            "normal": [0.0, 1.0, 1.0]}});
+        assert_eq!(points(surface), [[1.0, 2.0, 3.0]; 2]);
     }
 
     #[test]
