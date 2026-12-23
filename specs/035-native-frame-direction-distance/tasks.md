@@ -38,7 +38,7 @@
 
 ## Phase 1: Setup
 
-- [ ] T001 [Setup] [P] [M] Record the base test results in `verification.md`.
+- [x] T001 [Setup] [P] [M] Record the base test results in `verification.md`.
   - Files: `specs/035-native-frame-direction-distance/verification.md`
   - Needs: none
   - Wave: 1
@@ -133,7 +133,7 @@
     `test_frame_model_rejects_other_text`. Python 3.9 type hints
     (`from __future__ import annotations` is in the file).
 
-- [ ] T006 [Found] [P] [M] Write the analytic frame cases for the tests (plan D10).
+- [x] T006 [Found] [P] [M] Write the analytic frame cases for the tests (plan D10).
   - Files: `packages/loop_model_core/tests/common/frames.rs`
   - Needs: none
   - Wave: 1
