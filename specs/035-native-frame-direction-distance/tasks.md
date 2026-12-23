@@ -491,6 +491,12 @@
     `sign · ∇g` of that coordinate, the true gradient, not the direction. No
     tip: infinity and a zero gradient. The values have no region.
     `Model::evaluate_fault_tip` calls it with `gradient_scale()`.
+    Also (review of wave 8), in `restore.rs`: in the second Heun stage of
+    `integrate_tets`, a NaN `t1` must use the first direction `u`, as
+    `integrate_cells` does, not zero. The old model keeps zero (bit-equal). Add
+    unit tests: a gate (NaN direction) stops the point in the grid path, the
+    tetrahedron path and the Euler loop, and adds no NaN; `smooth_gradient` is
+    exact for a linear field at the border and with anisotropic cells.
 
 ## Phase 6: User story 4 (the start surface)
 
