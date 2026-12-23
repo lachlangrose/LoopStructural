@@ -451,7 +451,9 @@ The grid job and the mesh job in `build.rs` use the same steps:
 2. Restore the start point, the start normal and the axis with one call of
    `restore_on_one_side`. It uses the side of the start point for each later fault
    (0 is the hanging wall) and a tetrahedron of 0.1 of the smallest cell, so a fault
-   through the start point does not turn the vectors (end review). Thus a
+   through the start point does not turn the vectors (end review). The
+   tetrahedron ignores the regions of the later fault, and a later fault with
+   all its cutters restored uses the element steps (third review). Thus a
    cut fault turns its heading in the same way as its slip row today.
 3. Make the `FrameDirection`. If `start_normal` is `None`, use `t2` at the start
    point. If that is NaN, use the mean `t2` at the cell centres. If that is NaN

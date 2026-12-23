@@ -193,6 +193,10 @@
    {
     "model": "sonnet",
     "result": "pass"
+   },
+   {
+    "model": "sonnet",
+    "result": "pass"
    }
   ],
   "T019": [
@@ -281,10 +285,10 @@
   ]
  },
  "findings": {
-  "found": 37,
+  "found": 39,
   "rejected": 0,
   "dropped": 0,
-  "fixed": 17,
+  "fixed": 19,
   "open_minor": [
    "T002: the error path of a slip vector in geometry_updates and of fold_axis in fold.settings is features[<name>].settings.<key> (plan D1), not the true place of the key",
    "T002 recipe.rs:1494: the FoldFrame and FoldedFoldFrame arms of check_frame_settings repeat the start_surface check",
@@ -312,10 +316,9 @@
    "End review 4: a start_surface whose plane crosses the box but whose point is outside it stops the update, because the plane of coordinate 2 goes through the same point; the error names frame__2",
    "End review 5: the list of the keys with no effect and its warning are written two times (instructions/fault.rs, instructions/fold.rs), and cross and unit have new copies",
    "End review: the axis of a fold frame is the mean of the world vectors, restored at the start point; each row restored at its own point is more exact if the later fault rotates the rock",
-   "End review fix: inequality rows of coordinate 1 with another origin and no value rows contradict the start surface with no warning (T1 error -48 to +111 with an origin of 100)"
+   "End review fix: inequality rows of coordinate 1 with another origin and no value rows contradict the start surface with no warning (T1 error -48 to +111 with an origin of 100)",
+   "force_side_of: a profile that jumps along coordinate 1 or 2 still divides the tetrahedron (up to 133 degrees at a few points; not a usual profile).",
+   "A curved splay with its host at the start point: heading 10 to 13 degrees from y, and it changes with the tetrahedron scale. The new model is better than the old one."
   ]
- },
- "blocked": {
-  "T013": "End review, second round: the edge of a region (abut) of a later fault at the start point turns the heading by up to 87 degrees; a later fault with cutters uses the Euler steps and gives up to 26 degrees. The user must decide on a third round."
  }
 }
