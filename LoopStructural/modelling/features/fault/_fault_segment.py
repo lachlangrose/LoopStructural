@@ -993,9 +993,12 @@ class FaultSegment(StructuralFrame):
         """Move points along the slip direction, one step per tetrahedron.
 
         As :meth:`_integrate_cells`, on a P1 TetMesh. The gradient of frame
-        coordinate 1 is constant in each tetrahedron and jumps at each face, so
-        each step ends at the next face of its tetrahedron. The second stage of
-        the Heun step uses the same (constant) direction.
+        coordinate 1 is constant in each tetrahedron and jumps at each face. Where
+        the gradients of two tetrahedra point at each other, a path has no way
+        forward and near points go to different places. So the slip direction is
+        the gradient averaged at the nodes (weighted by volume) and interpolated
+        in each tetrahedron: it is continuous. It is one linear polynomial in each
+        tetrahedron, so each step ends at the next face of its tetrahedron.
 
         Parameters
         ----------
@@ -1021,6 +1024,25 @@ class FaultSegment(StructuralFrame):
         values = [np.asarray(m.interpolator.c) for m in members]
         c = values[1]
         h = np.asarray(support.step_vector, dtype=float)
+        elements = np.asarray(support.elements)
+        # bary_gradients[:, :, k] is the gradient of barycentric coordinate k
+        corners = np.asarray(support.nodes)[elements]
+        edges = corners[:, 1:] - corners[:, :1]
+        volume = np.abs(np.linalg.det(edges))
+        inverse = np.linalg.inv(edges)
+        bary_gradients = np.concatenate([-inverse.sum(axis=2, keepdims=True), inverse], axis=2)
+        weighted = np.einsum("ijk,ik->ij", bary_gradients, c[elements]) * volume[:, None]
+        count = len(support.nodes)
+        node_gradients = np.column_stack(
+            [np.bincount(elements.ravel(), np.repeat(w, 4), count) for w in weighted.T]
+        )
+        node_gradients /= np.bincount(elements.ravel(), np.repeat(volume, 4), count)[:, None]
+
+        def direction(tetra, bary):
+            # the unit slip direction, and the zero vector where there is none
+            g = np.einsum("ik,ikj->ij", bary, node_gradients[elements[tetra]])
+            norm = np.linalg.norm(g, axis=1)[:, None]
+            return np.divide(g, norm, out=np.zeros_like(g), where=norm > 0)
 
         def displacement(p):
             # As _evaluate_frame for members without faults, with one element search
@@ -1035,49 +1057,37 @@ class FaultSegment(StructuralFrame):
 
         p = np.array(points, dtype=float)
         t = np.where(np.isnan(p).any(axis=1), 0.0, 1.0)  # fraction of the slip still to do
-        previous = np.zeros_like(p)  # direction of the last step, in the mesh frame
         for iteration in range(max_steps + 1):
             active = np.nonzero(t > 1e-12)[0]
             if len(active) == 0:
                 break
             d = displacement(p[active])
             local = np.asarray(interpolator._project_points(p[active]))
-            # a point on a face takes the element ahead of it in the direction of motion
-            probe = local + 1e-6 * h * previous[active]
-            vertices, bg, tetra, inside = support.get_element_gradient_for_location(probe)
-            out = ~inside
-            if np.any(out):
-                # a probe past the border of the mesh uses the point itself
-                probe[out] = local[out]
-                vertices[out], bg[out], tetra[out], inside[out] = (
-                    support.get_element_gradient_for_location(local[out])
-                )
+            bary, tetra, inside = support.evaluate_shape(local)
             # a point without displacement or outside the frame stops, as in the Euler steps
             moving = (d != 0) & ~np.isnan(d) & inside
             t[active[~moving]] = 0.0
-            active, d, local, vertices, bg, tetra = (
-                x[moving] for x in (active, d, local, vertices, bg, tetra)
-            )
-            # bg[:, :, k] is the gradient of barycentric coordinate k
-            g = np.einsum("ijk,ik->ij", bg, c[support.elements[tetra]])
-            norm = np.linalg.norm(g, axis=1)
-            t[active[norm == 0]] = 0.0
-            keep = norm > 0
-            active, d, local, vertices, bg, g, norm = (
-                x[keep] for x in (active, d, local, vertices, bg, g, norm)
-            )
-            u = g / norm[:, None]
+            active, d, local, bary, tetra = (x[moving] for x in (active, d, local, bary, tetra))
+            u = direction(tetra, bary)
+            keep = np.any(u != 0, axis=1)
+            t[active[~keep]] = 0.0
+            active, d, local, tetra, u = (x[keep] for x in (active, d, local, tetra, u))
             motion = u * np.sign(d)[:, None]
+            # a point on a face takes the element ahead of it in the direction of motion;
+            # a probe past the border of the mesh uses the element of the point itself
+            _, ahead, inside = support.evaluate_shape(local + 1e-6 * h * motion)
+            tetra = np.where(inside, ahead, tetra)
             # barycentric coordinates of the point in the element, and their rates along the ray
-            bary = np.einsum("ijk,ij->ik", bg, local - vertices[:, 0, :])
+            bg = bary_gradients[tetra]
+            bary = np.einsum("ijk,ij->ik", bg, local - corners[tetra, 0])
             bary[:, 0] += 1.0
             rate = np.einsum("ijk,ij->ik", bg, motion)
             with np.errstate(divide="ignore", invalid="ignore"):
                 s = np.where(rate < 0, -bary / rate, np.inf)
             s[~np.isfinite(s) | (s < 0)] = np.inf
             dt = np.minimum(t[active], s.min(axis=1) / np.abs(d))
-            # a point on a face whose new element points back across it (the faces of a
-            # sliding path) crosses with a short step instead of a step of zero
+            # a point on an edge or a face that the path grazes: a short step instead
+            # of a step of zero
             short = 0.5 * h.min() / np.abs(d)
             dt = np.where(dt > 0, dt, np.minimum(t[active], short))
             if iteration == max_steps:
@@ -1104,16 +1114,14 @@ class FaultSegment(StructuralFrame):
                 )
                 t[active[stop]] = 0.0
                 keep = ~stop
-                active, d, local, u, motion, dt, k1, d1 = (
-                    x[keep] for x in (active, d, local, u, motion, dt, k1, d1)
+                active, d, local, tetra, bary, rate, dt, k1, d1 = (
+                    x[keep] for x in (active, d, local, tetra, bary, rate, dt, k1, d1)
                 )
-            step = 0.5 * dt[:, None] * (k1 + u * d1[:, None])
+            # the second stage uses the polynomial of the same element
+            u1 = direction(tetra, bary + rate * (np.abs(d) * dt)[:, None])
+            step = 0.5 * dt[:, None] * (k1 + u1 * d1[:, None])
             p[active] = np.asarray(interpolator._reproject_points(local + step))
             t[active] -= dt
-            length = np.linalg.norm(step, axis=1)
-            previous[active] = np.where(
-                length[:, None] > 0, step / np.where(length > 0, length, 1.0)[:, None], motion
-            )
         return p
 
     def apply_to_vectors(

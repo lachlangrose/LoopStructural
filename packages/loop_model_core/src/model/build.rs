@@ -9,6 +9,7 @@ use crate::model::fold::FoldSpec;
 use crate::model::mesh_extra::MeshExtra;
 use crate::model::restore_data::restore_data;
 use crate::model::{Feature, ModelSnapshot};
+use crate::timer::Timer;
 use loop_common_core::error::CoreError;
 use loop_common_core::evaluate::VectorEvaluator;
 use loop_common_core::factory::{MethodFactory, SupportSpec};
@@ -21,7 +22,6 @@ use loop_common_core::support_constraint::SupportConstraint;
 use loop_common_core::transform::RigidTransform;
 use std::collections::{BTreeSet, HashMap};
 use std::sync::Arc;
-use std::time::Instant;
 
 /// The name of the method that builds a structured-grid job.
 const GRID_METHOD: &str = "fdi";
@@ -750,7 +750,7 @@ impl ModelSnapshot {
             job: job.name.clone(),
             reason: reason.into(),
         };
-        let start = Instant::now();
+        let start = Timer::start();
         // A feature job needs its shell. A fault member is installed by the caller.
         let feature = match job.target {
             Target::Feature(i) => Some((
@@ -879,11 +879,11 @@ impl ModelSnapshot {
         if let Some((i, shell)) = feature {
             work.features[i] = Some(Arc::new(Feature {
                 name: job.name.clone(),
-                field: SupportField::Tetra(TetraField {
-                    support: mesh.support.clone(),
-                    search: mesh.extra.search.clone(),
-                    values: values.clone(),
-                }),
+                field: SupportField::Tetra(TetraField::new(
+                    mesh.support.clone(),
+                    mesh.extra.search.clone(),
+                    values.clone(),
+                )),
                 order: shell.order.clone(),
                 regions: shell.regions.clone(),
             }));
@@ -895,7 +895,7 @@ impl ModelSnapshot {
             iterations: rep.iterations,
             residual: rep.residual,
             warm_start: warm,
-            seconds: start.elapsed().as_secs_f64(),
+            seconds: start.seconds(),
             warnings,
             excluded,
             data,
@@ -984,11 +984,11 @@ impl ModelSnapshot {
                     &mut gradient_cache,
                 )?;
                 if let Target::FaultMember { fault, coordinate } = job.target {
-                    let field = SupportField::Tetra(TetraField {
-                        support: m.support.clone(),
-                        search: m.extra.search.clone(),
-                        values: report.values.clone(),
-                    });
+                    let field = SupportField::Tetra(TetraField::new(
+                        m.support.clone(),
+                        m.extra.search.clone(),
+                        report.values.clone(),
+                    ));
                     install_member(&mut work, &mut frames, &faults, fault, coordinate, field)
                         .map_err(|e| match e {
                             NativeBuildError::Invalid { reason, .. } => invalid(reason),
@@ -998,7 +998,7 @@ impl ModelSnapshot {
                 reports.push(report);
                 continue;
             }
-            let start = Instant::now();
+            let start = Timer::start();
             let data = restore_data(
                 &work.chain,
                 &job.frame,
@@ -1272,7 +1272,7 @@ impl ModelSnapshot {
                 iterations: rep.iterations,
                 residual: rep.residual,
                 warm_start: warm,
-                seconds: start.elapsed().as_secs_f64(),
+                seconds: start.seconds(),
                 warnings,
                 excluded,
                 data,

@@ -28,7 +28,8 @@ pub enum Stage {
 ///     The position of the solve in the update: 1 for the first solve,
 ///     2 for the next.
 /// seconds : Option<f64>
-///     The build time of the feature. `None` for `Start`.
+///     The build time of the feature. `None` for `Start`. NaN on
+///     `wasm32-unknown-unknown`, which has no clock.
 #[derive(Debug, Clone, PartialEq)]
 pub struct ProgressEvent {
     pub feature: String,

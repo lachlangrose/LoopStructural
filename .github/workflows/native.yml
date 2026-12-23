@@ -188,6 +188,11 @@ jobs:
         run: bash packages/loop_interpolation_core_wasm/scripts/build_wasm.sh
       - name: Check the size
         run: python -I packages/loop_interpolation_core_wasm/scripts/check_wasm_size.py
+      # The engine has no JavaScript binding. Run one update to find a panic at run time.
+      - name: Model update in WebAssembly
+        run: |
+          cargo build --release -p loop-model-core --example wasm_update --target wasm32-unknown-unknown
+          node packages/loop_model_core/examples/wasm_update.mjs target/wasm32-unknown-unknown/release/examples/wasm_update.wasm
       - name: Install the browser test packages
         working-directory: packages/loop_interpolation_core_wasm/tests_web
         run: |

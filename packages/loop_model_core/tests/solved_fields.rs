@@ -134,11 +134,11 @@ fn quadratic(p: [f64; 3]) -> f64 {
 
 /// Check the element, the value and the gradient of a search inside each element.
 fn check_search(support: &Arc<TetraSupport>, search: Search) {
-    let field = TetraField {
-        support: support.clone(),
-        search: Arc::new(search),
-        values: support.nodes().iter().map(|&p| quadratic(p)).collect(),
-    };
+    let field = TetraField::new(
+        support.clone(),
+        Arc::new(search),
+        support.nodes().iter().map(|&p| quadratic(p)).collect(),
+    );
     for e in 0..support.n_elements() {
         let c = support.barycentre(e);
         // A point that is not the barycentre: it shows a wrong order of the edge nodes.
