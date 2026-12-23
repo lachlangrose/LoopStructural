@@ -1172,6 +1172,16 @@ pub struct ScalarSettings {
     pub tpw: Option<f64>,
 }
 
+/// The preconditioner of a grid solve.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Preconditioner {
+    /// The diagonal.
+    Jacobi,
+    /// One V-cycle over coarser grids.
+    Multigrid,
+}
+
 /// The `SolverKwargs` definition of the schema.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -1182,6 +1192,9 @@ pub struct SolverKwargs {
     /// The `maxiter` key.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub maxiter: Option<i64>,
+    /// The `preconditioner` key.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub preconditioner: Option<Preconditioner>,
     /// The `rtol` key.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub rtol: Option<f64>,

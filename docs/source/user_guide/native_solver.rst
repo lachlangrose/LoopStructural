@@ -74,6 +74,14 @@ Multigrid preconditioner
 
     interpolator.solve_system(solver="native", solver_kwargs={"preconditioner": "multigrid"})
 
+The engine class ``loop_model_core.Model`` takes the same key in the settings of a feature:
+
+.. code-block:: python
+
+    builder.add_foliation("strati", interpolatortype="FDI", solver_kwargs={"preconditioner": "multigrid"})
+
+In the browser package, set ``preconditioner: 'multigrid'`` in the ``settings`` object.
+
 * Use it for finite difference grids. The tetrahedral methods reject it.
 * The grid of the interpolator stays matrix-free. The coarser grids store their operators, so a solve needs about 200 more bytes for each node. The memory estimate and ``budget_bytes`` include them.
 * It also works with inequality constraints. It makes the inner solves of ADMM faster, not the number of outer iterations smaller.

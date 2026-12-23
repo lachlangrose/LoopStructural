@@ -22,7 +22,8 @@
 //!
 //! settings keys, all optional:
 //!   precision: 'f64' | 'f32', tol, maxIter, budgetBytes, rho,
-//!   innerMaxIter, innerTol, admmAbsTol, admmRelTol
+//!   innerMaxIter, innerTol, admmAbsTol, admmRelTol,
+//!   preconditioner: 'jacobi' | 'multigrid'
 //!
 //! session.step(maxIters: number) -> StepResult
 //!   { done: boolean, stage: 'setup'|'solve'|'check'|'done', iteration: number,
@@ -51,8 +52,8 @@ use wasm_bindgen::prelude::*;
 
 use loop_interpolation_core::interpolator::{BorderRegularisationWeights, RegularisationWeights};
 use loop_interpolation_core::{
-    BoundKind, CoreError, Field, FieldData, Precision, Problem, Settings, SolveReport,
-    SolveSession, Stage, Step,
+    BoundKind, CoreError, Field, FieldData, Precision, Preconditioner, Problem, Settings,
+    SolveReport, SolveSession, Stage, Step,
 };
 
 // ---------------------------------------------------------------------------
@@ -229,6 +230,8 @@ extern "C" {
     fn admm_abs_tol(this: &SettingsObj) -> Option<f64>;
     #[wasm_bindgen(method, getter, js_name = admmRelTol)]
     fn admm_rel_tol(this: &SettingsObj) -> Option<f64>;
+    #[wasm_bindgen(method, getter)]
+    fn preconditioner(this: &SettingsObj) -> Option<String>;
 
     /// A plain JavaScript object with the regularisation weight keys.
     pub type WeightsObj;
@@ -297,6 +300,16 @@ fn parse_settings(obj: Option<SettingsObj>) -> Result<Settings, JsError> {
     }
     if let Some(v) = o.admm_rel_tol() {
         s.admm_rel_tol = v;
+    }
+    if let Some(p) = o.preconditioner() {
+        s.preconditioner = match p.as_str() {
+            "jacobi" => Preconditioner::Jacobi,
+            "multigrid" => Preconditioner::Multigrid,
+            _ => {
+                let reason = "must be 'jacobi' or 'multigrid'";
+                return Err(arg_err("settings.preconditioner", reason));
+            }
+        };
     }
     Ok(s)
 }
