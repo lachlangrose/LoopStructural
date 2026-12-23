@@ -48,6 +48,9 @@ convergence information and any dropped support locations. `values()` returns
 one solution value per degree of freedom. Subsequent solves can start from the
 previous solution.
 
+For FDI, `set_setting("multigrid_levels", 3)` solves on two coarser grids first and
+uses each field as the start value of the next finer grid. The default is 1.
+
 FDI raises `ValueError` if an evaluation point is outside the grid. PLI and P2
 return `NaN` at points outside the mesh.
 

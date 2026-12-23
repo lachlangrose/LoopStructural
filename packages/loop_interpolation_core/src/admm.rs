@@ -254,8 +254,18 @@ impl<S: Scalar> AdmmState<S> {
         self.phase = Phase::Inner;
     }
 
+    /// The force of each bound on the field: `rho Q^T u` is the sum of these
+    /// forces at the bound points. The values do not depend on the row scaling,
+    /// so a solve of the same bounds on another grid can start from them.
+    pub(crate) fn multipliers(&self) -> Vec<f64> {
+        let per_row = self.u.iter().zip(&self.inv_scale);
+        per_row.map(|(u, inv)| self.rho * u / inv).collect()
+    }
+
     /// Set the start value `x`. Call it before the first `step`.
-    pub(crate) fn restart_from(&mut self, x0: &[f64]) {
+    /// `multipliers` are the values of [`multipliers`](Self::multipliers) of another
+    /// solve. They have no effect if their number is not the number of bound rows.
+    pub(crate) fn restart_from(&mut self, x0: &[f64], multipliers: &[f64]) {
         debug_assert_eq!(self.phase, Phase::Start);
         self.x
             .par_iter_mut()
@@ -263,6 +273,11 @@ impl<S: Scalar> AdmmState<S> {
             .with_min_len(PAR_MIN_LEN)
             .for_each(|(xi, v)| *xi = S::from_f64(*v));
         self.warm = true;
+        if multipliers.len() == self.u.len() {
+            for ((u, f), inv) in self.u.iter_mut().zip(multipliers).zip(&self.inv_scale) {
+                *u = f * inv / self.rho;
+            }
+        }
     }
 
     /// Start the pre-solve: plain CG of `N x = rhs` from the start `x`.
@@ -317,7 +332,7 @@ impl<S: Scalar> AdmmState<S> {
     }
 
     /// End of the pre-solve. Returns true if the plain solution already
-    /// holds all bounds. If not, it makes the ADMM start from this `x`.
+    /// holds all bounds. If not, the ADMM loop starts from this `x`.
     fn end_pre(
         &mut self,
         tracker: &mut MemTracker,
@@ -329,10 +344,20 @@ impl<S: Scalar> AdmmState<S> {
         if self.max_violation <= VIOLATION_LIMIT * self.field_range() {
             return Ok(true);
         }
-        // Warm start: z = clip(Q x), u = 0.
+        self.begin_loop(tracker, interp, &qx)?;
+        Ok(false)
+    }
+
+    /// Start the ADMM loop from `x` and `u`, with `qx = Q x`.
+    fn begin_loop(
+        &mut self,
+        tracker: &mut MemTracker,
+        interp: &FiniteDifferenceInterpolator,
+        qx: &[f64],
+    ) -> Result<(), CoreError> {
+        self.phase = Phase::Begin;
         for (i, q) in qx.iter().enumerate() {
-            self.z[i] = q.max(self.lower[i]).min(self.upper[i]);
-            self.u[i] = 0.0;
+            self.z[i] = (q + self.u[i]).max(self.lower[i]).min(self.upper[i]);
         }
         // Put the inequality part into the Jacobi scaling.
         // An entry that was zero or less was stored as 1; it stays a weak
@@ -346,7 +371,8 @@ impl<S: Scalar> AdmmState<S> {
             d.par_iter_mut()
                 .with_min_len(PAR_MIN_LEN)
                 .for_each(|d| *d = if *d > 0.0 { 1.0 / *d } else { 1.0 });
-            return Ok(false);
+            self.point_stencil = interp.point_bound_stencil(tracker, self.rho);
+            return Ok(());
         }
         // Single precision: `add_inequality_diagonal` needs f64 values.
         // Use one short-lived f64 vector, counted by the tracker.
@@ -363,7 +389,7 @@ impl<S: Scalar> AdmmState<S> {
             .with_min_len(PAR_MIN_LEN)
             .for_each(|(d, t)| *d = S::from_f64(if *t > 0.0 { 1.0 / *t } else { 1.0 }));
         tracker.release((n as u64).saturating_mul(8));
-        Ok(false)
+        Ok(())
     }
 
     /// One inner CG iteration.
@@ -524,7 +550,14 @@ impl<S: Scalar> AdmmState<S> {
             return Ok(AdmmOutcome::Done(c));
         }
         if self.phase == Phase::Start {
-            self.begin_pre(interp, scratch);
+            if self.u.iter().any(|u| *u != 0.0) {
+                // The start has active bounds. The pre-solve ignores bounds, so it
+                // would move `x` away from the solution.
+                let qx = interp.apply_inequality_operator(&self.x);
+                self.begin_loop(tracker, interp, &qx)?;
+            } else {
+                self.begin_pre(interp, scratch);
+            }
         }
         if self.phase == Phase::Pre {
             let mut left = max_iters;
@@ -550,10 +583,6 @@ impl<S: Scalar> AdmmState<S> {
                 self.done = Some(true);
                 return Ok(AdmmOutcome::Done(true));
             }
-            if !self.single {
-                self.point_stencil = interp.point_bound_stencil(tracker, self.rho);
-            }
-            self.phase = Phase::Begin;
             return Ok(AdmmOutcome::Running {
                 check: true,
                 iteration: self.total_iters,

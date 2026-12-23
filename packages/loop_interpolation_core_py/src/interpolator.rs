@@ -448,7 +448,8 @@ impl PyInterpolator {
         Ok(())
     }
 
-    /// Set a method option. Integer settings include max_iter, inner_max_iter and budget_bytes.
+    /// Set a method option. Integer settings include max_iter, inner_max_iter,
+    /// budget_bytes and multigrid_levels.
     fn set_setting(&mut self, name: &str, value: &Bound<'_, PyAny>) -> PyResult<()> {
         let value = if value.is_instance_of::<PyBool>() {
             SettingValue::Bool(value.extract()?)
@@ -456,7 +457,11 @@ impl PyInterpolator {
             SettingValue::Text(value.extract()?)
         } else if matches!(
             name,
-            "max_iter" | "inner_max_iter" | "budget_bytes" | "constant_norm_iterations"
+            "max_iter"
+                | "inner_max_iter"
+                | "budget_bytes"
+                | "constant_norm_iterations"
+                | "multigrid_levels"
         ) {
             SettingValue::Int(value.extract()?)
         } else {

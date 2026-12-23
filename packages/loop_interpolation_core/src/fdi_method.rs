@@ -43,6 +43,42 @@ const SOLVER_NAMES: [&str; 6] = [
     "admm_rel_tol",
 ];
 
+/// Name of the setting for the number of grids of a coarse-to-fine solve. The
+/// support grid counts, so 1 is a plain solve.
+const MULTIGRID_LEVELS: &str = "multigrid_levels";
+
+/// Smallest number of cells on an axis after `coarsen`.
+const MIN_COARSE_CELLS: usize = 4;
+
+/// Return a grid of the same extent with half of the cells on each axis, or
+/// `None` if no axis can lose cells.
+fn coarsen(g: &StructuredGrid3D) -> Option<StructuredGrid3D> {
+    let mut coarse = *g;
+    for a in 0..3 {
+        let cells = g.nsteps[a].saturating_sub(1);
+        let half = cells.div_ceil(2);
+        if half >= MIN_COARSE_CELLS {
+            coarse.nsteps[a] = half + 1;
+            coarse.step_vector[a] = g.step_vector[a] * cells as f64 / half as f64;
+        }
+    }
+    (coarse.nsteps != g.nsteps).then_some(coarse)
+}
+
+/// Return the values of `field` at the nodes of `fine`, a grid of the same extent.
+fn prolong(mut field: Field, fine: &StructuredGrid3D) -> Vec<f64> {
+    // With the origin at zero, a large origin cannot round a border node out of the grid.
+    field.grid.origin = [0.0; 3];
+    (0..fine.n_nodes())
+        .map(|flat| {
+            let (i, j, k) = fine.node_ijk(flat);
+            field.value(std::array::from_fn(|a| {
+                [i, j, k][a] as f64 * fine.step_vector[a]
+            }))
+        })
+        .collect()
+}
+
 /// Return the snake case name of an observation kind.
 fn observation_kind_name(kind: ObservationKind) -> &'static str {
     match kind {
@@ -86,6 +122,8 @@ pub struct FdiMethod {
     regularisation: Option<RegularisationWeights>,
     /// Weights of the border regulariser. `None`: the default of the problem.
     border: Option<BorderRegularisationWeights>,
+    /// Number of grids of a coarse-to-fine solve. 1: only the support grid.
+    multigrid_levels: usize,
     /// Start vector. `None`: start from the last solution, or from zero.
     start: Option<Vec<f64>>,
     /// The solved field. `None` before the first solve.
@@ -137,6 +175,7 @@ impl FdiMethod {
                 SOLVER_NAMES[3],
                 SOLVER_NAMES[4],
                 SOLVER_NAMES[5],
+                MULTIGRID_LEVELS,
             ],
         };
         Ok(Self {
@@ -149,6 +188,7 @@ impl FdiMethod {
             ridge_factor: None,
             regularisation: None,
             border: None,
+            multigrid_levels: 1,
             start: None,
             field: None,
             values: Vec::new(),
@@ -163,9 +203,8 @@ impl FdiMethod {
         }
     }
 
-    /// Return the local and the world coordinates of all nodes, x index fastest.
-    fn node_points(&self) -> (Vec<f64>, Vec<f64>) {
-        let g = &self.grid;
+    /// Return the local and the world coordinates of all nodes of `g`, x index fastest.
+    fn node_points(&self, g: &StructuredGrid3D) -> (Vec<f64>, Vec<f64>) {
         let n = g.n_nodes();
         let mut local = Vec::with_capacity(3 * n);
         let mut world = Vec::with_capacity(3 * n);
@@ -180,9 +219,8 @@ impl FdiMethod {
         (local, world)
     }
 
-    /// Return the local and the world coordinates of all cell centres, x index fastest.
-    fn cell_centre_points(&self) -> (Vec<f64>, Vec<f64>) {
-        let g = &self.grid;
+    /// Return the local and the world coordinates of all cell centres of `g`, x index fastest.
+    fn cell_centre_points(&self, g: &StructuredGrid3D) -> (Vec<f64>, Vec<f64>) {
         let n: [usize; 3] = std::array::from_fn(|a| g.nsteps[a].saturating_sub(1));
         let mut local = Vec::with_capacity(3 * n[0] * n[1] * n[2]);
         let mut world = Vec::with_capacity(3 * n[0] * n[1] * n[2]);
@@ -201,18 +239,19 @@ impl FdiMethod {
         (local, world)
     }
 
-    /// Add the rows of one support constraint at the nodes, or at the cell
+    /// Add the rows of one support constraint at the nodes of `g`, or at the cell
     /// centres for `GradientNorm`.
     /// Return the name of the constraint kind and the count of dropped points.
     fn add_support_rows(
         &self,
         p: &mut Problem,
+        g: &StructuredGrid3D,
         c: &SupportConstraint,
     ) -> Result<(&'static str, usize), CoreError> {
         let (local, world) = if matches!(c, SupportConstraint::GradientNorm { .. }) {
-            self.cell_centre_points()
+            self.cell_centre_points(g)
         } else {
-            self.node_points()
+            self.node_points(g)
         };
         match c {
             SupportConstraint::FixedValues {
@@ -334,6 +373,112 @@ impl FdiMethod {
         }
     }
 
+    /// Make the problem with all observations and support constraints on the grid `g`.
+    /// Also return the counts of the dropped locations.
+    fn problem_on(&self, g: &StructuredGrid3D) -> Result<(Problem, Vec<DroppedCount>), CoreError> {
+        let mut p = Problem::new(g.origin, g.nsteps, g.step_vector)?;
+        if let Some(r) = self.ridge_factor {
+            p.set_ridge_factor(r)?;
+        }
+        if let Some(w) = self.regularisation {
+            p.set_regularisation(w);
+        }
+        if let Some(w) = self.border {
+            p.set_border_regularisation(w);
+        }
+        for o in &self.observations {
+            match o {
+                Observation::Value {
+                    points,
+                    values,
+                    weights,
+                } => p.add_value(points, values, weights)?,
+                Observation::Gradient {
+                    points,
+                    vectors,
+                    weights,
+                } => p.add_gradient(points, vectors, weights)?,
+                Observation::Normal {
+                    points,
+                    vectors,
+                    weights,
+                } => p.add_normal(points, vectors, weights)?,
+                Observation::Tangent {
+                    points,
+                    vectors,
+                    weights,
+                    ..
+                } => p.add_tangent(points, vectors, weights)?,
+                Observation::Interface {
+                    points,
+                    ids,
+                    weight,
+                } => p.add_interface(points, ids, *weight)?,
+                Observation::ValueBound {
+                    points,
+                    lower,
+                    upper,
+                    weights,
+                } => p.add_value_bound(points, lower, upper, weights)?,
+                Observation::PairBound {
+                    points_a,
+                    points_b,
+                    lower,
+                    upper,
+                    weights,
+                } => p.add_pair_bound(points_a, points_b, lower, upper, weights)?,
+            }
+        }
+        let mut dropped: Vec<DroppedCount> = Vec::new();
+        for c in &self.support_constraints {
+            let (name, count) = self.add_support_rows(&mut p, g, c)?;
+            if let Some(d) = drop_report(name, count) {
+                match dropped.iter_mut().find(|x| x.constraint == d.constraint) {
+                    Some(x) => x.count += d.count,
+                    None => dropped.push(d),
+                }
+            }
+        }
+        Ok((p, dropped))
+    }
+
+    /// Solve on the coarser grids, the coarsest first. Each field, with the
+    /// multipliers of the bounds, is the start of the next finer grid. Return the
+    /// start for the support grid, or `None` if there is none.
+    ///
+    /// A coarse field is only a start value. So an error there (for example, bounds
+    /// that a coarse grid cannot satisfy) gives a warning and does not stop the solve.
+    fn coarse_start(&self, warnings: &mut Vec<String>) -> Option<(Vec<f64>, Vec<f64>)> {
+        let mut grids = vec![self.grid];
+        while grids.len() < self.multigrid_levels {
+            let Some(g) = coarsen(&grids[grids.len() - 1]) else {
+                break;
+            };
+            grids.push(g);
+        }
+        let mut start: Option<(Vec<f64>, Vec<f64>)> = None;
+        for pair in grids.windows(2).rev() {
+            let (fine, coarse) = (&pair[0], &pair[1]);
+            let solved = self.problem_on(coarse).and_then(|(mut p, _)| {
+                if let Some((x0, multipliers)) = start.take() {
+                    p.set_start(&x0)?;
+                    p.multipliers = multipliers;
+                }
+                p.solve_with_multipliers(self.settings.clone())
+            });
+            start = match solved {
+                Ok((field, _, multipliers)) => Some((prolong(field, fine), multipliers)),
+                Err(e) => {
+                    let n = coarse.nsteps;
+                    warnings.push(format!("multigrid: the solve on {n:?} nodes failed: {e}"));
+                    None
+                }
+            }
+            .filter(|(x, m)| x.iter().chain(m).all(|v| v.is_finite()));
+        }
+        start
+    }
+
     /// Return the solved field, or an error before the first solve.
     fn field(&self) -> Result<&Field, CoreError> {
         self.field.as_ref().ok_or_else(|| CoreError::InvalidInput {
@@ -392,6 +537,9 @@ impl Interpolator for FdiMethod {
             }
             (setting::MAX_ITER, SettingValue::Int(v)) if v >= 0 => {
                 self.settings.max_iter = v as usize;
+            }
+            (MULTIGRID_LEVELS, SettingValue::Int(v)) if v >= 1 => {
+                self.multigrid_levels = v as usize;
             }
             (setting::PRECISION, SettingValue::Text(t)) => {
                 self.settings.precision = match t.as_str() {
@@ -452,6 +600,7 @@ impl Interpolator for FdiMethod {
                         | setting::PRECISION
                         | setting::RIDGE_FACTOR
                         | setting::REGULARISATION
+                        | MULTIGRID_LEVELS
                 ) || SOLVER_NAMES.contains(&n)
                     || REGULARISATION_NAMES.contains(&n)
                     || BORDER_NAMES.contains(&n) =>
@@ -475,78 +624,22 @@ impl Interpolator for FdiMethod {
     }
 
     fn solve(&mut self) -> Result<SolveReport, CoreError> {
-        let g = &self.grid;
-        let mut p = Problem::new(g.origin, g.nsteps, g.step_vector)?;
-        if let Some(r) = self.ridge_factor {
-            p.set_ridge_factor(r)?;
-        }
-        if let Some(w) = self.regularisation {
-            p.set_regularisation(w);
-        }
-        if let Some(w) = self.border {
-            p.set_border_regularisation(w);
-        }
-        for o in &self.observations {
-            match o {
-                Observation::Value {
-                    points,
-                    values,
-                    weights,
-                } => p.add_value(points, values, weights)?,
-                Observation::Gradient {
-                    points,
-                    vectors,
-                    weights,
-                } => p.add_gradient(points, vectors, weights)?,
-                Observation::Normal {
-                    points,
-                    vectors,
-                    weights,
-                } => p.add_normal(points, vectors, weights)?,
-                Observation::Tangent {
-                    points,
-                    vectors,
-                    weights,
-                    ..
-                } => p.add_tangent(points, vectors, weights)?,
-                Observation::Interface {
-                    points,
-                    ids,
-                    weight,
-                } => p.add_interface(points, ids, *weight)?,
-                Observation::ValueBound {
-                    points,
-                    lower,
-                    upper,
-                    weights,
-                } => p.add_value_bound(points, lower, upper, weights)?,
-                Observation::PairBound {
-                    points_a,
-                    points_b,
-                    lower,
-                    upper,
-                    weights,
-                } => p.add_pair_bound(points_a, points_b, lower, upper, weights)?,
-            }
-        }
-        let mut dropped: Vec<DroppedCount> = Vec::new();
-        for c in &self.support_constraints {
-            let (name, count) = self.add_support_rows(&mut p, c)?;
-            if let Some(d) = drop_report(name, count) {
-                match dropped.iter_mut().find(|x| x.constraint == d.constraint) {
-                    Some(x) => x.count += d.count,
-                    None => dropped.push(d),
-                }
-            }
-        }
+        let (mut p, dropped) = self.problem_on(&self.grid)?;
+        let mut warnings = Vec::new();
         // A second solve starts from the last solution unless the caller sets a start.
         match (&self.start, self.values.is_empty()) {
             (Some(x0), _) => p.set_start(x0)?,
             (None, false) => p.set_start(&self.values)?,
-            (None, true) => {}
+            (None, true) => {
+                if let Some((x0, multipliers)) = self.coarse_start(&mut warnings) {
+                    p.set_start(&x0)?;
+                    p.multipliers = multipliers;
+                }
+            }
         }
         let (field, mut report) = p.solve(self.settings.clone())?;
         report.dropped.extend(dropped);
+        report.warnings.extend(warnings);
         self.values = field.values_f64();
         self.field = Some(field);
         self.start = None;

@@ -50,6 +50,8 @@ The native solver accepts these keyword arguments in ``solver_kwargs``:
       - Absolute tolerance of the ADMM outer loop. The default is 1e-4.
     * - admm_rel_tol
       - Relative tolerance of the ADMM outer loop. The default is 1e-3.
+    * - multigrid_levels
+      - Number of grids of a coarse-to-fine solve. The grid of the interpolator counts. The default is 1, a plain solve. See :ref:`native_solver_multigrid`.
     * - ridge_factor
       - Ridge factor. The solver adds ``ridge_factor**2`` to the diagonal of the normal equations. 0 removes the ridge term. The default is the ``ridge_factor`` of the interpolator (1e-8).
     * - add_ridge_regularisation
@@ -63,6 +65,27 @@ The value of ``tol`` in ``solver_kwargs`` replaces the ``tol`` argument of the s
 A start value needs 8 more bytes for each node until the solve starts. The memory estimate includes these bytes.
 Use ``warm_start`` when you solve again after a small change, for example a new weight. The solve then needs fewer iterations.
 Any other keyword is rejected with a ``NotImplementedError``. The message lists the accepted keywords.
+
+.. _native_solver_multigrid:
+
+Coarse-to-fine solve
+--------------------
+With ``multigrid_levels`` of 2 or more, the solver first solves the problem on coarser grids of the same extent.
+Each coarser grid has half of the cells on each axis, and at least 4 cells. The coarsest grid is solved first.
+Each field is the start value for the next finer grid. The last solve is on the grid of the interpolator, with the same system and the same ``tol`` as a plain solve.
+
+.. code-block:: python
+
+    interpolator.solve_system(solver="native", solver_kwargs={"multigrid_levels": 3})
+
+* Use 3 levels. The step from 1 to 2 levels gives most of the gain. The script ``benchmarks/multigrid/run.py`` measures it.
+* The option is for finite difference grids only. The tetrahedral methods reject it.
+* The coarse solves do not run when the solve has a start value (``x0`` or ``warm_start``).
+* For a problem with bounds, the multipliers of the bounds also go to the next grid. The gain is smaller when ``admm_abs_tol`` and ``admm_rel_tol`` are small.
+* The number of iterations in the report is for the last grid only.
+* Where the data does not fix the field, the start value has an effect on the result. Then the field can be different from the field of a plain solve.
+* ``tol`` limits the residual, not the error of the field. Where the data is far away (for example, data on the map surface only), a coarse-to-fine solve can stop with a larger smooth error than a plain solve with the same ``tol``. In the benchmark this error was up to 0.9 percent of the field range for ``tol=1e-6`` and 0.04 percent for ``tol=1e-8``. Use a smaller ``tol`` if this is too much.
+* If a coarse solve fails, the solver writes a warning and continues.
 
 Unsupported settings
 --------------------

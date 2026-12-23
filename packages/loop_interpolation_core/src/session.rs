@@ -42,12 +42,14 @@ struct State<S: Scalar> {
 
 impl<S: Scalar> State<S> {
     /// Allocate the solver vectors and the scratch buffer from `tracker`.
-    /// With `x0` the solver starts from `x0`, not from zero.
+    /// With `x0` the solver starts from `x0`, not from zero. `multipliers` are the
+    /// start of the bound rows of ADMM (see `AdmmState::restart_from`).
     fn new(
         interp: &FiniteDifferenceInterpolator,
         tracker: &mut MemTracker,
         s: &Settings,
         x0: Option<&[f64]>,
+        multipliers: &[f64],
     ) -> Result<Self, CoreError> {
         // The `f32` scratch has no border part if the problem needs none.
         // The `f64` scratch is not changed.
@@ -77,7 +79,7 @@ impl<S: Scalar> State<S> {
                     };
                     cg.restart_from(x0, &mut op);
                 }
-                Solver::Admm(admm) => admm.restart_from(x0),
+                Solver::Admm(admm) => admm.restart_from(x0, multipliers),
             }
         }
         Ok(Self { solver, scratch })
@@ -116,6 +118,14 @@ impl<S: Scalar> State<S> {
         match &self.solver {
             Solver::Cg(cg) => cg.limit(),
             Solver::Admm(_) => tol,
+        }
+    }
+
+    /// Multipliers of the bound rows. Empty for plain CG.
+    fn multipliers(&self) -> Vec<f64> {
+        match &self.solver {
+            Solver::Cg(_) => Vec::new(),
+            Solver::Admm(a) => a.multipliers(),
         }
     }
 
@@ -237,10 +247,11 @@ impl SolveSession {
         // The solver copies the start value. Then it is freed.
         let x0 = problem.start.take();
         let x0 = x0.as_deref();
+        let u0 = std::mem::take(&mut problem.multipliers);
         let interp = problem.interpolator();
         let inner = match s.precision {
-            Precision::F64 => Inner::F64(State::new(interp, &mut tracker, s, x0)?),
-            Precision::F32 => Inner::F32(State::new(interp, &mut tracker, s, x0)?),
+            Precision::F64 => Inner::F64(State::new(interp, &mut tracker, s, x0, &u0)?),
+            Precision::F32 => Inner::F32(State::new(interp, &mut tracker, s, x0, &u0)?),
         };
         let limit = match &inner {
             Inner::F64(st) => st.limit(s.tol),
@@ -416,6 +427,14 @@ impl SolveSession {
         };
         let field = Field::new(self.problem.interpolator().grid, data);
         Ok((field, self.report(self.done == Some(true))))
+    }
+
+    /// Multipliers of the bound rows. Empty for a problem with no bounds.
+    pub(crate) fn multipliers(&self) -> Vec<f64> {
+        match &self.inner {
+            Inner::F64(st) => st.multipliers(),
+            Inner::F32(st) => st.multipliers(),
+        }
     }
 
     /// Move the field out.

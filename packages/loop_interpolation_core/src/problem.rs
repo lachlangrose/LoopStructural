@@ -125,6 +125,9 @@ pub struct Problem {
     /// Start value of the solve (one value for each node). `None`: zero.
     /// The session takes it when it starts.
     pub(crate) start: Option<Vec<f64>>,
+    /// Start values of the multipliers of the bounds, from `solve_with_multipliers`
+    /// of the same bounds on another grid. Empty: none.
+    pub(crate) multipliers: Vec<f64>,
 }
 
 impl fmt::Debug for Problem {
@@ -223,6 +226,7 @@ impl Problem {
             value_rows: 0,
             uses_directional: false,
             start: None,
+            multipliers: Vec::new(),
         })
     }
 
@@ -593,10 +597,21 @@ impl Problem {
 
     /// Solve in one call: a loop over `step`.
     pub fn solve(self, s: Settings) -> Result<(Field, SolveReport), CoreError> {
+        let (field, report, _) = self.solve_with_multipliers(s)?;
+        Ok((field, report))
+    }
+
+    /// Solve, and also return the multipliers of the bounds.
+    pub(crate) fn solve_with_multipliers(
+        self,
+        s: Settings,
+    ) -> Result<(Field, SolveReport, Vec<f64>), CoreError> {
         let mut session = self.start(s)?;
         // One step is large, so the loop has few turns. The CG state stops
         // at `max_iter` by itself.
         while let Step::Running(_) = session.step(1 << 20)? {}
-        session.finish()
+        let multipliers = session.multipliers();
+        let (field, report) = session.finish()?;
+        Ok((field, report, multipliers))
     }
 }
