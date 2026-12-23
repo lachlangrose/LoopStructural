@@ -1,19 +1,15 @@
-"""Compare the coarse-to-fine FDI solve with a plain solve, on fields with a known formula.
+"""Compare the preconditioners of the native FDI solver on fields with a known formula.
 
-Each case samples a formula at data points and solves the grid with 1 (plain) to
-``--levels`` grids. The table gives, for each solve:
+The table gives, for each solve:
 
-* ``iters``: iterations on the finest grid.
-* ``work``: iterations x nodes, added over all grids, divided by the value of the
-  plain solve. It does not depend on the load of the computer.
-* ``time``: shortest wall time of the whole solve, with the coarse grids.
+* ``iters``: iterations of conjugate gradient (all inner iterations for the cases with bounds).
+* ``time``: shortest wall time of the solve, with the setup of the preconditioner.
 * ``rmse``: difference from the formula at the nodes, divided by the range of
   the formula. This is the error of the model.
-* ``solver``: largest difference from a plain solve with a very small tolerance,
+* ``solver``: largest difference from a solve with a very small tolerance,
   divided by the range. This is the part of the error that the solver makes.
 
-Run: ``python -m benchmarks.multigrid.run [--nodes 33 65] [--tol 1e-6 1e-8] [--levels 5]``.
-The number of nodes must be 1 more than a multiple of 2 ** (levels - 1).
+Run: ``python -m benchmarks.multigrid.run [--nodes 33 65] [--tol 1e-6 1e-8]``.
 """
 
 # ruff: noqa: ANN001, ANN201, ANN202, D103, D401  (a measurement script)
@@ -26,9 +22,9 @@ from time import perf_counter
 import numpy as np
 from loop_interpolation_core import Interpolator
 
-REFERENCE_TOL = 1e-10
+REFERENCE_TOL = 1e-12
 REFERENCE_ADMM_TOL = 1e-6
-MIN_COARSE_CELLS = 4  # As in fdi_method.rs.
+PRECONDITIONERS = ("jacobi", "multigrid")
 
 
 def plane(p):
@@ -101,6 +97,19 @@ def _pairs(m, field, rng):
     )
 
 
+def _interface(m, field, rng):
+    """Few values, and 200 points on 4 horizons with no value (interface constraints)."""
+    p = rng.uniform(0, 1, (8, 3))
+    m.add_observation("value", points=p, values=field(p)[0], weights=np.ones(len(p)))
+    p = rng.uniform(0, 1, (20000, 3))
+    f = field(p)[0]
+    levels = np.quantile(f, [0.2, 0.4, 0.6, 0.8])
+    near = np.abs(f[:, None] - levels).argsort(axis=0)[:50]
+    m.add_observation(
+        "interface", points=p[near.T.ravel()], ids=np.repeat(np.arange(4.0), 50), weight=1.0
+    )
+
+
 CASES = {
     "plane, sparse": (plane, _sparse),
     "fold, dense": (fold, _dense),
@@ -108,17 +117,18 @@ CASES = {
     "dome, surface": (dome, _surface),
     "dome, bounds": (dome, _bounds),
     "fold, pairs": (fold, _pairs),
+    "fold, interface": (fold, _interface),
 }
 
 
-def solve(case, nodes, tol, levels, admm_tol=None):
+def solve(case, nodes, tol, preconditioner, admm_tol=None):
     """Solve one case. Return the node values, the report and the time in seconds."""
     field, data = CASES[case]
     m = Interpolator.from_grid([0.0] * 3, [nodes] * 3, [1 / (nodes - 1)] * 3)
     data(m, field, np.random.default_rng(0))
     m.set_setting("tol", tol)
     m.set_setting("max_iter", 10 * nodes**3)
-    m.set_setting("multigrid_levels", levels)
+    m.set_setting("preconditioner", preconditioner)
     if admm_tol:
         m.set_setting("admm_abs_tol", admm_tol)
         m.set_setting("admm_rel_tol", admm_tol)
@@ -127,26 +137,16 @@ def solve(case, nodes, tol, levels, admm_tol=None):
     return m.values(), report, perf_counter() - start
 
 
-def work(case, nodes, tol, levels, iterations):
-    """Return iterations x nodes over all grids. A coarse grid is a solve with fewer levels."""
-    total = iterations * nodes**3
-    while levels > 1 and (nodes - 1) // 2 >= MIN_COARSE_CELLS:
-        nodes, levels = (nodes - 1) // 2 + 1, levels - 1
-        total += solve(case, nodes, tol, levels)[1]["iterations"] * nodes**3
-    return total
-
-
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--nodes", type=int, nargs="+", default=[33])
     parser.add_argument("--tol", type=float, nargs="+", default=[1e-6, 1e-8])
-    parser.add_argument("--levels", type=int, default=5)
     parser.add_argument("--repeat", type=int, default=3)
     parser.add_argument("--cases", nargs="+", default=list(CASES), choices=list(CASES))
     args = parser.parse_args(argv)
 
     print(
-        f"{'case':<14}{'nodes':>6}{'tol':>7}{'levels':>7}{'iters':>7}{'work':>6}"
+        f"{'case':<16}{'nodes':>6}{'tol':>7}{'preconditioner':>16}{'iters':>7}"
         f"{'time s':>9}{'rmse':>10}{'solver':>9}"
     )
     for case in args.cases:
@@ -155,19 +155,16 @@ def main(argv=None):
             z, y, x = np.meshgrid(axis, axis, axis, indexing="ij")
             truth = CASES[case][0](np.column_stack([x.ravel(), y.ravel(), z.ravel()]))[0]
             span = np.ptp(truth)
-            reference = solve(case, nodes, REFERENCE_TOL, 1, REFERENCE_ADMM_TOL)[0]
+            reference = solve(case, nodes, REFERENCE_TOL, "multigrid", REFERENCE_ADMM_TOL)[0]
             for tol in args.tol:
-                plain = None
-                for levels in range(1, args.levels + 1):
-                    runs = [solve(case, nodes, tol, levels) for _ in range(args.repeat)]
+                for name in PRECONDITIONERS:
+                    runs = [solve(case, nodes, tol, name) for _ in range(args.repeat)]
                     values, report, _ = runs[0]
-                    cost = work(case, nodes, tol, levels, report["iterations"])
-                    plain = plain or cost
                     rmse = np.sqrt(np.mean((values - truth) ** 2)) / span
                     solver = np.abs(values - reference).max() / span
                     print(
-                        f"{case:<14}{nodes:>6}{tol:>7.0e}{levels:>7}{report['iterations']:>7}"
-                        f"{cost / plain:>6.2f}{min(r[2] for r in runs):>9.3f}{rmse:>10.2e}"
+                        f"{case:<16}{nodes:>6}{tol:>7.0e}{name:>16}{report['iterations']:>7}"
+                        f"{min(r[2] for r in runs):>9.3f}{rmse:>10.2e}"
                         f"{solver:>9.0e}{'' if report['converged'] else '  NOT CONVERGED'}",
                         flush=True,
                     )

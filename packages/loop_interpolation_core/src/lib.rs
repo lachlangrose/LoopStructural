@@ -22,6 +22,7 @@ pub mod settings;
 pub mod sparse;
 mod sparse_admm;
 pub mod stencil;
+mod vcycle;
 
 /// Rayon chunk-splitting floor shared by every parallel pass in the CG hot
 /// loop (`cg.rs`, `interpolator.rs`, `stencil.rs`). Rayon's default
@@ -63,5 +64,5 @@ pub use mesh_method::{MeshMethod, P2Method, PliMethod, SampleRule};
 pub use problem::Problem;
 pub use report::{MemoryEstimate, Progress, SolveReport, Stage, Step};
 pub use session::SolveSession;
-pub use settings::{Precision, Settings};
+pub use settings::{Precision, Preconditioner, Settings};
 pub use sparse::SparseProblem;

@@ -9,7 +9,8 @@ use crate::memory::MemTracker;
 use crate::problem::Problem;
 use crate::report::{Progress, SolveReport, Stage, Step};
 use crate::scalar::Scalar;
-use crate::settings::{Precision, Settings};
+use crate::settings::{Precision, Preconditioner, Settings};
+use crate::vcycle::VCycle;
 
 /// The solver of a session: plain CG, or ADMM if the problem has bounds.
 #[derive(Debug)]
@@ -42,14 +43,12 @@ struct State<S: Scalar> {
 
 impl<S: Scalar> State<S> {
     /// Allocate the solver vectors and the scratch buffer from `tracker`.
-    /// With `x0` the solver starts from `x0`, not from zero. `multipliers` are the
-    /// start of the bound rows of ADMM (see `AdmmState::restart_from`).
+    /// With `x0` the solver starts from `x0`, not from zero.
     fn new(
         interp: &FiniteDifferenceInterpolator,
         tracker: &mut MemTracker,
         s: &Settings,
         x0: Option<&[f64]>,
-        multipliers: &[f64],
     ) -> Result<Self, CoreError> {
         // The `f32` scratch has no border part if the problem needs none.
         // The `f64` scratch is not changed.
@@ -71,6 +70,14 @@ impl<S: Scalar> State<S> {
         };
         let mut scratch: Vec<S> = tracker.try_zeroed(scratch_len)?;
         let mut solver = solver;
+        if let (Solver::Cg(cg), Preconditioner::Multigrid) = (&mut solver, s.preconditioner)
+            && let Some(multigrid) = VCycle::new(interp, 0.0, tracker)?
+        {
+            let mut op = |v: &[S], out: &mut [S]| {
+                interp.apply_normal_operator_into(v, &mut scratch, out);
+            };
+            cg.set_multigrid(multigrid, &mut op);
+        }
         if let Some(x0) = x0 {
             match &mut solver {
                 Solver::Cg(cg) => {
@@ -79,7 +86,7 @@ impl<S: Scalar> State<S> {
                     };
                     cg.restart_from(x0, &mut op);
                 }
-                Solver::Admm(admm) => admm.restart_from(x0, multipliers),
+                Solver::Admm(admm) => admm.restart_from(x0),
             }
         }
         Ok(Self { solver, scratch })
@@ -118,14 +125,6 @@ impl<S: Scalar> State<S> {
         match &self.solver {
             Solver::Cg(cg) => cg.limit(),
             Solver::Admm(_) => tol,
-        }
-    }
-
-    /// Multipliers of the bound rows. Empty for plain CG.
-    fn multipliers(&self) -> Vec<f64> {
-        match &self.solver {
-            Solver::Cg(_) => Vec::new(),
-            Solver::Admm(a) => a.multipliers(),
         }
     }
 
@@ -247,11 +246,10 @@ impl SolveSession {
         // The solver copies the start value. Then it is freed.
         let x0 = problem.start.take();
         let x0 = x0.as_deref();
-        let u0 = std::mem::take(&mut problem.multipliers);
         let interp = problem.interpolator();
         let inner = match s.precision {
-            Precision::F64 => Inner::F64(State::new(interp, &mut tracker, s, x0, &u0)?),
-            Precision::F32 => Inner::F32(State::new(interp, &mut tracker, s, x0, &u0)?),
+            Precision::F64 => Inner::F64(State::new(interp, &mut tracker, s, x0)?),
+            Precision::F32 => Inner::F32(State::new(interp, &mut tracker, s, x0)?),
         };
         let limit = match &inner {
             Inner::F64(st) => st.limit(s.tol),
@@ -427,14 +425,6 @@ impl SolveSession {
         };
         let field = Field::new(self.problem.interpolator().grid, data);
         Ok((field, self.report(self.done == Some(true))))
-    }
-
-    /// Multipliers of the bound rows. Empty for a problem with no bounds.
-    pub(crate) fn multipliers(&self) -> Vec<f64> {
-        match &self.inner {
-            Inner::F64(st) => st.multipliers(),
-            Inner::F32(st) => st.multipliers(),
-        }
     }
 
     /// Move the field out.

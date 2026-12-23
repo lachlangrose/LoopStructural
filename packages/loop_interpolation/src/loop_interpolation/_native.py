@@ -89,7 +89,7 @@ _SOLVER_KEYS = {
     "inner_tol": "inner_tol",
     "admm_abs_tol": "admm_abs_tol",
     "admm_rel_tol": "admm_rel_tol",
-    "multigrid_levels": "multigrid_levels",
+    "preconditioner": "preconditioner",
 }
 
 # Inequality pairs: default cap of rows for each pair, seed of the sampling,
@@ -830,13 +830,8 @@ def _configure_fdi(problem, interpolator, setup_kwargs, solver_kwargs, tol):
         problem.set_setting(f"border_{key}", value)
     for term in inputs["directional"]:
 
-        # The vectors are at the nodes. A coarse grid of a multigrid solve asks at
-        # other points: use the nearest node.
-        def directions(points, vectors=term["vectors"]):
-            support = interpolator.support
-            ijk = np.rint((points - support.origin) / support.step_vector).astype(int)
-            nodes = np.ravel_multi_index(ijk.T, support.nsteps, mode="clip", order="F")
-            return vectors.reshape(-1, 3)[nodes]
+        def directions(_points, vectors=term["vectors"]):
+            return vectors
 
         problem.add_support_constraint(
             "directional_regularisation", weight=term["weight"], directions=directions
@@ -857,9 +852,8 @@ def solve(interpolator, tol, solver_kwargs, x0=None, ridge_factor=None) -> bool:
         Relative residual tolerance. ``None`` keeps the default of the core.
     solver_kwargs : dict or None
         Keys: tol, maxiter, precision, budget_bytes, rho, inner_max_iter,
-        inner_tol, admm_abs_tol, admm_rel_tol, multigrid_levels.
-        ``solve_system`` takes out the
-        keys ridge_factor, add_ridge_regularisation, warm_start and x0 and
+        inner_tol, admm_abs_tol, admm_rel_tol, preconditioner.
+        ``solve_system`` takes out the keys ridge_factor, add_ridge_regularisation, warm_start and x0 and
         gives them as ``x0`` and ``ridge_factor``.
     x0 : np.ndarray or None
         Start value, one value for each node. ``None`` starts from 0.

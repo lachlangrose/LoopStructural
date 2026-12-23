@@ -351,29 +351,21 @@ fn apply_settings(method: &mut dyn Interpolator, inp: &Inputs) -> Result<(), Cor
 
 /// Node directions from the local frame, as a `VectorEvaluator` in world vectors.
 ///
-/// The vector of a point is the direction of the nearest node of the job grid. A coarse grid
-/// of a multigrid solve also asks for vectors, at points that are not nodes of the job grid.
-/// The method turns each world vector back to the local frame.
+/// The method calls it at all of its nodes in node order: the vector of the point `i` is the
+/// direction `i`. The method turns each world vector back to the local frame.
 struct NodeDirections {
     /// 3 values for each node, local frame.
     local: Vec<f64>,
-    grid: StructuredGrid3D,
     frame: Option<RigidTransform>,
 }
 
 impl VectorEvaluator for NodeDirections {
-    fn vectors(&self, points: &[f64]) -> Vec<f64> {
-        let g = &self.grid;
-        let mut out = Vec::with_capacity(points.len());
-        for p in points.as_chunks::<3>().0 {
-            let p = self.frame.map_or(*p, |f| f.to_local(*p));
-            let [i, j, k] = std::array::from_fn(|a| {
-                let n = (p[a] - g.origin[a]) / g.step_vector[a];
-                (n.round().max(0.0) as usize).min(g.nsteps[a] - 1)
-            });
-            let node = 3 * g.index(i, j, k);
-            let v = [self.local[node], self.local[node + 1], self.local[node + 2]];
-            out.extend(self.frame.map_or(v, |f| f.vector_to_world(v)));
+    fn vectors(&self, _points: &[f64]) -> Vec<f64> {
+        let mut out = self.local.clone();
+        if let Some(f) = self.frame {
+            for v in out.as_chunks_mut::<3>().0 {
+                *v = f.vector_to_world(*v);
+            }
         }
         out
     }
@@ -1030,7 +1022,6 @@ impl ModelSnapshot {
             for (d, w) in &inp.directional {
                 let directions = Arc::new(NodeDirections {
                     local: d.clone(),
-                    grid: *g,
                     frame: job.frame,
                 });
                 method
