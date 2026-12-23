@@ -26,6 +26,10 @@ These v1 examples have no v2 twin:
 - ``4_advanced/plot_2_using_logging.py``: shows the logging of the Python engine
 - ``4_advanced/plot_4_2d_interpolation_comparison.py``: compares the Python 2D interpolators; the engine has no 2D model
 
+Examples only in v2
+-------------------
+- ``3_fault/plot_5_listric_fault.py``: a listric fault with the slip stepped through the mesh
+
 Differences from v1
 -------------------
 These v2 examples are not exact copies of their v1 twins:
