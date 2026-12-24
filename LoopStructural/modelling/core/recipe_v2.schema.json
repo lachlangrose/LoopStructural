@@ -3957,6 +3957,22 @@
           "default": null,
           "title": "Maxiter"
         },
+        "preconditioner": {
+          "anyOf": [
+            {
+              "enum": [
+                "jacobi",
+                "multigrid"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Preconditioner"
+        },
         "rtol": {
           "anyOf": [
             {

@@ -14,6 +14,7 @@ use crate::memory::MemTracker;
 use crate::par::*;
 use crate::scalar::Scalar;
 use crate::settings::Settings;
+use crate::vcycle::VCycle;
 use std::any::Any;
 
 use crate::PAR_MIN_LEN;
@@ -295,6 +296,8 @@ pub struct CgState<S: Scalar> {
     since_best: usize,
     /// Why a single precision run stopped early.
     reason: Option<&'static str>,
+    /// Preconditioner in place of `inv_diag`.
+    multigrid: Option<Box<VCycle<S>>>,
 }
 
 impl<S: Scalar> CgState<S> {
@@ -349,7 +352,37 @@ impl<S: Scalar> CgState<S> {
             best: f64::INFINITY,
             since_best: 0,
             reason: None,
+            multigrid: None,
         })
+    }
+
+    /// Use `multigrid` in place of the diagonal. Call it before the first `step`.
+    /// `op(v, out)` must write `out = N v`.
+    pub(crate) fn set_multigrid(
+        &mut self,
+        multigrid: Box<VCycle<S>>,
+        op: &mut dyn FnMut(&[S], &mut [S]),
+    ) {
+        self.multigrid = Some(multigrid);
+        self.multigrid_direction(op, None);
+    }
+
+    /// Set `p` and `rz` with the V-cycle. Return false if there is none, or if rounding
+    /// made it fail. It is then not used again.
+    fn multigrid_direction(
+        &mut self,
+        op: &mut dyn FnMut(&[S], &mut [S]),
+        rz_old: Option<f64>,
+    ) -> bool {
+        let Some(m) = &mut self.multigrid else {
+            return false;
+        };
+        let rz = m.direction(op, &self.r, &mut self.p, rz_old);
+        match rz {
+            Some(rz) => self.rz = rz,
+            None => self.multigrid = None,
+        }
+        rz.is_some()
     }
 
     /// Return the relative limit of the stop rule that the state uses.
@@ -381,6 +414,7 @@ impl<S: Scalar> CgState<S> {
             .with_min_len(PAR_MIN_LEN)
             .for_each(|((pi, ri), di)| *pi = S::from_f64(ri.to_f64() * di.to_f64()));
         self.rz = weighted_dot(&self.r, &self.inv_diag);
+        self.multigrid_direction(op, None);
         self.residual = dot_s(&self.r, &self.r).sqrt() / self.rhs_norm;
         self.done = if self.residual <= self.tol {
             Some(CgStatus::Converged)
@@ -415,6 +449,9 @@ impl<S: Scalar> CgState<S> {
         self.p = Vec::new();
         self.ap = Vec::new();
         self.inv_diag = Vec::new();
+        if let Some(m) = self.multigrid.take() {
+            tracker.release(m.bytes());
+        }
         tracker.release((count as u64).saturating_mul(item));
     }
 
@@ -478,6 +515,9 @@ impl<S: Scalar> CgState<S> {
                         }
                     }
                 }
+            }
+            if self.multigrid_direction(op, Some(self.rz)) {
+                continue;
             }
             let rz_new = weighted_dot(&self.r, &self.inv_diag);
             let beta = rz_new / self.rz;

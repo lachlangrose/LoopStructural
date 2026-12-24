@@ -37,8 +37,8 @@ def _data(name: str):
     return pd.DataFrame(dict(lm.RecipeBuilder(ORIGIN, MAXIMUM).import_orientations(table)))
 
 
-def _fault_throw_builder() -> lm.RecipeBuilder:
-    """Make the builder of the case `an_fault_throw`."""
+def _fault_throw_builder(**settings) -> lm.RecipeBuilder:
+    """Make the builder of the case `an_fault_throw`. Both features get `settings`."""
     builder = lm.RecipeBuilder(ORIGIN, MAXIMUM, nsteps=NSTEPS, data=_data("fault_throw"))
     profile = {
         "type": "displacement",
@@ -66,8 +66,11 @@ def _fault_throw_builder() -> lm.RecipeBuilder:
         points=False,
         steps=10,
         faultfunction=profile,
+        **settings,
     )
-    builder.add_foliation("strati", interpolatortype="FDI", nelements=10000, faults=["fault"])
+    builder.add_foliation(
+        "strati", interpolatortype="FDI", nelements=10000, faults=["fault"], **settings
+    )
     return builder
 
 
@@ -218,6 +221,17 @@ def test_scenario_6_nelements_goes_to_the_recipe_and_both_build() -> None:
     assert sized.to_dict()["model"]["features"][0]["settings"]["nelements"] == 500
     plain.build(threads=1)
     sized.build(threads=1)
+
+
+def test_the_multigrid_preconditioner_gives_the_same_model() -> None:
+    """The fault and the foliation give the same values with both preconditioners."""
+    fields = []
+    for preconditioner in ("jacobi", "multigrid"):
+        settings = {"tol": 1e-8, "solver_kwargs": {"preconditioner": preconditioner}}
+        model = _fault_throw_builder(**settings).build(threads=1)
+        fields.append(model.evaluate("strati", _points(500)))
+    assert not np.array_equal(*fields)  # the setting reaches the solver
+    assert np.nanmax(np.abs(fields[0] - fields[1])) <= 1e-4 * np.nanmax(np.abs(fields[0]))
 
 
 @SKIPPED

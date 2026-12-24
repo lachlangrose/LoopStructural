@@ -60,6 +60,10 @@ model.update()
 model.save("model_v2.yaml")
 ```
 
+For a feature on a large grid (FDI), the setting
+`solver_kwargs={"preconditioner": "multigrid"}` makes the solve much faster. It needs
+about 200 more bytes for each node.
+
 An edit table goes as `add=` for the kind `data`, and as `data=` for `add_feature`
 and for a history `insert`. A table is a dict of arrays or a pandas table.
 A NaN in a recipe or edit argument raises `ValueError`.

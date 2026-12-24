@@ -7,6 +7,16 @@ pub enum Precision {
     F32,
 }
 
+/// Preconditioner of the conjugate gradient iterations. It changes the speed and not
+/// the equations.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum Preconditioner {
+    /// Divide by the diagonal.
+    Jacobi,
+    /// One V-cycle over coarser grids. It needs much fewer iterations and more memory.
+    Multigrid,
+}
+
 /// Settings of a solve.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Settings {
@@ -26,6 +36,7 @@ pub struct Settings {
     pub rtol: Option<f64>,
     /// Absolute tolerance of the solver. `None` uses the default of the method.
     pub atol: Option<f64>,
+    pub preconditioner: Preconditioner,
 }
 
 impl Default for Settings {
@@ -42,6 +53,7 @@ impl Default for Settings {
             admm_rel_tol: 1e-3,
             rtol: None,
             atol: None,
+            preconditioner: Preconditioner::Jacobi,
         }
     }
 }

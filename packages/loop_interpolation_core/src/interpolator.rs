@@ -174,6 +174,10 @@ fn pair_constraints_diagonal(constraints: &[PairConstraint], diag: &mut [f64]) {
     }
 }
 
+/// Nodes and coefficients of a row that ties two points together, with the weight in the
+/// coefficients. The first 8 entries are the cell of the first point.
+pub(crate) type LongRow = ([usize; 16], [f64; 16]);
+
 /// A single box (inequality) constraint over the 8 trilinear corner dofs of
 /// one point: `lower <= coefs . x[indices] <= upper`. Used for value-bound
 /// inequality constraints (see `add_value_inequality_constraint`).
@@ -284,7 +288,7 @@ struct ActiveRow {
 /// matrix), so a dense direct factorisation here is the simplest and
 /// fastest option, not a departure from the crate's matrix-free stance on
 /// the *grid* operator `N` (which stays completely implicit).
-fn cholesky(a: &[f64], n: usize) -> Option<Vec<f64>> {
+pub(crate) fn cholesky(a: &[f64], n: usize) -> Option<Vec<f64>> {
     let mut l = vec![0.0; n * n];
     for i in 0..n {
         for j in 0..=i {
@@ -307,7 +311,7 @@ fn cholesky(a: &[f64], n: usize) -> Option<Vec<f64>> {
 
 /// Solve `A y = b` given `A`'s Cholesky factor `l` (see [`cholesky`]), via
 /// forward + back substitution.
-fn cholesky_solve(l: &[f64], n: usize, b: &[f64]) -> Vec<f64> {
+pub(crate) fn cholesky_solve(l: &[f64], n: usize, b: &[f64]) -> Vec<f64> {
     let mut y = vec![0.0; n];
     for i in 0..n {
         let mut sum = b[i];
@@ -1587,6 +1591,25 @@ impl FiniteDifferenceInterpolator {
                 *o = S::from_f64(o.to_f64() + s * c.coefs[k]);
             }
         }
+    }
+
+    /// Number of nodes on each axis.
+    pub(crate) fn grid_dims(&self) -> [usize; 3] {
+        self.grid.nsteps
+    }
+
+    /// The rows of `N + rho Q^T Q` that tie two points together: interface rows and, if
+    /// `rho` is not zero, pair bounds.
+    pub(crate) fn long_rows(&self, rho: f64) -> Vec<LongRow> {
+        let interface = self.interface_constraints.iter();
+        let mut rows: Vec<LongRow> = interface
+            .map(|c| (c.indices, c.coefs.map(|v| v * c.weight)))
+            .collect();
+        if rho != 0.0 {
+            let bounds = self.pair_inequality_constraints.iter();
+            rows.extend(bounds.map(|c| (c.indices, c.coefs.map(|v| v * rho.sqrt()))));
+        }
+        rows
     }
 
     /// Identical linear functionals with disjoint intervals certify infeasibility.

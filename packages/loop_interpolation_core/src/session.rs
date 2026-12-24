@@ -9,7 +9,8 @@ use crate::memory::MemTracker;
 use crate::problem::Problem;
 use crate::report::{Progress, SolveReport, Stage, Step};
 use crate::scalar::Scalar;
-use crate::settings::{Precision, Settings};
+use crate::settings::{Precision, Preconditioner, Settings};
+use crate::vcycle::VCycle;
 
 /// The solver of a session: plain CG, or ADMM if the problem has bounds.
 #[derive(Debug)]
@@ -69,6 +70,14 @@ impl<S: Scalar> State<S> {
         };
         let mut scratch: Vec<S> = tracker.try_zeroed(scratch_len)?;
         let mut solver = solver;
+        if let (Solver::Cg(cg), Preconditioner::Multigrid) = (&mut solver, s.preconditioner)
+            && let Some(multigrid) = VCycle::new(interp, 0.0, tracker)?
+        {
+            let mut op = |v: &[S], out: &mut [S]| {
+                interp.apply_normal_operator_into(v, &mut scratch, out);
+            };
+            cg.set_multigrid(multigrid, &mut op);
+        }
         if let Some(x0) = x0 {
             match &mut solver {
                 Solver::Cg(cg) => {

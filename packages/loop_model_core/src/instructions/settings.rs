@@ -3,7 +3,7 @@
 use super::rows::DataWeights;
 use super::support::DOMAIN_BUFFER;
 use crate::error::ModelError;
-use crate::recipe::{BoundingBoxEntry, InterpolatorType, SolverKwargs};
+use crate::recipe::{BoundingBoxEntry, InterpolatorType, Preconditioner, SolverKwargs};
 use loop_common_core::interpolator::SettingValue;
 use loop_common_core::mesh::Order;
 
@@ -66,13 +66,15 @@ pub(crate) fn check_shared(
         feature: feature.to_string(),
         reason,
     };
-    // `solve_settings` reads the solver keywords. No check applies to them here.
-    let _ = s.solver_kwargs;
     let order = mesh_order(s.method)
         .map_err(|name| error(format!("the method {name} is not supported")))?;
     let unsupported = [
         (order.is_none() && s.cgw.is_some(), "cgw"),
         (order.is_some() && s.ipw.is_some(), "ipw"),
+        (
+            order.is_some() && s.solver_kwargs.is_some_and(|k| k.preconditioner.is_some()),
+            "preconditioner",
+        ),
         (s.position_tolerance, "position_tolerance"),
         (
             s.model_position_tolerance,
@@ -182,6 +184,14 @@ pub(crate) fn solve_settings(
                 .and_then(|k| k.atol)
                 .map(|v| ("atol".to_string(), SettingValue::Float(v))),
         )
+        .chain(kwargs.and_then(|k| k.preconditioner).map(|p| {
+            let name = match p {
+                Preconditioner::Jacobi => "jacobi",
+                Preconditioner::Multigrid => "multigrid",
+            };
+            let value = SettingValue::Text(name.to_string());
+            ("preconditioner".to_string(), value)
+        }))
         .collect()
 }
 

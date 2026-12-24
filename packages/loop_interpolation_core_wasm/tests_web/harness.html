@@ -17,7 +17,7 @@
     loopHarness.waitFor(pred, ms) Promise of the first message (old or new)
                                   for which pred(message) is true
     parseFixture(bytes)           parse fixture bytes (D8 format) to an object
-    runFixture(bytes)             solve the fixture in the worker; returns
+    runFixture(bytes, settings)   solve the fixture in the worker; returns
                                   { maxDiff, range, length, result }
     crossOriginIsolated           (standard) must be false
 -->
@@ -145,11 +145,12 @@
     return { msg, transfer };
   }
 
-  async function runFixture(bytes) {
+  async function runFixture(bytes, settings = {}) {
     const fx = parseFixture(bytes);
     const id = 1;
     post({ type: 'init' });
     const { msg, transfer } = fixtureToSolveMessage(fx, id);
+    Object.assign(msg.settings, settings);
     post(msg, transfer);
     const done = await waitFor(
       (m) => (m.type === 'result' || m.type === 'error') && (m.id === id || m.id === undefined), 110000);

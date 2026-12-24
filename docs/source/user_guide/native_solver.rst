@@ -50,6 +50,8 @@ The native solver accepts these keyword arguments in ``solver_kwargs``:
       - Absolute tolerance of the ADMM outer loop. The default is 1e-4.
     * - admm_rel_tol
       - Relative tolerance of the ADMM outer loop. The default is 1e-3.
+    * - preconditioner
+      - ``"jacobi"`` (the default) or ``"multigrid"``. See `Multigrid preconditioner`_.
     * - ridge_factor
       - Ridge factor. The solver adds ``ridge_factor**2`` to the diagonal of the normal equations. 0 removes the ridge term. The default is the ``ridge_factor`` of the interpolator (1e-8).
     * - add_ridge_regularisation
@@ -63,6 +65,27 @@ The value of ``tol`` in ``solver_kwargs`` replaces the ``tol`` argument of the s
 A start value needs 8 more bytes for each node until the solve starts. The memory estimate includes these bytes.
 Use ``warm_start`` when you solve again after a small change, for example a new weight. The solve then needs fewer iterations.
 Any other keyword is rejected with a ``NotImplementedError``. The message lists the accepted keywords.
+
+Multigrid preconditioner
+------------------------
+``preconditioner="multigrid"`` does one V-cycle over coarser grids in each conjugate gradient iteration. The equations and the ``tol`` stay the same. The solve then needs much fewer iterations, and the number of iterations grows little with the size of the grid.
+
+.. code-block:: python
+
+    interpolator.solve_system(solver="native", solver_kwargs={"preconditioner": "multigrid"})
+
+The engine class ``loop_model_core.Model`` takes the same key in the settings of a feature:
+
+.. code-block:: python
+
+    builder.add_foliation("strati", interpolatortype="FDI", solver_kwargs={"preconditioner": "multigrid"})
+
+In the browser package, set ``preconditioner: 'multigrid'`` in the ``settings`` object.
+
+* Use it for finite difference grids. The tetrahedral methods reject it.
+* The grid of the interpolator stays matrix-free. The coarser grids store their operators, so a solve needs about 200 more bytes for each node. The memory estimate and ``budget_bytes`` include them.
+* It also works with inequality constraints. It makes the inner solves of ADMM faster, not the number of outer iterations smaller.
+* ``benchmarks/multigrid/run.py`` compares it with known fields, and ``benchmarks/multigrid/real_models.py`` with plain solves of real data.
 
 Unsupported settings
 --------------------
