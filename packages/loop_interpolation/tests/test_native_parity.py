@@ -28,6 +28,9 @@ NATIVE_KWARGS = {"tol": 1e-12, "maxiter": 50000}
 # It keeps the problem well posed when one term is tested alone.
 BACKGROUND = 0.05
 ALL_REGULARISATION = ("dxx", "dyy", "dzz", "dxy", "dxz", "dyz")
+# The largest height difference at the contacts, in cells. "auto" ties all pairs in Python and
+# one point in the native solver, so the two are near each other but not equal.
+CONTACT_LIMITS = {"auto": 0.05, "star": 1e-5}
 ZERO_DATA_WEIGHTS = {"cpw": 0.0, "gpw": 0.0, "npw": 0.0, "tpw": 0.0, "ipw": 0.0}
 
 
@@ -342,3 +345,36 @@ def test_native_mixed_interface_weights_still_raise():
 
     with pytest.raises(NotImplementedError):
         _native._add_data(object(), _Interp())
+
+
+@pytest.mark.parametrize("pair_mode", ["auto", "star"])
+def test_native_contacts_of_different_sizes_agree_with_the_pair_mode(pair_mode):
+    """Three wavy contacts of 80, 20 and 6 points, in the default mode and in the mode "star".
+
+    The gradient of the field is near 1, so a difference of the values is a height in cells.
+    """
+    rng = np.random.default_rng(SEED)
+    contacts = []
+    for i, n in enumerate((80, 20, 6)):
+        x, y = rng.uniform(2.0, N_NODES - 3.0, size=(2, n))
+        z = 7.0 * (i + 1) + 1.5 * np.sin(x / 4.0) * np.cos(y / 5.0)
+        contacts.append(np.column_stack([x, y, z, np.full(n, float(i))]))
+    up = _points(rng, 9)
+    fields = {}
+    for solver in ("cg", "native"):
+        builder = InterpolatorBuilder(
+            interpolatortype=InterpolatorType.FINITE_DIFFERENCE, support=_make_grid()
+        )
+        kwargs = NATIVE_KWARGS if solver == "native" else CG_KWARGS
+        builder.use_solver(solver, **kwargs)
+        builder.add_value_constraints(np.array([[15.0, 15.0, 15.0, 0.0, 1.0]]))
+        builder.add_normal_constraints(np.column_stack([up, np.tile([0, 0, 1.0, 1.0], (9, 1))]))
+        builder.interpolator.set_interface_constraints(np.vstack(contacts))
+        builder.setup_interpolator(interface_pair_mode=pair_mode)
+        builder.solve()
+        fields[solver] = builder.build()
+    limit = CONTACT_LIMITS[pair_mode]
+    for contact in contacts:
+        points = contact[:, :3]
+        difference = fields["native"].evaluate_value(points) - fields["cg"].evaluate_value(points)
+        assert np.max(np.abs(difference)) <= limit, len(contact)

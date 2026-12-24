@@ -658,6 +658,7 @@ pub(crate) fn fault_instructions(
             tol: settings.tol,
             nelements: settings.nelements,
             buffer: settings.buffer,
+            domain_buffer: None,
             solver: settings.solver.as_deref(),
             solver_kwargs: settings.solver_kwargs.as_ref(),
             position_tolerance: settings.position_tolerance.is_some(),

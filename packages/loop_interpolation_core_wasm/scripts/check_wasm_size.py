@@ -1,6 +1,6 @@
 """Check the gzip size of the browser wasm (SC-010).
 
-Run with: python -I packages/loop_interpolation_core_wasm/scripts/check_wasm_size.py
+Run with: python -I packages/loop_interpolation_core_wasm/scripts/check_wasm_size.py [package]
 Exit code 1 if the gzip size is above the limit.
 """
 
@@ -14,7 +14,8 @@ LIMIT = 2_000_000  # bytes, gzip level 9 (SC-010)
 def main() -> int:
     """Check the gzip size of generated wasm files."""
     # Find pkg/ from the script file, not from the current directory.
-    pkg = pathlib.Path(__file__).resolve().parent.parent / "pkg"
+    package = sys.argv[1] if len(sys.argv) > 1 else "loop_interpolation_core_wasm"
+    pkg = pathlib.Path(__file__).resolve().parents[2] / package / "pkg"
     files = sorted(pkg.glob("*_bg.wasm"))
     if not files:
         print(f"error: no *_bg.wasm in {pkg}: run build_wasm.sh first", file=sys.stderr)

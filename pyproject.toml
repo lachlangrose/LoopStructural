@@ -105,6 +105,7 @@ exclude = [
     "packages/loop_model_core",
     "packages/loop_model_cli",
     "packages/loop_model_core_py",
+    "packages/loop_model_core_wasm",
     "packages/loop_link",
 ]
 

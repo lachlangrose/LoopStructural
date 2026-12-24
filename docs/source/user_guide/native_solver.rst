@@ -71,7 +71,9 @@ The native solver does not support these settings. When one of them is set, the 
 * A region mask (``region``).
 * ``use_regularisation_weight_scale``.
 * Constant-norm iterations (``constant_norm_iterations``) with a true value.
-* ``interface_pair_mode`` with the value ``"all"`` or ``"chain"``. Use ``"star"``.
+* ``interface_pair_mode`` with the value ``"all"`` or ``"chain"``. Use ``"auto"`` or ``"star"``.
+  With ``"auto"``, the solver ties each point to one point and multiplies ``ipw`` by the square root of the number of points.
+  The result is near the result of ``"all"``. With ``"star"``, ``ipw`` does not change.
 * ``interface_pair_fallback`` with the value ``"chain"``.
 * Matrix-free regularisation (``regularisation_matrix_free``).
 * Custom operators (``operators``).

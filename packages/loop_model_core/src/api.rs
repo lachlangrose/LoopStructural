@@ -76,7 +76,8 @@ mod engine {
     };
     use crate::fault::Region;
     use crate::fields_file::{
-        FieldGrid, FieldSupport, SavedFold, SolvedField, SolvedFields, write_solved_fields_full,
+        FieldGrid, FieldSupport, SavedFold, SolvedField, SolvedFields, load_solved_fields_bytes,
+        solved_fields_bytes, write_solved_fields_full,
     };
     use crate::groups::snapshot_groups;
     use crate::history::closure::fault_closure;
@@ -468,26 +469,47 @@ mod engine {
             if opts.solved_fields && fields_path.exists() {
                 let digest = recipe_digest(&text, json)?;
                 let fields = crate::fields_file::load_solved_fields(&fields_path, &digest)?;
-                let loaded = model_from_fields(&engine.definition, &engine.order, &fields)?;
-                engine.stale.retain(|n| !loaded.indices.contains_key(n));
-                let groups = loaded.model.groups.iter();
-                engine.boundaries = groups
-                    .map(|g| (g.name.clone(), g.boundaries.clone()))
-                    .collect();
-                engine.committed.boundaries = engine.boundaries.clone();
-                engine.snapshot = Arc::new(loaded.model);
-                engine.committed.indices = loaded.indices.clone();
-                engine.committed.fault_indices = loaded.fault_indices.clone();
-                engine.committed.frame_slots = loaded.frame_slots.clone();
-                engine.committed.folds = loaded.folds.clone();
-                engine.committed.region_frames = loaded.region_frames.clone();
-                engine.indices = loaded.indices;
-                engine.fault_indices = loaded.fault_indices;
-                engine.frame_slots = loaded.frame_slots;
-                engine.folds = loaded.folds;
-                engine.region_frames = loaded.region_frames;
+                engine.set_fields(&fields)?;
             }
             Ok(engine)
+        }
+
+        /// Make a model from JSON recipe text and the solved fields of `fields_bytes`. It is
+        /// `from_recipe_file` with no files: it builds nothing, and the features that the
+        /// fields cannot give stay stale. Fields of another recipe give `Recipe`.
+        pub fn from_recipe_and_fields(
+            text: &str,
+            fields: &[u8],
+            factory: Arc<dyn MethodFactory>,
+            opts: LoadOptions,
+        ) -> Result<Model, ModelError> {
+            let mut engine = Model::from_recipe_str(text, true, None, factory, opts)?;
+            let digest = recipe_digest(&engine.recipe_json()?, true)?;
+            engine.set_fields(&load_solved_fields_bytes(fields, &digest)?)?;
+            Ok(engine)
+        }
+
+        /// Make the snapshot of a new model from solved fields.
+        fn set_fields(&mut self, fields: &SolvedFields) -> Result<(), ModelError> {
+            let loaded = model_from_fields(&self.definition, &self.order, fields)?;
+            self.stale.retain(|n| !loaded.indices.contains_key(n));
+            let groups = loaded.model.groups.iter();
+            self.boundaries = groups
+                .map(|g| (g.name.clone(), g.boundaries.clone()))
+                .collect();
+            self.committed.boundaries = self.boundaries.clone();
+            self.snapshot = Arc::new(loaded.model);
+            self.committed.indices = loaded.indices.clone();
+            self.committed.fault_indices = loaded.fault_indices.clone();
+            self.committed.frame_slots = loaded.frame_slots.clone();
+            self.committed.folds = loaded.folds.clone();
+            self.committed.region_frames = loaded.region_frames.clone();
+            self.indices = loaded.indices;
+            self.fault_indices = loaded.fault_indices;
+            self.frame_slots = loaded.frame_slots;
+            self.folds = loaded.folds;
+            self.region_frames = loaded.region_frames;
+            Ok(())
         }
 
         /// Make a model from recipe text. `base` is the folder for relative paths.
@@ -728,12 +750,7 @@ mod engine {
         /// The saved file holds the raw fields, and the recipe is the authority for cuts and
         /// base restrictions, also for a model built with a `JobSource`.
         pub fn save_with_fields(&self, path: &std::path::Path) -> Result<(), ModelError> {
-            let (fields, folds) = self.solved_fields()?;
-            let solved = SolvedFields {
-                fields,
-                folds,
-                regions: self.region_frames.clone(),
-            };
+            let solved = self.all_solved_fields()?;
             self.save(path)?;
             let fail = |reason: String| ModelError::Recipe {
                 path: path.display().to_string(),
@@ -758,6 +775,29 @@ mod engine {
                 let _ = std::fs::remove_file(&temp);
             }
             written
+        }
+
+        /// Return the recipe with its edits as JSON text, as `save` writes it to a `.json` file.
+        pub fn recipe_json(&self) -> Result<String, ModelError> {
+            crate::save::recipe_text(&self.definition, std::path::Path::new("recipe.json"))
+        }
+
+        /// Return the solved fields as the bytes of the file that `save_with_fields` writes.
+        /// The errors are the refusals of `save_with_fields`. Load the bytes with
+        /// `from_recipe_and_fields` and the text of `recipe_json`.
+        pub fn fields_bytes(&self) -> Result<Vec<u8>, ModelError> {
+            let solved = self.all_solved_fields()?;
+            solved_fields_bytes(&recipe_digest(&self.recipe_json()?, true)?, &solved)
+        }
+
+        /// Return the content of the solved fields file.
+        fn all_solved_fields(&self) -> Result<SolvedFields, ModelError> {
+            let (fields, folds) = self.solved_fields()?;
+            Ok(SolvedFields {
+                fields,
+                folds,
+                regions: self.region_frames.clone(),
+            })
         }
 
         /// Return the solved fields in build order, and the fold state of each folded feature.
