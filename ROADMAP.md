@@ -456,7 +456,8 @@ Decision date: 2026-12-23 (spec 035).
 - The gradient of coordinate 1 or 2 is not a direction. Use `Model::evaluate_frame_direction` for the direction. Use `Model::evaluate_frame_gradient` for the gradient.
 - An axis profile that was fitted for the old coordinate 1 needs a new fit.
 - A solved fields file from before spec 035 has no headings. Its faults and fold frames are stale for the new model. The next update builds them.
-- An engine from before spec 035 must not read a fields file of the new model. It gives no error. It uses the distances as the old coordinates.
+- A solved fields file of the new model has version 2. An engine from before spec 035 stops with an error when it reads this file. A file of the old model keeps version 1.
+- A fault slip that is given only as gradient vectors of coordinate 1 is not used in the new model. The build gives a warning. Give `fault_slip_vector` or normal vectors.
 - The build report (`UpdateReport::frames`, `frames` in the JSON report) shows these cases: nodes that do not connect to the start surface, closed streamlines, nodes with no direction, and data that do not agree.
 
 ## Stage sequence

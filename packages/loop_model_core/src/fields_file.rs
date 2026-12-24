@@ -655,7 +655,7 @@ pub fn write_solved_fields_full(
 }
 
 /// Write a fields file. `regions` is `None` where the file has no `regions` key. An empty
-/// `frames` gives no `frames` key, so a file of the old model does not change.
+/// `frames` gives version 1 and no `frames` key, so a file of the old model does not change.
 fn write_file(
     path: &Path,
     digest: &str,
@@ -674,7 +674,8 @@ fn write_file(
     }
     let mut metadata = json!({
         "schema": "LoopStructural.SolvedFields",
-        "version": 1,
+        // Version 2 has distances (spec 035). An older engine refuses it.
+        "version": if frames.is_empty() { 1 } else { 2 },
         "recipe_sha256": digest,
         "fields": infos,
         "folds": fold_infos,
@@ -738,8 +739,11 @@ pub fn load_solved_fields(path: &Path, recipe_digest: &str) -> Result<SolvedFiel
     if metadata.get("schema").and_then(Value::as_str) != Some("LoopStructural.SolvedFields") {
         return Err(bad(path, "the file is not a solved-field file"));
     }
-    if metadata.get("version").and_then(Value::as_u64) != Some(1) {
-        return Err(bad(path, "the version of the solved-field file is not 1"));
+    if !matches!(metadata.get("version").and_then(Value::as_u64), Some(1 | 2)) {
+        return Err(bad(
+            path,
+            "the version of the solved-field file is not 1 or 2",
+        ));
     }
     if metadata.get("recipe_sha256").and_then(Value::as_str) != Some(recipe_digest) {
         return Err(bad(path, "solved fields do not match the recipe"));
@@ -839,7 +843,7 @@ mod tests {
     /// The file at `name` with the text `frames` as the metadata key `frames`, and its read.
     fn read_frames(name: &str, frames: &str) -> Result<SolvedFields, ModelError> {
         let text = format!(
-            r#"{{"schema":"LoopStructural.SolvedFields","version":1,"recipe_sha256":"d","fields":{{}},"frames":{frames}}}"#
+            r#"{{"schema":"LoopStructural.SolvedFields","version":2,"recipe_sha256":"d","fields":{{}},"frames":{frames}}}"#
         );
         let path = temp(name);
         let mut zip = zip::ZipWriter::new(std::fs::File::create(&path).expect("create"));

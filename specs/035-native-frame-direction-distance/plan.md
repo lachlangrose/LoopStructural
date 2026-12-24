@@ -75,6 +75,9 @@ meaning or the reach of a requirement, so read them first.
   FR-010 need one. The user decided: add it to the engine (D7).
 - 2026-12-23 (planning): the user permitted more than 10 code files for this
   plan.
+- 2026-12-24 (after the build): the user agreed to version 2 for a fields file
+  of the new model (D9), and to a warning for a slip that is given only as
+  gradient vectors.
 
 - 2026-12-23 (build, orchestrator): a cut fault with an oblique slip needs the
   restored slip, not only the restored axis. `Distance` gets the field `slip`,
@@ -634,6 +637,8 @@ The flags are not in the JSON.
 
 ### D9. Save and load (FR-014, US6; S7)
 
+- `fields_file.rs`: a file with the key `frames` has version 2, and a file
+  without it has version 1. The reader accepts the two versions.
 - `fields_file.rs`: `SolvedFields::frames: BTreeMap<String, FrameHeading>`, the
   restored heading of each fault and fold frame of the new model. The metadata
   key is `"frames": {"<name>": {"axis": [x, y, z], "pitch": p}}`. Write the key

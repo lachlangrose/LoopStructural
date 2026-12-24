@@ -230,3 +230,9 @@ SC-007 and SC-008 were measured on `766ed9d9` (see "Timing"). The later correcti
 later fault that has regions or restored cutters.
 
 US6-6: no file under `LoopStructural/` changed from `038f0ed8`, and the binding sets only `direction: None`.
+
+### After the last two corrections
+
+Fields file version 2 and the slip warning (plan "Answers", 2026-12-24). `loop_model_core`: 1582 passed, 1 failed (the
+base failure). `loop_model_cli`: 22 passed. `tests/native` without `test_engine_timing.py`: 442 passed, 15 failed, all
+of them on the base. `cargo fmt --check` and `clippy` pass in `loop_model_core`. The other Python folders did not run again.

@@ -373,8 +373,11 @@ fn saved_new_model_loads_with_equal_frames() {
         let path = dir.join("m.json");
         let (built, _) = updated(&recipe(case));
         built.save_with_fields(&path).expect("save");
-        let frames = &metadata(&dir.join("m.fields.npz")).1["frames"];
+        let value = metadata(&dir.join("m.fields.npz")).1;
+        let frames = &value["frames"];
         assert!(frames.get(case.name()).is_some(), "{case:?}: {frames}");
+        // An engine from before spec 035 reads only version 1.
+        assert_eq!(value["version"], 2, "{case:?}");
 
         let loaded = load_file(&path).expect("load");
         assert_eq!(loaded.stale(), Vec::<String>::new(), "{case:?}");
@@ -395,6 +398,7 @@ fn file_of_the_old_model_has_no_frames_key() {
         model.save_with_fields(&dir.join("m.json")).expect("save");
         let value = metadata(&dir.join("m.fields.npz")).1;
         assert!(value.get("frames").is_none(), "{case:?}");
+        assert_eq!(value["version"], 1, "{case:?}");
     }
 }
 

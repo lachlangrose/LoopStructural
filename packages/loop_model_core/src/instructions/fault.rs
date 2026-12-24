@@ -760,6 +760,24 @@ pub(crate) fn fault_instructions(
                 unused.join(", ")
             ));
         }
+        let slip_given = settings.fault_slip_vector.is_some()
+            || settings.fault_pitch.is_some()
+            || entry
+                .geometry_updates
+                .iter()
+                .flatten()
+                .any(|u| u.fault_slip_vector.is_some());
+        let coord = column(&raw, "coord");
+        let has_rows = |name: &str| {
+            let v = column(&raw, name);
+            (0..raw.rows).any(|r| coord[r] == 1.0 && !v[r].is_nan())
+        };
+        if !slip_given && has_rows("gx") && !has_rows("nx") {
+            warnings.push(format!(
+                "fault {fault}: the gradient vectors of coordinate 1 do not give the slip in the \
+                 new model, and the default slip is used; give fault_slip_vector or normal vectors"
+            ));
+        }
     }
 
     // The data rows and the points of the support.
@@ -1603,6 +1621,34 @@ mod tests {
         }
         assert_eq!(new.warnings.len(), 1, "{:?}", new.warnings);
         assert!(new.warnings[0].contains("w1, step"), "{:?}", new.warnings);
+    }
+
+    #[test]
+    fn a_slip_given_only_as_gradients_gives_a_warning() {
+        let gradient = |coord: f64| {
+            let mut row = point([5.0, 6.0, 5.0], 0.0, coord);
+            row[3] = None;
+            row[7..10].copy_from_slice(&[Some(0.0), Some(0.0), Some(1.0)]);
+            row
+        };
+        let value = point([5.0, 5.0, 5.0], 0.0, 0.0);
+        let mut normal = gradient(1.0);
+        normal[4..7].copy_from_slice(&[Some(0.0), Some(0.0), Some(1.0)]);
+        normal[7..10].copy_from_slice(&[None; 3]);
+        // `jobs_of` gives a slip vector, so remove it.
+        let none = json!({"fault_slip_vector": null});
+        let slip = json!({"fault_slip_vector": [0.0, 0.0, 1.0]});
+        for (settings, scalar, rows, count) in [
+            (none.clone(), false, vec![value, gradient(1.0)], 1),
+            (none.clone(), true, vec![value, gradient(1.0)], 0),
+            (none.clone(), false, vec![value, gradient(1.0), normal], 0),
+            (none.clone(), false, vec![value, gradient(2.0)], 0),
+            (slip, false, vec![value, gradient(1.0)], 0),
+        ] {
+            let out = jobs_of(settings, scalar, &rows).warnings;
+            let found = out.iter().filter(|w| w.contains("default slip")).count();
+            assert_eq!(found, count, "{out:?}");
+        }
     }
 
     #[test]
