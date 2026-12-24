@@ -24,6 +24,16 @@ pub enum Profile1 {
         /// The points (input, value) that define the function.
         value_points: Vec<(f64, f64)>,
     },
+    /// A monotone piecewise cubic through knots, held at the end values.
+    /// Make it with [`Profile1::pchip`].
+    Pchip {
+        /// The knots, strictly increasing.
+        x: Vec<f64>,
+        /// The values at the knots.
+        y: Vec<f64>,
+        /// The slopes at the knots.
+        slope: Vec<f64>,
+    },
     /// One profile for positive input and one for negative input.
     Composite {
         /// The profile for positive input.
@@ -34,6 +44,37 @@ pub enum Profile1 {
 }
 
 impl Profile1 {
+    /// Make a `Pchip` profile. The slopes are those of scipy `PchipInterpolator`.
+    pub fn pchip(x: Vec<f64>, y: Vec<f64>) -> Result<Self, String> {
+        if x.len() < 2 || x.len() != y.len() {
+            return Err("a pchip needs at least 2 knots and one value for each knot".to_string());
+        }
+        if !x.iter().chain(&y).all(|v| v.is_finite()) || x.windows(2).any(|w| w[1] <= w[0]) {
+            return Err("the knots of a pchip must be finite and strictly increasing".to_string());
+        }
+        let n = x.len();
+        let h: Vec<f64> = x.windows(2).map(|w| w[1] - w[0]).collect();
+        let m: Vec<f64> = y
+            .windows(2)
+            .zip(&h)
+            .map(|(w, h)| (w[1] - w[0]) / h)
+            .collect();
+        let mut slope = vec![m[0]; n];
+        if n > 2 {
+            for k in 1..n - 1 {
+                slope[k] = if m[k - 1] * m[k] <= 0.0 {
+                    0.0
+                } else {
+                    let (w1, w2) = (2.0 * h[k] + h[k - 1], h[k] + 2.0 * h[k - 1]);
+                    (w1 + w2) / (w1 / m[k - 1] + w2 / m[k])
+                };
+            }
+            slope[0] = end_slope(h[0], h[1], m[0], m[1]);
+            slope[n - 1] = end_slope(h[n - 2], h[n - 3], m[n - 2], m[n - 3]);
+        }
+        Ok(Profile1::Pchip { x, y, slope })
+    }
+
     /// Return the value of the profile at `v`.
     pub fn eval(&self, v: f64) -> f64 {
         match self {
@@ -74,6 +115,24 @@ impl Profile1 {
                 }
                 e
             }
+            Profile1::Pchip { x, y, slope } => {
+                let last = x.len() - 1;
+                if v.is_nan() {
+                    return v;
+                }
+                if v <= x[0] {
+                    return y[0];
+                }
+                if v >= x[last] {
+                    return y[last];
+                }
+                let k = x.partition_point(|&a| a <= v) - 1;
+                let h = x[k + 1] - x[k];
+                let t = (v - x[k]) / h;
+                let s = 1.0 - t;
+                s * s * ((1.0 + 2.0 * t) * y[k] + t * h * slope[k])
+                    + t * t * ((3.0 - 2.0 * t) * y[k + 1] - s * h * slope[k + 1])
+            }
             Profile1::Composite { positive, negative } => {
                 if v > 0.0 {
                     positive.eval(v)
@@ -84,6 +143,18 @@ impl Profile1 {
                 }
             }
         }
+    }
+}
+
+/// The slope of a pchip at an end knot (three-point formula, limited to keep the shape).
+fn end_slope(h0: f64, h1: f64, m0: f64, m1: f64) -> f64 {
+    let d = ((2.0 * h0 + h1) * m0 - h0 * m1) / (h0 + h1);
+    if d * m0 <= 0.0 {
+        0.0
+    } else if m0 * m1 <= 0.0 && d.abs() > 3.0 * m0.abs() {
+        3.0 * m0
+    } else {
+        d
     }
 }
 

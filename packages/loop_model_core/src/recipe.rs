@@ -67,8 +67,20 @@ pub enum FunctionSpec {
     SmoothPeak(SmoothPeakFunction),
     /// A cubic function.
     Cubic(CubicFunction),
+    /// A monotone piecewise cubic through knots.
+    Pchip(PchipFunction),
     /// Two functions, one for each side.
     Composite(Box<CompositeFunction>),
+}
+
+/// A piecewise cubic through knots (scipy `PchipInterpolator`), held at the end values.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PchipFunction {
+    /// The knots, strictly increasing, at least 2.
+    pub x: Vec<f64>,
+    /// The values at the knots.
+    pub y: Vec<f64>,
 }
 
 /// The `OnesFunction` definition of the schema. The `type` key is the tag.
