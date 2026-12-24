@@ -546,6 +546,9 @@ def test_built_faulted_feature_is_not_stale():
 
 def test_native_built_faulted_feature_has_no_assembled_residuals():
     """A native build keeps no sparse matrix: assembled residuals are empty (COMPAT.md)."""
+    loop_model_core = pytest.importorskip("loop_model_core")
+    if not hasattr(loop_model_core, "NativeModel"):
+        pytest.skip("requires the former NativeModel binding")
     _, _, strati = _faulted_built_model()
     assert np.all(np.isfinite(strati.evaluate_value_residuals()))
     assert np.all(np.isfinite(strati.evaluate_gradient_cosines()))

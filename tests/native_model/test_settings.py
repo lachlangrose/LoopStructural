@@ -4,10 +4,12 @@ from __future__ import annotations
 
 import logging
 
-import loop_model_core
 import numpy as np
+import pytest
 
 from LoopStructural import LoopStructuralConfig
+
+loop_model_core = pytest.importorskip("loop_model_core")
 
 POINTS = np.array([[500.0, 500.0, 250.0], [100.0, 200.0, 300.0]])
 
