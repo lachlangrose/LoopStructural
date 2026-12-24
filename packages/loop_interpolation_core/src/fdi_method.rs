@@ -13,7 +13,7 @@ use loop_common_core::transform::RigidTransform;
 use crate::field::Field;
 use crate::interpolator::{BorderRegularisationWeights, RegularisationWeights};
 use crate::problem::Problem;
-use crate::settings::{Precision, Settings};
+use crate::settings::{Precision, Preconditioner, Settings};
 
 /// Name of the method.
 const METHOD: &str = "fdi";
@@ -33,14 +33,16 @@ const BORDER_NAMES: [&str; 3] = ["border_dx", "border_dy", "border_dz"];
 
 /// Names of the settings that go straight into the solver `Settings`.
 /// `budget_bytes` is an integer or `false`. `inner_max_iter` is an integer.
+/// `preconditioner` is `"jacobi"` or `"multigrid"`.
 /// The others are floats.
-const SOLVER_NAMES: [&str; 6] = [
+const SOLVER_NAMES: [&str; 7] = [
     "budget_bytes",
     "rho",
     "inner_max_iter",
     "inner_tol",
     "admm_abs_tol",
     "admm_rel_tol",
+    "preconditioner",
 ];
 
 /// Return the snake case name of an observation kind.
@@ -137,6 +139,7 @@ impl FdiMethod {
                 SOLVER_NAMES[3],
                 SOLVER_NAMES[4],
                 SOLVER_NAMES[5],
+                SOLVER_NAMES[6],
             ],
         };
         Ok(Self {
@@ -442,6 +445,16 @@ impl Interpolator for FdiMethod {
             ("inner_tol", SettingValue::Float(v)) => self.settings.inner_tol = v,
             ("admm_abs_tol", SettingValue::Float(v)) => self.settings.admm_abs_tol = v,
             ("admm_rel_tol", SettingValue::Float(v)) => self.settings.admm_rel_tol = v,
+            ("preconditioner", SettingValue::Text(t)) => {
+                self.settings.preconditioner = match t.as_str() {
+                    "jacobi" => Preconditioner::Jacobi,
+                    "multigrid" => Preconditioner::Multigrid,
+                    _ => {
+                        let reason = "must be \"jacobi\" or \"multigrid\"";
+                        return Err(Self::bad_setting(name, reason));
+                    }
+                };
+            }
             (n, _)
                 if matches!(
                     n,

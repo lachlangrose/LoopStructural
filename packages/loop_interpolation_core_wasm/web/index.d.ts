@@ -18,6 +18,12 @@ export type MessageId = number | string;
 /** Solver precision. 'f32' stores the field in single precision. */
 export type Precision = 'f64' | 'f32';
 
+/**
+ * Preconditioner of the solver. 'multigrid' needs much fewer iterations on large
+ * grids, and about 200 more bytes for each node. The default is 'jacobi'.
+ */
+export type Preconditioner = 'jacobi' | 'multigrid';
+
 /** Grid definition. Counts are node counts per axis. */
 export interface Grid {
   origin: Float64Array;
@@ -39,6 +45,7 @@ export interface Settings {
   innerTol?: number;
   admmAbsTol?: number;
   admmRelTol?: number;
+  preconditioner?: Preconditioner;
 }
 
 /** Regularisation weights. A missing key means the default weight 1.0. */

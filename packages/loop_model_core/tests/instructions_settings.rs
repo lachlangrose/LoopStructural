@@ -282,6 +282,25 @@ fn fdi_solver_kwargs_give_the_same_settings() {
 }
 
 #[test]
+fn the_preconditioner_goes_to_grid_jobs_only() {
+    let kwargs = json!({"solver_kwargs": {"preconditioner": "multigrid"}});
+    let Outcome::Built(jobs) = same_check("preconditioner", kwargs.clone(), false) else {
+        panic!("the instructions failed");
+    };
+    let expected = (
+        "preconditioner".to_string(),
+        SettingValue::Text("multigrid".to_string()),
+    );
+    assert!(jobs.iter().all(|job| job.contains(&expected)), "{jobs:?}");
+    mesh_failure(
+        "preconditioner",
+        &kwargs,
+        false,
+        "the setting preconditioner is not supported",
+    );
+}
+
+#[test]
 fn fdi_no_settings_give_the_same_settings() {
     same_check("no settings", json!({}), false);
 }

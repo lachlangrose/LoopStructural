@@ -92,6 +92,7 @@ class SolverKwargs(_Closed):
     maxiter: Optional[StrictInt] = None
     rtol: Optional[Number] = None
     atol: Optional[Number] = None
+    preconditioner: Optional[Literal["jacobi", "multigrid"]] = None
 
 
 class FoldWeights(_Closed):

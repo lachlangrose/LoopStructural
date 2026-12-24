@@ -33,3 +33,20 @@ test('worker solves the 20^3 fixture and agrees with the reference', async ({ pa
   expect(outcome.maxDiff).toBeLessThanOrEqual(1e-6 * outcome.range);
   expect(errors).toEqual([]);
 });
+
+test('the multigrid preconditioner gives the same field in fewer iterations', async ({ page }) => {
+  await page.goto('/loop_interpolation_core_wasm/tests_web/harness.html');
+  const run = async (preconditioner) => {
+    await page.reload();
+    await page.waitForFunction(() => window.harnessReady === true);
+    return page.evaluate(async (preconditioner) => {
+      const res = await fetch('/loop_interpolation_core/fixtures/fixture_20.bin');
+      return window.runFixture(await res.arrayBuffer(), { preconditioner });
+    }, preconditioner);
+  };
+  const jacobi = await run('jacobi');
+  const multigrid = await run('multigrid');
+  expect(multigrid.maxDiff).toBeLessThanOrEqual(1e-6 * multigrid.range);
+  expect(multigrid.result.iterations).toBeLessThan(0.5 * jacobi.result.iterations);
+  await expect(run('ilu')).rejects.toThrow(/settings.preconditioner/);
+});

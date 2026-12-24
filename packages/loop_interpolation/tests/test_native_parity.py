@@ -91,13 +91,13 @@ def _data(family: str) -> dict:
     return {"add_value_constraints": value}
 
 
-def _build(solver: str, data: dict, setup_kwargs: dict) -> np.ndarray:
+def _build(solver: str, data: dict, setup_kwargs: dict, **native_kwargs) -> np.ndarray:
     builder = InterpolatorBuilder(
         interpolatortype=InterpolatorType.FINITE_DIFFERENCE,
         support=_make_grid(),
     )
     if solver == "native":
-        builder.use_solver("native", **NATIVE_KWARGS)
+        builder.use_solver("native", **NATIVE_KWARGS, **native_kwargs)
     else:
         builder.use_solver(solver, **CG_KWARGS)
     for method, array in data.items():
@@ -113,9 +113,9 @@ def _build(solver: str, data: dict, setup_kwargs: dict) -> np.ndarray:
     return np.asarray(interpolator.c, dtype=float).copy()
 
 
-def _assert_parity(data: dict, setup_kwargs: dict) -> None:
+def _assert_parity(data: dict, setup_kwargs: dict, **native_kwargs) -> None:
     reference = _build("cg", data, setup_kwargs)
-    native = _build("native", data, setup_kwargs)
+    native = _build("native", data, setup_kwargs, **native_kwargs)
     assert native.shape == reference.shape
     span = float(np.ptp(reference))
     assert span > 0.0
@@ -137,6 +137,13 @@ def test_native_matches_cg_for_constraint_family(family):
             {"gradient": "gpw", "normal": "npw", "tangent": "tpw", "interface": "ipw"}[family]
         ] = 1.0
     _assert_parity(_data(family), weights)
+
+
+def test_multigrid_preconditioner_matches_cg():
+    # Value, normal and interface data together.
+    data = {**_data("normal"), **_data("interface")}
+    weights = {**ZERO_DATA_WEIGHTS, "cpw": 1.0, "npw": 1.0, "ipw": 1.0}
+    _assert_parity(data, weights, preconditioner="multigrid")
 
 
 @pytest.mark.parametrize("term", ALL_REGULARISATION)

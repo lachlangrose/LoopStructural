@@ -97,6 +97,9 @@ worker.postMessage(
 coordinates. The transfer list moves the buffers to the worker without a copy.
 After the transfer, the page cannot use these arrays.
 
+Add `preconditioner: 'multigrid'` to `settings` for a large grid. The solve then needs
+much fewer iterations, and about 200 more bytes for each node.
+
 ### Example: cancel
 
 ```js
