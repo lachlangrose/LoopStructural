@@ -53,9 +53,76 @@ pub struct UpdateReport {
     pub excluded_rows: Vec<(String, usize)>,
     /// The warnings of the update.
     pub warnings: Vec<String>,
+    /// The frame checks of the distance jobs (spec 035).
+    pub frames: Vec<crate::frame_check::FrameCheck>,
     /// The reports of the groups that the update built, oldest group first.
     #[cfg(feature = "recipe")]
     pub groups: Vec<crate::observations::GroupReport>,
+}
+
+/// A difference of a datum above this part of the range of the solved values gives a warning.
+#[cfg(feature = "recipe")]
+const DATA_TOLERANCE: f64 = 1e-3;
+
+/// The warnings of one frame check. `values` are the solved node values of the coordinate.
+#[cfg(feature = "recipe")]
+fn frame_warnings(check: &crate::frame_check::FrameCheck, values: &[f64]) -> Vec<String> {
+    let name = format!("Frame {}, coordinate {}", check.frame, check.coordinate);
+    let percentage = |n: usize| 100.0 * n as f64 / check.nodes as f64;
+    let mut out = Vec::new();
+    if check.closed > 0 {
+        out.push(format!(
+            "{name}: {} nodes ({:.1} %) are on closed streamlines or on streamlines that cross \
+             the start surface two times.",
+            check.closed,
+            percentage(check.closed)
+        ));
+    }
+    let finite = values.iter().copied().filter(|v| v.is_finite());
+    let (low, high) = finite.fold((f64::INFINITY, f64::NEG_INFINITY), |(low, high), v| {
+        (low.min(v), high.max(v))
+    });
+    let limit = DATA_TOLERANCE * (high - low);
+    let mut wrong = check.data.iter().filter_map(|d| {
+        let difference = d.difference.filter(|x| x.abs() > limit)?;
+        Some((d, d.path_value?, difference))
+    });
+    if let Some((d, path_value, difference)) = wrong.next() {
+        out.push(format!(
+            "{name}: {} data differ from the path length to the start surface by more than \
+             0.1 % of the range. The first is value row {}: value {}, path value {path_value}, \
+             difference {difference}.",
+            1 + wrong.count(),
+            d.row,
+            d.value
+        ));
+    }
+    if 2 * check.undefined > check.nodes {
+        out.push(format!(
+            "{name}: there is no direction at {:.1} % of the nodes. The distance is not \
+             reliable there.",
+            percentage(check.undefined)
+        ));
+    }
+    if check.unconnected > 0 {
+        out.push(format!(
+            "{name}: {} nodes do not connect to the start surface. Their values are \
+             extrapolated.",
+            check.unconnected
+        ));
+    }
+    out
+}
+
+/// Move the frame checks of `build` to `report` and add their warnings.
+#[cfg(feature = "recipe")]
+fn take_frame_checks(report: &mut UpdateReport, build: &mut [crate::model::build::BuildReport]) {
+    for r in build {
+        if let Some(check) = r.frame_check.take() {
+            report.warnings.extend(frame_warnings(&check, &r.values));
+            report.frames.push(check);
+        }
+    }
 }
 
 #[cfg(feature = "recipe")]
@@ -65,7 +132,7 @@ pub use engine::Model;
 mod engine {
     mod surfaces;
 
-    use super::{FeatureCallback, JobSource, LoadOptions, UpdateReport};
+    use super::{FeatureCallback, JobSource, LoadOptions, UpdateReport, take_frame_checks};
     use crate::data::PreparedData;
     use crate::definition::{BoundaryValues, Definition};
     use crate::edit::Edit;
@@ -74,9 +141,9 @@ mod engine {
         AbutPlanes, Extent, RegionFrames, abut_planes, abut_warnings, apply_extents_framed,
         extents_of, link_faults, refresh_faults_framed,
     };
-    use crate::fault::Region;
+    use crate::fault::{Region, Side};
     use crate::fields_file::{
-        FieldGrid, FieldSupport, SavedFold, SolvedField, SolvedFields, load_solved_fields_bytes,
+        FieldGrid, FieldSupport, SolvedField, SolvedFields, load_solved_fields_bytes,
         solved_fields_bytes, write_solved_fields_full,
     };
     use crate::groups::snapshot_groups;
@@ -525,6 +592,7 @@ mod engine {
             let source = parse_history(text, json)?;
             let mut definition = Definition::load(source, base)?;
             write_ids(&mut definition.source, &definition.history);
+            definition.recipe().check_frame_settings()?;
             let order = definition.recipe().build_order()?;
             let needs = recipe_needs(definition.recipe());
             let model = Arc::new(empty_model(definition.recipe())?);
@@ -653,7 +721,8 @@ mod engine {
                 | Edit::FaultSteps { fault, .. } => [fault.clone()].into(),
                 _ => BTreeSet::new(),
             };
-            let direct = crate::edit::apply(&mut next, edit)?;
+            let mut direct = crate::edit::apply(&mut next, edit)?;
+            next.recipe().check_frame_settings()?;
             let mut order = next.build_order()?;
             next.check_data()?;
             // Only for its check of the bounding box.
@@ -683,6 +752,7 @@ mod engine {
                     });
                 }
             }
+            direct.extend(self.definition.heading_effects(&next));
             let impact = crate::impact::propagate(&next, direct, &moved)?;
 
             // No step after this line can fail.
@@ -750,7 +820,7 @@ mod engine {
         /// The saved file holds the raw fields, and the recipe is the authority for cuts and
         /// base restrictions, also for a model built with a `JobSource`.
         pub fn save_with_fields(&self, path: &std::path::Path) -> Result<(), ModelError> {
-            let solved = self.all_solved_fields()?;
+            let solved = self.solved_fields()?;
             self.save(path)?;
             let fail = |reason: String| ModelError::Recipe {
                 path: path.display().to_string(),
@@ -786,28 +856,17 @@ mod engine {
         /// The errors are the refusals of `save_with_fields`. Load the bytes with
         /// `from_recipe_and_fields` and the text of `recipe_json`.
         pub fn fields_bytes(&self) -> Result<Vec<u8>, ModelError> {
-            let solved = self.all_solved_fields()?;
+            let solved = self.solved_fields()?;
             solved_fields_bytes(&recipe_digest(&self.recipe_json()?, true)?, &solved)
         }
 
-        /// Return the content of the solved fields file.
-        fn all_solved_fields(&self) -> Result<SolvedFields, ModelError> {
-            let (fields, folds) = self.solved_fields()?;
-            Ok(SolvedFields {
-                fields,
-                folds,
-                regions: self.region_frames.clone(),
-            })
-        }
-
-        /// Return the solved fields in build order, and the fold state of each folded feature.
+        /// Return the solved fields in build order, the fold state of each folded feature, the
+        /// region frames and the frame headings.
         /// A foliation gives one field. A fault, a fold frame and a folded fold frame give 3
         /// fields `"{name}__{c}"`. The fold key is the name of a folded foliation, or
         /// `"{name}__0"` of a folded fold frame. The errors are the refusals of
         /// `save_with_fields`.
-        fn solved_fields(
-            &self,
-        ) -> Result<(Vec<SolvedField>, BTreeMap<String, SavedFold>), ModelError> {
+        fn solved_fields(&self) -> Result<SolvedFields, ModelError> {
             let foliations = foliations(&self.definition);
             let frames: HashSet<String> = self
                 .definition
@@ -840,6 +899,7 @@ mod engine {
                 return Err(ModelError::UnsupportedEvents { events });
             }
             let mut out = Vec::new();
+            let mut headings = BTreeMap::new();
             for name in self.order.iter().filter(|n| foliations.contains(*n)) {
                 let slot = self.indices.get(name);
                 let feature = slot
@@ -855,6 +915,9 @@ mod engine {
                     .get(name)
                     .and_then(|&i| self.snapshot.chain.faults.get(i))
                     .ok_or_else(|| not_built(name))?;
+                if let Some(d) = fault.direction {
+                    headings.insert(name.clone(), d.heading);
+                }
                 for (k, frame) in fault.frame.iter().enumerate() {
                     out.push(solved_field(&format!("{name}__{k}"), frame)?);
                 }
@@ -862,6 +925,9 @@ mod engine {
             // A fold frame and a folded fold frame are saved as their 3 fields.
             for name in self.order.iter().filter(|n| frames.contains(*n)) {
                 let slots = self.frame_slots.get(name).ok_or_else(|| not_built(name))?;
+                if let Some(d) = self.snapshot.frame_directions.get(&slots[0]) {
+                    headings.insert(name.clone(), d.heading);
+                }
                 for (k, &slot) in slots.iter().enumerate() {
                     let feature = self
                         .snapshot
@@ -884,7 +950,12 @@ mod engine {
                 };
                 folds.insert(key, saved_fold(report));
             }
-            Ok((out, folds))
+            Ok(SolvedFields {
+                fields: out,
+                folds,
+                regions: self.region_frames.clone(),
+                frames: headings,
+            })
         }
 
         /// Return the build job of a feature. It solves nothing.
@@ -1067,6 +1138,24 @@ mod engine {
             coordinate: usize,
             points: &[f64],
         ) -> Result<Vec<f64>, ModelError> {
+            let slot = self.fold_frame_slots(frame, coordinate)?[coordinate];
+            let pts = to_points(points, frame)?;
+            let model = &self.snapshot;
+            let threads = self.threads;
+            self.run(|| model.feature_values(slot, &pts, threads))
+                .map_err(|reason| ModelError::Recipe {
+                    path: frame.to_string(),
+                    reason,
+                })
+        }
+
+        /// The checks of a frame coordinate of a fold frame or a folded fold frame. Return
+        /// the 3 slots of the frame.
+        fn fold_frame_slots(
+            &self,
+            frame: &str,
+            coordinate: usize,
+        ) -> Result<[usize; 3], ModelError> {
             if !self.order.iter().any(|n| n == frame) {
                 return Err(ModelError::UnknownFeature {
                     name: frame.to_string(),
@@ -1086,15 +1175,7 @@ mod engine {
                     name: format!("{frame}__{coordinate}"),
                 });
             }
-            let slot = self.built_frame_slots(frame, frame)?[coordinate];
-            let pts = to_points(points, frame)?;
-            let model = &self.snapshot;
-            let threads = self.threads;
-            self.run(|| model.feature_values(slot, &pts, threads))
-                .map_err(|reason| ModelError::Recipe {
-                    path: frame.to_string(),
-                    reason,
-                })
+            self.built_frame_slots(frame, frame)
         }
 
         /// Return the role of `feature` in the folds of the recipe. A name that the recipe
@@ -1253,21 +1334,25 @@ mod engine {
                 .ok_or_else(|| not_built(feature))?;
             let model = &self.snapshot;
             let threads = self.threads;
-            // The Python `element_scale_parameter`: the smallest step of the box, divided
-            // by 10. A step is the side of the box divided by `nsteps`. Only a feature
-            // with faults uses this scale.
-            let (low, high) = (model.bounds.origin, model.bounds.maximum);
-            let nsteps = self.recipe().model.bounding_box.nsteps;
-            let step = (0..3).fold(f64::INFINITY, |s: f64, k| {
-                s.min((high[k] - low[k]) / nsteps[k] as f64)
-            });
-            let scale = step / 10.0;
+            let scale = self.gradient_scale();
             self.run(|| model.feature_gradients(index, points, scale, threads))
                 .map(|(gradients, _)| gradients)
                 .map_err(|reason| ModelError::Recipe {
                     path: feature.to_string(),
                     reason,
                 })
+        }
+
+        /// The Python `element_scale_parameter`: the smallest step of the box, divided by
+        /// 10. A step is the side of the box divided by `nsteps`. Only a gradient through
+        /// faults uses this scale.
+        fn gradient_scale(&self) -> f64 {
+            let (low, high) = (self.snapshot.bounds.origin, self.snapshot.bounds.maximum);
+            let nsteps = self.recipe().model.bounding_box.nsteps;
+            let step = (0..3).fold(f64::INFINITY, |s: f64, k| {
+                s.min((high[k] - low[k]) / nsteps[k] as f64)
+            });
+            step / 10.0
         }
 
         /// Return the revision of a feature. It grows with each `mark_changed` of the feature.
@@ -1525,6 +1610,7 @@ mod engine {
                 excluded_rows: Vec::new(),
                 warnings: Vec::new(),
                 groups: Vec::new(),
+                frames: Vec::new(),
             };
             let mut jobs: Vec<Job> = Vec::new();
             let mut indices = self.indices.clone();
@@ -1577,7 +1663,7 @@ mod engine {
                 // name of the solve.
                 let name = report.built.first().cloned().unwrap_or_default();
                 let start = Self::begin_solve(control, counter, &name)?;
-                let (model, build) =
+                let (model, mut build) =
                     self.run(move || old.build_features(jobs, Vec::new(), threads, factory))?;
                 Self::end_solve(control, counter, &name, start);
                 // `build_features` only warns. The jobs of a job source keep that rule.
@@ -1588,6 +1674,7 @@ mod engine {
                         feature: r.name.clone(),
                     });
                 }
+                take_frame_checks(&mut report, &mut build);
                 report.reports = build
                     .into_iter()
                     .map(|r| SolveReport {
@@ -1608,8 +1695,6 @@ mod engine {
             }
             let mut boundaries = self.boundaries.clone();
             if self.job_source.is_none() {
-                let bbox = &self.recipe().model.bounding_box;
-                model.bounds = BoundingBox::new(bbox.origin, bbox.maximum)?;
                 let def = &self.definition;
                 let history = def.history();
                 // The boundary values and the reports of the groups. The fields are raw here.
@@ -1694,6 +1779,7 @@ mod engine {
                         *slot = None;
                     }
                 }
+                model.frame_directions.retain(|i, _| used.contains(i));
                 let recipe = def.recipe_with(&boundaries);
                 let names: Vec<String> = fault_indices.keys().cloned().collect();
                 link_faults(&recipe, &indices, &fault_indices, &mut model)?;
@@ -1791,13 +1877,14 @@ mod engine {
             let factory = self.factory.clone();
             let threads = self.threads;
             let start = Self::begin_solve(control, counter, name)?;
-            let (model, build) =
+            let (model, mut build) =
                 self.run(move || model.build_features(jobs, shells, threads, factory))?;
             if let Some(r) = build.iter().find(|r| !r.converged) {
                 return Err(ModelError::NoConvergence {
                     feature: r.name.clone(),
                 });
             }
+            take_frame_checks(report, &mut build);
             report
                 .build_seconds
                 .extend(build.iter().map(|r| (r.name.clone(), r.seconds)));
@@ -1866,6 +1953,9 @@ mod engine {
         ) -> Result<ModelSnapshot, ModelError> {
             let foliations = foliations(&self.definition);
             let mut model = ModelSnapshot::clone(&self.snapshot);
+            // The solves read the box of the current recipe.
+            let bbox = &self.recipe().model.bounding_box;
+            model.bounds = BoundingBox::new(bbox.origin, bbox.maximum)?;
             // A new chain with the faults that stay. This compacts the indices.
             let mut chain = Vec::new();
             fault_indices.clear();
@@ -2414,6 +2504,120 @@ mod engine {
             Ok(self.run(|| chain.displacement(index, &pts)))
         }
 
+        /// Unit direction of coordinate 0, 1 or 2 at 3n world values. NaN where it is not defined.
+        /// `frame` is the name of a fault, a fold frame or a folded fold frame.
+        ///
+        /// A frame with directions gives `n0`, `t1` or `t2` from the gradient of coordinate 0.
+        /// A frame of the old model gives the unit gradient of the coordinate. The errors are
+        /// those of `evaluate_fault_frame` and `evaluate_fold_frame`.
+        pub fn evaluate_frame_direction(
+            &self,
+            frame: &str,
+            coordinate: usize,
+            points: &[f64],
+        ) -> Result<Vec<[f64; 3]>, ModelError> {
+            self.frame_query(frame, coordinate, points, true)
+        }
+
+        /// Gradient of the stored coordinate 0, 1 or 2 at 3n world values. NaN outside the
+        /// frame. The errors are those of `evaluate_frame_direction`.
+        pub fn evaluate_frame_gradient(
+            &self,
+            frame: &str,
+            coordinate: usize,
+            points: &[f64],
+        ) -> Result<Vec<[f64; 3]>, ModelError> {
+            self.frame_query(frame, coordinate, points, false)
+        }
+
+        /// The gradient of a frame coordinate or, with `unit`, its unit direction.
+        fn frame_query(
+            &self,
+            frame: &str,
+            coordinate: usize,
+            points: &[f64],
+            unit: bool,
+        ) -> Result<Vec<[f64; 3]>, ModelError> {
+            let model = &self.snapshot;
+            let (scale, threads) = (self.gradient_scale(), self.threads);
+            // A direction uses the gradient of coordinate 0, the gradient query that of
+            // `coordinate`.
+            let (direction, mut vectors) = if self.is_fault(frame) {
+                let index = self.fault_frame_index(frame, coordinate)?;
+                let pts = to_points(points, frame)?;
+                let chain = &model.chain;
+                let fault = &chain.faults[index];
+                let direction = fault.direction.filter(|_| unit);
+                let member = if direction.is_some() { 0 } else { coordinate };
+                let n = chain.faults.len();
+                let (sides, restored) = (vec![Side::Free; n], vec![false; n]);
+                let gradients = self.run(|| {
+                    // shortcut: one thread with no cutters. Use the pool if large batches are slow.
+                    let mut gradients = chain.frame_gradient(index, member, &pts, scale, threads);
+                    // No value (outside the support or the regions): no gradient.
+                    let values =
+                        chain.frame_value_batch(index, member, &pts, &sides, &restored, threads);
+                    for (g, v) in gradients.iter_mut().zip(values) {
+                        if v.is_nan() {
+                            *g = [f64::NAN; 3];
+                        }
+                    }
+                    gradients
+                });
+                (direction, gradients)
+            } else {
+                let slots = self.fold_frame_slots(frame, coordinate)?;
+                let pts = to_points(points, frame)?;
+                let direction = model.frame_directions.get(&slots[0]).copied();
+                let direction = direction.filter(|_| unit);
+                let slot = slots[if direction.is_some() { 0 } else { coordinate }];
+                let gradients = self
+                    .run(|| {
+                        let (mut gradients, _) =
+                            model.feature_gradients(slot, &pts, scale, threads)?;
+                        // A grid gives a zero gradient outside the support, not NaN.
+                        let values = model.feature_values(slot, &pts, threads)?;
+                        for (g, v) in gradients.iter_mut().zip(values) {
+                            if v.is_nan() {
+                                *g = [f64::NAN; 3];
+                            }
+                        }
+                        Ok(gradients)
+                    })
+                    .map_err(|reason| ModelError::Recipe {
+                        path: frame.to_string(),
+                        reason,
+                    })?;
+                (direction, gradients)
+            };
+            if unit {
+                for v in &mut vectors {
+                    *v = match direction {
+                        Some(d) => d.direction(coordinate, *v),
+                        None => {
+                            let length = v.iter().map(|x| x * x).sum::<f64>().sqrt();
+                            v.map(|x| x / length)
+                        }
+                    };
+                }
+            }
+            Ok(vectors)
+        }
+
+        /// Tip function of a fault and its gradient (Python `evaluate_tip_value`,
+        /// `evaluate_tip_gradient`), as `FaultChain::tip`. The errors are those of
+        /// `evaluate_fault_frame`.
+        pub fn evaluate_fault_tip(
+            &self,
+            fault: &str,
+            points: &[f64],
+        ) -> Result<(Vec<f64>, Vec<[f64; 3]>), ModelError> {
+            let index = self.fault_frame_index(fault, 0)?;
+            let pts = to_points(points, fault)?;
+            let (chain, scale) = (&self.snapshot.chain, self.gradient_scale());
+            Ok(self.run(|| chain.tip(index, &pts, scale)))
+        }
+
         /// Return one frame coordinate of one fault at 3n world values.
         ///
         /// `coordinate` is 0, 1 or 2. The checks and the errors are the same as for
@@ -2425,6 +2629,19 @@ mod engine {
             coordinate: usize,
             points: &[f64],
         ) -> Result<Vec<f64>, ModelError> {
+            let index = self.fault_frame_index(fault, coordinate)?;
+            let pts = to_points(points, fault)?;
+            let chain = &self.snapshot.chain;
+            let n = chain.faults.len();
+            let sides = vec![Side::Free; n];
+            let restored = vec![false; n];
+            Ok(self.run(|| {
+                chain.frame_value_batch(index, coordinate, &pts, &sides, &restored, self.threads)
+            }))
+        }
+
+        /// The checks of a frame coordinate of a fault. Return the index of the fault.
+        fn fault_frame_index(&self, fault: &str, coordinate: usize) -> Result<usize, ModelError> {
             if !self.order.iter().any(|n| n == fault) || !self.is_fault(fault) {
                 return Err(ModelError::UnknownFeature {
                     name: fault.to_string(),
@@ -2444,14 +2661,7 @@ mod engine {
                     name: format!("{fault}__{coordinate}"),
                 });
             }
-            let pts = to_points(points, fault)?;
-            let chain = &self.snapshot.chain;
-            let n = chain.faults.len();
-            let sides = vec![crate::fault::Side::Free; n];
-            let restored = vec![false; n];
-            Ok(self.run(|| {
-                chain.frame_value_batch(index, coordinate, &pts, &sides, &restored, self.threads)
-            }))
+            Ok(index)
         }
 
         /// Return the unit id for each of 3n world values.
@@ -2514,5 +2724,59 @@ mod engine {
         fn model_is_send() {
             _send::<Model>();
         }
+    }
+}
+
+#[cfg(all(test, feature = "recipe"))]
+mod frame_report_tests {
+    use super::{UpdateReport, frame_warnings};
+    use crate::frame_check::{DatumCheck, FrameCheck};
+
+    #[test]
+    fn no_direction_warns_and_nan_is_null_in_the_json() {
+        let check = FrameCheck {
+            frame: "f".into(),
+            coordinate: 1,
+            nodes: 4,
+            unconnected: 0,
+            closed: 0,
+            undefined: 3,
+            data_offset: f64::NAN,
+            data: vec![DatumCheck {
+                row: 0,
+                point: [f64::INFINITY, 0.0, 0.0],
+                value: f64::NAN,
+                path_value: Some(f64::NAN),
+                difference: Some(f64::NAN),
+                partner: None,
+            }],
+            flags: Vec::new(),
+        };
+        assert_eq!(
+            frame_warnings(&check, &[0.0, 1.0]),
+            [
+                "Frame f, coordinate 1: there is no direction at 75.0 % of the nodes. The \
+              distance is not reliable there."
+            ]
+        );
+        let report = UpdateReport {
+            built: Vec::new(),
+            reports: Vec::new(),
+            build_seconds: Vec::new(),
+            not_built_events: Vec::new(),
+            blocked: Vec::new(),
+            excluded_rows: Vec::new(),
+            warnings: Vec::new(),
+            frames: vec![check],
+            groups: Vec::new(),
+        };
+        let text = crate::report_json::update_report(&report).to_string();
+        let json: serde_json::Value = serde_json::from_str(&text).expect("valid JSON");
+        let frame = &json["frames"][0];
+        assert!(frame["data_offset"].is_null());
+        for key in ["value", "path_value", "difference"] {
+            assert!(frame["data"][0][key].is_null(), "{key}: {frame}");
+        }
+        assert!(frame["data"][0]["point"][0].is_null());
     }
 }

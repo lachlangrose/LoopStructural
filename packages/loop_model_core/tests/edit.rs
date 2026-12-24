@@ -33,6 +33,7 @@ fn engine(features: Value, extra: Value) -> Model {
         "bounding_box": {"origin": [0, 0, 0], "maximum": [1000, 1000, 1000], "nsteps": [5, 5, 5]},
         "history": events,
         "features": features,
+        "frame_model": "scalar",
     });
     for (key, value) in extra.as_object().expect("an object") {
         model[key] = value.clone();

@@ -35,7 +35,7 @@ fn options() -> LoadOptions {
 ///
 /// Each declared fault with no history event gets an event that acts on no group.
 fn engine(text: &str) -> Model {
-    let text = common::with_fault_events(text);
+    let text = common::v3::scalar_frames(&common::with_fault_events(text));
     Model::from_recipe_str(&text, true, None, Arc::new(StandardFactory), options()).expect("engine")
 }
 
@@ -753,7 +753,13 @@ fn s3_a_declared_cut_of_a_fault_is_a_load_error() {
         fault("g", [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]),
     ];
     let text = common::with_fault_events(&recipe_text_raw(&features));
-    let result = Model::from_recipe_str(&text, true, None, Arc::new(StandardFactory), options());
+    let result = Model::from_recipe_str(
+        &common::v3::scalar_frames(&text),
+        true,
+        None,
+        Arc::new(StandardFactory),
+        options(),
+    );
     match result {
         Err(ModelError::Recipe { reason, .. }) => assert!(reason.contains("cut_by"), "{reason}"),
         other => panic!("a Recipe error is expected, found {:?}", other.map(|_| ())),
@@ -789,7 +795,7 @@ fn s3_a_fault_cut_by_a_surface_that_it_moves_is_a_load_error() {
             .expect("cut text");
     root["model"]["history"][0]["acts_on"] = json!(["S"]);
     let result = Model::from_recipe_str(
-        &root.to_string(),
+        &common::v3::scalar_frames(&root.to_string()),
         true,
         None,
         Arc::new(StandardFactory),
@@ -1069,7 +1075,10 @@ impl MethodFactory for Counting {
 #[test]
 fn s3_instructions_call_no_method_factory() {
     let calls = Arc::new(AtomicUsize::new(0));
-    let text = common::with_fault_events(&recipe_text_raw(&[fault_a(), plain("A", &["a"])]));
+    let text = common::v3::scalar_frames(&common::with_fault_events(&recipe_text_raw(&[
+        fault_a(),
+        plain("A", &["a"]),
+    ])));
     let mut engine = Model::from_recipe_str(
         &text,
         true,

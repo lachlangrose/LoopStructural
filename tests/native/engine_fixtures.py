@@ -66,6 +66,10 @@ def v3_recipe(cli_binary, tmp_path_factory):
                 check=True,
                 capture_output=True,
             )
+            # These tests use the old frame model.
+            text = target.read_bytes()
+            assert b"\nmodel:\n" in text
+            target.write_bytes(text.replace(b"\nmodel:\n", b"\nmodel:\n  frame_model: scalar\n", 1))
             made[case] = target
         return made[case]
 

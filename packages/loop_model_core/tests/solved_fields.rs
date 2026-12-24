@@ -284,6 +284,7 @@ impl JobSource for PliJobs {
                 fold: None,
             }),
             data_restored: false,
+            distance: None,
         })
     }
 }
@@ -578,6 +579,8 @@ fn with_history(features: &[String], events: &[String], rows: &[String]) -> Stri
     let columns = r#""columns":["unit","kind","X","Y","Z","val","vx","vy","vz","thickness"]"#;
     let history = format!(r#""history":[{}]"#, events.join(","));
     let mut text = recipe_text_raw(features).replacen(r#""history":[]"#, &history, 1);
+    // The new table goes before this key.
+    text = text.replacen(r#""model":{"#, r#""model":{"frame_model":"scalar","#, 1);
     let table = format!(
         r#""model":{{"data_source":{{"kind":"inline","dataframe":{{{columns},"data":[{}]}}}},"#,
         rows.join(",")
@@ -1067,7 +1070,7 @@ fn fault_fields_file_has_3_members_for_each_fault_also_for_an_unused_fault() {
         fault_entry("unused"),
         curved("foliation", "FDI", r#","faults":["a"]"#),
     ];
-    let text = common::with_fault_events(&recipe_text_raw(&features));
+    let text = common::v3::scalar_frames(&common::with_fault_events(&recipe_text_raw(&features)));
     let mut engine = real_engine(&text);
     engine.update().expect("update");
     let dir = folder("fault_members");

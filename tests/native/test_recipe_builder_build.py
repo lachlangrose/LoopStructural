@@ -39,7 +39,9 @@ def _data(name: str):
 
 def _fault_throw_builder(**settings) -> lm.RecipeBuilder:
     """Make the builder of the case `an_fault_throw`. Both features get `settings`."""
-    builder = lm.RecipeBuilder(ORIGIN, MAXIMUM, nsteps=NSTEPS, data=_data("fault_throw"))
+    builder = lm.RecipeBuilder(
+        ORIGIN, MAXIMUM, nsteps=NSTEPS, data=_data("fault_throw"), frame_model="scalar"
+    )
     profile = {
         "type": "displacement",
         "gx": {"type": "composite", "negative": {"type": "zeros"}, "positive": {"type": "ones"}},
@@ -289,7 +291,9 @@ def _fault_a_profile() -> dict:
 
 def _fold_builder() -> lm.RecipeBuilder:
     """Make the builder of the case `an_fold`."""
-    builder = lm.RecipeBuilder(ORIGIN, MAXIMUM, nsteps=NSTEPS, data=_data("fold"))
+    builder = lm.RecipeBuilder(
+        ORIGIN, MAXIMUM, nsteps=NSTEPS, data=_data("fold"), frame_model="scalar"
+    )
     frame = builder.add_fold_frame("s1")
     builder.add_folded_foliation(
         "s0",
@@ -305,7 +309,9 @@ def _fold_builder() -> lm.RecipeBuilder:
 
 def _splay_builder() -> lm.RecipeBuilder:
     """Make the builder of the case `an_fault_splay`."""
-    builder = lm.RecipeBuilder(ORIGIN, MAXIMUM, nsteps=NSTEPS, data=_data("fault_splay"))
+    builder = lm.RecipeBuilder(
+        ORIGIN, MAXIMUM, nsteps=NSTEPS, data=_data("fault_splay"), frame_model="scalar"
+    )
     builder.add_foliation(
         "strati",
         interpolatortype="FDI",
@@ -347,7 +353,9 @@ def _splay_builder() -> lm.RecipeBuilder:
 
 def _abutting_builder() -> lm.RecipeBuilder:
     """Make the builder of the case `an_abutting_fault`."""
-    builder = lm.RecipeBuilder(ORIGIN, MAXIMUM, nsteps=NSTEPS, data=_data("abutting_fault"))
+    builder = lm.RecipeBuilder(
+        ORIGIN, MAXIMUM, nsteps=NSTEPS, data=_data("abutting_fault"), frame_model="scalar"
+    )
     fault_b = builder.add_fault(
         "fault_b",
         0.0,

@@ -84,6 +84,7 @@ fn chain(frame: [SupportField; 3], gx: Profile1, displacement: f64, steps: usize
         },
         displacement,
         steps,
+        direction: None,
     };
     FaultChain {
         faults: vec![Arc::new(fault)],

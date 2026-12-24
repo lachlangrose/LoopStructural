@@ -203,7 +203,7 @@ fn small_valid_file_loads() {
 fn wrong_version_is_an_error() {
     let reason = failure(
         "version",
-        &metadata_json(2, SCHEMA, "StructuredGrid", [2, 2, 2]),
+        &metadata_json(3, SCHEMA, "StructuredGrid", [2, 2, 2]),
         8,
     );
     assert!(reason.contains("version"), "{reason}");

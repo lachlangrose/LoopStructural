@@ -44,6 +44,34 @@ pub enum Profile1 {
 }
 
 impl Profile1 {
+    /// Return the ends (1, -1) of the input beyond which the profile is zero: the tip of
+    /// the fault. As Python `tip_ends`, but a composite profile has the ends of its parts.
+    pub fn tip_ends(&self) -> Vec<f64> {
+        let ends = match self {
+            Profile1::Ones | Profile1::Zeros => [false, false],
+            Profile1::SmoothPeak => [true, true],
+            // Beyond a limit the cubic is clamped: a tip if the limit is the end.
+            Profile1::Cubic { lim, .. } => [
+                lim[1] == 1.0 && self.eval(1.0) == 0.0,
+                lim[0] == -1.0 && self.eval(-1.0) == 0.0,
+            ],
+            // The end values hold beyond the knots: the same rule as for a cubic.
+            Profile1::Pchip { x, y, .. } => [
+                x.last() == Some(&1.0) && y.last() == Some(&0.0),
+                x.first() == Some(&-1.0) && y.first() == Some(&0.0),
+            ],
+            Profile1::Composite { positive, negative } => [
+                positive.tip_ends().contains(&1.0),
+                negative.tip_ends().contains(&-1.0),
+            ],
+        };
+        [1.0, -1.0]
+            .into_iter()
+            .zip(ends)
+            .filter_map(|(end, tip)| tip.then_some(end))
+            .collect()
+    }
+
     /// Make a `Pchip` profile. The slopes are those of scipy `PchipInterpolator`.
     pub fn pchip(x: Vec<f64>, y: Vec<f64>) -> Result<Self, String> {
         if x.len() < 2 || x.len() != y.len() {
@@ -251,5 +279,77 @@ impl Profile {
             other => other,
         };
         self.scale * continue_profile(part, gx, s, block) * self.gy.eval(gy) * self.gz.eval(gz)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A cubic with the value `(1 - v)^2 (1 + 2 v)` in [`lim`]: 1 at 0 and 0 at 1.
+    fn cubic_to_zero(w: [f64; 4], lim: [f64; 2], max: f64) -> Profile1 {
+        Profile1::Cubic {
+            w,
+            lim,
+            min: -1.0,
+            max,
+            value_points: Vec::new(),
+        }
+    }
+
+    const RIGHT: [f64; 4] = [2.0, -3.0, 0.0, 1.0];
+    const LEFT: [f64; 4] = [-2.0, -3.0, 0.0, 1.0];
+
+    #[test]
+    fn tip_ends_of_a_smooth_peak() {
+        assert_eq!(Profile1::SmoothPeak.tip_ends(), [1.0, -1.0]);
+    }
+
+    #[test]
+    fn tip_ends_of_a_cubic() {
+        assert_eq!(cubic_to_zero(RIGHT, [0.0, 1.0], 1.0).tip_ends(), [1.0]);
+        assert_eq!(cubic_to_zero(LEFT, [-1.0, 0.0], 1.0).tip_ends(), [-1.0]);
+        // The limit is not at 1: no tip there.
+        assert!(cubic_to_zero(RIGHT, [0.0, 0.9], 1.0).tip_ends().is_empty());
+        // The ceiling makes the value at the limit zero.
+        assert_eq!(
+            cubic_to_zero([0.0, 0.0, 0.0, 0.5], [0.0, 1.0], 0.0).tip_ends(),
+            [1.0]
+        );
+        // A value point gives the value at the limit.
+        let mut fitted = cubic_to_zero([0.0, 0.0, 0.0, 1e-14], [-1.0, 1.0], 1.0);
+        if let Profile1::Cubic { value_points, .. } = &mut fitted {
+            value_points.push((-1.0, 0.0));
+        }
+        assert_eq!(fitted.tip_ends(), [-1.0]);
+    }
+
+    #[test]
+    fn tip_ends_of_a_pchip() {
+        let ends = |x: [f64; 3], y: [f64; 3]| {
+            let profile = Profile1::pchip(x.to_vec(), y.to_vec()).expect("a profile");
+            profile.tip_ends()
+        };
+        assert_eq!(ends([-1.0, 0.0, 1.0], [0.0, 1.0, 0.0]), [1.0, -1.0]);
+        assert_eq!(ends([-1.0, 0.0, 1.0], [0.5, 1.0, 0.0]), [1.0]);
+        assert!(ends([-0.9, 0.0, 0.9], [0.0, 1.0, 0.0]).is_empty());
+    }
+
+    #[test]
+    fn tip_ends_of_ones_and_zeros() {
+        assert!(Profile1::Ones.tip_ends().is_empty());
+        assert!(Profile1::Zeros.tip_ends().is_empty());
+    }
+
+    #[test]
+    fn tip_ends_of_a_composite() {
+        let composite = |positive: Profile1, negative: Profile1| Profile1::Composite {
+            positive: Box::new(positive),
+            negative: Box::new(negative),
+        };
+        let peak = || Profile1::SmoothPeak;
+        assert_eq!(composite(peak(), peak()).tip_ends(), [1.0, -1.0]);
+        assert_eq!(composite(peak(), Profile1::Ones).tip_ends(), [1.0]);
+        assert_eq!(composite(Profile1::Ones, peak()).tip_ends(), [-1.0]);
     }
 }

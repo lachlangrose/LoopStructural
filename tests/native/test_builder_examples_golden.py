@@ -13,6 +13,8 @@ import pyvista as pv
 
 pytest.importorskip("loop_model_core")
 
+from loop_model_core import RecipeBuilder
+
 from tests.model_golden.cases import EXAMPLE_CASES, get_case
 from tests.native.builder_golden import compare_to_reference
 
@@ -64,6 +66,15 @@ def _models(path: Path, monkeypatch: pytest.MonkeyPatch, work: Path) -> dict[str
         # OSMesa VTK crashes in the render of show(), so show() only closes the plotter.
         monkeypatch.setattr(pv.Plotter, "show", lambda self, *args, **kwargs: self.close())
         monkeypatch.chdir(work)
+        # The references use the old frame model. The examples do not change.
+        to_dict = RecipeBuilder.to_dict
+
+        def scalar_to_dict(self: RecipeBuilder) -> dict[str, Any]:
+            recipe = to_dict(self)
+            recipe["model"]["frame_model"] = "scalar"
+            return recipe
+
+        monkeypatch.setattr(RecipeBuilder, "to_dict", scalar_to_dict)
         try:
             _RESULTS[path] = runpy.run_path(str(path))["golden_models"]
         finally:

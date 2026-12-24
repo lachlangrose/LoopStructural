@@ -13,10 +13,13 @@ use crate::definition::Definition;
 use crate::error::ModelError;
 use crate::fault::FaultChain;
 use crate::fold_fit::pairwise_sum;
+use crate::frame_direction::{Distance, FrameHeading};
 use crate::model::build::{
     Equality, FaultShell, Job, MeshJob, MeshWeights, Orthogonal, Reference, Table, Target,
 };
-use crate::recipe::{FaultEntry, FaultSettings, Feature, InterpolatorType, ScalarOrVec3};
+use crate::recipe::{
+    FaultEntry, FaultSettings, Feature, FrameModel, InterpolatorType, ScalarOrVec3,
+};
 use loop_common_core::grid::StructuredGrid3D;
 use loop_common_core::mesh::Order;
 use loop_common_core::transform::RigidTransform;
@@ -448,6 +451,35 @@ pub(crate) fn fault_geometry(
     Ok((geometry, warnings))
 }
 
+/// Return the heading of a fault: the horizontal strike and the angle to the slip.
+///
+/// A horizontal fault plane has no horizontal strike, so its axis is the strike.
+/// With this heading, `t1` for a gradient along the normal is the slip.
+pub(crate) fn fault_heading(g: &FaultGeometry) -> FrameHeading {
+    let a = cross([0.0, 0.0, 1.0], g.normal);
+    let axis = if length(a) < 1e-6 { g.strike } else { unit(a) };
+    let pitch = dot(g.slip, axis).atan2(dot(g.slip, cross(axis, g.normal)));
+    FrameHeading { axis, pitch }
+}
+
+/// Return the rate of a fault with no axes: the mean length of the vector rows of one
+/// coordinate, or 1 if there is no vector row.
+fn mean_vector_length(data: &PreparedData) -> f64 {
+    let lengths: Vec<f64> = [["gx", "gy", "gz"], ["nx", "ny", "nz"]]
+        .iter()
+        .flat_map(|names| {
+            let [x, y, z] = names.map(|n| column(data, n));
+            (0..data.rows).map(move |r| length([x[r], y[r], z[r]]))
+        })
+        .filter(|l| l.is_finite() && *l > 0.0)
+        .collect();
+    if lengths.is_empty() {
+        1.0
+    } else {
+        lengths.iter().sum::<f64>() / lengths.len() as f64
+    }
+}
+
 /// Return a column of the prepared data that can change.
 fn column_mut<'a>(data: &'a mut PreparedData, name: &str) -> &'a mut [f64] {
     data.columns
@@ -673,7 +705,11 @@ pub(crate) fn fault_instructions(
         ));
     }
     let weights = checked.weights;
+    // The new model solves the coordinates 1 and 2 as distances (spec 035).
+    let distance = model.frame_model != Some(FrameModel::Scalar);
     let regularisation = match checked.regularisation[..] {
+        // A distance that is too smooth is too short.
+        _ if distance && settings.regularisation.is_none() => [1.0, 0.1, 0.1],
         [v] => [v; 3],
         [a, b, c] => [a, b, c],
         _ => [1.0; 3],
@@ -704,7 +740,46 @@ pub(crate) fn fault_instructions(
     if raw.rows == 0 {
         return Err(error("no data".to_string()));
     }
-    let (geometry, warnings) = fault_geometry(def, entry)?;
+    let (geometry, mut warnings) = fault_geometry(def, entry)?;
+    if distance {
+        let unused: Vec<&str> = [
+            ("w1", settings.w1.is_some()),
+            ("w2", settings.w2.is_some()),
+            ("w3", settings.w3.is_some()),
+            ("step", settings.step.is_some()),
+            (
+                "orthogonal_sample_rule",
+                settings.orthogonal_sample_rule.is_some(),
+            ),
+        ]
+        .into_iter()
+        .filter_map(|(name, given)| given.then_some(name))
+        .collect();
+        if !unused.is_empty() {
+            warnings.push(format!(
+                "fault {fault}: these settings have no effect in the new model: {}",
+                unused.join(", ")
+            ));
+        }
+        let slip_given = settings.fault_slip_vector.is_some()
+            || settings.fault_pitch.is_some()
+            || entry
+                .geometry_updates
+                .iter()
+                .flatten()
+                .any(|u| u.fault_slip_vector.is_some());
+        let coord = column(&raw, "coord");
+        let has_rows = |name: &str| {
+            let v = column(&raw, name);
+            (0..raw.rows).any(|r| coord[r] == 1.0 && !v[r].is_nan())
+        };
+        if !slip_given && has_rows("gx") && !has_rows("nx") {
+            warnings.push(format!(
+                "fault {fault}: the gradient vectors of coordinate 1 do not give the slip in the \
+                 new model, and the default slip is used; give fault_slip_vector or normal vectors"
+            ));
+        }
+    }
 
     // The data rows and the points of the support.
     let fallback = geometry.major_axis.is_none();
@@ -719,7 +794,7 @@ pub(crate) fn fault_instructions(
             (minor, major, intermediate),
             settings.points.unwrap_or(false),
         ),
-        _ => (raw, Vec::new()),
+        _ => (raw.clone(), Vec::new()),
     };
 
     // One equality entry for each main fault of the splay fault.
@@ -786,7 +861,15 @@ pub(crate) fn fault_instructions(
     let mut excluded = 0;
     let mut tables = Vec::with_capacity(3);
     for c in 0..3 {
-        let (table, n) = data_tables_with(fault, &coordinate_rows(&data, c), frame.as_ref(), true)?;
+        // A distance has no geometry row and no vector row: its gradient is not the direction.
+        let is_distance = distance && c > 0;
+        let rows = coordinate_rows(if is_distance { &raw } else { &data }, c);
+        let (mut table, n) = data_tables_with(fault, &rows, frame.as_ref(), true)?;
+        if is_distance {
+            table.gradient.values.clear();
+            table.normal.values.clear();
+            table.tangent.values.clear();
+        }
         excluded += n;
         tables.push(table);
     }
@@ -808,7 +891,7 @@ pub(crate) fn fault_instructions(
         .collect();
     // A coordinate with no data has one value row 0 at a node near the middle.
     for c in 1..3 {
-        if !has_data[c] {
+        if !distance && !has_data[c] {
             let node: Vec<f64> = (0..3)
                 .map(|k| grid.origin[k] + (grid.nsteps[k] / 2) as f64 * grid.step_vector[k])
                 .chain([0.0, 1.0])
@@ -920,11 +1003,40 @@ pub(crate) fn fault_instructions(
         }
     }
 
+    let heading = fault_heading(&geometry);
+    // The distance of coordinate `c`, on the support of the fault.
+    let distance_of = |c: usize| {
+        let (normal, axis_length) = if c == 1 {
+            (geometry.slip, geometry.intermediate_axis)
+        } else {
+            (geometry.strike, geometry.major_axis)
+        };
+        Distance {
+            reference: reference(0),
+            coordinate: c,
+            heading,
+            rate: axis_length.map_or_else(
+                || mean_vector_length(&coordinate_rows(&raw, c)),
+                |l| 1.0 / l,
+            ),
+            grid,
+            start_point: geometry.center,
+            start_normal: Some(normal),
+            slip: Some(geometry.slip),
+            start_weight: weights.cpw,
+            fit_offset: false,
+        }
+    };
     let mut jobs = Vec::with_capacity(3);
-    for (c, (table, orthogonal)) in tables.into_iter().zip(orthogonal).enumerate() {
+    for (c, (table, mut orthogonal)) in tables.into_iter().zip(orthogonal).enumerate() {
+        let distance = (distance && c > 0).then(|| distance_of(c));
+        let allow_empty = distance.is_some();
+        if allow_empty {
+            orthogonal.clear();
+        }
         let (mut inputs, mesh, grid) = match (&mesh, order) {
             (Some(m), Some(_)) => {
-                let inputs = mesh_inputs(fault, &table)?;
+                let inputs = mesh_inputs(fault, &table, allow_empty)?;
                 let job = MeshJob {
                     support: m.support.clone(),
                     extra: m.extra.clone(),
@@ -944,7 +1056,14 @@ pub(crate) fn fault_instructions(
                 (inputs, Some(job), placeholder)
             }
             _ => (
-                grid_inputs(fault, &table, &grid, &weights, regularisation[c])?,
+                grid_inputs(
+                    fault,
+                    &table,
+                    &grid,
+                    &weights,
+                    regularisation[c],
+                    allow_empty,
+                )?,
                 None,
                 grid,
             ),
@@ -973,6 +1092,7 @@ pub(crate) fn fault_instructions(
             feature: None,
             mesh,
             data_restored: false,
+            distance,
         });
     }
     let Ok(jobs) = <[Job; 3]>::try_from(jobs) else {
@@ -998,6 +1118,7 @@ pub(crate) fn fault_instructions(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::frame_direction::FrameDirection;
     use serde_json::{Value, json};
     use std::path::Path;
 
@@ -1372,5 +1493,178 @@ mod tests {
     fn a_fault_with_no_data_has_no_normal() {
         let error = run(&recipe_of(&[], json!({}), json!([]))).expect_err("no data");
         assert!(error.to_string().contains("no data"), "{error}");
+    }
+
+    #[test]
+    fn t1_at_the_centre_is_the_slip() {
+        // An inclined plane with an oblique slip, a vertical plane and a horizontal plane.
+        for (normal, slip) in [
+            ([1.0, 2.0, 2.0], [2.0, 1.0, -2.0]),
+            ([1.0, 0.0, 0.0], [0.0, 1.0, -1.0]),
+            ([0.0, 0.0, -1.0], [1.0, 1.0, 0.0]),
+        ] {
+            let (normal, slip, strike) = finish_directions("f", normal, slip).expect("directions");
+            let g = FaultGeometry {
+                center: [0.0; 3],
+                normal,
+                slip,
+                strike,
+                major_axis: Some(1.0),
+                minor_axis: Some(1.0),
+                intermediate_axis: Some(1.0),
+            };
+            let direction = FrameDirection {
+                heading: fault_heading(&g),
+                min_gradient: 0.0,
+            };
+            near("t1", &direction.direction(1, g.normal), &g.slip);
+        }
+    }
+
+    /// A recipe with 1 fault for the jobs: a plane `x = 5` with the slip along `-z`.
+    fn jobs_of(settings: Value, scalar: bool, data: &[[Option<f64>; 11]]) -> FaultInstructions {
+        let mut all = json!({"fault_normal_vector": [1.0, 0.0, 0.0],
+            "fault_slip_vector": [0.0, 0.0, -1.0], "fault_center": [5.0, 5.0, 5.0],
+            "major_axis": 8.0, "intermediate_axis": 4.0, "minor_axis": 2.0, "nelements": 500.0});
+        for (k, v) in settings.as_object().expect("settings") {
+            all[k] = v.clone();
+        }
+        let mut recipe = recipe_of(data, all, json!([]));
+        if scalar {
+            recipe["model"]["frame_model"] = "scalar".into();
+        }
+        let def = definition(&recipe, None);
+        fault_instructions(&def, "f", 0, None, &HashMap::new())
+            .expect("instructions")
+            .0
+    }
+
+    /// Value rows of the 3 coordinates, each with a normal row of the same coordinate.
+    fn job_data() -> Vec<[Option<f64>; 11]> {
+        (0..3)
+            .flat_map(|c| {
+                let mut vector = point([5.0, 6.0, 5.0], 0.0, f64::from(c));
+                vector[3] = None;
+                vector[4..7].copy_from_slice(&[Some(3.0), Some(0.0), Some(4.0)]);
+                [point([5.0, 4.0, 5.0], 0.25, f64::from(c)), vector]
+            })
+            .collect()
+    }
+
+    /// All the fields of a job as text. The mesh maps have no fixed order.
+    fn text_of(job: &Job) -> String {
+        let mut job = job.clone();
+        let mesh = job.mesh.take().map(|m| {
+            let digest = m.extra.search.digest(&m.support);
+            let nodes = m.support.nodes().to_vec();
+            format!("{nodes:?} {:?} {digest:?}", m.weights)
+        });
+        format!("{job:?} {mesh:?}")
+    }
+
+    #[test]
+    fn the_new_model_makes_distance_jobs() {
+        for method in ["FDI", "PLI", "P2"] {
+            let settings = json!({"interpolatortype": method, "cpw": 3.0});
+            let new = jobs_of(settings.clone(), false, &job_data());
+            let old = jobs_of(settings, true, &job_data());
+            assert_eq!(text_of(&new.jobs[0]), text_of(&old.jobs[0]), "{method}");
+            assert!(new.warnings.is_empty(), "{:?}", new.warnings);
+            let g = &new.geometry;
+            for (c, normal, rate) in [(1, g.slip, 0.25), (2, g.strike, 0.125)] {
+                let job = &new.jobs[c];
+                let d = job.distance.as_ref().expect("a distance");
+                assert_eq!(
+                    d.reference,
+                    Reference::FaultMember {
+                        fault: 0,
+                        coordinate: 0
+                    }
+                );
+                assert_eq!((d.coordinate, d.rate, d.start_weight), (c, rate, 3.0));
+                assert_eq!((d.start_point, d.start_normal), (g.center, Some(normal)));
+                assert_eq!((d.slip, d.fit_offset), (Some(g.slip), false));
+                assert_eq!(d.heading, fault_heading(g));
+                assert!(job.orthogonal.is_empty() && job.equality.is_empty());
+                // Only the value row of the recipe: no vector row, no geometry row.
+                assert_eq!(job.data.value.values.len(), 5);
+                assert!(job.data.normal.values.is_empty());
+                assert!(job.data.gradient.values.is_empty());
+                // The support does not change.
+                if method == "FDI" {
+                    let grid = format!("{:?}", old.jobs[c].grid);
+                    assert_eq!(format!("{:?}", d.grid), grid);
+                    assert_eq!(format!("{:?}", job.grid), grid);
+                    assert_eq!(job.inputs.regularisation[0], 0.1);
+                } else {
+                    let [a, b] = [job, &old.jobs[c]].map(|j| j.mesh.as_ref().expect("a mesh"));
+                    assert_eq!(a.support.nodes(), b.support.nodes());
+                    assert_eq!(a.weights.cgw, 0.1);
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn the_old_model_has_no_distance() {
+        let old = jobs_of(json!({}), true, &job_data());
+        assert!(old.jobs.iter().all(|j| j.distance.is_none()));
+        assert!(!old.jobs[1].orthogonal.is_empty() && !old.jobs[1].data.normal.values.is_empty());
+    }
+
+    #[test]
+    fn a_distance_job_needs_no_data_and_keeps_the_regularisation_of_the_recipe() {
+        let settings = json!({"regularisation": [2.0, 3.0, 4.0], "w1": 1.0, "step": 5});
+        let new = jobs_of(settings, false, &[point([5.0, 5.0, 5.0], 0.0, 0.0)]);
+        for (c, regularisation) in [(1, 3.0), (2, 4.0)] {
+            assert!(new.jobs[c].data.value.values.is_empty());
+            assert_eq!(new.jobs[c].inputs.regularisation[0], regularisation);
+        }
+        assert_eq!(new.warnings.len(), 1, "{:?}", new.warnings);
+        assert!(new.warnings[0].contains("w1, step"), "{:?}", new.warnings);
+    }
+
+    #[test]
+    fn a_slip_given_only_as_gradients_gives_a_warning() {
+        let gradient = |coord: f64| {
+            let mut row = point([5.0, 6.0, 5.0], 0.0, coord);
+            row[3] = None;
+            row[7..10].copy_from_slice(&[Some(0.0), Some(0.0), Some(1.0)]);
+            row
+        };
+        let value = point([5.0, 5.0, 5.0], 0.0, 0.0);
+        let mut normal = gradient(1.0);
+        normal[4..7].copy_from_slice(&[Some(0.0), Some(0.0), Some(1.0)]);
+        normal[7..10].copy_from_slice(&[None; 3]);
+        // `jobs_of` gives a slip vector, so remove it.
+        let none = json!({"fault_slip_vector": null});
+        let slip = json!({"fault_slip_vector": [0.0, 0.0, 1.0]});
+        for (settings, scalar, rows, count) in [
+            (none.clone(), false, vec![value, gradient(1.0)], 1),
+            (none.clone(), true, vec![value, gradient(1.0)], 0),
+            (none.clone(), false, vec![value, gradient(1.0), normal], 0),
+            (none.clone(), false, vec![value, gradient(2.0)], 0),
+            (slip, false, vec![value, gradient(1.0)], 0),
+        ] {
+            let out = jobs_of(settings, scalar, &rows).warnings;
+            let found = out.iter().filter(|w| w.contains("default slip")).count();
+            assert_eq!(found, count, "{out:?}");
+        }
+    }
+
+    #[test]
+    fn a_fault_with_no_axes_takes_the_rate_from_its_vector_rows() {
+        let mut recipe = recipe_of(
+            &job_data()[..4],
+            json!({"fault_normal_vector": [1.0, 0.0, 0.0], "nelements": 500.0}),
+            json!([]),
+        );
+        recipe["model"]["bounding_box"]["nsteps"] = json!([5, 5, 5]);
+        let def = definition(&recipe, None);
+        let (ins, _) = fault_instructions(&def, "f", 0, None, &HashMap::new()).expect("jobs");
+        assert!(ins.geometry.major_axis.is_none());
+        let rate = |c: usize| ins.jobs[c].distance.as_ref().expect("a distance").rate;
+        // The vector of coordinate 1 has the length 5. Coordinate 2 has no vector row.
+        assert_eq!((rate(1), rate(2)), (5.0, 1.0));
     }
 }

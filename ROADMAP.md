@@ -446,6 +446,20 @@ Decision date: 2026-12-20 (spec 033).
 - The internal prepared columns of the solve keep their names; `prepare_data` is the one translation point.
 - Release: minor release of the engine package (version 3 is not released).
 
+### Separate direction and distance for frames (spec 035)
+Decision date: 2026-12-23 (spec 035).
+
+- In the engine, coordinates 1 and 2 of a fault frame and a fold frame are now a unit direction `t` and a distance `T`. The direction `t` is an axis and a pitch. It applies to the gradient of coordinate 0. The distance `T` satisfies `t·∇T = 1`, and `T = 0` on a start surface. This is the default model.
+- `model.frame_model: scalar` in the recipe gives the old model.
+- `GeologicalModel` (Python) still uses the old model.
+- A fault stores `T / L`, where `L` is the length of the fault axis of that coordinate. A fold frame stores `T`.
+- The gradient of coordinate 1 or 2 is not a direction. Use `Model::evaluate_frame_direction` for the direction. Use `Model::evaluate_frame_gradient` for the gradient.
+- An axis profile that was fitted for the old coordinate 1 needs a new fit.
+- A solved fields file from before spec 035 has no headings. Its faults and fold frames are stale for the new model. The next update builds them.
+- A solved fields file of the new model has version 2. An engine from before spec 035 stops with an error when it reads this file. A file of the old model keeps version 1.
+- A fault slip that is given only as gradient vectors of coordinate 1 is not used in the new model. The build gives a warning. Give `fault_slip_vector` or normal vectors.
+- The build report (`UpdateReport::frames`, `frames` in the JSON report) shows these cases: nodes that do not connect to the start surface, closed streamlines, nodes with no direction, and data that do not agree.
+
 ## Stage sequence
 
 - [x] **Stage 0 — Planning infra.** This file, release/versioning/compat
@@ -1256,3 +1270,4 @@ Decision date: 2026-12-20 (spec 033).
 - **2026-12-17:** Spec 025 (`specs/025-native-fold`) on branch `feat/025-native-fold`. Decision: see "Measure weight of the fold rows (spec 025)".
 - **2026-12-20:** Spec 031 (`specs/031-python-recipe-builder`) on branch `feat/031-python-recipe-builder`. Decision: see "Python recipe builder and gallery v1 and v2 (spec 031)".
 - **2026-12-20:** Spec 033 (`specs/033-vector-type-column`) on branch `feat/033-vector-type-column`. Decision: see "One vector column set in version 3 tables (spec 033)".
+- **2026-12-23:** Spec 035 (`specs/035-native-frame-direction-distance`) on branch `feat/035-native-frame-direction-distance`. Decision: see "Separate direction and distance for frames (spec 035)".

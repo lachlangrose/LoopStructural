@@ -13,7 +13,7 @@ use crate::history::{
 };
 use crate::orientation::import_orientations;
 use crate::recipe::{
-    BoundingBoxEntry, Colour, CutEntry, DataSource, Feature, Keep, ReferenceDataSource,
+    BoundingBoxEntry, Colour, CutEntry, DataSource, Feature, FrameModel, Keep, ReferenceDataSource,
     UnconformityEntry, UnconformityType,
 };
 use crate::{load_solved_fields, recipe_digest, write_solved_fields};
@@ -468,6 +468,7 @@ pub fn convert(v2_text: &str, json: bool, folder: Option<&Path>) -> Result<Conve
             bounding_box: model.bounding_box,
             data_source,
             position_tolerance: model.position_tolerance,
+            frame_model: None,
             history,
             features: (!features.is_empty()).then_some(features),
         },
@@ -1377,10 +1378,21 @@ fn fields_path(recipe: &Path) -> PathBuf {
 /// fields file of `output`. Returns the notes of the conversion and the differences that
 /// the check of the result finds.
 pub fn convert_file(input: &Path, output: &Path) -> Result<(Vec<String>, Vec<String>), String> {
+    convert_file_with(input, output, None)
+}
+
+/// Do [`convert_file`] and set the key `frame_model` of the result. With `Scalar`, the engine
+/// also uses the solved fields of the faults and the fold frames of a version 2 recipe.
+pub fn convert_file_with(
+    input: &Path,
+    output: &Path,
+    frame_model: Option<FrameModel>,
+) -> Result<(Vec<String>, Vec<String>), String> {
     let v2_text = std::fs::read_to_string(input)
         .map_err(|e| format!("cannot read {}: {e}", input.display()))?;
     let (in_json, out_json) = (is_json(input), is_json(output));
-    let converted = convert(&v2_text, in_json, input.parent())?;
+    let mut converted = convert(&v2_text, in_json, input.parent())?;
+    converted.recipe.model.frame_model = frame_model;
     write(&converted, output)?;
     let differences = check(&v2_text, in_json, output)?;
     let in_fields = fields_path(input);

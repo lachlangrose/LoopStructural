@@ -75,6 +75,7 @@ fn recipe(history: Vec<Value>, features: Vec<Value>, units: &[&str]) -> String {
             "data_source": model_table(units),
             "history": history,
             "features": features,
+            "frame_model": "scalar",
         },
     })
     .to_string()

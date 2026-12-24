@@ -38,6 +38,20 @@ pub struct Fault {
     pub displacement: f64,
     /// The number of steps in which the displacement is applied.
     pub steps: usize,
+    /// The directions of the frame (spec 035). `None`: the old model.
+    pub direction: Option<crate::frame_direction::FrameDirection>,
+}
+
+impl Fault {
+    /// The slip direction at `q`. With a `direction`, it is the unit vector `t1` (NaN if not
+    /// defined). Without one (the old model), it is the gradient of `frame[1]`, not normalised.
+    pub fn slip_direction(&self, q: [f64; 3]) -> [f64; 3] {
+        use crate::mesh::field::FieldEval;
+        match &self.direction {
+            Some(d) => d.direction(1, self.frame[0].gradient(q)),
+            None => self.frame[1].gradient(q),
+        }
+    }
 }
 
 /// Settings for the displacement of the fault blocks.

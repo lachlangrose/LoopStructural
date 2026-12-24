@@ -25,6 +25,27 @@ pub struct Recipe {
     pub version: u32,
 }
 
+/// The model of the frame coordinates 1 and 2 (spec 035).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum FrameModel {
+    /// A unit direction and a distance for each coordinate.
+    #[default]
+    DirectionDistance,
+    /// One scalar field for each coordinate, with orthogonality rows.
+    Scalar,
+}
+
+/// The plane where the distance of coordinate 1 is 0.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct StartSurfaceEntry {
+    /// A point of the plane, world coordinates.
+    pub point: [f64; 3],
+    /// The normal of the plane.
+    pub normal: [f64; 3],
+}
+
 /// A number or a list of three numbers.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(untagged)]
@@ -803,6 +824,9 @@ pub struct FoldedFoldFrameSettings {
     /// The `solver_kwargs` key.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub solver_kwargs: Option<SolverKwargs>,
+    /// The `start_surface` key.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub start_surface: Option<StartSurfaceEntry>,
     /// The `step` key.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub step: Option<i64>,
@@ -1048,6 +1072,9 @@ pub struct FrameSettings {
     /// The `solver_kwargs` key.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub solver_kwargs: Option<SolverKwargs>,
+    /// The `start_surface` key.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub start_surface: Option<StartSurfaceEntry>,
     /// The `step` key.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub step: Option<i64>,
@@ -1115,6 +1142,9 @@ pub struct ModelSection {
     /// The `features` key.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub features: Option<Vec<Feature>>,
+    /// The `frame_model` key.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub frame_model: Option<FrameModel>,
     /// The `position_tolerance` key.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub position_tolerance: Option<f64>,
@@ -1457,7 +1487,95 @@ fn add_extent_edges(build: &mut [Vec<usize>], all: &mut [Vec<usize>], region: &[
     }
 }
 
+/// Return true if the vector is finite and its length is not 0.
+fn is_direction(v: &[f64; 3]) -> bool {
+    v.iter().all(|x| x.is_finite()) && v.iter().any(|x| *x != 0.0)
+}
+
 impl Recipe {
+    /// Check the settings of the frames. The old model has no check.
+    pub(crate) fn check_frame_settings(&self) -> Result<(), ModelError> {
+        if self.model.frame_model == Some(FrameModel::Scalar) {
+            return Ok(());
+        }
+        const VECTOR: &str = "the vector must be finite and its length must not be 0";
+        let surface = |s: &Option<StartSurfaceEntry>| {
+            s.as_ref()
+                .is_none_or(|s| s.point.iter().all(|x| x.is_finite()) && is_direction(&s.normal))
+        };
+        let vector = |v: Option<[f64; 3]>| v.as_ref().is_none_or(is_direction);
+        for feature in items(&self.model.features) {
+            let fail = |key: &str, reason: &str| {
+                Err(recipe_error(
+                    &format!("features[{}].settings.{key}", feature.name()),
+                    reason.to_string(),
+                ))
+            };
+            let mut fold_axis = None;
+            match feature {
+                Feature::Fault(e) => {
+                    let settings = e.settings.as_ref();
+                    let mut slips = settings.map(|s| s.fault_slip_vector).into_iter().chain(
+                        items(&e.geometry_updates)
+                            .iter()
+                            .map(|u| u.fault_slip_vector),
+                    );
+                    if !slips.all(vector) {
+                        return fail("fault_slip_vector", VECTOR);
+                    }
+                    if settings
+                        .and_then(|s| s.fault_pitch)
+                        .is_some_and(|p| !p.is_finite())
+                    {
+                        return fail("fault_pitch", "the pitch must be finite");
+                    }
+                }
+                Feature::FoldFrame(e) => {
+                    if !e
+                        .settings
+                        .as_ref()
+                        .is_none_or(|s| surface(&s.start_surface))
+                    {
+                        return fail(
+                            "start_surface",
+                            "the point and the normal must be finite and the length of the \
+                             normal must not be 0",
+                        );
+                    }
+                }
+                Feature::FoldedFoldFrame(e) => {
+                    if !e
+                        .settings
+                        .as_ref()
+                        .is_none_or(|s| surface(&s.start_surface))
+                    {
+                        return fail(
+                            "start_surface",
+                            "the point and the normal must be finite and the length of the \
+                             normal must not be 0",
+                        );
+                    }
+                    fold_axis = e.settings.as_ref().and_then(|s| s.fold_axis);
+                }
+                Feature::FoldedFoliation(e) => {
+                    fold_axis = e.settings.as_ref().and_then(|s| s.fold_axis);
+                }
+                Feature::Foliation(e) => {
+                    fold_axis = e
+                        .fold
+                        .as_ref()
+                        .and_then(|f| f.settings.as_ref())
+                        .and_then(|s| s.fold_axis);
+                }
+                Feature::DomainFault(_) => {}
+            }
+            if !vector(fold_axis) {
+                return fail("fold_axis", VECTOR);
+            }
+        }
+        Ok(())
+    }
+
     /// Return the feature names in build order.
     ///
     /// A feature builds after the features that it uses. It also builds after
@@ -1587,6 +1705,7 @@ mod tests {
     fn recipe(features: Vec<Feature>, unconformities: Option<Vec<UnconformityEntry>>) -> Recipe {
         Recipe {
             model: ModelSection {
+                frame_model: None,
                 bounding_box: BoundingBoxEntry {
                     local_origin: None,
                     local_rotation: None,

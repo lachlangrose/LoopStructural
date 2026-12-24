@@ -35,7 +35,7 @@ fn options() -> LoadOptions {
 ///
 /// Each declared fault with no history event gets an event that acts on no group.
 fn engine(text: &str) -> Model {
-    let text = common::with_fault_events(text);
+    let text = common::v3::scalar_frames(&common::with_fault_events(text));
     Model::from_recipe_str(&text, true, None, Arc::new(StandardFactory), options()).expect("engine")
 }
 
@@ -347,7 +347,13 @@ fn s3_a_fold_frame_with_a_region_stays_blocked() {
 fn s3_an_abut_with_no_side_is_a_load_error() {
     let text = recipe_with(json!({"abuts": [{"fault": "B"}]}), json!({}), &[]);
     let text = common::with_fault_events(&text);
-    let result = Model::from_recipe_str(&text, true, None, Arc::new(StandardFactory), options());
+    let result = Model::from_recipe_str(
+        &common::v3::scalar_frames(&text),
+        true,
+        None,
+        Arc::new(StandardFactory),
+        options(),
+    );
     match result {
         Err(ModelError::Recipe { reason, .. }) => {
             assert!(reason.contains("'A'") && reason.contains("'B'"), "{reason}")

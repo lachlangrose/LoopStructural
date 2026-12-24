@@ -1,0 +1,330 @@
+{
+ "spec": "035-native-frame-direction-distance",
+ "worktree": "C:/Users/lachl/dev/LoopStructural.rs-035",
+ "branch": "feat/035-native-frame-direction-distance",
+ "review_mode": "wave",
+ "start_commit": "038f0ed8750bdce05c3a280a06a557d8bb6d9321",
+ "waves": [
+  {
+   "wave": 1,
+   "base": "038f0ed8750bdce05c3a280a06a557d8bb6d9321",
+   "commit": "d2db86e7",
+   "review": "pass (fix d037b744 checked)"
+  },
+  {
+   "wave": 2,
+   "base": "d037b74439256ce61e0443d69e7650af89d035cf",
+   "commit": "5d67fe4e",
+   "review": "pass"
+  },
+  {
+   "wave": 3,
+   "base": "5d67fe4e92c85a5e9a3020d0ae8f9d062b0c8305",
+   "commit": "5bbaaf1b",
+   "review": "pass after fix"
+  },
+  {
+   "wave": 4,
+   "base": "53a6a1750f4d0de8f21d8ef4b732b59484984cb1",
+   "commit": "cb20cb09",
+   "review": "pass"
+  },
+  {
+   "wave": 5,
+   "base": "26606c79a538250f1b464e9cec5fe5aa6190d2fa",
+   "commit": "94c2b836",
+   "review": "pass"
+  },
+  {
+   "wave": 6,
+   "base": "b30be5bda2346aaf884b1bee9d87d3d8e558d7af",
+   "commit": "db5063c5",
+   "review": "pass"
+  },
+  {
+   "wave": 7,
+   "base": "6d05db483ccb628f4671ceda005b11b793690ded",
+   "commit": "d2a47cf9",
+   "review": "pass"
+  },
+  {
+   "wave": 8,
+   "base": "ea274bc3edb56e2f8a46b8a436a814fc3e8239aa",
+   "commit": "2420c227",
+   "review": "pass"
+  },
+  {
+   "wave": 9,
+   "base": "85eb139047f4e571e69354ec1f31321d8a8182d8",
+   "commit": "d699f163",
+   "review": "pass"
+  },
+  {
+   "wave": 10,
+   "base": "4857bffc1f4be2582fdc3cf588c59d7884b568da",
+   "commit": "341e0903",
+   "review": "pass"
+  },
+  {
+   "wave": 11,
+   "base": "6e1abca714508b36729777e813271cd11260a82e",
+   "commit": "2338731d",
+   "review": "pass"
+  },
+  {
+   "wave": 12,
+   "base": "eb7acd51c59a768910684fa1e3f0a83d75d7f291",
+   "commit": "766ed9d9",
+   "review": "pass"
+  },
+  {
+   "wave": 13,
+   "base": "8148070b47d21a29263d4ecfb55350906c923344",
+   "commit": "6eb3be3d",
+   "review": "covered by the end reviews"
+  },
+  {
+   "wave": 14,
+   "base": "447bb9a832fc24f9757e1f7b5100bec17ea32d22",
+   "commit": "84be454f",
+   "review": "no code"
+  }
+ ],
+ "runs": {
+  "T001": [
+   {
+    "model": "sonnet",
+    "result": "pass"
+   }
+  ],
+  "T006": [
+   {
+    "model": "sonnet",
+    "result": "pass"
+   }
+  ],
+  "T002": [
+   {
+    "model": "sonnet",
+    "result": "pass"
+   }
+  ],
+  "T003": [
+   {
+    "model": "sonnet",
+    "result": "pass"
+   }
+  ],
+  "T004": [
+   {
+    "model": "sonnet",
+    "result": "pass"
+   }
+  ],
+  "T005": [
+   {
+    "model": "haiku",
+    "result": "fail"
+   },
+   {
+    "model": "haiku",
+    "result": "pass"
+   }
+  ],
+  "T012": [
+   {
+    "model": "sonnet",
+    "result": "fail"
+   },
+   {
+    "model": "sonnet",
+    "result": "pass"
+   }
+  ],
+  "T007": [
+   {
+    "model": "sonnet",
+    "result": "pass"
+   }
+  ],
+  "T008": [
+   {
+    "model": "sonnet",
+    "result": "pass"
+   }
+  ],
+  "T009": [
+   {
+    "model": "sonnet",
+    "result": "pass"
+   }
+  ],
+  "T010": [
+   {
+    "model": "sonnet",
+    "result": "pass"
+   }
+  ],
+  "T011": [
+   {
+    "model": "sonnet",
+    "result": "pass"
+   }
+  ],
+  "T017": [
+   {
+    "model": "sonnet",
+    "result": "pass"
+   }
+  ],
+  "T025": [
+   {
+    "model": "sonnet",
+    "result": "pass"
+   }
+  ],
+  "T027": [
+   {
+    "model": "sonnet",
+    "result": "pass"
+   }
+  ],
+  "T013": [
+   {
+    "model": "sonnet",
+    "result": "pass"
+   },
+   {
+    "model": "sonnet",
+    "result": "pass"
+   }
+  ],
+  "T019": [
+   {
+    "model": "sonnet",
+    "result": "pass"
+   }
+  ],
+  "T014": [
+   {
+    "model": "sonnet",
+    "result": "pass"
+   }
+  ],
+  "T021": [
+   {
+    "model": "sonnet",
+    "result": "pass"
+   }
+  ],
+  "T015": [
+   {
+    "model": "sonnet",
+    "result": "pass"
+   }
+  ],
+  "T024": [
+   {
+    "model": "sonnet",
+    "result": "pass"
+   }
+  ],
+  "T016": [
+   {
+    "model": "sonnet",
+    "result": "pass"
+   }
+  ],
+  "T018": [
+   {
+    "model": "sonnet",
+    "result": "pass"
+   }
+  ],
+  "T020": [
+   {
+    "model": "sonnet",
+    "result": "pass"
+   }
+  ],
+  "T022": [
+   {
+    "model": "sonnet",
+    "result": "pass"
+   }
+  ],
+  "T023": [
+   {
+    "model": "sonnet",
+    "result": "pass"
+   }
+  ],
+  "T026": [
+   {
+    "model": "sonnet",
+    "result": "pass"
+   }
+  ],
+  "T028": [
+   {
+    "model": "sonnet",
+    "result": "pass"
+   }
+  ],
+  "T030": [
+   {
+    "model": "haiku",
+    "result": "pass"
+   }
+  ],
+  "T029": [
+   {
+    "model": "sonnet",
+    "result": "pass"
+   }
+  ],
+  "T031": [
+   {
+    "model": "opus",
+    "result": "pass"
+   }
+  ]
+ },
+ "findings": {
+  "found": 39,
+  "rejected": 0,
+  "dropped": 0,
+  "fixed": 19,
+  "open_minor": [
+   "T002: the error path of a slip vector in geometry_updates and of fold_axis in fold.settings is features[<name>].settings.<key> (plan D1), not the true place of the key",
+   "T002 recipe.rs:1494: the FoldFrame and FoldedFoldFrame arms of check_frame_settings repeat the start_surface check",
+   "T003 distance_rows takes &SupportField and FrameVectors holds an Arc, so each distance job copies the node values one time",
+   "T012 flag_nodes: if no loop crosses the start surface, some nodes just outside the loops are also Closed, so the percentage is a little too high",
+   "T011 FrameDirection::new has no unit test for a tetrahedral mesh",
+   "T019: no test covers the change of axis_rotation_angles in T020",
+   "T013: distance_rows has no unit test with f0 on a tetrahedral mesh",
+   "T013 start_points (frame_direction.rs:205): in a very thin box the lattice is the smallest step of all axes, so about 1e6 rows for 1e4 cells",
+   "T013 (frame_direction.rs:339): if the t2 vectors of the cells cancel, the mean gives an arbitrary normal and not the axis",
+   "T014: no test proves that dependencies() adds the distance reference (put j0 last in distance_job_of_a_fault_sets_the_direction)",
+   "T014: no test checks the excluded name \"distance\" for a grid and a mesh job",
+   "T015 (fault.rs:362): slip rows of coordinate 1 given only as gradient vectors (gx) are ignored with no warning in the new model; the default slip is used",
+   "T015 distance_of: an axis length of 0 in the recipe gives an infinite rate (the old model also divides by it)",
+   "Not a part of 035: fault_support (support.rs, as in Python) makes 16 or 17 nodes for the same model in another length unit, because (V/n)^(1/3) of a cubic box is a whole number of cells",
+   "T022: the direction query of a cut fault uses the world gradient with the axis in restored space (as D7), approximate where the cutter rotates the rock",
+   "T022: no test for a blocked frame, a faulted fold frame, a folded fold frame or an old-model frame in the direction and gradient queries",
+   "T020: no test of a faulted fold frame with a direction, and no full build through the new branch of axis_rotation_angles",
+   "T023: no test of the tip of a fault with cutters or with a local frame, and no numerical comparison with Python; a composite profile has tips in Rust and none in Python",
+   "T026: no test of the frame check on a PLI or P2 mesh, of the job source path, or of the fallback with no node in the box",
+   "Not a part of 035: clippy -D warnings fails on Windows in loop_model_cli/tests/cli.rs (Stdio is used only on unix)",
+   "T026: the 0.1 % limit of the data warning uses the range of the solved values on the full grid with its buffer, so a wrong datum can give no warning if the buffer range is large",
+   "T028: no direct test of an entry with an unknown name, of a scalar recipe with a frames key, or of a tetrahedral support",
+   "Plan decision D9: an engine from before 035 reads a new fields file with no error and uses the distances as old scalar fields, because the version stays 1",
+   "End review 4: a start_surface whose plane crosses the box but whose point is outside it stops the update, because the plane of coordinate 2 goes through the same point; the error names frame__2",
+   "End review 5: the list of the keys with no effect and its warning are written two times (instructions/fault.rs, instructions/fold.rs), and cross and unit have new copies",
+   "End review: the axis of a fold frame is the mean of the world vectors, restored at the start point; each row restored at its own point is more exact if the later fault rotates the rock",
+   "End review fix: inequality rows of coordinate 1 with another origin and no value rows contradict the start surface with no warning (T1 error -48 to +111 with an origin of 100)",
+   "force_side_of: a profile that jumps along coordinate 1 or 2 still divides the tetrahedron (up to 133 degrees at a few points; not a usual profile).",
+   "A curved splay with its host at the start point: heading 10 to 13 degrees from y, and it changes with the tetrahedron scale. The new model is better than the old one."
+  ]
+ }
+}

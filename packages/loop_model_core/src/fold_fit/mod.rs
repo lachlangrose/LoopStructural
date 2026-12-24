@@ -113,7 +113,8 @@ fn project_unit(n: V3, v: V3) -> V3 {
 }
 
 /// Port of `calculate_fold_axis_rotation`: (angles in degrees, frame coordinate 1).
-/// No data gives `([0.0], [0.0])`.
+/// No data gives `([0.0], [0.0])`. If `view` has the directions of the frame, `t1` of
+/// coordinate 0 replaces the gradient of coordinate 1 (spec 035).
 pub(crate) fn axis_rotation_angles(
     view: &ModelSnapshot,
     frame: [usize; 2],
@@ -129,10 +130,14 @@ pub(crate) fn axis_rotation_angles(
         .feature_gradients(frame[0], points, scale[0], threads)
         .expect("fold frame feature exists")
         .0;
-    let g1 = view
-        .feature_gradients(frame[1], points, scale[1], threads)
-        .expect("fold frame feature exists")
-        .0;
+    let g1 = match view.frame_directions.get(&frame[0]) {
+        Some(d) => g0.iter().map(|&g| d.direction(1, g)).collect(),
+        None => {
+            view.feature_gradients(frame[1], points, scale[1], threads)
+                .expect("fold frame feature exists")
+                .0
+        }
+    };
     let coordinate = view
         .feature_values(frame[1], points, threads)
         .expect("fold frame feature exists");
@@ -220,6 +225,7 @@ pub(crate) fn pairwise_sum(values: &[f64]) -> f64 {
 mod tests {
     use super::*;
     use crate::fault::{BlockSettings, Extension, FaultChain, GridField};
+    use crate::frame_direction::{FrameDirection, FrameHeading};
     use crate::mesh::field::SupportField;
     use crate::model::Feature;
     use crate::model::build::Reference;
@@ -271,6 +277,7 @@ mod tests {
                 maximum: [5.0; 3],
             },
             basement: None,
+            frame_directions: Default::default(),
         }
     }
 
@@ -425,6 +432,29 @@ mod tests {
             axis_rotation_angles(&plane_frame_model(), [0, 1], [1.0, 1.0], &data(), 1);
         assert!(near(&angles, &AXIS, 1e-8), "{angles:?}");
         assert!(near(&coordinate, &AXIS_S, 1e-8), "{coordinate:?}");
+    }
+
+    #[test]
+    fn axis_angles_use_t1_of_the_frame_direction() {
+        // Coordinate 0 is in the slot 1. The gradient of coordinate 1 is x, but `t1` is z.
+        let mut view = plane_frame_model();
+        view.features = vec![feature(|x, _, _| x), feature(|x, y, _| x + 0.5 * y)];
+        let angles =
+            |view: &ModelSnapshot| axis_rotation_angles(view, [1, 0], [1.0, 1.0], &data(), 1).0;
+        assert!(!near(&angles(&view), &AXIS, 1.0));
+        let heading = FrameHeading {
+            axis: [0.0, 0.0, 1.0],
+            pitch: std::f64::consts::FRAC_PI_2,
+        };
+        view.frame_directions.insert(
+            1,
+            FrameDirection {
+                heading,
+                min_gradient: 0.1,
+            },
+        );
+        let got = angles(&view);
+        assert!(near(&got, &AXIS, 1e-8), "{got:?}");
     }
 
     #[test]

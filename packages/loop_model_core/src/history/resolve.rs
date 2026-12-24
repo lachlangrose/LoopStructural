@@ -2078,6 +2078,7 @@ pub(crate) fn resolve_history_keeping(
             } else {
                 Some(features)
             },
+            frame_model: source.model.frame_model,
             position_tolerance: source.model.position_tolerance,
             unconformities: if relations.unconformities.is_empty() {
                 None
@@ -2088,6 +2089,7 @@ pub(crate) fn resolve_history_keeping(
         schema: source.schema.clone(),
         version: RESOLVED_VERSION,
     };
+    recipe.check_frame_settings()?;
     recipe.build_order()?;
     Ok(Resolved {
         recipe,

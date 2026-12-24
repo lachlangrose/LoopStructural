@@ -7,6 +7,8 @@
 
 #![cfg(feature = "recipe")]
 
+pub mod common;
+
 use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -48,8 +50,8 @@ fn case_dir(case: &str) -> PathBuf {
 struct CaseFolder(PathBuf);
 
 impl CaseFolder {
-    /// Copy `recipe.v3.yaml` and `model_data.csv`. With `fields`, copy `faults.fields.npz`
-    /// as `recipe.v3.fields.npz`, the name that the loader looks for.
+    /// Copy `recipe.v3.yaml` (with the old frame model) and `model_data.csv`. With `fields`,
+    /// write `faults.fields.npz` as `recipe.v3.fields.npz`, the name that the loader looks for.
     fn new(case: &str, fields: bool) -> CaseFolder {
         static COUNTER: AtomicUsize = AtomicUsize::new(0);
         let folder = Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!(
@@ -60,15 +62,23 @@ impl CaseFolder {
         let _ = std::fs::remove_dir_all(&folder);
         std::fs::create_dir_all(&folder).expect("temporary folder");
         let source = case_dir(case);
-        for name in ["recipe.v3.yaml", "model_data.csv"] {
-            std::fs::copy(source.join(name), folder.join(name)).expect("copy");
-        }
+        std::fs::copy(source.join("model_data.csv"), folder.join("model_data.csv")).expect("copy");
+        let old = std::fs::read_to_string(source.join("recipe.v3.yaml")).expect("recipe");
+        let text = common::v3::scalar_frames(&old);
+        std::fs::write(folder.join("recipe.v3.yaml"), &text).expect("recipe");
         if fields {
-            std::fs::copy(
-                source.join("faults.fields.npz"),
-                folder.join("recipe.v3.fields.npz"),
+            // The fields file must have the digest of the changed recipe.
+            let digest = loop_model_core::recipe_digest(&old, false).expect("digest");
+            let solved =
+                loop_model_core::load_solved_fields(&source.join("faults.fields.npz"), &digest)
+                    .expect("fields");
+            loop_model_core::write_solved_fields(
+                &folder.join("recipe.v3.fields.npz"),
+                &loop_model_core::recipe_digest(&text, false).expect("digest"),
+                &solved.fields,
+                &Default::default(),
             )
-            .expect("copy the fields");
+            .expect("fields file");
         }
         CaseFolder(folder)
     }

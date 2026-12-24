@@ -35,7 +35,7 @@ fn options() -> LoadOptions {
 ///
 /// Each declared fault with no history event gets an event that acts on no group.
 fn engine(text: &str) -> Model {
-    let text = common::with_fault_events(text);
+    let text = common::v3::scalar_frames(&common::with_fault_events(text));
     Model::from_recipe_str(&text, true, None, Arc::new(StandardFactory), options()).expect("engine")
 }
 

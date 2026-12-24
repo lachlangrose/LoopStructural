@@ -3,7 +3,9 @@
 use serde::{Deserialize, Serialize};
 
 use crate::error::ModelError;
-use crate::recipe::{BoundingBoxEntry, Colour, DataSource, Feature, FoldSettings, ScalarSettings};
+use crate::recipe::{
+    BoundingBoxEntry, Colour, DataSource, Feature, FoldSettings, FrameModel, ScalarSettings,
+};
 
 pub(crate) mod closure;
 pub mod resolve;
@@ -37,6 +39,9 @@ pub struct HistorySection {
     /// The tolerance for the position of data.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub position_tolerance: Option<f64>,
+    /// The model of the frame coordinates 1 and 2.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub frame_model: Option<FrameModel>,
     /// The events, oldest first.
     pub history: Vec<HistoryEvent>,
     /// The declared features.

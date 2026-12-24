@@ -279,7 +279,8 @@ fn engine(text: &str) -> Model {
         solved_fields: false,
         threads: 1,
     };
-    Model::from_recipe_str(text, true, None, Arc::new(StandardFactory), options).expect("engine")
+    let text = common::v3::scalar_frames(text);
+    Model::from_recipe_str(&text, true, None, Arc::new(StandardFactory), options).expect("engine")
 }
 
 /// Make an engine, run its first update and check that no foliation is blocked.

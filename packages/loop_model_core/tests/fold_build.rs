@@ -107,6 +107,7 @@ fn model(features: Vec<Option<Arc<Feature>>>) -> ModelSnapshot {
             maximum: [5.0; 3],
         },
         basement: None,
+        frame_directions: Default::default(),
     }
 }
 
@@ -370,6 +371,7 @@ fn mesh_job(
             fold,
         }),
         data_restored,
+        distance: None,
     }
 }
 
@@ -1030,6 +1032,7 @@ mod s5 {
         let texts: Vec<String> = entries.iter().map(Value::to_string).collect();
         let mut root: Value = serde_json::from_str(&recipe_text_raw(&texts)).expect("recipe");
         root["model"]["bounding_box"]["maximum"] = json!([1000, 1000, 500]);
+        root["model"]["frame_model"] = json!("scalar");
         root
     }
 

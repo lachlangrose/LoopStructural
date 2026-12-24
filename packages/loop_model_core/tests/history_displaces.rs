@@ -140,6 +140,7 @@ fn unit_rows() -> Vec<serde_json::Value> {
 fn with_history(features: &[String], events: serde_json::Value) -> String {
     let mut root: serde_json::Value =
         serde_json::from_str(&recipe_text_raw(features)).expect("recipe text");
+    root["model"]["frame_model"] = json!("scalar");
     root["model"]["history"] = events;
     root["model"]["data_source"] = json!({"kind": "inline", "dataframe": {
         "columns": ["unit", "kind", "X", "Y", "Z", "val", "vx", "vy", "vz"],

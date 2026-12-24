@@ -618,6 +618,26 @@ def test_basement_mapping_gives_a_basement_event_and_other_keys_fail() -> None:
         _builder(basement={"thickness": 3.0})
 
 
+# --- frame model ---------------------------------------------------------------
+
+
+def test_frame_model_is_written() -> None:
+    """Check that the frame model goes to the model mapping."""
+    recipe = _builder(frame_model="direction_distance").to_dict()
+    assert recipe["model"]["frame_model"] == "direction_distance"
+
+
+def test_frame_model_default_is_absent() -> None:
+    """Check that no frame model key is written when the argument is not given."""
+    assert "frame_model" not in _builder().to_dict()["model"]
+
+
+def test_frame_model_rejects_other_text() -> None:
+    """Check that a frame model other than the two names gives value error."""
+    with pytest.raises(ValueError, match="RecipeBuilder: frame_model must be"):
+        _builder(frame_model="radial")
+
+
 # --- FR-005, FR-006: tables ---------------------------------------------------
 
 
@@ -856,6 +876,7 @@ _VALUES = {
     "interpolatortype": "FDI",
     "solver": "cg",
     "solver_kwargs": {"atol": 1e-8, "maxiter": 100, "rtol": 1e-6},
+    "start_surface": {"point": [0.0, 0.0, 0.0], "normal": [0.0, 1.0, 0.0]},
     "fault_center": [500.0, 500.0, 250.0],
     "fault_normal_vector": [1.0, 0.0, 0.0],
     "fault_slip_vector": [0.0, 0.0, 1.0],
@@ -1006,6 +1027,7 @@ FRAME_KEYS = {
     "regularisation",
     "solver",
     "solver_kwargs",
+    "start_surface",
     "step",
     "tol",
     "tpw",
@@ -1078,6 +1100,7 @@ FOLDED_FRAME_KEYS = {
     "regularisation",
     "solver",
     "solver_kwargs",
+    "start_surface",
     "step",
     "svario",
     "tol",
@@ -1645,7 +1668,7 @@ def test_fold_key_sets_equal_the_serde_names_of_recipe_rs() -> None:
     assert set(_FOLDED_FOLIATION_SETTINGS) == FOLDED_FOLIATION_KEYS
     assert set(_FOLDED_FRAME_SETTINGS) == FOLDED_FRAME_KEYS
     assert len(FOLDED_FOLIATION_KEYS) == 33
-    assert len(FOLDED_FRAME_KEYS) == 36
+    assert len(FOLDED_FRAME_KEYS) == 37
 
 
 @pytest.mark.parametrize("kind", ["fold_frame", "folded_foliation", "folded_fold_frame"])

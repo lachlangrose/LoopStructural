@@ -456,6 +456,7 @@ impl JobSource for FlatJobs {
             }),
             mesh: None,
             data_restored: false,
+            distance: None,
         })
     }
 }

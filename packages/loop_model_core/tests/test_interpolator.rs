@@ -384,6 +384,7 @@ fn test_method_builds_an_flat_layers_with_no_model_change() {
         }),
         mesh: None,
         data_restored: false,
+        distance: None,
     };
     let model = ModelSnapshot {
         chain: FaultChain {
@@ -403,6 +404,7 @@ fn test_method_builds_an_flat_layers_with_no_model_change() {
             maximum: BOX_MAX,
         },
         basement: None,
+        frame_directions: Default::default(),
     };
     let started = Instant::now();
     let (built, reports) = model

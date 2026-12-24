@@ -388,19 +388,23 @@ fn empty_inputs() -> Inputs {
 /// Make the selections, the regulariser and the border weights of a grid (FDI) job. `grid` is
 /// in the local frame of `data`. The caller sets `ridge_factor` and `settings`.
 ///
-/// No row, or no row in the grid, gives an error "no data". More than 100 000 pair rows also
-/// give an error.
+/// No row, or no row in the grid, gives an error "no data", but not with `allow_empty` (a
+/// distance job has other rows). More than 100 000 pair rows also give an error.
 pub(crate) fn grid_inputs(
     feature: &str,
     data: &Data,
     grid: &StructuredGrid3D,
     weights: &DataWeights,
     regularisation: f64,
+    allow_empty: bool,
 ) -> Result<Inputs, ModelError> {
-    check_not_empty(feature, data)?;
-    if !all_tables(data)
-        .iter()
-        .any(|t| rows_of(t).any(|row| inside(row, grid)))
+    if !allow_empty {
+        check_not_empty(feature, data)?;
+    }
+    if !allow_empty
+        && !all_tables(data)
+            .iter()
+            .any(|t| rows_of(t).any(|row| inside(row, grid)))
     {
         return Err(error(feature, "no data in the grid"));
     }
@@ -429,8 +433,12 @@ pub(crate) fn grid_inputs(
 /// Make the inputs of a mesh (PLI, P2) job: no selection, no regulariser and no border. The
 /// caller sets `ridge_factor` and `settings`.
 ///
-/// An interface or inequality row, or no row, gives an error.
-pub(crate) fn mesh_inputs(feature: &str, data: &Data) -> Result<Inputs, ModelError> {
+/// An interface or inequality row, or no row without `allow_empty`, gives an error.
+pub(crate) fn mesh_inputs(
+    feature: &str,
+    data: &Data,
+    allow_empty: bool,
+) -> Result<Inputs, ModelError> {
     for (t, kind) in [
         (&data.interface, "interface"),
         (&data.inequality, "inequality"),
@@ -441,7 +449,9 @@ pub(crate) fn mesh_inputs(feature: &str, data: &Data) -> Result<Inputs, ModelErr
             return Err(error(feature, reason));
         }
     }
-    check_not_empty(feature, data)?;
+    if !allow_empty {
+        check_not_empty(feature, data)?;
+    }
     Ok(empty_inputs())
 }
 
@@ -501,7 +511,7 @@ mod tests {
 
     fn inputs(data: &Data) -> Result<Inputs, ModelError> {
         let grid = StructuredGrid3D::new([0.0; 3], [11; 3], [1.0; 3]);
-        grid_inputs("a", data, &grid, &WEIGHTS, 2.0)
+        grid_inputs("a", data, &grid, &WEIGHTS, 2.0, false)
     }
 
     fn reason<T>(result: Result<T, ModelError>) -> String {
@@ -664,7 +674,7 @@ mod tests {
     #[test]
     fn mesh_inputs_and_their_errors() {
         let (data, _) = tables(&[at(1.0, &[("val", 1.0)])]).expect("tables");
-        let i = mesh_inputs("a", &data).expect("inputs");
+        let i = mesh_inputs("a", &data, false).expect("inputs");
         assert!(i.value.rows.is_empty() && i.regularisation == [0.0; 6]);
         assert_eq!(i.border, [0.0; 3]);
         for (more, kind) in [
@@ -673,7 +683,7 @@ mod tests {
             (vec![("pair_id", 1.0)], "pair"),
         ] {
             let (data, _) = tables(&[at(1.0, &more)]).expect("tables");
-            assert!(reason(mesh_inputs("a", &data)).contains(kind));
+            assert!(reason(mesh_inputs("a", &data, false)).contains(kind));
         }
     }
 
@@ -681,7 +691,10 @@ mod tests {
     fn no_data() {
         let (empty, _) = tables(&[]).expect("tables");
         assert!(reason(inputs(&empty)).contains("no data"));
-        assert!(reason(mesh_inputs("a", &empty)).contains("no data"));
+        assert!(reason(mesh_inputs("a", &empty, false)).contains("no data"));
+        assert!(mesh_inputs("a", &empty, true).is_ok());
+        let grid = StructuredGrid3D::new([0.0; 3], [11; 3], [1.0; 3]);
+        assert!(grid_inputs("a", &empty, &grid, &WEIGHTS, 2.0, true).is_ok());
         let (outside, _) = tables(&[at(11.0, &[("val", 1.0)])]).expect("tables");
         assert!(reason(inputs(&outside)).contains("no data"));
         let (border, _) = tables(&[at(10.0, &[("val", 1.0)])]).expect("tables");

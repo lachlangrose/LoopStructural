@@ -11,6 +11,7 @@ use crate::fields_file::{
     FieldGrid, FieldSupport, SavedFold, SavedProfile, SolvedField, SolvedFields,
 };
 use crate::fold_fit::ProfileSource;
+use crate::frame_direction::FrameDirection;
 use crate::groups::snapshot_groups;
 use crate::history::{GroupMode, closure::fault_closure};
 use crate::instructions::{blocked_features, profile_of};
@@ -20,7 +21,7 @@ use crate::mesh::search::Search;
 use crate::model::fold::{AxisSource, FoldReport, ProfileReport, RotationProfile};
 use crate::model::{Feature, ModelSnapshot};
 use crate::observations::interface_boundaries;
-use crate::recipe::{self, Recipe, RegionKind};
+use crate::recipe::{self, FrameModel, Recipe, RegionKind};
 use crate::region_frame::region_frame;
 use loop_common_core::bbox::BoundingBox;
 use loop_common_core::grid::StructuredGrid3D;
@@ -245,6 +246,7 @@ pub(crate) fn empty_model(recipe: &Recipe) -> Result<ModelSnapshot, ModelError> 
         groups: Arc::new(Vec::new()),
         bounds: BoundingBox::new(b.origin, b.maximum)?,
         basement: None,
+        frame_directions: Default::default(),
     })
 }
 
@@ -761,6 +763,9 @@ fn fold_kind(entry: Option<&recipe::Feature>) -> Option<FoldKind<'_>> {
 /// stale. A folded fold frame with no such entry stays stale in the same way. The load does
 /// no solve and no fit.
 ///
+/// With the new frame model (spec 035), a fault or a fold frame also needs its heading in
+/// the file. Without it, its fields are of the old model: it is not loaded.
+///
 /// The load then applies the cuts and base restrictions of the unconformities to the
 /// foliations. A foliation whose cut source has no field is not loaded. Any feature that is
 /// not loaded is not in `Loaded::indices`: the caller keeps it stale. The stratigraphic
@@ -786,6 +791,9 @@ pub(crate) fn model_from_fields(
         .map(|f| (f.name(), f))
         .collect();
     let blocked = blocked_features(recipe, &std::collections::BTreeSet::new());
+    let new_model = recipe.model.frame_model != Some(FrameModel::Scalar);
+    // The heading of a fault or a fold frame. The old model has no use for it.
+    let heading = |name: &str| fields.frames.get(name).copied().filter(|_| new_model);
     let mut indices = HashMap::new();
     let mut fault_indices = HashMap::new();
     let mut frame_slots: HashMap<String, [usize; 3]> = HashMap::new();
@@ -839,7 +847,9 @@ pub(crate) fn model_from_fields(
                     .iter()
                     .all(|x| indices.contains_key(&x.source))
                     && regions_loaded(e.regions.as_deref(), &indices);
+                let heading = heading(name);
                 if blocked.contains(name)
+                    || (new_model && heading.is_none())
                     || !abuts_loaded
                     || !splays_loaded
                     || !closure_loaded
@@ -851,6 +861,7 @@ pub(crate) fn model_from_fields(
                     continue;
                 };
                 let profile = profile_of(e)?;
+                let direction = heading.map(|h| FrameDirection::new(h, &a));
                 let feature = Feature {
                     name: name.clone(),
                     field: a.clone(),
@@ -865,6 +876,7 @@ pub(crate) fn model_from_fields(
                     profile,
                     displacement: e.displacement,
                     steps: steps_of(e),
+                    direction,
                 }));
                 model.features[index] = Some(Arc::new(feature));
                 indices.insert(name.clone(), index);
@@ -874,7 +886,11 @@ pub(crate) fn model_from_fields(
                     .iter()
                     .flat_map(|l| l.iter())
                     .all(|n| fault_indices.contains_key(n));
-                if blocked.contains(name) || !faults_loaded {
+                let heading = heading(name);
+                if blocked.contains(name)
+                    || !faults_loaded
+                    || (new_model && kind.three && heading.is_none())
+                {
                     continue;
                 }
                 // A folded feature needs its loaded fold frame and its saved fold. Without
@@ -907,6 +923,10 @@ pub(crate) fn model_from_fields(
                         continue;
                     };
                     let first = index;
+                    if let Some(h) = heading {
+                        let direction = FrameDirection::new(h, &members[0]);
+                        model.frame_directions.insert(first, direction);
+                    }
                     for (k, field) in members.into_iter().enumerate() {
                         model.features[first + k] = Some(Arc::new(Feature {
                             name: format!("{name}__{k}"),
@@ -1162,6 +1182,7 @@ model:
                 support,
                 values,
             }],
+            frames: Default::default(),
         };
         model_from_fields(&def, &["a".to_string(), "b".to_string()], &fields)
     }
@@ -1241,6 +1262,7 @@ schema: LoopStructural.GeologicalModelRecipe
 version: 3
 model:
   bounding_box: {origin: [0, 10, 20], maximum: [2, 14, 26], nsteps: [3, 3, 3]}
+  frame_model: scalar
   features:
     - {kind: fault, name: f, displacement: 2.0}
     - {kind: foliation, name: a}
@@ -1260,6 +1282,7 @@ model:
                     values: vec![1.0; 27],
                 })
                 .collect(),
+            frames: Default::default(),
         };
         let order = ["f".to_string(), "a".to_string()];
         model_from_fields(&def, &order, &fields).expect("load")
@@ -1327,6 +1350,7 @@ model:
                 support: FieldSupport::Tet(tet_grid([3, 3, 3])),
                 values: vec![0.0; 27],
             }],
+            frames: Default::default(),
         };
         let order = ["a".to_string(), "b".to_string()];
         let loaded = model_from_fields(&def, &order, &fields).expect("load");

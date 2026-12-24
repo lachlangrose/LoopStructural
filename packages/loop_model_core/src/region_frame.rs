@@ -202,6 +202,7 @@ model:
             profile,
             displacement: 1.0,
             steps: 1,
+            direction: None,
         };
         let s = ModelFeature {
             name: "s".to_string(),
@@ -227,6 +228,7 @@ model:
                 maximum: [10.0; 3],
             },
             basement: None,
+            frame_directions: Default::default(),
         }
     }
 

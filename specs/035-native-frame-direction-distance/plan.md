@@ -75,6 +75,54 @@ meaning or the reach of a requirement, so read them first.
   FR-010 need one. The user decided: add it to the engine (D7).
 - 2026-12-23 (planning): the user permitted more than 10 code files for this
   plan.
+- 2026-12-24 (after the build): the user agreed to version 2 for a fields file
+  of the new model (D9), and to a warning for a slip that is given only as
+  gradient vectors.
+
+- 2026-12-23 (build, orchestrator): a cut fault with an oblique slip needs the
+  restored slip, not only the restored axis. `Distance` gets the field `slip`,
+  and D5 step 3 computes the pitch again. The intent of D5 step 2 does not
+  change.
+- 2026-12-23 (build, orchestrator): a frame with no direction at any node gives
+  finite values and the warning of FR-019, not an error (D5 step 3).
+
+- 2026-12-23 (build, orchestrator): the upwind pass of D8 carries a weighted
+  value, and does not make a node unconnected because of one unconnected node.
+  With the first rule, the box border spread into closed loops, and only the
+  loops with a radius of about 2 cells were found.
+
+- 2026-12-23 (build, review of wave 4): the upwind pass accepts a small outward
+  component at the box border, and `Σ` on a box face (D8 step 2). It uses only
+  the face nodes on the same side of `Σ`.
+- 2026-12-23 (build, T015): the slip path on a grid uses the smoothed gradient of
+  `f0`, as OP7 does for tetrahedra (D6). The old model does not change.
+- 2026-12-23 (build, wave 8): SC-002 (`fold_rates`). With the fitted
+  `f0` the CV is 0.054 to 0.065 (limit 0.05, old model 0.38 and 1.31). With the exact
+  `f0` it is 0.032 to 0.034 (similar) and 0.034, 0.048, 0.053 (concentric). The
+  prototype values of the report (0.037, 0.027) used the exact `f0`. The user
+  decided: the limit is 0.07 with the fitted `f0` and 0.055 with the exact `f0`.
+- 2026-12-23 (build, wave 8): SC-004 for P2. The new model has the
+  smaller error (rms 8.9e-6, old 5.7e-5), so the two errors are not equal within 1e-6.
+  The user decided: the new error must not be more than 1e-6 larger than the old one.
+- 2026-12-23 (build, wave 8): `length_unit_does_not_change_the_result` uses the factor
+  0.001. With 1000, `fault_support` gives another grid (rounding as in Python).
+- 2026-12-23 (build, review of wave 9): for a
+  cut fault (query) and a faulted fold frame (query and fold axis), `t1` uses the
+  world gradient of `f0` with the heading axis in restored space (D6, D7). If the
+  later fault rotates the rock, `t1` has an error of the order of the rotation. A
+  translation gives no error. The slip path is not affected. The end review measured it
+  (curved fault, displacement 10 to 20 % of the box): the median error is 1.4 to 3.3
+  degrees, p95 2.9 to 9.6. The old model has 2.4 to 77 and 6.1 to 107. It stays as a
+  documented limit.
+
+- 2026-12-23 (build, orchestrator, T026): the counts, the percentages and the flags
+  of the frame check use only the nodes in the model box (all nodes if none is in
+  it). The grid of the job has a buffer that is much larger than the model: with all
+  nodes, a model with no direction in 66 % of its box gave no FR-019 warning. The
+  upwind pass still uses the full grid.
+- 2026-12-23 (build, wave 11): the recipe box (`origin`, `maximum`) is in world
+  axes, also with a `local_rotation`. T016 moved its centre to world a second time.
+  This is corrected in wave 11.
 
 ## Summary
 
@@ -351,6 +399,8 @@ pub struct Distance {
     /// World coordinates, not restored.
     pub start_point: [f64; 3],
     pub start_normal: Option<[f64; 3]>,
+    /// Unit slip of a fault at the start point, world, not restored. `None` for a fold.
+    pub slip: Option<[f64; 3]>,
     pub start_weight: f64,
     /// True: remove the median offset of the value rows (OP3).
     pub fit_offset: bool,
@@ -393,19 +443,31 @@ pub fn start_points(grid: &StructuredGrid3D, point: [f64; 3], normal: [f64; 3]) 
 
 /// The prepared rows of one distance job.
 pub struct DistanceRows { pub direction: FrameDirection, pub start: Vec<f64>,
-                          pub start_point: [f64; 3], pub constraint: SupportConstraint }
-pub fn distance_rows(work: &ModelSnapshot, job: &Job, d: &Distance, f0: &SupportField,
-                     threads: usize) -> Result<DistanceRows, String>;
+                          pub start_point: [f64; 3], pub start_normal: [f64; 3],
+                          pub constraint: SupportConstraint }
+pub fn distance_rows(work: &ModelSnapshot, job: &Job, d: &Distance, f0: &SupportField) -> Result<DistanceRows, String>;
 ```
 
 The grid job and the mesh job in `build.rs` use the same steps:
 
 1. Read `f0` from `frames` (own fault) or from `work.features` (fold frame).
 2. Restore the start point, the start normal and the axis with one call of
-   `restore_data`. Use a `Data` with 2 `normal` rows at the start point. Thus a
+   `restore_on_one_side`. It uses the side of the start point for each later fault
+   (0 is the hanging wall) and a tetrahedron of 0.1 of the smallest cell, so a fault
+   through the start point does not turn the vectors (end review). The
+   tetrahedron ignores the regions of the later fault, and a later fault with
+   all its cutters restored uses the element steps (third review). Thus a
    cut fault turns its heading in the same way as its slip row today.
 3. Make the `FrameDirection`. If `start_normal` is `None`, use `t2` at the start
-   point. If that is NaN, use the mean `t2` at the cell centres.
+   point. If that is NaN, use the mean `t2` at the cell centres. If that is NaN
+   too (no direction at any cell), use the restored axis: the distance then has
+   no direction rows, the values are finite, and FR-019 gives the warning.
+   If `Distance::slip` is given (a fault), restore it with the same call, and
+   compute the pitch again: with `n0` from `∇f0` at the restored start point and
+   `s` the unit part of the restored axis normal to `n0`,
+   `pitch = atan2(slip · s, slip · (s × n0))`. Keep the pitch of the job if one
+   of these is not defined. Reason: the restore can shear, so the restored axis
+   with the old pitch is not the restored slip if the slip is oblique.
 4. `start_points` gives a square lattice on the plane that contains the start
    point. No point in the box gives `NativeBuildError::Invalid` with the reason
    "the start surface does not cross the support".
@@ -433,8 +495,11 @@ direction and the rows always agree.
   must not move the point: the loop today adds a NaN gradient, so stop the loop
   for that point if a `direction` exists and the result is NaN.
 - `integrate_cells`: with a direction, `field` is `members[0]`, and `unit(..)`
-  becomes `direction.in_frame(field.frame).direction(1, cell_gradient(..))`, or
-  `None` if it is NaN.
+  becomes `direction.in_frame(field.frame).direction(1, g)`, or `None` if it is
+  NaN. `g` is the smoothed gradient of `f0`: the central differences at the nodes
+  (one-sided at the border), interpolated in the cell. `cell_gradient` jumps
+  at the cell faces and gives an rms of 0.03 on the curved fault with the true
+  `f0` (limit 0.01); the smoothed gradient gives 0.003.
 - `integrate_tets`: the same with `members[0].node_gradients()` (OP7).
 - `model/fold.rs` `deformed_orientation`: if `view.frame_directions` has the slot
   of `fold.frame[0]`, `dy = direction(1, dgx)`. Else the gradient of `f1`.
@@ -510,7 +575,7 @@ pub struct FrameCheck {
     pub data_offset: f64,
     /// Largest absolute difference first. Data with no path are last.
     pub data: Vec<DatumCheck>,
-    /// One flag for each node of `Distance::grid`, x fastest.
+    /// One flag for each node of `Distance::grid` in the model box, x fastest.
     pub flags: Vec<NodeFlag>,
 }
 
@@ -530,9 +595,18 @@ The check uses the grid of the job for all methods, in the local frame.
 2. Follow the direction from the node to the first cell face. If the segment
    crosses `Σ`, the node is a seed. If it leaves the box, the node is an exit.
    Else it depends on the 4 nodes of the face with a weight above 1e-9.
-3. Process the nodes with a queue (Kahn). A node is connected if all of its
-   nodes are connected or seeds. A node with one exit, undefined or unconnected
-   node is unconnected. The nodes that stay in no order are cyclic.
+   A border node whose segment goes out of the box by less than 0.01 of a cell
+   is not an exit: set that component to 0. Solver noise in `t` must not
+   disconnect a border. A node on `Σ` that leaves the box is a seed in one of
+   the two passes, for the two signs of the normal (`Σ` can be a box face).
+   If the segment does not cross `Σ`, use only the face nodes on the same side
+   of `Σ` as the end of the segment (all of them if none is on that side).
+   A value from the other side gives a false closed loop at an oblique `Σ`.
+3. Process the nodes with a queue (Kahn), each node after all of its nodes. A
+   seed has the value 1. An exit and an undefined node have the value 0. Another
+   node has the mean of its nodes with the bilinear face weights. A node is
+   connected if its value is above 0.5, else it is unconnected. The nodes that
+   stay in no order are cyclic.
 
 A node is `Closed` if it is connected in both passes, or cyclic in one pass and
 not connected in the other. `Σ` is a full plane, so a closed loop crosses it two
@@ -563,6 +637,8 @@ The flags are not in the JSON.
 
 ### D9. Save and load (FR-014, US6; S7)
 
+- `fields_file.rs`: a file with the key `frames` has version 2, and a file
+  without it has version 1. The reader accepts the two versions.
 - `fields_file.rs`: `SolvedFields::frames: BTreeMap<String, FrameHeading>`, the
   restored heading of each fault and fold frame of the new model. The metadata
   key is `"frames": {"<name>": {"axis": [x, y, z], "pitch": p}}`. Write the key
@@ -587,8 +663,8 @@ The exact displacement is the exact frame with 2000 steps.
 |---|---|
 | `frame_distance.rs::curved_fault_default` | rms displacement error ≤ 0.4 (US1-1, SC-001) |
 | `::curved_fault_true_f0` | `f0` from the analytic values; rms ≤ 0.01 (US1-2, SC-001) |
-| `::planar_fault_equals_the_old_model` | FDI, PLI and P2; difference ≤ 1e-6 (US1-3, SC-004) |
-| `::fold_rates` | similar and concentric, 12 points, 5° noise, 3 seeds; CV ≤ 0.05 (US2-1, US2-2, SC-002) |
+| `::planar_fault_equals_the_old_model` | FDI, PLI and P2; new error ≤ old error + 1e-6; FDI and PLI also difference ≤ 1e-6 (US1-3, SC-004) |
+| `::fold_rates` | similar and concentric, 12 points, 5° noise, 3 seeds; CV ≤ 0.07, and ≤ 0.055 with the true `f0` in `fold_rates_true_f0` (US2-1, US2-2, SC-002) |
 | `::t2_distance_without_data` | finite `T2`, rate 1, CV ≤ 0.05 (US2-6) |
 | `::constant_direction_has_rate_one` | FDI, PLI, P2; rate 1 within 1e-3 (US3-4) |
 | `::start_surface_of_a_fault` | centre 1e-6, plane 1 % (US4-1); `T0 = f0` (US4-2) |
@@ -722,7 +798,7 @@ Paths of `loop_model_core` start in `packages/loop_model_core/`.
 | FR-018 | D1 | `invalid_vectors_fail_at_load` |
 | FR-019 | D2, D5, D8 | `undefined_direction` |
 | SC-001 | D10 | `curved_fault_default`, `curved_fault_true_f0` |
-| SC-002 | D10 | `fold_rates` |
+| SC-002 | D10 | `fold_rates`, `fold_rates_true_f0` |
 | SC-003 | D10 | `direction_is_in_the_level_set` |
 | SC-004 | D10 | `planar_fault_equals_the_old_model` |
 | SC-005 | D10 | `wrong_value_is_first` |

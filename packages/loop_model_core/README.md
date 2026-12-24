@@ -223,8 +223,12 @@ To convert a version 2 recipe to version 3, run this command in the
 package folder:
 
 ```
-cargo run --release --example convert_recipe -- <v2 recipe> <v3 recipe> [--accept-differences]
+cargo run --release --example convert_recipe -- <v2 recipe> <v3 recipe> [--accept-differences] [--scalar-frames]
 ```
+
+The converted recipe uses the default frame model, so the engine builds the faults and
+the fold frames again. To keep their solved fields, use `--scalar-frames`. It sets
+`frame_model: scalar` in the version 3 recipe.
 
 The converter prints notes. It writes the version 3 recipe. Then it runs
 a relation check (R9). The exit codes are:

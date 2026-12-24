@@ -1,6 +1,8 @@
 //! Native build of model features: the job types and the build entry point.
 
 use crate::fault::{Fault, GridField, Profile, Region};
+use crate::frame_check::{FrameCheck, NodeFlag, flag_nodes, trace_data};
+use crate::frame_direction::{Distance, DistanceRows, FrameDirection, distance_rows};
 use crate::mesh::field::{FieldEval, SupportField, TetraField};
 use crate::model::constraints::{
     GradientCache, fold_constraints, orthogonal_rows_cached, splay_constraint,
@@ -160,6 +162,8 @@ pub struct Job {
     pub mesh: Option<MeshJob>,
     /// True: `data` is already restored (fold jobs).
     pub data_restored: bool,
+    /// Solve a frame coordinate as a distance (spec 035). `None`: a scalar field.
+    pub distance: Option<Distance>,
 }
 
 /// A job on a tetrahedral mesh. `Job.frame` holds the local frame of the mesh.
@@ -278,6 +282,8 @@ pub struct BuildReport {
     pub data: Data,
     /// The node values that the snapshot holds for this target.
     pub values: Vec<f64>,
+    /// The frame check of a distance job (spec 035).
+    pub frame_check: Option<FrameCheck>,
 }
 
 /// An error of a build. The snapshot does not change.
@@ -468,8 +474,10 @@ fn solve_mesh(
     method.set_setting(setting::REGULARISATION, SettingValue::Float(cgw))?;
     if order == Order::P2 {
         method.set_setting("steepness_weight", SettingValue::Float(w.steepness))?;
-        if let Some(f) = &mesh.fold {
-            let rule = match f.weights.sample_rule {
+        // A distance has one sample rule (D5 step 5).
+        let fold = mesh.fold.as_ref().map(|f| f.weights.sample_rule);
+        if let Some(rule) = job.distance.as_ref().map(|_| SampleRule::Gauss4).or(fold) {
+            let rule = match rule {
                 SampleRule::Centroid => "centroid",
                 SampleRule::Gauss4 => "gauss4",
             };
@@ -506,6 +514,160 @@ fn solve_mesh(
     Ok((method.values().to_vec(), report))
 }
 
+/// Prepare the distance `d` of `job`: the rows, the frame check and, with `fit_offset`, the
+/// restored `data` without the median offset of the value rows, also in the bounds of the
+/// inequality rows. `value_rows` are the value rows that the solver uses.
+fn prepare_distance(
+    work: &ModelSnapshot,
+    frames: &HashMap<usize, [Option<SupportField>; 3]>,
+    job: &Job,
+    d: &Distance,
+    data: &mut Data,
+    value_rows: &[usize],
+) -> Result<(DistanceRows, FrameCheck), String> {
+    let own = match job.target {
+        Target::FaultMember { fault, .. } => Some(fault),
+        Target::Feature(_) => None,
+    };
+    let f0 = match d.reference {
+        Reference::Feature(i) => work
+            .features
+            .get(i)
+            .and_then(Option::as_ref)
+            .map(|f| &f.field),
+        // The own fault is not installed yet.
+        Reference::FaultMember { fault, coordinate } if own == Some(fault) => frames
+            .get(&fault)
+            .and_then(|m| m.get(coordinate))
+            .and_then(Option::as_ref),
+        Reference::FaultMember { fault, coordinate } => work
+            .chain
+            .faults
+            .get(fault)
+            .and_then(|f| f.frame.get(coordinate)),
+        Reference::Direction(_) => None,
+    }
+    .ok_or("the distance reference is not a field")?;
+    let rows = distance_rows(work, job, d, f0)?;
+    let t = |p: [f64; 3]| {
+        let world = job.frame.map_or(p, |f| f.to_world(p));
+        let t = rows.direction.direction(d.coordinate, f0.gradient(world));
+        job.frame.map_or(t, |f| f.vector_to_local(t))
+    };
+    let trace = |data: &Data| -> Result<_, String> {
+        let values = gather(&data.value, value_rows, 0, 4)?;
+        let (point, normal) = (rows.start_point, rows.start_normal);
+        let values = values.as_chunks::<4>().0;
+        Ok(trace_data(&d.grid, &t, point, normal, values, d.rate))
+    };
+    let mut checked = trace(data)?;
+    let mut data_offset = 0.0;
+    if d.fit_offset {
+        let mut differences: Vec<f64> = checked
+            .iter()
+            .filter_map(|c| c.difference.filter(|x| x.is_finite()))
+            .collect();
+        differences.sort_by(f64::total_cmp);
+        let n = differences.len();
+        if n > 0 {
+            data_offset = 0.5 * (differences[(n - 1) / 2] + differences[n / 2]);
+            let cols = data.value.cols;
+            for row in data.value.values.chunks_exact_mut(cols) {
+                row[3] -= data_offset;
+            }
+            // The bounds `l` and `u` have the same origin. An infinite or NaN bound stays.
+            let cols = data.inequality.cols.max(1); // An empty table can have 0 columns.
+            for row in data.inequality.values.chunks_exact_mut(cols) {
+                row[3] -= data_offset;
+                row[4] -= data_offset;
+            }
+            // The differences and their order change with the values.
+            checked = trace(data)?;
+        }
+    }
+    // From the index in `value_rows` to the row of the table. The report gives the input
+    // datum: `job.data` has the rows of `data` before the restore and the offset.
+    let cols = job.data.value.cols;
+    for c in &mut checked {
+        c.row = value_rows[c.row];
+        let input = &job.data.value.values[c.row * cols..][..4];
+        let p = [input[0], input[1], input[2]];
+        c.point = job.frame.map_or(p, |f| f.to_world(p));
+        c.value = input[3];
+        c.path_value = c.path_value.map(|v| v + data_offset);
+        c.partner = c.partner.map(|p| value_rows[p]);
+    }
+    let frame = job.name.rsplit_once("__").map_or(&*job.name, |(n, _)| n);
+    let mut flags = flag_nodes(&d.grid, &t, rows.start_point, rows.start_normal);
+    // The grid has a buffer, so the report uses only the nodes in the model box.
+    let in_box = |i| {
+        let ijk: [usize; 3] = d.grid.node_ijk(i).into();
+        let p = std::array::from_fn(|a| d.grid.origin[a] + ijk[a] as f64 * d.grid.step_vector[a]);
+        work.bounds.contains(job.frame.map_or(p, |f| f.to_world(p)))
+    };
+    let inside: Vec<NodeFlag> = (0..flags.len())
+        .filter(|&i| in_box(i))
+        .map(|i| flags[i])
+        .collect();
+    // No node in the box: use all nodes.
+    if !inside.is_empty() {
+        flags = inside;
+    }
+    let count = |flag| flags.iter().filter(|&&f| f == flag).count();
+    let check = FrameCheck {
+        frame: frame.to_string(),
+        coordinate: d.coordinate,
+        nodes: flags.len(),
+        unconnected: count(NodeFlag::Unconnected),
+        closed: count(NodeFlag::Closed),
+        undefined: count(NodeFlag::Undefined),
+        data_offset,
+        data: checked,
+        flags,
+    };
+    Ok((rows, check))
+}
+
+/// The value-0 rows of a distance at its start points.
+fn start_observation(start: &[f64], weight: f64) -> Observation {
+    let n = start.len() / 3;
+    Observation::Value {
+        points: start.to_vec(),
+        values: vec![0.0; n],
+        weights: vec![weight; n],
+    }
+}
+
+/// Subtract the value at the start point from all node values of `field`, so the distance is
+/// 0 there. If the start point is not in the support, use the mean at the start points.
+fn zero_at_start(
+    field: &SupportField,
+    frame: &Option<RigidTransform>,
+    point: [f64; 3],
+    start: &[f64],
+    values: &mut [f64],
+) -> Result<(), String> {
+    let at = |p| field.value(frame.map_or(p, |f| f.to_world(p)));
+    let mut shift = at(point);
+    if !shift.is_finite() {
+        let finite: Vec<f64> = start
+            .as_chunks::<3>()
+            .0
+            .iter()
+            .map(|&p| at(p))
+            .filter(|v| v.is_finite())
+            .collect();
+        shift = finite.iter().sum::<f64>() / finite.len() as f64;
+    }
+    if !shift.is_finite() {
+        return Err("the start surface does not cross the support".into());
+    }
+    for v in values {
+        *v -= shift;
+    }
+    Ok(())
+}
+
 /// The jobs that job `j` reads (indices into `jobs`).
 fn dependencies(jobs: &[Job], j: usize) -> BTreeSet<usize> {
     let job = &jobs[j];
@@ -534,8 +696,9 @@ fn dependencies(jobs: &[Job], j: usize) -> BTreeSet<usize> {
             }
         }
     }
-    for o in &job.orthogonal {
-        match o.reference {
+    let distance = job.distance.iter().map(|d| d.reference);
+    for reference in job.orthogonal.iter().map(|o| o.reference).chain(distance) {
+        match reference {
             Reference::Feature(i) => wanted.push(Target::Feature(i)),
             // A direction has no dependency.
             Reference::Direction(_) => {}
@@ -563,6 +726,7 @@ fn install_member(
     work: &mut ModelSnapshot,
     frames: &mut HashMap<usize, [Option<SupportField>; 3]>,
     faults: &[FaultShell],
+    directions: &HashMap<usize, FrameDirection>,
     fault: usize,
     coordinate: usize,
     field: SupportField,
@@ -591,6 +755,7 @@ fn install_member(
         profile: s.profile.clone(),
         displacement: s.displacement,
         steps: s.steps,
+        direction: directions.get(&fault).copied(),
     });
     // A fault with a higher index may be done first: fill the gap with this fault; the
     // later fault replaces it.
@@ -670,8 +835,9 @@ impl ModelSnapshot {
             if let Some(f) = bad_fault {
                 return Err(invalid(&job.name, format!("fault {f} does not exist")));
             }
-            for o in &job.orthogonal {
-                let ok = match o.reference {
+            let distance = job.distance.iter().map(|d| d.reference);
+            for reference in job.orthogonal.iter().map(|o| o.reference).chain(distance) {
+                let ok = match reference {
                     Reference::Feature(i) => i < nf_all,
                     Reference::Direction(_) => true,
                     Reference::FaultMember { fault, coordinate } => {
@@ -733,8 +899,9 @@ impl ModelSnapshot {
 
     /// Build one mesh job on the work copy with the method "pli" or "p2" of `factory`.
     ///
-    /// `own` holds the members of the fault in progress and its cutters. `cache` holds the
-    /// restored points of the orthogonal entries.
+    /// `frames` holds the members of the faults in progress, and `cutters` the cutters of the
+    /// own fault. `cache` holds the restored points of the orthogonal entries. Also return
+    /// the direction of a distance job.
     #[allow(clippy::too_many_arguments)]
     fn build_mesh_job(
         &self,
@@ -743,9 +910,10 @@ impl ModelSnapshot {
         mesh: &MeshJob,
         threads: usize,
         factory: &dyn MethodFactory,
-        own: Option<(&[Option<SupportField>; 3], &[usize])>,
+        frames: &HashMap<usize, [Option<SupportField>; 3]>,
+        cutters: Option<&[usize]>,
         cache: &mut GradientCache,
-    ) -> Result<BuildReport, NativeBuildError> {
+    ) -> Result<(BuildReport, Option<FrameDirection>), NativeBuildError> {
         let invalid = |reason: &str| NativeBuildError::Invalid {
             job: job.name.clone(),
             reason: reason.into(),
@@ -759,7 +927,7 @@ impl ModelSnapshot {
             )),
             Target::FaultMember { .. } => None,
         };
-        let data = if job.data_restored {
+        let mut data = if job.data_restored {
             job.data.clone()
         } else {
             restore_data(
@@ -770,6 +938,30 @@ impl ModelSnapshot {
                 &job.data,
                 threads,
             )
+        };
+        let own = match job.target {
+            Target::FaultMember { fault, .. } => frames.get(&fault).zip(cutters),
+            Target::Feature(_) => None,
+        };
+        let mut distance = match &job.distance {
+            Some(d) => {
+                // The rows that `mesh_observations` keeps.
+                let used = |r: &[f64]| {
+                    let w = mesh.weights.cpw * r[4];
+                    w != 0.0 && w.is_finite()
+                };
+                let cols = data.value.cols;
+                let rows: Vec<usize> = if cols < 5 {
+                    Vec::new()
+                } else {
+                    let table = data.value.values.chunks_exact(cols).enumerate();
+                    table.filter(|(_, r)| used(r)).map(|(i, _)| i).collect()
+                };
+                let (rows, check) = prepare_distance(work, frames, job, d, &mut data, &rows)
+                    .map_err(|e| invalid(&e))?;
+                Some((rows, check, d.start_weight))
+            }
+            None => None,
         };
         let (constraints, mut warnings) = match &mesh.fold {
             Some(f) => fold_constraints(
@@ -835,6 +1027,10 @@ impl ModelSnapshot {
             });
         }
         let mut constraints = constraints;
+        if let Some((rows, _, weight)) = &distance {
+            extra.push(start_observation(&rows.start, *weight));
+            constraints.push(rows.constraint.clone());
+        }
         for e in &job.equality {
             match splay_constraint(work, e) {
                 Some(c) => constraints.push(c),
@@ -855,6 +1051,10 @@ impl ModelSnapshot {
                     continue;
                 }
                 "gradient_orthogonal" => "fold orientation and axis",
+                "gradient_norm" if distance.is_some() => {
+                    excluded.push(("distance".to_string(), d.count));
+                    continue;
+                }
                 "gradient_norm" => "fold normalisation",
                 "directional_regularisation" => "fold regularisation",
                 _ => continue,
@@ -876,6 +1076,25 @@ impl ModelSnapshot {
                 values = t.values.clone();
             }
         }
+        let mut direction = None;
+        let mut frame_check = None;
+        if let Some((rows, check, _)) = distance.take() {
+            let field = SupportField::Tetra(TetraField::new(
+                mesh.support.clone(),
+                mesh.extra.search.clone(),
+                values.clone(),
+            ));
+            zero_at_start(
+                &field,
+                &job.frame,
+                rows.start_point,
+                &rows.start,
+                &mut values,
+            )
+            .map_err(|e| invalid(&e))?;
+            direction = Some(rows.direction);
+            frame_check = Some(check);
+        }
         if let Some((i, shell)) = feature {
             work.features[i] = Some(Arc::new(Feature {
                 name: job.name.clone(),
@@ -888,7 +1107,7 @@ impl ModelSnapshot {
                 regions: shell.regions.clone(),
             }));
         }
-        Ok(BuildReport {
+        let report = BuildReport {
             target: job.target.clone(),
             name: job.name.clone(),
             converged: rep.converged,
@@ -900,7 +1119,9 @@ impl ModelSnapshot {
             excluded,
             data,
             values,
-        })
+            frame_check,
+        };
+        Ok((report, direction))
     }
 
     /// The job indices in dependency order (D6 step 2).
@@ -951,7 +1172,31 @@ impl ModelSnapshot {
         let mut reports = Vec::with_capacity(jobs.len());
         // The frame members of the faults that are in progress.
         let mut frames: HashMap<usize, [Option<SupportField>; 3]> = HashMap::new();
+        // The directions of the faults that are in progress, from their coordinate 1 jobs.
+        let mut directions: HashMap<usize, FrameDirection> = HashMap::new();
         let mut gradient_cache = GradientCache::default();
+        // Keep the direction of a distance job with its solved member.
+        let keep = |work: &mut ModelSnapshot,
+                    directions: &mut HashMap<usize, FrameDirection>,
+                    job: &Job,
+                    direction: Option<FrameDirection>| {
+            // A new coordinate 0 makes the old direction of its fold frame out of date.
+            if let Target::Feature(i) = job.target {
+                work.frame_directions.remove(&i);
+            }
+            let Some((d, direction)) = job.distance.as_ref().zip(direction) else {
+                return;
+            };
+            match (&job.target, d.reference) {
+                (Target::FaultMember { fault, .. }, _) if d.coordinate == 1 => {
+                    directions.insert(*fault, direction);
+                }
+                (Target::Feature(_), Reference::Feature(i)) if d.coordinate == 1 => {
+                    work.frame_directions.insert(i, direction);
+                }
+                _ => {}
+            }
+        };
         for j in Self::job_order(&jobs)? {
             let job = &jobs[j];
             let solve_err = |reason: String| NativeBuildError::Solve {
@@ -968,38 +1213,43 @@ impl ModelSnapshot {
                     Target::FaultMember { fault, .. } => faults.iter().find(|s| s.index == fault),
                     Target::Feature(_) => None,
                 };
-                let own = match (&job.target, shell) {
-                    (Target::FaultMember { fault, .. }, Some(s)) => frames
-                        .get(fault)
-                        .map(|members| (members, s.cutters.as_slice())),
-                    _ => None,
-                };
-                let report = self.build_mesh_job(
+                let cutters = shell.map(|s| s.cutters.as_slice());
+                let (report, direction) = self.build_mesh_job(
                     &mut work,
                     job,
                     m,
                     threads,
                     factory,
-                    own,
+                    &frames,
+                    cutters,
                     &mut gradient_cache,
                 )?;
+                keep(&mut work, &mut directions, job, direction);
                 if let Target::FaultMember { fault, coordinate } = job.target {
                     let field = SupportField::Tetra(TetraField::new(
                         m.support.clone(),
                         m.extra.search.clone(),
                         report.values.clone(),
                     ));
-                    install_member(&mut work, &mut frames, &faults, fault, coordinate, field)
-                        .map_err(|e| match e {
-                            NativeBuildError::Invalid { reason, .. } => invalid(reason),
-                            other => other,
-                        })?;
+                    install_member(
+                        &mut work,
+                        &mut frames,
+                        &faults,
+                        &directions,
+                        fault,
+                        coordinate,
+                        field,
+                    )
+                    .map_err(|e| match e {
+                        NativeBuildError::Invalid { reason, .. } => invalid(reason),
+                        other => other,
+                    })?;
                 }
                 reports.push(report);
                 continue;
             }
             let start = Timer::start();
-            let data = restore_data(
+            let mut data = restore_data(
                 &work.chain,
                 &job.frame,
                 &job.order,
@@ -1031,6 +1281,15 @@ impl ModelSnapshot {
                     })
                     .map_err(|e| solve_err(e.to_string()))?;
             }
+            let mut distance = match &job.distance {
+                Some(d) => {
+                    let used = &inp.value.rows;
+                    let (rows, check) = prepare_distance(&work, &frames, job, d, &mut data, used)
+                        .map_err(invalid)?;
+                    Some((rows, check, d.start_weight))
+                }
+                None => None,
+            };
             let mut warnings = Vec::new();
             let mut excluded = Vec::new();
             let rows =
@@ -1164,6 +1423,12 @@ impl ModelSnapshot {
                     )?;
                 }
             }
+            if let Some((r, _, weight)) = &distance {
+                add(method.as_mut(), start_observation(&r.start, *weight))?;
+                method
+                    .add_support_constraint(r.constraint.clone())
+                    .map_err(|e| solve_err(e.to_string()))?;
+            }
             for e in &job.equality {
                 match splay_constraint(&work, e) {
                     Some(c) => method
@@ -1212,6 +1477,16 @@ impl ModelSnapshot {
             if fixed != 0 {
                 excluded.push(("equality".to_string(), fixed));
             }
+            if distance.is_some() {
+                let dropped = rep.dropped.iter();
+                let n: usize = dropped
+                    .filter(|d| d.constraint == "gradient_norm")
+                    .map(|d| d.count)
+                    .sum();
+                if n != 0 {
+                    excluded.push(("distance".to_string(), n));
+                }
+            }
             // The contact points outside the grid.
             let ties = rep.dropped.iter().filter(|d| d.constraint == "interface");
             excluded.extend(ties.map(|d| (d.constraint.clone(), d.count)));
@@ -1226,6 +1501,20 @@ impl ModelSnapshot {
                     values = f.data.to_f64();
                 }
             }
+            let mut direction = None;
+            let mut frame_check = None;
+            if let Some((r, check, _)) = distance.take() {
+                let field = SupportField::Grid(GridField {
+                    grid: *g,
+                    frame: job.frame,
+                    data: values.clone().into(),
+                });
+                zero_at_start(&field, &job.frame, r.start_point, &r.start, &mut values)
+                    .map_err(invalid)?;
+                direction = Some(r.direction);
+                frame_check = Some(check);
+            }
+            keep(&mut work, &mut directions, job, direction);
             let grid_field = GridField {
                 grid: *g,
                 frame: job.frame,
@@ -1261,11 +1550,19 @@ impl ModelSnapshot {
                 }
                 Target::FaultMember { fault, coordinate } => {
                     let field = SupportField::Grid(grid_field);
-                    install_member(&mut work, &mut frames, &faults, fault, coordinate, field)
-                        .map_err(|e| match e {
-                            NativeBuildError::Invalid { reason, .. } => invalid(reason),
-                            other => other,
-                        })?;
+                    install_member(
+                        &mut work,
+                        &mut frames,
+                        &faults,
+                        &directions,
+                        fault,
+                        coordinate,
+                        field,
+                    )
+                    .map_err(|e| match e {
+                        NativeBuildError::Invalid { reason, .. } => invalid(reason),
+                        other => other,
+                    })?;
                 }
             }
             reports.push(BuildReport {
@@ -1280,6 +1577,7 @@ impl ModelSnapshot {
                 excluded,
                 data,
                 values,
+                frame_check,
             });
         }
         Ok((work, reports))

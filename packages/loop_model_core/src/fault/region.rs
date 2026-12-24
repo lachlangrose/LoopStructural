@@ -338,6 +338,7 @@ mod tests {
             profile: profile(),
             displacement: 1.0,
             steps: 1,
+            direction: None,
         };
         let a = Fault {
             frame: [
@@ -359,6 +360,7 @@ mod tests {
             profile: profile(),
             displacement: 1.0,
             steps: 1,
+            direction: None,
         };
         FaultChain {
             faults: vec![Arc::new(b), Arc::new(a)],

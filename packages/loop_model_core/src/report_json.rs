@@ -4,6 +4,7 @@ use serde_json::{Map, Value, json};
 
 use crate::api::UpdateReport;
 use crate::data::DataTarget;
+use crate::frame_check::{DatumCheck, FrameCheck};
 use crate::impact::{Effect, Impact};
 use crate::observations::{BoundaryReport, ExcludedObservation, GroupReport, ThicknessReport};
 
@@ -69,6 +70,31 @@ fn group(report: &GroupReport) -> Value {
     })
 }
 
+fn datum(check: &DatumCheck) -> Value {
+    json!({
+        "row": check.row,
+        "point": check.point.map(num),
+        "value": num(check.value),
+        "path_value": check.path_value.map(num),
+        "difference": check.difference.map(num),
+        "partner": check.partner,
+    })
+}
+
+/// The node flags are not in the JSON.
+fn frame(check: &FrameCheck) -> Value {
+    json!({
+        "frame": check.frame,
+        "coordinate": check.coordinate,
+        "nodes": check.nodes,
+        "unconnected": check.unconnected,
+        "closed": check.closed,
+        "undefined": check.undefined,
+        "data_offset": num(check.data_offset),
+        "data": check.data.iter().map(datum).collect::<Vec<_>>(),
+    })
+}
+
 /// Write an update report as a JSON value.
 pub fn update_report(report: &UpdateReport) -> Value {
     let reports: Vec<Value> = report
@@ -109,6 +135,7 @@ pub fn update_report(report: &UpdateReport) -> Value {
         "excluded_rows": excluded_rows,
         "warnings": report.warnings,
         "groups": report.groups.iter().map(group).collect::<Vec<_>>(),
+        "frames": report.frames.iter().map(frame).collect::<Vec<_>>(),
     })
 }
 

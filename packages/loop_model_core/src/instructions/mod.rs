@@ -477,12 +477,12 @@ pub(crate) fn make_job(
     let bbox_nodes = |nodes: usize| solve_settings(kwargs, settings.tol, bbox, order, nodes);
     let (grid, mesh, mut inputs, solver_settings) = match order {
         None => {
-            let inputs = grid_inputs(feature, &data, &support, &weights, regularisation)?;
+            let inputs = grid_inputs(feature, &data, &support, &weights, regularisation, false)?;
             let nodes: usize = support.nsteps.iter().product();
             (support, None, inputs, bbox_nodes(nodes))
         }
         Some(order) => {
-            let inputs = mesh_inputs(feature, &data)?;
+            let inputs = mesh_inputs(feature, &data, false)?;
             let mesh_weights = MeshWeights {
                 cgw: cgw.unwrap_or(regularisation),
                 cpw: weights.cpw,
@@ -525,6 +525,7 @@ pub(crate) fn make_job(
         }),
         mesh,
         data_restored: false,
+        distance: None,
     };
     Ok((job, excluded))
 }
@@ -689,6 +690,7 @@ mod tests {
             },
             displacement: 8.0,
             steps: 1,
+            direction: None,
         };
         FaultChain {
             faults: vec![std::sync::Arc::new(fault)],

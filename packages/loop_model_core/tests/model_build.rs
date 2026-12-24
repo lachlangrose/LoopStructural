@@ -3,21 +3,27 @@
 use loop_common_core::bbox::BoundingBox;
 use loop_common_core::factory::MethodFactory;
 use loop_common_core::grid::StructuredGrid3D;
+use loop_common_core::interpolator::SettingValue;
+use loop_common_core::mesh::{Order, TetraSupport};
 use loop_common_core::support_constraint::SupportConstraint;
 use loop_common_core::transform::RigidTransform;
+use loop_interpolation_core::StandardFactory;
 use loop_interpolation_core::fdi_method::Factory;
 use loop_model_core::fault::profile::{Profile, Profile1};
 use loop_model_core::fault::{
     BlockSettings, Extension, Fault, FaultChain, GridField, Region, Side,
 };
+use loop_model_core::frame_direction::{Distance, FrameHeading};
 use loop_model_core::mesh::field::SupportField;
+use loop_model_core::mesh::search::Search;
 use loop_model_core::model::build::{
-    BuildReport, Data, Equality, FaultShell, FeatureShell, Inputs, Job, NativeBuildError,
-    Orthogonal, Pairs, Reference, Rows, Table, Target,
+    BuildReport, Data, Equality, FaultShell, FeatureShell, Inputs, Job, MeshJob, MeshWeights,
+    NativeBuildError, Orthogonal, Pairs, Reference, Rows, Table, Target,
 };
 use loop_model_core::model::constraints::{
     GradientCache, orthogonal_rows, orthogonal_rows_cached, splay_constraint,
 };
+use loop_model_core::model::mesh_extra::{FaceQuadrature, MeshExtra, RecipeFaces};
 use loop_model_core::model::restore_data::{
     gradient_from_tetrahedron, regular_tetrahedron, restore_data,
 };
@@ -60,6 +66,7 @@ fn fault(x0: f64, gx: Profile1, displacement: f64, steps: usize) -> Fault {
         },
         displacement,
         steps,
+        direction: None,
     }
 }
 
@@ -86,6 +93,7 @@ fn model(chain: FaultChain, features: Vec<Option<Arc<Feature>>>) -> ModelSnapsho
             maximum: [5.0; 3],
         },
         basement: None,
+        frame_directions: Default::default(),
     }
 }
 
@@ -172,6 +180,7 @@ fn job(target: Target, name: &str, grid: StructuredGrid3D, n: usize) -> Job {
         }),
         mesh: None,
         data_restored: false,
+        distance: None,
     }
 }
 
@@ -854,4 +863,237 @@ fn rotated_frame_job_equals_local_job_and_splay_counts_nan_nodes() {
     // The host field is NaN at 8 job nodes around each NaN host node (the interpolation reads
     // the NaN node with weight 0 at the neighbours), so the count is 8 for each NaN node.
     assert_eq!(dropped, Some(8 * nan_nodes.len()));
+}
+
+/// The support of `small_grid(7)` as a mesh, with its faces and one search bucket.
+fn distance_mesh(order: Order) -> MeshJob {
+    let s = TetraSupport::from_grid(&small_grid(7), order, None).expect("valid mesh");
+    let f = s.faces();
+    let points: Vec<f64> = f
+        .nodes
+        .iter()
+        .flat_map(|t| {
+            let x = t.map(|n| s.nodes()[n as usize]);
+            [[4.0, 1.0, 1.0], [1.0, 4.0, 1.0], [1.0, 1.0, 4.0]]
+                .into_iter()
+                .flat_map(move |w| {
+                    (0..3).map(move |k| (w[0] * x[0][k] + w[1] * x[1][k] + w[2] * x[2][k]) / 6.0)
+                })
+        })
+        .collect();
+    let extra = MeshExtra {
+        search: Arc::new(Search::Buckets {
+            origin: [0.0; 3],
+            nsteps: [2; 3],
+            step_vector: [6.0; 3],
+            starts: vec![0, s.n_elements() as u32],
+            items: (0..s.n_elements() as u32).collect(),
+        }),
+        faces: Some(RecipeFaces {
+            pairs: f.pairs.clone(),
+            nodes: f.nodes.clone(),
+            normals: f.normals.clone(),
+            quadrature: Some(FaceQuadrature {
+                per_face: 3,
+                weights: vec![1.0 / 6.0; points.len() / 3],
+                points,
+            }),
+        }),
+    };
+    MeshJob {
+        support: Arc::new(s),
+        extra,
+        weights: MeshWeights {
+            cgw: 0.1,
+            cpw: 1.0,
+            npw: 1.0,
+            gpw: 1.0,
+            tpw: 1.0,
+            steepness: 0.0,
+            quadrature_points: None,
+        },
+        fold: None,
+    }
+}
+
+/// A distance job of `coordinate` on the frame with `f0 = z`, axis x and pitch 90 degrees:
+/// `T1 = x - 3` and `T2 = y - 3`. The value rows are exact, plus `offset`.
+fn distance_job(
+    target: Target,
+    reference: Reference,
+    coordinate: usize,
+    order: Option<Order>,
+    offset: f64,
+) -> Job {
+    let mut values = Vec::new();
+    for p in [
+        [1.0, 2.0, 1.0],
+        [5.0, 4.0, 2.0],
+        [2.0, 5.0, 4.0],
+        [4.0, 1.0, 5.0],
+    ] {
+        values.extend([p[0], p[1], p[2], p[coordinate - 1] - 3.0 + offset, 1.0]);
+    }
+    let mut j = job(target, &format!("frame__{coordinate}"), small_grid(7), 4);
+    j.data = Data {
+        value: Table { cols: 5, values },
+        ..Data::default()
+    };
+    j.inputs.regularisation = [0.1; 6];
+    j.inputs.settings = vec![("tol".to_string(), SettingValue::Float(1e-12))];
+    j.mesh = order.map(distance_mesh);
+    j.distance = Some(Distance {
+        reference,
+        coordinate,
+        heading: FrameHeading {
+            axis: [1.0, 0.0, 0.0],
+            pitch: std::f64::consts::FRAC_PI_2,
+        },
+        rate: 1.0,
+        grid: small_grid(7),
+        start_point: [3.0; 3],
+        start_normal: (coordinate == 1).then_some([1.0, 0.0, 0.0]),
+        slip: None,
+        start_weight: 1.0,
+        fit_offset: true,
+    });
+    j
+}
+
+/// The largest difference of the node values from `x[coordinate - 1] - 3`.
+fn distance_error(j: &Job, values: &[f64], coordinate: usize) -> f64 {
+    let nodes: Vec<[f64; 3]> = match &j.mesh {
+        Some(m) => m.support.nodes().to_vec(),
+        None => (0..343)
+            .map(|i| [i % 7, i / 7 % 7, i / 49].map(|c| c as f64))
+            .collect(),
+    };
+    assert_eq!(values.len(), nodes.len());
+    nodes
+        .iter()
+        .zip(values)
+        .map(|(p, v)| (v - (p[coordinate - 1] - 3.0)).abs())
+        .fold(0.0, f64::max)
+}
+
+#[test]
+fn distance_job_gives_a_unit_rate() {
+    let z = |p: [usize; 3]| p[2] as f64 - 3.0;
+    let f0 = GridField {
+        grid: small_grid(7),
+        frame: None,
+        data: (0..343)
+            .map(|i| z([i % 7, i / 7 % 7, i / 49]))
+            .collect::<Vec<_>>()
+            .into(),
+    };
+    let feature = Arc::new(Feature {
+        name: "frame__0".into(),
+        field: f0.into(),
+        order: vec![],
+        regions: vec![],
+    });
+    let m = model(chain(vec![]), vec![Some(feature)]);
+    for order in [None, Some(Order::P1), Some(Order::P2)] {
+        let run = |offset: f64| {
+            let jobs = vec![
+                distance_job(Target::Feature(1), Reference::Feature(0), 1, order, offset),
+                distance_job(Target::Feature(2), Reference::Feature(0), 2, order, offset),
+            ];
+            let (out, reports) = m
+                .build_features(jobs.clone(), vec![], 1, Arc::new(StandardFactory))
+                .unwrap();
+            assert_eq!(out.frame_directions[&0].heading.axis, [1.0, 0.0, 0.0]);
+            (jobs, out, reports)
+        };
+        let (jobs, built, plain) = run(0.0);
+        let (_, _, shifted) = run(5.0);
+        // An update: a warm start on the built model, and coordinate 2 alone.
+        let (updated, again) = built
+            .build_features(vec![jobs[1].clone()], vec![], 1, Arc::new(StandardFactory))
+            .unwrap();
+        let t2 = Target::Feature(2);
+        assert!(near(
+            &report(&again, &t2).values,
+            &report(&plain, &t2).values,
+            1e-6
+        ));
+        assert_eq!(updated.frame_directions, built.frame_directions);
+        for (c, j) in [1, 2].into_iter().zip(&jobs) {
+            let t = Target::Feature(c);
+            let (a, b) = (report(&plain, &t), report(&shifted, &t));
+            let error = distance_error(j, &a.values, c);
+            let offsets = [a, b].map(|r| r.frame_check.as_ref().unwrap().data_offset);
+            println!("{order:?} T{c}: error {error:e}, offsets {offsets:?}");
+            assert!(a.converged && b.converged, "{:?}", a.warnings);
+            assert!(error <= 1e-6, "{order:?} T{c}: {error:e}");
+            assert!(near(&a.values, &b.values, 1e-6), "{order:?} T{c}");
+            assert!(offsets[0].abs() <= 1e-6 && (offsets[1] - 5.0).abs() <= 1e-6);
+        }
+    }
+}
+
+#[test]
+fn distance_job_of_a_fault_sets_the_direction() {
+    let m = model(chain(vec![]), vec![]);
+    let target = |coordinate: usize| Target::FaultMember {
+        fault: 0,
+        coordinate,
+    };
+    let own = Reference::FaultMember {
+        fault: 0,
+        coordinate: 0,
+    };
+    for order in [None, Some(Order::P1)] {
+        let mut j0 = distance_job(target(0), own, 1, order, 0.0);
+        j0.distance = None;
+        j0.feature = None;
+        // f0 = z - 3.
+        j0.data.value.values = (0..8)
+            .flat_map(|c| {
+                let p = [c & 1, c >> 1 & 1, c >> 2 & 1].map(|b| 6.0 * b as f64);
+                [p[0], p[1], p[2], p[2] - 3.0, 1.0]
+            })
+            .collect();
+        j0.inputs = inputs(8, 0.1);
+        j0.inputs.settings = vec![("tol".to_string(), SettingValue::Float(1e-12))];
+        let mut jobs = vec![j0];
+        for c in [2, 1] {
+            let mut j = distance_job(target(c), own, c, order, 0.0);
+            j.feature = None;
+            jobs.push(j);
+        }
+        // The 3 jobs of a fault share one support.
+        let support = jobs[0].mesh.clone();
+        for j in &mut jobs {
+            j.mesh = support.clone();
+        }
+        let (out, reports) = m
+            .build_features(
+                jobs.clone(),
+                vec![fault_shell(0)],
+                1,
+                Arc::new(StandardFactory),
+            )
+            .unwrap();
+        let direction = out.chain.faults[0].direction.expect("a direction");
+        assert_eq!(direction.heading.axis, [1.0, 0.0, 0.0]);
+        for c in [1, 2] {
+            let j = jobs.iter().find(|j| j.target == target(c)).unwrap();
+            let error = distance_error(j, &report(&reports, &target(c)).values, c);
+            assert!(error <= 1e-6, "{order:?} T{c}: {error:e}");
+        }
+    }
+    // A start surface that is not in the box is an error, not a panic.
+    let feature = Arc::new(Feature {
+        name: "frame__0".into(),
+        field: grid_field(|_, _, z| z).into(),
+        order: vec![],
+        regions: vec![],
+    });
+    let mut bad = distance_job(Target::Feature(1), Reference::Feature(0), 1, None, 0.0);
+    bad.distance.as_mut().unwrap().start_point = [100.0; 3];
+    let result =
+        model(chain(vec![]), vec![Some(feature)]).build_features(vec![bad], vec![], 1, factory());
+    assert!(matches!(result, Err(NativeBuildError::Invalid { .. })));
 }

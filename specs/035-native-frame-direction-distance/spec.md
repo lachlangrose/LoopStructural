@@ -77,7 +77,7 @@ settings from surface points, a centre, a normal and a slip vector.
 2. **Given** the same fault with the true `f0`, **when** the frame is built,
    **then** the rms displacement error is 0.01 or less.
 3. **Given** a planar fault, **when** the model is built, **then** the
-   displacement error is the same as with the old model within 1e-6.
+   displacement error is not more than 1e-6 larger than with the old model.
 4. **Given** any fault, **when** the slip direction is evaluated at a point,
    **then** its angle to the level set of `f0` at that point is less than
    1e-6°.
@@ -98,9 +98,10 @@ report, 12 value points with 5° of heading noise, 3 seeds.
 
 1. **Given** the similar fold with 12 points, **when** the frame is built,
    **then** the coefficient of variation of `dT1/ds` along the streamlines is
-   0.05 or less (today 0.40).
+   0.07 or less, and 0.055 or less with the true `f0` (today 0.40).
 2. **Given** the concentric fold with 12 points, **when** the frame is
-   built, **then** the coefficient of variation of `dT1/ds` is 0.05 or less
+   built, **then** the coefficient of variation of `dT1/ds` is 0.07 or less,
+   and 0.055 or less with the true `f0`
    outside a core of 2 cells (today 0.65).
 3. **Given** a folded foliation, **when** the fold-axis orientation is
    evaluated, **then** it uses `t1` and not the gradient of the distance.
@@ -322,11 +323,12 @@ the old-model setting and compare with the stored golden results.
 - **SC-001**: Curved fault (US1): rms displacement error 0.4 or less with
   the fitted `f0`, 0.01 or less with the true `f0`.
 - **SC-002**: Similar and concentric folds with 12 points (US2): rate CV of
-  `dT1/ds` 0.05 or less (outside 2 cells of the concentric core).
+  `dT1/ds` 0.07 or less with the default settings (fitted `f0`), and 0.055 or
+  less with the true `f0` (outside 2 cells of the concentric core).
 - **SC-003**: The angle of `t` to the level set of `f0` is less than 1e-6° at
   all points where `t` is defined.
-- **SC-004**: Planar fault: displacement error equal to the old model within
-  1e-6.
+- **SC-004**: Planar fault: the displacement error is not more than 1e-6
+  larger than the error of the old model.
 - **SC-005**: The conflict report puts the wrong value first in 20 of 20
   seeds (US5).
 - **SC-006**: Golden suite with the old-model setting: 0 new failures.

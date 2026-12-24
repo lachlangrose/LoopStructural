@@ -8,9 +8,11 @@ pub mod mesh_extra;
 pub mod restore_data;
 
 use crate::fault::{FaultChain, Region};
+use crate::frame_direction::FrameDirection;
 use crate::history::resolve::DomainSide;
 use crate::mesh::field::SupportField;
 use loop_common_core::bbox::BoundingBox;
+use std::collections::HashMap;
 use std::sync::Arc;
 
 /// One snapshot of a model. It is read only after it is made.
@@ -26,6 +28,9 @@ pub struct ModelSnapshot {
     pub bounds: BoundingBox,
     /// The id of the basement unit. None: the basement is off.
     pub basement: Option<i64>,
+    /// The directions of each fold frame (spec 035), by the feature slot of coordinate 0.
+    /// Empty: the old model.
+    pub frame_directions: HashMap<usize, FrameDirection>,
 }
 
 /// A feature with a field on a structured grid or a tetrahedral mesh.

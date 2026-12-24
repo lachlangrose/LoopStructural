@@ -192,6 +192,7 @@ impl JobSource for CaseJobs {
             }),
             mesh,
             data_restored: false,
+            distance: None,
         })
     }
 }
