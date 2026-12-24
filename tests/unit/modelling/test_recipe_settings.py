@@ -140,9 +140,18 @@ def test_fault_displacement():
 
 
 def test_fault_steps():
-    _check(
+    def build(steps):
+        # Only a frame that a younger fault cuts uses the fixed steps.
+        model = _model(2, 0)
+        young = model.create_and_add_fault("fault_1", 100.0, nelements=NELEMENTS)
         # a large displacement makes the number of steps matter
-        lambda v: _fault_model(displacement=900.0, steps=v),
+        fault = model.create_and_add_fault("fault_0", 900.0, nelements=NELEMENTS, faults=[young])
+        fault.steps = steps
+        model.create_and_add_foliation("group_0", nelements=NELEMENTS)
+        return model
+
+    _check(
+        build,
         10,
         1,
         lambda r, v: _entry(r, "fault_0").__setitem__("steps", v),
