@@ -36,7 +36,11 @@ def _compare(new: object, old: object, where: str) -> None:
     if isinstance(new, dict):
         assert set(new) == set(old), where
         for key, value in new.items():
-            _compare(value, old[key], f"{where}.{key}")
+            a, b = value, old[key]
+            if key == "elements" and "delaunay" in where:
+                # The row order and the vertex order of Delaunay change with the scipy build.
+                a, b = (sorted(sorted(row) for row in rows) for rows in (a, b))
+            _compare(a, b, f"{where}.{key}")
     elif isinstance(new, list):
         assert len(new) == len(old), where
         for i, value in enumerate(new):
@@ -46,7 +50,9 @@ def _compare(new: object, old: object, where: str) -> None:
     else:
         new, old = np.asarray(new), np.asarray(old)
         assert new.shape == old.shape, where
-        assert np.allclose(new, old, rtol=1e-12), where
+        # 1e-9 of the range: the order 2 derivatives (to 1e3) change by 1e-7 with the element order.
+        atol = 1e-9 * np.abs(old).max(initial=10.0)
+        assert np.allclose(new, old, rtol=1e-12, atol=atol), where
 
 
 @pytest.mark.parametrize("name", fixtures.NAMES + fixtures.FOLD_NAMES)

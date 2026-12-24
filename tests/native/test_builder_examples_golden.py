@@ -12,6 +12,8 @@ import pytest
 import pyvista as pv
 from loop_model_core import RecipeBuilder
 
+pytest.importorskip("loop_model_core")
+
 from tests.model_golden.cases import EXAMPLE_CASES, get_case
 from tests.native.builder_golden import compare_to_reference
 

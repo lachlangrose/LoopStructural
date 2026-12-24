@@ -1717,8 +1717,10 @@ mod engine {
                     let list = match (group.mode, feature) {
                         (GroupMode::Values, _) => Some(group.boundaries.clone()),
                         (GroupMode::Interfaces, Some(feature)) => {
+                            // The contacts are in the present space: restore them.
+                            let skip = vec![true; feature.regions.len()];
                             let field = |points: &[[f64; 3]]| -> Vec<f64> {
-                                points.iter().map(|&p| feature.field.value(p)).collect()
+                                model.feature_values_except(feature, points, &skip, 1)
                             };
                             let found = interface_boundaries(def, &group.name, &field)?;
                             let list = found.iter().map(|b| b.value).collect();
@@ -2383,8 +2385,9 @@ mod engine {
             };
             let groups = self.definition.history().groups.iter();
             for group in groups.filter(|g| g.function == name && g.mode == GroupMode::Interfaces) {
+                let skip = vec![true; feature.regions.len()];
                 let field = |points: &[[f64; 3]]| -> Vec<f64> {
-                    points.iter().map(|&p| feature.field.value(p)).collect()
+                    model.feature_values_except(feature, points, &skip, 1)
                 };
                 let found = interface_boundaries(&self.definition, &group.name, &field)?;
                 boundaries.insert(group.name.clone(), found.iter().map(|b| b.value).collect());
