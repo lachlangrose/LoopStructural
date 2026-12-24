@@ -80,5 +80,7 @@ def test_rows_and_weights():
 
 def test_solve_field_is_unchanged():
     interpolator = _make()
+    # The mode "star" keeps the weight of a contact, as on the base branch.
+    interpolator.interface_pair_mode = "star"
     assert _native.solve(interpolator, 1e-10, {})
     np.testing.assert_allclose(interpolator.c, np.load(BASE_FIELD), rtol=0, atol=1e-8)

@@ -90,7 +90,10 @@ export interface TangentConstraints {
   weights: Float64Array;
 }
 
-/** Interface constraints: points with the same id lie on one surface. */
+/**
+ * Interface constraints: points with the same id lie on one surface. For a surface of n > 2
+ * points, the solver multiplies `weight` by the square root of n.
+ */
 export interface InterfaceConstraints {
   points: Float64Array;
   ids: Float64Array;

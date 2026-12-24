@@ -62,6 +62,11 @@
           "check": "cargo check --all-targets"
         }
       },
+      "packages/loop_model_core_wasm": {
+        "commands": {
+          "check": "cargo check --all-targets"
+        }
+      },
       "packages/loop_model_core_py": {
         "commands": {
           "check": "cargo check --all-targets"

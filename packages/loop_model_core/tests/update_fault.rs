@@ -447,6 +447,38 @@ fn s3_instructions_of_a_foliation_need_built_faults() {
     engine.instructions("A").expect("instructions");
 }
 
+/// With a domain buffer of 0, the grid of a faulted foliation holds each restored point of the
+/// model box, also where the fault moves it out of the box.
+#[test]
+fn a_domain_buffer_of_0_holds_the_restored_model_box() {
+    let mut foliation: serde_json::Value = serde_json::from_str(&plain("A", &["a"])).expect("json");
+    foliation["settings"]["domain_buffer"] = json!(0);
+    foliation["settings"]["buffer"] = json!(0);
+    let engine = built(&recipe_text_raw(&[fault_a(), foliation.to_string()]));
+    let job = engine.instructions("A").expect("instructions");
+    let grid = job.grid;
+    let (low, high) = (
+        grid.origin,
+        std::array::from_fn::<f64, 3, _>(|k| {
+            grid.origin[k] + (grid.nsteps[k] - 1) as f64 * grid.step_vector[k]
+        }),
+    );
+    let mut out_of_box = 0;
+    for corner in 0..8 {
+        let p = std::array::from_fn(|k| if corner >> k & 1 == 1 { 1000.0 } else { 0.0 });
+        let q = restore(&engine, &[0], p);
+        out_of_box += usize::from(q.iter().any(|v| *v < -1.0 || *v > 1001.0));
+        for k in 0..3 {
+            assert!(
+                q[k] >= low[k] - 1e-6 && q[k] <= high[k] + 1e-6,
+                "{q:?} is not in {low:?} to {high:?}"
+            );
+        }
+    }
+    assert!(out_of_box > 0, "the fault moves no corner out of the box");
+    assert!(low[0] > -1e-6, "no growth on the axis x: {low:?}");
+}
+
 // ---- SC-006: the throw of a faulted PLI or P2 foliation ----
 
 fn check_throw_across_the_fault(methods: &[&str]) {

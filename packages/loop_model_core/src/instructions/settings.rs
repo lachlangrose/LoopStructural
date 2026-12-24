@@ -1,6 +1,7 @@
 //! The check of the settings that a fault and a foliation share.
 
 use super::rows::DataWeights;
+use super::support::DOMAIN_BUFFER;
 use crate::error::ModelError;
 use crate::recipe::{BoundingBoxEntry, InterpolatorType, Preconditioner, SolverKwargs};
 use loop_common_core::interpolator::SettingValue;
@@ -20,6 +21,7 @@ pub(crate) struct SharedSettings<'a> {
     pub tol: Option<f64>,
     pub nelements: Option<f64>,
     pub buffer: Option<f64>,
+    pub domain_buffer: Option<f64>,
     pub solver: Option<&'a str>,
     pub solver_kwargs: Option<&'a SolverKwargs>,
     pub position_tolerance: bool,
@@ -37,6 +39,7 @@ pub(crate) struct CheckedSettings {
     pub regularisation: Vec<f64>,
     pub nelements: f64,
     pub buffer: f64,
+    pub domain_buffer: f64,
 }
 
 /// Return the order of the mesh of a method. `None` is the finite difference grid. The
@@ -119,8 +122,11 @@ pub(crate) fn check_shared(
         return Err(error(reason));
     }
     let buffer = s.buffer.unwrap_or(0.2);
-    if !(buffer.is_finite() && buffer >= 0.0) {
-        return Err(error(format!("the setting buffer = {buffer} is not valid")));
+    let domain_buffer = s.domain_buffer.unwrap_or(DOMAIN_BUFFER);
+    for (name, v) in [("buffer", buffer), ("domain_buffer", domain_buffer)] {
+        if !(v.is_finite() && v >= 0.0) {
+            return Err(error(format!("the setting {name} = {v} is not valid")));
+        }
     }
     let [cpw, npw, gpw, tpw, ipw] = [s.cpw, s.npw, s.gpw, s.tpw, s.ipw].map(|w| w.unwrap_or(1.0));
     let regularisation = if s.regularisation.is_empty() {
@@ -141,6 +147,7 @@ pub(crate) fn check_shared(
         regularisation,
         nelements,
         buffer,
+        domain_buffer,
     })
 }
 
@@ -206,6 +213,7 @@ mod tests {
             tol: None,
             nelements: None,
             buffer: None,
+            domain_buffer: None,
             solver: Some("lu"),
             solver_kwargs: None,
             position_tolerance: false,

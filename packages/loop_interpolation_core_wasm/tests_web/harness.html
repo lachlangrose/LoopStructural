@@ -126,7 +126,8 @@
         gradient: { points: fx.gradient_points, vectors: fx.gradient_vectors, weights: perPoint(fx.gradient_weights, ng) },
         normal: { points: fx.normal_points, vectors: fx.normal_vectors, weights: perPoint(fx.normal_weights, nn) },
         tangent: { points: fx.tangent_points, vectors: fx.tangent_vectors, weights: perPoint(fx.tangent_weights, nt) },
-        interface: { points: fx.interface_points, ids: fx.interface_ids, weight: fx.interface_weight[0] },
+        // The reference uses plain ties. Each group has 3 points, and the core scales by sqrt(3).
+        interface: { points: fx.interface_points, ids: fx.interface_ids, weight: fx.interface_weight[0] / Math.sqrt(3) },
       },
       settings: { precision: 'f64', tol: 1e-10, maxIter: 50000 },
     };

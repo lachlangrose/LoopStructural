@@ -186,7 +186,8 @@ The recipe has these parts:
   oldest event to the newest event. Each event has a `kind`:
   - `basement`: the basement of the model.
   - `unit`: a stratigraphic unit.
-  - `unconformity`: an unconformity. Its `type` is `erode` or `onlap`.
+  - `unconformity`: an unconformity. Its `type` is `erode` or `onlap`. Only an
+    `erode` can have a `truncates` list.
   - `fault`: a fault.
   - `fold`: a fold.
   - `intrusion`: an intrusion.
@@ -199,6 +200,22 @@ The recipe has these parts:
 
 The recipe has two modes for the observations: values mode and interfaces
 mode.
+
+### The size of the grid
+
+The grid of a foliation is the model box with its `buffer`. Then it grows to hold the model
+box plus `domain_buffer` times the longest side. The default of the setting
+`domain_buffer` is 0.3, which is the growth of the Python package. `nelements` is the
+number of cells before this growth. With `"domain_buffer": 0`, a cube of 1000 m with 8000
+cells and `"buffer": 0` has 9,261 nodes and not 42,875. The grid of a faulted feature
+always holds the restored points of the model box. A fault, a domain fault and a folded P2
+feature do not have this setting.
+
+### Move the solved fields as bytes
+
+`Model::fields_bytes` gives the solved fields with no file. `Model::from_recipe_and_fields`
+makes a model from the text of `Model::recipe_json` and these bytes, with no solve. The
+package `loop_model_core_wasm` uses these functions in a browser.
 
 ### Convert a version 2 recipe
 

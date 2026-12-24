@@ -4,6 +4,7 @@
 
 use super::rows::{Assembly, Row, block, contract, par_map, strike_dip};
 use super::view::MeshView;
+use crate::interpolator::interface_tie_scale;
 use loop_common_core::mesh::{NO_ELEMENT, Order};
 use loop_common_core::observation::Observation;
 use loop_common_core::support_rules::drop_report;
@@ -135,6 +136,7 @@ pub(crate) fn observation_rows(v: &MeshView, o: &Observation, asm: &mut Assembly
             let rows = groups.iter().flat_map(|group| {
                 let first = group[0];
                 let minus = v.shape(first.bary).map(|x| -x);
+                let weight = *weight * interface_tie_scale(group.len());
                 group[1..].iter().map(move |p| {
                     Row::new(
                         &[
@@ -142,7 +144,7 @@ pub(crate) fn observation_rows(v: &MeshView, o: &Observation, asm: &mut Assembly
                             (v.element(first.e), &minus[..n]),
                         ],
                         0.0,
-                        *weight,
+                        weight,
                     )
                 })
             });
@@ -383,7 +385,9 @@ mod tests {
             let diff = |p: [f64; 3], q: [f64; 3]| field(p) - field(q);
             close(&apply(&v, b), &[diff(C, A), diff(B, A), diff(D, B)]);
             assert_eq!(b.rhs, [0.0; 3]);
-            assert_eq!(b.weights, [0.5; 3]);
+            // Group 2 has 3 points inside. Group 1 has 2 points, which is one pair.
+            let w = 0.5 * 3.0_f64.sqrt();
+            assert_eq!(b.weights, [w, w, 0.5]);
             assert_eq!(asm.dropped, dropped("interface", 2));
         }
     }

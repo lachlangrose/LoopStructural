@@ -524,6 +524,36 @@ fn us1_a_group_with_no_observation_is_blocked() {
     assert!(reason.contains("g1"), "{reason}");
 }
 
+/// A contact point outside the grid adds nothing, also when it is the first row, and the
+/// report counts it.
+#[test]
+fn a_contact_point_outside_the_grid_does_not_remove_the_contact() {
+    let mut rows = normals("p");
+    for i in 0..64 {
+        let (x, y) = (60.0 + 125.0 * (i % 8) as f64, 60.0 + 125.0 * (i / 8) as f64);
+        let z = 500.0 + 60.0 * (x / 150.0).sin() * (y / 200.0).cos();
+        rows.push(obs("p", "top", [x, y, z]));
+    }
+    let outside = obs("p", "top", [5000.0, 500.0, 500.0]);
+    let mut first = rows.clone();
+    first.insert(0, outside.clone());
+    let mut last = rows.clone();
+    last.push(outside);
+    let points: Vec<f64> = net(450.0).into_iter().flatten().collect();
+    let [none, first, last] = [rows, first, last].map(|rows| {
+        let mut engine = model(&one_group(block("m"), &rows));
+        let report = engine.update().expect("update").reports.remove(0);
+        let dropped: usize = report.dropped.iter().map(|d| d.count).sum();
+        (
+            dropped,
+            engine.evaluate_feature("m", &points).expect("values"),
+        )
+    });
+    assert_eq!((none.0, first.0, last.0), (0, 1, 1));
+    assert_eq!(first.1, last.1);
+    assert_eq!(first.1, none.1);
+}
+
 #[test]
 fn us1_interfaces_mode_with_no_orientation_is_blocked() {
     let mut rows = plane("p", "base", 300.0);

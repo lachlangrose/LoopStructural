@@ -68,7 +68,7 @@ pub use extents::Extent;
 #[cfg(feature = "recipe")]
 pub use fields_file::{
     FieldGrid, FieldSupport, SavedFold, SavedProfile, SolvedField, SolvedFields,
-    load_solved_fields, write_solved_fields,
+    load_solved_fields, load_solved_fields_bytes, solved_fields_bytes, write_solved_fields,
 };
 #[cfg(feature = "recipe")]
 pub use fold_fit::{ProfileSource, Semivariogram};

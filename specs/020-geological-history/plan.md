@@ -144,7 +144,8 @@ erode: the impact names the new users with `NewSolve` (no update after it).
   basement event) or the format (a model field). The resolve counts
   also apply the values-mode open top (top unit with no thickness and no onlap
   above) and the mesh `inside` rule, as `select` does.
-- Open (maintainer): a `truncates` list on an onlap is accepted and ignored.
+- Closed (2026-12-24): a `truncates` list on an onlap is a recipe error. Before, it was
+  accepted and ignored.
 
 ## Summary
 

@@ -653,3 +653,15 @@ fn sc011_a_p2_domain_fault_gives_the_unit_ids_of_each_side() {
     assert!(report.blocked.is_empty(), "blocked: {:?}", report.blocked);
     check_unit_ids(&engine, false);
 }
+
+/// The grid of a domain fault has no domain growth, so the setting would do nothing.
+#[test]
+fn a_domain_buffer_on_a_domain_fault_is_an_error() {
+    let mut settings = settings("FDI");
+    settings["domain_buffer"] = json!(0);
+    let features = [domain_fault("D", "FDI", json!({"settings": settings}))];
+    let mut engine = engine(&recipe(&features, vec![], plane_rows("D", 500.0)));
+    let error = engine.update().expect_err("not supported");
+    let text = format!("{error:?}");
+    assert!(text.contains("domain_buffer is not supported"), "{text}");
+}

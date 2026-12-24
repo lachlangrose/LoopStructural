@@ -63,7 +63,9 @@ these equivalents. Python column layouts are x y z | data | weight.
 * Interface (equal value for all points with one id). Python row weight =
   ``ipw``. Python must use ``interface_pair_mode = "star"``: each point is
   paired with the first point of its id group. This is the pairing of the core.
-  File weight = ``ipw`` (one value).
+  File weight = ``ipw`` (one value). The core multiplies the weight by
+  ``sqrt(n)`` for a group of n > 2 points, so a reader of this file must divide
+  the weight by ``sqrt(3)``: each group has 3 points.
 * Rows outside the grid are dropped. The generator puts all data inside the
   grid.
 * Solver. ``solve_system("cg", solver_kwargs={"rtol": 1e-10, "atol": 1e-10,

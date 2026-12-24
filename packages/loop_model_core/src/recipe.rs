@@ -724,6 +724,10 @@ pub struct FoldedFoldFrameSettings {
     /// The `cpw` key.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub cpw: Option<f64>,
+    /// The `domain_buffer` key: the grid always holds the model box grown by this fraction of its
+    /// largest side. The default is 0.3, as in Python.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub domain_buffer: Option<f64>,
     /// The `fold_axis` key.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub fold_axis: Option<[f64; 3]>,
@@ -863,6 +867,10 @@ pub struct FoldedFoliationSettings {
     /// The `cpw` key.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub cpw: Option<f64>,
+    /// The `domain_buffer` key: the grid always holds the model box grown by this fraction of its
+    /// largest side. The default is 0.3, as in Python.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub domain_buffer: Option<f64>,
     /// The `fold_axis` key.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub fold_axis: Option<[f64; 3]>,
@@ -994,6 +1002,10 @@ pub struct FrameSettings {
     /// The `cpw` key.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub cpw: Option<f64>,
+    /// The `domain_buffer` key: the grid always holds the model box grown by this fraction of its
+    /// largest side. The default is 0.3, as in Python.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub domain_buffer: Option<f64>,
     /// The `gpw` key.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub gpw: Option<f64>,
@@ -1137,6 +1149,10 @@ pub struct ScalarSettings {
     /// The `cpw` key.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub cpw: Option<f64>,
+    /// The `domain_buffer` key: the grid always holds the model box grown by this fraction of its
+    /// largest side. The default is 0.3, as in Python.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub domain_buffer: Option<f64>,
     /// The `gpw` key.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub gpw: Option<f64>,

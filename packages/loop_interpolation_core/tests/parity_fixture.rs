@@ -193,11 +193,12 @@ fn rust_solver_agrees_with_matrix_solver_fixture() {
         )
         .expect("tangent constraints");
 
+    // The reference uses plain ties. Each group has 3 points, and the core scales by sqrt(3).
     problem
         .add_interface(
             &fx.interface_points,
             &fx.interface_ids,
-            fx.interface_weight[0],
+            fx.interface_weight[0] / 3.0_f64.sqrt(),
         )
         .expect("interface constraints");
 

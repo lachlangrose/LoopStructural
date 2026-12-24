@@ -581,7 +581,7 @@ mod tests {
                 at([0.95, 0.8, 0.1]),
                 at([0.5, 0.99, 0.6]),
             ];
-            interp.add_interface_constraints(&points, &[1.0; 3], 3.0);
+            interp.add_interface_constraints(&points, &[1.0; 3], 3.0, true);
             let (a, b) = (at([0.05, 0.5, 0.5]), at([0.97, 0.4, 0.98]));
             interp.add_inequality_pair_constraint(a, b, 0.0, 1.0, 1.0);
             interp.add_value_inequality_constraint(at([0.7, 0.1, 0.4]), 0.0, 1.0, 1.0);

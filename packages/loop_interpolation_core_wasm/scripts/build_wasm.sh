@@ -1,19 +1,19 @@
 #!/usr/bin/env bash
-# Build the browser package (wasm + JS glue) into pkg/.
+# Build a browser package (wasm + JS glue) into its folder pkg/.
+# Argument (optional): the package, for example loop_model_core_wasm.
 # Steps: cargo build, wasm-bindgen, wasm-opt (optional).
 set -euo pipefail
 
+CRATE="${1:-loop_interpolation_core_wasm}"
+# The wasm file has the crate name. The JS glue has the name of the core crate.
+NAME="${CRATE%_wasm}"
 # Work from the package root, whatever the current directory is.
-cd "$(dirname "$0")/.."
+cd "$(dirname "$0")/../../$CRATE"
 # The workspace root holds Cargo.toml and Cargo.lock.
 ROOT="$(cd ../.. && pwd)"
 
-# The wasm file has the crate name. The JS glue keeps the name loop_interpolation_core.
-NAME=loop_interpolation_core
-CRATE=loop_interpolation_core_wasm
-
 # Step 1: build the wasm with the size profile.
-cargo build --manifest-path "$ROOT/Cargo.toml" --profile wasm-size --target wasm32-unknown-unknown -p loop-interpolation-core-wasm
+cargo build --manifest-path "$ROOT/Cargo.toml" --profile wasm-size --target wasm32-unknown-unknown -p "${CRATE//_/-}"
 
 # Step 2: find the cargo target dir. The user config can set a shared dir.
 # Use the first of python3, python that works.

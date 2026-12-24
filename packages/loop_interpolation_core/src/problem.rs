@@ -404,12 +404,29 @@ impl Problem {
         })
     }
 
+    /// Add interfaces: the points with the same id get equal field values.
+    ///
+    /// Each point is tied to the first point of its id inside the grid. A group of `n` points
+    /// is about as stiff as a tie of `weight` between every pair of its points: the
+    /// weight of each tie is `weight * sqrt(n)`, or `weight` for 2 points.
     pub fn add_interface(
         &mut self,
         points: &[f64],
         ids: &[f64],
         weight: f64,
     ) -> Result<(), CoreError> {
+        self.add_interface_ties(points, ids, weight, true).map(drop)
+    }
+
+    /// As `add_interface`. Without `scale_by_count`, each tie has the weight `weight`.
+    /// Return the number of points outside the grid.
+    pub(crate) fn add_interface_ties(
+        &mut self,
+        points: &[f64],
+        ids: &[f64],
+        weight: f64,
+        scale_by_count: bool,
+    ) -> Result<usize, CoreError> {
         const F: &str = "interface";
         let n = count_points(F, "points", points)?;
         check_len(F, "ids", ids.len(), n)?;
@@ -424,9 +441,9 @@ impl Problem {
         // Upper bound: at most one row for each point.
         self.interp_mut().reserve_interface(n);
         self.interp_mut()
-            .add_interface_constraints(&pts, ids, weight);
+            .add_interface_constraints(&pts, ids, weight, scale_by_count);
         self.warn_outside(F, outside);
-        Ok(())
+        Ok(outside)
     }
 
     pub fn add_directional_regularisation(

@@ -272,7 +272,7 @@ pub struct BuildReport {
     pub warm_start: bool,
     pub seconds: f64,
     pub warnings: Vec<String>,
-    /// Rows left out: ("orthogonal", n) or ("equality", n).
+    /// Rows left out: ("orthogonal", n), ("equality", n) or ("interface", n).
     pub excluded: Vec<(String, usize)>,
     /// The restored data, same tables and rows as `Job.data`.
     pub data: Data,
@@ -1212,6 +1212,9 @@ impl ModelSnapshot {
             if fixed != 0 {
                 excluded.push(("equality".to_string(), fixed));
             }
+            // The contact points outside the grid.
+            let ties = rep.dropped.iter().filter(|d| d.constraint == "interface");
+            excluded.extend(ties.map(|d| (d.constraint.clone(), d.count)));
             let mut values = method.values().to_vec();
             if !rep.converged {
                 warnings.push(format!(

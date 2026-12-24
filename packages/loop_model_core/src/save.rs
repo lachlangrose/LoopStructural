@@ -270,7 +270,7 @@ pub(crate) fn write_csv(file: File, table: &RawTable) -> io::Result<File> {
 }
 
 /// Make the text of the version 3 source in the format of the extension of `path`.
-fn recipe_text(def: &Definition, path: &Path) -> Result<String, ModelError> {
+pub(crate) fn recipe_text(def: &Definition, path: &Path) -> Result<String, ModelError> {
     let value =
         |yaml| serde_yaml_ng::to_value(with_null_cells(def, yaml)).map_err(|e| save_error(path, e));
     let mut out = String::new();

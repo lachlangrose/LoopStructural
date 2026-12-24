@@ -45,6 +45,9 @@ const SOLVER_NAMES: [&str; 7] = [
     "preconditioner",
 ];
 
+/// Setting: scale the weight of the interface ties by the number of points (default `true`).
+const INTERFACE_COUNT_SCALE: &str = "interface_count_scale";
+
 /// Return the snake case name of an observation kind.
 fn observation_kind_name(kind: ObservationKind) -> &'static str {
     match kind {
@@ -68,6 +71,16 @@ fn support_kind_name(kind: SupportConstraintKind) -> &'static str {
     }
 }
 
+/// Add a count of dropped points to the entry with its name. A count of 0 adds nothing.
+fn add_dropped(dropped: &mut Vec<DroppedCount>, name: &str, count: usize) {
+    if let Some(d) = drop_report(name, count) {
+        match dropped.iter_mut().find(|x| x.constraint == d.constraint) {
+            Some(x) => x.count += d.count,
+            None => dropped.push(d),
+        }
+    }
+}
+
 /// Finite-difference interpolation method on a structured grid.
 pub struct FdiMethod {
     /// The structured grid of the support.
@@ -88,6 +101,8 @@ pub struct FdiMethod {
     regularisation: Option<RegularisationWeights>,
     /// Weights of the border regulariser. `None`: the default of the problem.
     border: Option<BorderRegularisationWeights>,
+    /// Scale the weight of the interface ties by the number of points of the interface.
+    interface_count_scale: bool,
     /// Start vector. `None`: start from the last solution, or from zero.
     start: Option<Vec<f64>>,
     /// The solved field. `None` before the first solve.
@@ -139,6 +154,7 @@ impl FdiMethod {
                 SOLVER_NAMES[3],
                 SOLVER_NAMES[4],
                 SOLVER_NAMES[5],
+                INTERFACE_COUNT_SCALE,
                 SOLVER_NAMES[6],
             ],
         };
@@ -152,6 +168,7 @@ impl FdiMethod {
             ridge_factor: None,
             regularisation: None,
             border: None,
+            interface_count_scale: true,
             start: None,
             field: None,
             values: Vec::new(),
@@ -445,6 +462,7 @@ impl Interpolator for FdiMethod {
             ("inner_tol", SettingValue::Float(v)) => self.settings.inner_tol = v,
             ("admm_abs_tol", SettingValue::Float(v)) => self.settings.admm_abs_tol = v,
             ("admm_rel_tol", SettingValue::Float(v)) => self.settings.admm_rel_tol = v,
+            (INTERFACE_COUNT_SCALE, SettingValue::Bool(v)) => self.interface_count_scale = v,
             ("preconditioner", SettingValue::Text(t)) => {
                 self.settings.preconditioner = match t.as_str() {
                     "jacobi" => Preconditioner::Jacobi,
@@ -465,6 +483,7 @@ impl Interpolator for FdiMethod {
                         | setting::PRECISION
                         | setting::RIDGE_FACTOR
                         | setting::REGULARISATION
+                        | INTERFACE_COUNT_SCALE
                 ) || SOLVER_NAMES.contains(&n)
                     || REGULARISATION_NAMES.contains(&n)
                     || BORDER_NAMES.contains(&n) =>
@@ -499,6 +518,7 @@ impl Interpolator for FdiMethod {
         if let Some(w) = self.border {
             p.set_border_regularisation(w);
         }
+        let mut dropped: Vec<DroppedCount> = Vec::new();
         for o in &self.observations {
             match o {
                 Observation::Value {
@@ -526,7 +546,11 @@ impl Interpolator for FdiMethod {
                     points,
                     ids,
                     weight,
-                } => p.add_interface(points, ids, *weight)?,
+                } => {
+                    let scale = self.interface_count_scale;
+                    let outside = p.add_interface_ties(points, ids, *weight, scale)?;
+                    add_dropped(&mut dropped, "interface", outside);
+                }
                 Observation::ValueBound {
                     points,
                     lower,
@@ -542,15 +566,9 @@ impl Interpolator for FdiMethod {
                 } => p.add_pair_bound(points_a, points_b, lower, upper, weights)?,
             }
         }
-        let mut dropped: Vec<DroppedCount> = Vec::new();
         for c in &self.support_constraints {
             let (name, count) = self.add_support_rows(&mut p, c)?;
-            if let Some(d) = drop_report(name, count) {
-                match dropped.iter_mut().find(|x| x.constraint == d.constraint) {
-                    Some(x) => x.count += d.count,
-                    None => dropped.push(d),
-                }
-            }
+            add_dropped(&mut dropped, name, count);
         }
         // A second solve starts from the last solution unless the caller sets a start.
         match (&self.start, self.values.is_empty()) {

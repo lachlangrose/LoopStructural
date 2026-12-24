@@ -1329,6 +1329,13 @@ fn check_names(
                 }
             }
             HistoryEvent::Unconformity(u) => {
+                if u.kind == ContactType::Onlap && u.truncates.is_some() {
+                    let reason = format!(
+                        "the unconformity '{}' is an onlap, and an onlap truncates no fault: remove `truncates`",
+                        u.name
+                    );
+                    return Err(history_error(i, reason));
+                }
                 for name in u.truncates.iter().flatten() {
                     if !faults.contains(name.as_str()) {
                         let reason = format!(
@@ -1838,6 +1845,7 @@ fn empty_folded_settings() -> FoldedFoliationSettings {
         buffer: None,
         cgw: None,
         cpw: None,
+        domain_buffer: None,
         fold_axis: None,
         fold_axis_w: None,
         fold_norm: None,
@@ -3186,6 +3194,14 @@ mod tests {
         let r = ok(&src, &truncation_tables());
         assert!(cuts_of(&r, "F1").is_empty());
         assert!(cuts_of(&r, "F2").is_empty());
+    }
+
+    #[test]
+    fn relations_onlap_with_truncates_is_an_error() {
+        let onlap = r#"{"kind":"unconformity","name":"E1","type":"onlap","truncates":["F1"]}"#;
+        let src = truncation(onlap, &unconformity("E2", "onlap"));
+        let (_, reason) = err(&src, &truncation_tables());
+        assert!(reason.contains("'E1' is an onlap"), "{reason}");
     }
 
     #[test]

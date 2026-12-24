@@ -8,8 +8,8 @@ name: "Native solver"
 #
 #   loop_common_core        -> all crates
 #   loop_interpolation_core -> interpolation, model, cli, the bindings, wasm
-#   loop_io_core            -> io, model, cli, model binding
-#   loop_model_core         -> model, cli, model binding
+#   loop_io_core            -> io, model, cli, model bindings, wasm
+#   loop_model_core         -> model, cli, model bindings, wasm
 #   loop_model_cli          -> cli
 #   a binding crate         -> that crate (and the wheel or wasm job)
 #   tests/model_golden, tests/data, tests/native (data of the Rust tests) -> model, cli
@@ -38,6 +38,7 @@ on:
       - 'packages/loop_model_cli/**'
       - 'packages/loop_interpolation_core_py/**'
       - 'packages/loop_interpolation_core_wasm/**'
+      - 'packages/loop_model_core_wasm/**'
       - 'packages/loop_model_core_py/**'
       - 'packages/loop_common_core_py/**'
       - 'tests/native/**'
@@ -126,6 +127,7 @@ jobs:
               - 'packages/loop_model_core_py/**'
             wasm:
               - 'packages/loop_interpolation_core_wasm/**'
+              - 'packages/loop_model_core_wasm/**'
             rust_data:
               - 'tests/model_golden/**'
               - 'tests/data/**'
@@ -161,18 +163,18 @@ jobs:
           is() { [ "$1" = "true" ]; }
           crates=" "
           add() { for c in "$@"; do case "$crates" in *" $c "*) ;; *) crates="$crates$c ";; esac; done; }
-          all="loop_common_core loop_io_core loop_interpolation_core loop_model_core loop_model_cli loop_interpolation_core_py loop_interpolation_core_wasm loop_model_core_py loop_common_core_py"
+          all="loop_common_core loop_io_core loop_interpolation_core loop_model_core loop_model_cli loop_interpolation_core_py loop_interpolation_core_wasm loop_model_core_wasm loop_model_core_py loop_common_core_py"
 
           # A push and a manual run test everything.
           if [ "$EVENT" != "pull_request" ] || is "$SHARED" || is "$COMMON"; then add $all; fi
-          if is "$INTERPOLATION"; then add loop_interpolation_core loop_model_core loop_model_cli loop_interpolation_core_py loop_model_core_py loop_interpolation_core_wasm; fi
-          if is "$IO"; then add loop_io_core loop_model_core loop_model_cli loop_model_core_py; fi
-          if is "$MODEL"; then add loop_model_core loop_model_cli loop_model_core_py; fi
+          if is "$INTERPOLATION"; then add loop_interpolation_core loop_model_core loop_model_cli loop_interpolation_core_py loop_model_core_py loop_interpolation_core_wasm loop_model_core_wasm; fi
+          if is "$IO"; then add loop_io_core loop_model_core loop_model_cli loop_model_core_py loop_model_core_wasm; fi
+          if is "$MODEL"; then add loop_model_core loop_model_cli loop_model_core_py loop_model_core_wasm; fi
           if is "$CLI"; then add loop_model_cli; fi
           if is "$COMMON_PY"; then add loop_common_core_py; fi
           if is "$INTERPOLATION_PY"; then add loop_interpolation_core_py; fi
           if is "$MODEL_PY"; then add loop_model_core_py; fi
-          if is "$WASM"; then add loop_interpolation_core_wasm; fi
+          if is "$WASM"; then add loop_interpolation_core_wasm loop_model_core_wasm; fi
           if is "$RUST_DATA"; then add loop_model_core loop_model_cli; fi
 
           has() { case "$crates" in *" $1 "*) return 0;; *) return 1;; esac; }
@@ -184,7 +186,7 @@ jobs:
             if has "$c"; then wheel=true; fi
           done
           wasm=false
-          if has loop_interpolation_core_wasm; then wasm=true; fi
+          if has loop_interpolation_core_wasm || has loop_model_core_wasm; then wasm=true; fi
 
           crates=$(echo $crates | tr ' ' ',')
           {
@@ -233,8 +235,8 @@ jobs:
         run: cargo clippy --manifest-path "$MANIFEST" --workspace --all-targets -- -D warnings
       - name: Clippy, parallel
         run: cargo clippy --manifest-path "$MANIFEST" --workspace --all-targets --features parallel -- -D warnings
-      - name: Clippy, wasm binding
-        run: cargo clippy --manifest-path "$MANIFEST" -p loop-interpolation-core-wasm --target wasm32-unknown-unknown -- -D warnings
+      - name: Clippy, wasm bindings
+        run: cargo clippy --manifest-path "$MANIFEST" -p loop-interpolation-core-wasm -p loop-model-core-wasm --target wasm32-unknown-unknown -- -D warnings
       # The layer check reads the sources only. It needs Python and no build.
       - name: Layer check
         run: python3 packages/loop_common_core/tools/check_layers.py
@@ -402,9 +404,13 @@ jobs:
         run: cargo install wasm-bindgen-cli --version "$WASM_BINDGEN_VERSION" --locked
       - name: Build the WebAssembly package
         run: bash packages/loop_interpolation_core_wasm/scripts/build_wasm.sh
+      - name: Build the WebAssembly package of the model
+        run: bash packages/loop_interpolation_core_wasm/scripts/build_wasm.sh loop_model_core_wasm
       - name: Check the size
-        run: python -I packages/loop_interpolation_core_wasm/scripts/check_wasm_size.py
-      # The engine has no JavaScript binding. Run one update to find a panic at run time.
+        run: |
+          python -I packages/loop_interpolation_core_wasm/scripts/check_wasm_size.py
+          python -I packages/loop_interpolation_core_wasm/scripts/check_wasm_size.py loop_model_core_wasm
+      # Run one update with no JavaScript binding to find a panic at run time.
       - name: Model update in WebAssembly
         run: |
           cargo build --release -p loop-model-core --example wasm_update --target wasm32-unknown-unknown
