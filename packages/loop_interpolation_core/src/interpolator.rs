@@ -62,7 +62,7 @@ use crate::scalar::Scalar;
 use crate::stencil::{
     EdgeStencil, Stencil, dxx, dxy, dxz, dyy, dyz, dzz, edge_backward, edge_forward,
 };
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::sync::OnceLock;
 
 /// Number of curvature-regularisation stencil families (dxx, dyy, dzz, dxy,
@@ -87,6 +87,14 @@ struct PointConstraint {
     coefs: [f64; 8],
     value: f64,
     weight: f64,
+}
+
+/// Return the factor for the weight of each tie of an interface with `n` points.
+///
+/// Ties between every pair of `n` points pull each point `n` times as hard as the ties to one
+/// point, and a row uses the square of its weight. Two points have only one pair.
+pub(crate) fn interface_tie_scale(n: usize) -> f64 {
+    if n > 2 { (n as f64).sqrt() } else { 1.0 }
 }
 
 /// A single (row-normalised) linear constraint tying two points' trilinear
@@ -165,6 +173,10 @@ fn pair_constraints_diagonal(constraints: &[PairConstraint], diag: &mut [f64]) {
         }
     }
 }
+
+/// Nodes and coefficients of a row that ties two points together, with the weight in the
+/// coefficients. The first 8 entries are the cell of the first point.
+pub(crate) type LongRow = ([usize; 16], [f64; 16]);
 
 /// A single box (inequality) constraint over the 8 trilinear corner dofs of
 /// one point: `lower <= coefs . x[indices] <= upper`. Used for value-bound
@@ -276,7 +288,7 @@ struct ActiveRow {
 /// matrix), so a dense direct factorisation here is the simplest and
 /// fastest option, not a departure from the crate's matrix-free stance on
 /// the *grid* operator `N` (which stays completely implicit).
-fn cholesky(a: &[f64], n: usize) -> Option<Vec<f64>> {
+pub(crate) fn cholesky(a: &[f64], n: usize) -> Option<Vec<f64>> {
     let mut l = vec![0.0; n * n];
     for i in 0..n {
         for j in 0..=i {
@@ -299,7 +311,7 @@ fn cholesky(a: &[f64], n: usize) -> Option<Vec<f64>> {
 
 /// Solve `A y = b` given `A`'s Cholesky factor `l` (see [`cholesky`]), via
 /// forward + back substitution.
-fn cholesky_solve(l: &[f64], n: usize, b: &[f64]) -> Vec<f64> {
+pub(crate) fn cholesky_solve(l: &[f64], n: usize, b: &[f64]) -> Vec<f64> {
     let mut y = vec![0.0; n];
     for i in 0..n {
         let mut sum = b[i];
@@ -1198,44 +1210,51 @@ impl FiniteDifferenceInterpolator {
         self.norm_constraints.len()
     }
 
-    /// Add interface (equal-value) constraints: every point in `points`
-    /// sharing the same `id` (compared by bit-exact equality, matching
-    /// `np.unique`-based grouping on a float id column) is pairwise
-    /// constrained to have equal field value. Uses the "star" pairing
-    /// strategy (mirroring the Python `_interface_pair_indices`'s minimal
-    /// default) -- every point in a group is paired with the group's first
-    /// point, rather than the full `all`/`chain` switching
-    /// `interface_pair_mode` supports. Points outside the grid, `NaN` ids,
-    /// and groups of size < 2 are silently dropped.
-    pub fn add_interface_constraints(&mut self, points: &[[f64; 3]], ids: &[f64], weight: f64) {
+    /// Add interface (equal-value) constraints: the points in `points` with the same `id`
+    /// (compared by bit-exact equality, matching `np.unique`-based grouping on a float id
+    /// column) get equal field values. Each point is tied to the first point of its group
+    /// that is inside the grid ("star" pairing). Points outside the grid, `NaN` ids, and
+    /// groups with fewer than 2 points inside the grid give no rows.
+    ///
+    /// With `scale_by_count`, the weight of each tie is `weight` times
+    /// [`interface_tie_scale`]. This makes a group about as stiff as a tie between every pair
+    /// of its points, which is the default of the Python solver. Without it, each tie has
+    /// the weight `weight`, as in the Python pair mode "star".
+    pub fn add_interface_constraints(
+        &mut self,
+        points: &[[f64; 3]],
+        ids: &[f64],
+        weight: f64,
+        scale_by_count: bool,
+    ) {
         assert_eq!(
             points.len(),
             ids.len(),
             "points and ids must be the same length"
         );
-        let mut groups: HashMap<u64, Vec<usize>> = HashMap::new();
-        for (i, &id) in ids.iter().enumerate() {
+        type Corners = ([usize; 8], [f64; 8]);
+        // A `BTreeMap` gives the rows the same order in each run.
+        let mut groups: BTreeMap<u64, Vec<Corners>> = BTreeMap::new();
+        for (&point, id) in points.iter().zip(ids) {
             if id.is_nan() {
                 continue;
             }
-            groups.entry(id.to_bits()).or_default().push(i);
-        }
-        for idxs in groups.values() {
-            if idxs.len() < 2 {
-                continue;
+            if let Some(cell) = self.grid.trilinear_coeffs(point) {
+                groups.entry(id.to_bits()).or_default().push(cell);
             }
-            let first = idxs[0];
-            let Some((idx_a, coefs_a)) = self.grid.trilinear_coeffs(points[first]) else {
-                continue;
+        }
+        for group in groups.values() {
+            let weight = if scale_by_count {
+                weight * interface_tie_scale(group.len())
+            } else {
+                weight
             };
-            for &j in &idxs[1..] {
-                let Some((idx_b, coefs_b)) = self.grid.trilinear_coeffs(points[j]) else {
-                    continue;
-                };
+            let (idx_a, coefs_a) = group[0];
+            for (idx_b, coefs_b) in &group[1..] {
                 let mut indices = [0usize; 16];
                 let mut coefs = [0.0f64; 16];
                 indices[..8].copy_from_slice(&idx_a);
-                indices[8..].copy_from_slice(&idx_b);
+                indices[8..].copy_from_slice(idx_b);
                 for k in 0..8 {
                     coefs[k] = coefs_a[k];
                     coefs[8 + k] = -coefs_b[k];
@@ -1572,6 +1591,25 @@ impl FiniteDifferenceInterpolator {
                 *o = S::from_f64(o.to_f64() + s * c.coefs[k]);
             }
         }
+    }
+
+    /// Number of nodes on each axis.
+    pub(crate) fn grid_dims(&self) -> [usize; 3] {
+        self.grid.nsteps
+    }
+
+    /// The rows of `N + rho Q^T Q` that tie two points together: interface rows and, if
+    /// `rho` is not zero, pair bounds.
+    pub(crate) fn long_rows(&self, rho: f64) -> Vec<LongRow> {
+        let interface = self.interface_constraints.iter();
+        let mut rows: Vec<LongRow> = interface
+            .map(|c| (c.indices, c.coefs.map(|v| v * c.weight)))
+            .collect();
+        if rho != 0.0 {
+            let bounds = self.pair_inequality_constraints.iter();
+            rows.extend(bounds.map(|c| (c.indices, c.coefs.map(|v| v * rho.sqrt()))));
+        }
+        rows
     }
 
     /// Identical linear functionals with disjoint intervals certify infeasibility.
@@ -3354,6 +3392,7 @@ mod tests {
             &[[1.0, 1.0, 1.0], [6.0, 6.0, 6.0], [2.0, 6.0, 1.0]],
             &[1.0, 1.0, 2.0],
             3.0,
+            true,
         );
 
         let n = interp.dof();
@@ -3425,7 +3464,12 @@ mod tests {
         interp.add_tangent_constraint([-5.0, 0.0, 0.0], [1.0, 0.0, 0.0], 1.0);
         assert_eq!(interp.n_tangent_constraints(), 0);
 
-        interp.add_interface_constraints(&[[-5.0, 0.0, 0.0], [-6.0, 0.0, 0.0]], &[1.0, 1.0], 1.0);
+        interp.add_interface_constraints(
+            &[[-5.0, 0.0, 0.0], [-6.0, 0.0, 0.0]],
+            &[1.0, 1.0],
+            1.0,
+            true,
+        );
         assert_eq!(interp.n_interface_constraints(), 0);
     }
 
@@ -3620,7 +3664,7 @@ mod tests {
 
         let a = [6.0, 2.0, 3.0];
         let b = [2.0, 6.0, 5.0];
-        interp.add_interface_constraints(&[a, b], &[7.0, 7.0], 500.0);
+        interp.add_interface_constraints(&[a, b], &[7.0, 7.0], 500.0, true);
 
         let result = interp.solve(4000, 1e-11);
         assert!(result.converged, "iterations={}", result.iterations);

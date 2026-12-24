@@ -116,6 +116,55 @@ fn tangent_and_interface_properties() {
     );
 }
 
+/// Three wavy contacts with 80, 20 and 6 points: ties to one point agree with a tie between
+/// every pair of points, which is the default of the Python solver.
+#[test]
+fn scaled_ties_agree_with_ties_between_every_pair() {
+    let point = |c: usize, i: usize| {
+        let x = 0.5 + 9.0 * (i as f64 * 0.754_877_666 + 0.1 * c as f64).fract();
+        let y = 0.5 + 9.0 * (i as f64 * 0.569_840_291).fract();
+        [x, y, 2.5 + 2.5 * c as f64 + 0.5 * x.sin() * y.cos()]
+    };
+    let contacts: Vec<Vec<[f64; 3]>> = [80, 20, 6]
+        .iter()
+        .enumerate()
+        .map(|(c, &n)| (0..n).map(|i| point(c, i)).collect())
+        .collect();
+    let solve = |every_pair: bool| {
+        let mut p = Problem::new([0.0; 3], [N, N, N], [1.0; 3]).unwrap();
+        let up: Vec<f64> = (0..9)
+            .flat_map(|i| [2.0 + 3.0 * (i % 3) as f64, 2.0 + 3.0 * (i / 3) as f64, 5.0])
+            .collect();
+        p.add_normal(&up, &[0.0, 0.0, 1.0].repeat(9), &[1.0; 9])
+            .unwrap();
+        p.add_value(&[5.0, 5.0, 5.0], &[0.0], &[1.0]).unwrap();
+        for contact in &contacts {
+            if every_pair {
+                for (i, a) in contact.iter().enumerate() {
+                    for b in &contact[i + 1..] {
+                        p.add_interface(&[*a, *b].concat(), &[0.0; 2], 1.0).unwrap();
+                    }
+                }
+            } else {
+                p.add_interface(&contact.concat(), &vec![0.0; contact.len()], 1.0)
+                    .unwrap();
+            }
+        }
+        p.solve(settings()).unwrap().0
+    };
+    let (ties, pairs) = (solve(false), solve(true));
+    // The gradient is about 1, so a difference of the values is a height in cells. With no
+    // scale of the weight, the difference is 0.47 cells for the contact of 80 points.
+    for contact in &contacts {
+        let points = contact.concat();
+        let d = max_abs_diff(
+            &ties.evaluate(&points).unwrap(),
+            &pairs.evaluate(&points).unwrap(),
+        );
+        assert!(d < 0.05, "{} points: {d}", contact.len());
+    }
+}
+
 /// Scenario 8: point evaluation.
 #[test]
 fn evaluate_matches_nodes_and_gradient() {

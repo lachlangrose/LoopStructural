@@ -9,6 +9,7 @@ members = [
     "packages/loop_interpolation_core_py",
     "packages/loop_interpolation_core_wasm",
     "packages/loop_model_core_py",
+    "packages/loop_model_core_wasm",
     "packages/loop_common_core_py",
 ]
 

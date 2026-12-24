@@ -238,6 +238,7 @@ fn progress_and_report_have_max_violation() {
 #[test]
 fn settings_has_only_the_d8_fields() {
     let s = Settings {
+        preconditioner: loop_interpolation_core::Preconditioner::Jacobi,
         precision: Precision::F64,
         tol: 1e-8,
         max_iter: 5000,

@@ -18,7 +18,8 @@ use crate::interpolator::{FiniteDifferenceInterpolator, PointBoundStencil};
 use crate::memory::MemTracker;
 use crate::par::*;
 use crate::scalar::Scalar;
-use crate::settings::Settings;
+use crate::settings::{Preconditioner, Settings};
+use crate::vcycle::VCycle;
 use std::any::Any;
 
 /// Number of outer iterations without a 1 percent fall of the primal residual.
@@ -105,6 +106,9 @@ pub(crate) struct AdmmState<S: Scalar> {
     single: bool,
     /// True after `restart_from`: the pre-solve starts from `x`, not from 0.
     warm: bool,
+    /// Preconditioner in place of `inv_diag`.
+    multigrid: Option<Box<VCycle<S>>>,
+    use_multigrid: bool,
 }
 
 /// `out = (N + rho Q^T Q) v`.
@@ -148,6 +152,12 @@ impl<S: Scalar> AdmmState<S> {
         let z: Vec<f64> = tracker.try_zeroed(m)?;
         let u: Vec<f64> = tracker.try_zeroed(m)?;
         let (lower, upper) = interp.inequality_bounds();
+        let use_multigrid = s.preconditioner == Preconditioner::Multigrid;
+        let multigrid = if use_multigrid {
+            VCycle::new(interp, 0.0, tracker)?
+        } else {
+            None
+        };
         Ok(Self {
             x,
             r,
@@ -186,6 +196,8 @@ impl<S: Scalar> AdmmState<S> {
             done: None,
             single: is_single::<S>(),
             warm: false,
+            multigrid,
+            use_multigrid,
         })
     }
 
@@ -197,6 +209,9 @@ impl<S: Scalar> AdmmState<S> {
         self.p = Vec::new();
         self.ap = Vec::new();
         self.inv_diag = Vec::new();
+        if let Some(m) = self.multigrid.take() {
+            tracker.release(m.bytes());
+        }
         tracker.release(self.point_stencil.bytes());
         self.point_stencil = PointBoundStencil::default();
         tracker.release((count as u64).saturating_mul(item));
@@ -247,11 +262,39 @@ impl<S: Scalar> AdmmState<S> {
             .with_min_len(PAR_MIN_LEN)
             .for_each(|((pi, ri), di)| *pi = S::from_f64(ri.to_f64() * di.to_f64()));
         self.rz = weighted_dot(&self.r, &self.inv_diag);
+        self.multigrid_direction(interp, scratch, None);
         self.inner_res = dot_s(&self.r, &self.r).sqrt() / self.rhs_norm;
         self.inner_iters = 0;
         self.breakdown = false;
         self.cur_tol = self.inner_tol;
         self.phase = Phase::Inner;
+    }
+
+    /// Set `p` and `rz` with the V-cycle for the operator of the phase. Return false if
+    /// there is none, or if rounding made it fail. It is then not used again.
+    fn multigrid_direction(
+        &mut self,
+        interp: &FiniteDifferenceInterpolator,
+        scratch: &mut [S],
+        rz_old: Option<f64>,
+    ) -> bool {
+        let Some(m) = &mut self.multigrid else {
+            return false;
+        };
+        let (pre, rho, stencil) = (self.phase == Phase::Pre, self.rho, &self.point_stencil);
+        let mut op = |v: &[S], out: &mut [S]| {
+            if pre {
+                interp.apply_normal_operator_into(v, scratch, out);
+            } else {
+                apply(interp, scratch, rho, stencil, v, out);
+            }
+        };
+        let rz = m.direction(&mut op, &self.r, &mut self.p, rz_old);
+        match rz {
+            Some(rz) => self.rz = rz,
+            None => self.multigrid = None,
+        }
+        rz.is_some()
     }
 
     /// Set the start value `x`. Call it before the first `step`.
@@ -293,6 +336,7 @@ impl<S: Scalar> AdmmState<S> {
         self.breakdown = false;
         self.cur_tol = self.tol;
         self.phase = Phase::Pre;
+        self.multigrid_direction(interp, scratch, None);
     }
 
     /// `max(x) - min(x)`, with a floor so that the limit is never zero.
@@ -400,6 +444,9 @@ impl<S: Scalar> AdmmState<S> {
         self.inner_iters += 1;
         self.inner_res = dot_s(&self.r, &self.r).sqrt() / self.rhs_norm;
         if self.inner_res <= self.cur_tol {
+            return;
+        }
+        if self.multigrid_direction(interp, scratch, Some(self.rz)) {
             return;
         }
         let rz_new = weighted_dot(&self.r, &self.inv_diag);
@@ -549,6 +596,13 @@ impl<S: Scalar> AdmmState<S> {
             if self.end_pre(tracker, interp)? {
                 self.done = Some(true);
                 return Ok(AdmmOutcome::Done(true));
+            }
+            if self.use_multigrid {
+                // The loop has another operator: the rows of the bounds are part of it.
+                if let Some(m) = self.multigrid.take() {
+                    tracker.release(m.bytes());
+                }
+                self.multigrid = VCycle::new(interp, self.rho, tracker)?;
             }
             if !self.single {
                 self.point_stencil = interp.point_bound_stencil(tracker, self.rho);

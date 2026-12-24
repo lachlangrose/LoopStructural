@@ -202,7 +202,7 @@ pub struct UnconformityEvent {
     /// The type of the contact.
     #[serde(rename = "type")]
     pub kind: ContactType,
-    /// The faults that the unconformity truncates.
+    /// The faults that the unconformity truncates. Only an erode can have this list.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub truncates: Option<Vec<String>>,
 }

@@ -1,0 +1,33 @@
+name: "Reference reason"
+
+# Checks that a pull request that changes a golden reference file gives the
+# reason in its text (tests/model_golden/reference_reason.py). This check was a
+# job of model-golden.yml. It is a workflow of its own so that an edit of the
+# pull request text runs only this check and not the golden suite.
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, edited]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: reference-reason-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  reference-reason:
+    name: Reference reason
+    runs-on: ubuntu-latest
+    env:
+      PR_BODY: ${{ github.event.pull_request.body }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Check reference reason
+        run: python -m tests.model_golden.reference_reason --base origin/${{ github.base_ref }}

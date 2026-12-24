@@ -61,3 +61,33 @@ fn fixed_values_with_nan_reference_reports_dropped_nodes() {
         }]
     );
 }
+
+/// The first point is outside the grid: the other points keep their ties.
+#[test]
+fn interface_reports_the_points_outside_the_grid() {
+    let grid = StructuredGrid3D::new([0.0; 3], [5, 5, 5], [1.0; 3]);
+    let mut m = FdiMethod::new(grid, None).unwrap();
+    m.add_observation(Observation::Value {
+        points: vec![1.0, 1.0, 1.0, 3.0, 3.0, 3.5],
+        values: vec![0.0, 5.0],
+        weights: vec![1.0; 2],
+    })
+    .unwrap();
+    let tied = [3.0, 1.0, 1.0, 1.0, 3.0, 3.0];
+    m.add_observation(Observation::Interface {
+        points: [vec![9.0, 1.0, 1.0], tied.to_vec()].concat(),
+        ids: vec![1.0; 3],
+        weight: 1000.0,
+    })
+    .unwrap();
+    let report = m.solve().unwrap();
+    assert_eq!(
+        report.dropped,
+        vec![DroppedCount {
+            constraint: "interface".to_string(),
+            count: 1,
+        }]
+    );
+    let v = m.evaluate(&tied).unwrap();
+    assert!((v[0] - v[1]).abs() < 1e-3, "{v:?}");
+}

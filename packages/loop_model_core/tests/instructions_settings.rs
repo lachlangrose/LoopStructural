@@ -204,6 +204,18 @@ fn fdi_buffer_that_is_not_valid_gives_the_same_error() {
     }
 }
 
+/// `domain_buffer` belongs to a foliation. A fault has its own box, so it does not have the key.
+#[test]
+fn a_domain_buffer_that_is_not_valid_gives_an_error() {
+    for value in [json!(-0.1), json!(INF)] {
+        let mut root = recipe(&json!({}), false);
+        root["model"]["features"][0]["settings"]["domain_buffer"] = value;
+        let error = engine(&root).instructions("a").expect_err("not valid");
+        let reason = reason_of(error, "a");
+        assert!(reason.contains("the setting domain_buffer ="), "{reason}");
+    }
+}
+
 #[test]
 fn fdi_weights_that_are_nan_give_the_same_error() {
     for name in ["cpw", "npw", "gpw", "tpw", "ipw", "tol"] {
@@ -279,6 +291,25 @@ fn fdi_solver_kwargs_give_the_same_settings() {
     assert!(
         names.contains(&"rtol") && names.contains(&"atol"),
         "{names:?}"
+    );
+}
+
+#[test]
+fn the_preconditioner_goes_to_grid_jobs_only() {
+    let kwargs = json!({"solver_kwargs": {"preconditioner": "multigrid"}});
+    let Outcome::Built(jobs) = same_check("preconditioner", kwargs.clone(), false) else {
+        panic!("the instructions failed");
+    };
+    let expected = (
+        "preconditioner".to_string(),
+        SettingValue::Text("multigrid".to_string()),
+    );
+    assert!(jobs.iter().all(|job| job.contains(&expected)), "{jobs:?}");
+    mesh_failure(
+        "preconditioner",
+        &kwargs,
+        false,
+        "the setting preconditioner is not supported",
     );
 }
 

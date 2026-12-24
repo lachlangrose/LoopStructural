@@ -12,8 +12,9 @@ use loop_common_core::mesh::{Order, TetraSupport};
 use loop_common_core::transform::RigidTransform;
 use std::sync::Arc;
 
-/// The support always includes the model box grown by this fraction of its largest side.
-const DOMAIN_BUFFER: f64 = 0.3;
+/// The default of the setting `domain_buffer`: the support includes the model box grown by this
+/// fraction of its largest side.
+pub(crate) const DOMAIN_BUFFER: f64 = 0.3;
 
 /// Return the world box grown on each side by `buffer` times its largest side.
 fn grow(origin: [f64; 3], maximum: [f64; 3], buffer: f64) -> ([f64; 3], [f64; 3]) {
@@ -62,10 +63,25 @@ fn invalid(constraint: &str, reason: &str) -> ModelError {
 /// the local origin, the cell counts and the steps.
 type BaseGrid = (Option<RigidTransform>, [f64; 3], [f64; 3], [f64; 3]);
 
+/// Return the rounding slack of the cell count. The default growth keeps the count of Python,
+/// where 8000 cells in a cube become 21 on each side and not 20, because of a rounding error.
+fn count_slack(domain_buffer: f64) -> f64 {
+    if domain_buffer == DOMAIN_BUFFER {
+        0.0
+    } else {
+        1e-9
+    }
+}
+
 /// Return the grid of `buffer` and `nelements` with no domain growth.
 ///
 /// The steps and their rounding are the steps of the Python support factory.
-fn base_grid(bbox: &BoundingBoxEntry, buffer: f64, nelements: f64) -> Result<BaseGrid, ModelError> {
+fn base_grid(
+    bbox: &BoundingBoxEntry,
+    buffer: f64,
+    nelements: f64,
+    slack: f64,
+) -> Result<BaseGrid, ModelError> {
     let frame = RigidTransform::from_optional(bbox.local_origin, bbox.local_rotation)?;
     let (origin, maximum) = grow(bbox.origin, bbox.maximum, buffer);
     let side: [f64; 3] = std::array::from_fn(|k| maximum[k] - origin[k]);
@@ -85,17 +101,17 @@ fn base_grid(bbox: &BoundingBoxEntry, buffer: f64, nelements: f64) -> Result<Bas
     let (low, high) = enclosure((origin, maximum), frame.as_ref());
     let local: [f64; 3] = std::array::from_fn(|k| high[k] - low[k]);
     let cells: [f64; 3] = std::array::from_fn(|k| {
-        let world = (side[k] / cube).ceil();
+        let world = (side[k] / cube - slack).ceil();
         (world * local[k] / side[k] - 1e-9).ceil().max(1.0)
     });
     let step: [f64; 3] = std::array::from_fn(|k| local[k] / cells[k]);
     Ok((frame, low, cells, step))
 }
 
-/// Return the nodes of the model box grown by `DOMAIN_BUFFER`, on its `nsteps` grid, as the
+/// Return the nodes of the model box grown by `domain_buffer`, on its `nsteps` grid, as the
 /// Python `regular_grid`: the world points that a faulted feature must hold.
-fn domain_points(bbox: &BoundingBoxEntry) -> Vec<[f64; 3]> {
-    let (low, high) = grow(bbox.origin, bbox.maximum, DOMAIN_BUFFER);
+fn domain_points(bbox: &BoundingBoxEntry, domain_buffer: f64) -> Vec<[f64; 3]> {
+    let (low, high) = grow(bbox.origin, bbox.maximum, domain_buffer);
     let axis = |k: usize, i: usize| {
         let n = bbox.nsteps[k].max(1) as usize;
         if n < 2 {
@@ -123,6 +139,9 @@ fn domain_points(bbox: &BoundingBoxEntry) -> Vec<[f64; 3]> {
 /// The steps and their rounding are the steps of the Python support factory, then the
 /// domain growth of the Python feature builder.
 ///
+/// `domain_buffer` is the domain growth: the support holds the model box grown by this fraction
+/// of its largest side.
+///
 /// `restore` is the chain and the chain indices of the faults of the feature.
 /// With `restore`, the domain growth uses all the points of `domain_points`.
 /// They are restored through the faults and made local, as in the Python
@@ -132,10 +151,11 @@ pub(crate) fn support_geometry(
     bbox: &BoundingBoxEntry,
     buffer: f64,
     nelements: f64,
+    domain_buffer: f64,
     restore: Option<(&FaultChain, &[usize])>,
 ) -> Result<StructuredGrid3D, ModelError> {
-    let base = base_grid(bbox, buffer, nelements)?;
-    with_domain_growth(bbox, base, restore)
+    let base = base_grid(bbox, buffer, nelements, count_slack(domain_buffer))?;
+    with_domain_growth(bbox, base, domain_buffer, restore)
 }
 
 /// Return the support grid of a fold frame or a folded feature, in the local frame of the box.
@@ -149,6 +169,7 @@ pub(crate) fn fold_support_geometry(
     b1: f64,
     b2: f64,
     nelements: f64,
+    domain_buffer: f64,
     restore: Option<(&FaultChain, &[usize])>,
 ) -> Result<StructuredGrid3D, ModelError> {
     let (origin, maximum) = grow(bbox.origin, bbox.maximum, b1);
@@ -157,8 +178,8 @@ pub(crate) fn fold_support_geometry(
         maximum,
         ..bbox.clone()
     };
-    let base = base_grid(&grown, b2, nelements)?;
-    with_domain_growth(bbox, base, restore)
+    let base = base_grid(&grown, b2, nelements, count_slack(domain_buffer))?;
+    with_domain_growth(bbox, base, domain_buffer, restore)
 }
 
 /// Return the support grid of a P2 fold job. Python makes no domain growth for a P2 mesh. The
@@ -175,7 +196,7 @@ pub(crate) fn fold_p2_support_geometry(
         maximum,
         ..bbox.clone()
     };
-    let (_, low, cells, step) = base_grid(&grown, b2, nelements)?;
+    let (_, low, cells, step) = base_grid(&grown, b2, nelements, 0.0)?;
     let nodes = cells.map(|c| c + 1.0);
     let total = nodes[0] * nodes[1] * nodes[2];
     if total.is_nan() || total > f64::from(u32::MAX) {
@@ -191,17 +212,19 @@ pub(crate) fn fold_p2_support_geometry(
 fn with_domain_growth(
     bbox: &BoundingBoxEntry,
     base: BaseGrid,
+    domain_buffer: f64,
     restore: Option<(&FaultChain, &[usize])>,
 ) -> Result<StructuredGrid3D, ModelError> {
     let (domain_low, domain_high) = match restore {
         None => enclosure(
-            grow(bbox.origin, bbox.maximum, DOMAIN_BUFFER),
+            grow(bbox.origin, bbox.maximum, domain_buffer),
             base.0.as_ref(),
         ),
         Some((chain, order)) => {
             let sides = vec![Side::Free; chain.faults.len()];
             let done = vec![false; chain.faults.len()];
-            let points = chain.restore_batch(order, &domain_points(bbox), false, &sides, &done, 0);
+            let points = domain_points(bbox, domain_buffer);
+            let points = chain.restore_batch(order, &points, false, &sides, &done, 0);
             let mut lo = [f64::INFINITY; 3];
             let mut hi = [f64::NEG_INFINITY; 3];
             for p in points {
@@ -224,7 +247,7 @@ pub(crate) fn base_support_geometry(
     buffer: f64,
     nelements: f64,
 ) -> Result<StructuredGrid3D, ModelError> {
-    let base = base_grid(bbox, buffer, nelements)?;
+    let base = base_grid(bbox, buffer, nelements, 0.0)?;
     let (_, low, _, _) = base;
     grid_holding(base, low, low)
 }
@@ -312,7 +335,7 @@ pub(crate) fn fault_support(
     opts: &FaultSupportSettings,
     order: Option<Order>,
 ) -> Result<StructuredGrid3D, ModelError> {
-    let (_, g0_low, g0_cells, g0_step) = base_grid(bbox, opts.buffer, opts.nelements)?;
+    let (_, g0_low, g0_cells, g0_step) = base_grid(bbox, opts.buffer, opts.nelements, 0.0)?;
     if order == Some(Order::P2) {
         let nodes = g0_cells.map(|c| c + 1.0);
         let total = nodes[0] * nodes[1] * nodes[2];
@@ -555,7 +578,7 @@ mod tests {
             nsteps: [28, 28, 14],
             origin: [0.0; 3],
         };
-        let grid = support_geometry(&bbox, 0.2, 10_000.0, None).expect("grid");
+        let grid = support_geometry(&bbox, 0.2, 10_000.0, DOMAIN_BUFFER, None).expect("grid");
         check(&grid, &expected);
     }
 
@@ -567,8 +590,22 @@ mod tests {
         let bbox: BoundingBoxEntry =
             serde_json::from_value(expected["recipe"]["model"]["bounding_box"].clone())
                 .expect("box");
-        let grid = support_geometry(&bbox, 0.3, 2000.0, None).expect("grid");
+        let grid = support_geometry(&bbox, 0.3, 2000.0, DOMAIN_BUFFER, None).expect("grid");
         check(&grid, &expected);
+    }
+
+    #[test]
+    fn a_domain_buffer_of_0_adds_no_nodes() {
+        let bbox = BoundingBoxEntry {
+            maximum: [1000.0; 3],
+            ..cube()
+        };
+        let nodes = |domain| {
+            let grid = support_geometry(&bbox, 0.0, 8000.0, domain, None).expect("grid");
+            grid.n_nodes()
+        };
+        assert_eq!(nodes(0.0), 9_261);
+        assert_eq!(nodes(DOMAIN_BUFFER), 42_875);
     }
 
     /// The box 0 to 10 on each axis, with no local frame.
@@ -586,7 +623,8 @@ mod tests {
     fn fold_support_grows_the_box_two_times() {
         // The box grown by 0.1 is -1 to 11 (side 12). Then 0.2 of 12 gives -3.4 to 13.4. The
         // domain growth of the original box (-3 to 13) is inside this box.
-        let grid = fold_support_geometry(&cube(), 0.1, 0.2, 1000.0, None).expect("grid");
+        let grid =
+            fold_support_geometry(&cube(), 0.1, 0.2, 1000.0, DOMAIN_BUFFER, None).expect("grid");
         for k in 0..3 {
             assert!((grid.origin[k] + 3.4).abs() < 1e-12, "{:?}", grid.origin);
             let last = grid.origin[k] + (grid.nsteps[k] - 1) as f64 * grid.step_vector[k];
@@ -597,8 +635,9 @@ mod tests {
     #[test]
     fn fold_support_with_no_first_buffer_is_the_support_geometry() {
         let bbox = cube();
-        let fold = fold_support_geometry(&bbox, 0.0, 0.2, 1000.0, None).expect("grid");
-        let plain = support_geometry(&bbox, 0.2, 1000.0, None).expect("grid");
+        let fold =
+            fold_support_geometry(&bbox, 0.0, 0.2, 1000.0, DOMAIN_BUFFER, None).expect("grid");
+        let plain = support_geometry(&bbox, 0.2, 1000.0, DOMAIN_BUFFER, None).expect("grid");
         assert_eq!(fold.origin, plain.origin);
         assert_eq!(fold.nsteps, plain.nsteps);
         assert_eq!(fold.step_vector, plain.step_vector);
@@ -743,10 +782,10 @@ mod tests {
             origin: [0.0; 3],
         };
         let unit = bbox([1.0; 3]);
-        assert!(support_geometry(&unit, 0.2, 0.0, None).is_err());
-        assert!(support_geometry(&unit, 0.2, f64::NAN, None).is_err());
-        assert!(support_geometry(&unit, 0.2, 1e30, None).is_err());
-        assert!(support_geometry(&bbox([1.0, 1.0, 0.0]), 0.0, 10.0, None).is_err());
+        assert!(support_geometry(&unit, 0.2, 0.0, DOMAIN_BUFFER, None).is_err());
+        assert!(support_geometry(&unit, 0.2, f64::NAN, DOMAIN_BUFFER, None).is_err());
+        assert!(support_geometry(&unit, 0.2, 1e30, DOMAIN_BUFFER, None).is_err());
+        assert!(support_geometry(&bbox([1.0, 1.0, 0.0]), 0.0, 10.0, DOMAIN_BUFFER, None).is_err());
     }
 
     #[test]

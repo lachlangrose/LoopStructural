@@ -646,6 +646,18 @@ fn sample_points() -> Vec<f64> {
     points
 }
 
+/// Load the bytes of the fields of a built model with no file and no solve. Return the model.
+fn loaded_from_bytes(built: &Model) -> Model {
+    let text = built.recipe_json().expect("recipe text");
+    let bytes = built.fields_bytes().expect("bytes");
+    let options = LoadOptions::default();
+    let mut loaded = Model::from_recipe_and_fields(&text, &bytes, Arc::new(PanicFactory), options)
+        .expect("load");
+    assert!(loaded.stale().is_empty(), "stale: {:?}", loaded.stale());
+    assert!(loaded.update().expect("update").built.is_empty());
+    loaded
+}
+
 /// SC-005: build, save with the fields, load with no solve and compare.
 fn check_save_and_load(method: &str) {
     let dir = folder(method);
@@ -688,6 +700,12 @@ fn check_save_and_load(method: &str) {
     for (i, (f, v)) in found.iter().zip(&values).enumerate() {
         assert!((f - v).abs() <= 1e-8 * 1000.0, "point {i}: {f} {v}");
     }
+    let from_bytes = loaded_from_bytes(&built);
+    assert_eq!(from_bytes.evaluate_ids(&points).expect("ids"), ids);
+    assert_eq!(
+        from_bytes.evaluate_feature("a", &points).expect("values"),
+        found
+    );
     std::fs::remove_dir_all(&dir).expect("remove");
 }
 
@@ -704,6 +722,38 @@ fn save_and_load_of_a_pli_model_needs_no_solve() {
 #[test]
 fn save_and_load_of_a_p2_model_needs_no_solve() {
     check_save_and_load("P2");
+}
+
+#[test]
+fn the_bytes_have_the_edits_and_do_not_load_with_another_recipe() {
+    let text = with_units(&[curved_function("a", "FDI")]);
+    let mut built = real_engine(&text);
+    built.update().expect("update");
+    let load = |text: &str, bytes: &[u8]| {
+        let options = LoadOptions::default();
+        Model::from_recipe_and_fields(text, bytes, Arc::new(PanicFactory), options)
+    };
+    // The first text also has the fields of the model with no edits.
+    let first = built.fields_bytes().expect("bytes");
+    assert!(load(&text, &first).expect("load").stale().is_empty());
+
+    let edit = Edit::Setting {
+        feature: "a".to_string(),
+        block: SettingsBlock::Main,
+        key: "nelements".to_string(),
+        value: Some(json!(300)),
+    };
+    built.edit(edit).expect("edit");
+    assert!(matches!(
+        built.fields_bytes(),
+        Err(ModelError::PendingEdits)
+    ));
+    built.update().expect("update");
+    loaded_from_bytes(&built);
+    let second = built.fields_bytes().expect("bytes");
+    for bytes in [&second[..], &second[..second.len() / 2]] {
+        assert!(matches!(load(&text, bytes), Err(ModelError::Recipe { .. })));
+    }
 }
 
 /// The rows of a group of the units "lower" and "upper" in interfaces mode: the base of
@@ -1038,5 +1088,22 @@ fn fault_fields_file_has_3_members_for_each_fault_also_for_an_unused_fault() {
     // No other member: the foliation and the 3 members of each fault.
     let fields = names.iter().filter(|n| *n != "__metadata__").count();
     assert_eq!(fields, 7, "{names:?}");
+
+    // The bytes give the faults and the faulted foliation too.
+    let loaded = loaded_from_bytes(&engine);
+    let points = sample_points();
+    let values = |m: &Model| m.evaluate_feature("foliation", &points).expect("values");
+    let throws = |m: &Model| m.evaluate_displacement(&points).expect("displacement");
+    for (a, b) in [
+        (values(&engine), values(&loaded)),
+        (throws(&engine), throws(&loaded)),
+    ] {
+        assert!(
+            a.iter()
+                .zip(&b)
+                .all(|(a, b)| (a - b).abs() <= 1e-8 * 1000.0)
+        );
+    }
+    assert!(throws(&loaded).iter().any(|d| *d != 0.0));
     std::fs::remove_dir_all(&dir).expect("remove");
 }

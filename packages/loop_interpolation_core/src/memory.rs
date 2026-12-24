@@ -2,7 +2,7 @@
 
 use crate::error::CoreError;
 use crate::report::MemoryEstimate;
-use crate::settings::{Precision, Settings};
+use crate::settings::{Precision, Preconditioner, Settings};
 
 /// Counts allocated bytes, keeps the peak, and refuses to go over the budget.
 #[derive(Debug, Clone)]
@@ -231,6 +231,10 @@ pub fn estimate(c: &ProblemCounts, s: &Settings) -> MemoryEstimate {
         per_dof += START_BYTES_PER_DOF;
     }
     working = working.saturating_add(dof.saturating_mul(per_dof));
+    if s.preconditioner == Preconditioner::Multigrid {
+        let long = c.n_interface.saturating_add(c.n_pair_bound);
+        working = working.saturating_add(crate::vcycle::estimate_bytes(dof, long));
+    }
     if c.class_stencil {
         working = working
             .saturating_add(crate::class_stencil::MAX_BYTES)

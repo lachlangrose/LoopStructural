@@ -1,8 +1,16 @@
 name: "Model golden suite"
 
+# On a pull request the job "Changed code" starts the example gallery and the
+# golden slow shards only when the engine (the Rust crates), the Python
+# modelling code (LoopStructural, loop_common, loop_interpolation) or the golden
+# fixtures and examples change. A push to master or loopstructural2 and a
+# manual run run everything. The reference reason check of the pull request
+# text is in reference-reason.yml, so an edit of the text does not run this
+# workflow. The job "Golden suite result" always runs and fails if a job
+# failed, so a skipped job does not block a merge.
+
 on:
   pull_request:
-    types: [opened, synchronize, reopened, edited]
   push:
     branches:
       - master
@@ -12,9 +20,67 @@ on:
 permissions:
   contents: read
 
+# A new push to a pull request stops the run of the old commit.
+concurrency:
+  group: golden-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
+  changes:
+    name: Changed code
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      golden: ${{ steps.decide.outputs.golden }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Find the changed paths
+        id: filter
+        if: github.event_name == 'pull_request'
+        uses: dorny/paths-filter@v3
+        with:
+          filters: |
+            golden:
+              - 'packages/loop_common_core/**'
+              - 'packages/loop_interpolation_core/**'
+              - 'packages/loop_io_core/**'
+              - 'packages/loop_model_core/**'
+              - 'packages/loop_common_core_py/**'
+              - 'packages/loop_interpolation_core_py/**'
+              - 'packages/loop_model_core_py/**'
+              - 'Cargo.toml'
+              - 'Cargo.lock'
+              - 'LoopStructural/**'
+              - 'packages/loop_common/**'
+              - 'packages/loop_interpolation/**'
+              - 'tests/model_golden/**'
+              - 'tests/integration/**'
+              - 'tests/examples/**'
+              - 'tests/native/**'
+              - 'tests/fixtures/**'
+              - 'tests/data/**'
+              - 'tests/conftest.py'
+              - 'examples/**'
+              - 'pyproject.toml'
+              - 'uv.lock'
+              - '.github/workflows/model-golden.yml'
+      - name: Decide which jobs run
+        id: decide
+        env:
+          EVENT: ${{ github.event_name }}
+          GOLDEN: ${{ steps.filter.outputs.golden }}
+        run: |
+          golden=false
+          if [ "$EVENT" != "pull_request" ] || [ "$GOLDEN" = "true" ]; then golden=true; fi
+          echo "golden=$golden" >> "$GITHUB_OUTPUT"
+          echo "golden=$golden"
+
   example-gallery:
     name: Example gallery
+    needs: changes
+    if: needs.changes.outputs.golden == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 60
     env:
@@ -44,12 +110,14 @@ jobs:
 
   # Each golden_slow test runs in exactly one shard (75 tests in total).
   # Shards 1 to 3 run the tests/integration round trips (12, 7 and 6 tests).
-  # Shard 4 runs the 50 tests/model_golden cases. The example cases take about
-  # 2 h in total (about 5 min for each faulted case), so shard 4 has a 120 min
-  # limit. Shard 5 runs the basic_7 round trips. Shard 6 runs the recipe builder
-  # tests in tests/native. The balance of the shards is not measured.
+  # Shards 4 and 7 run the tests/model_golden cases: shard 4 the example cases
+  # (about 16 min on a runner), shard 7 the regularisation x10 cases (about
+  # 20 min). Shard 5 runs the basic_7 round trips. Shard 6 runs the recipe
+  # builder tests in tests/native.
   golden-slow:
     name: Golden slow (shard ${{ matrix.shard }})
+    needs: changes
+    if: needs.changes.outputs.golden == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: ${{ matrix.timeout }}
     strategy:
@@ -75,8 +143,12 @@ jobs:
             timeout: 30
           - shard: 4
             paths: tests/model_golden
-            select: ""
-            timeout: 120
+            select: "not test_regularisation_x10_fails"
+            timeout: 90
+          - shard: 7
+            paths: tests/model_golden
+            select: "test_regularisation_x10_fails"
+            timeout: 90
           # Shard 6 runs the recipe builder tests. The select value is empty, so
           # -k "" selects all the tests in these files.
           - shard: 6
@@ -98,18 +170,18 @@ jobs:
         run: pytest -m golden_slow ${{ matrix.paths }} -k "${{ matrix.select }}" -v
         # The select values are fixed text in this file, not user input.
 
-  reference-reason:
-    name: Reference reason
-    if: github.event_name == 'pull_request'
+  # One stable check for branch protection. It passes when every job that ran
+  # passed; a job that the change did not need is skipped and does not count.
+  result:
+    name: Golden suite result
+    if: always()
+    needs: [changes, example-gallery, golden-slow]
     runs-on: ubuntu-latest
-    env:
-      PR_BODY: ${{ github.event.pull_request.body }}
     steps:
-      - uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
-      - uses: actions/setup-python@v5
-        with:
-          python-version: "3.12"
-      - name: Check reference reason
-        run: python -m tests.model_golden.reference_reason --base origin/${{ github.base_ref }}
+      - name: Check the results of the jobs
+        env:
+          NEEDS: ${{ toJSON(needs) }}
+        run: |
+          echo "$NEEDS" | jq -r 'to_entries[] | "\(.key): \(.value.result)"'
+          bad=$(echo "$NEEDS" | jq -r '[to_entries[] | select(.value.result == "failure" or .value.result == "cancelled")] | length')
+          test "$bad" = "0"

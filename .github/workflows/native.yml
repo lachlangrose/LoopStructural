@@ -1,7 +1,29 @@
 name: "Native solver"
 
 # This workflow checks the Rust workspace: the engine crates and the binding crates.
-# It runs only when a crate, the Python adapter or this file changes.
+#
+# On a pull request the job "Changed code" reads the changed paths and starts
+# only the jobs that the change can break. A change in a crate also tests the
+# crates that depend on it:
+#
+#   loop_common_core        -> all crates
+#   loop_interpolation_core -> interpolation, model, cli, the bindings, wasm
+#   loop_io_core            -> io, model, cli, model bindings, wasm
+#   loop_model_core         -> model, cli, model bindings, wasm
+#   loop_model_cli          -> cli
+#   a binding crate         -> that crate (and the wheel or wasm job)
+#   tests/model_golden, tests/data, tests/native (data of the Rust tests) -> model, cli
+#   Cargo.toml, Cargo.lock, this file, .github/scripts/rust_test_shards.py -> everything
+#
+# A push to master or loopstructural2, the weekly run and a manual run test
+# everything, with all shards of both feature sets. Only the weekly run and a
+# manual run use Windows and macOS. On a pull request the feature "parallel"
+# runs only the thread tests (shard "threads").
+#
+# The Rust tests run in shards (see .github/scripts/rust_test_shards.py). Each
+# test binary runs in exactly one shard; the job "Changed code" checks this.
+# The job "Native solver result" always runs and fails if a job failed, so a
+# skipped job does not block a merge.
 
 on:
   push:
@@ -9,53 +31,190 @@ on:
       - master
       - loopstructural2
     paths:
-      - 'packages/loop_interpolation_core/**'
       - 'packages/loop_common_core/**'
+      - 'packages/loop_interpolation_core/**'
+      - 'packages/loop_io_core/**'
       - 'packages/loop_model_core/**'
+      - 'packages/loop_model_cli/**'
       - 'packages/loop_interpolation_core_py/**'
       - 'packages/loop_interpolation_core_wasm/**'
+      - 'packages/loop_model_core_wasm/**'
       - 'packages/loop_model_core_py/**'
       - 'packages/loop_common_core_py/**'
       - 'tests/native/**'
+      - 'tests/model_golden/**'
+      - 'tests/data/**'
+      - 'tests/fault_evaluation/**'
+      - 'tests/native_model/**'
+      - 'tests/native_build/**'
+      - 'tests/native_folds/**'
       - 'Cargo.toml'
       - 'Cargo.lock'
       - 'packages/loop_interpolation/src/loop_interpolation/_native.py'
       - 'LoopStructural/modelling/features/_native_faults.py'
       - 'LoopStructural/utils/_fault_block.py'
       - '.github/workflows/native.yml'
+      - '.github/scripts/rust_test_shards.py'
+  # No paths here: the job "Changed code" decides, and the result job always reports.
   pull_request:
     branches:
       - master
       - loopstructural2
-    paths:
-      - 'packages/loop_interpolation_core/**'
-      - 'packages/loop_common_core/**'
-      - 'packages/loop_model_core/**'
-      - 'packages/loop_interpolation_core_py/**'
-      - 'packages/loop_interpolation_core_wasm/**'
-      - 'packages/loop_model_core_py/**'
-      - 'packages/loop_common_core_py/**'
-      - 'tests/native/**'
-      - 'Cargo.toml'
-      - 'Cargo.lock'
-      - 'packages/loop_interpolation/src/loop_interpolation/_native.py'
-      - 'LoopStructural/modelling/features/_native_faults.py'
-      - 'LoopStructural/utils/_fault_block.py'
-      - '.github/workflows/native.yml'
+  schedule:
+    - cron: '17 16 * * 6'
   workflow_dispatch:
 
 permissions:
   contents: read
+
+# A new push to a pull request stops the run of the old commit.
+concurrency:
+  group: native-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
   CARGO_TERM_COLOR: always
   MANIFEST: Cargo.toml
 
 jobs:
-  # Format, lint and test the crate with all feature sets.
-  rust:
-    name: Rust checks
+  changes:
+    name: Changed code
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      crates: ${{ steps.decide.outputs.crates }}
+      rust: ${{ steps.decide.outputs.rust }}
+      wheel: ${{ steps.decide.outputs.wheel }}
+      wasm: ${{ steps.decide.outputs.wasm }}
+      matrix: ${{ steps.matrix.outputs.matrix }}
+    steps:
+      - uses: actions/checkout@v4
+
+      # Fails if a test binary is in no shard or in two shards.
+      - name: Check the test shards
+        run: python3 .github/scripts/rust_test_shards.py check
+
+      - name: Find the changed paths
+        id: filter
+        if: github.event_name == 'pull_request'
+        uses: dorny/paths-filter@v3
+        with:
+          filters: |
+            shared:
+              - 'Cargo.toml'
+              - 'Cargo.lock'
+              - 'rust-toolchain*'
+              - '.cargo/**'
+              - '.github/workflows/native.yml'
+              - '.github/scripts/rust_test_shards.py'
+            common:
+              - 'packages/loop_common_core/**'
+            interpolation:
+              - 'packages/loop_interpolation_core/**'
+            io:
+              - 'packages/loop_io_core/**'
+            model:
+              - 'packages/loop_model_core/**'
+            cli:
+              - 'packages/loop_model_cli/**'
+            common_py:
+              - 'packages/loop_common_core_py/**'
+            interpolation_py:
+              - 'packages/loop_interpolation_core_py/**'
+            model_py:
+              - 'packages/loop_model_core_py/**'
+            wasm:
+              - 'packages/loop_interpolation_core_wasm/**'
+              - 'packages/loop_model_core_wasm/**'
+            rust_data:
+              - 'tests/model_golden/**'
+              - 'tests/data/**'
+              - 'tests/native/**'
+            python:
+              - 'tests/native/**'
+              - 'tests/fault_evaluation/**'
+              - 'tests/native_model/**'
+              - 'tests/native_build/**'
+              - 'tests/native_folds/**'
+              - 'packages/loop_interpolation/src/loop_interpolation/_native.py'
+              - 'LoopStructural/modelling/features/_native_faults.py'
+              - 'LoopStructural/utils/_fault_block.py'
+
+      - name: Decide which jobs run
+        id: decide
+        env:
+          EVENT: ${{ github.event_name }}
+          SHARED: ${{ steps.filter.outputs.shared }}
+          COMMON: ${{ steps.filter.outputs.common }}
+          INTERPOLATION: ${{ steps.filter.outputs.interpolation }}
+          IO: ${{ steps.filter.outputs.io }}
+          MODEL: ${{ steps.filter.outputs.model }}
+          CLI: ${{ steps.filter.outputs.cli }}
+          COMMON_PY: ${{ steps.filter.outputs.common_py }}
+          INTERPOLATION_PY: ${{ steps.filter.outputs.interpolation_py }}
+          MODEL_PY: ${{ steps.filter.outputs.model_py }}
+          WASM: ${{ steps.filter.outputs.wasm }}
+          RUST_DATA: ${{ steps.filter.outputs.rust_data }}
+          PYTHON: ${{ steps.filter.outputs.python }}
+        run: |
+          set -euo pipefail
+          is() { [ "$1" = "true" ]; }
+          crates=" "
+          add() { for c in "$@"; do case "$crates" in *" $c "*) ;; *) crates="$crates$c ";; esac; done; }
+          all="loop_common_core loop_io_core loop_interpolation_core loop_model_core loop_model_cli loop_interpolation_core_py loop_interpolation_core_wasm loop_model_core_wasm loop_model_core_py loop_common_core_py"
+
+          # A push and a manual run test everything.
+          if [ "$EVENT" != "pull_request" ] || is "$SHARED" || is "$COMMON"; then add $all; fi
+          if is "$INTERPOLATION"; then add loop_interpolation_core loop_model_core loop_model_cli loop_interpolation_core_py loop_model_core_py loop_interpolation_core_wasm loop_model_core_wasm; fi
+          if is "$IO"; then add loop_io_core loop_model_core loop_model_cli loop_model_core_py loop_model_core_wasm; fi
+          if is "$MODEL"; then add loop_model_core loop_model_cli loop_model_core_py loop_model_core_wasm; fi
+          if is "$CLI"; then add loop_model_cli; fi
+          if is "$COMMON_PY"; then add loop_common_core_py; fi
+          if is "$INTERPOLATION_PY"; then add loop_interpolation_core_py; fi
+          if is "$MODEL_PY"; then add loop_model_core_py; fi
+          if is "$WASM"; then add loop_interpolation_core_wasm loop_model_core_wasm; fi
+          if is "$RUST_DATA"; then add loop_model_core loop_model_cli; fi
+
+          has() { case "$crates" in *" $1 "*) return 0;; *) return 1;; esac; }
+          rust=false; [ -n "${crates// /}" ] && rust=true
+          # The wheel job builds the 3 Python bindings and runs the Python tests of the native core.
+          wheel=false
+          if is "$PYTHON" || [ "$EVENT" != "pull_request" ]; then wheel=true; fi
+          for c in loop_common_core loop_interpolation_core loop_io_core loop_model_core loop_common_core_py loop_interpolation_core_py loop_model_core_py; do
+            if has "$c"; then wheel=true; fi
+          done
+          wasm=false
+          if has loop_interpolation_core_wasm || has loop_model_core_wasm; then wasm=true; fi
+
+          crates=$(echo $crates | tr ' ' ',')
+          {
+            echo "crates=$crates"
+            echo "rust=$rust"
+            echo "wheel=$wheel"
+            echo "wasm=$wasm"
+          } >> "$GITHUB_OUTPUT"
+          echo "crates=$crates rust=$rust wheel=$wheel wasm=$wasm"
+
+      - name: Make the test matrix
+        id: matrix
+        env:
+          CRATES: ${{ steps.decide.outputs.crates }}
+          PARALLEL: ${{ github.event_name == 'pull_request' && 'threads' || 'full' }}
+        run: |
+          set -euo pipefail
+          matrix=$(python3 .github/scripts/rust_test_shards.py matrix --crates "$CRATES" --parallel "$PARALLEL")
+          echo "matrix=$matrix" >> "$GITHUB_OUTPUT"
+          echo "$matrix"
+
+  # Format, clippy for both feature sets and wasm, the layer check and the examples.
+  lint:
+    name: Rust lint
+    needs: changes
+    if: needs.changes.outputs.rust == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
       - name: Install the Rust toolchain
@@ -68,16 +227,16 @@ jobs:
             ~/.cargo/registry
             ~/.cargo/git
             target
-          key: rust-${{ runner.os }}-${{ hashFiles('Cargo.lock') }}
-          restore-keys: rust-${{ runner.os }}-
+          key: rust-lint-${{ runner.os }}-${{ hashFiles('Cargo.lock') }}
+          restore-keys: rust-lint-${{ runner.os }}-
       - name: Format
         run: cargo fmt --manifest-path "$MANIFEST" --all --check
       - name: Clippy, no features
         run: cargo clippy --manifest-path "$MANIFEST" --workspace --all-targets -- -D warnings
       - name: Clippy, parallel
         run: cargo clippy --manifest-path "$MANIFEST" --workspace --all-targets --features parallel -- -D warnings
-      - name: Clippy, wasm binding
-        run: cargo clippy --manifest-path "$MANIFEST" -p loop-interpolation-core-wasm --target wasm32-unknown-unknown -- -D warnings
+      - name: Clippy, wasm bindings
+        run: cargo clippy --manifest-path "$MANIFEST" -p loop-interpolation-core-wasm -p loop-model-core-wasm --target wasm32-unknown-unknown -- -D warnings
       # The layer check reads the sources only. It needs Python and no build.
       - name: Layer check
         run: python3 packages/loop_common_core/tools/check_layers.py
@@ -88,25 +247,72 @@ jobs:
             cargo run -p loop-model-core --release --example convert_recipe -- tests/native/data/example.recipe.yaml "$RUNNER_TEMP/example.recipe.yaml"
           env -i PATH="$HOME/.cargo/bin:/usr/bin:/bin" HOME="$HOME" \
             cargo run -p loop-model-core --release --example evaluate_recipe -- "$RUNNER_TEMP/example.recipe.yaml"
-      # Use --release. Debug test runs take many minutes.
-      - name: Test, no features
-        run: cargo test --manifest-path "$MANIFEST" --workspace --release
+
+  # The Rust tests, in shards. .github/scripts/rust_test_shards.py lists the
+  # binaries of each shard. Use --release: debug test runs take many minutes.
+  test:
+    name: Rust tests (${{ matrix.features }}, ${{ matrix.shard }})
+    needs: changes
+    if: needs.changes.outputs.matrix != '[]' && needs.changes.outputs.matrix != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.changes.outputs.matrix) }}
+    env:
+      CRATES: ${{ needs.changes.outputs.crates }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install the Rust toolchain
+        run: |
+          rustup toolchain install stable --profile minimal
+          rustup default stable
+      # All shards of a feature set share one cache. Only the shard that builds
+      # the most (rest or threads) saves it.
+      - name: Restore the build cache
+        id: cache
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+          key: rust-test-${{ matrix.features }}-${{ runner.os }}-${{ hashFiles('Cargo.lock') }}
+          restore-keys: rust-test-${{ matrix.features }}-${{ runner.os }}-
+      - name: Test
+        run: python3 .github/scripts/rust_test_shards.py run --shard "${{ matrix.shard }}" --features "${{ matrix.features }}" --crates "$CRATES"
       - name: Large data test
+        if: matrix.shard == 'rest' && matrix.features == 'none' && contains(format(',{0},', env.CRATES), ',loop_model_core,')
         run: cargo test --manifest-path "$MANIFEST" -p loop-model-core --release --test data_read -- --include-ignored million_rows_bad_last_row
       # Print only. This step does not assert the timing.
       - name: Timing of spec 020 (print only)
+        if: matrix.shard == 'rest' && matrix.features == 'none' && contains(format(',{0},', env.CRATES), ',loop_model_core,')
         run: cargo test --manifest-path "$MANIFEST" -p loop-model-core --release --test observations --test unit_lookup -- --include-ignored --nocapture sc006_
-      - name: Test, parallel
-        run: cargo test --manifest-path "$MANIFEST" --workspace --release --features parallel
+      - name: Save the build cache
+        if: always() && steps.cache.outputs.cache-hit != 'true' && (matrix.shard == 'rest' || matrix.shard == 'threads')
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+          key: rust-test-${{ matrix.features }}-${{ runner.os }}-${{ hashFiles('Cargo.lock') }}
 
   # Build the Python wheel and run the Python tests with the native core installed.
+  # Two shards for each OS: the solver tests and the model tests (about 6 and
+  # 11 min of tests on windows-latest, after a 4 min build).
   wheel:
-    name: Wheel ${{ matrix.os }}
+    name: Wheel ${{ matrix.os }} (${{ matrix.part }})
+    needs: changes
+    if: needs.changes.outputs.wheel == 'true'
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest, macos-latest]
+        # All systems: weekly and by hand. A pull request and a push use Ubuntu only.
+        os: ${{ fromJSON(contains(fromJSON('["schedule", "workflow_dispatch"]'), github.event_name) && '["ubuntu-latest", "windows-latest", "macos-latest"]' || '["ubuntu-latest"]') }}
+        part: [solver, model]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -122,7 +328,7 @@ jobs:
           restore-keys: wheel-${{ runner.os }}-
       # maturin develop needs a virtual environment.
       # The Linux and macOS folder is bin. The Windows folder is Scripts.
-      - name: Install, build and test
+      - name: Install and build
         shell: bash
         run: |
           python -m venv .venv
@@ -135,9 +341,19 @@ jobs:
           maturin develop --release -m packages/loop_model_core_py/Cargo.toml
           # The loop_interpolation test fixtures import LoopStructural.
           python -m pip install -e .
+      - name: Test, solver part
+        if: matrix.part == 'solver'
+        shell: bash
+        run: |
+          if [ -f .venv/Scripts/activate ]; then source .venv/Scripts/activate; else source .venv/bin/activate; fi
           python -m pytest tests/native/test_recipe_model_fixtures.py -q
           python -m pytest tests/native/test_instruction_fixtures.py -q
           python -m pytest packages/loop_interpolation/tests -q
+      - name: Test, model part
+        if: matrix.part == 'model'
+        shell: bash
+        run: |
+          if [ -f .venv/Scripts/activate ]; then source .venv/Scripts/activate; else source .venv/bin/activate; fi
           python -m pytest tests/fault_evaluation -q
           python -m pytest tests/native_model -q
           python -m pytest tests/native_build -q
@@ -147,6 +363,8 @@ jobs:
   # Build the WebAssembly package, check its size and run the browser tests.
   wasm:
     name: WebAssembly
+    needs: changes
+    if: needs.changes.outputs.wasm == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -186,9 +404,13 @@ jobs:
         run: cargo install wasm-bindgen-cli --version "$WASM_BINDGEN_VERSION" --locked
       - name: Build the WebAssembly package
         run: bash packages/loop_interpolation_core_wasm/scripts/build_wasm.sh
+      - name: Build the WebAssembly package of the model
+        run: bash packages/loop_interpolation_core_wasm/scripts/build_wasm.sh loop_model_core_wasm
       - name: Check the size
-        run: python -I packages/loop_interpolation_core_wasm/scripts/check_wasm_size.py
-      # The engine has no JavaScript binding. Run one update to find a panic at run time.
+        run: |
+          python -I packages/loop_interpolation_core_wasm/scripts/check_wasm_size.py
+          python -I packages/loop_interpolation_core_wasm/scripts/check_wasm_size.py loop_model_core_wasm
+      # Run one update with no JavaScript binding to find a panic at run time.
       - name: Model update in WebAssembly
         run: |
           cargo build --release -p loop-model-core --example wasm_update --target wasm32-unknown-unknown
@@ -201,6 +423,22 @@ jobs:
       - name: Browser tests
         working-directory: packages/loop_interpolation_core_wasm/tests_web
         run: npm test
+
+  # One stable check for branch protection. It passes when every job that ran
+  # passed; a job that the change did not need is skipped and does not count.
+  result:
+    name: Native solver result
+    if: always()
+    needs: [changes, lint, test, wheel, wasm]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check the results of the jobs
+        env:
+          NEEDS: ${{ toJSON(needs) }}
+        run: |
+          echo "$NEEDS" | jq -r 'to_entries[] | "\(.key): \(.value.result)"'
+          bad=$(echo "$NEEDS" | jq -r '[to_entries[] | select(.value.result == "failure" or .value.result == "cancelled")] | length')
+          test "$bad" = "0"
 
   # Slow reference runs. Start these by hand only.
   reference:

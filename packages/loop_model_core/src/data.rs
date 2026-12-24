@@ -579,7 +579,7 @@ pub(crate) fn read_csv(path: &Path) -> Result<RawTable, ModelError> {
 ///
 /// The file of an error is "inline data". Its `line` is the line that the row has in a CSV
 /// file: the first row is line 2.
-pub(crate) fn from_inline(frame: &InlineFrame) -> Result<RawTable, ModelError> {
+pub fn from_inline(frame: &InlineFrame) -> Result<RawTable, ModelError> {
     let error = |row: usize, column: &str, reason: String| ModelError::Data {
         file: "inline data".into(),
         line: row as u64 + 2,

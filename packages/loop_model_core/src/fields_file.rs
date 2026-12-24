@@ -8,7 +8,7 @@ use serde::Deserialize;
 use serde::de::IgnoredAny;
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
-use std::io::{Read, Write};
+use std::io::{Cursor, Read, Seek, Write};
 use std::path::Path;
 
 /// The grid geometry of one solved field, as the file stores it.
@@ -115,7 +115,7 @@ const HEADER_SLACK: u64 = 4096;
 
 /// Read all bytes of one entry of the archive. The entry must not be larger than `cap`.
 fn entry_bytes(
-    archive: &mut zip::ZipArchive<std::fs::File>,
+    archive: &mut zip::ZipArchive<impl Read + Seek>,
     entry: &str,
     cap: u64,
     path: &Path,
@@ -140,7 +140,7 @@ fn entry_bytes(
 
 /// Read the `__metadata__` entry. Only a text array can be larger than [`METADATA_CAP`].
 fn metadata_bytes(
-    archive: &mut zip::ZipArchive<std::fs::File>,
+    archive: &mut zip::ZipArchive<impl Read + Seek>,
     path: &Path,
 ) -> Result<Vec<u8>, ModelError> {
     const ENTRY: &str = "__metadata__.npy";
@@ -632,7 +632,8 @@ pub fn write_solved_fields(
     fields: &[SolvedField],
     folds: &BTreeMap<String, SavedFold>,
 ) -> Result<(), ModelError> {
-    write_file(path, digest, fields, folds, None, &BTreeMap::new())
+    let metadata = file_metadata(path, digest, fields, folds, None, &BTreeMap::new())?;
+    write_archive(create(path)?, path, &metadata, fields)
 }
 
 /// Write a fields file with the region frames of `fields`. It is [`write_solved_fields`] with
@@ -644,26 +645,51 @@ pub fn write_solved_fields_full(
     digest: &str,
     fields: &SolvedFields,
 ) -> Result<(), ModelError> {
-    write_file(
+    let metadata = full_metadata(path, digest, fields)?;
+    write_archive(create(path)?, path, &metadata, &fields.fields)
+}
+
+/// Return the bytes of the file that [`write_solved_fields_full`] writes.
+pub fn solved_fields_bytes(digest: &str, fields: &SolvedFields) -> Result<Vec<u8>, ModelError> {
+    let path = Path::new(BYTES);
+    let metadata = full_metadata(path, digest, fields)?;
+    let mut out = Cursor::new(Vec::new());
+    write_archive(&mut out, path, &metadata, &fields.fields)?;
+    Ok(out.into_inner())
+}
+
+/// The name of fields that are not in a file, for the errors.
+const BYTES: &str = "solved fields";
+
+/// Make the file of a fields file.
+fn create(path: &Path) -> Result<std::fs::File, ModelError> {
+    std::fs::File::create(path).map_err(|e| bad(path, format!("the file cannot be written: {e}")))
+}
+
+/// Make the metadata of a fields file with the region frames and the frame headings.
+fn full_metadata(path: &Path, digest: &str, fields: &SolvedFields) -> Result<Vec<u8>, ModelError> {
+    let regions = Some(&fields.regions);
+    file_metadata(
         path,
         digest,
         &fields.fields,
         &fields.folds,
-        Some(&fields.regions),
+        regions,
         &fields.frames,
     )
 }
 
-/// Write a fields file. `regions` is `None` where the file has no `regions` key. An empty
-/// `frames` gives version 1 and no `frames` key, so a file of the old model does not change.
-fn write_file(
+/// Check the fields and make the `__metadata__` array. `regions` is `None` where the file has
+/// no `regions` key. An empty `frames` gives version 1 and no `frames` key, so a file of the old
+/// model does not change.
+fn file_metadata(
     path: &Path,
     digest: &str,
     fields: &[SolvedField],
     folds: &BTreeMap<String, SavedFold>,
     regions: Option<&BTreeMap<String, BTreeMap<usize, RegionFrame>>>,
     frames: &BTreeMap<String, FrameHeading>,
-) -> Result<(), ModelError> {
+) -> Result<Vec<u8>, ModelError> {
     let mut infos = serde_json::Map::new();
     for field in fields {
         infos.insert(field.name.clone(), field_info(field, path)?);
@@ -701,15 +727,23 @@ fn write_file(
     if metadata.len() as u64 > METADATA_TEXT_CAP {
         return Err(bad(path, "the metadata of the fields is too large"));
     }
+    Ok(metadata)
+}
 
+/// Write the archive of a fields file to `out`. `path` names the file in an error.
+fn write_archive(
+    out: impl Write + Seek,
+    path: &Path,
+    metadata: &[u8],
+    fields: &[SolvedField],
+) -> Result<(), ModelError> {
     let fail = |e: std::io::Error| bad(path, format!("the file cannot be written: {e}"));
-    let file = std::fs::File::create(path).map_err(fail)?;
-    let mut zip = zip::ZipWriter::new(file);
+    let mut zip = zip::ZipWriter::new(out);
     let options = zip::write::SimpleFileOptions::default()
         .compression_method(zip::CompressionMethod::Deflated);
     zip.start_file("__metadata__.npy", options)
         .map_err(|e| fail(e.into()))?;
-    zip.write_all(&metadata).map_err(fail)?;
+    zip.write_all(metadata).map_err(fail)?;
     for field in fields {
         zip.start_file(format!("{}.npy", field.name), options)
             .map_err(|e| fail(e.into()))?;
@@ -730,6 +764,23 @@ fn write_file(
 pub fn load_solved_fields(path: &Path, recipe_digest: &str) -> Result<SolvedFields, ModelError> {
     let file = std::fs::File::open(path)
         .map_err(|e| bad(path, format!("the file cannot be opened: {e}")))?;
+    read_archive(file, path, recipe_digest)
+}
+
+/// Read the bytes of a fields file. `recipe_digest` must equal the digest in the bytes.
+pub fn load_solved_fields_bytes(
+    bytes: &[u8],
+    recipe_digest: &str,
+) -> Result<SolvedFields, ModelError> {
+    read_archive(Cursor::new(bytes), Path::new(BYTES), recipe_digest)
+}
+
+/// Read the archive of a fields file. `path` names the file in an error.
+fn read_archive(
+    file: impl Read + Seek,
+    path: &Path,
+    recipe_digest: &str,
+) -> Result<SolvedFields, ModelError> {
     let mut archive = zip::ZipArchive::new(file)
         .map_err(|e| bad(path, format!("the file is not a valid archive: {e}")))?;
     let metadata_npy = metadata_bytes(&mut archive, path)?;

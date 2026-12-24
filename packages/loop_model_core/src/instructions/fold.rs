@@ -184,6 +184,7 @@ fn folded_foliation_keys(s: &FoldedFoliationSettings) -> FoldKeys<'_> {
             tol: s.tol,
             nelements: s.nelements,
             buffer: s.buffer,
+            domain_buffer: s.domain_buffer,
             solver: s.solver.as_deref(),
             solver_kwargs: s.solver_kwargs.as_ref(),
             position_tolerance: s.position_tolerance.is_some(),
@@ -235,6 +236,7 @@ fn folded_fold_frame_keys(s: &FoldedFoldFrameSettings) -> FoldKeys<'_> {
             tol: s.tol,
             nelements: s.nelements,
             buffer: s.buffer,
+            domain_buffer: s.domain_buffer,
             solver: s.solver.as_deref(),
             solver_kwargs: s.solver_kwargs.as_ref(),
             position_tolerance: s.position_tolerance.is_some(),
@@ -263,6 +265,7 @@ const NO_FOLDED_FOLIATION_SETTINGS: FoldedFoliationSettings = FoldedFoliationSet
     buffer: None,
     cgw: None,
     cpw: None,
+    domain_buffer: None,
     fold_axis: None,
     fold_axis_w: None,
     fold_norm: None,
@@ -293,6 +296,7 @@ const NO_FOLDED_FOLIATION_SETTINGS: FoldedFoliationSettings = FoldedFoliationSet
 const NO_FRAME_SETTINGS: FrameSettings = FrameSettings {
     buffer: None,
     cpw: None,
+    domain_buffer: None,
     gpw: None,
     interpolatortype: None,
     ipw: None,
@@ -321,6 +325,7 @@ const NO_FOLDED_FOLD_FRAME_SETTINGS: FoldedFoldFrameSettings = FoldedFoldFrameSe
     axis_wl: None,
     buffer: None,
     cpw: None,
+    domain_buffer: None,
     fold_axis: None,
     fold_axis_w: None,
     fold_norm: None,
@@ -368,6 +373,7 @@ fn frame_keys(s: &FrameSettings) -> FoldKeys<'_> {
             tol: s.tol,
             nelements: s.nelements,
             buffer: s.buffer,
+            domain_buffer: s.domain_buffer,
             solver: s.solver.as_deref(),
             solver_kwargs: s.solver_kwargs.as_ref(),
             position_tolerance: s.position_tolerance.is_some(),
@@ -405,6 +411,7 @@ fn foliation_keys<'a>(
             tol: s.tol,
             nelements: s.nelements,
             buffer: s.buffer,
+            domain_buffer: s.domain_buffer,
             solver: s.solver.as_deref(),
             solver_kwargs: s.solver_kwargs.as_ref(),
             position_tolerance: s.position_tolerance.is_some(),
@@ -918,8 +925,9 @@ pub(crate) fn frame_instructions(
             "the support (nelements = {nelements}, buffer = {buffer}): {e}"
         ))
     };
-    let grid =
-        fold_support_geometry(bbox, buffer, 0.2, nelements, faults).map_err(support_error)?;
+    let domain = checked.domain_buffer;
+    let grid = fold_support_geometry(bbox, buffer, 0.2, nelements, domain, faults)
+        .map_err(support_error)?;
 
     // The tables of the 3 coordinates.
     let data = def.prepared_data(frame)?;
@@ -1250,9 +1258,13 @@ pub(crate) fn folded_instructions(
             "the support (nelements = {nelements}, buffer = {b1}): {e}"
         ))
     };
+    if order == Order::P2 && shared.domain_buffer.is_some() {
+        let reason = "the setting domain_buffer is not supported with the method P2";
+        return Err(error(reason.to_string()));
+    }
     let support = match order {
         Order::P2 => fold_p2_support_geometry(bbox, b1, b2, nelements),
-        Order::P1 => fold_support_geometry(bbox, b1, b2, nelements, faults),
+        Order::P1 => fold_support_geometry(bbox, b1, b2, nelements, checked.domain_buffer, faults),
     }
     .map_err(support_error)?;
     let mesh_weights = MeshWeights {

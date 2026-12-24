@@ -17,7 +17,7 @@
     loopHarness.waitFor(pred, ms) Promise of the first message (old or new)
                                   for which pred(message) is true
     parseFixture(bytes)           parse fixture bytes (D8 format) to an object
-    runFixture(bytes)             solve the fixture in the worker; returns
+    runFixture(bytes, settings)   solve the fixture in the worker; returns
                                   { maxDiff, range, length, result }
     crossOriginIsolated           (standard) must be false
 -->
@@ -126,7 +126,8 @@
         gradient: { points: fx.gradient_points, vectors: fx.gradient_vectors, weights: perPoint(fx.gradient_weights, ng) },
         normal: { points: fx.normal_points, vectors: fx.normal_vectors, weights: perPoint(fx.normal_weights, nn) },
         tangent: { points: fx.tangent_points, vectors: fx.tangent_vectors, weights: perPoint(fx.tangent_weights, nt) },
-        interface: { points: fx.interface_points, ids: fx.interface_ids, weight: fx.interface_weight[0] },
+        // The reference uses plain ties. Each group has 3 points, and the core scales by sqrt(3).
+        interface: { points: fx.interface_points, ids: fx.interface_ids, weight: fx.interface_weight[0] / Math.sqrt(3) },
       },
       settings: { precision: 'f64', tol: 1e-10, maxIter: 50000 },
     };
@@ -144,11 +145,12 @@
     return { msg, transfer };
   }
 
-  async function runFixture(bytes) {
+  async function runFixture(bytes, settings = {}) {
     const fx = parseFixture(bytes);
     const id = 1;
     post({ type: 'init' });
     const { msg, transfer } = fixtureToSolveMessage(fx, id);
+    Object.assign(msg.settings, settings);
     post(msg, transfer);
     const done = await waitFor(
       (m) => (m.type === 'result' || m.type === 'error') && (m.id === id || m.id === undefined), 110000);

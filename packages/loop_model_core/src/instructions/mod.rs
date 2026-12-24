@@ -34,6 +34,7 @@ const NO_SETTINGS: ScalarSettings = ScalarSettings {
     buffer: None,
     cgw: None,
     cpw: None,
+    domain_buffer: None,
     gpw: None,
     interpolatortype: None,
     ipw: None,
@@ -435,6 +436,7 @@ pub(crate) fn make_job(
             tol: settings.tol,
             nelements: settings.nelements,
             buffer: settings.buffer,
+            domain_buffer: settings.domain_buffer,
             solver: settings.solver.as_deref(),
             solver_kwargs: settings.solver_kwargs.as_ref(),
             position_tolerance: settings.position_tolerance.is_some(),
@@ -449,6 +451,7 @@ pub(crate) fn make_job(
         regularisation,
         nelements,
         buffer,
+        domain_buffer,
     } = checked;
     let regularisation = regularisation[0];
     let kwargs = settings.solver_kwargs.as_ref();
@@ -461,7 +464,10 @@ pub(crate) fn make_job(
     };
     let frame = RigidTransform::from_optional(bbox.local_origin, bbox.local_rotation)?;
     let support = if view.domain {
-        support_geometry(bbox, buffer, nelements, faults)
+        support_geometry(bbox, buffer, nelements, domain_buffer, faults)
+    } else if settings.domain_buffer.is_some() {
+        let reason = "the setting domain_buffer is not supported for a domain fault";
+        return Err(error(reason.to_string()));
     } else {
         base_support_geometry(bbox, buffer, nelements)
     }

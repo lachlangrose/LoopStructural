@@ -38,8 +38,11 @@ Python column layouts are x y z | data | weight.
 * Tangent. Weight is ``tpw * column 6``.
 * Equality (``add_equality_constraints``). A value at a support node with
   the weight ``EQUALITY_WEIGHT``.
-* Interface. Weight is ``ipw`` (one value for all points). The pairing is
-  "star": each point is paired with the first point of its id group.
+* Interface. Weight is ``ipw`` (one value for all points). Each point is
+  paired with the first point of its id group. In the pair mode "auto" the
+  core multiplies the weight by ``sqrt(n)`` for a group of n > 2 points, so the
+  result is near the result of the matrix path, which pairs all points up to
+  ``interface_pair_threshold``. In the mode "star" the weight does not change.
 * Value inequality. Columns x y z | lower | upper. The weight is 1.
 * Inequality pairs. Columns x y z | rock id. A pair (a, b) gives the bound
   ``lower <= f(point of a) - f(point of b) <= upper`` for all point
@@ -89,6 +92,7 @@ _SOLVER_KEYS = {
     "inner_tol": "inner_tol",
     "admm_abs_tol": "admm_abs_tol",
     "admm_rel_tol": "admm_rel_tol",
+    "preconditioner": "preconditioner",
 }
 
 # Inequality pairs: default cap of rows for each pair, seed of the sampling,
@@ -186,11 +190,7 @@ def check_supported(interpolator, setup_kwargs, solver_kwargs) -> None:
     if setup_kwargs.get("regularisation_matrix_free", False):
         raise _unsupported("regularisation_matrix_free")
 
-    mode = str(
-        setup_kwargs.get(
-            "interface_pair_mode", getattr(interpolator, "interface_pair_mode", "auto")
-        )
-    ).lower()
+    mode = _interface_pair_mode(interpolator, setup_kwargs)
     if mode in ("all", "chain"):
         raise _unsupported("interface_pair_mode", f"mode '{mode}' is not supported; use 'star'")
     if mode == "auto":
@@ -452,6 +452,12 @@ def _family_inputs(interpolator, family, weight_key, value_cols, scale_col, divi
         name=family,
     )
     return {"rows": keep, "weights": weights}
+
+
+def _interface_pair_mode(interpolator, setup_kwargs) -> str:
+    """Return the interface pair mode in lower case."""
+    default = getattr(interpolator, "interface_pair_mode", "auto")
+    return str(setup_kwargs.get("interface_pair_mode", default)).lower()
 
 
 def _interface_inputs(interpolator):
@@ -835,6 +841,8 @@ def _configure_fdi(problem, interpolator, setup_kwargs, solver_kwargs, tol):
         problem.add_support_constraint(
             "directional_regularisation", weight=term["weight"], directions=directions
         )
+    if _interface_pair_mode(interpolator, setup_kwargs) == "star":
+        problem.set_setting("interface_count_scale", False)
     data = _tables(interpolator)
     _send_data(problem, data, inputs)
     _send_inequalities(problem, data, inputs)
@@ -851,8 +859,8 @@ def solve(interpolator, tol, solver_kwargs, x0=None, ridge_factor=None) -> bool:
         Relative residual tolerance. ``None`` keeps the default of the core.
     solver_kwargs : dict or None
         Keys: tol, maxiter, precision, budget_bytes, rho, inner_max_iter,
-        inner_tol, admm_abs_tol, admm_rel_tol. ``solve_system`` takes out the
-        keys ridge_factor, add_ridge_regularisation, warm_start and x0 and
+        inner_tol, admm_abs_tol, admm_rel_tol, preconditioner.
+        ``solve_system`` takes out the keys ridge_factor, add_ridge_regularisation, warm_start and x0 and
         gives them as ``x0`` and ``ridge_factor``.
     x0 : np.ndarray or None
         Start value, one value for each node. ``None`` starts from 0.

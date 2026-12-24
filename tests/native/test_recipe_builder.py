@@ -58,6 +58,7 @@ SCALAR_KEYS = {
     "buffer",
     "cgw",
     "cpw",
+    "domain_buffer",
     "gpw",
     "interpolatortype",
     "ipw",
@@ -1015,6 +1016,7 @@ def test_units_group_row_with_a_tangent_value_gives_value_error() -> None:
 FRAME_KEYS = {
     "buffer",
     "cpw",
+    "domain_buffer",
     "gpw",
     "interpolatortype",
     "ipw",
@@ -1042,6 +1044,7 @@ FOLDED_FOLIATION_KEYS = {
     "buffer",
     "cgw",
     "cpw",
+    "domain_buffer",
     "fold_axis",
     "fold_axis_w",
     "fold_norm",
@@ -1075,6 +1078,7 @@ FOLDED_FRAME_KEYS = {
     "axis_wl",
     "buffer",
     "cpw",
+    "domain_buffer",
     "fold_axis",
     "fold_axis_w",
     "fold_norm",
@@ -1663,8 +1667,8 @@ def test_fold_key_sets_equal_the_serde_names_of_recipe_rs() -> None:
     assert set(_FRAME_SETTINGS) == FRAME_KEYS
     assert set(_FOLDED_FOLIATION_SETTINGS) == FOLDED_FOLIATION_KEYS
     assert set(_FOLDED_FRAME_SETTINGS) == FOLDED_FRAME_KEYS
-    assert len(FOLDED_FOLIATION_KEYS) == 32
-    assert len(FOLDED_FRAME_KEYS) == 36
+    assert len(FOLDED_FOLIATION_KEYS) == 33
+    assert len(FOLDED_FRAME_KEYS) == 37
 
 
 @pytest.mark.parametrize("kind", ["fold_frame", "folded_foliation", "folded_fold_frame"])

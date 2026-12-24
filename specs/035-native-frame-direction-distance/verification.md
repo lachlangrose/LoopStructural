@@ -236,3 +236,11 @@ US6-6: no file under `LoopStructural/` changed from `038f0ed8`, and the binding 
 Fields file version 2 and the slip warning (plan "Answers", 2026-12-24). `loop_model_core`: 1582 passed, 1 failed (the
 base failure). `loop_model_cli`: 22 passed. `tests/native` without `test_engine_timing.py`: 442 passed, 15 failed, all
 of them on the base. `cargo fmt --check` and `clippy` pass in `loop_model_core`. The other Python folders did not run again.
+
+### After the merge of `loopstructural2`
+
+2026-12-24, merge with `f824d65c`. `loop_model_core`: 1591 passed, 0 failed, 25 ignored; `sc001_prepared_data_is_unchanged`
+passes with the new digests of the base. `loop_model_cli`: 22 passed. `tests/native` without `test_engine_timing.py`: 443
+passed, 15 failed, all of them on the base. `cargo fmt --check` and `clippy` pass in the three packages. SC-001 (0.318)
+and SC-002 (0.0653, and 0.0533 with the true `f0`) did not change. The timing tests and the other Python folders did not
+run again.

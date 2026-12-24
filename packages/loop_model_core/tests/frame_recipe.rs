@@ -387,6 +387,18 @@ fn saved_new_model_loads_with_equal_frames() {
             let equal = (a - b).abs() <= 1e-10 || (a.is_nan() && b.is_nan());
             assert!(equal, "{case:?}: result {i}: {a} and {b}");
         }
+
+        // The bytes have the headings too.
+        let text = built.recipe_json().expect("recipe text");
+        let bytes = built.fields_bytes().expect("bytes");
+        let options = LoadOptions::default();
+        let factory = Arc::new(StandardFactory);
+        let from_bytes = Model::from_recipe_and_fields(&text, &bytes, factory, options);
+        let from_bytes = from_bytes.expect("load the bytes");
+        assert!(from_bytes.stale().is_empty(), "{case:?}");
+        // The debug text also compares NaN with NaN.
+        let results = frame_results(&from_bytes, case);
+        assert_eq!(format!("{results:?}"), format!("{b:?}"), "{case:?}");
     }
 }
 

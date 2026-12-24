@@ -244,7 +244,7 @@ Crates. The workspace has one root `Cargo.toml`. The engine crates have no
 - `loop_model_core`: the model crate.
 
 The binding crates are `loop_interpolation_core_py`, `loop_model_core_py`,
-`loop_common_core_py` and `loop_interpolation_core_wasm`.
+`loop_common_core_py`, `loop_interpolation_core_wasm` and `loop_model_core_wasm`.
 
 Release unit. All Rust crates have one version (`version.workspace = true`)
 and one release. The release-please component is `loopstructural-native`.
