@@ -1,8 +1,8 @@
 //! The geometry, the data rows and the jobs of a fault.
 
+use super::fold::fdi_orthogonal;
 use super::frame::{
-    FrameOrthogonality, MeshFrame, cell_centres, coordinate_rows, element_samples, frame_pairs,
-    mesh_frame,
+    FrameOrthogonality, MeshFrame, cell_centres, coordinate_rows, element_samples, mesh_frame,
 };
 use super::profile::profile_of;
 use super::rows::{data_tables_with, grid_inputs, mesh_inputs};
@@ -15,13 +15,13 @@ use crate::fault::FaultChain;
 use crate::fold_fit::pairwise_sum;
 use crate::frame_direction::{Distance, FrameHeading};
 use crate::model::build::{
-    Equality, FaultShell, Job, MeshJob, MeshWeights, Orthogonal, Reference, Table, Target,
+    Data, Equality, FaultShell, Job, MeshJob, MeshWeights, Orthogonal, Reference, Table, Target,
 };
 use crate::recipe::{
     FaultEntry, FaultSettings, Feature, FrameModel, InterpolatorType, ScalarOrVec3,
 };
 use loop_common_core::grid::StructuredGrid3D;
-use loop_common_core::mesh::Order;
+use loop_common_core::mesh::{Order, TetraSupport};
 use loop_common_core::transform::RigidTransform;
 use std::collections::HashMap;
 
@@ -626,6 +626,224 @@ fn invalid_setting(fault: &str, reason: String) -> ModelError {
 /// The weight of the equality rows of a splay fault. Python: `EQUALITY_WEIGHT`.
 const SPLAY_WEIGHT: f64 = 100.0;
 
+/// Return the warnings about the settings and the data that have no effect on a distance.
+fn distance_warnings(
+    entry: &FaultEntry,
+    settings: &FaultSettings,
+    raw: &PreparedData,
+) -> Vec<String> {
+    let fault = &entry.name;
+    let mut warnings = Vec::new();
+    let unused: Vec<&str> = [
+        ("w1", settings.w1.is_some()),
+        ("w2", settings.w2.is_some()),
+        ("w3", settings.w3.is_some()),
+        ("step", settings.step.is_some()),
+        (
+            "orthogonal_sample_rule",
+            settings.orthogonal_sample_rule.is_some(),
+        ),
+    ]
+    .into_iter()
+    .filter_map(|(name, given)| given.then_some(name))
+    .collect();
+    if !unused.is_empty() {
+        warnings.push(format!(
+            "fault {fault}: these settings have no effect in the new model: {}",
+            unused.join(", ")
+        ));
+    }
+    let slip_given = settings.fault_slip_vector.is_some()
+        || settings.fault_pitch.is_some()
+        || entry
+            .geometry_updates
+            .iter()
+            .flatten()
+            .any(|u| u.fault_slip_vector.is_some());
+    let coord = column(raw, "coord");
+    let has_rows = |name: &str| {
+        let v = column(raw, name);
+        (0..raw.rows).any(|r| coord[r] == 1.0 && !v[r].is_nan())
+    };
+    if !slip_given && has_rows("gx") && !has_rows("nx") {
+        warnings.push(format!(
+            "fault {fault}: the gradient vectors of coordinate 1 do not give the slip in the \
+             new model, and the default slip is used; give fault_slip_vector or normal vectors"
+        ));
+    }
+    warnings
+}
+
+/// Return one equality entry for each main fault of the splay fault `entry`. `hosts` has the
+/// chain index of each built fault.
+fn splay_rows(
+    def: &Definition,
+    entry: &FaultEntry,
+    geometry: &FaultGeometry,
+    data: &PreparedData,
+    hosts: &HashMap<String, usize>,
+) -> Result<Vec<Equality>, ModelError> {
+    let fault = &entry.name;
+    let model = &def.recipe().model;
+    let error = |reason: String| invalid_setting(fault, reason);
+    let mut equality = Vec::new();
+    for m in entry.splays.iter().flatten() {
+        let Some(&host) = hosts.get(m) else {
+            return Err(error(format!("fault {m} is not built; call update")));
+        };
+        let main_entry = model
+            .features
+            .iter()
+            .flatten()
+            .find_map(|f| match f {
+                Feature::Fault(e) if e.name == *m => Some(e),
+                _ => None,
+            })
+            .ok_or_else(|| ModelError::UnknownFeature { name: m.clone() })?;
+        let main = fault_geometry(def, main_entry)?.0;
+        let (Some(main_major), Some(splay_major)) = (main.major_axis, geometry.major_axis) else {
+            return Err(error(format!(
+                "the splay fault {fault} or its main fault {m} has no major axis"
+            )));
+        };
+        let (x, y, z) = (column(data, "X"), column(data, "Y"), column(data, "Z"));
+        let (coord, val) = (column(data, "coord"), column(data, "val"));
+        let surface_points = (0..data.rows)
+            .filter(|&r| {
+                coord[r] == 0.0
+                    && val[r] == 0.0
+                    && x[r].is_finite()
+                    && y[r].is_finite()
+                    && z[r].is_finite()
+            })
+            .map(|r| [x[r], y[r], z[r]])
+            .collect();
+        equality.push(Equality {
+            host,
+            host_name: m.clone(),
+            scale: main_major / splay_major,
+            weight: SPLAY_WEIGHT,
+            surface_points,
+        });
+    }
+    Ok(equality)
+}
+
+/// Return the tables of the 3 coordinates, whether each one has data, and the number of
+/// excluded rows. `data` has the geometry rows and `raw` has not. A distance uses `raw`.
+fn coordinate_tables(
+    fault: &str,
+    [data, raw]: [&PreparedData; 2],
+    frame: Option<&RigidTransform>,
+    grid: &StructuredGrid3D,
+    distance: bool,
+) -> Result<(Vec<Data>, [bool; 3], usize), ModelError> {
+    let mut excluded = 0;
+    let mut tables = Vec::with_capacity(3);
+    for c in 0..3 {
+        // A distance has no geometry row and no vector row: its gradient is not the direction.
+        let is_distance = distance && c > 0;
+        let rows = coordinate_rows(if is_distance { raw } else { data }, c);
+        let (mut table, n) = data_tables_with(fault, &rows, frame, true)?;
+        if is_distance {
+            table.gradient.values.clear();
+            table.normal.values.clear();
+            table.tangent.values.clear();
+        }
+        excluded += n;
+        tables.push(table);
+    }
+    let has_data: Vec<bool> = tables
+        .iter()
+        .map(|t: &Data| {
+            [
+                &t.value,
+                &t.gradient,
+                &t.normal,
+                &t.tangent,
+                &t.interface,
+                &t.inequality,
+                &t.inequality_pairs,
+            ]
+            .iter()
+            .any(|t| !t.values.is_empty())
+        })
+        .collect();
+    // A coordinate with no data has one value row 0 at a node near the middle.
+    for c in 1..3 {
+        if !distance && !has_data[c] {
+            let node: Vec<f64> = (0..3)
+                .map(|k| grid.origin[k] + (grid.nsteps[k] / 2) as f64 * grid.step_vector[k])
+                .chain([0.0, 1.0])
+                .collect();
+            tables[c].value = Table {
+                cols: 5,
+                values: node,
+            };
+        }
+    }
+    Ok((tables, std::array::from_fn(|c| has_data[c]), excluded))
+}
+
+/// Return the mesh of a mesh fault.
+fn fault_mesh(
+    grid: &StructuredGrid3D,
+    order: Order,
+    frame: Option<RigidTransform>,
+    has_data: [bool; 3],
+    orthogonality: &FrameOrthogonality,
+    reference: impl Fn(usize) -> Reference,
+) -> Result<MeshFrame, ModelError> {
+    let mut made = mesh_frame(grid, order, frame, has_data, orthogonality, reference)?;
+    if order == Order::P2 {
+        // The edge nodes of a fault mesh use the sorted numbering of Python. The
+        // elements and their corners do not change, so the sample points stay valid.
+        let weights = MeshWeights {
+            cgw: 0.0,
+            cpw: 0.0,
+            npw: 0.0,
+            gpw: 0.0,
+            tpw: 0.0,
+            steepness: 0.0,
+            quadrature_points: None,
+        };
+        let job = fault_mesh_job(grid, order, frame, weights)?;
+        made.support = job.support;
+        made.extra = job.extra;
+    }
+    Ok(made)
+}
+
+/// Return the anisotropy rows of coordinate 0: along the trace and along the dip, with
+/// `weights`. The points are the centres of the mesh, or of the grid if there is no mesh.
+fn anisotropy_rows(
+    geometry: &FaultGeometry,
+    mesh: Option<&TetraSupport>,
+    grid: &StructuredGrid3D,
+    weights: [f64; 2],
+    scale: f64,
+) -> Vec<Orthogonal> {
+    let mut out = Vec::new();
+    let plane = unit([geometry.normal[0], geometry.normal[1], 0.0]);
+    let trace = [plane[1], -plane[0], 0.0];
+    let dip = unit(cross(trace, geometry.normal));
+    let centres = match mesh {
+        Some(m) => element_samples(m, 1, None).0,
+        None => cell_centres(grid, 1),
+    };
+    for (direction, weight) in [(trace, weights[0]), (dip, weights[1])] {
+        if weight > 0.0 && direction.iter().all(|c| c.is_finite()) {
+            out.push(Orthogonal {
+                reference: Reference::Direction(direction),
+                points: centres.clone(),
+                weight,
+                scale,
+            });
+        }
+    }
+    out
+}
+
 /// Return the instructions of a fault and the number of excluded data rows.
 ///
 /// `index` is the index of the fault in the chain.
@@ -742,43 +960,7 @@ pub(crate) fn fault_instructions(
     }
     let (geometry, mut warnings) = fault_geometry(def, entry)?;
     if distance {
-        let unused: Vec<&str> = [
-            ("w1", settings.w1.is_some()),
-            ("w2", settings.w2.is_some()),
-            ("w3", settings.w3.is_some()),
-            ("step", settings.step.is_some()),
-            (
-                "orthogonal_sample_rule",
-                settings.orthogonal_sample_rule.is_some(),
-            ),
-        ]
-        .into_iter()
-        .filter_map(|(name, given)| given.then_some(name))
-        .collect();
-        if !unused.is_empty() {
-            warnings.push(format!(
-                "fault {fault}: these settings have no effect in the new model: {}",
-                unused.join(", ")
-            ));
-        }
-        let slip_given = settings.fault_slip_vector.is_some()
-            || settings.fault_pitch.is_some()
-            || entry
-                .geometry_updates
-                .iter()
-                .flatten()
-                .any(|u| u.fault_slip_vector.is_some());
-        let coord = column(&raw, "coord");
-        let has_rows = |name: &str| {
-            let v = column(&raw, name);
-            (0..raw.rows).any(|r| coord[r] == 1.0 && !v[r].is_nan())
-        };
-        if !slip_given && has_rows("gx") && !has_rows("nx") {
-            warnings.push(format!(
-                "fault {fault}: the gradient vectors of coordinate 1 do not give the slip in the \
-                 new model, and the default slip is used; give fault_slip_vector or normal vectors"
-            ));
-        }
+        warnings.extend(distance_warnings(entry, settings, &raw));
     }
 
     // The data rows and the points of the support.
@@ -797,47 +979,7 @@ pub(crate) fn fault_instructions(
         _ => (raw.clone(), Vec::new()),
     };
 
-    // One equality entry for each main fault of the splay fault.
-    let mut equality = Vec::new();
-    for m in entry.splays.iter().flatten() {
-        let Some(&host) = hosts.get(m) else {
-            return Err(error(format!("fault {m} is not built; call update")));
-        };
-        let main_entry = model
-            .features
-            .iter()
-            .flatten()
-            .find_map(|f| match f {
-                Feature::Fault(e) if e.name == *m => Some(e),
-                _ => None,
-            })
-            .ok_or_else(|| ModelError::UnknownFeature { name: m.clone() })?;
-        let main = fault_geometry(def, main_entry)?.0;
-        let (Some(main_major), Some(splay_major)) = (main.major_axis, geometry.major_axis) else {
-            return Err(error(format!(
-                "the splay fault {fault} or its main fault {m} has no major axis"
-            )));
-        };
-        let (x, y, z) = (column(&data, "X"), column(&data, "Y"), column(&data, "Z"));
-        let (coord, val) = (column(&data, "coord"), column(&data, "val"));
-        let surface_points = (0..data.rows)
-            .filter(|&r| {
-                coord[r] == 0.0
-                    && val[r] == 0.0
-                    && x[r].is_finite()
-                    && y[r].is_finite()
-                    && z[r].is_finite()
-            })
-            .map(|r| [x[r], y[r], z[r]])
-            .collect();
-        equality.push(Equality {
-            host,
-            host_name: m.clone(),
-            scale: main_major / splay_major,
-            weight: SPLAY_WEIGHT,
-            surface_points,
-        });
-    }
+    let mut equality = splay_rows(def, entry, &geometry, &data, hosts)?;
 
     let bbox = &model.bounding_box;
     let frame = RigidTransform::from_optional(bbox.local_origin, bbox.local_rotation)?;
@@ -857,54 +999,10 @@ pub(crate) fn fault_instructions(
     let grid = fault_support(bbox, frame.as_ref(), &sets, &support_settings, order)
         .map_err(support_error)?;
 
-    // The tables of the 3 coordinates.
-    let mut excluded = 0;
-    let mut tables = Vec::with_capacity(3);
-    for c in 0..3 {
-        // A distance has no geometry row and no vector row: its gradient is not the direction.
-        let is_distance = distance && c > 0;
-        let rows = coordinate_rows(if is_distance { &raw } else { &data }, c);
-        let (mut table, n) = data_tables_with(fault, &rows, frame.as_ref(), true)?;
-        if is_distance {
-            table.gradient.values.clear();
-            table.normal.values.clear();
-            table.tangent.values.clear();
-        }
-        excluded += n;
-        tables.push(table);
-    }
-    let has_data: Vec<bool> = tables
-        .iter()
-        .map(|t| {
-            [
-                &t.value,
-                &t.gradient,
-                &t.normal,
-                &t.tangent,
-                &t.interface,
-                &t.inequality,
-                &t.inequality_pairs,
-            ]
-            .iter()
-            .any(|t| !t.values.is_empty())
-        })
-        .collect();
-    // A coordinate with no data has one value row 0 at a node near the middle.
-    for c in 1..3 {
-        if !distance && !has_data[c] {
-            let node: Vec<f64> = (0..3)
-                .map(|k| grid.origin[k] + (grid.nsteps[k] / 2) as f64 * grid.step_vector[k])
-                .chain([0.0, 1.0])
-                .collect();
-            tables[c].value = Table {
-                cols: 5,
-                values: node,
-            };
-        }
-    }
+    let (tables, has_data, excluded) =
+        coordinate_tables(fault, [&data, &raw], frame.as_ref(), &grid, distance)?;
 
     // The settings of the solver, as for a foliation.
-    let step = step as usize;
     let scale = (0..3)
         .map(|k| (bbox.maximum[k] - bbox.origin[k]) / bbox.nsteps[k] as f64)
         .fold(f64::INFINITY, f64::min)
@@ -913,40 +1011,19 @@ pub(crate) fn fault_instructions(
         fault: index,
         coordinate: c,
     };
-    // The mesh of a mesh fault. The 3 coordinates share it.
-    let mesh: Option<MeshFrame> = match order {
-        None => None,
-        Some(order) => {
-            let has_data: [bool; 3] = std::array::from_fn(|c| has_data[c]);
-            let orthogonality = FrameOrthogonality {
-                w1,
-                w2,
-                w3,
-                step,
-                sample_rule: settings.orthogonal_sample_rule,
-                scale,
-            };
-            let mut made = mesh_frame(&grid, order, frame, has_data, &orthogonality, reference)
-                .map_err(support_error)?;
-            if order == Order::P2 {
-                // The edge nodes of a fault mesh use the sorted numbering of Python. The
-                // elements and their corners do not change, so the sample points stay valid.
-                let weights = MeshWeights {
-                    cgw: 0.0,
-                    cpw: 0.0,
-                    npw: 0.0,
-                    gpw: 0.0,
-                    tpw: 0.0,
-                    steepness: 0.0,
-                    quadrature_points: None,
-                };
-                let job = fault_mesh_job(&grid, order, frame, weights).map_err(support_error)?;
-                made.support = job.support;
-                made.extra = job.extra;
-            }
-            Some(made)
-        }
+    let orthogonality = FrameOrthogonality {
+        w1,
+        w2,
+        w3,
+        step: step as usize,
+        sample_rule: settings.orthogonal_sample_rule,
+        scale,
     };
+    // The mesh of a mesh fault. The 3 coordinates share it.
+    let mesh = order
+        .map(|order| fault_mesh(&grid, order, frame, has_data, &orthogonality, reference))
+        .transpose()
+        .map_err(support_error)?;
     let nodes = mesh
         .as_ref()
         .map_or_else(|| grid.nsteps.iter().product(), |m| m.support.nodes().len());
@@ -961,46 +1038,12 @@ pub(crate) fn fault_instructions(
     // The orthogonality and the anisotropy rows. A mesh fault has its rows from the mesh frame.
     let mut orthogonal: [Vec<Orthogonal>; 3] = match &mesh {
         Some(m) => m.orthogonal.clone(),
-        None => {
-            let sampled = cell_centres(&grid, step);
-            let against = |c: usize, weight: f64| Orthogonal {
-                reference: reference(c),
-                points: sampled.clone(),
-                weight,
-                scale,
-            };
-            frame_pairs(
-                std::array::from_fn(|c| has_data[c]),
-                &FrameOrthogonality {
-                    w1,
-                    w2,
-                    w3,
-                    step,
-                    sample_rule: None,
-                    scale,
-                },
-            )
-            .map(|pairs| pairs.into_iter().map(|(r, w)| against(r, w)).collect())
-        }
+        None => fdi_orthogonal(&grid, has_data, &orthogonality, reference),
     };
     if !fallback {
-        let plane = unit([geometry.normal[0], geometry.normal[1], 0.0]);
-        let trace = [plane[1], -plane[0], 0.0];
-        let dip = unit(cross(trace, geometry.normal));
-        let centres = match &mesh {
-            Some(m) => element_samples(&m.support, 1, None).0,
-            None => cell_centres(&grid, 1),
-        };
-        for (direction, weight) in [(trace, trace_weight), (dip, dip_weight)] {
-            if weight > 0.0 && direction.iter().all(|c| c.is_finite()) {
-                orthogonal[0].push(Orthogonal {
-                    reference: Reference::Direction(direction),
-                    points: centres.clone(),
-                    weight,
-                    scale,
-                });
-            }
-        }
+        let support = mesh.as_ref().map(|m| &*m.support);
+        let weights = [trace_weight, dip_weight];
+        orthogonal[0].extend(anisotropy_rows(&geometry, support, &grid, weights, scale));
     }
 
     let heading = fault_heading(&geometry);
