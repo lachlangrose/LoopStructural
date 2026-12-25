@@ -5,7 +5,7 @@ use super::frame::{
     FrameOrthogonality, MeshFrame, cell_centres, coordinate_rows, element_samples, mesh_frame,
 };
 use super::profile::profile_of;
-use super::rows::{data_tables_with, grid_inputs, mesh_inputs};
+use super::rows::{DataWeights, data_tables_with, grid_inputs, mesh_inputs};
 use super::settings::{SharedSettings, check_shared, mesh_order, solve_settings};
 use super::support::{FaultSupportSettings, fault_mesh_job, fault_support};
 use crate::data::PreparedData;
@@ -18,7 +18,7 @@ use crate::model::build::{
     Data, Equality, FaultShell, Job, MeshJob, MeshWeights, Orthogonal, Reference, Table, Target,
 };
 use crate::recipe::{
-    FaultEntry, FaultSettings, Feature, FrameModel, InterpolatorType, ScalarOrVec3,
+    FaultEntry, FaultSettings, Feature, FrameModel, InterpolatorType, ModelSection, ScalarOrVec3,
 };
 use loop_common_core::grid::StructuredGrid3D;
 use loop_common_core::mesh::{Order, TetraSupport};
@@ -844,44 +844,32 @@ fn anisotropy_rows(
     out
 }
 
-/// Return the instructions of a fault and the number of excluded data rows.
-///
-/// `index` is the index of the fault in the chain.
-///
-/// `faults` is the chain and the chain indices of the closure of the `faults`
-/// list of the fault, in restore order, without the faults with displacement 0.
-/// With faults, the `order` and `vector_order` of each job and the `cutters` of
-/// the shell are these indices. `hosts` has the chain index of each built fault. The splay
-/// entries of the fault use it to find its main faults. The geometry comes from the data before
-/// the restore. The data rows stay raw: `build_features` restores them.
-///
-/// A name that the recipe does not have gives
-/// `UnknownFeature`. A feature that is not a fault gives `UnsupportedEvents`. A setting or a
-/// datum that the engine cannot use gives `Instructions`.
-pub(crate) fn fault_instructions(
-    def: &Definition,
-    fault: &str,
-    index: usize,
-    faults: Option<(&FaultChain, &[usize])>,
-    hosts: &HashMap<String, usize>,
-) -> Result<(FaultInstructions, usize), ModelError> {
-    let restore: Vec<usize> = faults.map_or_else(Vec::new, |(_chain, order)| order.to_vec());
-    let model = &def.recipe().model;
-    let feature = model
-        .features
-        .iter()
-        .flatten()
-        .find(|f| f.name() == fault)
-        .ok_or_else(|| ModelError::UnknownFeature {
-            name: fault.to_string(),
-        })?;
-    let Feature::Fault(entry) = feature else {
-        return Err(ModelError::UnsupportedEvents {
-            events: vec![fault.to_string()],
-        });
-    };
+/// The settings of a fault, checked and with the defaults.
+struct FaultNumbers {
+    /// The order of the mesh. `None` is a structured grid.
+    order: Option<Order>,
+    weights: DataWeights,
+    /// True if the coordinates 1 and 2 are distances (spec 035).
+    distance: bool,
+    /// The regularisation of each coordinate.
+    regularisation: [f64; 3],
+    /// The orthogonality weights `w1`, `w2` and `w3`.
+    w: [f64; 3],
+    /// The anisotropy weights along the trace and along the dip.
+    anisotropy: [f64; 2],
+    step: usize,
+    /// The integration steps of the displacement.
+    steps: usize,
+}
+
+/// Check the settings of a fault. The error is the first setting that is not valid.
+fn fault_numbers(
+    entry: &FaultEntry,
+    settings: &FaultSettings,
+    model: &ModelSection,
+) -> Result<FaultNumbers, ModelError> {
+    let fault = entry.name.as_str();
     let error = |reason: String| invalid_setting(fault, reason);
-    let settings = entry.settings.as_ref().unwrap_or(&NO_FAULT_SETTINGS);
     // A method with no mesh or grid gives an error that names the fault.
     let method = settings.interpolatortype.unwrap_or(InterpolatorType::FDI);
     if let Err(name) = mesh_order(method) {
@@ -952,6 +940,66 @@ pub(crate) fn fault_instructions(
     let steps = entry.steps.unwrap_or(10);
     let steps = usize::try_from(steps)
         .map_err(|_| error(format!("the setting steps = {steps} is not valid")))?;
+    Ok(FaultNumbers {
+        order,
+        weights,
+        distance,
+        regularisation,
+        w: [w1, w2, w3],
+        anisotropy: [trace_weight, dip_weight],
+        step: step as usize,
+        steps,
+    })
+}
+
+/// Return the instructions of a fault and the number of excluded data rows.
+///
+/// `index` is the index of the fault in the chain.
+///
+/// `faults` is the chain and the chain indices of the closure of the `faults`
+/// list of the fault, in restore order, without the faults with displacement 0.
+/// With faults, the `order` and `vector_order` of each job and the `cutters` of
+/// the shell are these indices. `hosts` has the chain index of each built fault. The splay
+/// entries of the fault use it to find its main faults. The geometry comes from the data before
+/// the restore. The data rows stay raw: `build_features` restores them.
+///
+/// A name that the recipe does not have gives
+/// `UnknownFeature`. A feature that is not a fault gives `UnsupportedEvents`. A setting or a
+/// datum that the engine cannot use gives `Instructions`.
+pub(crate) fn fault_instructions(
+    def: &Definition,
+    fault: &str,
+    index: usize,
+    faults: Option<(&FaultChain, &[usize])>,
+    hosts: &HashMap<String, usize>,
+) -> Result<(FaultInstructions, usize), ModelError> {
+    let restore: Vec<usize> = faults.map_or_else(Vec::new, |(_chain, order)| order.to_vec());
+    let model = &def.recipe().model;
+    let feature = model
+        .features
+        .iter()
+        .flatten()
+        .find(|f| f.name() == fault)
+        .ok_or_else(|| ModelError::UnknownFeature {
+            name: fault.to_string(),
+        })?;
+    let Feature::Fault(entry) = feature else {
+        return Err(ModelError::UnsupportedEvents {
+            events: vec![fault.to_string()],
+        });
+    };
+    let error = |reason: String| invalid_setting(fault, reason);
+    let settings = entry.settings.as_ref().unwrap_or(&NO_FAULT_SETTINGS);
+    let FaultNumbers {
+        order,
+        weights,
+        distance,
+        regularisation,
+        w: [w1, w2, w3],
+        anisotropy,
+        step,
+        steps,
+    } = fault_numbers(entry, settings, model)?;
 
     let profile = profile_of(entry)?;
     let raw = def.prepared_data(fault)?;
@@ -1015,7 +1063,7 @@ pub(crate) fn fault_instructions(
         w1,
         w2,
         w3,
-        step: step as usize,
+        step,
         sample_rule: settings.orthogonal_sample_rule,
         scale,
     };
@@ -1042,8 +1090,9 @@ pub(crate) fn fault_instructions(
     };
     if !fallback {
         let support = mesh.as_ref().map(|m| &*m.support);
-        let weights = [trace_weight, dip_weight];
-        orthogonal[0].extend(anisotropy_rows(&geometry, support, &grid, weights, scale));
+        orthogonal[0].extend(anisotropy_rows(
+            &geometry, support, &grid, anisotropy, scale,
+        ));
     }
 
     let heading = fault_heading(&geometry);
