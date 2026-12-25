@@ -94,35 +94,53 @@ class TetMesh:
         return self
 
 
-def kuhn_cube(cells: int) -> TetMesh:
-    """Unit cube split into ``cells**3`` cubes of 6 tetrahedra (Kuhn/Freudenthal)."""
+UNIT_BOUNDS = ((0.0, 0.0, 0.0), (1.0, 1.0, 1.0))
+
+
+def kuhn_cube(cells, bounds=UNIT_BOUNDS) -> TetMesh:
+    """Box ``bounds = (lo, hi)`` split into cubes of 6 tetrahedra (Kuhn/Freudenthal).
+
+    ``cells`` is one count for every axis or a count per axis. The default is
+    the unit cube, as before.
+    """
     from itertools import permutations
 
-    n = cells + 1
-    ax = np.linspace(0.0, 1.0, n)
-    pts = np.stack(np.meshgrid(ax, ax, ax, indexing="ij"), axis=-1).reshape(-1, 3)
-    base = np.stack(np.meshgrid(*(np.arange(cells),) * 3, indexing="ij"), axis=-1).reshape(-1, 3)
+    lo, hi = (np.asarray(b, dtype=float) for b in bounds)
+    cells = np.broadcast_to(np.asarray(cells, dtype=int), (3,))
+    n = tuple(int(c) + 1 for c in cells)
+    axes = [np.linspace(lo[a], hi[a], n[a]) for a in range(3)]
+    pts = np.stack(np.meshgrid(*axes, indexing="ij"), axis=-1).reshape(-1, 3)
+    base = np.stack(np.meshgrid(*(np.arange(c) for c in cells), indexing="ij"),
+                    axis=-1).reshape(-1, 3)
     tets = []
     for order in permutations(range(3)):
         q = base.copy()
-        chain = [np.ravel_multi_index(q.T, (n, n, n))]
+        chain = [np.ravel_multi_index(q.T, n)]
         for axis in order:
             q = q.copy()
             q[:, axis] += 1
-            chain.append(np.ravel_multi_index(q.T, (n, n, n)))
+            chain.append(np.ravel_multi_index(q.T, n))
         tets.append(np.stack(chain, axis=1))
     tets = np.concatenate(tets)
     mesh = TetMesh(pts, tets, np.ones(len(tets), dtype=np.int64)).orient()
     faces = boundary_faces(mesh)
     mesh.triangles = faces
-    mesh.tri_refs = cube_face_refs(pts[faces])
+    mesh.tri_refs = cube_face_refs(pts[faces], bounds)
     return mesh
 
 
-def cube_face_refs(tri_pts: np.ndarray) -> np.ndarray:
+def _box_tol(bounds) -> float:
+    lo, hi = (np.asarray(b, dtype=float) for b in bounds)
+    return 1e-12 * max(1.0, float(np.linalg.norm(hi - lo)))
+
+
+def cube_face_refs(tri_pts: np.ndarray, bounds=UNIT_BOUNDS) -> np.ndarray:
+    lo, hi = (np.asarray(b, dtype=float) for b in bounds)
+    tol = _box_tol(bounds)
     out = np.zeros(len(tri_pts), dtype=np.int64)
     for (axis, value), ref in CUBE_FACE_REFS.items():
-        on = np.all(np.abs(tri_pts[:, :, axis] - value) < 1e-12, axis=1)
+        v = lo[axis] if value == 0.0 else hi[axis]
+        on = np.all(np.abs(tri_pts[:, :, axis] - v) < tol, axis=1)
         out[on] = ref
     return out
 
@@ -243,8 +261,25 @@ class MmgOptions:
     hgrad: float = 1.4
     hmin: float | None = None
     extra: tuple = ()
+    remesh_extra: tuple = ()
+    """Extra flags for the plain remesh and -optim calls only (e.g. ("-nr",))."""
     timeout: float = 900.0
     keep_files: bool = False
+
+
+def _native_block(feature) -> bool:
+    """True if LoopStructural takes ``block=`` (fault block of an evaluation) natively.
+
+    Newer LoopStructural evaluates a feature in a given fault block itself, and
+    the ``forced_sides`` patch of ``fault[0].evaluate_value`` has no effect there
+    (every block then sees the real, discontinuous field). Older versions need
+    the patch.
+    """
+    import inspect
+    try:
+        return "block" in inspect.signature(feature.evaluate_value).parameters
+    except (TypeError, ValueError):
+        return False
 
 
 def run_mmg_ls(mesh: TetMesh, values: np.ndarray, mapping: dict, workdir: Path,
@@ -302,6 +337,9 @@ def run_mmg_remesh(mesh: TetMesh, workdir: Path, opts: MmgOptions,
     cmd = [find_mmg(opts.executable), "-in", "in.mesh", "-out", "out.mesh", "-v", "1",
            "-hausd", str(opts.hausd), "-hgrad", str(opts.hgrad)]
     cmd += ["-optim"] if optim else ["-hsiz", str(opts.hsiz)]
+    if opts.hmin is not None and not optim:
+        cmd += ["-hmin", str(opts.hmin)]
+    cmd += list(opts.remesh_extra)
     t0 = time.perf_counter()
     res = subprocess.run(cmd, cwd=workdir, capture_output=True, text=True, errors="replace",
                          timeout=opts.timeout, check=False)
@@ -389,6 +427,15 @@ class VolumeOptions:
     mmg: MmgOptions = field(default_factory=MmgOptions)
     final_optim: bool = True
     """Run one MMG -optim pass on the final mesh (no level set)."""
+    final_remesh: bool = False
+    scale_values: bool = False
+    """Scale each cut's values to about the box length before MMG (see ``_cut``)."""
+    """Two-phase mode: with ``mmg.adapt = False`` the cuts are pure cuts on the
+    (fine) start mesh, so every field is sampled at the start spacing; then ONE
+    MMG remesh with -hsiz/-hausd/-hgrad (interfaces kept) and the -optim pass."""
+    bounds: tuple = UNIT_BOUNDS
+    """Domain box ``(lo, hi)``. With a box other than the unit cube, ``cells``
+    may be a count per axis."""
 
 
 class VolumeMesher:
@@ -397,7 +444,7 @@ class VolumeMesher:
         self.spec = built.spec
         self.workdir = Path(workdir)
         self.opts = opts
-        self.mesh = kuhn_cube(opts.cells)
+        self.mesh = kuhn_cube(opts.cells, opts.bounds)
         self.table = MaterialTable()
         self.records: list[dict] = []
         self.inserted_faults: list[str] = []
@@ -433,8 +480,20 @@ class VolumeMesher:
                 rec["snapped_to_zero"] = int(z.sum())
                 rec["snapped_max_abs_value"] = float(np.abs(vals[z]).max())
                 vals[z] = 0.0
-        values[vids] = vals
         rec.update({"min": float(vals.min()), "max": float(vals.max())})
+        if self.opts.scale_values and vals.max() > vals.min():
+            # MMG snaps vertices whose level-set value is small in absolute terms. A field
+            # with a small gradient (LoopStructural values on a box in metres change by
+            # ~1e-4 per metre) then snaps a band tens of metres wide onto the surface and
+            # the cut becomes a sawtooth. Scale the values to about the box length: the
+            # zero set and the signs do not change.
+            lo, hi = np.asarray(self.opts.bounds, dtype=float)
+            diag = float(np.linalg.norm(hi - lo))
+            scale = diag / float(vals.max() - vals.min())
+            vals = vals * scale
+            values[:] = diag
+            rec["value_scale"] = scale
+        values[vids] = vals
         if vals.min() >= 0 or vals.max() <= 0:
             # No sign change: no MMG call, relabel every active material.
             positive = not (vals.max() <= 0 and vals.min() < 0)
@@ -541,6 +600,8 @@ class VolumeMesher:
             pattern = dict(zip(parents, key))
 
             def gx_fn(p, pattern=pattern):
+                if _native_block(fault):
+                    return raw_frame(fault, p, block=pattern)
                 with forced_sides(force_map(self.built, pattern)):
                     return raw_frame(fault, p)
 
@@ -564,6 +625,8 @@ class VolumeMesher:
                 pattern = dict(zip(parents, key))
 
                 def t_fn(p, pattern=pattern):
+                    if _native_block(fault):
+                        return tip_function(self.built, name, p, block=pattern)
                     with forced_sides(force_map(self.built, pattern)):
                         return tip_function(self.built, name, p)
 
@@ -588,6 +651,9 @@ class VolumeMesher:
         feat = self.built.series[sname]
 
         def fn(p):
+            if _native_block(feat):
+                v = feat.evaluate_value(p, ignore_regions=True, block=dict(pattern) or None)
+                return np.asarray(v, dtype=float) - iso
             with forced_sides(force_map(self.built, pattern)):
                 return np.asarray(feat.evaluate_value(p, ignore_regions=True), dtype=float) - iso
         return fn
@@ -661,7 +727,18 @@ class VolumeMesher:
                 self.assign_rest(ss.name)
         for ss in self.spec.series:
             self.insert_horizons(ss.name)
-        if self.opts.final_optim and self.opts.mmg.adapt:
+        if self.opts.final_remesh:
+            from dataclasses import replace
+            remesh_opts = replace(self.opts.mmg, adapt=True)
+            self.n_calls += 1
+            out, rec = run_mmg_remesh(self.mesh, self.workdir / f"{self.n_calls:03d}_remesh",
+                                      remesh_opts, optim=False)
+            if set(np.unique(out.refs).tolist()) - set(self.table.mats):
+                raise RuntimeError("final remesh returned unknown references")
+            self.mesh = out
+            rec["cut"] = "final remesh"
+            self.records.append(rec)
+        if self.opts.final_optim and (self.opts.mmg.adapt or self.opts.final_remesh):
             self.n_calls += 1
             out, rec = run_mmg_remesh(self.mesh, self.workdir / f"{self.n_calls:03d}_optim",
                                       self.opts.mmg, optim=True)
@@ -950,6 +1027,8 @@ def surface_qa(mesher: VolumeMesher, s: Surface, reference_dir: Path | None) -> 
             fault = mesher.built.faults[s.meta["fault"]]
 
             def fn(p, pattern=pattern, fault=fault):
+                if _native_block(fault):
+                    return raw_frame(fault, p, block=pattern)
                 with forced_sides(force_map(mesher.built, pattern)):
                     return raw_frame(fault, p)
         else:
@@ -976,9 +1055,11 @@ def volume_qa(mesher: VolumeMesher, surfaces: list[Surface], labels: dict) -> di
     bnd = faces[counts == 1]
     on_cube = np.zeros(len(bnd), dtype=bool)
     bp = mesh.points[bnd]
+    box = mesher.opts.bounds
+    tol = 1e3 * _box_tol(box)
     for axis in range(3):
-        for val in (0.0, 1.0):
-            on_cube |= np.all(np.abs(bp[:, :, axis] - val) < 1e-9, axis=1)
+        for val in (box[0][axis], box[1][axis]):
+            on_cube |= np.all(np.abs(bp[:, :, axis] - val) < tol, axis=1)
     inner = counts == 2
     ra, rb = mesh.refs[ta[inner]], mesh.refs[tb[inner]]
     fi = faces[inner][ra != rb]
@@ -1073,7 +1154,7 @@ def write_case(mesher: VolumeMesher, out: Path, reference_dir: Path | None = Non
     report = {
         "case": mesher.spec.name,
         "options": {"cells": mesher.opts.cells,
-                    **{k: v for k, v in vars(mesher.opts.mmg).items() if k != "extra"}},
+                    **{k: v for k, v in vars(mesher.opts.mmg).items() if k not in ("extra", "remesh_extra")}},
         "mmg_calls": mesher.n_calls,
         "volume": volume_qa(mesher, surfaces, labels),
         "surfaces": surf_rep,
