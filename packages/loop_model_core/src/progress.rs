@@ -45,7 +45,8 @@ pub struct ProgressEvent {
 /// progress : Option<&dyn Fn(&ProgressEvent) + Sync>
 ///     Called for each event. `None` means no calls.
 /// cancel : Option<&AtomicBool>
-///     When the flag is set, the update stops before the next feature.
+///     When the flag is set, also before the update, the update stops before the next
+///     solve. The update does not reset the flag. The caller does this.
 #[derive(Clone, Copy, Default)]
 pub struct UpdateControl<'a> {
     pub progress: Option<&'a (dyn Fn(&ProgressEvent) + Sync)>,

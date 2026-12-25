@@ -171,7 +171,7 @@ mod engine {
     use loop_common_core::bbox::BoundingBox;
     use loop_common_core::factory::MethodFactory;
     use loop_common_core::mesh::{NO_NEIGHBOUR, Order, TetraSupport};
-    use loop_common_core::report::{DroppedCount, SolveReport};
+    use loop_common_core::report::SolveReport;
     use std::borrow::Cow;
     use std::cell::Cell;
     use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
@@ -1517,18 +1517,15 @@ mod engine {
 
         /// Do an `update` with a progress function and a cancel flag.
         ///
-        /// The update stores `false` in the cancel flag when it starts. Before each solve it
-        /// reads the flag. If the flag is `true`, the update stops with `Cancelled` and keeps
-        /// the pending edits, the stale set and the snapshot as they were before the update.
-        /// A later `update` then builds the model. The progress function gets a `Start` event
+        /// The update only reads the cancel flag: the caller resets it before a new update.
+        /// The update reads the flag before each solve. If the flag is `true`, the update stops
+        /// with `Cancelled` and keeps the pending edits, the stale set and the snapshot as they
+        /// were before the update. A later `update` then builds the model. The progress function gets a `Start` event
         /// before each solve and an `End` event after each solve that succeeds.
         pub fn update_with(
             &mut self,
             control: UpdateControl<'_>,
         ) -> Result<UpdateReport, ModelError> {
-            if let Some(flag) = control.cancel {
-                flag.store(false, Ordering::SeqCst);
-            }
             let frames = self.region_frames.clone();
             let frame_slots = self.frame_slots.clone();
             let folds = self.folds.clone();
@@ -1675,18 +1672,7 @@ mod engine {
                     });
                 }
                 take_frame_checks(&mut report, &mut build);
-                report.reports = build
-                    .into_iter()
-                    .map(|r| SolveReport {
-                        converged: r.converged,
-                        iterations: r.iterations,
-                        residual: r.residual,
-                        max_violation: 0.0,
-                        peak_bytes: 0,
-                        warnings: r.warnings,
-                        dropped: Vec::new(),
-                    })
-                    .collect();
+                report.reports = build.into_iter().map(SolveReport::from).collect();
                 model
             };
             if self.job_source.is_none() {
@@ -1888,24 +1874,9 @@ mod engine {
             report
                 .build_seconds
                 .extend(build.iter().map(|r| (r.name.clone(), r.seconds)));
-            report.reports.extend(build.into_iter().map(|r| {
-                SolveReport {
-                    converged: r.converged,
-                    iterations: r.iterations,
-                    residual: r.residual,
-                    max_violation: 0.0,
-                    peak_bytes: 0,
-                    warnings: r.warnings,
-                    dropped: r
-                        .excluded
-                        .iter()
-                        .map(|(c, n)| DroppedCount {
-                            constraint: c.clone(),
-                            count: *n,
-                        })
-                        .collect(),
-                }
-            }));
+            report
+                .reports
+                .extend(build.into_iter().map(SolveReport::from));
             Self::end_solve(control, counter, name, start);
             Ok(model)
         }

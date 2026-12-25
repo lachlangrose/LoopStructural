@@ -52,6 +52,11 @@ struct TestMethod {
     x: Vec<f64>,
 }
 
+/// The violation that each report of `TestMethod` has.
+pub const TEST_MAX_VIOLATION: f64 = 0.25;
+/// The peak memory that each report of `TestMethod` has.
+pub const TEST_PEAK_BYTES: u64 = 4096;
+
 impl TestMethod {
     fn new(grid: StructuredGrid3D) -> Self {
         Self {
@@ -224,8 +229,8 @@ impl Interpolator for TestMethod {
             converged: true,
             iterations: 1,
             residual: res.sqrt(),
-            max_violation: 0.0,
-            peak_bytes: 0,
+            max_violation: TEST_MAX_VIOLATION,
+            peak_bytes: TEST_PEAK_BYTES,
             warnings: vec![],
             dropped: vec![],
         })

@@ -136,7 +136,7 @@ fn build_files(
         Arc::new(loop_interpolation_core::StandardFactory),
         options,
     )?;
-    // A cancel before the update is not lost: the update clears the flag at its start.
+    // Stop early. The update reads the flag too, so a later cancel is not lost.
     if stopped(cancel, poll) {
         return Err(BuildError::Cancelled);
     }
