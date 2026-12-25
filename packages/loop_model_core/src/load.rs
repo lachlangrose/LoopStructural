@@ -781,8 +781,6 @@ pub(crate) fn model_from_fields(
     let recipe = def.recipe();
     let mut model = empty_model(recipe)?;
     let b = &recipe.model.bounding_box;
-    let frame = RigidTransform::from_optional(b.local_origin, b.local_rotation)?;
-    let field = |name: &str| fields.fields.iter().find(|f| f.name == name);
     let entries: HashMap<&str, &recipe::Feature> = recipe
         .model
         .features
@@ -790,14 +788,6 @@ pub(crate) fn model_from_fields(
         .flatten()
         .map(|f| (f.name(), f))
         .collect();
-    let blocked = blocked_features(recipe, &std::collections::BTreeSet::new());
-    let new_model = recipe.model.frame_model != Some(FrameModel::Scalar);
-    // The heading of a fault or a fold frame. The old model has no use for it.
-    let heading = |name: &str| fields.frames.get(name).copied().filter(|_| new_model);
-    let mut indices = HashMap::new();
-    let mut fault_indices = HashMap::new();
-    let mut frame_slots: HashMap<String, [usize; 3]> = HashMap::new();
-    let mut folds: HashMap<String, Arc<FoldReport>> = HashMap::new();
     // The first slot of each feature, in build order: a fold frame and a folded fold frame
     // have 3 slots, any other feature has 1. Thus the slots are the slots of the first update.
     let mut starts = Vec::with_capacity(order.len());
@@ -808,188 +798,351 @@ pub(crate) fn model_from_fields(
         total += if three { 3 } else { 1 };
     }
     model.features = vec![None; total];
+    let mut loader = Loader {
+        recipe,
+        fields,
+        frame: RigidTransform::from_optional(b.local_origin, b.local_rotation)?,
+        entries,
+        blocked: blocked_features(recipe, &std::collections::BTreeSet::new()),
+        new_model: recipe.model.frame_model != Some(FrameModel::Scalar),
+        out: Loaded {
+            model,
+            indices: HashMap::new(),
+            fault_indices: HashMap::new(),
+            frame_slots: HashMap::new(),
+            folds: HashMap::new(),
+            region_frames: RegionFrames::new(),
+        },
+    };
     // The build order puts the faults of a foliation first. The cut source of a fault can
     // come after the fault: the build order has no edge from a feature to its own cut source,
     // and a group function of the history is a late feature. Thus the pass repeats until it
     // loads no more features.
     loop {
-        let loaded = indices.len();
+        let loaded = loader.out.indices.len();
         for (name, &index) in order.iter().zip(&starts) {
-            if indices.contains_key(name) {
-                continue;
+            if !loader.out.indices.contains_key(name) {
+                loader.load_feature(name, index)?;
             }
-            let entry = entries.get(name.as_str()).copied();
-            if let Some(recipe::Feature::Fault(e)) = entry {
-                // Each abutted fault must be loaded, else the fault stays stale.
-                let abuts_loaded = e
-                    .abuts
-                    .iter()
-                    .flatten()
-                    .all(|a| fault_indices.contains_key(&a.fault));
-                // Each splay fault must be loaded, else the fault stays stale.
-                let splays_loaded = e
-                    .splays
-                    .iter()
-                    .flatten()
-                    .all(|s| fault_indices.contains_key(s));
-                // Each fault of the closure that displaces must be loaded. A closure error
-                // stays an error.
-                let list: Vec<String> = e.faults.iter().flatten().cloned().collect();
-                let closure_loaded = fault_closure(recipe, &list)?.order.iter().all(|n| {
-                    let moves = match entries.get(n.as_str()) {
-                        Some(recipe::Feature::Fault(f)) => f.displacement != 0.0,
-                        _ => false,
-                    };
-                    !moves || fault_indices.contains_key(n)
-                });
-                // A cut source must be loaded, else the fault stays stale.
-                let sources_loaded = extents_of(recipe, name)
-                    .iter()
-                    .all(|x| indices.contains_key(&x.source))
-                    && regions_loaded(e.regions.as_deref(), &indices);
-                let heading = heading(name);
-                if blocked.contains(name)
-                    || (new_model && heading.is_none())
-                    || !abuts_loaded
-                    || !splays_loaded
-                    || !closure_loaded
-                    || !sources_loaded
-                {
-                    continue;
-                }
-                let Some([a, b, c]) = member_fields(fields, name, frame, true)? else {
-                    continue;
-                };
-                let profile = profile_of(e)?;
-                let direction = heading.map(|h| FrameDirection::new(h, &a));
-                let feature = Feature {
-                    name: name.clone(),
-                    field: a.clone(),
-                    order: Vec::new(),
-                    regions: Vec::new(),
-                };
-                fault_indices.insert(name.clone(), model.chain.faults.len());
-                model.chain.faults.push(Arc::new(Fault {
-                    frame: [a, b, c],
-                    cutters: Vec::new(),
-                    regions: [Vec::new(), Vec::new(), Vec::new()],
-                    profile,
-                    displacement: e.displacement,
-                    steps: steps_of(e),
-                    direction,
-                }));
-                model.features[index] = Some(Arc::new(feature));
-                indices.insert(name.clone(), index);
-            } else if let Some(kind) = fold_kind(entry) {
-                let faults_loaded = kind
-                    .faults
-                    .iter()
-                    .flat_map(|l| l.iter())
-                    .all(|n| fault_indices.contains_key(n));
-                let heading = heading(name);
-                if blocked.contains(name)
-                    || !faults_loaded
-                    || (new_model && kind.three && heading.is_none())
-                {
-                    continue;
-                }
-                // A folded feature needs its loaded fold frame and its saved fold. Without
-                // them it stays stale: it needs a fit and a solve.
-                let report = match kind.frame {
-                    None => None,
-                    Some(frame_name) => {
-                        let key = if kind.three {
-                            format!("{name}__0")
-                        } else {
-                            name.clone()
-                        };
-                        let report = fields
-                            .folds
-                            .get(&key)
-                            .and_then(|saved| fold_report_of(name, frame_name, saved));
-                        if !frame_slots.contains_key(frame_name) {
-                            continue;
-                        }
-                        // A folded fold frame with no valid saved fold stays stale, as a
-                        // folded foliation does: its fields have no fold applied.
-                        if report.is_none() {
-                            continue;
-                        }
-                        report
-                    }
-                };
-                if kind.three {
-                    let Some(members) = member_fields(fields, name, frame, false)? else {
-                        continue;
-                    };
-                    let first = index;
-                    if let Some(h) = heading {
-                        let direction = FrameDirection::new(h, &members[0]);
-                        model.frame_directions.insert(first, direction);
-                    }
-                    for (k, field) in members.into_iter().enumerate() {
-                        model.features[first + k] = Some(Arc::new(Feature {
-                            name: format!("{name}__{k}"),
-                            field,
-                            order: Vec::new(),
-                            regions: Vec::new(),
-                        }));
-                    }
-                    frame_slots.insert(name.clone(), [first, first + 1, first + 2]);
-                    indices.insert(name.clone(), first);
+        }
+        if loader.out.indices.len() == loaded {
+            break;
+        }
+    }
+    let values = loaded_boundaries(def, &loader.out)?;
+    let recipe = def.recipe_with(&values);
+    let out = &mut loader.out;
+    link_faults(&recipe, &out.indices, &out.fault_indices, &mut out.model)?;
+    share_frame_orders(out);
+    loader.out.region_frames = loader.region_frames(def, order);
+    let Loader {
+        blocked, mut out, ..
+    } = loader;
+    let fault_names: Vec<String> = out.fault_indices.keys().cloned().collect();
+    let planes = abut_planes(def, &blocked)?;
+    refresh_faults_framed(
+        &recipe,
+        &fault_names,
+        &out.indices,
+        &out.fault_indices,
+        &planes,
+        &out.region_frames,
+        &mut out.model,
+    )?;
+    for name in apply_extents_framed(
+        &recipe,
+        &blocked,
+        &out.indices,
+        &out.fault_indices,
+        &out.region_frames,
+        &mut out.model,
+    ) {
+        out.indices.remove(&name);
+        out.region_frames.remove(&name);
+    }
+    // `indices` has only the features that have a field.
+    out.model.groups = Arc::new(snapshot_groups(def.history(), &values, &out.indices));
+    out.model.basement = def.history().basement.as_ref().map(|u| u.id);
+    Ok(out)
+}
+
+/// The load of the features from the solved fields. A feature that it cannot load is not in
+/// `out.indices`.
+struct Loader<'a> {
+    recipe: &'a Recipe,
+    fields: &'a SolvedFields,
+    /// The local frame of the model.
+    frame: Option<RigidTransform>,
+    entries: HashMap<&'a str, &'a recipe::Feature>,
+    blocked: std::collections::BTreeSet<String>,
+    /// True for the new frame model (spec 035).
+    new_model: bool,
+    out: Loaded,
+}
+
+impl Loader<'_> {
+    /// The heading of a fault or a fold frame. The old model has no use for it.
+    fn heading(&self, name: &str) -> Option<crate::frame_direction::FrameHeading> {
+        self.fields
+            .frames
+            .get(name)
+            .copied()
+            .filter(|_| self.new_model)
+    }
+
+    /// Load the feature `name` into the slot `index`, if all that it needs is loaded.
+    fn load_feature(&mut self, name: &String, index: usize) -> Result<(), ModelError> {
+        let entry = self.entries.get(name.as_str()).copied();
+        if let Some(recipe::Feature::Fault(e)) = entry {
+            self.load_fault(name, e, index)
+        } else if let Some(kind) = fold_kind(entry) {
+            self.load_fold_kind(name, &kind, index)
+        } else if let Some(faults) = foliation_faults(entry) {
+            let regions = entry.map_or(&[][..], |f| f.cuts_and_regions().1);
+            self.load_scalar(name, faults, regions, index)
+        } else {
+            Ok(())
+        }
+    }
+
+    /// Load the one field of the feature `name`. Return false if the file has no such field.
+    fn load_field(&mut self, name: &String, index: usize) -> Result<bool, ModelError> {
+        let field = self.fields.fields.iter().find(|f| f.name == *name);
+        let field = field.map(|f| support_field(f, self.frame)).transpose()?;
+        let Some(field) = field.flatten() else {
+            return Ok(false);
+        };
+        self.out.model.features[index] = Some(Arc::new(Feature {
+            name: name.clone(),
+            field,
+            order: Vec::new(),
+            regions: Vec::new(),
+        }));
+        self.out.indices.insert(name.clone(), index);
+        Ok(true)
+    }
+
+    fn load_fault(
+        &mut self,
+        name: &String,
+        e: &recipe::FaultEntry,
+        index: usize,
+    ) -> Result<(), ModelError> {
+        // Each abutted fault must be loaded, else the fault stays stale.
+        let abuts_loaded = e
+            .abuts
+            .iter()
+            .flatten()
+            .all(|a| self.out.fault_indices.contains_key(&a.fault));
+        // Each splay fault must be loaded, else the fault stays stale.
+        let splays_loaded = e
+            .splays
+            .iter()
+            .flatten()
+            .all(|s| self.out.fault_indices.contains_key(s));
+        // Each fault of the closure that displaces must be loaded. A closure error
+        // stays an error.
+        let list: Vec<String> = e.faults.iter().flatten().cloned().collect();
+        let closure_loaded = fault_closure(self.recipe, &list)?.order.iter().all(|n| {
+            let moves = match self.entries.get(n.as_str()) {
+                Some(recipe::Feature::Fault(f)) => f.displacement != 0.0,
+                _ => false,
+            };
+            !moves || self.out.fault_indices.contains_key(n)
+        });
+        // A cut source must be loaded, else the fault stays stale.
+        let sources_loaded = extents_of(self.recipe, name)
+            .iter()
+            .all(|x| self.out.indices.contains_key(&x.source))
+            && regions_loaded(e.regions.as_deref(), &self.out.indices);
+        let heading = self.heading(name);
+        if self.blocked.contains(name)
+            || (self.new_model && heading.is_none())
+            || !abuts_loaded
+            || !splays_loaded
+            || !closure_loaded
+            || !sources_loaded
+        {
+            return Ok(());
+        }
+        let Some([a, b, c]) = member_fields(self.fields, name, self.frame, true)? else {
+            return Ok(());
+        };
+        let profile = profile_of(e)?;
+        let direction = heading.map(|h| FrameDirection::new(h, &a));
+        let feature = Feature {
+            name: name.clone(),
+            field: a.clone(),
+            order: Vec::new(),
+            regions: Vec::new(),
+        };
+        self.out
+            .fault_indices
+            .insert(name.clone(), self.out.model.chain.faults.len());
+        self.out.model.chain.faults.push(Arc::new(Fault {
+            frame: [a, b, c],
+            cutters: Vec::new(),
+            regions: [Vec::new(), Vec::new(), Vec::new()],
+            profile,
+            displacement: e.displacement,
+            steps: steps_of(e),
+            direction,
+        }));
+        self.out.model.features[index] = Some(Arc::new(feature));
+        self.out.indices.insert(name.clone(), index);
+        Ok(())
+    }
+
+    fn load_fold_kind(
+        &mut self,
+        name: &String,
+        kind: &FoldKind<'_>,
+        index: usize,
+    ) -> Result<(), ModelError> {
+        let faults_loaded = kind
+            .faults
+            .iter()
+            .flat_map(|l| l.iter())
+            .all(|n| self.out.fault_indices.contains_key(n));
+        let heading = self.heading(name);
+        if self.blocked.contains(name)
+            || !faults_loaded
+            || (self.new_model && kind.three && heading.is_none())
+        {
+            return Ok(());
+        }
+        // A folded feature needs its loaded fold frame and its saved fold. Without
+        // them it stays stale: it needs a fit and a solve.
+        let report = match kind.frame {
+            None => None,
+            Some(frame_name) => {
+                let key = if kind.three {
+                    format!("{name}__0")
                 } else {
-                    let Some(field) = field(name)
-                        .map(|f| support_field(f, frame))
-                        .transpose()?
-                        .flatten()
-                    else {
-                        continue;
-                    };
-                    model.features[index] = Some(Arc::new(Feature {
-                        name: name.clone(),
-                        field,
-                        order: Vec::new(),
-                        regions: Vec::new(),
-                    }));
-                    indices.insert(name.clone(), index);
-                }
-                if let Some(report) = report {
-                    folds.insert(name.clone(), Arc::new(report));
-                }
-            } else if let Some(faults) = foliation_faults(entry) {
-                let faults_loaded = faults
-                    .iter()
-                    .flatten()
-                    .all(|n| fault_indices.contains_key(n));
-                // Each region source must be loaded, else the feature stays stale.
-                let regions = entry.map_or(&[][..], |f| f.cuts_and_regions().1);
-                if blocked.contains(name)
-                    || !faults_loaded
-                    || !regions_loaded(Some(regions), &indices)
-                {
-                    continue;
-                }
-                let Some(field) = field(name)
-                    .map(|f| support_field(f, frame))
-                    .transpose()?
-                    .flatten()
-                else {
-                    continue;
+                    name.clone()
                 };
-                model.features[index] = Some(Arc::new(Feature {
-                    name: name.clone(),
+                let report = self
+                    .fields
+                    .folds
+                    .get(&key)
+                    .and_then(|saved| fold_report_of(name, frame_name, saved));
+                if !self.out.frame_slots.contains_key(frame_name) {
+                    return Ok(());
+                }
+                // A folded fold frame with no valid saved fold stays stale, as a
+                // folded foliation does: its fields have no fold applied.
+                if report.is_none() {
+                    return Ok(());
+                }
+                report
+            }
+        };
+        if kind.three {
+            let Some(members) = member_fields(self.fields, name, self.frame, false)? else {
+                return Ok(());
+            };
+            let first = index;
+            if let Some(h) = heading {
+                let direction = FrameDirection::new(h, &members[0]);
+                self.out.model.frame_directions.insert(first, direction);
+            }
+            for (k, field) in members.into_iter().enumerate() {
+                self.out.model.features[first + k] = Some(Arc::new(Feature {
+                    name: format!("{name}__{k}"),
                     field,
                     order: Vec::new(),
                     regions: Vec::new(),
                 }));
-                indices.insert(name.clone(), index);
+            }
+            self.out
+                .frame_slots
+                .insert(name.clone(), [first, first + 1, first + 2]);
+            self.out.indices.insert(name.clone(), first);
+        } else if !self.load_field(name, index)? {
+            return Ok(());
+        }
+        if let Some(report) = report {
+            self.out.folds.insert(name.clone(), Arc::new(report));
+        }
+        Ok(())
+    }
+
+    /// Load a foliation or a domain fault with one scalar field.
+    fn load_scalar(
+        &mut self,
+        name: &String,
+        faults: &Option<Vec<String>>,
+        regions: &[recipe::RegionEntry],
+        index: usize,
+    ) -> Result<(), ModelError> {
+        let faults_loaded = faults
+            .iter()
+            .flatten()
+            .all(|n| self.out.fault_indices.contains_key(n));
+        // Each region source must be loaded, else the feature stays stale.
+        if self.blocked.contains(name)
+            || !faults_loaded
+            || !regions_loaded(Some(regions), &self.out.indices)
+        {
+            return Ok(());
+        }
+        self.load_field(name, index)?;
+        Ok(())
+    }
+
+    /// Return the frames of the region entries. A frame of the file stays. A missing frame
+    /// comes from the loaded fields.
+    fn region_frames(&self, def: &Definition, order: &[String]) -> RegionFrames {
+        let (model, indices) = (&self.out.model, &self.out.indices);
+        let mut region_frames = RegionFrames::new();
+        for name in order.iter().filter(|n| indices.contains_key(*n)) {
+            let regions = match self.entries.get(name.as_str()) {
+                Some(f @ (recipe::Feature::Foliation(_) | recipe::Feature::DomainFault(_)))
+                | Some(f @ recipe::Feature::Fault(_)) => f.cuts_and_regions().1,
+                _ => &[],
+            };
+            let mut found = std::collections::BTreeMap::new();
+            for (i, entry) in regions.iter().enumerate() {
+                if entry.kind == RegionKind::Everywhere {
+                    continue;
+                }
+                let saved = self.fields.regions.get(name).and_then(|m| m.get(&i));
+                let source_loaded = entry
+                    .feature
+                    .as_ref()
+                    .is_some_and(|s| indices.contains_key(s));
+                let frame = match saved {
+                    Some(frame) => *frame,
+                    // `apply_extents_framed` drops a holder that has no frame.
+                    None if !source_loaded => continue,
+                    // A frame that cannot be set is not a load error. The holder gets no frame
+                    // for this entry, as for a source that is not loaded.
+                    None => match region_frame(
+                        def,
+                        model,
+                        indices,
+                        &self.out.fault_indices,
+                        name,
+                        i,
+                        entry,
+                    ) {
+                        Ok(frame) => frame,
+                        Err(_) => continue,
+                    },
+                };
+                found.insert(i, frame);
+            }
+            if !found.is_empty() {
+                region_frames.insert(name.clone(), found);
             }
         }
-        if indices.len() == loaded {
-            break;
-        }
+        region_frames
     }
-    // The boundaries of the groups. The raw fields have no region yet.
+}
+
+/// Return the boundary values of the groups. The raw fields have no region yet.
+fn loaded_boundaries(def: &Definition, out: &Loaded) -> Result<BoundaryValues, ModelError> {
+    let (model, indices) = (&out.model, &out.indices);
     let mut values = BoundaryValues::new();
     for group in &def.history().groups {
         match group.mode {
@@ -1015,12 +1168,14 @@ pub(crate) fn model_from_fields(
             }
         }
     }
-    let recipe = def.recipe_with(&values);
-    let fault_names: Vec<String> = fault_indices.keys().cloned().collect();
-    link_faults(&recipe, &indices, &fault_indices, &mut model)?;
-    // `link_faults` gives the fault order to slot 0 of a fold frame only. The build gives all
-    // three coordinates of the frame the same order, so the load does the same.
-    for slots in frame_slots.values() {
+    Ok(values)
+}
+
+/// `link_faults` gives the fault order to slot 0 of a fold frame only. The build gives all
+/// three coordinates of the frame the same order, so the load does the same.
+fn share_frame_orders(out: &mut Loaded) {
+    let model = &mut out.model;
+    for slots in out.frame_slots.values() {
         let order = match &model.features[slots[0]] {
             Some(feature) => feature.order.clone(),
             None => continue,
@@ -1033,74 +1188,6 @@ pub(crate) fn model_from_fields(
             }
         }
     }
-    // The frames of the region entries. A frame of the file stays. A missing frame comes from
-    // the loaded fields.
-    let mut region_frames = RegionFrames::new();
-    for name in order.iter().filter(|n| indices.contains_key(*n)) {
-        let regions = match entries.get(name.as_str()) {
-            Some(f @ (recipe::Feature::Foliation(_) | recipe::Feature::DomainFault(_)))
-            | Some(f @ recipe::Feature::Fault(_)) => f.cuts_and_regions().1,
-            _ => &[],
-        };
-        let mut found = std::collections::BTreeMap::new();
-        for (i, entry) in regions.iter().enumerate() {
-            if entry.kind == RegionKind::Everywhere {
-                continue;
-            }
-            let saved = fields.regions.get(name).and_then(|m| m.get(&i));
-            let source_loaded = entry
-                .feature
-                .as_ref()
-                .is_some_and(|s| indices.contains_key(s));
-            let frame = match saved {
-                Some(frame) => *frame,
-                // `apply_extents_framed` drops a holder that has no frame.
-                None if !source_loaded => continue,
-                // A frame that cannot be set is not a load error. The holder gets no frame
-                // for this entry, as for a source that is not loaded.
-                None => match region_frame(def, &model, &indices, &fault_indices, name, i, entry) {
-                    Ok(frame) => frame,
-                    Err(_) => continue,
-                },
-            };
-            found.insert(i, frame);
-        }
-        if !found.is_empty() {
-            region_frames.insert(name.clone(), found);
-        }
-    }
-    let planes = abut_planes(def, &blocked)?;
-    refresh_faults_framed(
-        &recipe,
-        &fault_names,
-        &indices,
-        &fault_indices,
-        &planes,
-        &region_frames,
-        &mut model,
-    )?;
-    for name in apply_extents_framed(
-        &recipe,
-        &blocked,
-        &indices,
-        &fault_indices,
-        &region_frames,
-        &mut model,
-    ) {
-        indices.remove(&name);
-        region_frames.remove(&name);
-    }
-    // `indices` has only the features that have a field.
-    model.groups = Arc::new(snapshot_groups(def.history(), &values, &indices));
-    model.basement = def.history().basement.as_ref().map(|u| u.id);
-    Ok(Loaded {
-        model,
-        indices,
-        fault_indices,
-        frame_slots,
-        folds,
-        region_frames,
-    })
 }
 
 #[cfg(test)]
