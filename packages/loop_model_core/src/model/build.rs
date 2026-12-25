@@ -19,7 +19,7 @@ use loop_common_core::grid::StructuredGrid3D;
 use loop_common_core::interpolator::{Interpolator, SettingValue, setting};
 use loop_common_core::mesh::{Order, TetraSupport};
 use loop_common_core::observation::Observation;
-use loop_common_core::report::SolveReport;
+use loop_common_core::report::{DroppedCount, SolveReport};
 use loop_common_core::support_constraint::SupportConstraint;
 use loop_common_core::transform::RigidTransform;
 use std::collections::{BTreeSet, HashMap};
@@ -273,6 +273,10 @@ pub struct BuildReport {
     pub converged: bool,
     pub iterations: usize,
     pub residual: f64,
+    /// The largest violation of a bound of the solve.
+    pub max_violation: f64,
+    /// The peak memory of the solve in bytes, as the method reports it.
+    pub peak_bytes: u64,
     pub warm_start: bool,
     pub seconds: f64,
     pub warnings: Vec<String>,
@@ -284,6 +288,24 @@ pub struct BuildReport {
     pub values: Vec<f64>,
     /// The frame check of a distance job (spec 035).
     pub frame_check: Option<FrameCheck>,
+}
+
+impl From<BuildReport> for SolveReport {
+    fn from(r: BuildReport) -> Self {
+        SolveReport {
+            converged: r.converged,
+            iterations: r.iterations,
+            residual: r.residual,
+            max_violation: r.max_violation,
+            peak_bytes: r.peak_bytes,
+            warnings: r.warnings,
+            dropped: r
+                .excluded
+                .into_iter()
+                .map(|(constraint, count)| DroppedCount { constraint, count })
+                .collect(),
+        }
+    }
 }
 
 /// An error of a build. The snapshot does not change.
@@ -1113,6 +1135,8 @@ impl ModelSnapshot {
             converged: rep.converged,
             iterations: rep.iterations,
             residual: rep.residual,
+            max_violation: rep.max_violation,
+            peak_bytes: rep.peak_bytes,
             warm_start: warm,
             seconds: start.seconds(),
             warnings,
@@ -1571,6 +1595,8 @@ impl ModelSnapshot {
                 converged: rep.converged,
                 iterations: rep.iterations,
                 residual: rep.residual,
+                max_violation: rep.max_violation,
+                peak_bytes: rep.peak_bytes,
                 warm_start: warm,
                 seconds: start.seconds(),
                 warnings,

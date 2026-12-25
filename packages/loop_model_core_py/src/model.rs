@@ -358,6 +358,10 @@ impl PyModel {
             }
         };
         let result = self.call(py, |model| {
+            // Remove an old cancel. This is inside the model lock, so a second update does not
+            // remove the cancel of the first. It is before `running` is true, so a caller
+            // that sees `running` can cancel.
+            cancel.store(false, Ordering::SeqCst);
             // The info is reset inside the model lock. A second update does not reset
             // the info of the first.
             *lock(info) = ProgressInfo {

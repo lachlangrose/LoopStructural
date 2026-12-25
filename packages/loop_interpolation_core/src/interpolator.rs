@@ -869,9 +869,9 @@ pub struct HybridResult {
 }
 
 pub struct FiniteDifferenceInterpolator {
-    pub grid: StructuredGrid3D,
-    pub regularisation: RegularisationWeights,
-    pub border_regularisation: BorderRegularisationWeights,
+    /// The tables below depend on the grid and the weights, so these are private.
+    grid: StructuredGrid3D,
+    regularisation: RegularisationWeights,
     /// Diagonal Tikhonov damping added to the normal equations so the
     /// system stays positive definite even with sparse/degenerate data
     /// constraints, matching `DiscreteInterpolator.ridge_factor`.
@@ -920,7 +920,6 @@ pub struct FiniteDifferenceInterpolator {
 impl FiniteDifferenceInterpolator {
     pub fn new(grid: StructuredGrid3D) -> Self {
         let regularisation = RegularisationWeights::default();
-        let border_regularisation = BorderRegularisationWeights::default();
         let stencils = [
             (dxx(), regularisation.dxx),
             (dyy(), regularisation.dyy),
@@ -929,11 +928,10 @@ impl FiniteDifferenceInterpolator {
             (dxz(), regularisation.dxz),
             (dyz(), regularisation.dyz),
         ];
-        let border_stencils = build_border_stencils(&grid, border_regularisation);
+        let border_stencils = build_border_stencils(&grid, BorderRegularisationWeights::default());
         Self {
             grid,
             regularisation,
-            border_regularisation,
             ridge_factor: 1e-8,
             value_constraints: Vec::new(),
             gradient_constraints: Vec::new(),
@@ -1018,10 +1016,14 @@ impl FiniteDifferenceInterpolator {
     }
 
     pub fn with_border_regularisation(mut self, weights: BorderRegularisationWeights) -> Self {
-        self.border_regularisation = weights;
         self.border_stencils = build_border_stencils(&self.grid, weights);
         self.class_kernels = OnceLock::new();
         self
+    }
+
+    /// The grid of the interpolator.
+    pub fn grid(&self) -> &StructuredGrid3D {
+        &self.grid
     }
 
     pub fn dof(&self) -> usize {
