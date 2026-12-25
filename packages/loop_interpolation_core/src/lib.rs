@@ -55,7 +55,7 @@ pub use cg::CgResult;
 pub use factory::StandardFactory;
 pub use field::{Field, FieldData};
 pub use interpolator::{
-    AdmmResult, BorderRegularisationWeights, FiniteDifferenceInterpolator, RegularisationWeights,
+    BorderRegularisationWeights, FiniteDifferenceInterpolator, RegularisationWeights,
 };
 pub use loop_common_core::{BoundKind, CoreError, StructuredGrid3D, ViolatedConstraint};
 pub use loop_common_core::{error, grid};
