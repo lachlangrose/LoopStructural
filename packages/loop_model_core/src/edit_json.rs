@@ -2,12 +2,78 @@
 
 use serde::de::DeserializeOwned;
 use serde_json::{Map, Value};
+use std::fmt;
 
 use crate::data::{CellValue, DataTarget, RawTable};
 use crate::edit::{Edit, RowEdit, SettingsBlock};
 use crate::history_edit::HistoryEdit;
 use crate::recipe::UnconformityType;
 use crate::relations::Relationship;
+
+/// The arguments of an edit are not valid. `kind` is the edit kind.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum EditJsonError {
+    /// The edit kind is not known.
+    UnknownKind(String),
+    /// The arguments are not a JSON object.
+    NotAnObject { kind: String },
+    /// The edit kind does not have this key.
+    UnknownKey { kind: String, key: String },
+    /// The edit kind needs this key.
+    MissingKey { kind: String, key: String },
+    /// The value of a key is not valid.
+    InvalidValue {
+        kind: String,
+        key: String,
+        reason: String,
+    },
+    /// The arguments together are not valid.
+    Invalid { kind: String, reason: String },
+}
+
+impl fmt::Display for EditJsonError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            EditJsonError::UnknownKind(kind) => write!(f, "unknown edit kind '{kind}'"),
+            EditJsonError::NotAnObject { kind } => {
+                write!(f, "{kind}: the arguments must be an object")
+            }
+            EditJsonError::UnknownKey { kind, key } => write!(f, "{kind}: unknown key '{key}'"),
+            EditJsonError::MissingKey { kind, key } => write!(f, "{kind}: missing key '{key}'"),
+            EditJsonError::InvalidValue { kind, key, reason } => {
+                write!(f, "{kind}: '{key}': {reason}")
+            }
+            EditJsonError::Invalid { kind, reason } => write!(f, "{kind}: {reason}"),
+        }
+    }
+}
+
+impl std::error::Error for EditJsonError {}
+
+/// The error of the value of `key`.
+fn bad_value(kind: &str, key: &str, reason: impl fmt::Display) -> EditJsonError {
+    EditJsonError::InvalidValue {
+        kind: kind.to_string(),
+        key: key.to_string(),
+        reason: reason.to_string(),
+    }
+}
+
+/// The error of a `key` that is not there.
+fn missing_key(kind: &str, key: &str) -> EditJsonError {
+    EditJsonError::MissingKey {
+        kind: kind.to_string(),
+        key: key.to_string(),
+    }
+}
+
+/// The error of the arguments together.
+fn invalid(kind: &str, reason: impl fmt::Display) -> EditJsonError {
+    EditJsonError::Invalid {
+        kind: kind.to_string(),
+        reason: reason.to_string(),
+    }
+}
 
 /// The arguments of one edit kind. It reads each key one time and it names the kind in each error.
 struct Args<'a> {
@@ -17,35 +83,40 @@ struct Args<'a> {
 
 impl<'a> Args<'a> {
     /// Check that `value` is an object that has only the `allowed` keys.
-    fn new(kind: &'a str, value: &'a Value, allowed: &[&str]) -> Result<Self, String> {
+    fn new(kind: &'a str, value: &'a Value, allowed: &[&str]) -> Result<Self, EditJsonError> {
         let map = value
             .as_object()
-            .ok_or_else(|| format!("{kind}: the arguments must be an object"))?;
+            .ok_or_else(|| EditJsonError::NotAnObject {
+                kind: kind.to_string(),
+            })?;
         if let Some(key) = map.keys().find(|k| !allowed.contains(&k.as_str())) {
-            return Err(format!("{kind}: unknown key '{key}'"));
+            return Err(EditJsonError::UnknownKey {
+                kind: kind.to_string(),
+                key: key.clone(),
+            });
         }
         Ok(Self { kind, map })
     }
 
     /// Read a key that must be present. A `null` value is a value.
-    fn get<T: DeserializeOwned>(&self, key: &str) -> Result<T, String> {
+    fn get<T: DeserializeOwned>(&self, key: &str) -> Result<T, EditJsonError> {
         let value = self
             .map
             .get(key)
-            .ok_or_else(|| format!("{}: missing key '{key}'", self.kind))?;
+            .ok_or_else(|| missing_key(self.kind, key))?;
         self.parse(key, value)
     }
 
     /// Read a key that can be absent. A `null` value is the same as no value.
-    fn opt<T: DeserializeOwned>(&self, key: &str) -> Result<Option<T>, String> {
+    fn opt<T: DeserializeOwned>(&self, key: &str) -> Result<Option<T>, EditJsonError> {
         match self.map.get(key) {
             None | Some(Value::Null) => Ok(None),
             Some(value) => self.parse(key, value).map(Some),
         }
     }
 
-    fn parse<T: DeserializeOwned>(&self, key: &str, value: &Value) -> Result<T, String> {
-        serde_json::from_value(value.clone()).map_err(|e| format!("{}: '{key}': {e}", self.kind))
+    fn parse<T: DeserializeOwned>(&self, key: &str, value: &Value) -> Result<T, EditJsonError> {
+        serde_json::from_value(value.clone()).map_err(|e| bad_value(self.kind, key, e))
     }
 }
 
@@ -62,13 +133,13 @@ impl<'a> Args<'a> {
 ///
 /// Returns
 /// -------
-/// Result<Edit, String>
+/// Result<Edit, EditJsonError>
 ///     The edit, or the reason that it cannot be made.
 pub fn edit_from_json(
     kind: &str,
     args: &serde_json::Value,
     rows: Option<RawTable>,
-) -> Result<Edit, String> {
+) -> Result<Edit, EditJsonError> {
     match kind {
         "data" => data(kind, args, rows),
         "setting" => {
@@ -77,7 +148,9 @@ pub fn edit_from_json(
                 None | Some("main") => SettingsBlock::Main,
                 Some("fold") => SettingsBlock::Fold,
                 Some("frame") => SettingsBlock::Frame,
-                Some(other) => return Err(format!("{kind}: 'block': unknown block '{other}'")),
+                Some(other) => {
+                    return Err(bad_value(kind, "block", format!("unknown block '{other}'")));
+                }
             };
             Ok(Edit::Setting {
                 feature: a.get("feature")?,
@@ -98,7 +171,7 @@ pub fn edit_from_json(
             // The entry has the same keys as the arguments.
             serde_json::from_value(args.clone())
                 .map(Edit::BoundingBox)
-                .map_err(|e| format!("{kind}: {e}"))
+                .map_err(|e| invalid(kind, e))
         }
         "add_feature" => {
             no_data_key(kind, args)?;
@@ -152,19 +225,19 @@ pub fn edit_from_json(
                 updates: a.get("updates")?,
             })
         }
-        other => Err(format!("unknown edit kind '{other}'")),
+        other => Err(EditJsonError::UnknownKind(other.to_string())),
     }
 }
 
 /// Make a `data` edit.
-fn data(kind: &str, args: &Value, rows: Option<RawTable>) -> Result<Edit, String> {
+fn data(kind: &str, args: &Value, rows: Option<RawTable>) -> Result<Edit, EditJsonError> {
     let keys = ["feature", "unit", "add", "remove", "set"];
     let a = Args::new(kind, args, &keys)?;
     let target = match (a.opt::<String>("feature")?, a.opt::<String>("unit")?) {
         (None, None) => DataTarget::Model,
         (Some(feature), None) => DataTarget::Feature(feature),
         (None, Some(unit)) => DataTarget::Unit(unit),
-        (Some(_), Some(_)) => return Err(format!("{kind}: use only one of 'feature' and 'unit'")),
+        (Some(_), Some(_)) => return Err(invalid(kind, "use only one of 'feature' and 'unit'")),
     };
     let present: Vec<&str> = ["add", "remove", "set"]
         .into_iter()
@@ -173,9 +246,9 @@ fn data(kind: &str, args: &Value, rows: Option<RawTable>) -> Result<Edit, String
     let rows = match present.as_slice() {
         ["add"] => {
             if a.get::<bool>("add")? {
-                RowEdit::Add(rows.ok_or_else(|| format!("{kind}: missing key 'rows'"))?)
+                RowEdit::Add(rows.ok_or_else(|| missing_key(kind, "rows"))?)
             } else {
-                return Err(format!("{kind}: 'add': the value must be true"));
+                return Err(bad_value(kind, "add", "the value must be true"));
             }
         }
         ["remove"] => RowEdit::Remove(a.get("remove")?),
@@ -188,25 +261,26 @@ fn data(kind: &str, args: &Value, rows: Option<RawTable>) -> Result<Edit, String
                 value: s.get::<CellValue>("value")?,
             }
         }
-        [] => return Err(format!("{kind}: missing key 'add', 'remove' or 'set'")),
-        _ => return Err(format!("{kind}: use only one of 'add', 'remove' and 'set'")),
+        [] => return Err(invalid(kind, "missing key 'add', 'remove' or 'set'")),
+        _ => return Err(invalid(kind, "use only one of 'add', 'remove' and 'set'")),
     };
     Ok(Edit::Data { target, rows })
 }
 
 /// Refuse a `data` key that has a value. `add_feature` and a history `insert` take their
 /// table from `rows`, so a value in `data` would be lost. A `null` value is the same as no key.
-fn no_data_key(kind: &str, args: &Value) -> Result<(), String> {
+fn no_data_key(kind: &str, args: &Value) -> Result<(), EditJsonError> {
     match args.get("data") {
         None | Some(Value::Null) => Ok(()),
-        Some(_) => Err(format!(
-            "{kind}: the key 'data' is not read; give the table as `rows`"
+        Some(_) => Err(invalid(
+            kind,
+            "the key 'data' is not read; give the table as `rows`",
         )),
     }
 }
 
 /// Make a `history` edit.
-fn history(kind: &str, args: &Value, rows: Option<RawTable>) -> Result<Edit, String> {
+fn history(kind: &str, args: &Value, rows: Option<RawTable>) -> Result<Edit, EditJsonError> {
     let keys = [
         "op", "index", "event", "feature", "data", "name", "new_name",
     ];
@@ -219,7 +293,7 @@ fn history(kind: &str, args: &Value, rows: Option<RawTable>) -> Result<Edit, Str
         "move" => &["op", "name", "index"],
         "replace" => &["op", "name", "event"],
         "rename_unit" => &["op", "name", "new_name"],
-        other => return Err(format!("{kind}: 'op': unknown op '{other}'")),
+        other => return Err(bad_value(kind, "op", format!("unknown op '{other}'"))),
     };
     let a = Args::new(kind, args, allowed)?;
     if op == "insert" {
@@ -252,13 +326,13 @@ fn history(kind: &str, args: &Value, rows: Option<RawTable>) -> Result<Edit, Str
 }
 
 /// Read the `relationship` key of an edit.
-fn relationship(a: &Args) -> Result<Relationship, String> {
+fn relationship(a: &Args) -> Result<Relationship, EditJsonError> {
     let value: Value = a.get("relationship")?;
     let kind = format!("{}: 'relationship'", a.kind);
     let name = value
         .get("kind")
         .and_then(Value::as_str)
-        .ok_or_else(|| format!("{kind}: missing key 'kind'"))?;
+        .ok_or_else(|| missing_key(&kind, "kind"))?;
     let (keys, target): (&[&str], _) = match name {
         "fault_acts" => (&["kind", "target", "fault"], "target"),
         "abut" => (&["kind", "target", "entry"], "target"),
@@ -267,7 +341,12 @@ fn relationship(a: &Args) -> Result<Relationship, String> {
         "cut" => (&["kind", "target", "entry"], "target"),
         "region" => (&["kind", "target", "entry"], "target"),
         "unconformity_base" => (&["kind", "feature", "value", "type"], "feature"),
-        other => return Err(format!("{kind}: unknown relationship kind '{other}'")),
+        other => {
+            return Err(invalid(
+                &kind,
+                format!("unknown relationship kind '{other}'"),
+            ));
+        }
     };
     let r = Args::new(&kind, &value, keys)?;
     let target: String = r.get(target)?;

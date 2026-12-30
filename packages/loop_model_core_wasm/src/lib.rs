@@ -308,7 +308,7 @@ impl Model {
             }
             None => None,
         };
-        let edit = edit_from_json(kind, &args, rows).map_err(|e| error("Edit", e))?;
+        let edit = edit_from_json(kind, &args, rows).map_err(|e| error("Edit", e.to_string()))?;
         let impact = self.inner.edit(edit).map_err(model_error)?;
         let mut out = serde_json::Map::new();
         for pair in report_json::impact(&impact)["features"]

@@ -75,22 +75,9 @@ fn check_bounds(kind: &str, lower: &[f64], upper: &[f64]) -> Result<(), CoreErro
     }
 }
 
-/// Return the snake case name of an observation kind.
-fn observation_kind_name(kind: ObservationKind) -> &'static str {
-    match kind {
-        ObservationKind::Value => "value",
-        ObservationKind::Gradient => "gradient",
-        ObservationKind::Normal => "normal",
-        ObservationKind::Tangent => "tangent",
-        ObservationKind::Interface => "interface",
-        ObservationKind::ValueBound => "value_bound",
-        ObservationKind::PairBound => "pair_bound",
-    }
-}
-
 /// Check the array lengths, the weights and the bounds of an observation.
 fn check_observation(o: &Observation) -> Result<(), CoreError> {
-    let kind = observation_kind_name(o.kind());
+    let kind = o.kind().as_str();
     match o {
         Observation::Value {
             points,
@@ -163,7 +150,7 @@ fn check_observation(o: &Observation) -> Result<(), CoreError> {
     }
 }
 
-/// Add the counts of the entries with the same name. Keep the order of the first entries.
+/// Add the counts of the entries with the same kind. Keep the order of the first entries.
 fn merge_dropped(entries: Vec<DroppedCount>) -> Vec<DroppedCount> {
     let mut merged: Vec<DroppedCount> = Vec::new();
     for d in entries {
@@ -386,7 +373,7 @@ impl Interpolator for MeshMethod {
         let kind = o.kind();
         check_kind(
             &self.caps,
-            observation_kind_name(kind),
+            kind.as_str(),
             self.caps.observations.contains(&kind),
         )?;
         check_observation(&o)?;
@@ -395,29 +382,18 @@ impl Interpolator for MeshMethod {
     }
 
     fn add_support_constraint(&mut self, c: SupportConstraint) -> Result<(), CoreError> {
-        use SupportConstraintKind as Kind;
-        let (kind, name, weight) = match &c {
-            SupportConstraint::FixedValues { weight, .. } => {
-                (Kind::FixedValues, "fixed_values", *weight)
-            }
-            SupportConstraint::GradientOrthogonal { weight, .. } => {
-                (Kind::GradientOrthogonal, "gradient_orthogonal", *weight)
-            }
-            SupportConstraint::GradientNorm { weight, .. } => {
-                (Kind::GradientNorm, "gradient_norm", *weight)
-            }
-            SupportConstraint::DirectionalRegularisation { weight, .. } => (
-                Kind::DirectionalRegularisation,
-                "directional_regularisation",
-                *weight,
-            ),
-        };
+        let kind = c.kind();
+        let (SupportConstraint::FixedValues { weight, .. }
+        | SupportConstraint::GradientOrthogonal { weight, .. }
+        | SupportConstraint::GradientNorm { weight, .. }
+        | SupportConstraint::DirectionalRegularisation { weight, .. }) = &c;
+        let name = kind.as_str();
         check_kind(
             &self.caps,
             name,
             self.caps.support_constraints.contains(&kind),
         )?;
-        check_weights(name, &[weight])?;
+        check_weights(name, &[*weight])?;
         self.supports.push(c);
         Ok(())
     }
@@ -550,7 +526,7 @@ mod tests {
         };
         let check = |kind| {
             let listed = caps.observations.contains(&kind);
-            check_kind(&caps, observation_kind_name(kind), listed)
+            check_kind(&caps, kind.as_str(), listed)
         };
         assert_eq!(check(ObservationKind::Value), Ok(()));
         assert_eq!(

@@ -6,7 +6,7 @@ use super::rows::{Assembly, Row, block, contract, par_map, strike_dip};
 use super::view::MeshView;
 use crate::interpolator::interface_tie_scale;
 use loop_common_core::mesh::{NO_ELEMENT, Order};
-use loop_common_core::observation::Observation;
+use loop_common_core::observation::{Observation, ObservationKind};
 use loop_common_core::support_rules::drop_report;
 use std::collections::HashMap;
 
@@ -31,7 +31,7 @@ pub(crate) fn observation_rows(v: &MeshView, o: &Observation, asm: &mut Assembly
             values,
             weights,
         } => {
-            let kept = locate(v, points, asm, "value", |i| {
+            let kept = locate(v, points, asm, o.kind(), |i| {
                 values[i].is_finite() && weights[i].is_finite()
             });
             let rows = par_map(kept.len(), |k| {
@@ -49,7 +49,7 @@ pub(crate) fn observation_rows(v: &MeshView, o: &Observation, asm: &mut Assembly
             vectors,
             weights,
         } => {
-            let kept = locate(v, points, asm, "gradient", |i| {
+            let kept = locate(v, points, asm, o.kind(), |i| {
                 finite_vector(vectors, i) && weights[i].is_finite()
             });
             let items = par_map(kept.len(), |k| {
@@ -72,7 +72,7 @@ pub(crate) fn observation_rows(v: &MeshView, o: &Observation, asm: &mut Assembly
             vectors,
             weights,
         } => {
-            let kept = locate(v, points, asm, "normal", |i| {
+            let kept = locate(v, points, asm, o.kind(), |i| {
                 finite_vector(vectors, i) && weights[i].is_finite()
             });
             let items = par_map(kept.len(), |k| v.shape_gradients(kept[k].e, kept[k].bary));
@@ -93,7 +93,7 @@ pub(crate) fn observation_rows(v: &MeshView, o: &Observation, asm: &mut Assembly
             weights,
             element_weighted,
         } => {
-            let kept = locate(v, points, asm, "tangent", |i| {
+            let kept = locate(v, points, asm, o.kind(), |i| {
                 finite_vector(vectors, i) && weights[i].is_finite()
             });
             let rows = par_map(kept.len(), |k| {
@@ -120,7 +120,7 @@ pub(crate) fn observation_rows(v: &MeshView, o: &Observation, asm: &mut Assembly
             ids,
             weight,
         } => {
-            let kept = locate(v, points, asm, "interface", |i| {
+            let kept = locate(v, points, asm, o.kind(), |i| {
                 !ids[i].is_nan() && weight.is_finite()
             });
             // The groups are in the sequence of their first point.
@@ -164,12 +164,12 @@ fn finite_vector(vectors: &[f64], i: usize) -> bool {
 }
 
 /// Locate all points. Return those in the mesh for which `finite` is true, and count the
-/// others in `asm.dropped` with the name `name`.
+/// others in `asm.dropped` with the kind `kind`.
 fn locate(
     v: &MeshView,
     points: &[f64],
     asm: &mut Assembly,
-    name: &str,
+    kind: ObservationKind,
     finite: impl Fn(usize) -> bool,
 ) -> Vec<Point> {
     let found = v.locate_batch(points);
@@ -182,7 +182,7 @@ fn locate(
         })
         .collect();
     asm.dropped
-        .extend(drop_report(name, found.element.len() - kept.len()));
+        .extend(drop_report(kind, found.element.len() - kept.len()));
     kept
 }
 
@@ -262,7 +262,7 @@ mod tests {
         );
     }
 
-    fn dropped(constraint: &str, count: usize) -> Vec<DroppedCount> {
+    fn dropped(constraint: ObservationKind, count: usize) -> Vec<DroppedCount> {
         vec![DroppedCount {
             constraint: constraint.into(),
             count,
@@ -286,7 +286,7 @@ mod tests {
             close(&apply(&v, b), &[field(A), field(B)]);
             assert_eq!(b.rhs, [7.0, 8.0]);
             assert_eq!(b.weights, [0.5, 2.0]);
-            assert_eq!(asm.dropped, dropped("value", 3));
+            assert_eq!(asm.dropped, dropped(ObservationKind::Value, 3));
         }
     }
 
@@ -311,7 +311,7 @@ mod tests {
             close(&apply(&v, b), &[s0, s1, d0, d1].map(|t| dot(t, G)));
             assert_eq!(b.rhs, [0.0; 4]);
             assert_eq!(b.weights, [0.5, 2.0, 0.5, 2.0]);
-            assert_eq!(asm.dropped, dropped("gradient", 2));
+            assert_eq!(asm.dropped, dropped(ObservationKind::Gradient, 2));
         }
     }
 
@@ -332,7 +332,7 @@ mod tests {
             close(&apply(&v, b), &[G, G].concat());
             assert_eq!(b.rhs, [1.0, 2.0, 3.0, 4.0, 5.0, 6.0]);
             assert_eq!(b.weights, [0.5, 0.5, 0.5, 2.0, 2.0, 2.0]);
-            assert_eq!(asm.dropped, dropped("normal", 1));
+            assert_eq!(asm.dropped, dropped(ObservationKind::Normal, 1));
         }
     }
 
@@ -361,7 +361,7 @@ mod tests {
                     1.0
                 };
                 close(&b.weights, &[0.5 * factor]);
-                assert_eq!(asm.dropped, dropped("tangent", 1));
+                assert_eq!(asm.dropped, dropped(ObservationKind::Tangent, 1));
             }
         }
     }
@@ -388,7 +388,7 @@ mod tests {
             // Group 2 has 3 points inside. Group 1 has 2 points, which is one pair.
             let w = 0.5 * 3.0_f64.sqrt();
             assert_eq!(b.weights, [w, w, 0.5]);
-            assert_eq!(asm.dropped, dropped("interface", 2));
+            assert_eq!(asm.dropped, dropped(ObservationKind::Interface, 2));
         }
     }
 

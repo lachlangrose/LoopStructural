@@ -333,7 +333,7 @@ fn solve(m: &mut MeshMethod) -> SolveReport {
     report
 }
 
-fn dropped(constraint: &str, count: usize) -> DroppedCount {
+fn dropped(constraint: ObservationKind, count: usize) -> DroppedCount {
     DroppedCount {
         constraint: constraint.into(),
         count,
@@ -399,7 +399,7 @@ fn points_outside_the_mesh_are_dropped_and_counted() {
 
     let report = solve(&mut m);
 
-    assert_eq!(report.dropped, vec![dropped("value", 3)]);
+    assert_eq!(report.dropped, vec![dropped(ObservationKind::Value, 3)]);
     // The dropped points have no effect on the field.
     let values = m.evaluate(&PROBES).expect("values");
     assert_close(&values, &field_at(&PROBES, linear), 1e-6);
@@ -422,8 +422,12 @@ fn non_finite_data_are_dropped_and_counted() {
     let report = solve(&mut m);
 
     assert_eq!(report.dropped.len(), 2, "{:?}", report.dropped);
-    assert!(report.dropped.contains(&dropped("value", 2)));
-    assert!(report.dropped.contains(&dropped("normal", 1)));
+    assert!(report.dropped.contains(&dropped(ObservationKind::Value, 2)));
+    assert!(
+        report
+            .dropped
+            .contains(&dropped(ObservationKind::Normal, 1))
+    );
     let values = m.evaluate(&PROBES).expect("values");
     assert_close(&values, &field_at(&PROBES, linear), 1e-6);
 }

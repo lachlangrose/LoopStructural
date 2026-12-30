@@ -793,8 +793,6 @@ pub(crate) fn group_rows(
 /// median of the field values that are not NaN and the spread is `max - min`. A boundary
 /// with no value has the value NaN and no contact. `field` gives the values at all points in
 /// one call.
-// A caller in a later task uses it.
-#[allow(dead_code)]
 pub(crate) fn boundary_reports(
     source: &HistoryRecipe,
     history: &History,
@@ -864,8 +862,6 @@ pub(crate) fn group_data(
 /// Make the reports of the boundaries of a group of a definition from a field.
 ///
 /// The function is `boundary_reports` for the tables of a definition.
-// A caller in a later task uses it.
-#[allow(dead_code)]
 pub(crate) fn interface_boundaries(
     def: &Definition,
     group: &str,

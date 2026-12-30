@@ -9,7 +9,7 @@ use loop_common_core::grid::StructuredGrid3D;
 use loop_common_core::interpolator::{Interpolator, SettingValue, setting};
 use loop_common_core::mesh::{Order, TetraSupport};
 use loop_common_core::observation::Observation;
-use loop_common_core::support_constraint::SupportConstraint;
+use loop_common_core::support_constraint::{SupportConstraint, SupportConstraintKind};
 use loop_common_core::transform::RigidTransform;
 use loop_interpolation_core::fdi_method::FdiMethod;
 use loop_interpolation_core::mesh_method::MeshMethod;
@@ -269,7 +269,7 @@ fn nan_vectors_are_dropped_and_counted() {
     let dropped = report
         .dropped
         .iter()
-        .find(|d| d.constraint == "gradient_norm")
+        .find(|d| d.constraint == SupportConstraintKind::GradientNorm.into())
         .unwrap_or_else(|| panic!("no gradient_norm in {:?}", report.dropped));
     assert_eq!(dropped.count, 10);
 }

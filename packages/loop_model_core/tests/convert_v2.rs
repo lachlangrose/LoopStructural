@@ -39,7 +39,8 @@ fn convert_err(body: &str) -> String {
     let text = format!("{HEAD}{body}");
     match convert::convert(&text, false, None) {
         Ok(_) => panic!("the conversion must fail"),
-        Err(message) => {
+        Err(e) => {
+            let message = e.to_string();
             assert_ne!(message, "not implemented", "the converter is a stub");
             message
         }

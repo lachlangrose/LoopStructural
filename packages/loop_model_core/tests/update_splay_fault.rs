@@ -768,7 +768,7 @@ fn s3_the_count_of_region_nodes_with_no_m_value_is_dropped() {
     let dropped: Vec<_> = solve
         .dropped
         .iter()
-        .filter(|d| d.constraint == "equality")
+        .filter(|d| d.constraint == loop_common_core::report::DroppedKind::Equality)
         .collect();
     assert_eq!(dropped.len(), 1, "dropped: {:?}", solve.dropped);
     assert!(dropped[0].count > 0);

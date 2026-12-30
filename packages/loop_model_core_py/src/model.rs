@@ -476,7 +476,8 @@ impl PyModel {
         let text = values::to_json_text(py, &json_args)?;
         let json: serde_json::Value = serde_json::from_str(&text)
             .map_err(|e| PyValueError::new_err(format!("cannot read the arguments: {e}")))?;
-        let edit = edit_json::edit_from_json(kind, &json, rows).map_err(PyValueError::new_err)?;
+        let edit = edit_json::edit_from_json(kind, &json, rows)
+            .map_err(|e| PyValueError::new_err(e.to_string()))?;
         let impact = self.call(py, |model| model.edit(edit))?;
         let out = PyDict::new(py);
         for (name, effect) in report_json::impact(&impact)["features"]

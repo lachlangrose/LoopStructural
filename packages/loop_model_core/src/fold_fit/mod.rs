@@ -11,6 +11,7 @@ use crate::data::PreparedData;
 use crate::mesh::field::FieldEval;
 use crate::model::ModelSnapshot;
 use crate::model::build::Reference;
+use crate::model::eval::EvalError;
 use crate::model::fold::{FoldSpec, deformed_orientation};
 
 /// The data of a folded feature for the angles: world points and vectors, the gradient
@@ -121,26 +122,22 @@ pub(crate) fn axis_rotation_angles(
     scale: [f64; 2],
     data: &FoldData,
     threads: usize,
-) -> (Vec<f64>, Vec<f64>) {
+) -> Result<(Vec<f64>, Vec<f64>), EvalError> {
     let points = &data.points;
     if points.is_empty() {
-        return (vec![0.0], vec![0.0]);
+        return Ok((vec![0.0], vec![0.0]));
     }
     let g0 = view
-        .feature_gradients(frame[0], points, scale[0], threads)
-        .expect("fold frame feature exists")
+        .feature_gradients(frame[0], points, scale[0], threads)?
         .0;
     let g1 = match view.frame_directions.get(&frame[0]) {
         Some(d) => g0.iter().map(|&g| d.direction(1, g)).collect(),
         None => {
-            view.feature_gradients(frame[1], points, scale[1], threads)
-                .expect("fold frame feature exists")
+            view.feature_gradients(frame[1], points, scale[1], threads)?
                 .0
         }
     };
-    let coordinate = view
-        .feature_values(frame[1], points, threads)
-        .expect("fold frame feature exists");
+    let coordinate = view.feature_values(frame[1], points, threads)?;
     let angles = (0..points.len())
         .map(|k| {
             let s1g = unit(g0[k]);
@@ -157,7 +154,7 @@ pub(crate) fn axis_rotation_angles(
             far
         })
         .collect();
-    (angles, coordinate)
+    Ok((angles, coordinate))
 }
 
 /// Port of `calculate_fold_limb_rotation` with an axis: (angles in degrees, frame
@@ -167,22 +164,20 @@ pub(crate) fn limb_rotation_angles(
     fold: &FoldSpec,
     data: &FoldData,
     threads: usize,
-) -> (Vec<f64>, Vec<f64>) {
+) -> Result<(Vec<f64>, Vec<f64>), EvalError> {
     let points = &data.points;
     if points.is_empty() {
-        return (vec![0.0], vec![0.0]);
+        return Ok((vec![0.0], vec![0.0]));
     }
     let [Reference::Feature(f0), _] = &fold.frame else {
-        return (vec![f64::NAN; points.len()], vec![f64::NAN; points.len()]);
+        let missing = vec![f64::NAN; points.len()];
+        return Ok((missing.clone(), missing));
     };
     let g0 = view
-        .feature_gradients(*f0, points, fold.scale[0], threads)
-        .expect("fold frame feature exists")
+        .feature_gradients(*f0, points, fold.scale[0], threads)?
         .0;
-    let coordinate = view
-        .feature_values(*f0, points, threads)
-        .expect("fold frame feature exists");
-    let axis = deformed_orientation(view, fold, points, threads).1;
+    let coordinate = view.feature_values(*f0, points, threads)?;
+    let axis = deformed_orientation(view, fold, points, threads)?.1;
     let angles = (0..points.len())
         .map(|k| {
             let s0g = unit(data.vectors[k]);
@@ -191,7 +186,7 @@ pub(crate) fn limb_rotation_angles(
             r2.asin().to_degrees()
         })
         .collect();
-    (angles, coordinate)
+    Ok((angles, coordinate))
 }
 
 /// Return the sum of the numbers in the order that NumPy uses: 8 partial sums for a block of up
@@ -410,7 +405,7 @@ mod tests {
     #[test]
     fn limb_angles_match_python() {
         let (angles, coordinate) =
-            limb_rotation_angles(&plane_frame_model(), &constant_axis_fold(), &data(), 1);
+            limb_rotation_angles(&plane_frame_model(), &constant_axis_fold(), &data(), 1).unwrap();
         assert!(near(&angles, &LIMB, 1e-8), "{angles:?}");
         assert!(near(&coordinate, &LIMB_S, 1e-8), "{coordinate:?}");
     }
@@ -422,14 +417,15 @@ mod tests {
             &constant_axis_fold(),
             &FoldData::default(),
             1,
-        );
+        )
+        .unwrap();
         assert_eq!((angles, coordinate), (vec![0.0], vec![0.0]));
     }
 
     #[test]
     fn axis_angles_match_python() {
         let (angles, coordinate) =
-            axis_rotation_angles(&plane_frame_model(), [0, 1], [1.0, 1.0], &data(), 1);
+            axis_rotation_angles(&plane_frame_model(), [0, 1], [1.0, 1.0], &data(), 1).unwrap();
         assert!(near(&angles, &AXIS, 1e-8), "{angles:?}");
         assert!(near(&coordinate, &AXIS_S, 1e-8), "{coordinate:?}");
     }
@@ -439,8 +435,11 @@ mod tests {
         // Coordinate 0 is in the slot 1. The gradient of coordinate 1 is x, but `t1` is z.
         let mut view = plane_frame_model();
         view.features = vec![feature(|x, _, _| x), feature(|x, y, _| x + 0.5 * y)];
-        let angles =
-            |view: &ModelSnapshot| axis_rotation_angles(view, [1, 0], [1.0, 1.0], &data(), 1).0;
+        let angles = |view: &ModelSnapshot| {
+            axis_rotation_angles(view, [1, 0], [1.0, 1.0], &data(), 1)
+                .unwrap()
+                .0
+        };
         assert!(!near(&angles(&view), &AXIS, 1.0));
         let heading = FrameHeading {
             axis: [0.0, 0.0, 1.0],
@@ -464,6 +463,17 @@ mod tests {
         for (g, w) in got.iter().zip(&LINEATION) {
             assert!(near(g, w, 1e-12), "{g:?} {w:?}");
         }
+    }
+
+    #[test]
+    fn a_missing_frame_feature_is_an_error() {
+        let mut view = plane_frame_model();
+        view.features[0] = None;
+        let missing = EvalError::NotSupported { index: 0 };
+        let axis = axis_rotation_angles(&view, [0, 1], [1.0, 1.0], &data(), 1);
+        assert_eq!(axis.unwrap_err(), missing);
+        let limb = limb_rotation_angles(&view, &constant_axis_fold(), &data(), 1);
+        assert_eq!(limb.unwrap_err(), missing);
     }
 
     #[test]

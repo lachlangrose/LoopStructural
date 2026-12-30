@@ -816,6 +816,8 @@ impl Model {
             let values = points.iter().map(|&p| fault.frame[0].value(p)).collect();
             (values, model.chain.displacement(index, &points))
         };
+        // A fault can be in many pairs, so keep its sample.
+        let mut samples = HashMap::new();
         let mut warnings = Vec::new();
         for level in &self.definition.history().levels {
             let faults: Vec<(&String, usize)> = level
@@ -828,7 +830,10 @@ impl Model {
                     if !new || related(a, b) || related(b, a) {
                         continue;
                     }
-                    let (sa, sb) = (sample(ia), sample(ib));
+                    for index in [ia, ib] {
+                        samples.entry(index).or_insert_with(|| sample(index));
+                    }
+                    let (sa, sb) = (&samples[&ia], &samples[&ib]);
                     let crosses = |values: &[f64], corners: &[usize]| {
                         let v: Vec<f64> = corners.iter().map(|&c| values[c]).collect();
                         v.iter().all(|x| x.is_finite())

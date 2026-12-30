@@ -18,11 +18,12 @@ use loop_common_core::factory::{MethodFactory, SupportSpec};
 use loop_common_core::grid::StructuredGrid3D;
 use loop_common_core::interpolator::{Interpolator, SettingValue, setting};
 use loop_common_core::mesh::{Order, TetraSupport};
-use loop_common_core::observation::Observation;
-use loop_common_core::report::{DroppedCount, SolveReport};
-use loop_common_core::support_constraint::SupportConstraint;
+use loop_common_core::observation::{Observation, ObservationKind};
+use loop_common_core::report::{DroppedCount, DroppedKind, SolveReport};
+use loop_common_core::support_constraint::{SupportConstraint, SupportConstraintKind};
 use loop_common_core::transform::RigidTransform;
 use std::collections::{BTreeSet, HashMap};
+use std::fmt;
 use std::sync::Arc;
 
 /// The name of the method that builds a structured-grid job.
@@ -280,8 +281,8 @@ pub struct BuildReport {
     pub warm_start: bool,
     pub seconds: f64,
     pub warnings: Vec<String>,
-    /// Rows left out: ("orthogonal", n), ("equality", n) or ("interface", n).
-    pub excluded: Vec<(String, usize)>,
+    /// Rows left out: the orthogonal, equality and distance rows and the interface points.
+    pub excluded: Vec<(DroppedKind, usize)>,
     /// The restored data, same tables and rows as `Job.data`.
     pub data: Data,
     /// The node values that the snapshot holds for this target.
@@ -315,8 +316,37 @@ pub enum NativeBuildError {
     Cycle(Vec<String>),
     /// A bad job; the job name and the reason.
     Invalid { job: String, reason: String },
-    /// A solver error (`CoreError` as text) for the named job.
-    Solve { job: String, reason: String },
+    /// A solver error for the named job.
+    Solve { job: String, source: CoreError },
+}
+
+impl fmt::Display for NativeBuildError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            NativeBuildError::Cycle(jobs) => {
+                write!(f, "the jobs need each other: {}", jobs.join(", "))
+            }
+            // An error of all the jobs has no job name.
+            NativeBuildError::Invalid { job, reason } if job.is_empty() => {
+                write!(f, "the jobs are not valid: {reason}")
+            }
+            NativeBuildError::Invalid { job, reason } => {
+                write!(f, "the job {job} is not valid: {reason}")
+            }
+            NativeBuildError::Solve { job, source } => {
+                write!(f, "the solve of the job {job} failed: {source}")
+            }
+        }
+    }
+}
+
+impl std::error::Error for NativeBuildError {
+    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+        match self {
+            NativeBuildError::Solve { source, .. } => Some(source),
+            NativeBuildError::Cycle(_) | NativeBuildError::Invalid { .. } => None,
+        }
+    }
 }
 
 /// Take `n` columns from column `start` of the given rows of a table.
@@ -760,7 +790,7 @@ fn orthogonal_observations(
     shells: &[FaultShell],
     cache: &mut GradientCache,
     job: &Job,
-    excluded: &mut Vec<(String, usize)>,
+    excluded: &mut Vec<(DroppedKind, usize)>,
 ) -> Vec<Observation> {
     let mut out = Vec::new();
     for o in &job.orthogonal {
@@ -781,7 +811,7 @@ fn orthogonal_observations(
         };
         let r = orthogonal_rows_cached(work, &job.frame, o, own, cache);
         if r.excluded > 0 {
-            excluded.push(("orthogonal".to_string(), r.excluded));
+            excluded.push((DroppedKind::Orthogonal, r.excluded));
         }
         if r.rows.is_empty() {
             continue;
@@ -901,6 +931,22 @@ impl<'a> Batch<'a> {
         }
     }
 
+    /// Return the data of `job` on the side of the oldest fault. Data that the job gives as
+    /// restored does not change.
+    fn restored(&self, job: &Job) -> Data {
+        if job.data_restored {
+            return job.data.clone();
+        }
+        restore_data(
+            &self.work.chain,
+            &job.frame,
+            &job.order,
+            &job.vector_order,
+            &job.data,
+            self.threads,
+        )
+    }
+
     /// Keep the direction of a distance job with its solved member.
     fn keep_direction(&mut self, job: &Job, direction: Option<FrameDirection>) {
         // A new coordinate 0 makes the old direction of its fold frame out of date.
@@ -999,23 +1045,16 @@ impl<'a> Batch<'a> {
 
     /// Solve one job on a structured grid with the method "fdi".
     fn build_grid(&mut self, job: &Job) -> Result<Built, NativeBuildError> {
-        let solve_err = |reason: String| NativeBuildError::Solve {
+        let solve_err = |source: CoreError| NativeBuildError::Solve {
             job: job.name.clone(),
-            reason,
+            source,
         };
         let invalid = |reason: String| NativeBuildError::Invalid {
             job: job.name.clone(),
             reason,
         };
         let start = Timer::start();
-        let mut data = restore_data(
-            &self.work.chain,
-            &job.frame,
-            &job.order,
-            &job.vector_order,
-            &job.data,
-            self.threads,
-        );
+        let mut data = self.restored(job);
         let g = &job.grid;
         let mut method = self
             .factory
@@ -1026,9 +1065,9 @@ impl<'a> Batch<'a> {
                     frame: job.frame,
                 },
             )
-            .map_err(|e| solve_err(e.to_string()))?;
+            .map_err(solve_err)?;
         let inp = &job.inputs;
-        apply_settings(method.as_mut(), inp).map_err(|e| solve_err(e.to_string()))?;
+        apply_settings(method.as_mut(), inp).map_err(solve_err)?;
         for (d, w) in &inp.directional {
             let directions = Arc::new(NodeDirections {
                 local: d.clone(),
@@ -1039,7 +1078,7 @@ impl<'a> Batch<'a> {
                     directions,
                     weight: *w,
                 })
-                .map_err(|e| solve_err(e.to_string()))?;
+                .map_err(solve_err)?;
         }
         let mut distance = match &job.distance {
             Some(d) => {
@@ -1051,9 +1090,8 @@ impl<'a> Batch<'a> {
             }
             None => None,
         };
-        let add = |m: &mut dyn Interpolator, o: Observation| {
-            m.add_observation(o).map_err(|e| solve_err(e.to_string()))
-        };
+        let add =
+            |m: &mut dyn Interpolator, o: Observation| m.add_observation(o).map_err(solve_err);
         let mut warnings = Vec::new();
         let mut excluded = Vec::new();
         for o in grid_observations(&job.inputs, &data).map_err(invalid)? {
@@ -1074,13 +1112,11 @@ impl<'a> Batch<'a> {
             add(method.as_mut(), start_observation(&r.start, *weight))?;
             method
                 .add_support_constraint(r.constraint.clone())
-                .map_err(|e| solve_err(e.to_string()))?;
+                .map_err(solve_err)?;
         }
         for e in &job.equality {
             match splay_constraint(&self.work, e) {
-                Some(c) => method
-                    .add_support_constraint(c)
-                    .map_err(|e| solve_err(e.to_string()))?,
+                Some(c) => method.add_support_constraint(c).map_err(solve_err)?,
                 None => warnings.push(no_splay_region(job, e)),
             }
         }
@@ -1095,34 +1131,33 @@ impl<'a> Batch<'a> {
         let finite = previous.filter(|f| f.data.as_f64().iter().all(|v| v.is_finite()));
         let warm = job.warm_start && finite.is_some();
         if let (true, Some(f)) = (warm, finite) {
-            method
-                .set_start(&f.data.as_f64())
-                .map_err(|e| solve_err(e.to_string()))?;
+            method.set_start(&f.data.as_f64()).map_err(solve_err)?;
         }
-        let rep = method.solve().map_err(|e| solve_err(e.to_string()))?;
+        let rep = method.solve().map_err(solve_err)?;
         // The splay nodes with a reference value that is not finite.
         let fixed: usize = rep
             .dropped
             .iter()
-            .filter(|d| d.constraint == "fixed_values")
+            .filter(|d| d.constraint == SupportConstraintKind::FixedValues.into())
             .map(|d| d.count)
             .sum();
         if fixed != 0 {
-            excluded.push(("equality".to_string(), fixed));
+            excluded.push((DroppedKind::Equality, fixed));
         }
         if distance.is_some() {
             let dropped = rep.dropped.iter();
             let n: usize = dropped
-                .filter(|d| d.constraint == "gradient_norm")
+                .filter(|d| d.constraint == SupportConstraintKind::GradientNorm.into())
                 .map(|d| d.count)
                 .sum();
             if n != 0 {
-                excluded.push(("distance".to_string(), n));
+                excluded.push((DroppedKind::Distance, n));
             }
         }
         // The contact points outside the grid.
-        let ties = rep.dropped.iter().filter(|d| d.constraint == "interface");
-        excluded.extend(ties.map(|d| (d.constraint.clone(), d.count)));
+        let interface = DroppedKind::from(ObservationKind::Interface);
+        let ties = rep.dropped.iter().filter(|d| d.constraint == interface);
+        excluded.extend(ties.map(|d| (d.constraint, d.count)));
         let mut values = method.values().to_vec();
         if !rep.converged {
             warnings.push(format!(
@@ -1177,18 +1212,7 @@ impl<'a> Batch<'a> {
             reason: reason.into(),
         };
         let start = Timer::start();
-        let mut data = if job.data_restored {
-            job.data.clone()
-        } else {
-            restore_data(
-                &self.work.chain,
-                &job.frame,
-                &job.order,
-                &job.vector_order,
-                &job.data,
-                self.threads,
-            )
-        };
+        let mut data = self.restored(job);
         let mut distance = match &job.distance {
             Some(d) => {
                 // The rows that `mesh_observations` keeps.
@@ -1218,7 +1242,8 @@ impl<'a> Batch<'a> {
                 f,
                 &data.normal,
                 self.threads,
-            ),
+            )
+            .map_err(|e| invalid(&e.to_string()))?,
             None => Default::default(),
         };
         // The previous field of the target, from the snapshot before this call.
@@ -1257,31 +1282,33 @@ impl<'a> Batch<'a> {
             }
         }
         let (mut values, rep) = solve_mesh(self.factory, job, mesh, &data, constraints, extra, x0)
-            .map_err(|e| NativeBuildError::Solve {
+            .map_err(|source| NativeBuildError::Solve {
                 job: job.name.clone(),
-                reason: e.to_string(),
+                source,
             })?;
         // The support constraints of a mesh job are the fold constraints.
         let mut fixed = 0;
         for d in &rep.dropped {
-            let family = match d.constraint.as_str() {
-                "fixed_values" => {
+            let DroppedKind::Support(kind) = d.constraint else {
+                continue;
+            };
+            let family = match kind {
+                SupportConstraintKind::FixedValues => {
                     fixed += d.count;
                     continue;
                 }
-                "gradient_orthogonal" => "fold orientation and axis",
-                "gradient_norm" if distance.is_some() => {
-                    excluded.push(("distance".to_string(), d.count));
+                SupportConstraintKind::GradientOrthogonal => "fold orientation and axis",
+                SupportConstraintKind::GradientNorm if distance.is_some() => {
+                    excluded.push((DroppedKind::Distance, d.count));
                     continue;
                 }
-                "gradient_norm" => "fold normalisation",
-                "directional_regularisation" => "fold regularisation",
-                _ => continue,
+                SupportConstraintKind::GradientNorm => "fold normalisation",
+                SupportConstraintKind::DirectionalRegularisation => "fold regularisation",
             };
             warnings.push(format!("Dropped {} non-finite rows from {family}", d.count));
         }
         if fixed != 0 {
-            excluded.push(("equality".to_string(), fixed));
+            excluded.push((DroppedKind::Equality, fixed));
         }
         // The message below replaces the message of the method for no convergence.
         let kept = rep.warnings.into_iter();

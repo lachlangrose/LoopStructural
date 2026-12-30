@@ -117,7 +117,7 @@ fn fold_axis_uses_t1() {
     let points = [[0.5, 1.0, -1.0], [2.0, -1.0, 0.5], [-1.5, 2.0, 3.0]];
     let n0 = unit(G0);
     let axis_error = |view: &ModelSnapshot, expected: P| {
-        let (_, axis, _) = deformed_orientation(view, &fold, &points, 1);
+        let (_, axis, _) = deformed_orientation(view, &fold, &points, 1).unwrap();
         axis.iter()
             .map(|&a| {
                 let error = angle(a, expected);

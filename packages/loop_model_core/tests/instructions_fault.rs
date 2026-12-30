@@ -690,7 +690,7 @@ fn v3_engine(recipe: &Value) -> Result<Model, ModelError> {
         common::v3::convert::convert(&recipe.to_string(), true, None).map_err(|reason| {
             ModelError::Recipe {
                 path: "conversion to version 3".to_string(),
-                reason,
+                reason: reason.to_string(),
             }
         })?;
     converted.recipe.model.frame_model = Some(loop_model_core::recipe::FrameModel::Scalar);

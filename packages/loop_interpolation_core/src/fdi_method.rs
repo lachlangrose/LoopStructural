@@ -5,7 +5,7 @@ use loop_common_core::factory::{MethodFactory, SupportSpec};
 use loop_common_core::grid::StructuredGrid3D;
 use loop_common_core::interpolator::{Capabilities, Interpolator, SettingValue, setting};
 use loop_common_core::observation::{Observation, ObservationKind};
-use loop_common_core::report::{DroppedCount, SolveReport};
+use loop_common_core::report::{DroppedCount, DroppedKind, SolveReport};
 use loop_common_core::support_constraint::{SupportConstraint, SupportConstraintKind};
 use loop_common_core::support_rules::{drop_report, finite_locations};
 use loop_common_core::transform::RigidTransform;
@@ -48,32 +48,9 @@ const SOLVER_NAMES: [&str; 7] = [
 /// Setting: scale the weight of the interface ties by the number of points (default `true`).
 const INTERFACE_COUNT_SCALE: &str = "interface_count_scale";
 
-/// Return the snake case name of an observation kind.
-fn observation_kind_name(kind: ObservationKind) -> &'static str {
-    match kind {
-        ObservationKind::Value => "value",
-        ObservationKind::Gradient => "gradient",
-        ObservationKind::Normal => "normal",
-        ObservationKind::Tangent => "tangent",
-        ObservationKind::Interface => "interface",
-        ObservationKind::ValueBound => "value_bound",
-        ObservationKind::PairBound => "pair_bound",
-    }
-}
-
-/// Return the snake case name of a support constraint kind.
-fn support_kind_name(kind: SupportConstraintKind) -> &'static str {
-    match kind {
-        SupportConstraintKind::FixedValues => "fixed_values",
-        SupportConstraintKind::GradientOrthogonal => "gradient_orthogonal",
-        SupportConstraintKind::GradientNorm => "gradient_norm",
-        SupportConstraintKind::DirectionalRegularisation => "directional_regularisation",
-    }
-}
-
-/// Add a count of dropped points to the entry with its name. A count of 0 adds nothing.
-fn add_dropped(dropped: &mut Vec<DroppedCount>, name: &str, count: usize) {
-    if let Some(d) = drop_report(name, count) {
+/// Add a count of dropped points to the entry with its kind. A count of 0 adds nothing.
+fn add_dropped(dropped: &mut Vec<DroppedCount>, kind: DroppedKind, count: usize) {
+    if let Some(d) = drop_report(kind, count) {
         match dropped.iter_mut().find(|x| x.constraint == d.constraint) {
             Some(x) => x.count += d.count,
             None => dropped.push(d),
@@ -224,11 +201,7 @@ impl FdiMethod {
     /// Add the rows of one support constraint at the nodes, or at the cell
     /// centres for `GradientNorm`.
     /// Return the name of the constraint kind and the count of dropped points.
-    fn add_support_rows(
-        &self,
-        p: &mut Problem,
-        c: &SupportConstraint,
-    ) -> Result<(&'static str, usize), CoreError> {
+    fn add_support_rows(&self, p: &mut Problem, c: &SupportConstraint) -> Result<usize, CoreError> {
         let (local, world) = if matches!(c, SupportConstraint::GradientNorm { .. }) {
             self.cell_centre_points()
         } else {
@@ -265,7 +238,7 @@ impl FdiMethod {
                 if !kept.is_empty() {
                     p.add_value(&points, &v, &vec![*weight; kept.len()])?;
                 }
-                Ok(("fixed_values", dropped))
+                Ok(dropped)
             }
             SupportConstraint::GradientOrthogonal { vectors, weight } => {
                 let grads = vectors.try_vectors(&world)?;
@@ -289,7 +262,7 @@ impl FdiMethod {
                 if !kept.is_empty() {
                     p.add_tangent(&points, &v, &vec![*weight; kept.len()])?;
                 }
-                Ok(("gradient_orthogonal", dropped))
+                Ok(dropped)
             }
             SupportConstraint::DirectionalRegularisation { directions, weight } => {
                 let mut d = directions.try_vectors(&world)?;
@@ -320,7 +293,7 @@ impl FdiMethod {
                     }
                 }
                 p.add_directional_regularisation(&d, *weight)?;
-                Ok(("directional_regularisation", dropped))
+                Ok(dropped)
             }
             SupportConstraint::GradientNorm { vectors, weight } => {
                 let t = vectors.try_vectors(&world)?;
@@ -349,7 +322,7 @@ impl FdiMethod {
                 if !kept.is_empty() {
                     p.add_gradient_rate(&points, &v, &vec![*weight; kept.len()])?;
                 }
-                Ok(("gradient_norm", dropped))
+                Ok(dropped)
             }
         }
     }
@@ -372,7 +345,7 @@ impl Interpolator for FdiMethod {
         let kind = o.kind();
         if !self.caps.observations.contains(&kind) {
             return Err(CoreError::UnsupportedConstraint {
-                kind: observation_kind_name(kind).to_string(),
+                kind: kind.as_str().to_string(),
                 method: METHOD.to_string(),
             });
         }
@@ -381,19 +354,10 @@ impl Interpolator for FdiMethod {
     }
 
     fn add_support_constraint(&mut self, c: SupportConstraint) -> Result<(), CoreError> {
-        let kind = match c {
-            SupportConstraint::FixedValues { .. } => SupportConstraintKind::FixedValues,
-            SupportConstraint::GradientOrthogonal { .. } => {
-                SupportConstraintKind::GradientOrthogonal
-            }
-            SupportConstraint::GradientNorm { .. } => SupportConstraintKind::GradientNorm,
-            SupportConstraint::DirectionalRegularisation { .. } => {
-                SupportConstraintKind::DirectionalRegularisation
-            }
-        };
+        let kind = c.kind();
         if !self.caps.support_constraints.contains(&kind) {
             return Err(CoreError::UnsupportedConstraint {
-                kind: support_kind_name(kind).to_string(),
+                kind: kind.as_str().to_string(),
                 method: METHOD.to_string(),
             });
         }
@@ -549,7 +513,7 @@ impl Interpolator for FdiMethod {
                 } => {
                     let scale = self.interface_count_scale;
                     let outside = p.add_interface_ties(points, ids, *weight, scale)?;
-                    add_dropped(&mut dropped, "interface", outside);
+                    add_dropped(&mut dropped, ObservationKind::Interface.into(), outside);
                 }
                 Observation::ValueBound {
                     points,
@@ -567,8 +531,8 @@ impl Interpolator for FdiMethod {
             }
         }
         for c in &self.support_constraints {
-            let (name, count) = self.add_support_rows(&mut p, c)?;
-            add_dropped(&mut dropped, name, count);
+            let count = self.add_support_rows(&mut p, c)?;
+            add_dropped(&mut dropped, c.kind().into(), count);
         }
         // A second solve starts from the last solution unless the caller sets a start.
         match (&self.start, self.values.is_empty()) {
@@ -708,7 +672,7 @@ mod tests {
         assert_eq!(
             report.dropped,
             vec![DroppedCount {
-                constraint: "fixed_values".to_string(),
+                constraint: SupportConstraintKind::FixedValues.into(),
                 count: 1,
             }]
         );
@@ -737,7 +701,7 @@ mod tests {
         assert_eq!(
             report.dropped,
             vec![DroppedCount {
-                constraint: "gradient_orthogonal".to_string(),
+                constraint: SupportConstraintKind::GradientOrthogonal.into(),
                 count: 2,
             }]
         );
@@ -762,7 +726,7 @@ mod tests {
         assert_eq!(
             report.dropped,
             vec![DroppedCount {
-                constraint: "directional_regularisation".to_string(),
+                constraint: SupportConstraintKind::DirectionalRegularisation.into(),
                 count: 1,
             }]
         );
@@ -833,7 +797,7 @@ mod tests {
         assert_eq!(
             report.dropped,
             vec![DroppedCount {
-                constraint: "fixed_values".to_string(),
+                constraint: SupportConstraintKind::FixedValues.into(),
                 count: 4,
             }]
         );

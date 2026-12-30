@@ -24,6 +24,7 @@ use crate::model::build::{
     Alignment, Data, FeatureShell, FoldJob, FoldWeights, Job, MeshJob, MeshWeights, Orthogonal,
     Reference, SampleRule as BuildSampleRule, Table, Target,
 };
+use crate::model::eval::EvalError;
 use crate::model::fold::{
     AxisSource, FoldAxis, FoldReport, FoldSpec, ProfileReport, RotationProfile,
 };
@@ -1216,6 +1217,7 @@ fn fold_geometry(
         },
         invert_norm: given.invert_fold_norm.unwrap_or(false),
     };
+    let frame_error = |e: EvalError| error(format!("the fold frame cannot be evaluated: {e}"));
     let axis_angles = || {
         axis_rotation_angles(
             view,
@@ -1224,6 +1226,7 @@ fn fold_geometry(
             raw,
             threads,
         )
+        .map_err(frame_error)
     };
     let axis_source = if let Some(axis) = given.fold_axis {
         spec.axis = FoldAxis::Constant(axis);
@@ -1235,12 +1238,12 @@ fn fold_geometry(
         spec.axis = FoldAxis::Constant(axis);
         AxisSource::MeanLineation(axis)
     } else if let Some(profile) = &given.axis_profile {
-        let (angles, coordinate) = axis_angles();
+        let (angles, coordinate) = axis_angles()?;
         let report = supplied_report(profile, coordinate, angles);
         spec.axis = FoldAxis::Rotation(report.profile.clone());
         AxisSource::Rotation(report)
     } else {
-        let (angles, coordinate) = axis_angles();
+        let (angles, coordinate) = axis_angles()?;
         let keys = ProfileKeys {
             kind: given
                 .axis_profile_type
@@ -1257,7 +1260,8 @@ fn fold_geometry(
     if given.axis_profile.is_some() && !matches!(axis_source, AxisSource::Rotation(_)) {
         warnings.push(format!("axis_profile of {feature} has no effect"));
     }
-    let (angles, coordinate) = limb_rotation_angles(view, &spec, raw, threads);
+    let (angles, coordinate) =
+        limb_rotation_angles(view, &spec, raw, threads).map_err(frame_error)?;
     let limb = if let Some(profile) = &given.limb_profile {
         supplied_report(profile, coordinate, angles)
     } else {

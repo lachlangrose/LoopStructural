@@ -606,7 +606,8 @@ fn same_fold(engine: &Model, job: &Job, expected: &Value, norm_target: &Value) {
         w.norm,
         w.alignment,
         1,
-    );
+    )
+    .expect("the frame is in the snapshot");
     same_numbers("norm target", &[target], &[number(norm_target)]);
 }
 

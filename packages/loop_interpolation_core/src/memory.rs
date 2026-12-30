@@ -9,7 +9,6 @@ use crate::settings::{Precision, Preconditioner, Settings};
 pub struct MemTracker {
     current: u64,
     peak: u64,
-    #[allow(dead_code)]
     budget: Option<u64>,
 }
 
