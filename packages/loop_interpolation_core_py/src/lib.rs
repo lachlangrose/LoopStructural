@@ -35,7 +35,7 @@ fn map_err(e: CoreError) -> PyErr {
                 .collect();
             PyRuntimeError::new_err(format!("{text}: {}", rows.join("; ")))
         }
-        CoreError::SolveRunning => PyRuntimeError::new_err(text),
+        CoreError::SolveRunning | CoreError::Cancelled => PyRuntimeError::new_err(text),
         CoreError::Unsupported { .. }
         | CoreError::UnsupportedConstraint { .. }
         | CoreError::UnsupportedSetting { .. } => PyNotImplementedError::new_err(text),

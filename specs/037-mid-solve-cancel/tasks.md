@@ -16,7 +16,7 @@
 
 ## Phase 1: Foundation (S1)
 
-- [ ] T001 [Found] [M] Add `CoreError::Cancelled`, `check_cancel` and the default `Interpolator::solve_cancellable`, with the test `the_default_method_reads_the_flag_first` (plan D1).
+- [x] T001 [Found] [M] Add `CoreError::Cancelled`, `check_cancel` and the default `Interpolator::solve_cancellable`, with the test `the_default_method_reads_the_flag_first` (plan D1).
   - Files: `packages/loop_common_core/src/error.rs`, `packages/loop_common_core/src/interpolator.rs`, `packages/loop_interpolation_core_py/src/lib.rs`, `packages/loop_interpolation_core_wasm/src/lib.rs`
   - Needs: none
   - Wave: 1
@@ -26,7 +26,7 @@
 
 ## Phase 2: User story 1, the solvers (S1, S2)
 
-- [ ] T002 [US1] [M] Test: write `tests/cancel.rs` with 7 solver cases (SC-003, FR-001, FR-005).
+- [x] T002 [US1] [M] Test: write `tests/cancel.rs` with 7 solver cases (SC-003, FR-001, FR-005).
   - Files: `packages/loop_interpolation_core/tests/cancel.rs`
   - Needs: T001
   - Wave: 2
@@ -34,7 +34,7 @@
     `packages/loop_interpolation_core` compiles, and the cancel tests fail.
   - Context: The cases and the tests are in the table "Tests" of the plan. A
     case that ignores the flag must fail by a limit, not run for ever.
-- [ ] T003 [US1] [M] Cancel in the grid method (plan D2).
+- [x] T003 [US1] [M] Cancel in the grid method (plan D2).
   - Files: `packages/loop_interpolation_core/src/problem.rs`, `packages/loop_interpolation_core/src/fdi_method.rs`
   - Needs: T002
   - Wave: 3

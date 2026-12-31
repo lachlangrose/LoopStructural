@@ -2,6 +2,9 @@
 
 use std::collections::HashMap;
 use std::fmt;
+use std::sync::atomic::AtomicBool;
+
+use loop_common_core::interpolator::check_cancel;
 
 use crate::error::CoreError;
 use crate::field::Field;
@@ -610,10 +613,25 @@ impl Problem {
 
     /// Solve in one call: a loop over `step`.
     pub fn solve(self, s: Settings) -> Result<(Field, SolveReport), CoreError> {
+        self.solve_cancellable(s, None)
+    }
+
+    /// As `solve`, but read the cancel flag before each iteration. `start` does not read it.
+    pub fn solve_cancellable(
+        self,
+        s: Settings,
+        cancel: Option<&AtomicBool>,
+    ) -> Result<(Field, SolveReport), CoreError> {
+        check_cancel(cancel)?;
         let mut session = self.start(s)?;
-        // One step is large, so the loop has few turns. The CG state stops
-        // at `max_iter` by itself.
-        while let Step::Running(_) = session.step(1 << 20)? {}
-        session.finish()
+        // With no flag, one step is large, so the loop has few turns. The CG state stops at
+        // `max_iter` by itself.
+        let step = if cancel.is_some() { 1 } else { 1 << 20 };
+        loop {
+            check_cancel(cancel)?;
+            if let Step::Done(_) = session.step(step)? {
+                return session.finish();
+            }
+        }
     }
 }
