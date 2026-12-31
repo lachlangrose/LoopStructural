@@ -211,10 +211,11 @@ impl Model {
     /// Do an `update` with a progress function and a cancel flag.
     ///
     /// The update only reads the cancel flag: the caller resets it before a new update.
-    /// The update reads the flag before each solve. If the flag is `true`, the update stops
-    /// with `Cancelled` and keeps the pending edits, the stale set and the snapshot as they
-    /// were before the update. A later `update` then builds the model. The progress function
-    /// gets a `Start` event before each solve and an `End` event after each solve that succeeds.
+    /// The update reads the flag before each solve and before each iteration of a solver. If the
+    /// flag is `true`, the update stops with `Cancelled` and keeps the pending edits, the stale
+    /// set and the snapshot as they were before the update. A later `update` then builds the
+    /// model. The progress function gets a `Start` event before each solve and an `End` event
+    /// after each solve that succeeds.
     pub fn update_with(&mut self, control: UpdateControl<'_>) -> Result<UpdateReport, ModelError> {
         let result = self.build(control);
         match &result {

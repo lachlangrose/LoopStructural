@@ -400,7 +400,7 @@ impl PyModel {
         match (result, raised) {
             (Ok(result), None) => json_to_py(py, &report_json::update_report(&result)),
             (Ok(result), Some(e)) => {
-                // The exception came after the last solve started. The update is committed.
+                // The exception came at the end of the last solve. The update is committed.
                 let text = e.value(py).str().map(|t| t.to_string()).unwrap_or_default();
                 let kind = e
                     .get_type(py)
@@ -409,7 +409,7 @@ impl PyModel {
                     .unwrap_or_default();
                 let mut report = report_json::update_report(&result);
                 let warning = format!(
-                    "the progress function raised after the last solve started; the update is committed: {kind}: {text}"
+                    "the progress function raised at the end of the last solve; the update is committed: {kind}: {text}"
                 );
                 match report.get_mut("warnings").and_then(|w| w.as_array_mut()) {
                     Some(list) => list.push(warning.into()),
@@ -433,7 +433,7 @@ impl PyModel {
         Ok(d)
     }
 
-    /// Ask the running update to stop before its next feature.
+    /// Ask the running update to stop. It also stops in the middle of a solve.
     fn cancel(&self) {
         self.cancel.store(true, Ordering::SeqCst);
     }

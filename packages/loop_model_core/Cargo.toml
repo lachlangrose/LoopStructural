@@ -44,6 +44,10 @@ name = "build_recipe"
 required-features = ["recipe"]
 
 [[example]]
+name = "cancel_wait"
+required-features = ["recipe"]
+
+[[example]]
 name = "convert_recipe"
 path = "examples/convert_recipe/main.rs"
 required-features = ["recipe"]

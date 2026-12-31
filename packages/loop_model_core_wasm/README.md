@@ -43,5 +43,5 @@ copy.loadFields(bytes); // no solve
 ## Stop an update
 
 A worker that solves does not get messages. To stop at once, call `worker.terminate()`, start
-a new worker and load the stored recipe and bytes. If `onProgress` throws, the update stops before
-the next feature and the model does not change.
+a new worker and load the stored recipe and bytes. If `onProgress` throws, the update stops and
+the model does not change. If it throws at the end of the last feature, the update is complete.

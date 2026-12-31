@@ -308,8 +308,10 @@ of today for a solve that fails.
 - `ROADMAP.md`, section "Decisions": the cancel reaches the solvers through
   `Interpolator::solve_cancellable`.
 - `specs/README.md`: a row for 037.
-- The browser binding does not change. Its text "before the next feature" is
-  still correct there.
+- `PyModel::update`, its `.pyi` text, and `update` in the browser binding: a
+  progress function that raises at the start of the last solve now stops the
+  update. Only a raise at the end of the last solve gives a complete update
+  with a warning. The two warning texts change.
 
 ### D6. Measurements (SC-001, SC-002, SC-005; S4)
 
@@ -331,6 +333,7 @@ No test asserts a time in ms. Write each test first, and see it fail.
 | `a_flag_that_is_set_starts_no_solve` | same | The 7 cases give `Cancelled` and have no solution. |
 | `the_default_method_reads_the_flag_first` | `loop_common_core` | A method with no own `solve_cancellable`. |
 | `a_cancel_in_a_solve_stops_it_and_keeps_the_edits_and_the_snapshot` | `loop_model_core/tests/engine_progress.rs` | For FDI and PLI, and for a feature with 1 job and a fault with 3 jobs: a factory sets the flag when it makes the first method. The error names the feature, not the job. 1 method is made. No `End` event comes for that solve. Edits, stale list and values as before. A second update gives the values of a model with no cancel (SC-004). |
+| `test_spec037_a_raise_in_progress_stops_the_last_solve` | `tests/native/test_engine_model.py` | A raise at the start of the last solve raises from `update` and keeps the edits. A raise at the end of the last solve gives a report with a warning. |
 | `interrupt_signal_gives_exit_130` | `loop_model_cli/tests/cli.rs` | Existing test. Add: no `end` line comes for the feature that started. |
 
 The factory sets the flag after the check of `begin_solve` and the check before the
@@ -348,7 +351,9 @@ job, so only the solver can see it. The test needs no second thread.
 | `loop_interpolation_core_py`, `loop_interpolation_core_wasm` | `src/lib.rs` (one arm each) |
 | `loop_model_core` | `src/model/build.rs`, `src/api/engine/update.rs`, `src/error.rs`, `src/progress.rs`, `tests/engine_progress.rs`, `examples/cancel_wait.rs` (new), `Cargo.toml` (the example) |
 | `loop_model_core_py` | `src/model.rs` and `python/loop_model_core/loop_model_core.pyi` (texts) |
+| `loop_model_core_wasm` | `src/lib.rs` and `README.md` (texts) |
 | `loop_model_cli` | `tests/cli.rs` |
+| Python tests | `tests/native/test_engine_model.py` |
 | Documents | `ROADMAP.md`, `specs/README.md`, `specs/028-engine-python-object-cli/spec.md`, `specs/037-mid-solve-cancel/measurements.md` (new) |
 
 ## Requirement coverage

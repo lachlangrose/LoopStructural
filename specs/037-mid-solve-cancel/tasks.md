@@ -63,15 +63,15 @@
 
 ## Phase 4: Finish (S4)
 
-- [ ] T007 [Finish] [P] [M] Correct the documents (plan D5, FR-009).
-  - Files: `packages/loop_model_core/src/progress.rs`, `packages/loop_model_core/src/api/engine.rs`, `packages/loop_model_core_py/src/model.rs`, `packages/loop_model_core_py/python/loop_model_core/loop_model_core.pyi`, `specs/028-engine-python-object-cli/spec.md`, `ROADMAP.md`, `specs/README.md`
+- [x] T007 [Finish] [P] [M] Correct the documents (plan D5, FR-009).
+  - Files: `packages/loop_model_core/src/progress.rs`, `packages/loop_model_core/src/api/engine/update.rs`, `packages/loop_model_core_py/src/model.rs`, `packages/loop_model_core_py/python/loop_model_core/loop_model_core.pyi`, `packages/loop_model_core_wasm/src/lib.rs`, `packages/loop_model_core_wasm/README.md`, `tests/native/test_engine_model.py`, `specs/028-engine-python-object-cli/spec.md`, `ROADMAP.md`, `specs/README.md`
   - Needs: T006
   - Wave: 7
-  - Done when: `git grep -n "before the next feature" -- packages` gives only
-    the browser binding, and `cargo check --all-targets` passes.
+  - Done when: `git grep -n "before the next feature" -- packages` gives
+    nothing, and `cargo check --all-targets` passes.
   - Context: The texts are in plan D5.
-- [ ] T008 [Finish] [P] [M] Write `cancel_wait.rs` and measure SC-001, SC-002 and SC-005 (plan D6).
-  - Files: `packages/loop_model_core/examples/cancel_wait.rs`, `specs/037-mid-solve-cancel/measurements.md`
+- [x] T008 [Finish] [P] [M] Write `cancel_wait.rs` and measure SC-001, SC-002 and SC-005 (plan D6).
+  - Files: `packages/loop_model_core/examples/cancel_wait.rs`, `packages/loop_model_core/Cargo.toml`, `specs/037-mid-solve-cancel/measurements.md`
   - Needs: T006
   - Wave: 7
   - Done when: `measurements.md` has a value for each limit of SC-001, SC-002

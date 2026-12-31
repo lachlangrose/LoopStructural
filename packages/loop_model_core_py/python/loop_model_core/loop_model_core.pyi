@@ -150,8 +150,8 @@ class Model:
         progress : callable, optional
             Called with a dict `{"feature", "stage", "index", "seconds"}` at the start
             and the end of each solve. `stage` is `"start"` or `"end"`. If it raises an
-            exception before the last solve starts, the update stops, keeps the pending
-            edits and raises this exception. If it raises after the last solve started,
+            exception before the end of the last solve, the update stops, keeps the pending
+            edits and raises this exception. If it raises at the end of the last solve,
             the update is committed: `update` returns the report and adds a warning
             to `report["warnings"]`. Only `progress()` and `cancel()` can be called from
             this function. Any other member of the model raises `RuntimeError`.
@@ -172,7 +172,10 @@ class Model:
         """
 
     def cancel(self) -> None:
-        """Ask the running update to stop before its next feature."""
+        """Ask the running update to stop. It also stops in the middle of a solve.
+
+        `update` then raises `CancelledError`, and the model keeps the pending edits.
+        """
 
     def edit(self, kind: str, **args: object) -> dict[str, str]:
         """Edit the model.

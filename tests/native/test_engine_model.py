@@ -222,6 +222,38 @@ def test_sc011_cancel_keeps_the_edits(v3_recipe, tmp_path):  # noqa: F811
     assert model.stale == []
 
 
+def test_spec037_a_raise_in_progress_stops_the_last_solve(v3_recipe, tmp_path):  # noqa: F811
+    model = lm.Model.from_file(_fast_recipe(v3_recipe, tmp_path, UNCONFORMITIES), threads=1)
+    events = []
+    model.update(lambda event: events.append((event["stage"], event["index"])))
+    last = max(index for _, index in events)
+
+    def raise_at(stage):
+        def progress(event):
+            if (event["stage"], event["index"]) == (stage, last):
+                raise KeyError("on purpose")
+
+        return progress
+
+    def make_all_stale():
+        box = model.recipe["model"]["bounding_box"]
+        nsteps = [n + 1 for n in box["nsteps"]]
+        model.edit("bounding_box", origin=box["origin"], maximum=box["maximum"], nsteps=nsteps)
+        return model.stale
+
+    # At the start of the last solve, that solve stops. The model keeps the edit.
+    stale = make_all_stale()
+    with pytest.raises(KeyError, match="on purpose"):
+        model.update(raise_at("start"))
+    assert model.stale == stale
+
+    # At the end of the last solve, no work is left. The update is complete.
+    report = model.update(raise_at("end"))
+    assert report["built"] == stale
+    assert any("at the end of the last solve" in text for text in report["warnings"])
+    assert model.stale == []
+
+
 def test_sc013_read_access_changes_nothing(v3_recipe, tmp_path):  # noqa: F811
     model = lm.Model.from_file(_fast_recipe(v3_recipe, tmp_path, UNCONFORMITIES), threads=1)
     model.update()

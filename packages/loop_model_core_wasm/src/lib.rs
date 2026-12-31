@@ -322,7 +322,7 @@ impl Model {
     }
 
     /// Solve the stale features. `onProgress` gets an event at the start and at the end of
-    /// each feature. If it throws, the update stops before the next feature, the model does
+    /// each feature. If it throws, the update stops, the model does
     /// not change and `update` throws the same value. Do not call the model from it.
     #[wasm_bindgen(unchecked_return_type = "UpdateReport")]
     pub fn update(
@@ -363,7 +363,7 @@ impl Model {
                 let mut report = report_json::update_report(&report);
                 if let (Some(_), Some(list)) = (thrown, report["warnings"].as_array_mut()) {
                     list.push(json!(
-                        "onProgress threw after the last solve started: the update is complete"
+                        "onProgress threw at the end of the last solve: the update is complete"
                     ));
                 }
                 to_js(&report)

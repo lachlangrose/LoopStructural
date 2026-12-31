@@ -115,9 +115,15 @@ needs story 1.
 - The flag is set after the last solve: the update is complete and gives its
   report (as today).
 - The flag is set in a step that is not an iteration (the mesh, the rows, the
-  matrix, the coarse grids of multigrid): the update ends at the end of that step. SC-002 limits the time.
+  matrix, the coarse grids of multigrid): the update ends at the end of that
+  step. SC-002 limits the time.
 - The flag is set and the solve ends in the same iteration: the result can be
   "cancelled" or a normal continuation to the next check. Both are correct.
+- A progress function in Python or in the browser raises an exception. This sets
+  the flag. If it raises at the start of a solve, that solve stops. This is
+  also true for the last solve: before, the update was complete and had a
+  warning. If it raises at the end of the last solve, the update is complete
+  and has a warning (as today).
 - The caller sets the flag back to false before the update has seen it: the
   update can continue. The caller must wait for the update to end first.
 - A method from outside the library that does not know the cancel: the update
