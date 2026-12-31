@@ -359,6 +359,23 @@ jobs:
           python -m pytest tests/native_build -q
           python -m pytest tests/native_folds -q
           LOOPSTRUCTURAL_NATIVE_MODEL=off python -m pytest tests/fault_evaluation tests/native_model tests/native_folds -q
+      # Without loop_model_core these files skip, so the Tester workflow does not run them.
+      # The two timing tests skip here too: they need LOOP_TIMING=1 and a quiet machine.
+      # Not on Windows: test_engine_timing.py imports the Unix module `resource`.
+      - name: Test, engine object, command line and recipe builder
+        if: matrix.part == 'model' && runner.os != 'Windows'
+        shell: bash
+        run: |
+          source .venv/bin/activate
+          python -m pip install vtk
+          python -m pytest -q -rs \
+            tests/native/test_engine_cli.py \
+            tests/native/test_engine_edits.py \
+            tests/native/test_engine_errors.py \
+            tests/native/test_engine_model.py \
+            tests/native/test_engine_timing.py \
+            tests/native/test_recipe_builder.py \
+            tests/native/test_vector_columns.py
 
   # Build the WebAssembly package, check its size and run the browser tests.
   wasm:
