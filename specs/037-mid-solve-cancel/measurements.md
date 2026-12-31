@@ -54,3 +54,27 @@ no flag. The best of some rounds that alternate.
 | `parallel` | 6 | 100 000 | 2 | 10.580 s | 10.430 s | 0.986 |
 
 Result: the limit of SC-005 (2 %) is met.
+
+## Final checks (SC-006)
+
+Run on the code of commit `a21e800a`, on macOS.
+
+| Check | Result |
+|---|---|
+| `cargo test --release`, all crates but the 3 Python bindings | 2 064 passed, 0 failed, 40 ignored |
+| The tests of the CI shard `threads`, feature `parallel`, and `tests/cancel.rs` | 514 passed, 0 failed, 4 ignored |
+| `pytest`, with the bindings of this branch | no failure in the tests that ran |
+| `cargo fmt`, `cargo clippy` with the feature sets of CI, also for wasm | pass |
+| `ruff` and `black` on the changed Python files | pass |
+
+Not run:
+
+- `packages/map2loop/tests` and `packages/loop_link/tests`: their packages were
+  not in the Python environment. This spec does not change them.
+- The build of the browser package, its size limit and the browser tests: the
+  computer had an old `wasm-bindgen` and no Node.
+- The slow tests that CI also ignores by default.
+
+`tests/native/test_engine_cli.py` has a test that sends an interrupt signal.
+Run it in the foreground: a shell job with `&` ignores this signal, and the
+test then fails.

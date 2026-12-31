@@ -76,7 +76,7 @@
   - Wave: 7
   - Done when: `measurements.md` has a value for each limit of SC-001, SC-002
     and SC-005.
-- [ ] T009 [Finish] [M] Run the full checks (SC-006).
+- [x] T009 [Finish] [M] Run the full checks (SC-006).
   - Files: `specs/037-mid-solve-cancel/measurements.md`
   - Needs: T007, T008
   - Wave: 8
