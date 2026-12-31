@@ -48,13 +48,13 @@
 
 ## Phase 3: User stories 1 to 4, the model (S3)
 
-- [ ] T005 [US1] [M] Test: a cancel in a solve keeps the edits and names the feature (SC-004, FR-002, FR-003, FR-004).
+- [x] T005 [US1] [M] Test: a cancel in a solve keeps the edits and names the feature (SC-004, FR-002, FR-003, FR-004).
   - Files: `packages/loop_model_core/tests/engine_progress.rs`, `packages/loop_model_cli/tests/cli.rs`
   - Needs: T004
   - Wave: 5
   - Done when: the 3 new tests of `engine_progress` fail, because the solve
     runs to its end.
-- [ ] T006 [US1] [M] Pass the cancel through the model build (plan D4).
+- [x] T006 [US1] [M] Pass the cancel through the model build (plan D4).
   - Files: `packages/loop_model_core/src/model/build.rs`, `packages/loop_model_core/src/api/engine/update.rs`, `packages/loop_model_core/src/error.rs`
   - Needs: T005
   - Wave: 6

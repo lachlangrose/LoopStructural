@@ -271,7 +271,7 @@ the rows are in the `SparseProblem`.
 - In the loop over the jobs: `check_cancel` before each job, as
   `NativeBuildError::Solve { job, source: CoreError::Cancelled }`.
 - `build_grid` calls `method.solve_cancellable(self.cancel)`. `solve_mesh` gets
-  the parameter `cancel` and does the same.
+  the `Batch` in place of the factory, and does the same.
 
 `api/engine/update.rs`: `Model::solve` and `build_from_source` copy
 `work.control.cancel` before the closure, call `build_features_cancellable`,
@@ -330,13 +330,11 @@ No test asserts a time in ms. Write each test first, and see it fail.
 | `a_cancel_stops_a_solve_and_keeps_the_last_solution` | same | The same 7 cases, larger. A second thread sets the flag at half the measured time of a full solve. The result is `Cancelled`, `values()` is the last solution, and the next solve gives the bits of the full solve. |
 | `a_flag_that_is_set_starts_no_solve` | same | The 7 cases give `Cancelled` and have no solution. |
 | `the_default_method_reads_the_flag_first` | `loop_common_core` | A method with no own `solve_cancellable`. |
-| `cancel_in_a_solve_keeps_the_edits_and_the_snapshot` | `loop_model_core/tests/engine_progress.rs` | The flag is set at the `Start` event. No `End` event comes for that solve. Edits, stale list, values as before. A second update gives the same bits as a model with no cancel (SC-004). |
-| `a_cancel_names_the_feature_not_the_job` | same | A cancel in a fault gives `before: "fault"`. |
-| `a_cancel_in_the_first_member_of_a_fault_starts_no_other` | same | A counting factory, as in `history_edit.rs`: 1 method is made, not 3. |
+| `a_cancel_in_a_solve_stops_it_and_keeps_the_edits_and_the_snapshot` | `loop_model_core/tests/engine_progress.rs` | For FDI and PLI, and for a feature with 1 job and a fault with 3 jobs: a factory sets the flag when it makes the first method. The error names the feature, not the job. 1 method is made. No `End` event comes for that solve. Edits, stale list and values as before. A second update gives the values of a model with no cancel (SC-004). |
 | `interrupt_signal_gives_exit_130` | `loop_model_cli/tests/cli.rs` | Existing test. Add: no `end` line comes for the feature that started. |
 
-A cancel at the `Start` event comes after the check of `begin_solve`, so it
-tests the new path with no second thread.
+The factory sets the flag after the check of `begin_solve` and the check before the
+job, so only the solver can see it. The test needs no second thread.
 
 `loop_interpolation_core/tests/cancel.rs` is a new test binary. Run
 `.github/scripts/rust_test_shards.py check` after it is added.

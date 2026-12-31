@@ -16,7 +16,7 @@ use loop_common_core::error::CoreError;
 use loop_common_core::evaluate::VectorEvaluator;
 use loop_common_core::factory::{MethodFactory, SupportSpec};
 use loop_common_core::grid::StructuredGrid3D;
-use loop_common_core::interpolator::{Interpolator, SettingValue, setting};
+use loop_common_core::interpolator::{Interpolator, SettingValue, check_cancel, setting};
 use loop_common_core::mesh::{Order, TetraSupport};
 use loop_common_core::observation::{Observation, ObservationKind};
 use loop_common_core::report::{DroppedCount, DroppedKind, SolveReport};
@@ -25,6 +25,7 @@ use loop_common_core::transform::RigidTransform;
 use std::collections::{BTreeSet, HashMap};
 use std::fmt;
 use std::sync::Arc;
+use std::sync::atomic::AtomicBool;
 
 /// The name of the method that builds a structured-grid job.
 const GRID_METHOD: &str = "fdi";
@@ -503,7 +504,7 @@ fn unused_by_mesh(name: &str, value: &SettingValue) -> bool {
 /// Solve one mesh job. `extra` are more observations (the rows of the orthogonal entries),
 /// added after the data. Return the node values and the report.
 fn solve_mesh(
-    factory: &dyn MethodFactory,
+    batch: &Batch<'_>,
     job: &Job,
     mesh: &MeshJob,
     data: &Data,
@@ -520,7 +521,7 @@ fn solve_mesh(
         mesh: mesh.support.clone(),
         overrides: mesh.extra.overrides(),
     };
-    let mut method = factory.create(method_name, &support)?;
+    let mut method = batch.factory.create(method_name, &support)?;
     let w = &mesh.weights;
     let cgw = if w.cgw > 0.0 { w.cgw } else { 0.0 };
     method.set_setting(setting::REGULARISATION, SettingValue::Float(cgw))?;
@@ -562,7 +563,7 @@ fn solve_mesh(
     if let Some(x0) = x0 {
         method.set_start(x0)?;
     }
-    let report = method.solve()?;
+    let report = method.solve_cancellable(batch.cancel)?;
     Ok((method.values().to_vec(), report))
 }
 
@@ -915,6 +916,7 @@ struct Batch<'a> {
     cache: GradientCache,
     threads: usize,
     factory: &'a dyn MethodFactory,
+    cancel: Option<&'a AtomicBool>,
 }
 
 impl<'a> Batch<'a> {
@@ -1133,7 +1135,7 @@ impl<'a> Batch<'a> {
         if let (true, Some(f)) = (warm, finite) {
             method.set_start(&f.data.as_f64()).map_err(solve_err)?;
         }
-        let rep = method.solve().map_err(solve_err)?;
+        let rep = method.solve_cancellable(self.cancel).map_err(solve_err)?;
         // The splay nodes with a reference value that is not finite.
         let fixed: usize = rep
             .dropped
@@ -1281,7 +1283,7 @@ impl<'a> Batch<'a> {
                 None => warnings.push(no_splay_region(job, e)),
             }
         }
-        let (mut values, rep) = solve_mesh(self.factory, job, mesh, &data, constraints, extra, x0)
+        let (mut values, rep) = solve_mesh(self, job, mesh, &data, constraints, extra, x0)
             .map_err(|source| NativeBuildError::Solve {
                 job: job.name.clone(),
                 source,
@@ -1528,6 +1530,19 @@ impl ModelSnapshot {
         threads: usize,
         factory: Arc<dyn MethodFactory>,
     ) -> Result<(ModelSnapshot, Vec<BuildReport>), NativeBuildError> {
+        self.build_features_cancellable(jobs, faults, threads, factory, None)
+    }
+
+    /// As `build_features`, but stop soon after the cancel flag is set. The flag is read before
+    /// each job and by the solver. The error is then `Solve` with the source `Cancelled`.
+    pub fn build_features_cancellable(
+        &self,
+        jobs: Vec<Job>,
+        faults: Vec<FaultShell>,
+        threads: usize,
+        factory: Arc<dyn MethodFactory>,
+        cancel: Option<&AtomicBool>,
+    ) -> Result<(ModelSnapshot, Vec<BuildReport>), NativeBuildError> {
         self.check_jobs(&jobs, &faults)?;
         let mut work = self.clone();
         let nf = jobs
@@ -1550,10 +1565,15 @@ impl ModelSnapshot {
             cache: GradientCache::default(),
             threads,
             factory: factory.as_ref(),
+            cancel,
         };
         let mut reports = Vec::with_capacity(jobs.len());
         for j in Self::job_order(&jobs)? {
             let job = &jobs[j];
+            check_cancel(cancel).map_err(|source| NativeBuildError::Solve {
+                job: job.name.clone(),
+                source,
+            })?;
             let (report, direction, field) = match &job.mesh {
                 Some(mesh) => batch.build_mesh(job, mesh)?,
                 None => batch.build_grid(job)?,

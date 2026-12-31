@@ -1,4 +1,5 @@
-//! Tests of the progress events and the cancel of `Model::update_with` (spec 028, plan D1).
+//! Tests of the progress events and the cancel of `Model::update_with` (spec 028, plan D1, and
+//! spec 037, plan D4).
 
 #![cfg(feature = "recipe")]
 
@@ -9,11 +10,15 @@ use std::sync::Arc;
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 
+use loop_common_core::error::CoreError;
+use loop_common_core::factory::{MethodFactory, SupportSpec};
+use loop_common_core::interpolator::Interpolator;
 use loop_interpolation_core::StandardFactory;
 use loop_model_core::api::{LoadOptions, Model};
 use loop_model_core::error::ModelError;
 use loop_model_core::{
-    CellValue, DataTarget, Edit, ProgressEvent, RawColumn, RawTable, RowEdit, Stage, UpdateControl,
+    CellValue, DataTarget, Edit, ProgressEvent, RawColumn, RawTable, RowEdit, SettingsBlock, Stage,
+    UpdateControl,
 };
 
 /// The golden case of these tests. It has 6 features.
@@ -257,4 +262,120 @@ fn update_and_update_with_default_give_the_same_report() {
     };
     assert_eq!(names(&report_a), names(&report_b));
     assert_same(&values(&a), &values(&b));
+}
+
+/// `StandardFactory` that sets the cancel flag when it makes a method, after `armed` is set.
+#[derive(Default)]
+struct CancelFactory {
+    armed: AtomicBool,
+    flag: AtomicBool,
+    /// The number of methods that were made after `armed` was set.
+    made: AtomicUsize,
+}
+
+impl MethodFactory for CancelFactory {
+    fn create(
+        &self,
+        method: &str,
+        support: &SupportSpec,
+    ) -> Result<Box<dyn Interpolator>, CoreError> {
+        if self.armed.load(Ordering::SeqCst) {
+            self.made.fetch_add(1, Ordering::SeqCst);
+            self.flag.store(true, Ordering::SeqCst);
+        }
+        StandardFactory.create(method, support)
+    }
+}
+
+/// Make an engine of the golden recipe with small solves by `method`. It has one update, and
+/// then an edit that makes `target` stale.
+fn updated_then_edited(method: &str, target: &str, factory: Arc<CancelFactory>) -> Model {
+    let mut engine = Model::from_recipe_file(&v3_recipe_of(CASE), factory, options())
+        .expect("engine of the golden recipe");
+    let setting = |feature: &str, key: &str, value: serde_json::Value| Edit::Setting {
+        feature: feature.to_string(),
+        block: SettingsBlock::Main,
+        key: key.to_string(),
+        value: Some(value),
+    };
+    for name in FEATURES {
+        for (key, value) in [
+            ("interpolatortype", method.into()),
+            ("nelements", 500.into()),
+        ] {
+            engine.edit(setting(name, key, value)).expect("setting");
+        }
+    }
+    engine.update().expect("first update");
+    engine
+        .edit(setting(target, "nelements", 700.into()))
+        .expect("edit");
+    engine
+}
+
+/// The flag is set after the checks at the start of the solve, so only the solver can see it.
+/// `strati2` has one job, and a fault has 3 jobs in one solve.
+#[test]
+fn a_cancel_in_a_solve_stops_it_and_keeps_the_edits_and_the_snapshot() {
+    for (method, target) in [
+        ("FDI", "strati2"),
+        ("FDI", "fault"),
+        ("PLI", "strati2"),
+        ("PLI", "fault"),
+    ] {
+        let case = format!("{method} {target}");
+        let factory = Arc::new(CancelFactory::default());
+        let mut engine = updated_then_edited(method, target, factory.clone());
+        let stale = engine.stale();
+        assert!(stale.iter().any(|n| n == target), "{case}: {stale:?}");
+        let values_before = values(&engine);
+        let recipe = engine.recipe().clone();
+
+        let events = Mutex::new(Vec::<ProgressEvent>::new());
+        let progress = |event: &ProgressEvent| {
+            if event.feature == target && event.stage == Stage::Start {
+                factory.armed.store(true, Ordering::SeqCst);
+            }
+            events.lock().unwrap().push(event.clone());
+        };
+        let error = engine
+            .update_with(UpdateControl {
+                progress: Some(&progress),
+                cancel: Some(&factory.flag),
+            })
+            .expect_err("the update must stop");
+
+        // The error has the name of the feature, not the name of a job (`fault__0`).
+        assert!(
+            matches!(&error, ModelError::Cancelled { before } if before == target),
+            "{case}: {error:?}"
+        );
+        assert_eq!(
+            error.to_string(),
+            format!(
+                "the update was cancelled before feature {target} was built; \
+                 the pending edits are kept"
+            )
+        );
+        assert_eq!(
+            factory.made.load(Ordering::SeqCst),
+            1,
+            "{case}: no other job starts"
+        );
+        let events = events.into_inner().unwrap();
+        let last = events.last().expect("an event");
+        assert_eq!((last.feature.as_str(), last.stage), (target, Stage::Start));
+
+        assert_eq!(engine.stale(), stale, "{case}");
+        assert_same(&values(&engine), &values_before);
+        assert_eq!(*engine.recipe(), recipe, "{case}");
+
+        // The next update gives the values of a model that had no cancel.
+        factory.armed.store(false, Ordering::SeqCst);
+        factory.flag.store(false, Ordering::SeqCst);
+        engine.update().expect("update after the cancel");
+        let mut reference = updated_then_edited(method, target, Arc::default());
+        reference.update().expect("reference update");
+        assert_same(&values(&engine), &values(&reference));
+    }
 }

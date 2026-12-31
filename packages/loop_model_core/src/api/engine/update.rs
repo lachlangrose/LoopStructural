@@ -19,6 +19,20 @@ struct Work<'a> {
     planes: AbutPlanes,
 }
 
+/// Turn the cancel of a solver into the cancel of the update. `name` is the feature: the error
+/// has only the internal name of a job.
+fn cancelled_as(name: &str, e: NativeBuildError) -> ModelError {
+    match e {
+        NativeBuildError::Solve {
+            source: CoreError::Cancelled,
+            ..
+        } => ModelError::Cancelled {
+            before: name.into(),
+        },
+        e => e.into(),
+    }
+}
+
 impl Work<'_> {
     /// Stop with `Cancelled` if the cancel flag is set. Else count the solve and send
     /// its `Start` event. Return the time of the start.
@@ -294,8 +308,10 @@ impl Model {
         let old = &self.snapshot;
         // `build_features` only warns about a solve that does not converge. The jobs of a job
         // source keep that rule.
-        let (model, mut build) =
-            self.run(move || old.build_features(jobs, Vec::new(), threads, factory))?;
+        let cancel = work.control.cancel;
+        let (model, mut build) = self
+            .run(move || old.build_features_cancellable(jobs, Vec::new(), threads, factory, cancel))
+            .map_err(|e| cancelled_as(&name, e))?;
         work.end_solve(&name, start);
         take_frame_checks(&mut work.report, &mut build);
         work.report.reports = build.into_iter().map(SolveReport::from).collect();
@@ -477,8 +493,10 @@ impl Model {
         let threads = self.threads;
         let start = work.begin_solve(name)?;
         let old = &work.model;
-        let (model, mut build) =
-            self.run(move || old.build_features(jobs, shells, threads, factory))?;
+        let cancel = work.control.cancel;
+        let (model, mut build) = self
+            .run(move || old.build_features_cancellable(jobs, shells, threads, factory, cancel))
+            .map_err(|e| cancelled_as(name, e))?;
         if let Some(r) = build.iter().find(|r| !r.converged) {
             return Err(ModelError::NoConvergence {
                 feature: r.name.clone(),
