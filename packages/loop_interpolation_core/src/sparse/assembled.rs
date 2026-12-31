@@ -2,8 +2,10 @@
 
 use super::{CoreError, Precision, Settings, SolveReport, SparseProblem, jacobi};
 use crate::PAR_MIN_LEN;
-use crate::cg::{conjugate_gradient_preconditioned, stop_limit};
+use crate::cg::{pcg, stop_limit};
 use crate::par::*;
+use loop_common_core::interpolator::check_cancel;
+use std::sync::atomic::AtomicBool;
 
 pub(crate) struct AssembledNormal {
     row_ptr: Vec<usize>,
@@ -104,9 +106,10 @@ impl SparseProblem {
     pub(crate) fn solve_assembled(
         mut self,
         settings: &Settings,
+        cancel: Option<&AtomicBool>,
     ) -> Result<(Vec<f64>, SolveReport), CoreError> {
         if self.n_bounds() != 0 {
-            return self.solve_admm(settings, true);
+            return self.solve_admm(settings, true, cancel);
         }
         if settings.precision != Precision::F64 {
             return Err(CoreError::Unsupported {
@@ -117,6 +120,7 @@ impl SparseProblem {
             return Err(CoreError::NoConstraints);
         }
         let (normal, assembly_bytes) = AssembledNormal::from_problem(&self);
+        check_cancel(cancel)?;
         let peak_bytes = assembly_bytes.max(normal.bytes() + (self.dof * 8 * 4) as u64);
         // The stop rule of `solve`: `rtol` and `atol` apply when they are given.
         let b_norm = normal.rhs.iter().map(|v| v * v).sum::<f64>().sqrt();
@@ -125,14 +129,15 @@ impl SparseProblem {
         let warnings = std::mem::take(&mut self.warnings);
         drop(self);
 
-        let cg = conjugate_gradient_preconditioned(
+        let cg = pcg(
             |x, out| normal.apply(x, out),
             |r, out| jacobi(&normal.diag, r, out),
             &normal.rhs,
             start,
             settings.max_iter,
             limit,
-        );
+            cancel,
+        )?;
         let report = SolveReport {
             converged: cg.converged,
             iterations: cg.iterations,
@@ -180,7 +185,7 @@ mod tests {
         assert_eq!(assembled.diag, implicit.diag());
 
         let (reference, reference_report) = problem.clone().solve(&Settings::default()).unwrap();
-        let (solution, report) = problem.solve_assembled(&Settings::default()).unwrap();
+        let (solution, report) = problem.solve_assembled(&Settings::default(), None).unwrap();
         assert!(reference_report.converged && report.converged);
         for (actual, expected) in solution.iter().zip(reference) {
             assert!((actual - expected).abs() < 1e-12);

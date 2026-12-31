@@ -39,7 +39,7 @@
   - Needs: T002
   - Wave: 3
   - Done when: the grid cases of `cargo test --release --test cancel` pass.
-- [ ] T004 [US1] [M] Cancel in the mesh methods, with the unit test `pcg_stops_at_the_iteration_of_the_cancel` (plan D3).
+- [x] T004 [US1] [M] Cancel in the mesh methods, with the unit test `pcg_stops_at_the_iteration_of_the_cancel` (plan D3).
   - Files: `packages/loop_interpolation_core/src/cg.rs`, `packages/loop_interpolation_core/src/sparse.rs`, `packages/loop_interpolation_core/src/sparse/assembled.rs`, `packages/loop_interpolation_core/src/sparse_admm.rs`, `packages/loop_interpolation_core/src/mesh_method/method.rs`
   - Needs: T003
   - Wave: 4

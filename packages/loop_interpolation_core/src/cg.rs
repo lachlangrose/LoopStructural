@@ -9,6 +9,8 @@
 //! fresh vectors, so this is the difference between a solver that's
 //! actually fast and one that merely looks matrix-free on paper.
 
+use loop_common_core::interpolator::check_cancel;
+
 use crate::error::CoreError;
 use crate::memory::MemTracker;
 use crate::par::*;
@@ -16,6 +18,7 @@ use crate::scalar::Scalar;
 use crate::settings::Settings;
 use crate::vcycle::VCycle;
 use std::any::Any;
+use std::sync::atomic::AtomicBool;
 
 use crate::PAR_MIN_LEN;
 
@@ -134,13 +137,31 @@ where
 /// Jacobi/diagonal solve (see `FiniteDifferenceInterpolator::diagonal`).
 /// Passing `|r, out| out.copy_from_slice(r)` recovers plain CG.
 pub fn conjugate_gradient_preconditioned<F, P>(
+    apply: F,
+    precondition: P,
+    rhs: &[f64],
+    x0: Option<Vec<f64>>,
+    max_iter: usize,
+    tol: f64,
+) -> CgResult
+where
+    F: FnMut(&[f64], &mut [f64]),
+    P: FnMut(&[f64], &mut [f64]),
+{
+    pcg(apply, precondition, rhs, x0, max_iter, tol, None).expect("no flag, so no cancel")
+}
+
+/// As `conjugate_gradient_preconditioned`, but read the cancel flag before each iteration.
+/// The only error is `Cancelled`. It has no partial result.
+pub(crate) fn pcg<F, P>(
     mut apply: F,
     mut precondition: P,
     rhs: &[f64],
     x0: Option<Vec<f64>>,
     max_iter: usize,
     tol: f64,
-) -> CgResult
+    cancel: Option<&AtomicBool>,
+) -> Result<CgResult, CoreError>
 where
     F: FnMut(&[f64], &mut [f64]),
     P: FnMut(&[f64], &mut [f64]),
@@ -168,6 +189,7 @@ where
     let mut converged = dot(&r, &r).sqrt() / rhs_norm <= tol;
 
     while !converged && iterations < max_iter {
+        check_cancel(cancel)?;
         apply(&p, &mut ap); // ap = N p
         let p_ap = dot(&p, &ap);
         if p_ap.abs() < 1e-300 {
@@ -199,12 +221,12 @@ where
         rz_old = rz_new;
     }
 
-    CgResult {
+    Ok(CgResult {
         x,
         iterations,
         residual_norm: dot(&r, &r).sqrt(),
         converged,
-    }
+    })
 }
 
 /// State of a CG run that is done: why it stopped.
@@ -592,5 +614,26 @@ mod tests {
         for (a, b) in plain.x.iter().zip(preconditioned.x.iter()) {
             assert!((a - b).abs() < 1e-6);
         }
+    }
+
+    #[test]
+    fn pcg_stops_at_the_iteration_of_the_cancel() {
+        let flag = AtomicBool::new(false);
+        let mut calls = 0;
+        let apply = |x: &[f64], out: &mut [f64]| {
+            calls += 1;
+            // The first call makes the residual, so this is the second iteration.
+            if calls == 3 {
+                flag.store(true, std::sync::atomic::Ordering::Relaxed);
+            }
+            for (i, (o, xi)) in out.iter_mut().zip(x).enumerate() {
+                *o = xi * (i + 1) as f64;
+            }
+        };
+        let copy = |r: &[f64], out: &mut [f64]| out.copy_from_slice(r);
+        // The system has 8 different eigenvalues, so CG needs 8 iterations.
+        let result = pcg(apply, copy, &[1.0; 8], None, 100, 1e-12, Some(&flag));
+        assert_eq!(result.err(), Some(CoreError::Cancelled));
+        assert_eq!(calls, 3, "no iteration starts after the cancel");
     }
 }

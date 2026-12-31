@@ -240,22 +240,21 @@ pub(crate) fn pcg<F, P>(
     max_iter: usize,
     tol: f64,
     cancel: Option<&AtomicBool>,
-) -> Option<CgResult>
+) -> Result<CgResult, CoreError>
 ```
 
-It reads the flag at the top of each iteration and gives `None` on a cancel.
-A partial result can thus not be used by accident (FR-005). The public
+It reads the flag at the top of each iteration and gives `Cancelled` on a
+cancel. A partial result can thus not be used by accident (FR-005). The public
 function keeps its signature and calls `pcg` with no flag.
 
-Each of these gets the parameter `cancel: Option<&AtomicBool>` and turns `None`
-into `CoreError::Cancelled`:
+Each of these gets the parameter `cancel: Option<&AtomicBool>`:
 
 | Function | Change |
 |---|---|
 | `SparseProblem::solve` | public, no change; calls the new `pub(crate) solve_cancellable` |
 | `SparseProblem::solve_bounded` | public, no change; calls the new `pub(crate) solve_bounded_cancellable` |
 | `SparseProblem::solve_assembled` | `pub(crate)`, new parameter; also `check_cancel` after the normal matrix |
-| `SparseProblem::solve_admm` | `pub(crate)`, new parameter, for both CG calls |
+| `SparseProblem::solve_admm` | `pub(crate)`, new parameter, for both CG calls; also `check_cancel` at the start of each outer iteration, because an inner solve that starts at its tolerance reads no flag |
 
 `mesh_method/method.rs`: `solve_cancellable` holds the present body of
 `solve`. It calls `check_cancel` before `assemble`, after `assemble`, and after
@@ -326,10 +325,10 @@ No test asserts a time in ms. Write each test first, and see it fail.
 
 | Test | File | Checks |
 |---|---|---|
-| `pcg_stops_at_the_iteration_of_the_cancel` | `cg.rs` `mod tests` | `apply` sets the flag in its third call. The result is `None`, and `apply` ran 3 times. |
+| `pcg_stops_at_the_iteration_of_the_cancel` | `cg.rs` `mod tests` | `apply` sets the flag in its third call. The result is `Cancelled`, and `apply` ran 3 times. |
 | `a_flag_that_is_never_set_changes_no_bit` | `loop_interpolation_core/tests/cancel.rs` | Grid CG, grid multigrid, grid ADMM, PLI, PLI with bounds, P2, P2 with bounds: equal bits (SC-003). |
-| `a_cancel_stops_a_solve_that_would_not_end` | same | The same 7 cases with tolerance 0 and a very high iteration limit. A second thread sets the flag after 20 ms. The result is `Cancelled`. |
-| `a_cancelled_method_keeps_its_last_solution` | same | Solve, cancel a second solve, `values()` is the first solution. |
+| `a_cancel_stops_a_solve_and_keeps_the_last_solution` | same | The same 7 cases, larger. A second thread sets the flag at half the measured time of a full solve. The result is `Cancelled`, `values()` is the last solution, and the next solve gives the bits of the full solve. |
+| `a_flag_that_is_set_starts_no_solve` | same | The 7 cases give `Cancelled` and have no solution. |
 | `the_default_method_reads_the_flag_first` | `loop_common_core` | A method with no own `solve_cancellable`. |
 | `cancel_in_a_solve_keeps_the_edits_and_the_snapshot` | `loop_model_core/tests/engine_progress.rs` | The flag is set at the `Start` event. No `End` event comes for that solve. Edits, stale list, values as before. A second update gives the same bits as a model with no cancel (SC-004). |
 | `a_cancel_names_the_feature_not_the_job` | same | A cancel in a fault gives `before: "fault"`. |
@@ -362,7 +361,7 @@ tests the new path with no second thread.
 | FR-002 | D3 (`check_cancel` between the steps), D4 (before each job) |
 | FR-003 | D4 (`cancelled_as`) |
 | FR-004 | D4 (the update works on a copy), test in `engine_progress.rs` |
-| FR-005 | D1 (`Cancelled`), D3 (`pcg` gives `None`) |
+| FR-005 | D1 (`Cancelled`), D3 (`pcg` gives no partial result) |
 | FR-006 | D2, D3, test `a_flag_that_is_never_set_changes_no_bit` |
 | FR-007 | D1 (default method), D3 and D4 (public signatures stay) |
 | FR-008 | No code. Test in `cli.rs` |

@@ -1,9 +1,12 @@
 //! The mesh interpolator.
 
 use std::sync::Arc;
+use std::sync::atomic::AtomicBool;
 
 use loop_common_core::error::CoreError;
-use loop_common_core::interpolator::{Capabilities, Interpolator, SettingValue, setting};
+use loop_common_core::interpolator::{
+    Capabilities, Interpolator, SettingValue, check_cancel, setting,
+};
 use loop_common_core::mesh::{MeshOverrides, Order, TetraSupport};
 use loop_common_core::observation::{Observation, ObservationKind};
 use loop_common_core::report::{DroppedCount, SolveReport};
@@ -456,7 +459,14 @@ impl Interpolator for MeshMethod {
     /// The start is the vector of `set_start`, or the last solution. A solve that does not
     /// converge is not an error: the method keeps the last iterate and gives a warning.
     fn solve(&mut self) -> Result<SolveReport, CoreError> {
+        self.solve_cancellable(None)
+    }
+
+    /// Read the flag between the steps that prepare the solve, and before each iteration.
+    fn solve_cancellable(&mut self, cancel: Option<&AtomicBool>) -> Result<SolveReport, CoreError> {
+        check_cancel(cancel)?;
         let asm = self.assemble()?;
+        check_cancel(cancel)?;
         if asm.blocks.is_empty() && asm.bounds.is_empty() && self.cfg.regularisation <= 0.0 {
             return Err(CoreError::NoConstraints);
         }
@@ -475,11 +485,12 @@ impl Interpolator for MeshMethod {
         } else if !self.solution.is_empty() {
             problem.set_start(&self.solution)?;
         }
+        check_cancel(cancel)?;
         let bounded = problem.n_bounds() > 0;
         let (solution, mut report) = if self.mesh.order() == Order::P1 {
-            problem.solve_assembled(&self.cfg.solver)?
+            problem.solve_assembled(&self.cfg.solver, cancel)?
         } else {
-            problem.solve_bounded(&self.cfg.solver)?
+            problem.solve_bounded_cancellable(&self.cfg.solver, cancel)?
         };
         // `solve_bounded` makes its own warning.
         if !report.converged && !bounded {

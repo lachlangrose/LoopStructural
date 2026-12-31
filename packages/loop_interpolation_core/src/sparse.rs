@@ -6,13 +6,14 @@
 //! rows `lower <= q . x <= upper`.
 
 use crate::PAR_MIN_LEN;
-use crate::cg::{conjugate_gradient_preconditioned, stop_limit};
+use crate::cg::{pcg, stop_limit};
 use crate::error::CoreError;
 use crate::par::*;
 use crate::report::SolveReport;
 use crate::settings::Precision;
 use crate::settings::Settings;
 use std::cell::RefCell;
+use std::sync::atomic::AtomicBool;
 
 mod assembled;
 pub(crate) use assembled::AssembledNormal;
@@ -439,6 +440,15 @@ impl SparseProblem {
 
     /// Solve the problem. Return the solution and the report.
     pub fn solve(self, s: &Settings) -> Result<(Vec<f64>, SolveReport), CoreError> {
+        self.solve_cancellable(s, None)
+    }
+
+    /// As `solve`, but read the cancel flag before each iteration.
+    pub(crate) fn solve_cancellable(
+        self,
+        s: &Settings,
+        cancel: Option<&AtomicBool>,
+    ) -> Result<(Vec<f64>, SolveReport), CoreError> {
         if s.precision != Precision::F64 {
             return Err(CoreError::Unsupported {
                 setting: "precision".into(),
@@ -456,14 +466,15 @@ impl SparseProblem {
         let limit = stop_limit(s, b.iter().map(|v| v * v).sum::<f64>().sqrt())?;
         let apply = |x: &[f64], out: &mut [f64]| operator.apply(x, out);
         let precondition = |r: &[f64], out: &mut [f64]| jacobi(diag, r, out);
-        let cg = conjugate_gradient_preconditioned(
+        let cg = pcg(
             apply,
             precondition,
             b,
             self.start.clone(),
             s.max_iter,
             limit,
-        );
+            cancel,
+        )?;
         let peak_bytes =
             (self.row_ptr.len() * 8 + nnz * 24 + n_rows * 24 + (dof + 1) * 8 + dof * 8 * 7) as u64;
         drop(operator);

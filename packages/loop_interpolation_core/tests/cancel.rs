@@ -43,13 +43,13 @@ const SMALL: [Case; 7] = [
 
 /// Cases with a solve that is long enough to cancel in its middle.
 const LONG: [Case; 7] = [
-    Case::Grid(40),
-    Case::GridMultigrid(48),
-    Case::GridBounds(28),
+    Case::Grid(28),
+    Case::GridMultigrid(32),
+    Case::GridBounds(20),
     Case::Pli(20),
-    Case::PliBounds(12),
-    Case::P2(9),
-    Case::P2Bounds(7),
+    Case::PliBounds(20),
+    Case::P2(7),
+    Case::P2Bounds(6),
 ];
 
 /// A method of the case, with its data.
@@ -188,6 +188,7 @@ fn a_cancel_stops_a_solve_and_keeps_the_last_solution() {
         let full = m.solve().expect("full solve");
         let time = start.elapsed();
         let solution = bits(m.values());
+        println!("{case:?}: {} iterations in {time:?}", full.iterations);
 
         // The cancel comes at half the time of the solve, so no fixed wait is necessary. One
         // attempt can be late on a busy computer. A solver that ignores the flag fails them all.
