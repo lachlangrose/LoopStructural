@@ -11,7 +11,7 @@ pub enum ModelError {
     Recipe { path: String, reason: String },
     /// The recipe version is not supported.
     RecipeVersion { found: u32, supported: u32 },
-    /// The update stopped on request before the named feature. The pending edits stay.
+    /// The update stopped on request before the named feature was built. The pending edits stay.
     Cancelled { before: String },
     /// A feature that Python defines has no callback.
     NoCallback { feature: String },
@@ -67,7 +67,7 @@ impl fmt::Display for ModelError {
             }
             ModelError::Cancelled { before } => write!(
                 f,
-                "the update was cancelled before feature {before}; the pending edits are kept"
+                "the update was cancelled before feature {before} was built; the pending edits are kept"
             ),
             ModelError::NoCallback { feature } => {
                 write!(f, "feature {feature} needs a callback, and there is none")

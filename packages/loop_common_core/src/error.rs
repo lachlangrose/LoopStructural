@@ -44,6 +44,8 @@ pub enum CoreError {
     Unsupported { setting: String },
     /// A solve is already running (used by the wasm layer).
     SolveRunning,
+    /// The caller asked the solve to stop. There is no result.
+    Cancelled,
     /// The method does not support this kind of constraint.
     UnsupportedConstraint {
         /// Name of the constraint kind.
@@ -102,6 +104,7 @@ impl fmt::Display for CoreError {
             }
             CoreError::Unsupported { setting } => write!(f, "unsupported setting: {setting}"),
             CoreError::SolveRunning => write!(f, "a solve is already running"),
+            CoreError::Cancelled => write!(f, "the solve was cancelled"),
             CoreError::UnsupportedConstraint { kind, method } => write!(
                 f,
                 "method {method} does not support the constraint kind {kind}"

@@ -256,7 +256,7 @@ user interface.
    another Python thread runs, **then** it is not stopped by the Python lock.
 2. **Given** an update that runs, **when** the user asks for progress or a
    cancel from another thread, **then** the call does not wait for the
-   update. A cancel stops the update before the next feature, and the object
+   update. A cancel stops the update soon, also in a solve, and the object
    keeps the pending edits and the last good snapshot (FR-011).
 
 ### User story 7: Relation to `GeologicalModel` (priority: P2)
@@ -350,8 +350,8 @@ a hard boundary.
   update, save, load, evaluation, surface and block model call. It MUST take
   the lock again only to call Python (a progress function).
 - **FR-011** (story 6): The engine MUST report each feature that starts and
-  ends an update. A cancel request MUST stop the update before the next
-  feature. After a cancel, the engine MUST keep the pending edits and the last
+  ends an update. A cancel request MUST stop the update soon, also in the
+  middle of a solve (cascade from spec 037). After a cancel, the engine MUST keep the pending edits and the last
   good snapshot, and the user can update again. The report and the cancel MUST
   be available to the Python object and to the command line (a cancel is an
   interrupt signal).
@@ -432,7 +432,7 @@ a hard boundary.
   and the full `pytest` suite has 0 new failures, with and without the package
   installed.
 - **SC-011**: A cancel request during a model of at least 5 features stops the
-  update before the next feature. After the cancel, the pending edits are kept,
+  update, and no other solve starts (cascade from spec 037). After the cancel, the pending edits are kept,
   the values are those of the last good snapshot, and a new update builds the
   model.
 - **SC-012**: A Python function given as a feature, a profile or a region gives
@@ -474,7 +474,7 @@ a hard boundary.
 - A graphical interface, and a change of the QGIS plugin.
 - New model features. The Python object gives what the engine gives (specs
   021 to 027).
-- A cancel inside one solve.
+- A cancel inside one solve. Spec 037 adds it.
 - A conda package.
 
 ## Dependencies

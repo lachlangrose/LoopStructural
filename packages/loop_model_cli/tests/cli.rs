@@ -461,6 +461,10 @@ fn interrupt_signal_gives_exit_130() {
         .status()
         .unwrap();
     assert!(status.success());
+    // The solve that started does not run to its end.
+    let mut rest = String::new();
+    std::io::Read::read_to_string(&mut reader, &mut rest).unwrap();
+    assert!(!rest.contains("end "), "the solve ended: {rest}");
     let status = child.0.wait().unwrap();
     assert_eq!(status.code(), Some(130));
     assert!(!out.exists());

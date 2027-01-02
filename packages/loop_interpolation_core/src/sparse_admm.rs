@@ -3,8 +3,12 @@
 //! ADMM (Boyd et al., 2011) on `lower <= Q x <= upper`. The inner loop is
 //! Jacobi CG on `(N + rho Q^T Q) x = rhs + rho Q^T (z - u)`.
 
+use std::sync::atomic::AtomicBool;
+
+use loop_common_core::interpolator::check_cancel;
+
 use crate::admm::{STALL_OUTER, VIOLATION_LIMIT};
-use crate::cg::{check_stop_settings, conjugate_gradient_preconditioned, ignored_stop_warning};
+use crate::cg::{check_stop_settings, ignored_stop_warning, pcg};
 use crate::error::{BoundKind, CoreError, ViolatedConstraint};
 use crate::report::SolveReport;
 use crate::settings::{Precision, Settings};
@@ -86,16 +90,26 @@ impl SparseProblem {
     /// residual does not fall by 1 percent in 20 outer iterations, and a bound
     /// is violated by more than 1e-4 of the range of the solution.
     pub fn solve_bounded(self, s: &Settings) -> Result<(Vec<f64>, SolveReport), CoreError> {
+        self.solve_bounded_cancellable(s, None)
+    }
+
+    /// As `solve_bounded`, but read the cancel flag before each iteration.
+    pub(crate) fn solve_bounded_cancellable(
+        self,
+        s: &Settings,
+        cancel: Option<&AtomicBool>,
+    ) -> Result<(Vec<f64>, SolveReport), CoreError> {
         if self.n_bounds() == 0 {
-            return self.solve(s);
+            return self.solve_cancellable(s, cancel);
         }
-        self.solve_admm(s, false)
+        self.solve_admm(s, false, cancel)
     }
 
     pub(crate) fn solve_admm(
         self,
         s: &Settings,
         assemble: bool,
+        cancel: Option<&AtomicBool>,
     ) -> Result<(Vec<f64>, SolveReport), CoreError> {
         if s.precision != Precision::F64 {
             return Err(CoreError::Unsupported {
@@ -127,14 +141,15 @@ impl SparseProblem {
         let rho = scaled_rho(s.rho, data.diag(), q.diag());
 
         // Pre-solve without the bounds.
-        let mut cg = conjugate_gradient_preconditioned(
+        let mut cg = pcg(
             |x: &[f64], out: &mut [f64]| data.apply(x, out),
             |r: &[f64], out: &mut [f64]| jacobi(data.diag(), r, out),
             data.rhs(),
             self.start().map(<[f64]>::to_vec),
             s.max_iter,
             s.tol,
-        );
+            cancel,
+        )?;
         let mut iterations = cg.iterations;
 
         let diag: Vec<f64> = data
@@ -162,6 +177,8 @@ impl SparseProblem {
         let mut stalled = false;
 
         while !converged && !stalled && outer < s.max_iter {
+            // The inner solve reads no flag when its start is already good enough.
+            check_cancel(cancel)?;
             for ((w, z), u) in work.iter_mut().zip(&z).zip(&u) {
                 *w = z - u;
             }
@@ -169,7 +186,7 @@ impl SparseProblem {
             for (r, d) in rhs.iter_mut().zip(data.rhs()) {
                 *r = d + rho * *r;
             }
-            cg = conjugate_gradient_preconditioned(
+            cg = pcg(
                 |x: &[f64], out: &mut [f64]| {
                     data.apply(x, out);
                     if let Some(normal) = &bound_normal {
@@ -186,7 +203,8 @@ impl SparseProblem {
                 Some(cg.x),
                 s.inner_max_iter,
                 s.inner_tol,
-            );
+                cancel,
+            )?;
             iterations += cg.iterations;
             outer += 1;
 

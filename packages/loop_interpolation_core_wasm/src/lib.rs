@@ -186,6 +186,7 @@ fn error_json(e: &CoreError) -> String {
             json_str(&mut o, method);
         }
         CoreError::SolveRunning => json_str(&mut o, "SolveRunning"),
+        CoreError::Cancelled => json_str(&mut o, "Cancelled"),
     }
     o.push('}');
     o

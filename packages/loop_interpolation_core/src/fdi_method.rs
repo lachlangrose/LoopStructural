@@ -1,5 +1,7 @@
 //! Finite-difference interpolation method (FDI) behind the common `Interpolator` trait.
 
+use std::sync::atomic::AtomicBool;
+
 use loop_common_core::error::CoreError;
 use loop_common_core::factory::{MethodFactory, SupportSpec};
 use loop_common_core::grid::StructuredGrid3D;
@@ -471,6 +473,10 @@ impl Interpolator for FdiMethod {
     }
 
     fn solve(&mut self) -> Result<SolveReport, CoreError> {
+        self.solve_cancellable(None)
+    }
+
+    fn solve_cancellable(&mut self, cancel: Option<&AtomicBool>) -> Result<SolveReport, CoreError> {
         let g = &self.grid;
         let mut p = Problem::new(g.origin, g.nsteps, g.step_vector)?;
         if let Some(r) = self.ridge_factor {
@@ -540,7 +546,7 @@ impl Interpolator for FdiMethod {
             (None, false) => p.set_start(&self.values)?,
             (None, true) => {}
         }
-        let (field, mut report) = p.solve(self.settings.clone())?;
+        let (field, mut report) = p.solve_cancellable(self.settings.clone(), cancel)?;
         report.dropped.extend(dropped);
         self.values = field.values_f64();
         self.field = Some(field);

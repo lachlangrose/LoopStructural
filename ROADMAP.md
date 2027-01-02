@@ -460,6 +460,14 @@ Decision date: 2026-12-23 (spec 035).
 - A fault slip that is given only as gradient vectors of coordinate 1 is not used in the new model. The build gives a warning. Give `fault_slip_vector` or normal vectors.
 - The build report (`UpdateReport::frames`, `frames` in the JSON report) shows these cases: nodes that do not connect to the start surface, closed streamlines, nodes with no direction, and data that do not agree.
 
+### Cancel in the middle of a solve (spec 037)
+Decision date: 2026-12-31 (spec 037).
+
+- The cancel flag of `UpdateControl` reaches the solvers through `Interpolator::solve_cancellable`. Each solver reads it before each iteration. A cancelled solve gives `CoreError::Cancelled` and no partial result.
+- A method from outside the library that does not have `solve_cancellable` still works. Its solve then runs to its end.
+- A step that prepares a solve (the mesh, the rows, the matrix, the multigrid levels) runs to its end.
+- A progress function that raises at the start of the last solve now stops the update. Before spec 037, the update was complete and had a warning.
+
 ## Stage sequence
 
 - [x] **Stage 0 — Planning infra.** This file, release/versioning/compat

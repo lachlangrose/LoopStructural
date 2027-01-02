@@ -32,7 +32,7 @@ use crate::instructions::{
 use crate::load::{empty_model, model_from_fields, recipe_digest, saved_fold};
 use crate::mesh::field::{FieldEval, SupportField};
 use crate::mesh::search::Search;
-use crate::model::build::{FaultShell, Job, Target};
+use crate::model::build::{FaultShell, Job, NativeBuildError, Target};
 use crate::model::fold::FoldReport;
 use crate::model::{Feature as ModelFeature, ModelSnapshot};
 use crate::observations::{BoundaryReport, GroupReport, group_rows, interface_boundaries};
@@ -42,6 +42,7 @@ use crate::region_frame::region_frame;
 use crate::relations::EventKind;
 use crate::timer::Timer;
 use loop_common_core::bbox::BoundingBox;
+use loop_common_core::error::CoreError;
 use loop_common_core::factory::MethodFactory;
 use loop_common_core::mesh::{NO_NEIGHBOUR, Order, TetraSupport};
 use loop_common_core::report::SolveReport;
