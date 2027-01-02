@@ -7,7 +7,7 @@ pub mod common;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::Mutex;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 
 use loop_interpolation_core::StandardFactory;
 use loop_model_core::api::{LoadOptions, Model};
@@ -209,17 +209,34 @@ fn cancel_before_the_second_solve_keeps_the_edits_and_the_snapshot() {
 }
 
 #[test]
-fn a_cancel_flag_set_before_the_update_is_cleared() {
+fn the_report_of_a_native_build_has_the_memory_of_the_solver() {
+    let report = engine().update().expect("update");
+    assert!(!report.reports.is_empty());
+    assert!(report.reports.iter().all(|r| r.peak_bytes > 0));
+}
+
+#[test]
+fn a_cancel_flag_set_before_the_update_stops_it() {
     let mut engine = engine();
+    let stale = engine.stale();
     let flag = AtomicBool::new(true);
-    let report = engine
-        .update_with(UpdateControl {
-            progress: None,
-            cancel: Some(&flag),
-        })
-        .expect("the update runs");
+    let events = AtomicUsize::new(0);
+    let progress = |_: &ProgressEvent| {
+        events.fetch_add(1, Ordering::SeqCst);
+    };
+    let control = UpdateControl {
+        progress: Some(&progress),
+        cancel: Some(&flag),
+    };
+    let result = engine.update_with(control);
+    assert!(matches!(result, Err(ModelError::Cancelled { .. })));
+    assert_eq!(events.load(Ordering::SeqCst), 0, "no solve starts");
+    assert_eq!(engine.stale(), stale);
+    // The caller owns the flag: the update does not change it.
+    assert!(flag.load(Ordering::SeqCst));
+    flag.store(false, Ordering::SeqCst);
+    let report = engine.update_with(control).expect("the update runs");
     assert!(!report.built.is_empty());
-    assert!(!flag.load(Ordering::SeqCst));
 }
 
 #[test]

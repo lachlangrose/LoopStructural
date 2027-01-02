@@ -154,7 +154,7 @@ fn zero_regularisation_weights_drop_stencil_contribution() {
     // away from the single constrained node's 8-corner footprint, n_x is
     // exactly the ridge term (i.e. no stray curvature contribution leaks
     // in when all six weights are zero).
-    let grid = interp.grid;
+    let grid = *interp.grid();
     let touched: std::collections::HashSet<usize> = grid
         .trilinear_coeffs([4.0, 4.0, 4.0])
         .unwrap()

@@ -130,7 +130,7 @@ pub struct Problem {
 impl fmt::Debug for Problem {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("Problem")
-            .field("grid", &self.interp().grid)
+            .field("grid", self.interp().grid())
             .field("warnings", &self.warnings)
             .finish_non_exhaustive()
     }
@@ -167,7 +167,7 @@ impl Problem {
 
     /// Count the points that are outside the grid.
     fn count_outside(&self, points: &[f64]) -> usize {
-        let grid = &self.interp().grid;
+        let grid = self.interp().grid();
         (0..points.len() / 3)
             .filter(|&i| grid.trilinear_coeffs(row3(points, i)).is_none())
             .count()
@@ -293,7 +293,7 @@ impl Problem {
         self.interp_mut().reserve_value(n);
         for i in 0..n {
             let p = row3(points, i);
-            if self.interp().grid.trilinear_coeffs(p).is_none() {
+            if self.interp().grid().trilinear_coeffs(p).is_none() {
                 outside += 1;
                 continue;
             }
@@ -520,7 +520,7 @@ impl Problem {
         }
         // A row is dropped when point a or point b is outside the grid.
         let outside = {
-            let grid = &self.interp().grid;
+            let grid = self.interp().grid();
             (0..n)
                 .filter(|&i| {
                     grid.trilinear_coeffs(row3(points_a, i)).is_none()
@@ -561,7 +561,7 @@ impl Problem {
             uses_directional: self.uses_directional,
             has_start: self.start.is_some(),
             class_stencil: !self.uses_directional
-                && i.grid
+                && i.grid()
                     .nsteps
                     .iter()
                     .all(|&n| n >= crate::class_stencil::MIN_AXIS_NODES),

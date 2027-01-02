@@ -5,6 +5,7 @@ use std::sync::Arc;
 
 use crate::data::{DataTarget, RawColumn, RawTable};
 use crate::error::ModelError;
+pub use crate::model::DomainSide;
 use crate::recipe::{
     Colour, CutEntry, DataSource, FaultEntry, Feature, FoldBlock, FoldSettings,
     FoldedFoliationSettings, FoliationEntry, InterpolatorType, Keep, ModelSection, Recipe,
@@ -35,15 +36,6 @@ pub struct History {
     pub positions: BTreeMap<String, usize>,
     /// The domain path of each domain fault event, by the name of its domain fault.
     pub domains: BTreeMap<String, Vec<DomainSide>>,
-}
-
-/// One step of a domain path: a domain fault and the side of its list.
-#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
-pub struct DomainSide {
-    /// The name of the domain fault.
-    pub fault: String,
-    /// True for the positive list.
-    pub positive: bool,
 }
 
 /// A derived group of units.

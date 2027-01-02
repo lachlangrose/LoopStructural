@@ -25,7 +25,7 @@ points here.
 | OP1 | Name and place of the command line. | New crate `packages/loop_model_cli`, package `loop-model-cli`, with a library (`loop_model_cli`) and one binary `loop-model`. The library holds all the logic (`run`), so the Python package can call it in the process (OP7). `loop-model` is free in the repository (`git grep`). | S3 |
 | OP2 | How does a Python user make the object from a file, a text or a mapping (FR-002)? A string can be a path or a text. | Three class methods, and no constructor: `Model.from_file(path, *, solved_fields=True, threads=1)`, `Model.from_text(text, *, format="yaml", base=None, threads=1)`, `Model.from_dict(recipe, *, base=None, threads=1)`. `Model()` gives a `TypeError` that names the three methods. | S4 |
 | OP3 | The Python form of the 12 edit kinds (FR-005). | One method `edit(kind, **args) -> dict`. `kind` is the snake_case name of the `Edit` variant. The recipe-shaped arguments (a feature entry, a relationship, a history event, a profile, the geometry updates, the bounding box) are mappings in the recipe version 3 form; the engine parses them from JSON (D4). Data rows are a mapping of column names to arrays, or a pandas table (D6). | S2, S4 |
-| OP4 | What is "a feature that starts and ends an update" (FR-011)? A kept feature has no solve. | One `Start` and one `End` event for each solve call of the update (each call of `Model::solve` in `build_native`, and the one job-source solve). A cancel check runs before each `Start`. The update clears the cancel flag when it starts. | S1 |
+| OP4 | What is "a feature that starts and ends an update" (FR-011)? A kept feature has no solve. | One `Start` and one `End` event for each solve call of the update (each call of `Model::solve` in `build_native`, and the one job-source solve). A cancel check runs before each `Start`. The update only reads the cancel flag; the caller resets it. | S1 |
 | OP5 | A panic in the engine (FR-009). PyO3 makes a `PanicException`, which is a `BaseException`, not an `Exception`. | Each engine call runs in `std::panic::catch_unwind`. A panic gives `EnginePanicError` (a subclass of `EngineError`) with the panic text. The object is then broken: each later call gives `EnginePanicError` "the engine panicked in an earlier call; load the model again". | S4 |
 | OP6 | SC-003 needs a test for each error kind. `NoCallback`, `Callback` (no external feature in this spec), `Core` and `Build` cannot occur through the object in a usual model. | A private module function `_engine_error_for_test(kind: str)` makes a `ModelError` of that kind and raises it through the same conversion as the object. A private `_panic_for_test()` panics inside the same wrapper (SC-003, "0 panics stop the process"). The kinds that a real model can give (recipe, recipe version, unknown feature, data, edit, in use, pending edits, cancelled, blocked/instructions, no convergence where a case exists) also get a test through the object. | S5 |
 | OP7 | FR-016: "the Python package MUST also install it as a command". A maturin wheel holds one extension module, not a second binary. | `[project.scripts] loop-model = "loop_model_core:_cli_main"`. `_cli_main()` reads `sys.argv`, releases the Python lock and calls `loop_model_cli::run` in the process. An interrupt sets the Python signal flag. The progress hook of `run` calls `Python::attach(|py| py.check_signals())` at each feature start and sets the cancel flag on an error, so the command stops before the next feature with exit code 130 (FR-011). The standalone binary uses the `ctrlc` crate for the same flag. | S6 |
@@ -194,8 +194,8 @@ pub struct UpdateControl<'a> {
   ModelError>`. It passes `control` down as an argument: `build(&mut self, control,
   counter)`, `build_native(..., control, counter)` and `solve(..., name: &str, control,
   counter)` get the extra arguments. `update()` becomes `self.update_with(UpdateControl::default())`.
-- At the start, `update_with` stores `false` in the cancel flag (`Ordering::SeqCst`) and
-  keeps `let frames = self.region_frames.clone();`.
+- `update_with` does not write the cancel flag: the caller resets it, so a cancel just before
+  the update is not lost. At the start it keeps `let frames = self.region_frames.clone();`.
 - `solve` (and the job-source solve at `:1458`, with the name of the first job; T006 and the
   wave 4 review set this: one name, also when there are many jobs) does, in this order: if the flag is `true`, return
   `Err(ModelError::Cancelled { before: name })`; increase a counter (a `Cell<usize>` local
@@ -221,7 +221,7 @@ Tests (`packages/loop_model_core/tests/engine_progress.rs`, new):
   before the update; values at fixed points are those of the snapshot before; a data edit
   made before the update is still in `recipe()`; a second `update()` succeeds and gives
   the same values as an update with no cancel).
-- `a_cancel_flag_set_before_the_update_is_cleared` (the update clears it, so it runs).
+- `a_cancel_flag_set_before_the_update_stops_it` (no solve starts; the flag stays set).
 - `update_and_update_with_default_give_the_same_report`.
 
 ### D2. Converter module and error text (FR-002, FR-013; S2; OP8, OP11)

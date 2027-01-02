@@ -233,6 +233,11 @@ jobs:
         run: cargo fmt --manifest-path "$MANIFEST" --all --check
       - name: Clippy, no features
         run: cargo clippy --manifest-path "$MANIFEST" --workspace --all-targets -- -D warnings
+      # The default features include `recipe`. Check the model crate without them too.
+      - name: Clippy, model crate with no default features
+        run: |
+          cargo clippy --manifest-path "$MANIFEST" -p loop-model-core --lib --no-default-features -- -D warnings
+          cargo clippy --manifest-path "$MANIFEST" -p loop-model-core --lib --no-default-features --features parallel -- -D warnings
       - name: Clippy, parallel
         run: cargo clippy --manifest-path "$MANIFEST" --workspace --all-targets --features parallel -- -D warnings
       - name: Clippy, wasm bindings

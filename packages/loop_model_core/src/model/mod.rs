@@ -9,7 +9,6 @@ pub mod restore_data;
 
 use crate::fault::{FaultChain, Region};
 use crate::frame_direction::FrameDirection;
-use crate::history::resolve::DomainSide;
 use crate::mesh::field::SupportField;
 use loop_common_core::bbox::BoundingBox;
 use std::collections::HashMap;
@@ -60,6 +59,15 @@ pub struct Group {
     pub boundaries: Vec<f64>,
     /// The domain path of the group: empty for a group outside all domains.
     pub path: Vec<DomainSide>,
+}
+
+/// One step of a domain path: a domain fault and the side of its list.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
+pub struct DomainSide {
+    /// The name of the domain fault.
+    pub fault: String,
+    /// True for the positive list.
+    pub positive: bool,
 }
 
 /// Below this count of points the batch functions do not use the thread pool.

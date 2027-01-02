@@ -124,6 +124,18 @@ fn update_calls_the_job_source_once_for_each_stale_feature() {
 }
 
 #[test]
+fn the_update_report_has_the_values_of_the_solve_report() {
+    let mut engine = make_engine(&recipe_text(&FEATURES), 1);
+    engine.set_job_source(FlatJobs::new(&NAMES, 0.0));
+    let report = engine.update().expect("update");
+    assert_eq!(report.reports.len(), NAMES.len());
+    for solve in &report.reports {
+        assert_eq!(solve.max_violation, common::TEST_MAX_VIOLATION);
+        assert_eq!(solve.peak_bytes, common::TEST_PEAK_BYTES);
+    }
+}
+
+#[test]
 fn mark_changed_makes_the_feature_and_its_descendants_stale_only() {
     let mut engine = make_engine(&recipe_text(&FEATURES), 1);
     let jobs = FlatJobs::new(&NAMES, 0.0);
