@@ -123,34 +123,7 @@ struct KeptGroup {
 /// `json` is true for JSON text and false for YAML text. `folder` is the folder
 /// that holds the data files of the source, if known.
 pub fn convert(v2_text: &str, json: bool, folder: Option<&Path>) -> Result<Converted, String> {
-    // A YAML reader reads JSON text too, but a JSON reader gives better messages.
-    let root: serde_yaml_ng::Value = if json {
-        serde_json::from_str(v2_text).map_err(|e| e.to_string())?
-    } else {
-        serde_yaml_ng::from_str(v2_text).map_err(|e| e.to_string())?
-    };
-    if root.get("schema").and_then(serde_yaml_ng::Value::as_str) != Some(SCHEMA_NAME) {
-        return Err(format!("the schema name must be {SCHEMA_NAME}"));
-    }
-    match root.get("version").and_then(serde_yaml_ng::Value::as_u64) {
-        Some(2) => {}
-        Some(found) => return Err(format!("the version must be 2, not {found}")),
-        None => return Err("the version must be an integer".into()),
-    }
-    let mut model_value = root.get("model").ok_or("the key model is missing")?.clone();
-    // The key `group_mapping` can be absent in a version 2 recipe. The names are `Group_<i>`.
-    if let Some(column) = model_value
-        .get_mut("stratigraphic_column")
-        .and_then(serde_yaml_ng::Value::as_mapping_mut)
-    {
-        let key = serde_yaml_ng::Value::from("group_mapping");
-        if !column.contains_key(&key) {
-            column.insert(key, serde_yaml_ng::Value::Mapping(Default::default()));
-        }
-    }
-    let model: ModelSection =
-        serde_yaml_ng::from_value(model_value).map_err(|e| format!("model: {e}"))?;
-
+    let model = read_model(v2_text, json)?;
     let mut notes = Vec::new();
     let mut features = model.features.clone().unwrap_or_default();
     let entries = model.unconformities.clone().unwrap_or_default();
@@ -180,21 +153,120 @@ pub fn convert(v2_text: &str, json: bool, folder: Option<&Path>) -> Result<Conve
         })
         .collect();
 
-    // Rule R2: the declared features. A group that stays a group of a foliation has no
-    // declared feature, unless it has domain crops. Its group block holds the settings.
-    // A group function that has domain crops stays a declared feature with its settings
-    // and only its domain crops. The group block names it.
+    declare_features(&mut features, &kept, &entries, &domains, &mut notes)?;
+    for group in &kept {
+        let source = model
+            .features
+            .iter()
+            .flatten()
+            .find(|f| matches!(f, Feature::Foliation(_)) && feature_name(f) == group.feature);
+        if let Some(Feature::Foliation(e)) = source
+            && e.data_source.is_some()
+        {
+            return Err(format!(
+                "the group function {} has a data_source key: the converter does not move it",
+                group.feature
+            ));
+        }
+    }
+
+    let places = fault_places(&kept, &group_faults, &fault_cuts, &mut notes);
+    check_fault_cuts(&kept, &places, &fault_cuts)?;
+    let history = history_events(
+        &model,
+        &kept,
+        basement,
+        &domains,
+        &places,
+        &fault_cuts,
+        &mut notes,
+    );
+
+    // Rule R8: the model table.
+    let mut tables = Vec::new();
+    let mut data_source = model.data_source;
+    if let Some(source) = &data_source {
+        let names = final_unit_names(&history, &kept);
+        let (name, rows) = convert_table(source, folder, &kept, &names, &mut notes)?;
+        data_source = Some(DataSource::Reference(ReferenceDataSource {
+            path: name.clone(),
+        }));
+        tables.push((name, rows));
+    }
+
+    feature_tables(&mut features, folder, &mut tables, &mut notes)?;
+
+    let recipe = HistoryRecipe {
+        schema: SCHEMA_NAME.to_string(),
+        version: 3,
+        model: HistorySection {
+            bounding_box: model.bounding_box,
+            data_source,
+            position_tolerance: model.position_tolerance,
+            frame_model: None,
+            history,
+            features: (!features.is_empty()).then_some(features),
+        },
+    };
+    Ok(Converted {
+        recipe,
+        tables,
+        notes,
+    })
+}
+
+/// Read the model section of a version 2 recipe.
+fn read_model(v2_text: &str, json: bool) -> Result<ModelSection, String> {
+    // A YAML reader reads JSON text too, but a JSON reader gives better messages.
+    let root: serde_yaml_ng::Value = if json {
+        serde_json::from_str(v2_text).map_err(|e| e.to_string())?
+    } else {
+        serde_yaml_ng::from_str(v2_text).map_err(|e| e.to_string())?
+    };
+    if root.get("schema").and_then(serde_yaml_ng::Value::as_str) != Some(SCHEMA_NAME) {
+        return Err(format!("the schema name must be {SCHEMA_NAME}"));
+    }
+    match root.get("version").and_then(serde_yaml_ng::Value::as_u64) {
+        Some(2) => {}
+        Some(found) => return Err(format!("the version must be 2, not {found}")),
+        None => return Err("the version must be an integer".into()),
+    }
+    let mut model_value = root.get("model").ok_or("the key model is missing")?.clone();
+    // The key `group_mapping` can be absent in a version 2 recipe. The names are `Group_<i>`.
+    if let Some(column) = model_value
+        .get_mut("stratigraphic_column")
+        .and_then(serde_yaml_ng::Value::as_mapping_mut)
+    {
+        let key = serde_yaml_ng::Value::from("group_mapping");
+        if !column.contains_key(&key) {
+            column.insert(key, serde_yaml_ng::Value::Mapping(Default::default()));
+        }
+    }
+    serde_yaml_ng::from_value(model_value).map_err(|e| format!("model: {e}"))
+}
+
+/// Rule R2: the declared features. A group that stays a group of a foliation has no
+/// declared feature, unless it has domain crops. Its group block holds the settings.
+/// A group function that has domain crops stays a declared feature with its settings
+/// and only its domain crops. The group block names it.
+fn declare_features(
+    features: &mut Vec<Feature>,
+    kept: &[KeptGroup],
+    entries: &[UnconformityEntry],
+    domains: &BTreeSet<String>,
+    notes: &mut Vec<String>,
+) -> Result<(), String> {
     let kept_names: BTreeSet<&str> = kept.iter().map(|g| g.feature.as_str()).collect();
     features.retain(|f| {
         !(matches!(f, Feature::Foliation(_))
             && kept_names.contains(feature_name(f))
-            && domain_crops_of(f, &domains).is_empty())
+            && domain_crops_of(f, domains).is_empty())
     });
-    for feature in &mut features {
+    for feature in features.iter_mut() {
         let name = feature_name(feature).to_string();
         if kept_names.contains(name.as_str()) {
             // The history gives the faults and the cuts of a group function.
-            let crops = domain_crops_of(feature, &domains);
+            let crops = domain_crops_of(feature, domains);
             if !crops.is_empty() {
                 notes.push(format!(
                     "the group function {name} keeps its domain crops: {}",
@@ -252,22 +324,41 @@ pub fn convert(v2_text: &str, json: bool, folder: Option<&Path>) -> Result<Conve
             }
         }
     }
-    for group in &kept {
-        let source = model
-            .features
+    Ok(())
+}
+
+/// The version 2 cuts of each fault, without its domain crops.
+type FaultCuts = [(String, Vec<CutEntry>)];
+
+/// The places of the faults in the history (rules R6 and R7).
+struct FaultPlaces<'a> {
+    /// The faults directly after each kept group, in the order of the history. The group is
+    /// the youngest one that lists the fault.
+    at_group: Vec<Vec<&'a str>>,
+    /// The faults after the last group.
+    at_end: Vec<&'a str>,
+    /// The explicit `acts_on` list of each fault. `None`: the derived set is correct.
+    acts_on: Vec<(&'a str, Option<Vec<String>>)>,
+}
+
+impl FaultPlaces<'_> {
+    /// The faults before the erode below the group `g`. An erode truncates them.
+    fn before_erode(&self, g: usize) -> Vec<&str> {
+        self.at_group[..g.min(self.at_group.len())]
             .iter()
             .flatten()
-            .find(|f| matches!(f, Feature::Foliation(_)) && feature_name(f) == group.feature);
-        if let Some(Feature::Foliation(e)) = source
-            && e.data_source.is_some()
-        {
-            return Err(format!(
-                "the group function {} has a data_source key: the converter does not move it",
-                group.feature
-            ));
-        }
+            .copied()
+            .collect()
     }
+}
 
+/// Find the place and the explicit list of each fault.
+fn fault_places<'a>(
+    kept: &[KeptGroup],
+    group_faults: &'a [Vec<String>],
+    fault_cuts: &'a FaultCuts,
+    notes: &mut Vec<String>,
+) -> FaultPlaces<'a> {
     // Rule R6: the place of each fault. `place[i]` is the index of the youngest kept group
     // that lists the fault, or `None` for a fault after the last group.
     let fault_names: Vec<&str> = fault_cuts.iter().map(|(n, _)| n.as_str()).collect();
@@ -304,7 +395,7 @@ pub fn convert(v2_text: &str, json: bool, folder: Option<&Path>) -> Result<Conve
             let derived: Vec<usize> = (0..=g).collect();
             acts_on.push((
                 name,
-                acts_on_list(name, &derived, &kept, &group_faults, &mut notes),
+                acts_on_list(name, &derived, kept, group_faults, notes),
             ));
         }
     }
@@ -312,25 +403,30 @@ pub fn convert(v2_text: &str, json: bool, folder: Option<&Path>) -> Result<Conve
         let derived: Vec<usize> = (0..kept.len()).collect();
         acts_on.push((
             name,
-            acts_on_list(name, &derived, &kept, &group_faults, &mut notes),
+            acts_on_list(name, &derived, kept, group_faults, notes),
         ));
     }
-    // The faults that each erode truncates in version 2. A cut must name the group function
-    // above an erode and the fault must be before that erode.
-    let before_erode = |g: usize| -> Vec<&str> {
-        at_group[..g.min(at_group.len())]
-            .iter()
-            .flatten()
-            .copied()
-            .collect()
-    };
-    for (fault, cuts) in &fault_cuts {
+    FaultPlaces {
+        at_group,
+        at_end,
+        acts_on,
+    }
+}
+
+/// Check that each cut of a fault comes from an erode of the history. A cut must name the group
+/// function above an erode, and the fault must be before that erode.
+fn check_fault_cuts(
+    kept: &[KeptGroup],
+    places: &FaultPlaces<'_>,
+    fault_cuts: &FaultCuts,
+) -> Result<(), String> {
+    for (fault, cuts) in fault_cuts {
         for cut in cuts {
             let erode = kept
                 .iter()
                 .position(|g| g.feature == cut.feature && g.contact == Some(ContactType::Erode));
             let valid = cut.keep == Keep::Below
-                && erode.is_some_and(|g| before_erode(g).contains(&fault.as_str()));
+                && erode.is_some_and(|g| places.before_erode(g).contains(&fault.as_str()));
             if !valid {
                 return Err(format!(
                     "the cut of the fault {fault} by {} cannot come from an erode of the history",
@@ -339,8 +435,21 @@ pub fn convert(v2_text: &str, json: bool, folder: Option<&Path>) -> Result<Conve
             }
         }
     }
+    Ok(())
+}
+
+/// Make the events of the version 3 history, the oldest first.
+fn history_events(
+    model: &ModelSection,
+    kept: &[KeptGroup],
+    basement: Option<UnitEntry>,
+    domains: &BTreeSet<String>,
+    places: &FaultPlaces<'_>,
+    fault_cuts: &FaultCuts,
+    notes: &mut Vec<String>,
+) -> Vec<HistoryEvent> {
     let truncates_of = |g: usize, notes: &mut Vec<String>| -> Option<Vec<String>> {
-        let derived = before_erode(g);
+        let derived = places.before_erode(g);
         let wanted: Vec<&str> = derived
             .iter()
             .copied()
@@ -372,7 +481,8 @@ pub fn convert(v2_text: &str, json: bool, folder: Option<&Path>) -> Result<Conve
         }));
     }
     let fault_event = |name: &str| {
-        let list = acts_on
+        let list = places
+            .acts_on
             .iter()
             .find(|(n, _)| *n == name)
             .and_then(|(_, l)| l.clone());
@@ -384,7 +494,7 @@ pub fn convert(v2_text: &str, json: bool, folder: Option<&Path>) -> Result<Conve
     for (g, group) in kept.iter().enumerate() {
         if let Some(kind) = group.contact {
             let truncates = match kind {
-                ContactType::Erode => truncates_of(g, &mut notes),
+                ContactType::Erode => truncates_of(g, notes),
                 ContactType::Onlap => None,
             };
             history.push(HistoryEvent::Unconformity(UnconformityEvent {
@@ -393,7 +503,7 @@ pub fn convert(v2_text: &str, json: bool, folder: Option<&Path>) -> Result<Conve
                 truncates,
             }));
         }
-        let (block_feature, block_settings) = block_keys(&model, &group.feature, &domains);
+        let (block_feature, block_settings) = block_keys(model, &group.feature, domains);
         for (i, unit) in group.units.iter().enumerate() {
             history.push(HistoryEvent::Unit(UnitEvent {
                 name: unit.name.clone(),
@@ -418,25 +528,21 @@ pub fn convert(v2_text: &str, json: bool, folder: Option<&Path>) -> Result<Conve
                 truncates: None,
             }));
         }
-        history.extend(at_group[g].iter().map(|name| fault_event(name)));
+        history.extend(places.at_group[g].iter().map(|name| fault_event(name)));
     }
-    history.extend(at_end.iter().map(|name| fault_event(name)));
-    rename_duplicates(&mut history, &mut notes);
+    history.extend(places.at_end.iter().map(|name| fault_event(name)));
+    rename_duplicates(&mut history, notes);
+    history
+}
 
-    // Rule R8: the model table.
-    let mut tables = Vec::new();
-    let mut data_source = model.data_source;
-    if let Some(source) = &data_source {
-        let names = final_unit_names(&history, &kept);
-        let (name, rows) = convert_table(source, folder, &kept, &names, &mut notes)?;
-        data_source = Some(DataSource::Reference(ReferenceDataSource {
-            path: name.clone(),
-        }));
-        tables.push((name, rows));
-    }
-
-    // The tables of the features.
-    for feature in &mut features {
+/// Convert the tables of the features and add them to `tables`.
+fn feature_tables(
+    features: &mut [Feature],
+    folder: Option<&Path>,
+    tables: &mut Vec<(String, Vec<Vec<String>>)>,
+    notes: &mut Vec<String>,
+) -> Result<(), String> {
+    for feature in features {
         let name = feature_name(feature).to_string();
         let Some(slot) = feature_source_mut(feature) else {
             continue;
@@ -454,30 +560,13 @@ pub fn convert(v2_text: &str, json: bool, folder: Option<&Path>) -> Result<Conve
                 "the table {file} of the feature {name} has the name of another table: the converter does not support it"
             ));
         }
-        let rows = vector_rows(rows, &file, &mut notes)?;
+        let rows = vector_rows(rows, &file, notes)?;
         *slot = Some(DataSource::Reference(ReferenceDataSource {
             path: file.clone(),
         }));
         tables.push((file, rows));
     }
-
-    let recipe = HistoryRecipe {
-        schema: SCHEMA_NAME.to_string(),
-        version: 3,
-        model: HistorySection {
-            bounding_box: model.bounding_box,
-            data_source,
-            position_tolerance: model.position_tolerance,
-            frame_model: None,
-            history,
-            features: (!features.is_empty()).then_some(features),
-        },
-    };
-    Ok(Converted {
-        recipe,
-        tables,
-        notes,
-    })
+    Ok(())
 }
 
 /// The `faults` list of a foliation or folded foliation.

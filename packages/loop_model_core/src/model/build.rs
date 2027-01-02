@@ -742,52 +742,602 @@ fn dependencies(jobs: &[Job], j: usize) -> BTreeSet<usize> {
         .collect()
 }
 
-/// Put one solved member in `frames`. When the 3 members exist, install the fault in
-/// `work.chain` with its shell.
-fn install_member(
-    work: &mut ModelSnapshot,
-    frames: &mut HashMap<usize, [Option<SupportField>; 3]>,
-    faults: &[FaultShell],
-    directions: &HashMap<usize, FrameDirection>,
-    fault: usize,
-    coordinate: usize,
-    field: SupportField,
-) -> Result<(), NativeBuildError> {
-    let invalid = |reason: &str| NativeBuildError::Invalid {
-        job: String::new(),
-        reason: reason.into(),
-    };
-    let slot = frames.entry(fault).or_default();
-    slot[coordinate] = Some(field);
-    if !slot.iter().all(Option::is_some) {
-        return Ok(());
+/// The direction and the field that one job gives, with its report.
+type Built = (BuildReport, Option<FrameDirection>, SupportField);
+
+/// The members of the faults that are in progress, by fault index.
+type Members = HashMap<usize, [Option<SupportField>; 3]>;
+
+/// Return the tangent observations of the orthogonal entries of `job`. Count the points with
+/// no row in `excluded`.
+///
+/// The sample points are not nodes, so the rows are tangent observations with the unit local
+/// gradient of the reference. A reference to a member of the own fault reads the built member
+/// from `members`.
+fn orthogonal_observations(
+    work: &ModelSnapshot,
+    members: &Members,
+    shells: &[FaultShell],
+    cache: &mut GradientCache,
+    job: &Job,
+    excluded: &mut Vec<(String, usize)>,
+) -> Vec<Observation> {
+    let mut out = Vec::new();
+    for o in &job.orthogonal {
+        let own = match (&job.target, o.reference) {
+            (
+                Target::FaultMember { fault: f, .. },
+                Reference::FaultMember { fault, coordinate },
+            ) if *f == fault => {
+                let shell = shells.iter().find(|s| s.index == fault);
+                members
+                    .get(&fault)
+                    .and_then(|m| m.get(coordinate))
+                    .and_then(Option::as_ref)
+                    .zip(shell)
+                    .map(|(m, s)| (m as &(dyn FieldEval + Sync), s.cutters.as_slice()))
+            }
+            _ => None,
+        };
+        let r = orthogonal_rows_cached(work, &job.frame, o, own, cache);
+        if r.excluded > 0 {
+            excluded.push(("orthogonal".to_string(), r.excluded));
+        }
+        if r.rows.is_empty() {
+            continue;
+        }
+        let column = |a: usize, n: usize| -> Vec<f64> {
+            let rows = r.rows.chunks(7);
+            rows.flat_map(|row| &row[a..a + n]).copied().collect()
+        };
+        out.push(Observation::Tangent {
+            points: column(0, 3),
+            vectors: column(3, 3),
+            weights: column(6, 1),
+            element_weighted: true,
+        });
     }
-    let [a, b, c] = frames.remove(&fault).unwrap_or_default();
-    let s = faults
-        .iter()
-        .find(|s| s.index == fault)
-        .ok_or_else(|| invalid("no fault shell"))?;
-    let (Some(a), Some(b), Some(c)) = (a, b, c) else {
-        return Err(invalid("a frame member is missing"));
-    };
-    let new = Arc::new(Fault {
-        frame: [a, b, c],
-        cutters: s.cutters.clone(),
-        regions: s.regions.clone(),
-        profile: s.profile.clone(),
-        displacement: s.displacement,
-        steps: s.steps,
-        direction: directions.get(&fault).copied(),
-    });
-    // A fault with a higher index may be done first: fill the gap with this fault; the
-    // later fault replaces it.
-    while work.chain.faults.len() <= fault {
-        work.chain.faults.push(new.clone());
-    }
-    work.chain.faults[fault] = new;
-    Ok(())
+    out
 }
 
+/// Return the observations of the data rows of a grid job.
+fn grid_observations(inp: &Inputs, data: &Data) -> Result<Vec<Observation>, String> {
+    let rows = |t: &Table, r: &[usize], s: usize, n: usize| gather(t, r, s, n);
+    let mut out = Vec::new();
+    let v = &inp.value;
+    if !v.rows.is_empty() {
+        out.push(Observation::Value {
+            points: rows(&data.value, &v.rows, 0, 3)?,
+            values: rows(&data.value, &v.rows, 3, 1)?,
+            weights: v.weights.clone(),
+        });
+    }
+    for k in 0..3 {
+        let (t, r) = [
+            (&data.gradient, &inp.gradient),
+            (&data.normal, &inp.normal),
+            (&data.tangent, &inp.tangent),
+        ][k];
+        if r.rows.is_empty() {
+            continue;
+        }
+        let (points, vectors) = (rows(t, &r.rows, 0, 3)?, rows(t, &r.rows, 3, 3)?);
+        let weights = r.weights.clone();
+        out.push(match k {
+            0 => Observation::Gradient {
+                points,
+                vectors,
+                weights,
+            },
+            1 => Observation::Normal {
+                points,
+                vectors,
+                weights,
+            },
+            _ => Observation::Tangent {
+                points,
+                vectors,
+                weights,
+                element_weighted: false,
+            },
+        });
+    }
+    if let Some((r, w)) = inp.interface.as_ref().filter(|(r, _)| !r.is_empty()) {
+        out.push(Observation::Interface {
+            points: rows(&data.interface, r, 0, 3)?,
+            ids: rows(&data.interface, r, 3, 1)?,
+            weight: *w,
+        });
+    }
+    let b = &inp.value_bound;
+    if !b.rows.is_empty() {
+        out.push(Observation::ValueBound {
+            points: rows(&data.inequality, &b.rows, 0, 3)?,
+            lower: rows(&data.inequality, &b.rows, 3, 1)?,
+            upper: rows(&data.inequality, &b.rows, 4, 1)?,
+            weights: b.weights.clone(),
+        });
+    }
+    let p = &inp.pair_bound;
+    if !p.a.is_empty() {
+        out.push(Observation::PairBound {
+            points_a: rows(&data.inequality_pairs, &p.a, 0, 3)?,
+            points_b: rows(&data.inequality_pairs, &p.b, 0, 3)?,
+            lower: p.lower.clone(),
+            upper: p.upper.clone(),
+            weights: p.weights.clone(),
+        });
+    }
+    Ok(out)
+}
+
+/// The jobs of one `build_features` call in progress.
+struct Batch<'a> {
+    /// The snapshot before the call.
+    old: &'a ModelSnapshot,
+    /// The new snapshot. It has the fields of the jobs that are done.
+    work: ModelSnapshot,
+    shells: &'a [FaultShell],
+    frames: Members,
+    /// The directions of the faults that are in progress, from their coordinate 1 jobs.
+    directions: HashMap<usize, FrameDirection>,
+    /// The restored points of the orthogonal entries.
+    cache: GradientCache,
+    threads: usize,
+    factory: &'a dyn MethodFactory,
+}
+
+impl<'a> Batch<'a> {
+    /// Return the field of the target of `job` in the snapshot before the call.
+    fn previous(&self, job: &Job) -> Option<&'a SupportField> {
+        match job.target {
+            Target::Feature(i) => {
+                let feature = self.old.features.get(i)?.as_ref()?;
+                Some(&feature.field)
+            }
+            Target::FaultMember { fault, coordinate } => {
+                Some(&self.old.chain.faults.get(fault)?.frame[coordinate])
+            }
+        }
+    }
+
+    /// Keep the direction of a distance job with its solved member.
+    fn keep_direction(&mut self, job: &Job, direction: Option<FrameDirection>) {
+        // A new coordinate 0 makes the old direction of its fold frame out of date.
+        if let Target::Feature(i) = job.target {
+            self.work.frame_directions.remove(&i);
+        }
+        let Some((d, direction)) = job.distance.as_ref().zip(direction) else {
+            return;
+        };
+        match (&job.target, d.reference) {
+            (Target::FaultMember { fault, .. }, _) if d.coordinate == 1 => {
+                self.directions.insert(*fault, direction);
+            }
+            (Target::Feature(_), Reference::Feature(i)) if d.coordinate == 1 => {
+                self.work.frame_directions.insert(i, direction);
+            }
+            _ => {}
+        }
+    }
+
+    /// Put the solved field of `job` in the new snapshot.
+    fn install(&mut self, job: &Job, field: SupportField) -> Result<(), NativeBuildError> {
+        let i = match job.target {
+            Target::Feature(i) => i,
+            Target::FaultMember { fault, coordinate } => {
+                return self.install_member(job, fault, coordinate, field);
+            }
+        };
+        let shell = job
+            .feature
+            .as_ref()
+            .ok_or_else(|| NativeBuildError::Invalid {
+                job: job.name.clone(),
+                reason: "no feature".into(),
+            })?;
+        let mut regions = shell.regions.clone();
+        for r in &mut regions {
+            // A region of the feature itself reads the new field.
+            if let Region::Unconformity { field: own, .. } = r
+                && let (SupportField::Grid(empty), SupportField::Grid(_)) = (own.as_ref(), &field)
+                && empty.data.is_empty()
+            {
+                *own = Arc::new(field.clone());
+            }
+        }
+        self.work.features[i] = Some(Arc::new(Feature {
+            name: job.name.clone(),
+            field,
+            order: shell.order.clone(),
+            regions,
+        }));
+        Ok(())
+    }
+
+    /// Put one solved member in `frames`. When the 3 members exist, install the fault in the
+    /// chain with its shell.
+    fn install_member(
+        &mut self,
+        job: &Job,
+        fault: usize,
+        coordinate: usize,
+        field: SupportField,
+    ) -> Result<(), NativeBuildError> {
+        let slot = self.frames.entry(fault).or_default();
+        slot[coordinate] = Some(field);
+        if !slot.iter().all(Option::is_some) {
+            return Ok(());
+        }
+        let invalid = |reason: &str| NativeBuildError::Invalid {
+            job: job.name.clone(),
+            reason: reason.into(),
+        };
+        let s = self.shells.iter().find(|s| s.index == fault);
+        let s = s.ok_or_else(|| invalid("no fault shell"))?;
+        let Some([Some(a), Some(b), Some(c)]) = self.frames.remove(&fault) else {
+            return Err(invalid("a frame member is missing"));
+        };
+        let new = Arc::new(Fault {
+            frame: [a, b, c],
+            cutters: s.cutters.clone(),
+            regions: s.regions.clone(),
+            profile: s.profile.clone(),
+            displacement: s.displacement,
+            steps: s.steps,
+            direction: self.directions.get(&fault).copied(),
+        });
+        // A fault with a higher index may be done first: fill the gap with this fault; the
+        // later fault replaces it.
+        let chain = &mut self.work.chain.faults;
+        while chain.len() <= fault {
+            chain.push(new.clone());
+        }
+        chain[fault] = new;
+        Ok(())
+    }
+
+    /// Solve one job on a structured grid with the method "fdi".
+    fn build_grid(&mut self, job: &Job) -> Result<Built, NativeBuildError> {
+        let solve_err = |reason: String| NativeBuildError::Solve {
+            job: job.name.clone(),
+            reason,
+        };
+        let invalid = |reason: String| NativeBuildError::Invalid {
+            job: job.name.clone(),
+            reason,
+        };
+        let start = Timer::start();
+        let mut data = restore_data(
+            &self.work.chain,
+            &job.frame,
+            &job.order,
+            &job.vector_order,
+            &job.data,
+            self.threads,
+        );
+        let g = &job.grid;
+        let mut method = self
+            .factory
+            .create(
+                GRID_METHOD,
+                &SupportSpec::Grid {
+                    grid: *g,
+                    frame: job.frame,
+                },
+            )
+            .map_err(|e| solve_err(e.to_string()))?;
+        let inp = &job.inputs;
+        apply_settings(method.as_mut(), inp).map_err(|e| solve_err(e.to_string()))?;
+        for (d, w) in &inp.directional {
+            let directions = Arc::new(NodeDirections {
+                local: d.clone(),
+                frame: job.frame,
+            });
+            method
+                .add_support_constraint(SupportConstraint::DirectionalRegularisation {
+                    directions,
+                    weight: *w,
+                })
+                .map_err(|e| solve_err(e.to_string()))?;
+        }
+        let mut distance = match &job.distance {
+            Some(d) => {
+                let used = &inp.value.rows;
+                let (rows, check) =
+                    prepare_distance(&self.work, &self.frames, job, d, &mut data, used)
+                        .map_err(invalid)?;
+                Some((rows, check, d.start_weight))
+            }
+            None => None,
+        };
+        let add = |m: &mut dyn Interpolator, o: Observation| {
+            m.add_observation(o).map_err(|e| solve_err(e.to_string()))
+        };
+        let mut warnings = Vec::new();
+        let mut excluded = Vec::new();
+        for o in grid_observations(&job.inputs, &data).map_err(invalid)? {
+            add(method.as_mut(), o)?;
+        }
+        // Rows that read other fields of the work copy.
+        for o in orthogonal_observations(
+            &self.work,
+            &self.frames,
+            self.shells,
+            &mut self.cache,
+            job,
+            &mut excluded,
+        ) {
+            add(method.as_mut(), o)?;
+        }
+        if let Some((r, _, weight)) = &distance {
+            add(method.as_mut(), start_observation(&r.start, *weight))?;
+            method
+                .add_support_constraint(r.constraint.clone())
+                .map_err(|e| solve_err(e.to_string()))?;
+        }
+        for e in &job.equality {
+            match splay_constraint(&self.work, e) {
+                Some(c) => method
+                    .add_support_constraint(c)
+                    .map_err(|e| solve_err(e.to_string()))?,
+                None => warnings.push(no_splay_region(job, e)),
+            }
+        }
+        // The previous field of the target, from the snapshot before this call.
+        let previous: Option<&GridField> = self
+            .previous(job)
+            .and_then(|f| match f {
+                SupportField::Grid(g) => Some(g),
+                SupportField::Tetra(_) => None,
+            })
+            .filter(|f| same_grid(f, g, &job.frame));
+        let finite = previous.filter(|f| f.data.as_f64().iter().all(|v| v.is_finite()));
+        let warm = job.warm_start && finite.is_some();
+        if let (true, Some(f)) = (warm, finite) {
+            method
+                .set_start(&f.data.as_f64())
+                .map_err(|e| solve_err(e.to_string()))?;
+        }
+        let rep = method.solve().map_err(|e| solve_err(e.to_string()))?;
+        // The splay nodes with a reference value that is not finite.
+        let fixed: usize = rep
+            .dropped
+            .iter()
+            .filter(|d| d.constraint == "fixed_values")
+            .map(|d| d.count)
+            .sum();
+        if fixed != 0 {
+            excluded.push(("equality".to_string(), fixed));
+        }
+        if distance.is_some() {
+            let dropped = rep.dropped.iter();
+            let n: usize = dropped
+                .filter(|d| d.constraint == "gradient_norm")
+                .map(|d| d.count)
+                .sum();
+            if n != 0 {
+                excluded.push(("distance".to_string(), n));
+            }
+        }
+        // The contact points outside the grid.
+        let ties = rep.dropped.iter().filter(|d| d.constraint == "interface");
+        excluded.extend(ties.map(|d| (d.constraint.clone(), d.count)));
+        let mut values = method.values().to_vec();
+        if !rep.converged {
+            warnings.push(format!(
+                "The native solver did not converge: {} iterations, residual {}.",
+                rep.iterations, rep.residual
+            ));
+            if let Some(f) = previous.filter(|f| f.data.as_f64().iter().any(|v| v.is_finite())) {
+                values = f.data.to_f64();
+            }
+        }
+        let mut direction = None;
+        let mut frame_check = None;
+        if let Some((r, check, _)) = distance.take() {
+            let field = SupportField::Grid(GridField {
+                grid: *g,
+                frame: job.frame,
+                data: values.clone().into(),
+            });
+            zero_at_start(&field, &job.frame, r.start_point, &r.start, &mut values)
+                .map_err(invalid)?;
+            direction = Some(r.direction);
+            frame_check = Some(check);
+        }
+        let field = SupportField::Grid(GridField {
+            grid: *g,
+            frame: job.frame,
+            data: values.clone().into(),
+        });
+        let report = BuildReport {
+            target: job.target.clone(),
+            name: job.name.clone(),
+            converged: rep.converged,
+            iterations: rep.iterations,
+            residual: rep.residual,
+            max_violation: rep.max_violation,
+            peak_bytes: rep.peak_bytes,
+            warm_start: warm,
+            seconds: start.seconds(),
+            warnings,
+            excluded,
+            data,
+            values,
+            frame_check,
+        };
+        Ok((report, direction, field))
+    }
+
+    /// Solve one job on a mesh with the method "pli" or "p2".
+    fn build_mesh(&mut self, job: &Job, mesh: &MeshJob) -> Result<Built, NativeBuildError> {
+        let invalid = |reason: &str| NativeBuildError::Invalid {
+            job: job.name.clone(),
+            reason: reason.into(),
+        };
+        let start = Timer::start();
+        let mut data = if job.data_restored {
+            job.data.clone()
+        } else {
+            restore_data(
+                &self.work.chain,
+                &job.frame,
+                &job.order,
+                &job.vector_order,
+                &job.data,
+                self.threads,
+            )
+        };
+        let mut distance = match &job.distance {
+            Some(d) => {
+                // The rows that `mesh_observations` keeps.
+                let used = |r: &[f64]| {
+                    let w = mesh.weights.cpw * r[4];
+                    w != 0.0 && w.is_finite()
+                };
+                let cols = data.value.cols;
+                let rows: Vec<usize> = if cols < 5 {
+                    Vec::new()
+                } else {
+                    let table = data.value.values.chunks_exact(cols).enumerate();
+                    table.filter(|(_, r)| used(r)).map(|(i, _)| i).collect()
+                };
+                let (rows, check) =
+                    prepare_distance(&self.work, &self.frames, job, d, &mut data, &rows)
+                        .map_err(|e| invalid(&e))?;
+                Some((rows, check, d.start_weight))
+            }
+            None => None,
+        };
+        let (mut constraints, mut warnings) = match &mesh.fold {
+            Some(f) => fold_constraints(
+                &self.work,
+                &job.frame,
+                mesh.support.order(),
+                f,
+                &data.normal,
+                self.threads,
+            ),
+            None => Default::default(),
+        };
+        // The previous field of the target, from the snapshot before this call.
+        let n = mesh.support.nodes().len();
+        let previous: Option<&TetraField> = self
+            .previous(job)
+            .and_then(|f| match f {
+                SupportField::Tetra(t) => Some(t),
+                SupportField::Grid(_) => None,
+            })
+            .filter(|_| matches!(job.target, Target::Feature(_)))
+            .filter(|t| {
+                t.search.digest(&t.support) == mesh.extra.search.digest(&mesh.support)
+                    && t.values.len() == n
+            });
+        let finite = previous.filter(|t| t.values.iter().all(|v| v.is_finite()));
+        let warm = job.warm_start && finite.is_some();
+        let x0 = finite.filter(|_| warm).map(|t| t.values.as_slice());
+        let mut excluded = Vec::new();
+        let mut extra = orthogonal_observations(
+            &self.work,
+            &self.frames,
+            self.shells,
+            &mut self.cache,
+            job,
+            &mut excluded,
+        );
+        if let Some((rows, _, weight)) = &distance {
+            extra.push(start_observation(&rows.start, *weight));
+            constraints.push(rows.constraint.clone());
+        }
+        for e in &job.equality {
+            match splay_constraint(&self.work, e) {
+                Some(c) => constraints.push(c),
+                None => warnings.push(no_splay_region(job, e)),
+            }
+        }
+        let (mut values, rep) = solve_mesh(self.factory, job, mesh, &data, constraints, extra, x0)
+            .map_err(|e| NativeBuildError::Solve {
+                job: job.name.clone(),
+                reason: e.to_string(),
+            })?;
+        // The support constraints of a mesh job are the fold constraints.
+        let mut fixed = 0;
+        for d in &rep.dropped {
+            let family = match d.constraint.as_str() {
+                "fixed_values" => {
+                    fixed += d.count;
+                    continue;
+                }
+                "gradient_orthogonal" => "fold orientation and axis",
+                "gradient_norm" if distance.is_some() => {
+                    excluded.push(("distance".to_string(), d.count));
+                    continue;
+                }
+                "gradient_norm" => "fold normalisation",
+                "directional_regularisation" => "fold regularisation",
+                _ => continue,
+            };
+            warnings.push(format!("Dropped {} non-finite rows from {family}", d.count));
+        }
+        if fixed != 0 {
+            excluded.push(("equality".to_string(), fixed));
+        }
+        // The message below replaces the message of the method for no convergence.
+        let kept = rep.warnings.into_iter();
+        warnings.extend(kept.filter(|w| !w.starts_with("cg did not converge")));
+        if !rep.converged {
+            warnings.push(format!(
+                "The native solver did not converge: {} iterations, residual {}.",
+                rep.iterations, rep.residual
+            ));
+            if let Some(t) = previous.filter(|t| t.values.iter().any(|v| v.is_finite())) {
+                values = t.values.clone();
+            }
+        }
+        let mut direction = None;
+        let mut frame_check = None;
+        if let Some((rows, check, _)) = distance.take() {
+            let field = SupportField::Tetra(TetraField::new(
+                mesh.support.clone(),
+                mesh.extra.search.clone(),
+                values.clone(),
+            ));
+            zero_at_start(
+                &field,
+                &job.frame,
+                rows.start_point,
+                &rows.start,
+                &mut values,
+            )
+            .map_err(|e| invalid(&e))?;
+            direction = Some(rows.direction);
+            frame_check = Some(check);
+        }
+        let field = SupportField::Tetra(TetraField::new(
+            mesh.support.clone(),
+            mesh.extra.search.clone(),
+            values.clone(),
+        ));
+        let report = BuildReport {
+            target: job.target.clone(),
+            name: job.name.clone(),
+            converged: rep.converged,
+            iterations: rep.iterations,
+            residual: rep.residual,
+            max_violation: rep.max_violation,
+            peak_bytes: rep.peak_bytes,
+            warm_start: warm,
+            seconds: start.seconds(),
+            warnings,
+            excluded,
+            data,
+            values,
+            frame_check,
+        };
+        Ok((report, direction, field))
+    }
+}
 impl ModelSnapshot {
     /// Check the jobs and the fault shells against this model (D6 step 1).
     fn check_jobs(&self, jobs: &[Job], faults: &[FaultShell]) -> Result<(), NativeBuildError> {
@@ -919,235 +1469,6 @@ impl ModelSnapshot {
         Ok(())
     }
 
-    /// Build one mesh job on the work copy with the method "pli" or "p2" of `factory`.
-    ///
-    /// `frames` holds the members of the faults in progress, and `cutters` the cutters of the
-    /// own fault. `cache` holds the restored points of the orthogonal entries. Also return
-    /// the direction of a distance job.
-    #[allow(clippy::too_many_arguments)]
-    fn build_mesh_job(
-        &self,
-        work: &mut ModelSnapshot,
-        job: &Job,
-        mesh: &MeshJob,
-        threads: usize,
-        factory: &dyn MethodFactory,
-        frames: &HashMap<usize, [Option<SupportField>; 3]>,
-        cutters: Option<&[usize]>,
-        cache: &mut GradientCache,
-    ) -> Result<(BuildReport, Option<FrameDirection>), NativeBuildError> {
-        let invalid = |reason: &str| NativeBuildError::Invalid {
-            job: job.name.clone(),
-            reason: reason.into(),
-        };
-        let start = Timer::start();
-        // A feature job needs its shell. A fault member is installed by the caller.
-        let feature = match job.target {
-            Target::Feature(i) => Some((
-                i,
-                job.feature.as_ref().ok_or_else(|| invalid("no feature"))?,
-            )),
-            Target::FaultMember { .. } => None,
-        };
-        let mut data = if job.data_restored {
-            job.data.clone()
-        } else {
-            restore_data(
-                &work.chain,
-                &job.frame,
-                &job.order,
-                &job.vector_order,
-                &job.data,
-                threads,
-            )
-        };
-        let own = match job.target {
-            Target::FaultMember { fault, .. } => frames.get(&fault).zip(cutters),
-            Target::Feature(_) => None,
-        };
-        let mut distance = match &job.distance {
-            Some(d) => {
-                // The rows that `mesh_observations` keeps.
-                let used = |r: &[f64]| {
-                    let w = mesh.weights.cpw * r[4];
-                    w != 0.0 && w.is_finite()
-                };
-                let cols = data.value.cols;
-                let rows: Vec<usize> = if cols < 5 {
-                    Vec::new()
-                } else {
-                    let table = data.value.values.chunks_exact(cols).enumerate();
-                    table.filter(|(_, r)| used(r)).map(|(i, _)| i).collect()
-                };
-                let (rows, check) = prepare_distance(work, frames, job, d, &mut data, &rows)
-                    .map_err(|e| invalid(&e))?;
-                Some((rows, check, d.start_weight))
-            }
-            None => None,
-        };
-        let (constraints, mut warnings) = match &mesh.fold {
-            Some(f) => fold_constraints(
-                work,
-                &job.frame,
-                mesh.support.order(),
-                f,
-                &data.normal,
-                threads,
-            ),
-            None => Default::default(),
-        };
-        // The previous field of the target, from the snapshot before this call.
-        let n = mesh.support.nodes().len();
-        let previous: Option<&TetraField> = feature
-            .and_then(|(i, _)| self.features.get(i))
-            .and_then(|f| f.as_ref())
-            .and_then(|f| match &f.field {
-                SupportField::Tetra(t) => Some(t),
-                SupportField::Grid(_) => None,
-            })
-            .filter(|t| {
-                t.search.digest(&t.support) == mesh.extra.search.digest(&mesh.support)
-                    && t.values.len() == n
-            });
-        let finite = previous.filter(|t| t.values.iter().all(|v| v.is_finite()));
-        let warm = job.warm_start && finite.is_some();
-        let x0 = finite.filter(|_| warm).map(|t| t.values.as_slice());
-        // The orthogonal entries give one tangent observation each. A reference to a member
-        // of the own fault reads the member from `own`.
-        let mut excluded = Vec::new();
-        let mut extra = Vec::new();
-        for o in &job.orthogonal {
-            let own_member = match (job.target.clone(), o.reference, own) {
-                (
-                    Target::FaultMember { fault: f, .. },
-                    Reference::FaultMember { fault, coordinate },
-                    Some((frames, cutters)),
-                ) if f == fault => frames
-                    .get(coordinate)
-                    .and_then(|m| m.as_ref())
-                    .map(|m| (m as &(dyn FieldEval + Sync), cutters)),
-                _ => None,
-            };
-            let r = orthogonal_rows_cached(work, &job.frame, o, own_member, cache);
-            if r.excluded > 0 {
-                excluded.push(("orthogonal".to_string(), r.excluded));
-            }
-            if r.rows.is_empty() {
-                continue;
-            }
-            let column = |a: usize, n: usize| -> Vec<f64> {
-                r.rows
-                    .chunks(7)
-                    .flat_map(|row| row[a..a + n].to_vec())
-                    .collect()
-            };
-            extra.push(Observation::Tangent {
-                points: column(0, 3),
-                vectors: column(3, 3),
-                weights: column(6, 1),
-                element_weighted: true,
-            });
-        }
-        let mut constraints = constraints;
-        if let Some((rows, _, weight)) = &distance {
-            extra.push(start_observation(&rows.start, *weight));
-            constraints.push(rows.constraint.clone());
-        }
-        for e in &job.equality {
-            match splay_constraint(work, e) {
-                Some(c) => constraints.push(c),
-                None => warnings.push(no_splay_region(job, e)),
-            }
-        }
-        let (mut values, rep) = solve_mesh(factory, job, mesh, &data, constraints, extra, x0)
-            .map_err(|e| NativeBuildError::Solve {
-                job: job.name.clone(),
-                reason: e.to_string(),
-            })?;
-        // The support constraints of a mesh job are the fold constraints.
-        let mut fixed = 0;
-        for d in &rep.dropped {
-            let family = match d.constraint.as_str() {
-                "fixed_values" => {
-                    fixed += d.count;
-                    continue;
-                }
-                "gradient_orthogonal" => "fold orientation and axis",
-                "gradient_norm" if distance.is_some() => {
-                    excluded.push(("distance".to_string(), d.count));
-                    continue;
-                }
-                "gradient_norm" => "fold normalisation",
-                "directional_regularisation" => "fold regularisation",
-                _ => continue,
-            };
-            warnings.push(format!("Dropped {} non-finite rows from {family}", d.count));
-        }
-        if fixed != 0 {
-            excluded.push(("equality".to_string(), fixed));
-        }
-        // The message below replaces the message of the method for no convergence.
-        let kept = rep.warnings.into_iter();
-        warnings.extend(kept.filter(|w| !w.starts_with("cg did not converge")));
-        if !rep.converged {
-            warnings.push(format!(
-                "The native solver did not converge: {} iterations, residual {}.",
-                rep.iterations, rep.residual
-            ));
-            if let Some(t) = previous.filter(|t| t.values.iter().any(|v| v.is_finite())) {
-                values = t.values.clone();
-            }
-        }
-        let mut direction = None;
-        let mut frame_check = None;
-        if let Some((rows, check, _)) = distance.take() {
-            let field = SupportField::Tetra(TetraField::new(
-                mesh.support.clone(),
-                mesh.extra.search.clone(),
-                values.clone(),
-            ));
-            zero_at_start(
-                &field,
-                &job.frame,
-                rows.start_point,
-                &rows.start,
-                &mut values,
-            )
-            .map_err(|e| invalid(&e))?;
-            direction = Some(rows.direction);
-            frame_check = Some(check);
-        }
-        if let Some((i, shell)) = feature {
-            work.features[i] = Some(Arc::new(Feature {
-                name: job.name.clone(),
-                field: SupportField::Tetra(TetraField::new(
-                    mesh.support.clone(),
-                    mesh.extra.search.clone(),
-                    values.clone(),
-                )),
-                order: shell.order.clone(),
-                regions: shell.regions.clone(),
-            }));
-        }
-        let report = BuildReport {
-            target: job.target.clone(),
-            name: job.name.clone(),
-            converged: rep.converged,
-            iterations: rep.iterations,
-            residual: rep.residual,
-            max_violation: rep.max_violation,
-            peak_bytes: rep.peak_bytes,
-            warm_start: warm,
-            seconds: start.seconds(),
-            warnings,
-            excluded,
-            data,
-            values,
-            frame_check,
-        };
-        Ok((report, direction))
-    }
-
     /// The job indices in dependency order (D6 step 2).
     fn job_order(jobs: &[Job]) -> Result<Vec<usize>, NativeBuildError> {
         let deps: Vec<BTreeSet<usize>> = (0..jobs.len()).map(|j| dependencies(jobs, j)).collect();
@@ -1193,419 +1514,27 @@ impl ModelSnapshot {
         if nf > work.features.len() {
             work.features.resize(nf, None);
         }
-        let mut reports = Vec::with_capacity(jobs.len());
-        // The frame members of the faults that are in progress.
-        let mut frames: HashMap<usize, [Option<SupportField>; 3]> = HashMap::new();
-        // The directions of the faults that are in progress, from their coordinate 1 jobs.
-        let mut directions: HashMap<usize, FrameDirection> = HashMap::new();
-        let mut gradient_cache = GradientCache::default();
-        // Keep the direction of a distance job with its solved member.
-        let keep = |work: &mut ModelSnapshot,
-                    directions: &mut HashMap<usize, FrameDirection>,
-                    job: &Job,
-                    direction: Option<FrameDirection>| {
-            // A new coordinate 0 makes the old direction of its fold frame out of date.
-            if let Target::Feature(i) = job.target {
-                work.frame_directions.remove(&i);
-            }
-            let Some((d, direction)) = job.distance.as_ref().zip(direction) else {
-                return;
-            };
-            match (&job.target, d.reference) {
-                (Target::FaultMember { fault, .. }, _) if d.coordinate == 1 => {
-                    directions.insert(*fault, direction);
-                }
-                (Target::Feature(_), Reference::Feature(i)) if d.coordinate == 1 => {
-                    work.frame_directions.insert(i, direction);
-                }
-                _ => {}
-            }
+        let mut batch = Batch {
+            old: self,
+            work,
+            shells: &faults,
+            frames: HashMap::new(),
+            directions: HashMap::new(),
+            cache: GradientCache::default(),
+            threads,
+            factory: factory.as_ref(),
         };
+        let mut reports = Vec::with_capacity(jobs.len());
         for j in Self::job_order(&jobs)? {
             let job = &jobs[j];
-            let solve_err = |reason: String| NativeBuildError::Solve {
-                job: job.name.clone(),
-                reason,
+            let (report, direction, field) = match &job.mesh {
+                Some(mesh) => batch.build_mesh(job, mesh)?,
+                None => batch.build_grid(job)?,
             };
-            let invalid = |reason: String| NativeBuildError::Invalid {
-                job: job.name.clone(),
-                reason,
-            };
-            if let Some(m) = &job.mesh {
-                let factory = factory.as_ref();
-                let shell = match job.target {
-                    Target::FaultMember { fault, .. } => faults.iter().find(|s| s.index == fault),
-                    Target::Feature(_) => None,
-                };
-                let cutters = shell.map(|s| s.cutters.as_slice());
-                let (report, direction) = self.build_mesh_job(
-                    &mut work,
-                    job,
-                    m,
-                    threads,
-                    factory,
-                    &frames,
-                    cutters,
-                    &mut gradient_cache,
-                )?;
-                keep(&mut work, &mut directions, job, direction);
-                if let Target::FaultMember { fault, coordinate } = job.target {
-                    let field = SupportField::Tetra(TetraField::new(
-                        m.support.clone(),
-                        m.extra.search.clone(),
-                        report.values.clone(),
-                    ));
-                    install_member(
-                        &mut work,
-                        &mut frames,
-                        &faults,
-                        &directions,
-                        fault,
-                        coordinate,
-                        field,
-                    )
-                    .map_err(|e| match e {
-                        NativeBuildError::Invalid { reason, .. } => invalid(reason),
-                        other => other,
-                    })?;
-                }
-                reports.push(report);
-                continue;
-            }
-            let start = Timer::start();
-            let mut data = restore_data(
-                &work.chain,
-                &job.frame,
-                &job.order,
-                &job.vector_order,
-                &job.data,
-                threads,
-            );
-            let g = &job.grid;
-            let mut method = factory
-                .create(
-                    GRID_METHOD,
-                    &SupportSpec::Grid {
-                        grid: *g,
-                        frame: job.frame,
-                    },
-                )
-                .map_err(|e| solve_err(e.to_string()))?;
-            let inp = &job.inputs;
-            apply_settings(method.as_mut(), inp).map_err(|e| solve_err(e.to_string()))?;
-            for (d, w) in &inp.directional {
-                let directions = Arc::new(NodeDirections {
-                    local: d.clone(),
-                    frame: job.frame,
-                });
-                method
-                    .add_support_constraint(SupportConstraint::DirectionalRegularisation {
-                        directions,
-                        weight: *w,
-                    })
-                    .map_err(|e| solve_err(e.to_string()))?;
-            }
-            let mut distance = match &job.distance {
-                Some(d) => {
-                    let used = &inp.value.rows;
-                    let (rows, check) = prepare_distance(&work, &frames, job, d, &mut data, used)
-                        .map_err(invalid)?;
-                    Some((rows, check, d.start_weight))
-                }
-                None => None,
-            };
-            let mut warnings = Vec::new();
-            let mut excluded = Vec::new();
-            let rows =
-                |t: &Table, r: &[usize], s: usize, n: usize| gather(t, r, s, n).map_err(invalid);
-            let add = |m: &mut dyn Interpolator, o: Observation| {
-                m.add_observation(o).map_err(|e| solve_err(e.to_string()))
-            };
-            let v = &inp.value;
-            if !v.rows.is_empty() {
-                add(
-                    method.as_mut(),
-                    Observation::Value {
-                        points: rows(&data.value, &v.rows, 0, 3)?,
-                        values: rows(&data.value, &v.rows, 3, 1)?,
-                        weights: v.weights.clone(),
-                    },
-                )?;
-            }
-            for k in 0..3 {
-                let (t, r) = [
-                    (&data.gradient, &inp.gradient),
-                    (&data.normal, &inp.normal),
-                    (&data.tangent, &inp.tangent),
-                ][k];
-                if r.rows.is_empty() {
-                    continue;
-                }
-                let (points, vectors) = (rows(t, &r.rows, 0, 3)?, rows(t, &r.rows, 3, 3)?);
-                let weights = r.weights.clone();
-                add(
-                    method.as_mut(),
-                    match k {
-                        0 => Observation::Gradient {
-                            points,
-                            vectors,
-                            weights,
-                        },
-                        1 => Observation::Normal {
-                            points,
-                            vectors,
-                            weights,
-                        },
-                        _ => Observation::Tangent {
-                            points,
-                            vectors,
-                            weights,
-                            element_weighted: false,
-                        },
-                    },
-                )?;
-            }
-            if let Some((r, w)) = inp.interface.as_ref().filter(|(r, _)| !r.is_empty()) {
-                add(
-                    method.as_mut(),
-                    Observation::Interface {
-                        points: rows(&data.interface, r, 0, 3)?,
-                        ids: rows(&data.interface, r, 3, 1)?,
-                        weight: *w,
-                    },
-                )?;
-            }
-            let b = &inp.value_bound;
-            if !b.rows.is_empty() {
-                add(
-                    method.as_mut(),
-                    Observation::ValueBound {
-                        points: rows(&data.inequality, &b.rows, 0, 3)?,
-                        lower: rows(&data.inequality, &b.rows, 3, 1)?,
-                        upper: rows(&data.inequality, &b.rows, 4, 1)?,
-                        weights: b.weights.clone(),
-                    },
-                )?;
-            }
-            let p = &inp.pair_bound;
-            if !p.a.is_empty() {
-                add(
-                    method.as_mut(),
-                    Observation::PairBound {
-                        points_a: rows(&data.inequality_pairs, &p.a, 0, 3)?,
-                        points_b: rows(&data.inequality_pairs, &p.b, 0, 3)?,
-                        lower: p.lower.clone(),
-                        upper: p.upper.clone(),
-                        weights: p.weights.clone(),
-                    },
-                )?;
-            }
-            // Rows that read other fields of the work copy.
-            for o in &job.orthogonal {
-                // A reference to a member of the own fault reads the built member from `frames`.
-                let own = match (job.target.clone(), o.reference) {
-                    (
-                        Target::FaultMember { fault: f, .. },
-                        Reference::FaultMember {
-                            fault,
-                            coordinate: c,
-                        },
-                    ) if f == fault => {
-                        let cutters = faults
-                            .iter()
-                            .find(|s| s.index == fault)
-                            .map(|s| s.cutters.as_slice());
-                        frames
-                            .get(&fault)
-                            .and_then(|m| m.get(c))
-                            .and_then(|m| m.as_ref())
-                            .zip(cutters)
-                            .map(|(f, c)| (f as &(dyn FieldEval + Sync), c))
-                    }
-                    _ => None,
-                };
-                let r = orthogonal_rows_cached(&work, &job.frame, o, own, &mut gradient_cache);
-                if r.excluded > 0 {
-                    excluded.push(("orthogonal".to_string(), r.excluded));
-                }
-                if !r.rows.is_empty() {
-                    // The sample points are not the nodes of the grid: the rows are
-                    // tangent observations (unit local gradient of the reference).
-                    let t = Table {
-                        cols: 7,
-                        values: r.rows,
-                    };
-                    let all: Vec<usize> = (0..t.values.len() / 7).collect();
-                    add(
-                        method.as_mut(),
-                        Observation::Tangent {
-                            points: rows(&t, &all, 0, 3)?,
-                            vectors: rows(&t, &all, 3, 3)?,
-                            weights: rows(&t, &all, 6, 1)?,
-                            element_weighted: true,
-                        },
-                    )?;
-                }
-            }
-            if let Some((r, _, weight)) = &distance {
-                add(method.as_mut(), start_observation(&r.start, *weight))?;
-                method
-                    .add_support_constraint(r.constraint.clone())
-                    .map_err(|e| solve_err(e.to_string()))?;
-            }
-            for e in &job.equality {
-                match splay_constraint(&work, e) {
-                    Some(c) => method
-                        .add_support_constraint(c)
-                        .map_err(|e| solve_err(e.to_string()))?,
-                    None => warnings.push(no_splay_region(job, e)),
-                }
-            }
-            // The previous field of the target, from the snapshot before this call.
-            let previous: Option<&GridField> = match job.target {
-                Target::Feature(i) => {
-                    self.features
-                        .get(i)
-                        .and_then(|f| f.as_ref())
-                        .and_then(|f| match &f.field {
-                            SupportField::Grid(g) => Some(g),
-                            SupportField::Tetra(_) => None,
-                        })
-                }
-                Target::FaultMember { fault, coordinate } => {
-                    self.chain
-                        .faults
-                        .get(fault)
-                        .and_then(|f| match &f.frame[coordinate] {
-                            SupportField::Grid(g) => Some(g),
-                            SupportField::Tetra(_) => None,
-                        })
-                }
-            }
-            .filter(|f| same_grid(f, g, &job.frame));
-            let finite = previous.filter(|f| f.data.as_f64().iter().all(|v| v.is_finite()));
-            let warm = job.warm_start && finite.is_some();
-            if let (true, Some(f)) = (warm, finite) {
-                method
-                    .set_start(&f.data.as_f64())
-                    .map_err(|e| solve_err(e.to_string()))?;
-            }
-            let rep = method.solve().map_err(|e| solve_err(e.to_string()))?;
-            // The splay nodes with a reference value that is not finite.
-            let fixed: usize = rep
-                .dropped
-                .iter()
-                .filter(|d| d.constraint == "fixed_values")
-                .map(|d| d.count)
-                .sum();
-            if fixed != 0 {
-                excluded.push(("equality".to_string(), fixed));
-            }
-            if distance.is_some() {
-                let dropped = rep.dropped.iter();
-                let n: usize = dropped
-                    .filter(|d| d.constraint == "gradient_norm")
-                    .map(|d| d.count)
-                    .sum();
-                if n != 0 {
-                    excluded.push(("distance".to_string(), n));
-                }
-            }
-            // The contact points outside the grid.
-            let ties = rep.dropped.iter().filter(|d| d.constraint == "interface");
-            excluded.extend(ties.map(|d| (d.constraint.clone(), d.count)));
-            let mut values = method.values().to_vec();
-            if !rep.converged {
-                warnings.push(format!(
-                    "The native solver did not converge: {} iterations, residual {}.",
-                    rep.iterations, rep.residual
-                ));
-                if let Some(f) = previous.filter(|f| f.data.as_f64().iter().any(|v| v.is_finite()))
-                {
-                    values = f.data.to_f64();
-                }
-            }
-            let mut direction = None;
-            let mut frame_check = None;
-            if let Some((r, check, _)) = distance.take() {
-                let field = SupportField::Grid(GridField {
-                    grid: *g,
-                    frame: job.frame,
-                    data: values.clone().into(),
-                });
-                zero_at_start(&field, &job.frame, r.start_point, &r.start, &mut values)
-                    .map_err(invalid)?;
-                direction = Some(r.direction);
-                frame_check = Some(check);
-            }
-            keep(&mut work, &mut directions, job, direction);
-            let grid_field = GridField {
-                grid: *g,
-                frame: job.frame,
-                data: values.clone().into(),
-            };
-            match job.target {
-                Target::Feature(i) => {
-                    let shell = job
-                        .feature
-                        .as_ref()
-                        .ok_or_else(|| invalid("no feature".into()))?;
-                    let regions: Vec<Region> = shell
-                        .regions
-                        .iter()
-                        .cloned()
-                        .map(|mut r| {
-                            // A region of the feature itself reads the new field.
-                            if let Region::Unconformity { field, .. } = &mut r
-                                && let SupportField::Grid(own) = field.as_ref()
-                                && own.data.is_empty()
-                            {
-                                *field = Arc::new(SupportField::Grid(grid_field.clone()));
-                            }
-                            r
-                        })
-                        .collect();
-                    work.features[i] = Some(Arc::new(Feature {
-                        name: job.name.clone(),
-                        field: SupportField::Grid(grid_field),
-                        order: shell.order.clone(),
-                        regions,
-                    }));
-                }
-                Target::FaultMember { fault, coordinate } => {
-                    let field = SupportField::Grid(grid_field);
-                    install_member(
-                        &mut work,
-                        &mut frames,
-                        &faults,
-                        &directions,
-                        fault,
-                        coordinate,
-                        field,
-                    )
-                    .map_err(|e| match e {
-                        NativeBuildError::Invalid { reason, .. } => invalid(reason),
-                        other => other,
-                    })?;
-                }
-            }
-            reports.push(BuildReport {
-                target: job.target.clone(),
-                name: job.name.clone(),
-                converged: rep.converged,
-                iterations: rep.iterations,
-                residual: rep.residual,
-                max_violation: rep.max_violation,
-                peak_bytes: rep.peak_bytes,
-                warm_start: warm,
-                seconds: start.seconds(),
-                warnings,
-                excluded,
-                data,
-                values,
-                frame_check,
-            });
+            batch.keep_direction(job, direction);
+            batch.install(job, field)?;
+            reports.push(report);
         }
-        Ok((work, reports))
+        Ok((batch.work, reports))
     }
 }

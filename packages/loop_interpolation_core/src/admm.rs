@@ -1,6 +1,5 @@
 //! ADMM solver state machine for inequality bounds.
 //!
-//! The method is the one of `FiniteDifferenceInterpolator::solve_admm`.
 //! Outer loop: `z = clip(Q x + u, lower, upper)`, then `u += Q x - z`.
 //! Inner loop: Jacobi CG on `(N + rho Q^T Q) x = rhs + rho Q^T (z - u)`.
 //!

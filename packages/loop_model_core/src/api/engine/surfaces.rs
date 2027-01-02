@@ -264,14 +264,14 @@ impl Model {
             return Err(Gate::Blocked);
         }
         if self.is_fault(name) {
-            let index = *self.fault_indices.get(name).ok_or(Gate::NotBuilt)?;
+            let index = *self.state.fault_indices.get(name).ok_or(Gate::NotBuilt)?;
             if self.snapshot.chain.faults.get(index).is_none() {
                 return Err(Gate::NotBuilt);
             }
             let regions = self.fault_regions(name, index);
             return Ok(Target::Fault { index, regions });
         }
-        let slot = self.indices.get(name).ok_or(Gate::NotBuilt)?;
+        let slot = self.state.indices.get(name).ok_or(Gate::NotBuilt)?;
         match self.snapshot.features.get(*slot) {
             Some(Some(f)) => Ok(Target::Foliation(f.clone())),
             _ => Err(Gate::NotBuilt),
@@ -303,7 +303,7 @@ impl Model {
         let free = vec![Side::Free; chain.faults.len()];
         let none = vec![false; chain.faults.len()];
         for main in entry.splays.iter().flatten() {
-            let Some(&m) = self.fault_indices.get(main) else {
+            let Some(&m) = self.state.fault_indices.get(main) else {
                 continue;
             };
             let Ok(plane) = self.fault_instructions(main) else {

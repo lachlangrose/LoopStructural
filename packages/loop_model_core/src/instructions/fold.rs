@@ -5,7 +5,7 @@ use super::fault::column;
 use super::frame::{
     FrameOrthogonality, MeshFrame, cell_centres, coordinate_rows, frame_pairs, mesh_frame,
 };
-use super::rows::{data_tables, data_tables_with, grid_inputs, mesh_inputs};
+use super::rows::{DataWeights, data_tables, data_tables_with, grid_inputs, mesh_inputs};
 use super::settings::{SharedSettings, check_shared, solve_settings};
 use super::support::{fold_p2_support_geometry, fold_support_geometry, mesh_job};
 use crate::data::PreparedData;
@@ -14,7 +14,8 @@ use crate::error::ModelError;
 use crate::fault::FaultChain;
 use crate::fold_fit::profile::{ProfileSource, fit_profile};
 use crate::fold_fit::{
-    axis_rotation_angles, fold_data, intersection_lineations, limb_rotation_angles, mean_lineation,
+    FoldData, axis_rotation_angles, fold_data, intersection_lineations, limb_rotation_angles,
+    mean_lineation,
 };
 use crate::frame_direction::{Distance, FrameHeading};
 use crate::impact::Effect;
@@ -847,7 +848,7 @@ fn frame_tables(
 }
 
 /// Return the orthogonal rows of the 3 coordinates of a grid frame (FDI).
-fn fdi_orthogonal(
+pub(super) fn fdi_orthogonal(
     grid: &StructuredGrid3D,
     has_data: [bool; 3],
     orthogonality: &FrameOrthogonality,
@@ -1127,6 +1128,257 @@ fn supplied_report(
     }
 }
 
+/// Return the error of a feature that is not a folded feature.
+fn unsupported(entry: &Feature) -> ModelError {
+    ModelError::UnsupportedEvents {
+        events: vec![entry.name().to_string()],
+    }
+}
+
+/// Return the name of the fold frame of a folded feature, and whether the feature is a folded
+/// fold frame.
+fn fold_frame_of(entry: &Feature) -> Result<(&str, bool), ModelError> {
+    match entry {
+        Feature::FoldedFoliation(e) => Ok((&e.fold_frame, false)),
+        Feature::FoldedFoldFrame(e) => Ok((&e.fold_frame, true)),
+        Feature::Foliation(e) => match (&e.frame, &e.fold) {
+            (Some(_), _) => Err(ModelError::Blocked {
+                features: vec![entry.name().to_string()],
+            }),
+            (None, Some(block)) => Ok((&block.fold_frame, false)),
+            (None, None) => Err(unsupported(entry)),
+        },
+        _ => Err(unsupported(entry)),
+    }
+}
+
+/// Check that the coordinates 0 and 1 of the fold frame have a value at a data point.
+fn check_frame_values(
+    feature: &str,
+    frame_name: &str,
+    frame_slots: [usize; 3],
+    fold_rows: &PreparedData,
+    view: &ModelSnapshot,
+    threads: usize,
+) -> Result<(), ModelError> {
+    let point_column = |name: &str| -> &[f64] {
+        fold_rows
+            .columns
+            .iter()
+            .find(|(n, _)| *n == name)
+            .map_or(&[], |(_, v)| v.as_slice())
+    };
+    let [px, py, pz] = ["X", "Y", "Z"].map(point_column);
+    let data_points: Vec<[f64; 3]> = (0..fold_rows.rows).map(|i| [px[i], py[i], pz[i]]).collect();
+    for (c, slot) in frame_slots.iter().take(2).enumerate() {
+        let has_value = view
+            .feature_values(*slot, &data_points, threads)
+            .is_ok_and(|v| v.iter().any(|x| x.is_finite()));
+        if !has_value {
+            return Err(invalid_setting(
+                feature,
+                format!(
+                    "the fold frame {frame_name} coordinate {c} has no valid value at the data points"
+                ),
+            ));
+        }
+    }
+    Ok(())
+}
+
+/// Return the geometry of the fold, the source of its axis and the profile of its limbs. The
+/// recipe gives the axis and the profiles, or the data at `raw` give them. The
+/// last value is the warnings.
+fn fold_geometry(
+    feature: &str,
+    given: &FoldSettings,
+    view: &ModelSnapshot,
+    frame_slots: [usize; 3],
+    scale: f64,
+    raw: &FoldData,
+    threads: usize,
+) -> Result<(FoldSpec, AxisSource, ProfileReport, Vec<String>), ModelError> {
+    let mut warnings = Vec::new();
+    let error = |reason: String| invalid_setting(feature, reason);
+    let frame_refs = [
+        Reference::Feature(frame_slots[0]),
+        Reference::Feature(frame_slots[1]),
+    ];
+    let mut spec = FoldSpec {
+        frame: frame_refs,
+        scale: [scale, scale],
+        axis: FoldAxis::Constant([0.0; 3]),
+        limb: RotationProfile::Fourier {
+            c0: 0.0,
+            c1: 0.0,
+            c2: 0.0,
+            w: 1.0,
+        },
+        invert_norm: given.invert_fold_norm.unwrap_or(false),
+    };
+    let axis_angles = || {
+        axis_rotation_angles(
+            view,
+            [frame_slots[0], frame_slots[1]],
+            [scale, scale],
+            raw,
+            threads,
+        )
+    };
+    let axis_source = if let Some(axis) = given.fold_axis {
+        spec.axis = FoldAxis::Constant(axis);
+        AxisSource::Given(axis)
+    } else if given.av_fold_axis.is_some() {
+        let lineations = intersection_lineations(view, frame_slots[0], raw)
+            .map_err(|e| error(format!("the fold axis cannot be found: {e}")))?;
+        let axis = mean_lineation(&lineations);
+        spec.axis = FoldAxis::Constant(axis);
+        AxisSource::MeanLineation(axis)
+    } else if let Some(profile) = &given.axis_profile {
+        let (angles, coordinate) = axis_angles();
+        let report = supplied_report(profile, coordinate, angles);
+        spec.axis = FoldAxis::Rotation(report.profile.clone());
+        AxisSource::Rotation(report)
+    } else {
+        let (angles, coordinate) = axis_angles();
+        let keys = ProfileKeys {
+            kind: given
+                .axis_profile_type
+                .unwrap_or(ProfileType::FourierSeries),
+            wavelength: given.axis_wl,
+            calculate: given.axis_calculate_wavelength.unwrap_or(true),
+            which: "axis",
+            key: "axis_wl",
+        };
+        let report = fitted_profile(feature, &keys, coordinate, angles, &mut warnings)?;
+        spec.axis = FoldAxis::Rotation(report.profile.clone());
+        AxisSource::Rotation(report)
+    };
+    if given.axis_profile.is_some() && !matches!(axis_source, AxisSource::Rotation(_)) {
+        warnings.push(format!("axis_profile of {feature} has no effect"));
+    }
+    let (angles, coordinate) = limb_rotation_angles(view, &spec, raw, threads);
+    let limb = if let Some(profile) = &given.limb_profile {
+        supplied_report(profile, coordinate, angles)
+    } else {
+        let keys = ProfileKeys {
+            kind: given
+                .limb_profile_type
+                .unwrap_or(ProfileType::FourierSeries),
+            wavelength: given.limb_wl,
+            calculate: given.limb_calculate_wavelength.unwrap_or(true),
+            which: "limb",
+            key: "limb_wl",
+        };
+        fitted_profile(feature, &keys, coordinate, angles, &mut warnings)?
+    };
+    spec.limb = limb.profile.clone();
+    Ok((spec, axis_source, limb, warnings))
+}
+
+/// The coordinates 1 and 2 of a folded fold frame.
+struct FrameMembers<'a> {
+    /// The 3 slots of the frame.
+    slots: &'a [usize],
+    support: StructuredGrid3D,
+    transform: Option<RigidTransform>,
+    /// The faults that restore the data, in restore order.
+    restore: &'a [usize],
+    regularisation: [f64; 3],
+    weights: DataWeights,
+    orthogonality: FrameOrthogonality,
+}
+
+impl FrameMembers<'_> {
+    /// Return the FDI jobs of the coordinates 1 and 2, and the number of their excluded rows.
+    fn jobs(
+        &self,
+        def: &Definition,
+        feature: &str,
+        all: &PreparedData,
+        keys: &FoldKeys,
+        warnings: &mut Vec<String>,
+    ) -> Result<(Vec<Job>, usize), ModelError> {
+        let support = &self.support;
+        let mut jobs = Vec::with_capacity(2);
+        let distance = def.recipe().model.frame_model != Some(FrameModel::Scalar);
+        let (tables, has_data, rows) =
+            frame_tables(feature, all, self.transform.as_ref(), support, distance)?;
+        let mut distances: [Option<Distance>; 3] = Default::default();
+        let mut regularisation = self.regularisation;
+        if distance {
+            // A distance that is too smooth is too short.
+            if keys.regularisation.is_empty() {
+                regularisation = [1.0, 0.1, 0.1];
+            }
+            let (made, more) = fold_distances(
+                def,
+                feature,
+                all,
+                keys,
+                Reference::Feature(self.slots[0]),
+                *support,
+                self.weights.cpw,
+            )?;
+            distances = made;
+            warnings.extend(more);
+        }
+        let reference = |c: usize| Reference::Feature(self.slots[c]);
+        let mut orthogonal = fdi_orthogonal(support, has_data, &self.orthogonality, reference);
+        let nodes = support.nsteps.iter().product();
+        let mut solver_settings = solve_settings(
+            keys.shared.solver_kwargs,
+            keys.shared.tol,
+            &def.recipe().model.bounding_box,
+            None,
+            nodes,
+        );
+        // Python gives the tolerance to an FDI member of a fold frame only if the recipe has it.
+        if keys.shared.tol.is_none() {
+            solver_settings.retain(|(name, _)| name != "tol");
+        }
+        for (c, table) in tables.into_iter().enumerate().skip(1) {
+            let distance = distances[c].take();
+            let allow_empty = distance.is_some();
+            if allow_empty {
+                orthogonal[c].clear();
+            }
+            let mut inputs = grid_inputs(
+                feature,
+                &table,
+                support,
+                &self.weights,
+                regularisation[c],
+                allow_empty,
+            )?;
+            inputs.ridge_factor = Some(1e-8);
+            inputs.settings = solver_settings.clone();
+            jobs.push(Job {
+                target: Target::Feature(self.slots[c]),
+                name: format!("{feature}__{c}"),
+                grid: *support,
+                frame: self.transform,
+                order: self.restore.to_vec(),
+                vector_order: self.restore.to_vec(),
+                data: table,
+                inputs,
+                orthogonal: std::mem::take(&mut orthogonal[c]),
+                equality: Vec::new(),
+                warm_start: false,
+                feature: Some(FeatureShell {
+                    order: self.restore.to_vec(),
+                    regions: Vec::new(),
+                }),
+                mesh: None,
+                data_restored: false,
+                distance,
+            });
+        }
+        // Coordinate 0 has its excluded rows already.
+        Ok((jobs, rows[1] + rows[2]))
+    }
+}
+
 /// The instructions of a folded foliation (1 slot), of a foliation with a `fold` block (1
 /// slot), or of a folded fold frame (3 slots). `view` holds the solved fold frame and
 /// `frame_slots` are its 3 slots in `view`.
@@ -1154,24 +1406,8 @@ pub(crate) fn folded_instructions(
         .ok_or_else(|| ModelError::UnknownFeature {
             name: feature.to_string(),
         })?;
-    let unsupported = || ModelError::UnsupportedEvents {
-        events: vec![feature.to_string()],
-    };
-    let (frame_name, folded_frame) = match entry {
-        Feature::FoldedFoliation(e) => (e.fold_frame.as_str(), false),
-        Feature::FoldedFoldFrame(e) => (e.fold_frame.as_str(), true),
-        Feature::Foliation(e) => match (&e.frame, &e.fold) {
-            (Some(_), _) => {
-                return Err(ModelError::Blocked {
-                    features: vec![feature.to_string()],
-                });
-            }
-            (None, Some(block)) => (block.fold_frame.as_str(), false),
-            (None, None) => return Err(unsupported()),
-        },
-        _ => return Err(unsupported()),
-    };
-    let keys = fold_keys(entry).ok_or_else(unsupported)?;
+    let (frame_name, folded_frame) = fold_frame_of(entry)?;
+    let keys = fold_keys(entry).ok_or_else(|| unsupported(entry))?;
     let error = |reason: String| invalid_setting(feature, reason);
     if slots.len() != if folded_frame { 3 } else { 1 } {
         return Err(error(format!("the feature has {} slots", slots.len())));
@@ -1216,25 +1452,7 @@ pub(crate) fn folded_instructions(
     let raw = fold_data(&fold_rows);
 
     // The fold frame must have a value at the data points.
-    let point_column = |name: &str| -> &[f64] {
-        fold_rows
-            .columns
-            .iter()
-            .find(|(n, _)| *n == name)
-            .map_or(&[], |(_, v)| v.as_slice())
-    };
-    let [px, py, pz] = ["X", "Y", "Z"].map(point_column);
-    let data_points: Vec<[f64; 3]> = (0..fold_rows.rows).map(|i| [px[i], py[i], pz[i]]).collect();
-    for (c, slot) in frame_slots.iter().take(2).enumerate() {
-        let has_value = view
-            .feature_values(*slot, &data_points, threads)
-            .is_ok_and(|v| v.iter().any(|x| x.is_finite()));
-        if !has_value {
-            return Err(error(format!(
-                "the fold frame {frame_name} coordinate {c} has no valid value at the data points"
-            )));
-        }
-    }
+    check_frame_values(feature, frame_name, frame_slots, &fold_rows, view, threads)?;
 
     // The tables of coordinate 0 and the restore.
     let (mut table0, mut excluded) = data_tables(feature, &fold_rows, transform.as_ref())?;
@@ -1284,84 +1502,13 @@ pub(crate) fn folded_instructions(
 
     // The fold.
     let scale = model_scale(bbox);
-    let frame_refs = [
-        Reference::Feature(frame_slots[0]),
-        Reference::Feature(frame_slots[1]),
-    ];
-    let given = &keys.fold;
-    let mut spec = FoldSpec {
-        frame: frame_refs,
-        scale: [scale, scale],
-        axis: FoldAxis::Constant([0.0; 3]),
-        limb: RotationProfile::Fourier {
-            c0: 0.0,
-            c1: 0.0,
-            c2: 0.0,
-            w: 1.0,
-        },
-        invert_norm: given.invert_fold_norm.unwrap_or(false),
-    };
-    let axis_angles = || {
-        axis_rotation_angles(
-            view,
-            [frame_slots[0], frame_slots[1]],
-            [scale, scale],
-            &raw,
-            threads,
-        )
-    };
-    let axis_source = if let Some(axis) = given.fold_axis {
-        spec.axis = FoldAxis::Constant(axis);
-        AxisSource::Given(axis)
-    } else if given.av_fold_axis.is_some() {
-        let lineations = intersection_lineations(view, frame_slots[0], &raw)
-            .map_err(|e| error(format!("the fold axis cannot be found: {e}")))?;
-        let axis = mean_lineation(&lineations);
-        spec.axis = FoldAxis::Constant(axis);
-        AxisSource::MeanLineation(axis)
-    } else if let Some(profile) = &given.axis_profile {
-        let (angles, coordinate) = axis_angles();
-        let report = supplied_report(profile, coordinate, angles);
-        spec.axis = FoldAxis::Rotation(report.profile.clone());
-        AxisSource::Rotation(report)
-    } else {
-        let (angles, coordinate) = axis_angles();
-        let keys = ProfileKeys {
-            kind: given
-                .axis_profile_type
-                .unwrap_or(ProfileType::FourierSeries),
-            wavelength: given.axis_wl,
-            calculate: given.axis_calculate_wavelength.unwrap_or(true),
-            which: "axis",
-            key: "axis_wl",
-        };
-        let report = fitted_profile(feature, &keys, coordinate, angles, &mut warnings)?;
-        spec.axis = FoldAxis::Rotation(report.profile.clone());
-        AxisSource::Rotation(report)
-    };
-    if given.axis_profile.is_some() && !matches!(axis_source, AxisSource::Rotation(_)) {
-        warnings.push(format!("axis_profile of {feature} has no effect"));
-    }
-    let (angles, coordinate) = limb_rotation_angles(view, &spec, &raw, threads);
-    let limb = if let Some(profile) = &given.limb_profile {
-        supplied_report(profile, coordinate, angles)
-    } else {
-        let keys = ProfileKeys {
-            kind: given
-                .limb_profile_type
-                .unwrap_or(ProfileType::FourierSeries),
-            wavelength: given.limb_wl,
-            calculate: given.limb_calculate_wavelength.unwrap_or(true),
-            which: "limb",
-            key: "limb_wl",
-        };
-        fitted_profile(feature, &keys, coordinate, angles, &mut warnings)?
-    };
-    spec.limb = limb.profile.clone();
+    let (spec, axis, limb, fold_warnings) =
+        fold_geometry(feature, &keys.fold, view, frame_slots, scale, &raw, threads)?;
+    warnings.extend(fold_warnings);
     let fold = FoldReport {
         feature: feature.to_string(),
         frame: frame_name.to_string(),
-        axis: axis_source,
+        axis,
         limb,
         invert_norm: spec.invert_norm,
     };
@@ -1407,76 +1554,18 @@ pub(crate) fn folded_instructions(
     // The coordinates 1 and 2 of a folded fold frame are FDI jobs.
     if let Some(mut orthogonality) = orthogonality.take() {
         orthogonality.scale = scale;
-        let distance = model.frame_model != Some(FrameModel::Scalar);
-        let (tables, has_data, rows) =
-            frame_tables(feature, &all, transform.as_ref(), &support, distance)?;
-        let mut distances: [Option<Distance>; 3] = Default::default();
-        let mut regularisation = regularisation;
-        if distance {
-            // A distance that is too smooth is too short.
-            if keys.regularisation.is_empty() {
-                regularisation = [1.0, 0.1, 0.1];
-            }
-            let (made, more) = fold_distances(
-                def,
-                feature,
-                &all,
-                &keys,
-                Reference::Feature(slots[0]),
-                support,
-                weights.cpw,
-            )?;
-            distances = made;
-            warnings.extend(more);
-        }
-        // Coordinate 0 has its excluded rows already. Add those of the coordinates 1 and 2.
-        excluded += rows[1] + rows[2];
-        let reference = |c: usize| Reference::Feature(slots[c]);
-        let mut orthogonal = fdi_orthogonal(&support, has_data, &orthogonality, reference);
-        let nodes = support.nsteps.iter().product();
-        let mut solver_settings =
-            solve_settings(shared.solver_kwargs, shared.tol, bbox, None, nodes);
-        // Python gives the tolerance to an FDI member of a fold frame only if the recipe has it.
-        if shared.tol.is_none() {
-            solver_settings.retain(|(name, _)| name != "tol");
-        }
-        for (c, table) in tables.into_iter().enumerate().skip(1) {
-            let distance = distances[c].take();
-            let allow_empty = distance.is_some();
-            if allow_empty {
-                orthogonal[c].clear();
-            }
-            let mut inputs = grid_inputs(
-                feature,
-                &table,
-                &support,
-                &weights,
-                regularisation[c],
-                allow_empty,
-            )?;
-            inputs.ridge_factor = Some(1e-8);
-            inputs.settings = solver_settings.clone();
-            jobs.push(Job {
-                target: Target::Feature(slots[c]),
-                name: format!("{feature}__{c}"),
-                grid: support,
-                frame: transform,
-                order: restore.clone(),
-                vector_order: restore.clone(),
-                data: table,
-                inputs,
-                orthogonal: std::mem::take(&mut orthogonal[c]),
-                equality: Vec::new(),
-                warm_start: false,
-                feature: Some(FeatureShell {
-                    order: restore.clone(),
-                    regions: Vec::new(),
-                }),
-                mesh: None,
-                data_restored: false,
-                distance,
-            });
-        }
+        let members = FrameMembers {
+            slots,
+            support,
+            transform,
+            restore: &restore,
+            regularisation,
+            weights,
+            orthogonality,
+        };
+        let (more, rows) = members.jobs(def, feature, &all, &keys, &mut warnings)?;
+        jobs.extend(more);
+        excluded += rows;
     }
     let instructions = FoldInstructions {
         jobs,
