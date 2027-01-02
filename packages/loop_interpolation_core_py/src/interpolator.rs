@@ -134,27 +134,6 @@ fn check_fields(data: Option<&Bound<'_, PyDict>>, expected: &[&str]) -> PyResult
     Ok(())
 }
 
-fn observation_kind_name(kind: ObservationKind) -> &'static str {
-    match kind {
-        ObservationKind::Value => "value",
-        ObservationKind::Gradient => "gradient",
-        ObservationKind::Normal => "normal",
-        ObservationKind::Tangent => "tangent",
-        ObservationKind::Interface => "interface",
-        ObservationKind::ValueBound => "value_bound",
-        ObservationKind::PairBound => "pair_bound",
-    }
-}
-
-fn support_kind_name(kind: SupportConstraintKind) -> &'static str {
-    match kind {
-        SupportConstraintKind::FixedValues => "fixed_values",
-        SupportConstraintKind::GradientOrthogonal => "gradient_orthogonal",
-        SupportConstraintKind::GradientNorm => "gradient_norm",
-        SupportConstraintKind::DirectionalRegularisation => "directional_regularisation",
-    }
-}
-
 /// True for the kind "orthogonal" (frame rows), false for the kind "tangent" (data).
 fn is_element_weighted(kind: &str) -> bool {
     kind == "orthogonal"
@@ -360,14 +339,14 @@ impl PyInterpolator {
             .observations
             .iter()
             .copied()
-            .map(observation_kind_name)
+            .map(ObservationKind::as_str)
             .collect();
         result.set_item("observations", observations)?;
         let constraints: Vec<_> = caps
             .support_constraints
             .iter()
             .copied()
-            .map(support_kind_name)
+            .map(SupportConstraintKind::as_str)
             .collect();
         result.set_item("support_constraints", constraints)?;
         result.set_item("settings", &caps.settings)?;
@@ -482,7 +461,7 @@ impl PyInterpolator {
         let result = report_dict(py, &report)?;
         let dropped = PyDict::new(py);
         for entry in report.dropped {
-            dropped.set_item(entry.constraint, entry.count)?;
+            dropped.set_item(entry.constraint.as_str(), entry.count)?;
         }
         result.set_item("dropped", dropped)?;
         Ok(result)

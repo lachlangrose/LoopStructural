@@ -179,7 +179,9 @@ fn part(f: &FunctionSpec) -> Result<Profile1, String> {
                 .map(|k| (k.x, k.y))
                 .collect(),
         },
-        FunctionSpec::Pchip(p) => Profile1::pchip(p.x.clone(), p.y.clone())?,
+        FunctionSpec::Pchip(p) => {
+            Profile1::pchip(p.x.clone(), p.y.clone()).map_err(|e| e.to_string())?
+        }
         FunctionSpec::Composite(c) => Profile1::Composite {
             positive: Box::new(part(&c.positive)?),
             negative: Box::new(part(&c.negative)?),

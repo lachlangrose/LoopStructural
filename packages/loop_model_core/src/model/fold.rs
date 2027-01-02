@@ -4,6 +4,8 @@
 use crate::fold_fit::{ProfileSource, Semivariogram};
 use crate::model::ModelSnapshot;
 use crate::model::build::{Alignment, Reference};
+use crate::model::eval::EvalError;
+use loop_common_core::error::CoreError;
 use loop_common_core::evaluate::VectorEvaluator;
 use std::sync::Arc;
 
@@ -148,12 +150,15 @@ fn rotate(axis: V3, angle: f64, v: V3) -> V3 {
     [0, 1, 2].map(|j| r[0][j] * v[0] + r[1][j] * v[1] + r[2][j] * v[2])
 }
 
-fn frame_values(view: &ModelSnapshot, r: &Reference, p: &[V3], threads: usize) -> Vec<f64> {
+fn frame_values(
+    view: &ModelSnapshot,
+    r: &Reference,
+    p: &[V3],
+    threads: usize,
+) -> Result<Vec<f64>, EvalError> {
     match r {
-        Reference::Feature(i) => view
-            .feature_values(*i, p, threads)
-            .expect("fold frame feature exists"),
-        Reference::FaultMember { .. } | Reference::Direction(_) => vec![f64::NAN; p.len()],
+        Reference::Feature(i) => view.feature_values(*i, p, threads),
+        Reference::FaultMember { .. } | Reference::Direction(_) => Ok(vec![f64::NAN; p.len()]),
     }
 }
 
@@ -163,30 +168,26 @@ fn frame_gradients(
     scale: f64,
     p: &[V3],
     threads: usize,
-) -> Vec<V3> {
+) -> Result<Vec<V3>, EvalError> {
     match r {
-        Reference::Feature(i) => {
-            view.feature_gradients(*i, p, scale, threads)
-                .expect("fold frame feature exists")
-                .0
-        }
-        Reference::FaultMember { .. } | Reference::Direction(_) => vec![[f64::NAN; 3]; p.len()],
+        Reference::Feature(i) => Ok(view.feature_gradients(*i, p, scale, threads)?.0),
+        Reference::FaultMember { .. } | Reference::Direction(_) => Ok(vec![[f64::NAN; 3]; p.len()]),
     }
 }
 
 /// Return the fold direction, fold axis and dgz at world points (one row each). If `view`
 /// has the directions of the fold frame, `t1` of coordinate 0 replaces the gradient of
-/// coordinate 1 (spec 035).
+/// coordinate 1 (spec 035). A frame feature that is not in `view` is an error.
 pub fn deformed_orientation(
     view: &ModelSnapshot,
     fold: &FoldSpec,
     points: &[[f64; 3]],
     threads: usize,
-) -> FoldDirections {
+) -> Result<FoldDirections, EvalError> {
     let [f0, f1] = &fold.frame;
     let [s0, s1] = fold.scale;
-    let mut dgx = frame_gradients(view, f0, s0, points, threads);
-    let gx = frame_values(view, f0, points, threads);
+    let mut dgx = frame_gradients(view, f0, s0, points, threads)?;
+    let gx = frame_values(view, f0, points, threads)?;
     let axis: Vec<V3> = match &fold.axis {
         FoldAxis::Constant(a) => vec![*a; points.len()],
         FoldAxis::Rotation(profile) => {
@@ -198,11 +199,11 @@ pub fn deformed_orientation(
             };
             let mut dy = match direction {
                 Some(d) => dgx.iter().map(|&g| d.direction(1, g)).collect(),
-                None => frame_gradients(view, f1, s1, points, threads),
+                None => frame_gradients(view, f1, s1, points, threads)?,
             };
             unit_finite_rows(&mut dx);
             unit_finite_rows(&mut dy);
-            let gy = frame_values(view, f1, points, threads);
+            let gy = frame_values(view, f1, points, threads)?;
             (0..points.len())
                 .map(|k| unit(rotate(dx[k].map(|x| -x), profile.angle(gy[k]), dy[k])))
                 .collect()
@@ -228,7 +229,7 @@ pub fn deformed_orientation(
         dgz.push(z);
         dir.push(unit(rotate(a, fold.limb.angle(gx[k]), g)));
     }
-    (dir, axis, dgz)
+    Ok((dir, axis, dgz))
 }
 
 /// The vector field of a fold that a [`FoldEvaluator`] gives.
@@ -254,8 +255,9 @@ pub struct FoldEvaluator {
 }
 
 impl FoldEvaluator {
-    /// Make an evaluator. `view` must have the features of the fold frame, or
-    /// [`VectorEvaluator::vectors`] panics.
+    /// Make an evaluator. `view` must have the features of the fold frame. If
+    /// it does not, [`VectorEvaluator::try_vectors`] gives an error and
+    /// [`VectorEvaluator::vectors`] gives NaN.
     pub fn new(
         view: Arc<ModelSnapshot>,
         fold: Arc<FoldSpec>,
@@ -273,20 +275,29 @@ impl FoldEvaluator {
 
 impl VectorEvaluator for FoldEvaluator {
     fn vectors(&self, points: &[f64]) -> Vec<f64> {
+        self.try_vectors(points)
+            .unwrap_or_else(|_| vec![f64::NAN; points.len()])
+    }
+
+    fn try_vectors(&self, points: &[f64]) -> Result<Vec<f64>, CoreError> {
         // The model and `deformed_orientation` use world coordinates: no frame change.
         let (dir, axis, dgz) = deformed_orientation(
             &self.view,
             &self.fold,
             points.as_chunks::<3>().0,
             self.threads,
-        );
+        )
+        .map_err(|e| CoreError::InvalidInput {
+            constraint: "fold frame".to_string(),
+            reason: e.to_string(),
+        })?;
         let (mut v, length) = match self.kind {
             FoldField::Orientation => (dir, 1.0),
             FoldField::Axis => (axis, 1.0),
             FoldField::DipIsogon { target } => (dgz, target),
         };
         unit_finite_rows(&mut v);
-        v.as_flattened().iter().map(|x| x * length).collect()
+        Ok(v.as_flattened().iter().map(|x| x * length).collect())
     }
 }
 
@@ -298,14 +309,14 @@ pub fn fold_norm_target(
     fold_norm: f64,
     alignment: Alignment,
     threads: usize,
-) -> (f64, Vec<String>) {
+) -> Result<(f64, Vec<String>), EvalError> {
     let mut target = fold_norm;
     let mut warnings = Vec::new();
     if matches!(alignment, Alignment::None) || normals.is_empty() {
-        return (target, warnings);
+        return Ok((target, warnings));
     }
     let points: Vec<V3> = normals.iter().map(|r| [r[0], r[1], r[2]]).collect();
-    let (_, _, dgz) = deformed_orientation(view, fold, &points, threads);
+    let (_, _, dgz) = deformed_orientation(view, fold, &points, threads)?;
     let mut dots: Vec<f64> = normals
         .iter()
         .zip(&dgz)
@@ -317,7 +328,7 @@ pub fn fold_norm_target(
         })
         .collect();
     if dots.is_empty() {
-        return (target, warnings);
+        return Ok((target, warnings));
     }
     dots.sort_by(f64::total_cmp);
     let m = dots.len();
@@ -337,7 +348,7 @@ pub fn fold_norm_target(
             ));
         }
     }
-    (target, warnings)
+    Ok((target, warnings))
 }
 
 #[cfg(test)]
@@ -453,5 +464,19 @@ mod tests {
             let v = evaluator(kind).vectors(&outside);
             assert!(v.iter().all(|x| x.is_nan()), "{kind:?}: {v:?}");
         }
+    }
+
+    #[test]
+    fn a_missing_frame_feature_is_an_error_and_not_a_panic() {
+        let mut fold = evaluator(FoldField::Orientation);
+        Arc::make_mut(&mut fold.view).features.truncate(1);
+        Arc::make_mut(&mut fold.fold).frame = [Reference::Feature(1), Reference::Feature(0)];
+        let error = fold.try_vectors(&[0.0; 6]).unwrap_err();
+        assert_eq!(
+            error.to_string(),
+            "invalid input in fold frame: feature index 1 is out of range"
+        );
+        let vectors = fold.vectors(&[0.0; 6]);
+        assert!(vectors.len() == 6 && vectors.iter().all(|v| v.is_nan()));
     }
 }

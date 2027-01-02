@@ -92,8 +92,6 @@ pub struct HistoryUnit {
 }
 
 /// The result of `resolve_history`.
-// The fields are read by later tasks.
-#[allow(dead_code)]
 pub(crate) struct Resolved {
     /// The resolved version 2 recipe.
     pub recipe: Recipe,
@@ -104,8 +102,6 @@ pub(crate) struct Resolved {
 }
 
 /// A place in the recipe where a boundary cuts a feature.
-// The fields are read by later tasks.
-#[allow(dead_code)]
 #[derive(Debug, Clone)]
 pub(crate) struct CutSlot {
     /// The name of the cut feature.
@@ -119,8 +115,6 @@ pub(crate) struct CutSlot {
 }
 
 /// The list that holds a cut entry.
-// The fields are read by later tasks.
-#[allow(dead_code)]
 #[derive(Debug, Clone)]
 pub(crate) enum CutPlace {
     /// An index in the `cut_by` list.
@@ -303,8 +297,6 @@ fn event_name(history: &[HistoryEvent], index: usize) -> &str {
 ///
 /// The function does steps 1 to 9 of the resolve. The recipe has the relations that the
 /// history gives, and `slots` holds the cut entries with a NaN value.
-// A later task calls it.
-#[allow(dead_code)]
 pub(crate) fn resolve_history(
     source: &HistoryRecipe,
     tables: &BTreeMap<DataTarget, Arc<RawTable>>,

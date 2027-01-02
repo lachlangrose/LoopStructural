@@ -231,9 +231,9 @@ impl Model {
                 .nsteps
                 .map(|n| n.max(0) as usize)
         });
-        surface_grid(&self.snapshot.bounds, nodes).map_err(|reason| ModelError::Recipe {
+        surface_grid(&self.snapshot.bounds, nodes).map_err(|e| ModelError::Recipe {
             path: "nodes".into(),
-            reason,
+            reason: e.to_string(),
         })
     }
 
@@ -785,9 +785,9 @@ impl Model {
         });
         let bounds = &self.snapshot.bounds;
         let (centres, cell_sizes) =
-            cell_centres(bounds, cells).map_err(|reason| ModelError::Recipe {
+            cell_centres(bounds, cells).map_err(|e| ModelError::Recipe {
                 path: "cells".into(),
-                reason,
+                reason: e.to_string(),
             })?;
         // Copy the centres only one time.
         let flat: Vec<f64> = centres.iter().flatten().copied().collect();

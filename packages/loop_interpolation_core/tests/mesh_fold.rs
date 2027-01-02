@@ -15,7 +15,7 @@ use loop_common_core::interpolator::{Interpolator, SettingValue, setting};
 use loop_common_core::mesh::{Order, Orientation, TetraSupport};
 use loop_common_core::observation::Observation;
 use loop_common_core::report::{DroppedCount, SolveReport};
-use loop_common_core::support_constraint::SupportConstraint;
+use loop_common_core::support_constraint::{SupportConstraint, SupportConstraintKind};
 use loop_common_core::transform::RigidTransform;
 use loop_interpolation_core::mesh_method::MeshMethod;
 use loop_interpolation_core::mesh_method::method::{SAMPLE_RULE, STEEPNESS_WEIGHT};
@@ -710,7 +710,7 @@ fn non_finite_vectors_are_dropped_and_counted() {
     assert_eq!(
         report.dropped,
         vec![DroppedCount {
-            constraint: "gradient_orthogonal".into(),
+            constraint: SupportConstraintKind::GradientOrthogonal.into(),
             count: 3,
         }]
     );

@@ -136,7 +136,7 @@ fn dropped(report: &SolveReport, name: &str) -> usize {
     report
         .dropped
         .iter()
-        .filter(|d| d.constraint == name)
+        .filter(|d| d.constraint.as_str() == name)
         .map(|d| d.count)
         .sum()
 }

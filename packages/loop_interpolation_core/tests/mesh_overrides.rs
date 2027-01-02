@@ -11,7 +11,7 @@ use loop_common_core::interpolator::{Interpolator, SettingValue, setting};
 use loop_common_core::mesh::{
     ElementSearch, FaceQuadrature, Faces, Location, MeshOverrides, Order, Orientation, TetraSupport,
 };
-use loop_common_core::observation::Observation;
+use loop_common_core::observation::{Observation, ObservationKind};
 use loop_common_core::report::{DroppedCount, SolveReport};
 use loop_common_core::support_constraint::SupportConstraint;
 use loop_interpolation_core::StandardFactory;
@@ -245,13 +245,16 @@ fn bounds_and_evaluation_use_the_search() {
         })
         .expect("a bound");
         let report = m.solve().expect("a solution");
-        let dropped = |name: &str| DroppedCount {
-            constraint: name.into(),
+        let dropped = |kind: ObservationKind| DroppedCount {
+            constraint: kind.into(),
             count: 1,
         };
         assert_eq!(
             report.dropped,
-            [dropped("value"), dropped("value_bound")],
+            [
+                dropped(ObservationKind::Value),
+                dropped(ObservationKind::ValueBound)
+            ],
             "{report:?}"
         );
         assert!(m.evaluate(&[0.1, 0.1, 0.1]).expect("a value")[0].is_nan());

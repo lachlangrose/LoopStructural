@@ -104,7 +104,7 @@ pub fn update_report(report: &UpdateReport) -> Value {
             let dropped: Map<String, Value> = solve
                 .dropped
                 .iter()
-                .map(|d| (d.constraint.clone(), json!(d.count)))
+                .map(|d| (d.constraint.as_str().to_string(), json!(d.count)))
                 .collect();
             json!({
                 "converged": solve.converged,

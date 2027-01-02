@@ -103,12 +103,20 @@ impl fmt::Display for ModelError {
                 write!(f, "blocked features: {}", features.join(", "))
             }
             ModelError::Core(e) => write!(f, "{e}"),
-            ModelError::Build(e) => write!(f, "build error: {e:?}"),
+            ModelError::Build(e) => write!(f, "build error: {e}"),
         }
     }
 }
 
-impl std::error::Error for ModelError {}
+impl std::error::Error for ModelError {
+    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+        match self {
+            ModelError::Core(e) => Some(e),
+            ModelError::Build(e) => Some(e),
+            _ => None,
+        }
+    }
+}
 
 impl From<CoreError> for ModelError {
     fn from(e: CoreError) -> Self {

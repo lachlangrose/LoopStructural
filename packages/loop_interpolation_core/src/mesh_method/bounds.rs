@@ -6,7 +6,7 @@
 use super::rows::{Assembly, BoundBlock};
 use super::view::MeshView;
 use loop_common_core::mesh::NO_ELEMENT;
-use loop_common_core::observation::Observation;
+use loop_common_core::observation::{Observation, ObservationKind};
 use loop_common_core::support_rules::drop_report;
 
 /// Add the rows of a value bound or pair bound observation to `asm`.
@@ -24,7 +24,7 @@ pub(crate) fn bound_rows(v: &MeshView, o: &Observation, asm: &mut Assembly) {
             ..
         } => {
             let found = v.locate_batch(points);
-            let mut b = empty("value_bound", n);
+            let mut b = empty(ObservationKind::ValueBound, n);
             for (i, (&e, &bary)) in found.element.iter().zip(&found.bary).enumerate() {
                 if e == NO_ELEMENT {
                     continue;
@@ -33,7 +33,7 @@ pub(crate) fn bound_rows(v: &MeshView, o: &Observation, asm: &mut Assembly) {
                 b.lower.push(lower[i]);
                 b.upper.push(upper[i]);
             }
-            finish(b, found.element.len(), asm);
+            finish(b, o.kind(), found.element.len(), asm);
         }
         Observation::PairBound {
             points_a,
@@ -44,7 +44,7 @@ pub(crate) fn bound_rows(v: &MeshView, o: &Observation, asm: &mut Assembly) {
         } => {
             let first = v.locate_batch(points_a);
             let second = v.locate_batch(points_b);
-            let mut b = empty("pair_bound", 2 * n);
+            let mut b = empty(ObservationKind::PairBound, 2 * n);
             for (i, (&ea, &eb)) in first.element.iter().zip(&second.element).enumerate() {
                 if ea == NO_ELEMENT || eb == NO_ELEMENT {
                     continue;
@@ -55,16 +55,16 @@ pub(crate) fn bound_rows(v: &MeshView, o: &Observation, asm: &mut Assembly) {
                 b.lower.push(lower[i]);
                 b.upper.push(upper[i]);
             }
-            finish(b, first.element.len(), asm);
+            finish(b, o.kind(), first.element.len(), asm);
         }
         _ => {}
     }
 }
 
 /// Make a block with no rows.
-fn empty(name: &str, width: usize) -> BoundBlock {
+fn empty(kind: ObservationKind, width: usize) -> BoundBlock {
     BoundBlock {
-        name: name.to_string(),
+        name: kind.as_str().to_string(),
         width,
         cols: vec![],
         coefs: vec![],
@@ -80,9 +80,9 @@ fn push_part(b: &mut BoundBlock, nodes: &[u32], coefs: &[f64]) {
 }
 
 /// Count the items without a row, then add the block if it has rows.
-fn finish(b: BoundBlock, n_items: usize, asm: &mut Assembly) {
+fn finish(b: BoundBlock, kind: ObservationKind, n_items: usize, asm: &mut Assembly) {
     asm.dropped
-        .extend(drop_report(&b.name, n_items - b.lower.len()));
+        .extend(drop_report(kind, n_items - b.lower.len()));
     if !b.lower.is_empty() {
         asm.bounds.push(b);
     }

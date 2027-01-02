@@ -4,6 +4,28 @@ use super::{Feature, Group, ModelSnapshot, PAR_MIN_POINTS};
 use crate::fault::Side;
 use crate::mesh::field::FieldEval;
 
+/// The model has no feature to evaluate at an index.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum EvalError {
+    /// The feature at this index is not built or not supported.
+    NotSupported { index: usize },
+    /// The index is not in the feature list.
+    OutOfRange { index: usize },
+}
+
+impl std::fmt::Display for EvalError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            EvalError::NotSupported { index } => write!(f, "feature {index} is not supported"),
+            EvalError::OutOfRange { index } => {
+                write!(f, "feature index {index} is out of range")
+            }
+        }
+    }
+}
+
+impl std::error::Error for EvalError {}
+
 impl ModelSnapshot {
     /// Value of feature `f` at `p`: NaN outside its regions.
     pub fn feature_value(
@@ -65,12 +87,12 @@ impl ModelSnapshot {
             .all(|r| r.contains(&self.chain, p, sides, restored))
     }
 
-    /// The feature at `index`, or an error text for an index that is out of range or empty.
-    fn get_feature(&self, index: usize) -> Result<&Feature, String> {
+    /// The feature at `index`, or an error for an index that is out of range or empty.
+    fn get_feature(&self, index: usize) -> Result<&Feature, EvalError> {
         match self.features.get(index) {
             Some(Some(f)) => Ok(f),
-            Some(None) => Err(format!("feature {index} is not supported")),
-            None => Err(format!("feature index {index} is out of range")),
+            Some(None) => Err(EvalError::NotSupported { index }),
+            None => Err(EvalError::OutOfRange { index }),
         }
     }
 
@@ -103,7 +125,7 @@ impl ModelSnapshot {
         feature: usize,
         points: &[[f64; 3]],
         threads: usize,
-    ) -> Result<Vec<f64>, String> {
+    ) -> Result<Vec<f64>, EvalError> {
         let f = self.get_feature(feature)?;
         let (sides, restored) = self.free_state();
         Ok(Self::map_points(points, threads, |p| {
@@ -118,7 +140,7 @@ impl ModelSnapshot {
         points: &[[f64; 3]],
         scale: f64,
         threads: usize,
-    ) -> Result<(Vec<[f64; 3]>, usize), String> {
+    ) -> Result<(Vec<[f64; 3]>, usize), EvalError> {
         let f = self.get_feature(feature)?;
         let (sides, restored) = self.free_state();
         let (mut grads, count) = if f.order.is_empty() {
@@ -157,7 +179,7 @@ impl ModelSnapshot {
     /// is open above. A value below the base gives the basement for the oldest group when the
     /// basement is on, else the lowest unit. A point where no group has a value gives the
     /// basement, or -1 when the basement is off.
-    pub fn lookup_units(&self, points: &[[f64; 3]], threads: usize) -> Result<Vec<i64>, String> {
+    pub fn lookup_units(&self, points: &[[f64; 3]], threads: usize) -> Result<Vec<i64>, EvalError> {
         let features = self
             .groups
             .iter()
@@ -243,7 +265,7 @@ impl ModelSnapshot {
         points: &[[f64; 3]],
         scale: f64,
         threads: usize,
-    ) -> Result<Vec<[f64; 3]>, String> {
+    ) -> Result<Vec<[f64; 3]>, EvalError> {
         let mut out = vec![[0.0; 3]; points.len()];
         for g in self.groups.iter() {
             let Some(fi) = g.feature else { continue };

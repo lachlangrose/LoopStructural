@@ -14,6 +14,7 @@ use common::recipe_text_raw;
 use loop_common_core::error::CoreError;
 use loop_common_core::factory::{MethodFactory, SupportSpec};
 use loop_common_core::interpolator::Interpolator;
+use loop_common_core::report::DroppedKind;
 use loop_interpolation_core::StandardFactory;
 use loop_model_core::api::{LoadOptions, Model};
 use loop_model_core::error::ModelError;
@@ -923,7 +924,7 @@ fn s4_the_kept_orthogonal_rows_of_ex_fault_1_pli_are_the_python_points() {
         !report
             .excluded
             .iter()
-            .any(|(k, n)| k == "orthogonal" && *n > 0),
+            .any(|(k, n)| *k == DroppedKind::Orthogonal && *n > 0),
         "an orthogonal point is left out: {:?}",
         report.excluded
     );

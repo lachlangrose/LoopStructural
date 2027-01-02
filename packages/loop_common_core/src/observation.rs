@@ -97,6 +97,21 @@ pub enum ObservationKind {
     PairBound,
 }
 
+impl ObservationKind {
+    /// Return the snake case name of the kind.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            ObservationKind::Value => "value",
+            ObservationKind::Gradient => "gradient",
+            ObservationKind::Normal => "normal",
+            ObservationKind::Tangent => "tangent",
+            ObservationKind::Interface => "interface",
+            ObservationKind::ValueBound => "value_bound",
+            ObservationKind::PairBound => "pair_bound",
+        }
+    }
+}
+
 impl Observation {
     /// Return the kind of the observation.
     pub fn kind(&self) -> ObservationKind {

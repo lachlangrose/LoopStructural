@@ -11,7 +11,7 @@ use super::rows::{Assembly, MeshSettings, Row, SampleRule, block, contract, par_
 use super::view::MeshView;
 use loop_common_core::evaluate::{RegionEvaluator, ScalarEvaluator, VectorEvaluator};
 use loop_common_core::mesh::Order;
-use loop_common_core::support_constraint::SupportConstraint;
+use loop_common_core::support_constraint::{SupportConstraint, SupportConstraintKind};
 use loop_common_core::support_rules::{drop_report, finite_locations};
 
 /// Start of the names of the blocks of the directional regularisation. These blocks are not
@@ -40,8 +40,8 @@ pub(crate) fn support_rows(
         SupportConstraint::GradientOrthogonal { vectors, weight } => {
             // The row is "gradient . t = 0".
             let target = |t: [f64; 3]| finite(t).then_some((t, 0.0));
-            let name = "gradient_orthogonal";
-            gradient_rows(v, cfg, &**vectors, *weight, name, target, asm)
+            let kind = c.kind();
+            gradient_rows(v, cfg, &**vectors, *weight, kind, target, asm)
         }
         SupportConstraint::GradientNorm { vectors, weight } => {
             // The row is "gradient . t / |t| = |t|".
@@ -49,8 +49,8 @@ pub(crate) fn support_rows(
                 let length = t.iter().map(|x| x * x).sum::<f64>().sqrt();
                 (length.is_finite() && length > 0.0).then(|| (t.map(|x| x / length), length))
             };
-            let name = "gradient_norm";
-            gradient_rows(v, cfg, &**vectors, *weight, name, target, asm)
+            let kind = c.kind();
+            gradient_rows(v, cfg, &**vectors, *weight, kind, target, asm)
         }
         SupportConstraint::DirectionalRegularisation { directions, weight } => {
             directional_rows(v, &**directions, *weight, asm)
@@ -115,7 +115,8 @@ fn fixed_values(
         .iter()
         .map(|&k| Row::new(&[(&[inside[k] as u32], &[1.0])], values[k], weight));
     asm.blocks.extend(block("fixed_values", 1, rows));
-    asm.dropped.extend(drop_report("fixed_values", dropped));
+    asm.dropped
+        .extend(drop_report(SupportConstraintKind::FixedValues, dropped));
     Ok(())
 }
 
@@ -128,7 +129,7 @@ fn gradient_rows(
     cfg: &MeshSettings,
     vectors: &dyn VectorEvaluator,
     weight: f64,
-    name: &str,
+    kind: SupportConstraintKind,
     target: impl Fn([f64; 3]) -> Option<([f64; 3], f64)> + Sync + Send,
     asm: &mut Assembly,
 ) -> Result<(), CoreError> {
@@ -166,8 +167,8 @@ fn gradient_rows(
     });
     let dropped = rows.iter().filter(|r| r.is_none()).count();
     asm.blocks
-        .extend(block(name, n, rows.into_iter().flatten()));
-    asm.dropped.extend(drop_report(name, dropped));
+        .extend(block(kind.as_str(), n, rows.into_iter().flatten()));
+    asm.dropped.extend(drop_report(kind, dropped));
     Ok(())
 }
 
@@ -195,8 +196,10 @@ fn directional_rows(
         }
     };
     let dropped = t.iter().filter(|&&x| !finite(x)).count();
-    asm.dropped
-        .extend(drop_report("directional_regularisation", dropped));
+    asm.dropped.extend(drop_report(
+        SupportConstraintKind::DirectionalRegularisation,
+        dropped,
+    ));
     Ok(())
 }
 
@@ -261,7 +264,7 @@ mod tests {
         asm
     }
 
-    fn dropped(constraint: &str, count: usize) -> Vec<DroppedCount> {
+    fn dropped(constraint: SupportConstraintKind, count: usize) -> Vec<DroppedCount> {
         vec![DroppedCount {
             constraint: constraint.into(),
             count,
@@ -282,7 +285,10 @@ mod tests {
                 assert!(b.name.starts_with(DIRECTIONAL_BLOCK));
                 assert!(b.coefs.iter().all(|a| a.is_finite()));
             }
-            assert_eq!(asm.dropped, dropped("directional_regularisation", 1));
+            assert_eq!(
+                asm.dropped,
+                dropped(SupportConstraintKind::DirectionalRegularisation, 1)
+            );
         }
     }
 
@@ -302,7 +308,7 @@ mod tests {
             .skip(1)
             .collect();
         assert_eq!(asm.blocks[0].weights, expected);
-        assert_eq!(asm.dropped, dropped("gradient_norm", 1));
+        assert_eq!(asm.dropped, dropped(SupportConstraintKind::GradientNorm, 1));
     }
 
     #[test]
@@ -315,6 +321,6 @@ mod tests {
         };
         let asm = rows(&view(Order::P1), c);
         assert!(asm.blocks.is_empty());
-        assert_eq!(asm.dropped, dropped("fixed_values", 5));
+        assert_eq!(asm.dropped, dropped(SupportConstraintKind::FixedValues, 5));
     }
 }

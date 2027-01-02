@@ -23,7 +23,7 @@ mod v3;
 
 /// The edit from JSON with no rows.
 fn make(kind: &str, args: Value) -> Result<Edit, String> {
-    edit_from_json(kind, &args, None)
+    edit_from_json(kind, &args, None).map_err(|e| e.to_string())
 }
 
 /// The edit from JSON. The call must succeed.
@@ -626,7 +626,9 @@ fn a_data_value_in_add_feature_or_insert_is_an_error_that_says_to_use_rows() {
         ),
     ];
     for result in cases {
-        let error = result.expect_err("a data value must be an error");
+        let error = result
+            .expect_err("a data value must be an error")
+            .to_string();
         assert!(
             error.contains("'data'") && error.contains("rows"),
             "the error must name 'data' and rows: {error}"

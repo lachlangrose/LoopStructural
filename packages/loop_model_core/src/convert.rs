@@ -1,12 +1,12 @@
 //! Convert a version 2 recipe to a version 3 recipe.
 //!
 //! The module has no state.
-#![allow(dead_code)]
 
 use crate::ContactType;
 use crate::HistoryRecipe;
 use crate::api::{LoadOptions, Model};
 use crate::data::{CellValue, RawColumn, RawTable, VectorType};
+use crate::error::ModelError;
 use crate::history::{
     BasementEvent, FaultEvent, GroupBlock, HistoryEvent, HistorySection, UnconformityEvent,
     UnitEvent,
@@ -22,6 +22,7 @@ use loop_common_core::factory::{MethodFactory, SupportSpec};
 use loop_common_core::interpolator::Interpolator;
 use serde::Deserialize;
 use std::collections::{BTreeMap, BTreeSet};
+use std::fmt;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
@@ -53,12 +54,20 @@ struct ColumnEntry {
 #[serde(untagged)]
 enum ColumnElement {
     Unit(UnitEntry),
+    #[expect(
+        dead_code,
+        reason = "serde checks the keys, the converter needs only the place"
+    )]
     Unconformity(ColumnUnconformityEntry),
 }
 
 /// An unconformity of a version 2 column.
 #[derive(Debug, Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
+#[expect(
+    dead_code,
+    reason = "serde checks the keys, the converter does not use them"
+)]
 struct ColumnUnconformityEntry {
     name: String,
     unconformity_type: ColumnUnconformityType,
@@ -82,8 +91,74 @@ struct UnitEntry {
     max_value: Option<f64>,
     min_value: Option<f64>,
     name: String,
+    #[expect(dead_code, reason = "version 3 has no such key")]
     thickness: Option<f64>,
+    #[expect(dead_code, reason = "version 3 has no such key")]
     uuid: Option<String>,
+}
+
+/// An error of the conversion.
+#[derive(Debug, Clone)]
+pub enum ConvertError {
+    /// The version 2 recipe is not valid, or the engine cannot convert it.
+    Recipe(String),
+    /// A file cannot be read.
+    Read { path: PathBuf, reason: String },
+    /// A file cannot be written.
+    Write { path: PathBuf, reason: String },
+    /// The model at `path` cannot be loaded for the check.
+    Load { path: PathBuf, source: ModelError },
+    /// The solved fields cannot be copied.
+    Fields(ModelError),
+}
+
+impl ConvertError {
+    fn read(path: &Path, e: impl fmt::Display) -> Self {
+        ConvertError::Read {
+            path: path.to_path_buf(),
+            reason: e.to_string(),
+        }
+    }
+
+    fn write(path: &Path, e: impl fmt::Display) -> Self {
+        ConvertError::Write {
+            path: path.to_path_buf(),
+            reason: e.to_string(),
+        }
+    }
+}
+
+impl From<String> for ConvertError {
+    fn from(reason: String) -> Self {
+        ConvertError::Recipe(reason)
+    }
+}
+
+impl fmt::Display for ConvertError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            ConvertError::Recipe(reason) => f.write_str(reason),
+            ConvertError::Read { path, reason } => {
+                write!(f, "cannot read {}: {reason}", path.display())
+            }
+            ConvertError::Write { path, reason } => {
+                write!(f, "cannot write {}: {reason}", path.display())
+            }
+            ConvertError::Load { path, source } => {
+                write!(f, "cannot load {}: {source}", path.display())
+            }
+            ConvertError::Fields(e) => write!(f, "{e}"),
+        }
+    }
+}
+
+impl std::error::Error for ConvertError {
+    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+        match self {
+            ConvertError::Load { source, .. } | ConvertError::Fields(source) => Some(source),
+            _ => None,
+        }
+    }
 }
 
 /// The result of a conversion.
@@ -122,7 +197,11 @@ struct KeptGroup {
 ///
 /// `json` is true for JSON text and false for YAML text. `folder` is the folder
 /// that holds the data files of the source, if known.
-pub fn convert(v2_text: &str, json: bool, folder: Option<&Path>) -> Result<Converted, String> {
+pub fn convert(
+    v2_text: &str,
+    json: bool,
+    folder: Option<&Path>,
+) -> Result<Converted, ConvertError> {
     let model = read_model(v2_text, json)?;
     let mut notes = Vec::new();
     let mut features = model.features.clone().unwrap_or_default();
@@ -163,10 +242,10 @@ pub fn convert(v2_text: &str, json: bool, folder: Option<&Path>) -> Result<Conve
         if let Some(Feature::Foliation(e)) = source
             && e.data_source.is_some()
         {
-            return Err(format!(
+            return Err(ConvertError::Recipe(format!(
                 "the group function {} has a data_source key: the converter does not move it",
                 group.feature
-            ));
+            )));
         }
     }
 
@@ -1253,29 +1332,28 @@ fn rename_duplicates(history: &mut [HistoryEvent], notes: &mut Vec<String>) {
 
 /// Write the recipe to `recipe_path`, as JSON for a `.json` file and as YAML for other files.
 /// Write each table as a CSV file in the same folder. The cells are written as they are.
-pub fn write(converted: &Converted, recipe_path: &Path) -> Result<(), String> {
+pub fn write(converted: &Converted, recipe_path: &Path) -> Result<(), ConvertError> {
     let text = if is_json(recipe_path) {
-        serde_json::to_string_pretty(&converted.recipe).map_err(|e| e.to_string())?
+        serde_json::to_string_pretty(&converted.recipe)
+            .map_err(|e| ConvertError::write(recipe_path, e))?
     } else {
-        serde_yaml_ng::to_string(&converted.recipe).map_err(|e| e.to_string())?
+        serde_yaml_ng::to_string(&converted.recipe)
+            .map_err(|e| ConvertError::write(recipe_path, e))?
     };
-    std::fs::write(recipe_path, text)
-        .map_err(|e| format!("cannot write {}: {e}", recipe_path.display()))?;
+    std::fs::write(recipe_path, text).map_err(|e| ConvertError::write(recipe_path, e))?;
     let folder = recipe_path.parent().unwrap_or(Path::new("."));
     for (name, rows) in &converted.tables {
         let path = folder.join(name);
         let mut writer = csv::WriterBuilder::new()
             .flexible(true)
             .from_path(&path)
-            .map_err(|e| format!("cannot write {}: {e}", path.display()))?;
+            .map_err(|e| ConvertError::write(&path, e))?;
         for row in rows {
             writer
                 .write_record(row)
-                .map_err(|e| format!("cannot write {}: {e}", path.display()))?;
+                .map_err(|e| ConvertError::write(&path, e))?;
         }
-        writer
-            .flush()
-            .map_err(|e| format!("cannot write {}: {e}", path.display()))?;
+        writer.flush().map_err(|e| ConvertError::write(&path, e))?;
     }
     Ok(())
 }
@@ -1396,19 +1474,25 @@ fn join_text<'a>(items: impl IntoIterator<Item = &'a String>) -> String {
 /// entries, the own restrictions and the order of the `faults` of each feature of the
 /// derived recipe with the version 2 text. Each difference is one text that names the
 /// feature. An empty list means no difference.
-pub fn check(v2_text: &str, json: bool, v3_path: &Path) -> Result<Vec<String>, String> {
+pub fn check(v2_text: &str, json: bool, v3_path: &Path) -> Result<Vec<String>, ConvertError> {
     let root: serde_yaml_ng::Value = if json {
         serde_json::from_str(v2_text).map_err(|e| e.to_string())?
     } else {
         serde_yaml_ng::from_str(v2_text).map_err(|e| e.to_string())?
     };
-    let v2_model = root.get("model").ok_or("the key model is missing")?;
+    let v2_model = root
+        .get("model")
+        .ok_or_else(|| "the key model is missing".to_string())?;
     let options = LoadOptions {
         solved_fields: false,
         threads: 1,
     };
-    let model = Model::from_recipe_file(v3_path, Arc::new(NoSolve), options)
-        .map_err(|e| format!("cannot load {}: {e}", v3_path.display()))?;
+    let model = Model::from_recipe_file(v3_path, Arc::new(NoSolve), options).map_err(|source| {
+        ConvertError::Load {
+            path: v3_path.to_path_buf(),
+            source,
+        }
+    })?;
     let v3_model = serde_yaml_ng::to_value(&model.recipe().model).map_err(|e| e.to_string())?;
     let old = relations_of(v2_model);
     let new = relations_of(&v3_model);
@@ -1466,7 +1550,10 @@ fn fields_path(recipe: &Path) -> PathBuf {
 /// If `<stem>.fields.npz` is next to `input`, the function copies the solved fields to the
 /// fields file of `output`. Returns the notes of the conversion and the differences that
 /// the check of the result finds.
-pub fn convert_file(input: &Path, output: &Path) -> Result<(Vec<String>, Vec<String>), String> {
+pub fn convert_file(
+    input: &Path,
+    output: &Path,
+) -> Result<(Vec<String>, Vec<String>), ConvertError> {
     convert_file_with(input, output, None)
 }
 
@@ -1476,9 +1563,8 @@ pub fn convert_file_with(
     input: &Path,
     output: &Path,
     frame_model: Option<FrameModel>,
-) -> Result<(Vec<String>, Vec<String>), String> {
-    let v2_text = std::fs::read_to_string(input)
-        .map_err(|e| format!("cannot read {}: {e}", input.display()))?;
+) -> Result<(Vec<String>, Vec<String>), ConvertError> {
+    let v2_text = std::fs::read_to_string(input).map_err(|e| ConvertError::read(input, e))?;
     let (in_json, out_json) = (is_json(input), is_json(output));
     let mut converted = convert(&v2_text, in_json, input.parent())?;
     converted.recipe.model.frame_model = frame_model;
@@ -1486,18 +1572,17 @@ pub fn convert_file_with(
     let differences = check(&v2_text, in_json, output)?;
     let in_fields = fields_path(input);
     if in_fields.exists() {
-        let v3_text = std::fs::read_to_string(output)
-            .map_err(|e| format!("cannot read {}: {e}", output.display()))?;
-        let old_digest = recipe_digest(&v2_text, in_json).map_err(|e| e.to_string())?;
-        let new_digest = recipe_digest(&v3_text, out_json).map_err(|e| e.to_string())?;
-        let fields = load_solved_fields(&in_fields, &old_digest).map_err(|e| e.to_string())?;
+        let v3_text = std::fs::read_to_string(output).map_err(|e| ConvertError::read(output, e))?;
+        let old_digest = recipe_digest(&v2_text, in_json).map_err(ConvertError::Fields)?;
+        let new_digest = recipe_digest(&v3_text, out_json).map_err(ConvertError::Fields)?;
+        let fields = load_solved_fields(&in_fields, &old_digest).map_err(ConvertError::Fields)?;
         write_solved_fields(
             &fields_path(output),
             &new_digest,
             &fields.fields,
             &fields.folds,
         )
-        .map_err(|e| e.to_string())?;
+        .map_err(ConvertError::Fields)?;
     }
     Ok((converted.notes, differences))
 }

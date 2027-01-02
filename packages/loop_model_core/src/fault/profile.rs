@@ -2,6 +2,26 @@
 
 use super::{BlockSettings, Extension, Side};
 
+/// The knots of a pchip profile are not valid.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PchipError {
+    /// Fewer than 2 knots, or the number of values is not the number of knots.
+    KnotCount,
+    /// The knots are not finite or not strictly increasing.
+    KnotOrder,
+}
+
+impl std::fmt::Display for PchipError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(match self {
+            PchipError::KnotCount => "a pchip needs at least 2 knots and one value for each knot",
+            PchipError::KnotOrder => "the knots of a pchip must be finite and strictly increasing",
+        })
+    }
+}
+
+impl std::error::Error for PchipError {}
+
 /// A one-dimensional displacement profile.
 #[derive(Debug, Clone)]
 pub enum Profile1 {
@@ -73,12 +93,12 @@ impl Profile1 {
     }
 
     /// Make a `Pchip` profile. The slopes are those of scipy `PchipInterpolator`.
-    pub fn pchip(x: Vec<f64>, y: Vec<f64>) -> Result<Self, String> {
+    pub fn pchip(x: Vec<f64>, y: Vec<f64>) -> Result<Self, PchipError> {
         if x.len() < 2 || x.len() != y.len() {
-            return Err("a pchip needs at least 2 knots and one value for each knot".to_string());
+            return Err(PchipError::KnotCount);
         }
         if !x.iter().chain(&y).all(|v| v.is_finite()) || x.windows(2).any(|w| w[1] <= w[0]) {
-            return Err("the knots of a pchip must be finite and strictly increasing".to_string());
+            return Err(PchipError::KnotOrder);
         }
         let n = x.len();
         let h: Vec<f64> = x.windows(2).map(|w| w[1] - w[0]).collect();

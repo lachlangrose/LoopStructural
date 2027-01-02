@@ -34,6 +34,6 @@ fn main() {
                 std::process::exit(1);
             }
         }
-        Err(message) => fail(message),
+        Err(message) => fail(message.to_string()),
     }
 }

@@ -55,3 +55,31 @@ pub enum SupportConstraintKind {
     /// Directional regularisation.
     DirectionalRegularisation,
 }
+
+impl SupportConstraintKind {
+    /// Return the snake case name of the kind.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            SupportConstraintKind::FixedValues => "fixed_values",
+            SupportConstraintKind::GradientOrthogonal => "gradient_orthogonal",
+            SupportConstraintKind::GradientNorm => "gradient_norm",
+            SupportConstraintKind::DirectionalRegularisation => "directional_regularisation",
+        }
+    }
+}
+
+impl SupportConstraint {
+    /// Return the kind of the support constraint.
+    pub fn kind(&self) -> SupportConstraintKind {
+        match self {
+            SupportConstraint::FixedValues { .. } => SupportConstraintKind::FixedValues,
+            SupportConstraint::GradientOrthogonal { .. } => {
+                SupportConstraintKind::GradientOrthogonal
+            }
+            SupportConstraint::GradientNorm { .. } => SupportConstraintKind::GradientNorm,
+            SupportConstraint::DirectionalRegularisation { .. } => {
+                SupportConstraintKind::DirectionalRegularisation
+            }
+        }
+    }
+}

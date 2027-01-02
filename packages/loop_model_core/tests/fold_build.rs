@@ -2,6 +2,7 @@
 //! fold frames and folded features by the engine (`s5_*`, spec 025).
 
 use loop_common_core::bbox::BoundingBox;
+use loop_common_core::error::CoreError;
 use loop_common_core::factory::MethodFactory;
 use loop_common_core::grid::StructuredGrid3D;
 use loop_common_core::interpolator::SettingValue;
@@ -11,8 +12,8 @@ use loop_interpolation_core::StandardFactory;
 use loop_model_core::fault::{BlockSettings, Extension, FaultChain, GridField};
 use loop_model_core::mesh::search::Search;
 use loop_model_core::model::build::{
-    Alignment, Data, FeatureShell, FoldJob, FoldWeights, Inputs, Job, MeshJob, MeshWeights, Pairs,
-    Reference, Rows, SampleRule, Table, Target,
+    Alignment, Data, FeatureShell, FoldJob, FoldWeights, Inputs, Job, MeshJob, MeshWeights,
+    NativeBuildError, Pairs, Reference, Rows, SampleRule, Table, Target,
 };
 use loop_model_core::model::fold::{
     FoldAxis, FoldSpec, RotationProfile, deformed_orientation, fold_norm_target,
@@ -222,7 +223,7 @@ const POINTS: [[f64; 3]; 3] = [[0.5, 1.0, -1.0], [2.0, -1.0, 0.5], [-1.5, 2.0, 3
 #[test]
 fn geometry_constant_axis_on_plane_frame_matches_python() {
     let (dir, axis, dgz) =
-        deformed_orientation(&plane_frame_model(), &constant_axis_fold(), &POINTS, 1);
+        deformed_orientation(&plane_frame_model(), &constant_axis_fold(), &POINTS, 1).unwrap();
     let want_dir = [
         [0.8899883189799697, 0.447213595499958, 0.08899883189799701],
         [0.877896155219394, 0.447213595499958, -0.17116758060744378],
@@ -240,7 +241,7 @@ fn geometry_constant_axis_on_plane_frame_matches_python() {
 fn geometry_invert_norm_flips_dgz() {
     let mut f = constant_axis_fold();
     f.invert_norm = true;
-    let (_, _, dgz) = deformed_orientation(&plane_frame_model(), &f, &POINTS, 1);
+    let (_, _, dgz) = deformed_orientation(&plane_frame_model(), &f, &POINTS, 1).unwrap();
     for row in &dgz {
         assert!(near(row, &[0.0, 0.0, -1.0], 1e-12), "{row:?}");
     }
@@ -263,12 +264,12 @@ fn geometry_fold_norm_target_follows_alignment() {
     let m = plane_frame_model();
     let f = constant_axis_fold();
     let n = opposite_normals();
-    let (t, w) = fold_norm_target(&m, &f, &n, 1.0, Alignment::None, 1);
+    let (t, w) = fold_norm_target(&m, &f, &n, 1.0, Alignment::None, 1).unwrap();
     assert_eq!((t, w.len()), (1.0, 0));
-    let (t, w) = fold_norm_target(&m, &f, &n, 1.0, Alignment::Warn, 1);
+    let (t, w) = fold_norm_target(&m, &f, &n, 1.0, Alignment::Warn, 1).unwrap();
     assert_eq!(t, 1.0);
     assert_eq!(w, vec![WARNING.to_string()]);
-    let (t, w) = fold_norm_target(&m, &f, &n, 1.0, Alignment::Correct, 1);
+    let (t, w) = fold_norm_target(&m, &f, &n, 1.0, Alignment::Correct, 1).unwrap();
     assert_eq!(t, -1.0);
     assert_eq!(
         w,
@@ -292,7 +293,8 @@ fn geometry_fold_norm_target_keeps_agreeing_normals() {
         1.0,
         Alignment::Correct,
         1,
-    );
+    )
+    .unwrap();
     assert_eq!((t, w.len()), (1.0, 0));
 }
 
@@ -640,7 +642,7 @@ fn build_fold_in_a_tilted_frame_gives_the_local_field() {
         invert_norm: true,
     };
     let at = tilted().to_world([1.0; 3]);
-    let (dir, _, _) = deformed_orientation(&model(frame_features()), &geometry, &[at], 1);
+    let (dir, _, _) = deformed_orientation(&model(frame_features()), &geometry, &[at], 1).unwrap();
     let dir = tilted().vector_to_local(dir[0]);
     // The gradient is orthogonal to the fold axis (y) and to the fold direction.
     let g = [-TARGET * dir[2] / dir[0], 0.0, TARGET];
@@ -701,10 +703,15 @@ fn build_mesh_job_uses_the_recipe_search() {
     });
     let error = model(vec![None])
         .build_features(vec![job], vec![], 1, factory())
-        .err()
-        .map(|e| format!("{e:?}"));
+        .err();
     assert!(
-        error.as_ref().is_some_and(|e| e.contains("no constraints")),
+        matches!(
+            error,
+            Some(NativeBuildError::Solve {
+                source: CoreError::NoConstraints,
+                ..
+            })
+        ),
         "{error:?}"
     );
 }

@@ -7,6 +7,7 @@ use crate::fault::gradient::{PreparedGradient, finish_gradient, prepare_gradient
 use crate::mesh::field::FieldEval;
 use crate::model::ModelSnapshot;
 use crate::model::build::{Equality, FoldJob, Orthogonal, Reference, Table};
+use crate::model::eval::EvalError;
 use crate::model::fold::{FoldEvaluator, FoldField, fold_norm_target};
 use loop_common_core::evaluate::{RegionEvaluator, ScalarEvaluator, VectorEvaluator};
 use loop_common_core::mesh::Order;
@@ -311,14 +312,14 @@ pub(crate) fn fold_constraints(
     fold: &FoldJob,
     normals: &Table,
     threads: usize,
-) -> (Vec<SupportConstraint>, Vec<String>) {
+) -> Result<(Vec<SupportConstraint>, Vec<String>), EvalError> {
     let missing = fold.geometry.frame.iter().any(|r| match r {
         Reference::Feature(i) => !matches!(view.features.get(*i), Some(Some(_))),
         Reference::FaultMember { .. } | Reference::Direction(_) => false,
     });
     if missing {
         let warning = "fold rows skipped: a fold frame feature is not in the model";
-        return (vec![], vec![warning.into()]);
+        return Ok((vec![], vec![warning.into()]));
     }
     let shared = Arc::new(view.clone());
     let geometry = Arc::new(fold.geometry.clone());
@@ -351,7 +352,7 @@ pub(crate) fn fold_constraints(
             fw.norm,
             fw.alignment,
             threads,
-        );
+        )?;
         warnings.extend(found);
         let vectors = field(FoldField::DipIsogon { target });
         out.push(SupportConstraint::GradientNorm { vectors, weight });
@@ -369,7 +370,7 @@ pub(crate) fn fold_constraints(
             }
         }
     }
-    (out, warnings)
+    Ok((out, warnings))
 }
 
 #[cfg(test)]

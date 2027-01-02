@@ -39,7 +39,7 @@ fn convert_atomic(
         std::fs::create_dir(&folder)
             .map_err(|e| Failure::Text(format!("cannot write {}: {e}", folder.display())))?;
         let temporary = folder.join(output.file_name().unwrap_or_default());
-        let done = convert_file(input, &temporary).map_err(Failure::Text)?;
+        let done = convert_file(input, &temporary).map_err(|e| Failure::Text(e.to_string()))?;
         let read_error =
             |e: std::io::Error| Failure::Text(format!("cannot read {}: {e}", folder.display()));
         let mut entries = Vec::new();

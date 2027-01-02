@@ -44,6 +44,29 @@ impl NodeGrid {
     }
 }
 
+/// An axis of a grid is too small.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum GridSizeError {
+    /// The axis has fewer than 2 nodes.
+    Nodes { axis: usize, nodes: usize },
+    /// The axis has 0 cells.
+    Cells { axis: usize },
+}
+
+impl std::fmt::Display for GridSizeError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            GridSizeError::Nodes { axis, nodes } => write!(
+                f,
+                "axis {axis} has {nodes} nodes: a surface grid needs at least 2 nodes on each axis"
+            ),
+            GridSizeError::Cells { axis } => write!(f, "axis {axis} has 0 cells"),
+        }
+    }
+}
+
+impl std::error::Error for GridSizeError {}
+
 /// Make the surface grid of Python: `nodes` nodes on each axis from `bounds.origin` to
 /// `bounds.maximum`.
 ///
@@ -54,13 +77,11 @@ impl NodeGrid {
 ///
 /// Returns
 /// -------
-/// The grid, or an error text with the axis if one axis has fewer than 2 nodes.
-pub fn surface_grid(bounds: &BoundingBox, nodes: [usize; 3]) -> Result<NodeGrid, String> {
+/// The grid, or an error with the axis if one axis has fewer than 2 nodes.
+pub fn surface_grid(bounds: &BoundingBox, nodes: [usize; 3]) -> Result<NodeGrid, GridSizeError> {
     for (axis, &n) in nodes.iter().enumerate() {
         if n < 2 {
-            return Err(format!(
-                "axis {axis} has {n} nodes: a surface grid needs at least 2 nodes on each axis"
-            ));
+            return Err(GridSizeError::Nodes { axis, nodes: n });
         }
     }
     Ok(NodeGrid {
@@ -82,14 +103,14 @@ pub fn surface_grid(bounds: &BoundingBox, nodes: [usize; 3]) -> Result<NodeGrid,
 ///
 /// Returns
 /// -------
-/// The centres, x fastest, and the cell size. An error text if one axis has 0 cells.
+/// The centres, x fastest, and the cell size. An error if one axis has 0 cells.
 pub fn cell_centres(
     bounds: &BoundingBox,
     cells: [usize; 3],
-) -> Result<(Vec<[f64; 3]>, [f64; 3]), String> {
+) -> Result<(Vec<[f64; 3]>, [f64; 3]), GridSizeError> {
     for (axis, &n) in cells.iter().enumerate() {
         if n == 0 {
-            return Err(format!("axis {axis} has 0 cells"));
+            return Err(GridSizeError::Cells { axis });
         }
     }
     let size: [f64; 3] =

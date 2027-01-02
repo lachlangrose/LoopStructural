@@ -6,9 +6,9 @@ use std::sync::Arc;
 use loop_common_core::evaluate::{RegionEvaluator, ScalarEvaluator};
 use loop_common_core::grid::StructuredGrid3D;
 use loop_common_core::interpolator::Interpolator;
-use loop_common_core::observation::Observation;
+use loop_common_core::observation::{Observation, ObservationKind};
 use loop_common_core::report::DroppedCount;
-use loop_common_core::support_constraint::SupportConstraint;
+use loop_common_core::support_constraint::{SupportConstraint, SupportConstraintKind};
 use loop_interpolation_core::fdi_method::FdiMethod;
 
 /// Reference field `z` that gives NaN at three grid nodes.
@@ -56,7 +56,7 @@ fn fixed_values_with_nan_reference_reports_dropped_nodes() {
     assert_eq!(
         report.dropped,
         vec![DroppedCount {
-            constraint: "fixed_values".to_string(),
+            constraint: SupportConstraintKind::FixedValues.into(),
             count: 3,
         }]
     );
@@ -84,7 +84,7 @@ fn interface_reports_the_points_outside_the_grid() {
     assert_eq!(
         report.dropped,
         vec![DroppedCount {
-            constraint: "interface".to_string(),
+            constraint: ObservationKind::Interface.into(),
             count: 1,
         }]
     );

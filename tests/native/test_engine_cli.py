@@ -7,24 +7,28 @@ import shutil
 import signal
 import subprocess
 import sys
+import sysconfig
 from pathlib import Path
 
 import numpy as np
 import pytest
 
-from tests.native.engine_fixtures import ROOT, cli_binary, v3_recipe  # noqa: F401
+from tests.native.engine_fixtures import cli_binary, v3_recipe  # noqa: F401
 
 # The tests need the engine package; without it they skip (SC-010).
 lm = pytest.importorskip("loop_model_core")
+
+# The folder with the commands of the Python environment that runs the tests.
+SCRIPTS = sysconfig.get_path("scripts")
 
 THROW = "an_fault_throw"
 UNCONFORMITIES = "ex_basic_6_unconformities_and_faults"
 
 
 def _command() -> str:
-    """Return the path of the command `loop-model` of the virtual environment."""
-    found = shutil.which("loop-model", path=str(ROOT / ".venv" / "bin"))
-    assert found is not None, "the wheel does not put loop-model in .venv/bin"
+    """Return the path of the command `loop-model` of the environment that runs the tests."""
+    found = shutil.which("loop-model", path=SCRIPTS)
+    assert found is not None, f"the wheel does not put loop-model in {SCRIPTS}"
     return found
 
 
@@ -75,7 +79,7 @@ def _evaluate(program: str, recipe: Path, points: Path, out: Path, what: str) ->
 
 def test_the_wheel_puts_loop_model_on_the_path():
     command = _command()
-    assert Path(command).parent == ROOT / ".venv" / "bin"
+    assert Path(command).parent == Path(SCRIPTS)
     run = subprocess.run([command, "--help"], check=False, capture_output=True, text=True)
     assert run.returncode == 0, run.stderr
     assert "evaluate" in run.stdout

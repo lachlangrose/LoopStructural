@@ -1,6 +1,7 @@
 //! Values, gradients and frames of the snapshot at points.
 
 use super::*;
+use crate::model::eval::EvalError;
 
 impl Model {
     /// Return the values of one coordinate (0, 1 or 2) of a built fold frame at world
@@ -20,9 +21,9 @@ impl Model {
         let model = &self.snapshot;
         let threads = self.threads;
         self.run(|| model.feature_values(slot, &pts, threads))
-            .map_err(|reason| ModelError::Recipe {
+            .map_err(|e| ModelError::Recipe {
                 path: frame.to_string(),
-                reason,
+                reason: e.to_string(),
             })
     }
 
@@ -76,9 +77,9 @@ impl Model {
         let scale = self.gradient_scale();
         self.run(|| model.feature_gradients(index, points, scale, threads))
             .map(|(gradients, _)| gradients)
-            .map_err(|reason| ModelError::Recipe {
+            .map_err(|e| ModelError::Recipe {
                 path: feature.to_string(),
-                reason,
+                reason: e.to_string(),
             })
     }
 
@@ -137,9 +138,9 @@ impl Model {
         let model = &self.snapshot;
         let threads = self.threads;
         self.run(|| model.feature_values(index, &pts, threads))
-            .map_err(|reason| ModelError::Recipe {
+            .map_err(|e| ModelError::Recipe {
                 path: name.to_string(),
-                reason,
+                reason: e.to_string(),
             })
     }
 
@@ -287,9 +288,9 @@ impl Model {
                     }
                     Ok(gradients)
                 })
-                .map_err(|reason| ModelError::Recipe {
+                .map_err(|e: EvalError| ModelError::Recipe {
                     path: frame.to_string(),
-                    reason,
+                    reason: e.to_string(),
                 })?;
             (direction, gradients)
         };
@@ -401,9 +402,9 @@ impl Model {
         let model = &self.snapshot;
         let threads = self.threads;
         self.run(|| model.lookup_units(&pts, threads))
-            .map_err(|reason| ModelError::Recipe {
+            .map_err(|e| ModelError::Recipe {
                 path: "points".to_string(),
-                reason,
+                reason: e.to_string(),
             })
     }
 }

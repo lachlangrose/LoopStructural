@@ -1,10 +1,12 @@
 //! Tests of the native model build on hand-built models and jobs.
 
 use loop_common_core::bbox::BoundingBox;
+use loop_common_core::error::CoreError;
 use loop_common_core::factory::MethodFactory;
 use loop_common_core::grid::StructuredGrid3D;
 use loop_common_core::interpolator::SettingValue;
 use loop_common_core::mesh::{Order, TetraSupport};
+use loop_common_core::report::DroppedKind;
 use loop_common_core::support_constraint::SupportConstraint;
 use loop_common_core::transform::RigidTransform;
 use loop_interpolation_core::StandardFactory;
@@ -615,6 +617,53 @@ fn splay_constraint_selects_the_nodes_on_the_low_side() {
 }
 
 #[test]
+fn a_grid_job_does_not_restore_restored_data_again() {
+    // The fault moves the points with a positive x - 4.
+    let m = model(chain(vec![fault(4.0, Profile1::Ones, 1.5, 1)]), vec![]);
+    let mut first = job(Target::Feature(0), "a", small_grid(10), 30);
+    first.order = vec![0];
+    first.vector_order = vec![0];
+    let build = |j: Job| {
+        let (_, mut reports) = m.build_features(vec![j], vec![], 1, factory()).unwrap();
+        reports.remove(0)
+    };
+    let restored = build(first.clone());
+    assert_ne!(restored.data.value.values, first.data.value.values);
+    let mut second = first;
+    second.data = restored.data.clone();
+    second.data_restored = true;
+    let again = build(second);
+    assert_eq!(again.data.value.values, restored.data.value.values);
+    assert_eq!(again.values, restored.values);
+}
+
+#[test]
+fn build_errors_have_a_text_for_users() {
+    let cycle = NativeBuildError::Cycle(vec!["a".into(), "b".into()]);
+    assert_eq!(cycle.to_string(), "the jobs need each other: a, b");
+    let invalid = |job: &str| NativeBuildError::Invalid {
+        job: job.into(),
+        reason: "no feature".into(),
+    };
+    assert_eq!(
+        invalid("a").to_string(),
+        "the job a is not valid: no feature"
+    );
+    assert_eq!(
+        invalid("").to_string(),
+        "the jobs are not valid: no feature"
+    );
+    let solve = NativeBuildError::Solve {
+        job: "a".into(),
+        source: CoreError::NoConstraints,
+    };
+    assert_eq!(
+        loop_model_core::ModelError::from(solve).to_string(),
+        "build error: the solve of the job a failed: the problem has no constraints"
+    );
+}
+
+#[test]
 fn failed_solve_leaves_the_model_unchanged() {
     let f = Arc::new(Feature {
         name: "old".into(),
@@ -858,7 +907,7 @@ fn rotated_frame_job_equals_local_job_and_splay_counts_nan_nodes() {
     let dropped = report(&r, &t)
         .excluded
         .iter()
-        .find(|(name, _)| name == "equality")
+        .find(|(kind, _)| *kind == DroppedKind::Equality)
         .map(|(_, c)| *c);
     // The host field is NaN at 8 job nodes around each NaN host node (the interpolation reads
     // the NaN node with weight 0 at the neighbours), so the count is 8 for each NaN node.

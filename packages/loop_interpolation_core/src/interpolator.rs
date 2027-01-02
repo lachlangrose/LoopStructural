@@ -321,7 +321,6 @@ impl FiniteDifferenceInterpolator {
     /// directional regularisation) the shell tables and the combined
     /// kernel. Call it once before a solve. A second call does nothing.
     /// The grid-sized shell lookup is counted by `tracker`.
-    #[allow(dead_code)]
     pub(crate) fn prepare(&mut self, tracker: &mut MemTracker) -> Result<(), CoreError> {
         self.ensure_tables(tracker)
     }
